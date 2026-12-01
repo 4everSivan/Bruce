@@ -1,0 +1,108 @@
+{
+  "$schema": "https://ad-flow.org/schemas/change-card.v1.json",
+  "id": "C274",
+  "title": "浅色/深色模式切换增加从上到下渐变过渡动画",
+  "version": "0.20.0",
+  "type": "Enhancement",
+  "status": "closed",
+  "branch": "fix/C274-appearance-gradient-transition",
+  "is_hotfix": false,
+  "target": {
+    "module": "apps/macos/Sources/BruceAppCore + apps/macos/Sources/BruceApp",
+    "component": "AppearanceTransitionPolicy / AppearanceTransitionOverlay / ApplicationBootstrap / DashboardGlassPanelController / SettingsWindowController / WelcomeWindowController",
+    "design_doc": "docs/devel/design/03-菜单栏状态与多风格原生渲染.md",
+    "design_topic": "MenuBarIndicator"
+  },
+  "why": "当前在 macOS 菜单栏看板底栏按钮或设置中心「配色模式」分段选择器中切换浅色/深色模式时，NSApp.appearance 与 SwiftUI preferredColorScheme 直接瞬切，且 DashboardGlassPanelController.installSurface() 还会移除并重建 surfaceView 与 hostingController.view，视觉生硬跳变。现按用户诉求为明暗极性切换增加从上到下的柔边渐变扫过过渡动画：以旧外观离屏快照 + Core Animation 平滑步进 CAGradientLayer 遮罩在 GPU 合成层自顶向下匀速柔化揭露新外观，兼顾零闪烁、不阻断交互、遵循全局界面动效总开关（C145）与隐藏窗口零开销（C044）。",
+  "precheck": {
+    "description": "确认当前代码库尚无浅色/深色外观切换渐变过渡策略与遮罩实现",
+    "command": "rg -n \"AppearanceTransitionPolicy|AppearanceTransitionOverlay|CAGradientLayer\" apps/macos/Sources || echo \"NO_MATCH\"",
+    "expected": "输出 NO_MATCH（尚未实现外观渐变过渡）",
+    "is_completed": false,
+    "evidence": "2026-12-01 执行返回 Exit 0，输出 NO_MATCH，确认尚未实现。"
+  },
+  "callback": {
+    "before": [
+      "git checkout -b fix/C274-appearance-gradient-transition"
+    ],
+    "after": [
+      "zsh scripts/verify-local.sh",
+      "scripts/adflow-verify --card C274 --to verified --record"
+    ]
+  },
+  "changes": [
+    {
+      "scope": "外观渐变过渡纯策略与遮罩几何契约 (BruceAppCore)",
+      "before": "BruceAppCore 无外观切换过渡策略，无渐变羽化曲线与门控判定。",
+      "after": "新增 AppearanceTransitionPolicy / AppearancePolarity / AppearanceGradientStop / AppearanceMaskLayout，统一定义时长（0.42s）、新外观首帧提交保护延迟（18ms）、34% 柔边平滑步进（smoothstep）渐变停靠点、自上而下遮罩起止坐标及播放门控（仅极性变化 ∧ 窗口可见 ∧ 非最小化 ∧ 未抑制动效）。",
+      "impact": "NativeLifecycleHarness 可对全部门控条件、渐变停靠点单调性与首尾透明度及遮罩起止采样区做确定性单测。"
+    },
+    {
+      "scope": "AppKit Core Animation 自上而下渐变遮罩与多窗口同步协调 (BruceApp)",
+      "before": "ApplicationBootstrap.applyAppearance 仅直接改写 NSApp.appearance；DashboardGlassPanelController.installSurface 每次外观变化均移除并重新挂接 surfaceView 与 hostingController.view。",
+      "after": "新增 AppearanceTransitionOverlayView、AppearanceTransitionHostController 与 AppearanceTransitionCoordinator：切换前截取各可见管理窗口（看板面板 / 设置窗口 / 欢迎向导）的 Retina 旧外观快照并同步盖住窗口，写入新 NSApp.appearance 后若窗口有效明暗极性确实翻转，在 18ms 新外观提交后以单条 GPU CABasicAnimation 将平滑步进 CAGradientLayer 遮罩自顶向下扫出揭露新外观，透传鼠标事件（hitTest 返回 nil）并在连击、缩放或关闭面板时安全取消回收；DashboardGlassPanelController 改为原地更新 DashboardOpaqueSurfaceView 背景色，不再拆装 hostingController.view。",
+      "impact": "看板、设置窗口与欢迎向导切换浅色/深色模式均呈现丝滑自上而下渐变过渡；跟随系统切换到同极性时不触发冗余动画；Windows 恒深色无配色模式，不受影响。"
+    },
+    {
+      "scope": "设计文档 03 动效白名单与规则 30",
+      "before": "设计 03 规则 13 动效白名单未登记外观切换过渡动画，尚无对应视觉与门控条款。",
+      "after": "修订设计 03 规则 13 白名单并新增规则 30（浅色/深色模式切换自上而下柔边渐变过渡），明确门控、时长、柔边梯度、跨窗范围与零重复循环动画约束。",
+      "impact": "与 NativeLifecycleHarness 的装饰性动效源码守卫保持一致，后续演进有明确基线。"
+    }
+  ],
+  "design": {
+    "doc": "docs/devel/design/03-菜单栏状态与多风格原生渲染.md",
+    "topic": "MenuBarIndicator",
+    "modified": true,
+    "rule_diff": {
+      "before": "规则 13 保留基础动效白名单不含外观切换过渡，浅色/深色模式切换直接瞬切且面板重建 surface/hosting 视图。",
+      "after": "规则 13 白名单纳入外观切换自上而下渐变过渡，并新增规则 30 定义快照 + smoothstep CAGradientLayer 遮罩扫过过渡、18ms 提交防闪、极性无变化不播、遵循 motionSuppressed 与 C044 隐藏不播及面板 surface 原地刷新。"
+    }
+  },
+  "verification": {
+    "result": true,
+    "run_id": "local-20261201-15",
+    "user_quote": "确认",
+    "signoff": "sivan (AI代签)",
+    "checks": [
+      {
+        "item": "自动化测试",
+        "true_if": "zsh scripts/verify-local.sh 全绿（Exit 0），含 NativeLifecycleHarness 新增的 AppearanceTransitionPolicy 门控矩阵、smoothstep 渐变停靠点与遮罩起止几何回归测试，且既有装饰性动效源码守卫与 repeatForever 计数保持通过",
+        "false_if": "任一构建或 Harness / 契约测试失败，或触发装饰性动效源码守卫报错",
+        "evidence": "2026-12-01 执行 zsh scripts/verify-local.sh Exit 0：Rust workspace/clippy、20 个 Swift Harness（含 NativeLifecycleHarness 26/26，覆盖 AppearanceTransitionPolicy 门控矩阵 / smoothstep 停靠点 / 真实 CAGradientLayer 自上而下像素渲染回归与隐私/循环源码守卫）、27 项顶层 Node 契约测试及 5 组 Panel 双端对拍全绿，Swift 编译 0 warning。",
+        "result": true
+      },
+      {
+        "item": "行为实测",
+        "true_if": "mac 真机在菜单栏看板底栏按钮与设置中心「配色模式」间切换浅色/深色时，呈现丝滑、无首帧闪烁、自上而下的柔边渐变过渡；同极性切换与「界面动效=始终关闭」时不播放过渡；连续快速切换不残影不卡死",
+        "false_if": "出现方向反转、首帧白闪/黑闪、热力图缺失、点击被遮罩拦截、连击残影或关闭动效后仍播放过渡",
+        "evidence": "2026-12-01 执行 zsh scripts/build-test-app.sh --universal --install 构建并安装 Universal 2 包至 /Applications/Bruce.app（PID 43088，BruceApp SHA256 d5f638e19e1f30e576972e61f04504ccdff15d18f4d719718028b28a6d2b3d38），维护者真机实测浅色/深色模式自上而下渐变过渡后明确确认验收（原话「确认」）。",
+        "result": true
+      },
+      {
+        "item": "反向影响排查",
+        "true_if": "面板卷轴开合、卡片折叠/展开与高度同步、设置窗口缩放与 sheet/弹窗、欢迎向导 780x540 布局、Windows 端与跨端对拍均无退化",
+        "false_if": "面板滚动条/高度动画/圆角裁切、设置窗交互或任何 Harness 出现异常",
+        "evidence": "verify-local.sh 全部 20 个 Harness、变更总账校验、官网同步校验及 5 组 Panel 双端对拍全绿；DashboardGlassPanelController 改为原地刷新背景色不拆装 hostingController.view；Windows 端恒深色未修改。",
+        "result": true
+      }
+    ]
+  },
+  "rejections": [],
+  "sync": {
+    "design_pinned": true,
+    "changelog": true,
+    "commit": "15e39527",
+    "tag": ""
+  },
+  "gate": {
+    "tool": "adflow-verify",
+    "version": "1.8.1",
+    "ran_at": "2026-12-01",
+    "exit_code": 0,
+    "from_status": "verified",
+    "target_status": "closed",
+    "signed_quote": "确认",
+    "signed_rejection_count": 0
+  }
+}
