@@ -34,7 +34,7 @@ public enum CredentialRotationMerge {
     /// 多账号 provider 均返回 true; 未知 provider 返回 false.
     public static func supportsAccountScopedRotation(forProvider provider: String) -> Bool {
         switch provider {
-        case "deepseek", "volcengine", "claude", "grok", "stepfun":
+        case "deepseek", "volcengine", "claude", "grok", "stepfun", "grok-bot", "grokBot":
             return true
         default:
             return false
@@ -56,9 +56,32 @@ public enum CredentialRotationMerge {
         guard !tokens.isEmpty else { return nil }
 
         switch providerID {
-        case .kimi, .zhipu, .jev, .cline, .grokBot:
-            // Kimi / 智谱 / Jev / Cline API key 与 Grok Bot 账号绑定不参与 OAuth 轮换, 无令牌写回.
+        case .kimi, .zhipu, .jev, .cline:
+            // Kimi / 智谱 / Jev / Cline API key 不参与 OAuth 轮换, 无令牌写回.
             return nil
+
+        case .grokBot:
+            // T40: Grok Bot 独立 OAuth 令牌轮换: 更新 accessToken / expiry, 服务端不轮换
+            // refresh_token 时保留既有 refreshToken.
+            var root: [String: Any] = [:]
+            if let existingCredentialJSON,
+               let data = existingCredentialJSON.data(using: .utf8),
+               let object = try? JSONSerialization.jsonObject(with: data),
+               let dict = object as? [String: Any] {
+                root = dict
+            }
+            if let access = tokens["access_token"] {
+                root["accessToken"] = access
+                root.removeValue(forKey: "access_token")
+            }
+            if let refresh = tokens["refresh_token"] {
+                root["refreshToken"] = refresh
+                root.removeValue(forKey: "refresh_token")
+            }
+            if let expiry = tokens["expiry"] {
+                root["expiry"] = expiry
+            }
+            return Self.jsonString(from: root)
 
         case .stepfun:
             // StepFun Oasis-Token 轮换: 更新后的完整 Oasis-Token (纯字符串)

@@ -13,6 +13,8 @@ const NETWORK_ENTRY_POINTS: &[&str] = &[
     "codex_device_poll_once",
     "codex_device_exchange",
     "codex_device_poll_blocking",
+    "grok_bot_login_poll_once",
+    "grok_bot_login_poll_blocking",
     "verify_subscription_following_local",
     "credentials::verify_subscription(",
     "credentials::capture_stepfun_cookie",
@@ -120,6 +122,7 @@ fn known_network_commands_are_async() {
     for name in [
         "codex_device_start",
         "codex_device_poll",
+        "grok_bot_login_poll",
         "verify_subscription",
         "stepfun_web_login_poll",
     ] {

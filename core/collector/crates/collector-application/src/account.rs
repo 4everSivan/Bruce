@@ -455,7 +455,7 @@ mod tests {
     }
 
     #[test]
-    fn grok_bot_plan_injects_collector_owned_data_dir() {
+    fn grok_bot_plan_passes_oauth_tokens_without_local_data_dir() {
         let request: BridgeRequest = serde_json::from_value(json!({
             "schemaVersion": 1,
             "runId": "12345678-1234-4234-9234-123456789abc",
@@ -463,15 +463,15 @@ mod tests {
             "timeouts": {"externalRequestSeconds": 10, "moduleSeconds": 90},
             "context": {
                 "capabilities": ["externalQuotas"],
-                "home": "/fixture-home",
-                "paths": {"grokbot_data": "/fixture-grok-bot"}
+                "home": "/fixture-home"
             },
             "credentials": {
                 "grokBotQuotaAccounts": {
                     "f827599c055f9a8a": {
-                        "display_name": "Grok Bot",
-                        "account": "grok|user_01",
-                        "data_dir": "/elsewhere"
+                        "display_name": "Grok Bot · 账号 1",
+                        "access_token": "fixture-access",
+                        "refresh_token": "fixture-refresh",
+                        "expiry": "1801235861"
                     }
                 }
             }
@@ -482,19 +482,10 @@ mod tests {
         assert_eq!(plans[0].service.id, "grokbot_f827599c055f9a8a");
         assert_eq!(plans[0].service.app, "grok-bot");
         let credential = plans[0].credential.as_ref().unwrap();
-        assert_eq!(credential["data_dir"], "/fixture-grok-bot");
-        assert_eq!(credential["account"], "grok|user_01");
-
-        let mut without_paths = request.clone();
-        without_paths.context.remove("paths");
-        without_paths.context.remove("home");
-        let plans = build_account_plan(&without_paths).unwrap();
-        assert!(plans[0]
-            .credential
-            .as_ref()
-            .unwrap()
-            .get("data_dir")
-            .is_none());
+        assert_eq!(credential["access_token"], "fixture-access");
+        assert_eq!(credential["refresh_token"], "fixture-refresh");
+        assert_eq!(credential["expiry"], "1801235861");
+        assert!(credential.get("data_dir").is_none());
     }
 
     #[test]

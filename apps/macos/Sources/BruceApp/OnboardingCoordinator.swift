@@ -71,6 +71,11 @@ final class OnboardingCoordinator: ObservableObject {
         subscriptions.codexDeviceLogin
     }
 
+    /// Grok Bot PKCE 浏览器登录展示状态 (转发 SubscriptionService, T40).
+    var grokBotLogin: GrokBotLoginPresentation? {
+        subscriptions.grokBotLogin
+    }
+
     private let scheduler: RefreshScheduler
     private let model: AppModel
     private let runtime: AppRuntime
@@ -301,9 +306,17 @@ final class OnboardingCoordinator: ObservableObject {
         subscriptions.importGrokFromPaste(paste)
     }
 
-    /// Grok Bot (T39): 绑定客户端当前登录账号.
-    func connectGrokBot() {
-        subscriptions.connectGrokBot()
+    /// Grok Bot (T40): 独立 PKCE 浏览器登录新账号.
+    func loginGrokBotNewAccount() {
+        subscriptions.loginGrokBotNewAccount()
+    }
+
+    func cancelGrokBotLogin() {
+        subscriptions.cancelGrokBotLogin()
+    }
+
+    func reopenGrokBotLoginPage() {
+        subscriptions.reopenGrokBotLoginPage()
     }
 
     /// OpenCode: 表单录入 API Key 与可选 Workspace ID (C205).

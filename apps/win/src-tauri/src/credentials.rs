@@ -5,6 +5,7 @@ mod ccswitch;
 mod claude_local;
 mod codex_device;
 mod codex_local;
+mod grok_bot_pkce;
 mod grok_local;
 mod lifecycle;
 mod stepfun_web;
@@ -24,6 +25,12 @@ pub use codex_device::{
 pub use codex_local::{
     discover_from_files as codex_discover_from_files, discovery_sources as codex_discovery_sources,
     metadata_payload as codex_metadata_payload,
+};
+pub use grok_bot_pkce::{
+    cancel_session as grok_bot_login_cancel, parse_poll_response as grok_bot_parse_poll_response,
+    pkce_s256_challenge as grok_bot_pkce_s256_challenge,
+    poll_session_once as grok_bot_login_poll_once, start_session as grok_bot_login_start,
+    GrokBotLoginAccount, GrokBotLoginError, GrokBotLoginStart, GrokBotPollOutcome,
 };
 pub use grok_local::{local_grok_status, with_local_grok, GrokLocalStatus};
 pub use lifecycle::{collect_with_recovery, collect_with_recovery_using, CodexRefreshError};
@@ -152,10 +159,19 @@ pub fn validate_credential_payload(field: &str, payload: &Value) -> Result<(), S
             "claudeQuotaAccounts" | "grokQuotaAccounts" | "opencodeGoQuotaAccounts" => {
                 (&["display_name", "oauth"], &[])
             }
-            // T39: 只存已连接的 Grok Bot 客户端账号标识 (非密钥), 数据目录由 Collector 注入。
-            "grokBotQuotaAccounts" => (&["display_name", "account"], &["account"]),
+            // T40: Grok Bot 独立 PKCE OAuth 多账号凭证 (expiry 统一以字符串 epoch 秒落盘).
+            "grokBotQuotaAccounts" => (
+                &["display_name", "access_token", "refresh_token", "expiry"],
+                &["access_token"],
+            ),
             _ => return Err("凭证字段不受支持".to_owned()),
         };
+        if field == "grokBotQuotaAccounts"
+            && account.contains_key("account")
+            && !account.contains_key("access_token")
+        {
+            return Err("Grok Bot 已升级为在线 OAuth 登录，请重新登录".to_owned());
+        }
         if account.keys().any(|key| !allowed.contains(&key.as_str()))
             || required
                 .iter()
@@ -166,16 +182,30 @@ pub fn validate_credential_payload(field: &str, payload: &Value) -> Result<(), S
         {
             return Err("凭证账号字段无效或缺少必填值".to_owned());
         }
-        // T39: 账号键必须由账号标识派生 (与 Collector / mac 同算法), 防止键与账号错位。
+        // T40: access_token 必须是合法 JWT 且账号键由 JWT sub 派生 (与 Collector / mac 同口径).
         if field == "grokBotQuotaAccounts" {
-            let bound = account
-                .get("account")
+            let token = account
+                .get("access_token")
                 .and_then(Value::as_str)
                 .unwrap_or_default();
-            if !collector_provider::is_valid_grok_bot_account(bound)
-                || collector_provider::grok_bot_account_key(bound) != *id
-            {
-                return Err("Grok Bot 账号记录无效".to_owned());
+            let claims = collector_provider::parse_grok_bot_jwt(token)
+                .ok_or_else(|| "Grok Bot access_token 不是合法 JWT".to_owned())?;
+            if collector_provider::grok_bot_account_key(&claims.sub) != *id {
+                return Err("Grok Bot 账号键与令牌主体不匹配".to_owned());
+            }
+            if let Some(refresh) = account.get("refresh_token").and_then(Value::as_str) {
+                if refresh.trim().is_empty()
+                    || refresh
+                        .chars()
+                        .any(|ch| ch.is_whitespace() || ch.is_control() || ch == ';')
+                {
+                    return Err("Grok Bot refresh_token 格式无效".to_owned());
+                }
+            }
+            if let Some(expiry) = account.get("expiry").and_then(Value::as_str) {
+                if expiry.trim().parse::<i64>().is_err() {
+                    return Err("Grok Bot expiry 必须为 epoch 秒字符串".to_owned());
+                }
             }
         }
         // C084: 只读发现写入的是 metadata-only 记录 (authorization_state = reauthRequired,
@@ -838,55 +868,6 @@ pub fn follow_local_grok(root: &Path, home: &Path) -> Result<GrokLocalStatus, St
     Ok(grok_local::status_of(&oauth, now_ms))
 }
 
-/// Grok Bot 连接结果 (T39)。
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum GrokBotConnectStatus {
-    /// 已绑定客户端当前登录账号。
-    Connected,
-    /// 未安装或未登录 Grok Bot, 未写入任何记录。
-    NotSignedIn,
-}
-
-impl GrokBotConnectStatus {
-    pub fn as_str(self) -> &'static str {
-        match self {
-            Self::Connected => "connected",
-            Self::NotSignedIn => "notSignedIn",
-        }
-    }
-}
-
-/// 绑定 Grok Bot 客户端当前登录账号 (T39, design/02 规则 18; 对齐 mac `connectGrokBot`)。
-///
-/// 只读客户端 `client-meta.account-slot` (经共享 `collector-provider`, 与 Collector 同一份
-/// 定位与解析), 不读加密会话与凭据库。单账号语义: 重新连接替换旧绑定, 旧服务 ID 随之消失。
-/// `data_dir` 由调用方按 `collector_provider::grok_bot_data_dir` 解析 (测试注入临时目录,
-/// 不触碰本机真实 %APPDATA%)。
-pub fn connect_grok_bot(root: &Path, data_dir: &Path) -> Result<GrokBotConnectStatus, String> {
-    const FIELD: &str = "grokBotQuotaAccounts";
-    let account = collector_provider::read_grok_bot_active_account(data_dir)
-        .map_err(|error| format!("Grok Bot 登录态读取失败: {}", error.diagnostic.message))?;
-    let Some(account) = account else {
-        return Ok(GrokBotConnectStatus::NotSignedIn);
-    };
-    let account_id = collector_provider::grok_bot_account_key(&account);
-    // C252: 替旧换新必须在同一把锁、同一次原子写入内完成 —— 先逐条删除再写入时，
-    // 中途失败会连原有绑定一起丢失。
-    let _guard = STORE_LOCK.lock().map_err(|_| "凭证存储事务不可用")?;
-    let mut latest = read_raw_credentials(root);
-    if let Some(accounts) = latest.get_mut(FIELD).and_then(Value::as_object_mut) {
-        accounts.retain(|id, _| id == &account_id);
-    }
-    upsert_account(
-        &mut latest,
-        FIELD,
-        &account_id,
-        &json!({ "account": account }),
-    )?;
-    write_payloads_unchecked(root, &latest)?;
-    Ok(GrokBotConnectStatus::Connected)
-}
-
 /// 订阅 Provider 的验证结果 (C082)。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SubscriptionVerification {
@@ -1085,6 +1066,29 @@ fn account_needs_relogin(field: &str, account: &Value, now_ms: i64) -> bool {
                         .values()
                         .any(|entry| claude_local::is_expired(entry.get("expires_at"), now_ms))
                 })
+        }
+        // T40: Grok Bot 独立 OAuth 过期判定 (与 mac `grokBotStatus` 同口径):
+        // access_token 过期但有 refresh_token 视作待刷新放行; 缺失 refresh_token 需重登。
+        "grokBotQuotaAccounts" => {
+            let now_secs = now_ms / 1000;
+            let expiry = account
+                .get("expiry")
+                .and_then(Value::as_str)
+                .and_then(|value| value.trim().parse::<i64>().ok())
+                .or_else(|| {
+                    account
+                        .get("access_token")
+                        .and_then(Value::as_str)
+                        .and_then(collector_provider::parse_grok_bot_jwt)
+                        .and_then(|claims| claims.exp)
+                });
+            let Some(exp) = expiry else {
+                return false;
+            };
+            if exp > now_secs {
+                return false;
+            }
+            !nonempty_string(account.get("refresh_token"))
         }
         _ => false,
     }

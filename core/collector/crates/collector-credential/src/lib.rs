@@ -61,7 +61,7 @@ pub fn validate_credential_updates(
                     "credentialUpdate provider 不受支持",
                 )
             })?;
-        if provider != "kimi" && provider != "stepfun" && provider != "claude" {
+        if !matches!(provider, "kimi" | "stepfun" | "claude" | "grok-bot") {
             return Err(error(
                 "BRIDGE_INVALID_CREDENTIAL_UPDATE",
                 "credentialUpdate provider 不受支持",
@@ -214,6 +214,16 @@ mod tests {
             "kind": "oauthTokens",
             "operation": "replace",
             "credentials": {"access_token": "redacted"}
+        }, {
+            "provider": "grok-bot",
+            "accountId": "f827599c055f9a8a",
+            "kind": "oauthTokens",
+            "operation": "replace",
+            "credentials": {
+                "access_token": "redacted",
+                "refresh_token": "redacted-rt",
+                "expiry": "1801235861"
+            }
         }]);
         assert_eq!(
             validate_credential_updates(&update).unwrap(),

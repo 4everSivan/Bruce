@@ -21,6 +21,12 @@ struct DeviceLoginPresentation: Equatable {
     var stage: Stage
 }
 
+/// Grok Bot 浏览器 PKCE 登录的 UI 展示状态 (T40, design/02 规则 18). 不含 verifier 或 token.
+struct GrokBotLoginPresentation: Equatable {
+    let loginURL: URL
+    var stage: DeviceLoginPresentation.Stage
+}
+
 /// 启动阶段的 Bruce Keychain 准备结果. 不携带账号、路径或凭证内容.
 enum KeychainPreparationResult: Equatable {
     case ready
@@ -44,6 +50,12 @@ final class SubscriptionService {
     }
 
     var codexLoginTask: Task<Void, Never>?
+    /// Grok Bot PKCE 浏览器登录展示状态, nil 表示无进行中的流程 (T40).
+    var grokBotLogin: GrokBotLoginPresentation? {
+        didSet { noteStateChange() }
+    }
+
+    var grokBotLoginTask: Task<Void, Never>?
 
     let model: AppModel
     let configStore: OnboardingConfigurationStore?
@@ -349,6 +361,32 @@ final class SubscriptionService {
             // summaries, 不二次读 Keychain.
             var correctedSummaries = store.summaries(from: index)
             for i in correctedSummaries.indices {
+                if provider == .grokBot {
+                    // T40: 校验 Grok Bot 账号是否为有效 OAuth 令牌; T39 遗留的纯账号字符串
+                    // 绑定一律标为 needsReauthorization, 引导用户重新通过浏览器登录.
+                    let record = try store.loadRecord(for: correctedSummaries[i].accountID)
+                    let status = record.map {
+                        SubscriptionCredentialEvaluator.grokBotStatus(
+                            of: $0.credentialJSON,
+                            now: Date()
+                        )
+                    } ?? .missing
+                    let target: ProviderAccountAuthorizationState = (status == .valid || status == .refreshPending)
+                        ? .connected
+                        : .needsReauthorization
+                    if correctedSummaries[i].authorizationState != target {
+                        try store.updateAuthorizationState(
+                            target,
+                            for: correctedSummaries[i].accountID
+                        )
+                        correctedSummaries[i] = ProviderAccountSummary(
+                            accountID: correctedSummaries[i].accountID,
+                            displayName: correctedSummaries[i].displayName,
+                            authorizationState: target
+                        )
+                    }
+                    continue
+                }
                 if correctedSummaries[i].authorizationState == .needsReauthorization {
                     if let record = try store.loadRecord(for: correctedSummaries[i].accountID),
                        !record.credentialJSON.isEmpty {

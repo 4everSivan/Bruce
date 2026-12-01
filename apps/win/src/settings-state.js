@@ -17,7 +17,7 @@
     ["opencodeGo", "OpenCode", "opencodeGoQuotaAccounts"],
     ["stepfun", "StepFun", "stepfunQuotaAccounts"],
     ["cline", "Cline", "clineQuotaAccounts"],
-    // T39: Grok Bot 只读客户端本机周用量读数 (design/02 规则 18)。
+    // T40: Grok Bot 独立 PKCE OAuth 在线查额与自动刷新 (design/02 规则 18)。
     ["grokBot", "Grok Bot", "grokBotQuotaAccounts"],
   ];
   const CATEGORIES = {

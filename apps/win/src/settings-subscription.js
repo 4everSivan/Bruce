@@ -42,7 +42,7 @@
   // 凭证形态副标题 (mac subscriptionRowSubtitle)
   const CREDENTIAL_FORMS = {
     kimi: "Web 令牌", codex: "OAuth 设备码", claude: "CLI 登录态", grok: "CLI 登录态",
-    opencodeGo: "API Key", stepfun: "Step Plan Token", grokBot: "本机客户端读数",
+    opencodeGo: "API Key", stepfun: "Step Plan Token", grokBot: "OAuth 登录",
   };
   function providerDescriptor(id) { return providers.find(value => value[0] === id) || [id, id, "", ""]; }
   /// 该 Provider 的账号记录。形状不合规的账号在读取侧即被丢弃 (规则 21 fail-closed),
@@ -298,12 +298,12 @@
       guide: "未检测到 Grok 登录态, 请先通过 Grok CLI 登录 (~/.grok/auth.json)",
       pasteLabel: "粘贴 Grok 访问令牌或凭证 JSON",
     },
-    // T39 / 设计规则 18 (对齐 mac GrokBotProviderSettingsSection): 只绑定客户端当前登录账号,
-    // 额度由采集端读取 Grok Bot 本机周用量缓存; 无粘贴 / 密钥字段。
+    // T40 / 设计规则 18 (对齐 mac GrokBotProviderSettingsSection): 独立浏览器 PKCE OAuth 登录,
+    // 支持多账号与自动令牌刷新, 在线查询 The X Subscription 共享周额度; 无密钥表单。
     grokBot: {
-      kind: "clientConnect",
-      guide: "需先在本机打开 Grok Bot 并登录",
-      footnote: "支持 X Subscription 共享周额度与旧版套餐周额度, 仪表盘统一显示「每周」; 读数超过 30 分钟未被 Grok Bot 刷新时标为陈旧",
+      kind: "grokBot",
+      guide: "点击「登录新账号」在浏览器打开 Grok Bot / Cursor 官方登录页并完成授权",
+      footnote: "通过独立 OAuth 令牌在线查询 The X Subscription 共享周额度并自动刷新，支持多账号，无需启动 Grok Bot 客户端",
     },
     opencodeGo: {
       kind: "apiKey",
@@ -485,6 +485,7 @@
       return { api_key: trimmed("apiKey") };
     }
     if (id === "codex") throw new Error("Codex 请使用上方「登录新账号」完成设备码登录");
+    if (id === "grokBot") throw new Error("Grok Bot 请使用上方「登录新账号」完成浏览器 OAuth 授权");
     // Claude / Grok: 粘贴凭证 JSON (Claude 亦接受纯令牌)。
     const raw = (values.paste || "").trim();
     if (!raw) throw new Error("请粘贴凭证 JSON");
@@ -518,9 +519,10 @@
 
   function closeProviderDialog() {
     stopStepFunWebLogin(true);
-    // C259: 关闭弹窗必须停掉 Codex 设备码轮询，避免后台 HTTP 轮询泄漏。
+    // C259: 关闭弹窗必须停掉 Codex 设备码与 Grok Bot PKCE 轮询，避免后台 HTTP 轮询泄漏。
     stopCodexPoll();
     codexDeviceLogin = null;
+    cancelGrokBotLogin(true);
     const host = byId("provider-dialog");
     if (!host) return;
     host.classList.add("hidden");
@@ -668,16 +670,6 @@
       loadGrokLocalStatus();
     }
 
-    // T39: Grok Bot 连接区 (只读客户端账号分片, 不读令牌、不出站)。
-    if (config.kind === "clientConnect" && id === "grokBot") {
-      body.append(node("p", configured
-        ? "已连接 Grok Bot 账号。Grok Bot 切换到其他账号时停止展示, 需在此重新连接。"
-        : "连接 Grok Bot 当前登录的账号, 读取其本机缓存的周用量（%APPDATA%\\Grok Bot）; 不读取登录令牌, 不联网查询。", { class: "hint" }));
-      const act = actions(body);
-      button(act, "cfg-grok-bot-connect", configured ? "重新连接" : "连接当前账号", connectGrokBot, "btn primary");
-      act.append(node("span", null, { id: "cfg-grok-bot-status", role: "status", class: "status-msg" }));
-    }
-
     // 字段组 / 粘贴区
     if (config.kind === "apiKey") {
       for (const [key, label2, placeholder] of config.fields) {
@@ -715,6 +707,9 @@
     } else if (config.kind === "codex") {
       // C084 / 设计规则 23: 设备码登录 + 只读账号发现 (对齐 mac CodexProviderConfigDialog)。
       renderCodexSections(body);
+    } else if (config.kind === "grokBot") {
+      // T40 / 设计规则 18: 独立 PKCE 浏览器 OAuth 登录 (对齐 mac GrokBotProviderSettingsSection)。
+      renderGrokBotSections(body);
     }
 
     body.append(node("p", "只保存到本应用的本机凭据文件 (仅当前用户可读), 不会写入其他应用的数据库", { class: "hint" }));
@@ -768,8 +763,8 @@
     }
     foot.append(node("div", null, { class: "cfg-spacer" }));
     button(foot, `cfg-cancel-${id}`, "取消", closeProviderDialog);
-    // T39: 连接类 (Grok Bot) 由「连接当前账号」完成保存与验证, 不提供密钥表单的保存按钮。
-    if (config.kind !== "clientConnect") {
+    // T40: Grok Bot 由「登录新账号」PKCE OAuth 完成保存与验证, 不提供密钥表单的保存按钮。
+    if (config.kind !== "grokBot") {
       const saveButton = button(foot, `cfg-save-${id}`, "保存并验证", () => saveProviderCredential(id), "btn primary");
       // C096: 必填字段未填齐时「保存并验证」置灰 (对齐 mac), 填齐即启用 —— 不再点后才报错。
       const syncSaveDisabled = () => { saveButton.disabled = !providerFieldsFilled(id); };
@@ -784,8 +779,8 @@
   /// 对话框必填字段是否已填齐 (C096)。mac 在未填齐时置灰「保存并验证」。
   function providerFieldsFilled(id) {
     const config = configFor(id);
-    // 设备码登录类 (Codex) 无密钥字段, 由登录流程自身把关。
-    if (config.kind === "codex") return true;
+    // 设备码 / PKCE 登录类无密钥字段, 由登录流程自身把关。
+    if (config.kind === "codex" || config.kind === "grokBot") return true;
     if (config.kind === "apiKey") {
       // C205: 第 4 元素为 "optional" 的字段跳过必填判定 (对齐 mac isOptional)。
       return (config.fields || []).every(
@@ -1456,18 +1451,123 @@
     if (byId("consent-list") || byId("setting-providers")) renderConsentSummary();
   }
 
-  /// Grok Bot (T39): 绑定客户端当前登录账号, 成功后走统一验证 → 启用 → 定向刷新。
-  async function connectGrokBot() {
+  // ── Grok Bot 独立 PKCE OAuth 登录 (T40 / 设计规则 18) ───────────────────────
+
+  let grokBotLogin = null;
+  let grokBotPollTimer = null;
+  let grokBotPollInFlight = false;
+
+  function renderGrokBotSections(body) {
+    const login = node("div", null, { class: "cfg-extra" });
+    login.append(node("p", "登录新账号：点击后在浏览器打开 Grok Bot / Cursor 官方登录页完成授权（支持多账号）。", { class: "hint" }));
+    const loginAct = actions(login);
+    button(loginAct, "cfg-grok-bot-login", "登录新账号", startGrokBotLogin, "btn primary");
+    loginAct.append(node("span", null, { id: "cfg-grok-bot-status", role: "status", class: "status-msg" }));
+    login.append(node("div", null, { id: "cfg-grok-bot-panel", class: "cfg-device hidden" }));
+    body.append(login);
+    renderGrokBotLoginPanel();
+  }
+
+  function renderGrokBotLoginPanel() {
+    const panel = byId("cfg-grok-bot-panel");
+    if (!panel) return;
+    panel.replaceChildren();
+    if (!grokBotLogin) {
+      panel.classList.add("hidden");
+      return;
+    }
+    panel.classList.remove("hidden");
+    panel.append(node("p", "请在浏览器中完成 Grok Bot / Cursor 账号登录授权，完成后本窗口将自动保存凭证。", { class: "hint" }));
+    const act = actions(panel);
+    button(act, "cfg-grok-bot-reopen", "重新打开登录页", () => {
+      if (grokBotLogin?.loginUrl) {
+        invoke("open_external_link", { url: grokBotLogin.loginUrl }).catch(() => {});
+      }
+    });
+    button(act, "cfg-grok-bot-cancel", "取消", () => cancelGrokBotLogin(false), "btn");
+    act.append(node("span", "等待授权中…", { id: "cfg-grok-bot-stage", role: "status", class: "status-msg" }));
+  }
+
+  function stopGrokBotPoll() {
+    if (grokBotPollTimer) {
+      clearTimeout(grokBotPollTimer);
+      grokBotPollTimer = null;
+    }
+  }
+
+  function scheduleGrokBotPoll() {
+    stopGrokBotPoll();
+    if (!grokBotLogin) return;
+    grokBotPollTimer = setTimeout(pollGrokBotLogin, grokBotLogin.intervalSeconds * 1000);
+  }
+
+  function cancelGrokBotLogin(silent = false) {
+    stopGrokBotPoll();
+    const loginId = grokBotLogin?.loginId || null;
+    grokBotLogin = null;
+    grokBotPollInFlight = false;
+    if (loginId) {
+      invoke("grok_bot_login_cancel", { loginId }).catch(() => {});
+    }
+    if (!silent) {
+      renderGrokBotLoginPanel();
+      message(byId("cfg-grok-bot-status"), "已取消登录");
+    }
+  }
+
+  async function startGrokBotLogin() {
+    cancelGrokBotLogin(true);
+    const status = byId("cfg-grok-bot-status");
     try {
-      const result = await invoke("connect_grok_bot");
-      if (result?.status === "notSignedIn") {
-        message(byId("cfg-grok-bot-status"), "未检测到 Grok Bot 登录态，请先打开 Grok Bot 并登录", "warn");
+      const started = await invoke("grok_bot_login_start");
+      grokBotLogin = {
+        loginId: started.loginId,
+        loginUrl: started.loginUrl,
+        intervalSeconds: Number.isFinite(Number(started.intervalSeconds)) ? Number(started.intervalSeconds) : 2,
+        expiresInSeconds: Number.isFinite(Number(started.expiresInSeconds)) ? Number(started.expiresInSeconds) : 600,
+      };
+      renderGrokBotLoginPanel();
+      message(status, started.browserOpened ? "已在浏览器打开登录页" : "请点击下方按钮打开登录页完成授权");
+      scheduleGrokBotPoll();
+    } catch (error) {
+      grokBotLogin = null;
+      renderGrokBotLoginPanel();
+      message(status, `登录发起失败：${error.message || error}`, "warn");
+    }
+  }
+
+  async function pollGrokBotLogin() {
+    const session = grokBotLogin;
+    if (!session || grokBotPollInFlight) return;
+    grokBotPollInFlight = true;
+    try {
+      const result = await invoke("grok_bot_login_poll", { loginId: session.loginId });
+      grokBotPollInFlight = false;
+      if (grokBotLogin?.loginId !== session.loginId) return;
+      if (result?.status === "pending") {
+        scheduleGrokBotPoll();
+        return;
+      }
+      stopGrokBotPoll();
+      grokBotLogin = null;
+      if (result?.status === "expired") {
+        renderGrokBotLoginPanel();
+        message(byId("cfg-grok-bot-status"), "登录已超时，请重新发起登录", "warn");
         return;
       }
       await loadCredentials();
+      // C252: 登录成功后立即走一次结构校验 → 启用并定向刷新，避免新账号停留在 none/disabled。
       await reverifyProvider("grokBot");
-      renderProviderDialog("grokBot");
-    } catch (error) { message(byId("cfg-grok-bot-status"), `连接失败：${error.message || error}`, "warn"); }
+      rerenderOpenDialog();
+      message(byId("cfg-grok-bot-status"), "已登录 Grok Bot 账号");
+    } catch (error) {
+      grokBotPollInFlight = false;
+      if (grokBotLogin?.loginId !== session.loginId) return;
+      stopGrokBotPoll();
+      grokBotLogin = null;
+      renderGrokBotLoginPanel();
+      message(byId("cfg-grok-bot-status"), `登录失败：${error.message || error}`, "warn");
+    }
   }
 
   async function importGrokFromLocal() {
@@ -1496,6 +1596,7 @@
     removeProvider, sitePickerRow, siteValue, dialogValues, saveProviderCredential,
     reverifyProvider, localTime, renderProviderAddRow, addProvider, reorderProviders,
     buildSubscription, renderClaudeLocalState, loadClaudeLocalStatus, importClaudeFromLocal, renderGrokLocalState,
-    loadGrokLocalStatus, importGrokFromLocal, connectGrokBot,
+    loadGrokLocalStatus, importGrokFromLocal, renderGrokBotSections, renderGrokBotLoginPanel, startGrokBotLogin,
+    scheduleGrokBotPoll, stopGrokBotPoll, cancelGrokBotLogin, pollGrokBotLogin,
   });
 })();

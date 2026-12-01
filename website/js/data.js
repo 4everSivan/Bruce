@@ -229,7 +229,7 @@
     { name: "StepFun", icon: "stepfun", tile: "#0c5efc", tag: "5 小时 · 每周" },
     { name: "OpenCode", icon: "opencode", tile: "#8a63d2", tag: "5 小时 · 每周 · 每月" },
     { name: "Grok", icon: "grok-icon", tile: "#111111", tag: "每月配额" },
-    { name: "Grok Bot", icon: "grok-icon", tile: "#111111", tag: "每周 · 本机缓存" },
+    { name: "Grok Bot", icon: "grok-icon", tile: "#111111", tag: "每周 · OAuth 多账号" },
   ];
 
   /* ---------- pricing rows, from the built-in catalog ------------ */

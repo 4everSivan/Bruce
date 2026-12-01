@@ -219,12 +219,6 @@
           "markdownDescription": "Enables the codex_import_discovered command without any pre-configured scope."
         },
         {
-          "description": "Enables the connect_grok_bot command without any pre-configured scope.",
-          "type": "string",
-          "const": "allow-connect-grok-bot",
-          "markdownDescription": "Enables the connect_grok_bot command without any pre-configured scope."
-        },
-        {
           "description": "Enables the credential_allowlist command without any pre-configured scope.",
           "type": "string",
           "const": "allow-credential-allowlist",
@@ -319,6 +313,24 @@
           "type": "string",
           "const": "allow-get-usage-analytics",
           "markdownDescription": "Enables the get_usage_analytics command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the grok_bot_login_cancel command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-grok-bot-login-cancel",
+          "markdownDescription": "Enables the grok_bot_login_cancel command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the grok_bot_login_poll command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-grok-bot-login-poll",
+          "markdownDescription": "Enables the grok_bot_login_poll command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the grok_bot_login_start command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-grok-bot-login-start",
+          "markdownDescription": "Enables the grok_bot_login_start command without any pre-configured scope."
         },
         {
           "description": "Enables the grok_local_status command without any pre-configured scope.",
@@ -597,12 +609,6 @@
           "markdownDescription": "Denies the codex_import_discovered command without any pre-configured scope."
         },
         {
-          "description": "Denies the connect_grok_bot command without any pre-configured scope.",
-          "type": "string",
-          "const": "deny-connect-grok-bot",
-          "markdownDescription": "Denies the connect_grok_bot command without any pre-configured scope."
-        },
-        {
           "description": "Denies the credential_allowlist command without any pre-configured scope.",
           "type": "string",
           "const": "deny-credential-allowlist",
@@ -697,6 +703,24 @@
           "type": "string",
           "const": "deny-get-usage-analytics",
           "markdownDescription": "Denies the get_usage_analytics command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the grok_bot_login_cancel command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-grok-bot-login-cancel",
+          "markdownDescription": "Denies the grok_bot_login_cancel command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the grok_bot_login_poll command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-grok-bot-login-poll",
+          "markdownDescription": "Denies the grok_bot_login_poll command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the grok_bot_login_start command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-grok-bot-login-start",
+          "markdownDescription": "Denies the grok_bot_login_start command without any pre-configured scope."
         },
         {
           "description": "Denies the grok_local_status command without any pre-configured scope.",

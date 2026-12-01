@@ -199,7 +199,7 @@ export function memoryStorage(initial = {}) {
   };
 }
 export async function settle() { await new Promise(resolve => setImmediate(resolve)); }
-export async function boot({ html = "index.html", panel = fixture, settings = defaults, reject = {}, accounts = [], rejections = [], dialogPath = "C:\\\\Users\\\\demo\\\\导出.csv", workbench = analytics, claudeLocal = { status: "followed", storedAccountCount: 0 }, verify = { status: "ok", reason: null }, grokLocal = { status: "followed", storedAccountCount: 0 }, grokBotConnect = { status: "connected" }, codexSources = { cliAuth: true, ccSwitch: true }, codexStart = { deviceAuthId: "dev-1", userCode: "ABCD-1234", verificationUrl: "https://auth.openai.com/codex/device", intervalSeconds: 0, expiresInSeconds: 900, browserOpened: true }, codexPoll = [{ status: "pending" }, { status: "authorized", accountId: "acct-1", email: "a@b.c" }], codexImport = { added: 1 }, stepfunOpen = { site: "domestic", url: "https://platform.stepfun.com/step-plan", intervalMs: 2000 }, stepfunPoll = [{ status: "waiting", currentUrl: "https://platform.stepfun.com/step-plan", message: "等待 🇨🇳 国内站 登录完成中..." }, { status: "captured", site: "domestic", currentUrl: "https://platform.stepfun.com/step-plan", accountId: "stepfun-web1", message: "🎉 检测到 🇨🇳 国内站 登录完成，已提取 Oasis-Token" }], stepfunClear = { url: "https://platform.stepfun.com/step-plan", message: "已清空 🇨🇳 国内站 登录缓存，正在刷新..." }, pricingCatalogState = null, storage = null, pendingPane = null, requestLog = requestLogFixture } = {}) {
+export async function boot({ html = "index.html", panel = fixture, settings = defaults, reject = {}, accounts = [], rejections = [], dialogPath = "C:\\\\Users\\\\demo\\\\导出.csv", workbench = analytics, claudeLocal = { status: "followed", storedAccountCount: 0 }, verify = { status: "ok", reason: null }, grokLocal = { status: "followed", storedAccountCount: 0 }, grokBotStart = { loginId: "gb-1", loginUrl: "https://cursor.com/loginDeepControl?challenge=test&uuid=u1&mode=login&redirectTarget=cli", intervalSeconds: 0, expiresInSeconds: 600, browserOpened: true }, grokBotPoll = [{ status: "pending" }, { status: "authorized", accountId: "f827599c055f9a8a" }], codexSources = { cliAuth: true, ccSwitch: true }, codexStart = { deviceAuthId: "dev-1", userCode: "ABCD-1234", verificationUrl: "https://auth.openai.com/codex/device", intervalSeconds: 0, expiresInSeconds: 900, browserOpened: true }, codexPoll = [{ status: "pending" }, { status: "authorized", accountId: "acct-1", email: "a@b.c" }], codexImport = { added: 1 }, stepfunOpen = { site: "domestic", url: "https://platform.stepfun.com/step-plan", intervalMs: 2000 }, stepfunPoll = [{ status: "waiting", currentUrl: "https://platform.stepfun.com/step-plan", message: "等待 🇨🇳 国内站 登录完成中..." }, { status: "captured", site: "domestic", currentUrl: "https://platform.stepfun.com/step-plan", accountId: "stepfun-web1", message: "🎉 检测到 🇨🇳 国内站 登录完成，已提取 Oasis-Token" }], stepfunClear = { url: "https://platform.stepfun.com/step-plan", message: "已清空 🇨🇳 国内站 登录缓存，正在刷新..." }, pricingCatalogState = null, storage = null, pendingPane = null, requestLog = requestLogFixture } = {}) {
   const htmlSource = readFileSync(resolve("apps/win/src", html), "utf8");
   const document = parseHTML(htmlSource);
   const calls = [], errors = [], events = new Map();
@@ -264,15 +264,20 @@ export async function boot({ html = "index.html", panel = fixture, settings = de
     // C085: Grok 本机只读跟随。
     if (command === "grok_local_status") return structuredClone(grokLocal);
     if (command === "import_grok_from_local") return { status: grokLocal.status };
-    // T39: Grok Bot 绑定客户端当前登录账号 (连接成功后写入一条账号记录)。
-    if (command === "connect_grok_bot") {
-      if (grokBotConnect.status === "connected") {
+    // T40: Grok Bot 独立 PKCE OAuth 浏览器登录 (支持多账号)。
+    if (command === "grok_bot_login_start") return structuredClone(grokBotStart);
+    if (command === "grok_bot_login_cancel") return null;
+    if (command === "grok_bot_login_poll") {
+      const next = grokBotPoll.shift() ?? { status: "pending" };
+      if (next.status === "authorized") {
+        const id = next.accountId || "f827599c055f9a8a";
+        const count = state.accounts.filter(a => a.field === "grokBotQuotaAccounts" && a.accountId !== id).length;
         state.accounts = [
-          ...state.accounts.filter(a => a.field !== "grokBotQuotaAccounts"),
-          { field: "grokBotQuotaAccounts", accountId: "f827599c055f9a8a", displayName: "Grok Bot · 账号 1", authorizationState: "connected", usable: true },
+          ...state.accounts.filter(a => !(a.field === "grokBotQuotaAccounts" && a.accountId === id)),
+          { field: "grokBotQuotaAccounts", accountId: id, displayName: `Grok Bot · 账号 ${count + 1}`, authorizationState: "connected", usable: true },
         ];
       }
-      return structuredClone(grokBotConnect);
+      return structuredClone(next);
     }
     if (command === "verify_subscription") return structuredClone(typeof verify === "function" ? verify(args) : verify);
     if (command === "ccswitch_status") return { available: true };

@@ -465,11 +465,16 @@ extension SubscriptionService {
                 finishVerification(.grok, status: .needsRelogin)
             }
         case .grokBot:
-            // T39: 连接记录只含账号标识; 账号是否仍为客户端当前账号由每轮采集判定.
-            if GrokBotLocalClient.isValidAccount(record.credentialJSON) {
+            // T40: 独立 PKCE OAuth 凭证校验; 旧 T39 纯账号字符串判 expired → needsRelogin.
+            switch SubscriptionCredentialEvaluator.grokBotStatus(
+                of: record.credentialJSON, now: Date()
+            ) {
+            case .valid, .refreshPending:
                 finishVerification(.grokBot, status: .ok)
-            } else {
-                model.setSettingsError("Grok Bot 连接记录无效, 请重新连接", for: .grokBot)
+            case .expired:
+                finishVerification(.grokBot, status: .needsRelogin)
+            case .missing, .malformed:
+                model.setSettingsError("Grok Bot 凭证无效, 请重新通过浏览器登录", for: .grokBot)
             }
         case .opencodeGo:
             switch SubscriptionCredentialEvaluator.opencodeGoStatus(

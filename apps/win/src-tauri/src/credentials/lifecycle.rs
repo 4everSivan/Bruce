@@ -226,6 +226,7 @@ fn apply_updates(
         match update["provider"].as_str() {
             Some("stepfun") => apply_stepfun_update(root, expected, &update)?,
             Some("claude") => apply_claude_update(root, expected, &update)?,
+            Some("grok-bot") => apply_grok_bot_update(root, expected, &update)?,
             // Kimi API keys do not rotate (same rule as mac CredentialRotationMerge).
             _ => diagnostic(response, "CREDENTIAL_UPDATE_UNSUPPORTED", false),
         }
@@ -332,6 +333,63 @@ fn merge_claude_tokens(mut account: Value, tokens: &Value) -> Value {
         entry["expiresAt"] = json!((secs * 1000.0) as i64);
     }
     account
+}
+/// T40: Grok Bot 独立 OAuth 令牌轮换写回 (对齐 mac `CredentialRotationMerge` 与 C171/C252):
+/// - 校验新 `access_token` 为同一 `accountId` 派生的合法 JWT;
+/// - 服务端未轮换 `refresh_token` 时保留旧 `refresh_token`;
+/// - `expiry` 统一存为字符串 epoch 秒 (若更新未显式带 `expiry` 则回退 JWT `exp`);
+/// - 经 `compare_and_replace` 在 `STORE_LOCK` 内基于原始凭据原子写回, 中途被删除/替换则放弃。
+fn apply_grok_bot_update(
+    root: &Path,
+    expected: &CredentialPayloads,
+    update: &Value,
+) -> Result<(), String> {
+    let id = update["accountId"].as_str().unwrap();
+    let Some(old) = expected.get("grokBotQuotaAccounts").and_then(|v| v.get(id)) else {
+        return Ok(());
+    };
+    let creds = &update["credentials"];
+    let Some(access_token) = creds
+        .get("access_token")
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+    else {
+        return Ok(());
+    };
+    let Some(claims) = collector_provider::parse_grok_bot_jwt(access_token) else {
+        return Ok(());
+    };
+    if collector_provider::grok_bot_account_key(&claims.sub) != id {
+        return Ok(());
+    }
+    let mut updated = old.clone();
+    updated["access_token"] = json!(access_token);
+    if let Some(refresh_token) = creds
+        .get("refresh_token")
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .filter(|value| {
+            !value.is_empty()
+                && !value
+                    .chars()
+                    .any(|ch| ch.is_whitespace() || ch.is_control() || ch == ';')
+        })
+    {
+        updated["refresh_token"] = json!(refresh_token);
+    }
+    let next_expiry = creds
+        .get("expiry")
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .filter(|value| value.parse::<i64>().is_ok())
+        .map(str::to_owned)
+        .or_else(|| claims.exp.map(|exp| exp.to_string()));
+    if let Some(expiry) = next_expiry {
+        updated["expiry"] = json!(expiry);
+    }
+    compare_and_replace(root, "grokBotQuotaAccounts", id, old, &updated)?;
+    Ok(())
 }
 fn identity_matches(id: &str, tokens: &Value) -> bool {
     for key in ["access_token", "id_token"] {
@@ -774,5 +832,113 @@ mod tests {
             let key = case["expectedKey"].as_str().unwrap();
             assert_eq!(merged["oauth"][key], case["expected"], "{}", case["name"]);
         }
+    }
+    fn grok_bot_jwt(sub: &str, exp: i64) -> String {
+        let header = URL_SAFE_NO_PAD.encode(br#"{"alg":"HS256","typ":"JWT"}"#);
+        let payload = URL_SAFE_NO_PAD.encode(
+            serde_json::to_vec(&json!({"sub": sub, "exp": exp, "type": "session"})).unwrap(),
+        );
+        format!("{header}.{payload}.fixture-sig")
+    }
+    #[test]
+    fn grok_bot_rotation_updates_access_token_and_preserves_refresh_token_even_on_error() {
+        let root = root();
+        let account_id = collector_provider::grok_bot_account_key("grok|user_01");
+        let old_jwt = grok_bot_jwt("grok|user_01", 1_796_000_000);
+        let new_jwt = grok_bot_jwt("grok|user_01", 1_806_000_000);
+        let creds: CredentialPayloads = serde_json::from_value(json!({
+            "grokBotQuotaAccounts": {
+                account_id.clone(): {
+                    "display_name": "Grok Bot · 主账号",
+                    "access_token": old_jwt,
+                    "refresh_token": "fixture-rt",
+                    "expiry": "1796000000"
+                }
+            }
+        }))
+        .unwrap();
+        save_credentials(&root, &creds).unwrap();
+        let result = collect_with_recovery_using(
+            &root,
+            creds,
+            |_| {
+                let mut r = response();
+                r.status = ResponseStatus::Error;
+                r.artifact = None;
+                r.credential_updates.push(json!({
+                    "provider": "grok-bot",
+                    "accountId": account_id,
+                    "kind": "oauthTokens",
+                    "operation": "replace",
+                    "credentials": {
+                        "access_token": new_jwt,
+                        "expiry": "1806000000"
+                    }
+                }));
+                Ok(r)
+            },
+            |_| panic!("no codex challenge"),
+        )
+        .unwrap();
+        assert!(!has_unsupported(&result));
+        let stored = &load_credentials(&root)["grokBotQuotaAccounts"][&account_id];
+        assert_eq!(stored["display_name"], "Grok Bot · 主账号");
+        assert_eq!(stored["access_token"], new_jwt);
+        assert_eq!(stored["refresh_token"], "fixture-rt");
+        assert_eq!(stored["expiry"], "1806000000");
+    }
+    #[test]
+    fn grok_bot_rotation_skips_when_user_replaced_account_midrun() {
+        let root = root();
+        let account_id = collector_provider::grok_bot_account_key("grok|user_01");
+        let old_jwt = grok_bot_jwt("grok|user_01", 1_796_000_000);
+        let user_jwt = grok_bot_jwt("grok|user_01", 1_809_000_000);
+        let stale_jwt = grok_bot_jwt("grok|user_01", 1_806_000_000);
+        let creds: CredentialPayloads = serde_json::from_value(json!({
+            "grokBotQuotaAccounts": {
+                account_id.clone(): {
+                    "display_name": "Grok Bot · 账号 1",
+                    "access_token": old_jwt,
+                    "refresh_token": "rt-old",
+                    "expiry": "1796000000"
+                }
+            }
+        }))
+        .unwrap();
+        save_credentials(&root, &creds).unwrap();
+        collect_with_recovery_using(
+            &root,
+            creds,
+            |_| {
+                save_credential_account(
+                    &root,
+                    "grokBotQuotaAccounts",
+                    &account_id,
+                    &json!({
+                        "access_token": user_jwt,
+                        "refresh_token": "rt-user",
+                        "expiry": "1809000000"
+                    }),
+                )
+                .unwrap();
+                let mut r = response();
+                r.credential_updates.push(json!({
+                    "provider": "grok-bot",
+                    "accountId": account_id,
+                    "kind": "oauthTokens",
+                    "operation": "replace",
+                    "credentials": {
+                        "access_token": stale_jwt,
+                        "expiry": "1806000000"
+                    }
+                }));
+                Ok(r)
+            },
+            |_| panic!("no codex challenge"),
+        )
+        .unwrap();
+        let stored = &load_credentials(&root)["grokBotQuotaAccounts"][&account_id];
+        assert_eq!(stored["access_token"], user_jwt);
+        assert_eq!(stored["refresh_token"], "rt-user");
     }
 }

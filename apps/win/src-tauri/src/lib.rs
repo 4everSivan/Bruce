@@ -788,10 +788,14 @@ mod desktop {
 
     /// `ShellExecuteW` 可能委托经 COM 激活的 Shell 扩展, 须在已初始化 COM 的主 (STA)
     /// 线程调用: async command 运行在 Tokio 工作线程, 故派回主线程执行并等待结果 (C109)。
-    async fn open_external_url_on_main_thread(app: &tauri::AppHandle, url: &'static str) -> bool {
+    async fn open_external_url_on_main_thread(
+        app: &tauri::AppHandle,
+        url: impl Into<String>,
+    ) -> bool {
+        let url = url.into();
         let (sender, receiver) = std::sync::mpsc::channel();
         let scheduled = app.run_on_main_thread(move || {
-            let _ = sender.send(open_external_url(url).is_ok());
+            let _ = sender.send(open_external_url(&url).is_ok());
         });
         if scheduled.is_err() {
             return false;
@@ -951,13 +955,66 @@ mod desktop {
         Ok(serde_json::json!({"status": status.as_str()}))
     }
 
-    /// 绑定 Grok Bot 客户端当前登录账号 (T39): 只读客户端账号分片, 不读会话、不回写。
-    /// 刷新由设置页的验证 → 启用 → 定向刷新统一触发 (连接时尚未启用, 此处不刷新)。
+    /// Grok Bot 独立 PKCE 登录第一步 (T40 / design/02 规则 18): 在后端内存生成 PKCE
+    /// `verifier` (绝不返回给前端 JS), 拼装登录页 URL 并尝试通过系统默认浏览器打开。
     #[tauri::command]
-    fn connect_grok_bot() -> Result<serde_json::Value, String> {
-        let data_dir = collector_provider::grok_bot_data_dir(&paths::home_root());
-        let status = credentials::connect_grok_bot(&paths::data_root(), &data_dir)?;
-        Ok(serde_json::json!({"status": status.as_str()}))
+    async fn grok_bot_login_start(app: tauri::AppHandle) -> Result<serde_json::Value, String> {
+        let started = credentials::grok_bot_login_start(chrono::Utc::now().timestamp());
+        let browser_opened =
+            open_external_url_on_main_thread(&app, started.login_url.clone()).await;
+        Ok(serde_json::json!({
+            "loginId": started.login_id,
+            "loginUrl": started.login_url,
+            "intervalSeconds": started.interval_secs,
+            "expiresInSeconds": started.expires_in_secs,
+            "browserOpened": browser_opened,
+        }))
+    }
+
+    /// Grok Bot 独立 PKCE 登录第二步 (T40): 单次轮询 (前端按 interval 驱动)。
+    /// 阻塞 HTTP 与磁盘写入全部置于 `off_main_thread`, 授权完成后写入 `grokBotQuotaAccounts`。
+    #[tauri::command]
+    async fn grok_bot_login_poll(
+        app: tauri::AppHandle,
+        login_id: String,
+    ) -> Result<serde_json::Value, String> {
+        off_main_thread(move || grok_bot_login_poll_blocking(&app, login_id)).await?
+    }
+
+    /// 单次 PKCE 轮询 + 落库 (均为阻塞 HTTP / 磁盘), 只在 `off_main_thread` 内调用。
+    fn grok_bot_login_poll_blocking(
+        app: &tauri::AppHandle,
+        login_id: String,
+    ) -> Result<serde_json::Value, String> {
+        match credentials::grok_bot_login_poll_once(&login_id, chrono::Utc::now().timestamp())
+            .map_err(|e| e.message())?
+        {
+            credentials::GrokBotPollOutcome::Pending => {
+                Ok(serde_json::json!({"status": "pending"}))
+            }
+            credentials::GrokBotPollOutcome::Expired => {
+                Ok(serde_json::json!({"status": "expired"}))
+            }
+            credentials::GrokBotPollOutcome::Authorized(account) => {
+                credentials::save_credential_account(
+                    &paths::data_root(),
+                    "grokBotQuotaAccounts",
+                    &account.account_id,
+                    &account.to_payload(),
+                )?;
+                app.state::<SchedulerControl>().request_manual_refresh();
+                Ok(serde_json::json!({
+                    "status": "authorized",
+                    "accountId": account.account_id,
+                }))
+            }
+        }
+    }
+
+    /// 取消进行中的 Grok Bot PKCE 登录会话并清理后端内存中的 `verifier`。
+    #[tauri::command]
+    fn grok_bot_login_cancel(login_id: String) {
+        credentials::grok_bot_login_cancel(&login_id);
     }
 
     /// 订阅 Provider 验证 (C082): 结构校验口径与写入路径一致, 返回
@@ -1598,7 +1655,9 @@ mod desktop {
                 import_claude_from_local,
                 grok_local_status,
                 import_grok_from_local,
-                connect_grok_bot,
+                grok_bot_login_start,
+                grok_bot_login_poll,
+                grok_bot_login_cancel,
                 get_settings,
                 save_settings_command,
                 credential_allowlist,

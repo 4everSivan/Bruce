@@ -1,0 +1,32 @@
+{
+  "currentPeriodStart": "2026-11-30T13:57:41.228Z",
+  "nextResetTimestampUtc": "2026-12-07T13:57:41.228Z",
+  "usagePercent": 0.23835319609967498,
+  "hasAvailableUsage": true,
+  "hasNonZeroIncludedLimit": true,
+  "upgradeRecommendation": {
+    "cta": {
+      "label": "Manage Plan",
+      "url": "https://cursor.com/dashboard?tab=billing"
+    },
+    "supportingText": "View, change, or upgrade your plan in your dashboard",
+    "kind": "manage-plan-on-cursor"
+  },
+  "onDemandSettings": {
+    "visible": true,
+    "eligible": true,
+    "dashboardUrl": "https://cursor.com/dashboard/spending"
+  },
+  "grokPlanLabel": "Grok Bot Plan",
+  "cursorPlanName": "Premium",
+  "isUnified": true,
+  "billingBrand": "SAND_BILLING_BRAND_GROK",
+  "unifiedBillingUrl": "https://cursor.com/dashboard?tab=billing",
+  "prepaidAvailableCents": "0",
+  "wouldRefuseSend": false,
+  "additionalUsageLimit": {
+    "state": "STATE_NONE",
+    "spentCents": "0",
+    "resetsAt": "2027-01-01T00:00:00Z"
+  }
+}

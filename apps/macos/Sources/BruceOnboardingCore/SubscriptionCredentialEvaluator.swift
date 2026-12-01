@@ -162,6 +162,35 @@ public enum SubscriptionCredentialEvaluator {
         return .expired
     }
 
+    // MARK: - Grok Bot (T40)
+
+    /// Grok Bot 凭证健康判定 (T40, design/02 规则 18):
+    /// - 合法 OAuth JSON (含有效 JWT accessToken): 未过期 → valid; 已过期但有 refreshToken → refreshPending; 无 refreshToken → expired;
+    /// - 旧 T39 纯账号字符串绑定 (无 accessToken): 判 expired (待重新通过浏览器登录, 不读客户端文件);
+    /// - 空串 → missing; 其余非法格式 → malformed.
+    public static func grokBotStatus(
+        of json: String,
+        now: Date
+    ) -> SubscriptionCredentialStatus {
+        let trimmed = json.trimmingCharacters(in: .whitespacesAndNewlines)
+        if trimmed.isEmpty {
+            return .missing
+        }
+        if let oauth = GrokBotAccountIdentity.parseStoredOAuth(from: trimmed) {
+            if let expiry = oauth.expiry, Double(expiry) < now.timeIntervalSince1970 {
+                if let refresh = oauth.refreshToken, !refresh.isEmpty {
+                    return .refreshPending
+                }
+                return .expired
+            }
+            return .valid
+        }
+        if GrokBotAccountIdentity.isLegacyT39Binding(trimmed) {
+            return .expired
+        }
+        return .malformed
+    }
+
     // MARK: - 辅助
 
     /// 解析 JSON 字符串为对象; 非对象或解析失败返回 nil.

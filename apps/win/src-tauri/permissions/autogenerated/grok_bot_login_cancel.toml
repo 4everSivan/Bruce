@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-grok-bot-login-cancel"
+description = "Enables the grok_bot_login_cancel command without any pre-configured scope."
+commands.allow = ["grok_bot_login_cancel"]
+
+[[permission]]
+identifier = "deny-grok-bot-login-cancel"
+description = "Denies the grok_bot_login_cancel command without any pre-configured scope."
+commands.deny = ["grok_bot_login_cancel"]

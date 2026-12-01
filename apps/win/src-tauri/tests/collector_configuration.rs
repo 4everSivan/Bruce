@@ -108,13 +108,18 @@ fn configured_local_request_crosses_real_bridge_with_price_overrides() {
     assert!(response.artifact.is_some(), "{:?}", response.diagnostics);
 }
 
-/// T39: Grok Bot 启用后只装配已连接账号 (account / display_name), 不携带数据目录;
-/// 数据目录由 Collector 注入 (design/02 规则 18)。未启用时不装配。
+/// T40: Grok Bot 启用后只装配独立 OAuth 凭据 (display_name / access_token / refresh_token / expiry),
+/// 不携带任何本机客户端数据目录 (design/02 规则 18)。未启用时不装配。
 #[test]
 fn grok_bot_assembles_bound_account_only_when_enabled() {
     let credentials: CredentialPayloads = serde_json::from_value(json!({
         "grokBotQuotaAccounts": {
-            "f827599c055f9a8a": {"account": "grok|user_01", "display_name": "Grok Bot · 账号 1"}
+            "f827599c055f9a8a": {
+                "display_name": "Grok Bot · 账号 1",
+                "access_token": "fixture-header.fixture-payload.fixture-sig",
+                "refresh_token": "fixture-rt",
+                "expiry": "1801235861"
+            }
         }
     }))
     .unwrap();
@@ -129,7 +134,14 @@ fn grok_bot_assembles_bound_account_only_when_enabled() {
     let request = build_configured_request(chrono::Local::now(), &credentials, &settings);
     assert_eq!(
         request.credentials["grokBotQuotaAccounts"],
-        json!({"f827599c055f9a8a": {"account": "grok|user_01", "display_name": "Grok Bot · 账号 1"}})
+        json!({
+            "f827599c055f9a8a": {
+                "display_name": "Grok Bot · 账号 1",
+                "access_token": "fixture-header.fixture-payload.fixture-sig",
+                "refresh_token": "fixture-rt",
+                "expiry": "1801235861"
+            }
+        })
     );
     assert!(!serde_json::to_string(&request)
         .unwrap()

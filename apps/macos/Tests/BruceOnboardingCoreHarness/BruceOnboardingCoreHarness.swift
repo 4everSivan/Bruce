@@ -187,8 +187,8 @@ struct BruceOnboardingCoreHarness {
         try codexCustomNameOverridesAndBackwardCompatibility()
         try welcomeOnboardingConfigPersistenceAndUpgradeRules()
         try launchAtLoginConfigPersistenceRoundTrip()
-        try grokBotSliceNameAndAccountKeyMatchRustContract()
-        try grokBotActiveAccountReaderBoundaries()
+        try grokBotAccountKeyAndJWTContract()
+        try grokBotPollEvaluatorAndRotationContract()
         try grokBotRegistryAndDispatch()
         print("BruceOnboardingCore tests passed: 184")
     }

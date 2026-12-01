@@ -8,14 +8,15 @@ use std::path::PathBuf;
 
 use base64::Engine;
 use bruce_win_lib::credentials::{
-    app_data_root_with, capture_stepfun_cookie_with, connect_grok_bot, credential_accounts,
-    credential_rejections, follow_local_claude, follow_local_grok, import_codex_discovered,
+    app_data_root_with, capture_stepfun_cookie_with, credential_accounts, credential_rejections,
+    follow_local_claude, follow_local_grok, grok_bot_login_cancel, grok_bot_login_poll_once,
+    grok_bot_login_start, grok_bot_parse_poll_response, import_codex_discovered,
     import_volcengine_from_cc_switch, load_credentials, local_claude_status, local_grok_status,
     merge_credentials, read_credential_store_bytes, read_raw_credentials,
     remove_provider_credentials, rename_credential_account, save_credential_account,
     save_credentials, stepfun_account_id, validate_credential_payload, verify_subscription,
     verify_subscription_following_local, verify_subscription_with, with_local_claude,
-    ClaudeLocalStatus, CredentialPayloads, DeepSeekProbe, GrokBotConnectStatus, GrokLocalStatus,
+    ClaudeLocalStatus, CredentialPayloads, DeepSeekProbe, GrokBotPollOutcome, GrokLocalStatus,
     StepFunCaptureOutcome, StepFunCookieCandidate, StepFunRemoteTransport, StepFunSite,
     StepFunVerifyRequest, SubscriptionVerification,
 };
@@ -1596,91 +1597,203 @@ fn save_credential_account_defaults_and_preserves_custom_name() {
     let _ = fs::remove_dir_all(&root);
 }
 
-// MARK: - Grok Bot 账号连接 (T39 / 设计规则 18)
+// MARK: - Grok Bot 独立 PKCE OAuth 多账号与旧绑定处置 (T40 / 设计规则 18)
 
-const GROK_BOT_SLOT_FILE: &str =
-    "onqw4zbomnwgszlooqxhg3djmnss4y3mnfsw45bnnvsxiyjomfrwg33vnz2c243mn52a.blob";
-
-/// 临时 Grok Bot 数据目录; `account` 为 None 时只建目录 (未登录)。不触碰本机真实 %APPDATA%。
-fn grok_bot_data_dir(root: &std::path::Path, account: Option<&str>) -> PathBuf {
-    let dir = root.join("Grok Bot");
-    let slices = dir.join("sand-client-persistence");
-    fs::create_dir_all(&slices).unwrap();
-    if let Some(account) = account {
-        fs::write(
-            slices.join(GROK_BOT_SLOT_FILE),
-            json!({"schemaVersion": 1, "value": account}).to_string(),
-        )
-        .unwrap();
-    }
-    dir
+fn make_grok_bot_jwt(sub: &str, exp: i64) -> String {
+    let header =
+        base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(br#"{"alg":"HS256","typ":"JWT"}"#);
+    let payload = base64::engine::general_purpose::URL_SAFE_NO_PAD
+        .encode(serde_json::to_vec(&json!({ "sub": sub, "exp": exp, "type": "session" })).unwrap());
+    format!("{header}.{payload}.fixture-sig")
 }
 
 #[test]
-fn grok_bot_connect_binds_active_account_and_replaces_previous_binding() {
+fn grok_bot_oauth_multi_account_login_rename_and_expiry_verification() {
     let root = temp_root();
-    let data_dir = grok_bot_data_dir(&root, None);
-    assert_eq!(
-        connect_grok_bot(&root, &data_dir).unwrap(),
-        GrokBotConnectStatus::NotSignedIn
-    );
-    assert!(!load_credentials(&root).contains_key("grokBotQuotaAccounts"));
+    let far_future = chrono::Utc::now().timestamp() + 86_400 * 30;
+    let expired = chrono::Utc::now().timestamp() - 3_600;
 
-    let data_dir = grok_bot_data_dir(&root, Some("grok|user_01"));
-    assert_eq!(
-        connect_grok_bot(&root, &data_dir).unwrap(),
-        GrokBotConnectStatus::Connected
-    );
+    // 1. 模拟两次 PKCE 轮询响应保存 2 个账号, 账号键与 Collector/mac 锚点一致。
+    let jwt1 = make_grok_bot_jwt("grok|user_01", far_future);
+    let body1 = serde_json::to_vec(&json!({
+        "accessToken": jwt1,
+        "refreshToken": "fixture-rt-1"
+    }))
+    .unwrap();
+    let GrokBotPollOutcome::Authorized(account1) =
+        grok_bot_parse_poll_response(&body1, 200).unwrap()
+    else {
+        panic!("应解析为 Authorized");
+    };
+    assert_eq!(account1.account_id, "f827599c055f9a8a");
+    save_credential_account(
+        &root,
+        "grokBotQuotaAccounts",
+        &account1.account_id,
+        &account1.to_payload(),
+    )
+    .unwrap();
+
+    let jwt2 = make_grok_bot_jwt("grok|user_02", far_future);
+    let body2 = serde_json::to_vec(&json!({
+        "accessToken": jwt2,
+        "refreshToken": "fixture-rt-2"
+    }))
+    .unwrap();
+    let GrokBotPollOutcome::Authorized(account2) =
+        grok_bot_parse_poll_response(&body2, 200).unwrap()
+    else {
+        panic!("应解析为 Authorized");
+    };
+    save_credential_account(
+        &root,
+        "grokBotQuotaAccounts",
+        &account2.account_id,
+        &account2.to_payload(),
+    )
+    .unwrap();
+
     let loaded = load_credentials(&root);
     let accounts = loaded["grokBotQuotaAccounts"].as_object().unwrap();
-    assert_eq!(accounts.len(), 1);
-    // 账号键与 Collector / mac 对拍锚点一致。
+    assert_eq!(accounts.len(), 2, "应支持多账号共存");
     assert_eq!(
-        accounts["f827599c055f9a8a"]["account"],
-        json!("grok|user_01")
+        accounts[&account1.account_id]["display_name"],
+        "Grok Bot · 账号 1"
+    );
+    assert_eq!(
+        accounts[&account2.account_id]["display_name"],
+        "Grok Bot · 账号 2"
     );
     assert_eq!(verify_subscription(&root, "grokBot").status, "ok");
 
-    // 客户端切换账号后重新连接: 旧绑定被替换, 不保留两份。
-    grok_bot_data_dir(&root, Some("grok|user_02"));
-    connect_grok_bot(&root, &data_dir).unwrap();
-    let loaded = load_credentials(&root);
-    let accounts = loaded["grokBotQuotaAccounts"].as_object().unwrap();
-    assert_eq!(accounts.len(), 1);
-    let key = collector_provider::grok_bot_account_key("grok|user_02");
-    assert_eq!(accounts[&key]["account"], json!("grok|user_02"));
-
-    // 格式漂移时报错, 不写入任何记录。
-    fs::write(
-        data_dir
-            .join("sand-client-persistence")
-            .join(GROK_BOT_SLOT_FILE),
-        r#"{"schemaVersion":9,"value":"grok|user_03"}"#,
+    // 2. T18 重命名后重新登录同账号, 保留自定义名称。
+    rename_credential_account(
+        &root,
+        "grokBotQuotaAccounts",
+        &account1.account_id,
+        "Grok Bot · 工作号",
     )
     .unwrap();
-    assert!(connect_grok_bot(&root, &data_dir).is_err());
-    assert!(load_credentials(&root)["grokBotQuotaAccounts"]
-        .as_object()
-        .unwrap()
-        .contains_key(&key));
+    let refreshed_jwt1 = make_grok_bot_jwt("grok|user_01", far_future + 86_400);
+    save_credential_account(
+        &root,
+        "grokBotQuotaAccounts",
+        &account1.account_id,
+        &json!({
+            "access_token": refreshed_jwt1,
+            "refresh_token": "fixture-rt-1-next",
+            "expiry": (far_future + 86_400).to_string()
+        }),
+    )
+    .unwrap();
+    assert_eq!(
+        load_credentials(&root)["grokBotQuotaAccounts"][&account1.account_id]["display_name"],
+        "Grok Bot · 工作号"
+    );
+
+    // 3. 过期但含 refresh_token → 视为待刷新放行 (ok); 过期且无 refresh_token → needsRelogin。
+    let root_exp = temp_root();
+    let exp_jwt = make_grok_bot_jwt("grok|user_01", expired);
+    save_credential_account(
+        &root_exp,
+        "grokBotQuotaAccounts",
+        "f827599c055f9a8a",
+        &json!({
+            "access_token": exp_jwt,
+            "refresh_token": "fixture-rt",
+            "expiry": expired.to_string()
+        }),
+    )
+    .unwrap();
+    assert_eq!(verify_subscription(&root_exp, "grokBot").status, "ok");
+
+    save_credential_account(
+        &root_exp,
+        "grokBotQuotaAccounts",
+        "f827599c055f9a8a",
+        &json!({
+            "access_token": exp_jwt,
+            "expiry": expired.to_string()
+        }),
+    )
+    .unwrap();
+    assert_eq!(
+        verify_subscription(&root_exp, "grokBot").status,
+        "needsRelogin"
+    );
+
+    // 4. PKCE 会话起止校验 (不触网)。
+    let started = grok_bot_login_start(1_796_093_951);
+    assert!(started.login_url.contains("cursor.com/loginDeepControl"));
+    grok_bot_login_cancel(&started.login_id);
+    assert_eq!(
+        grok_bot_login_poll_once(&started.login_id, 1_796_093_955).unwrap(),
+        GrokBotPollOutcome::Expired
+    );
+    let _ = fs::remove_dir_all(&root);
+    let _ = fs::remove_dir_all(&root_exp);
 }
 
 #[test]
-fn grok_bot_records_must_derive_key_from_account() {
-    validate_credential_payload(
-        "grokBotQuotaAccounts",
-        &json!({"f827599c055f9a8a": {"account": "grok|user_01", "display_name": "Grok Bot · 账号 1"}}),
+fn grok_bot_rejects_legacy_t39_records_and_mismatched_jwt_keys() {
+    let root = temp_root();
+    // 写入 T39 遗留纯账号绑定记录 (模拟升级后的磁盘旧数据)。
+    fs::write(
+        root.join("credentials.json"),
+        json!({
+            "grokBotQuotaAccounts": {
+                "f827599c055f9a8a": {
+                    "display_name": "Grok Bot · 主账号",
+                    "account": "grok|user_01"
+                }
+            }
+        })
+        .to_string(),
     )
-    .expect("键由账号派生的记录必须可保存");
+    .unwrap();
+    // fail-closed: 采集加载跳过旧记录, 拒绝列表与验证明确提示升级重登。
+    assert!(!load_credentials(&root).contains_key("grokBotQuotaAccounts"));
+    let rejections = credential_rejections(&root);
+    assert_eq!(rejections.len(), 1);
+    assert!(rejections[0]["reason"]
+        .as_str()
+        .unwrap()
+        .contains("在线 OAuth 登录"));
+    let verified = verify_subscription(&root, "grokBot");
+    assert_eq!(verified.status, "failed");
+    assert!(verified.reason.unwrap().contains("在线 OAuth 登录"));
+
+    // 同账号重新完成 PKCE OAuth 登录: 原位升级并保留既有自定义名称。
+    let jwt = make_grok_bot_jwt("grok|user_01", chrono::Utc::now().timestamp() + 86_400);
+    save_credential_account(
+        &root,
+        "grokBotQuotaAccounts",
+        "f827599c055f9a8a",
+        &json!({
+            "access_token": jwt,
+            "refresh_token": "fixture-rt",
+            "expiry": (chrono::Utc::now().timestamp() + 86_400).to_string()
+        }),
+    )
+    .unwrap();
+    assert!(credential_rejections(&root).is_empty());
+    assert_eq!(
+        load_credentials(&root)["grokBotQuotaAccounts"]["f827599c055f9a8a"]["display_name"],
+        "Grok Bot · 主账号"
+    );
+
+    // 校验键派生与字段白名单。
     for invalid in [
-        json!({"0000000000000000": {"account": "grok|user_01"}}),
-        json!({"f827599c055f9a8a": {"account": "grok|user_01", "data_dir": "/elsewhere"}}),
-        json!({"f827599c055f9a8a": {"display_name": "Grok Bot"}}),
-        json!({"f827599c055f9a8a": {"account": "grok|user_01\n"}}),
+        json!({"0000000000000000": {"access_token": jwt}}),
+        json!({"f827599c055f9a8a": {"access_token": "not-a-jwt"}}),
+        json!({"f827599c055f9a8a": {"access_token": jwt, "expiry": 1801235861}}),
+        json!({"f827599c055f9a8a": {"access_token": jwt, "data_dir": "/elsewhere"}}),
+        json!({"f827599c055f9a8a": {"account": "grok|user_01"}}),
     ] {
         assert!(
             validate_credential_payload("grokBotQuotaAccounts", &invalid).is_err(),
             "{invalid}"
         );
     }
+    let _ = fs::remove_dir_all(&root);
 }
