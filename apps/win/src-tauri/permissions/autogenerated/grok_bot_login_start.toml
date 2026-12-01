@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-grok-bot-login-start"
+description = "Enables the grok_bot_login_start command without any pre-configured scope."
+commands.allow = ["grok_bot_login_start"]
+
+[[permission]]
+identifier = "deny-grok-bot-login-start"
+description = "Denies the grok_bot_login_start command without any pre-configured scope."
+commands.deny = ["grok_bot_login_start"]

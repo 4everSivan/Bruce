@@ -2350,7 +2350,7 @@ test("codex dialog hides discovery entries when no local account files exist (C0
   assert.match(app.node("provider-dialog").textContent, /未发现本机 Codex CLI/, "给出缺失说明");
 });
 
-test("grok bot dialog connects the client account without key form (T39)", async () => {
+test("grok bot dialog runs PKCE OAuth login flow and reverifies without key form (T40)", async () => {
   const app = await boot({
     html: "settings.html",
     accounts: [],
@@ -2358,30 +2358,50 @@ test("grok bot dialog connects the client account without key form (T39)", async
   });
   await app.node("provider-configure-grokBot").click();
   const dialog = app.node("provider-dialog");
-  assert.match(dialog.textContent, /不读取登录令牌, 不联网查询/, "说明只读本机读数");
-  assert.equal(app.node("cfg-save-grokBot"), null, "连接类不提供密钥表单保存按钮");
+  assert.match(dialog.textContent, /无需启动 Grok Bot 客户端/, "说明独立在线查询");
+  assert.equal(app.node("cfg-save-grokBot"), null, "PKCE 登录类不提供密钥表单保存按钮");
   assert.equal(app.node("cfg-grokBot-paste"), null, "无粘贴入口");
-  assert.equal(app.node("cfg-grok-bot-connect").textContent, "连接当前账号");
-  await app.node("cfg-grok-bot-connect").click();
+  assert.equal(app.node("cfg-grok-bot-login").textContent, "登录新账号");
+  await app.node("cfg-grok-bot-login").click();
+  await new Promise(resolve => setTimeout(resolve, 25));
+  await settle();
   const commands = app.calls.map(c => c.command);
-  const connectAt = commands.indexOf("connect_grok_bot");
-  assert.ok(connectAt >= 0, "点击连接调用 connect_grok_bot");
-  const verifyAt = commands.findIndex((c, i) => i > connectAt && c === "verify_subscription");
-  assert.ok(verifyAt > connectAt, "连接后走统一验证");
+  const startAt = commands.indexOf("grok_bot_login_start");
+  assert.ok(startAt >= 0, "点击登录新账号调用 grok_bot_login_start");
+  const pollAt = commands.indexOf("grok_bot_login_poll");
+  assert.ok(pollAt > startAt, "发起后轮询 grok_bot_login_poll");
+  const verifyAt = commands.findIndex((c, i) => i > pollAt && c === "verify_subscription");
+  assert.ok(verifyAt > pollAt, "授权完成后走统一验证 (C252)");
   assert.equal(app.calls[verifyAt].args.provider, "grokBot");
   assert.ok(commands.slice(verifyAt).includes("refresh_subscription"), "验证通过后定向刷新");
-  assert.equal(app.node("cfg-grok-bot-connect").textContent, "重新连接", "已连接后改为重新连接");
+  assert.match(app.node("provider-dialog").textContent, /Grok Bot · 账号 1/, "已配置账号列表显示新账号");
 
-  const signedOut = await boot({
+  // 超时未完成授权: 展示超时提示且不触发验证与启用。
+  const expired = await boot({
     html: "settings.html",
     accounts: [],
-    grokBotConnect: { status: "notSignedIn" },
+    grokBotPoll: [{ status: "expired" }],
     settings: { ...defaults, enabledProviders: [], subscriptionProviders: { grokBot: { enabled: false, verificationStatus: "none" } } },
   });
-  await signedOut.node("provider-configure-grokBot").click();
-  await signedOut.node("cfg-grok-bot-connect").click();
-  assert.match(signedOut.node("cfg-grok-bot-status").textContent, /未检测到 Grok Bot 登录态/);
-  assert.ok(!signedOut.calls.some(c => c.command === "verify_subscription"), "未登录不验证、不启用");
+  await expired.node("provider-configure-grokBot").click();
+  await expired.node("cfg-grok-bot-login").click();
+  await new Promise(resolve => setTimeout(resolve, 25));
+  await settle();
+  assert.match(expired.node("cfg-grok-bot-status").textContent, /登录已超时/);
+  assert.ok(!expired.calls.some(c => c.command === "verify_subscription"), "超时不验证、不启用");
+
+  // 取消登录通知后端清理会话。
+  const cancelled = await boot({
+    html: "settings.html",
+    accounts: [],
+    grokBotStart: { loginId: "gb-cancel", loginUrl: "https://cursor.com/loginDeepControl?challenge=c&uuid=u&mode=login&redirectTarget=cli", intervalSeconds: 60, expiresInSeconds: 600, browserOpened: true },
+    settings: { ...defaults, enabledProviders: [], subscriptionProviders: { grokBot: { enabled: false, verificationStatus: "none" } } },
+  });
+  await cancelled.node("provider-configure-grokBot").click();
+  await cancelled.node("cfg-grok-bot-login").click();
+  await cancelled.node("cfg-grok-bot-cancel").click();
+  assert.ok(cancelled.calls.some(c => c.command === "grok_bot_login_cancel" && c.args?.loginId === "gb-cancel"), "取消应调用 grok_bot_login_cancel");
+  assert.match(cancelled.node("cfg-grok-bot-status").textContent, /已取消登录/);
 });
 
 test("grok bot dashboard ordering, brand glyph and settings plan key work without section.provider (T39)", async () => {

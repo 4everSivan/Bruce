@@ -17,9 +17,10 @@ mod tests_providers;
 mod tests_proxy;
 
 pub use grok_bot::{
-    grok_bot_account_key, grok_bot_data_dir, is_valid_grok_bot_account, parse_grok_bot_usage_cache,
-    read_active_account as read_grok_bot_active_account, GrokBotProvider,
-    GROK_BOT_MAX_ACCOUNT_BYTES,
+    grok_bot_account_key, grok_bot_pkce_s256_digest, grok_bot_session_cookie,
+    is_valid_grok_bot_account, parse_grok_bot_jwt, parse_grok_bot_usage_response, GrokBotJwtClaims,
+    GrokBotProvider, GROK_BOT_AUTH_POLL_URL, GROK_BOT_LOGIN_URL, GROK_BOT_MAX_ACCOUNT_BYTES,
+    GROK_BOT_OAUTH_CLIENT_ID, GROK_BOT_OAUTH_TOKEN_URL, GROK_BOT_USAGE_URL,
 };
 pub use protobuf::parse_grok_usage;
 pub use providers::{
@@ -154,7 +155,7 @@ const CATALOG_SPECS: &[CatalogSpec] = &[
         direct_credential_field: None,
         missing_credential_source: None,
         unwraps_oauth_payload: false,
-        local_client_state: true,
+        local_client_state: false,
     },
     CatalogSpec {
         provider: "cline",
@@ -1202,12 +1203,10 @@ pub(crate) fn provider_headers(entries: &[(&str, String)]) -> BTreeMap<String, S
         .collect()
 }
 
-/// 读取官方客户端本机状态的 provider (目录表 `local_client_state`) 的平台默认数据目录 (T39)。
-pub fn local_client_data_dir(app: &str, home: &std::path::Path) -> Option<std::path::PathBuf> {
-    match app {
-        "grok-bot" => Some(grok_bot_data_dir(home)),
-        _ => None,
-    }
+/// 读取官方客户端本机状态的 provider (目录表 `local_client_state`) 的平台默认数据目录。
+/// T40 起 Grok Bot 改走在线 OAuth 查额，当前无启用 `local_client_state` 的 provider。
+pub fn local_client_data_dir(_app: &str, _home: &std::path::Path) -> Option<std::path::PathBuf> {
+    None
 }
 
 /// Return the read-only quota adapter for a stable provider app ID.

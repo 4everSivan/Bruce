@@ -63,9 +63,7 @@ package struct CredentialUpdateCoordinator: Sendable {
             }
             // Codex 不消费 Collector rotation 条目.
             guard update.provider != "codex",
-                  let providerID = SubscriptionProviderID(
-                      rawValue: update.provider
-                  ) else {
+                  let providerID = Self.providerID(for: update.provider) else {
                 result.skippedCount += 1
                 continue
             }
@@ -142,6 +140,18 @@ package struct CredentialUpdateCoordinator: Sendable {
             accountId: accountId,
             tokens: tokens
         )
+    }
+
+    /// 将 Collector 侧 provider 标识 (如 `grok-bot`) 归一为 `SubscriptionProviderID`.
+    package static func providerID(for rawProvider: String) -> SubscriptionProviderID? {
+        switch rawProvider {
+        case "grok-bot":
+            return .grokBot
+        case "opencode-go":
+            return .opencodeGo
+        default:
+            return SubscriptionProviderID(rawValue: rawProvider)
+        }
     }
 
     /// 截断错误描述; 仅使用 localizedDescription, 不拼接 update 内令牌.

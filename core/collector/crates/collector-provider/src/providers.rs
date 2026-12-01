@@ -540,7 +540,7 @@ impl QuotaProvider for ClaudeProvider {
 /// `credential_update` 键, 失败时挂在错误上; 两者都由 finalize 转成 credential update。
 /// 无结果对象可挂 (`Ok(None)` / 非对象) 时按无效响应报错并保留更新: 轮换令牌
 /// 一旦丢失只能重新登录, 宁可把这一轮记为失败也不能丢。
-fn attach_credential_update(
+pub(crate) fn attach_credential_update(
     result: Result<Option<Value>, ProviderError>,
     update: Option<Value>,
 ) -> Result<Option<Value>, ProviderError> {

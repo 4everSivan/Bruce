@@ -667,8 +667,8 @@ fn credential_pruning_uses_shared_hashed_codex_service_identity() {
         .is_empty());
 }
 
-/// T39: Grok Bot 服务 ID 前缀 `grokbot_` 与 rawValue 大小写不同; 恢复快照时只保留
-/// 当前绑定账号的服务, 重新连接其他账号后旧账号读数不得残留 (design/02 规则 18)。
+/// T40: Grok Bot 服务 ID 前缀 `grokbot_` 与 rawValue 大小写不同; 恢复快照时只保留
+/// 仍存在凭据的账号服务, 移除账号后旧账号读数不得残留 (design/02 规则 18)。
 #[test]
 fn credential_pruning_keeps_only_bound_grok_bot_account() {
     let mut artifact = valid_artifact();
@@ -686,7 +686,7 @@ fn credential_pruning_keeps_only_bound_grok_bot_account() {
         .unwrap();
     let credentials = std::collections::BTreeMap::from([(
         "grokBotQuotaAccounts".into(),
-        json!({"f827599c055f9a8a": {"display_name": "Grok Bot · 账号 1", "account": "grok|user_01"}}),
+        json!({"f827599c055f9a8a": {"display_name": "Grok Bot · 账号 1", "access_token": "hdr.pay.sig"}}),
     )]);
     state.prune_credentials(&credentials);
     let ids = state.artifact().unwrap()["services"]

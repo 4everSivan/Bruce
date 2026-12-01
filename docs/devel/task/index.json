@@ -1,7 +1,7 @@
 {
   "$schema": "https://ad-flow.org/schemas/task-index.v1.json",
   "phase": "Phase 4 - Agent 请求日志与 Antigravity 接入",
-  "updated_at": "2026-11-26",
+  "updated_at": "2026-12-01",
   "milestones": {
     "M1-Windows适配": {
       "title": "Windows 托盘常驻看板与采集链路全量对齐（Tauri 2 / 首版全量 / Rust 视图模型+fixture 对拍）",
@@ -155,6 +155,13 @@
       "tasks": [
         "T39"
       ]
+    },
+    "M20-Grok Bot在线查额": {
+      "title": "Grok Bot 升级为独立 PKCE OAuth 在线查额、多账号自动续期与出口国家保护（macOS / Windows 双端）",
+      "design_doc": "docs/devel/design/02-订阅额度与凭据安全存储.md",
+      "tasks": [
+        "T40"
+      ]
     }
   },
   "topics": {
@@ -169,7 +176,9 @@
     },
     "SubscriptionQuota": {
       "design_doc": "docs/devel/design/02-订阅额度与凭据安全存储.md",
-      "tasks": []
+      "tasks": [
+        "T40"
+      ]
     },
     "AgentAnalytics": {
       "design_doc": "docs/devel/design/06-Agent用量分析与Token统计工作台.md",
@@ -266,6 +275,15 @@
       ],
       "file": "docs/devel/task/T04.json",
       "branch_note": "2026-10-06 用户指示: Windows 适配全程不开特性分支, 直接在 main 开发"
+    },
+    "T40": {
+      "title": "Grok Bot 独立 PKCE OAuth 在线查额与多账号续期",
+      "status": "completed",
+      "branch": "feat/T40-grok-bot-oauth-quota",
+      "topic": "SubscriptionQuota",
+      "milestone": "M20-Grok Bot在线查额",
+      "depends_on": [],
+      "file": "docs/devel/task/T40.json"
     }
   }
 }

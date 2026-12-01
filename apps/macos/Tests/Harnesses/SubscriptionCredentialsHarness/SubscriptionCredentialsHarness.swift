@@ -65,14 +65,15 @@ struct SubscriptionCredentialsHarness {
         try await zhipuNotInjectedWithoutCredential()
         try await clineInjectedWhenCredentialPresent()
         try await clineNotInjectedWithoutCredential()
-        try await grokBotInjectsBoundAccountWithoutDataDir()
+        try await grokBotInjectsOAuthTokensAndSkipsLegacyT39()
         try await grokBotNotInjectedWhenDisabledOrInvalid()
+        try coordinatorRotationGrokBot()
         try providerAccountStoreCorruptedIndexFailsClosed()
         try providerAccountStoreCorruptedRecordFailsClosed()
         try enabledQuotaProvidersFollowEnabledFlag()
         try await scopedInputCarriesOnlyLiveContractFields()
-        try await scopedRunInputForGrokBotCarriesHomeAndCredentials()
-        print("Subscription credentials tests passed: 41")
+        try await scopedRunInputForGrokBotCarriesOAuthCredentials()
+        print("Subscription credentials tests passed: 42")
     }
 
     /// C123 / T39: 定向刷新输入携带 capabilities (= externalQuotas) 与 home (供本地客户端
@@ -101,9 +102,19 @@ struct SubscriptionCredentialsHarness {
         )
     }
 
-    /// T39 回归: Grok Bot 定向刷新 (连接后自动首刷 / 卡片重试 / 单卡刷新) 必须携带 home
-    /// 上下文, 否则 Collector inject_local_client_dir 移除 data_dir 误报 CREDENTIAL_MISSING.
-    private static func scopedRunInputForGrokBotCarriesHomeAndCredentials() async throws {
+    private static func makeGrokBotFixtureJWT(sub: String, exp: Int64) -> String {
+        let header = GrokBotPKCEFlow.base64URLNoPadding(Data(#"{"alg":"HS256","typ":"JWT"}"#.utf8))
+        let payload = GrokBotPKCEFlow.base64URLNoPadding(
+            try! JSONSerialization.data(
+                withJSONObject: ["sub": sub, "exp": exp],
+                options: [.sortedKeys]
+            )
+        )
+        return "\(header).\(payload).fixture-sig"
+    }
+
+    /// T40: Grok Bot 定向刷新注入独立 OAuth 令牌 (access_token / refresh_token / expiry), 不含 data_dir.
+    private static func scopedRunInputForGrokBotCarriesOAuthCredentials() async throws {
         let customHome = FileManager.default.temporaryDirectory
             .appendingPathComponent("grok-bot-scoped-\(UUID().uuidString)", isDirectory: true)
         let (provider, store, _) = try makeProvider(
@@ -113,10 +124,16 @@ struct SubscriptionCredentialsHarness {
         )
         let accounts = ProviderAccountStore(provider: .grokBot, credentialStore: store)
         let accountKey = GrokBotAccountIdentity.accountKey(for: "grok|user_01")
+        let jwt = makeGrokBotFixtureJWT(sub: "grok|user_01", exp: 1_801_235_861)
+        let credJSON = GrokBotAccountIdentity.encodeStoredOAuth(
+            accessToken: jwt,
+            refreshToken: "fixture-rt",
+            expiry: 1_801_235_861
+        )!
         _ = try accounts.addAccount(
             accountID: accountKey,
             displayName: "Grok Bot · 账号 1",
-            credentialJSON: "grok|user_01"
+            credentialJSON: credJSON
         )
         let input = try await provider.scopedRunInput(
             for: .agentUsage,
@@ -124,7 +141,7 @@ struct SubscriptionCredentialsHarness {
         )
         try credentialsExpect(
             input.context["home"] == .string(customHome.path),
-            "Grok Bot 定向刷新必须携带 home: \(String(describing: input.context["home"]))"
+            "Grok Bot 定向刷新仍携带 home: \(String(describing: input.context["home"]))"
         )
         try credentialsExpect(
             input.context["capabilities"] == .array([.string("externalQuotas")]),
@@ -137,8 +154,11 @@ struct SubscriptionCredentialsHarness {
             )
         }
         try credentialsExpect(
-            payload["account"] == .string("grok|user_01") && payload["data_dir"] == nil,
-            "定向刷新应只透传 account/display_name 且不注入 data_dir"
+            payload["access_token"] == .string(jwt)
+                && payload["refresh_token"] == .string("fixture-rt")
+                && payload["expiry"] == .string("1801235861")
+                && payload["data_dir"] == nil,
+            "定向刷新应只透传 OAuth 令牌与 display_name 且不含 data_dir"
         )
     }
 
@@ -443,16 +463,26 @@ struct SubscriptionCredentialsHarness {
         )
     }
 
-    /// T39: Grok Bot 只注入已连接账号标识 (账号键 = sha256 前 16 位), 数据目录由 Collector
-    /// 注入, 本端不得携带 data_dir 或读取 Grok Bot 文件 (design/02 规则 18).
-    private static func grokBotInjectsBoundAccountWithoutDataDir() async throws {
+    /// T40: Grok Bot 注入独立 OAuth 令牌 (账号键 = sha256(sub) 前 16 位), 跳过 T39 遗留纯账号字符串.
+    private static func grokBotInjectsOAuthTokensAndSkipsLegacyT39() async throws {
         let (provider, store, _) = try makeProvider(enabled: [.grokBot], credentials: [:])
         let accounts = ProviderAccountStore(provider: .grokBot, credentialStore: store)
         let accountKey = GrokBotAccountIdentity.accountKey(for: "grok|user_01")
+        let jwt = makeGrokBotFixtureJWT(sub: "grok|user_01", exp: 1_801_235_861)
+        let credJSON = GrokBotAccountIdentity.encodeStoredOAuth(
+            accessToken: jwt,
+            refreshToken: "fixture-rt",
+            expiry: 1_801_235_861
+        )!
         _ = try accounts.addAccount(
             accountID: accountKey,
             displayName: "Grok Bot · 账号 1",
-            credentialJSON: "grok|user_01"
+            credentialJSON: credJSON
+        )
+        _ = try accounts.addAccount(
+            accountID: "1111111111111111",
+            displayName: "Grok Bot · 旧绑定",
+            credentialJSON: "grok|user_legacy"
         )
         let (_, credentials) = try await runInput(provider)
         guard case .object(let injected)? = credentials["grokBotQuotaAccounts"],
@@ -462,24 +492,30 @@ struct SubscriptionCredentialsHarness {
             )
         }
         try credentialsExpect(accountKey == "f827599c055f9a8a", "账号键应与 Collector 锚点一致")
+        try credentialsExpect(injected["1111111111111111"] == nil, "旧 T39 纯字符串绑定应被跳过 (fail-closed)")
         try credentialsExpect(
-            payload["account"] == .string("grok|user_01"),
-            "应透传客户端账号标识"
+            payload["access_token"] == .string(jwt)
+                && payload["refresh_token"] == .string("fixture-rt")
+                && payload["expiry"] == .string("1801235861")
+                && payload["display_name"] == .string("Grok Bot · 账号 1"),
+            "应透传 OAuth 令牌与显示名"
         )
         try credentialsExpect(
-            payload["display_name"] == .string("Grok Bot · 账号 1"),
-            "应透传显示名"
-        )
-        try credentialsExpect(
-            Set(payload.keys) == ["account", "display_name"],
-            "Grok Bot 账号条目只允许 account / display_name: \(payload.keys.sorted())"
+            Set(payload.keys) == ["access_token", "refresh_token", "expiry", "display_name"],
+            "Grok Bot 账号条目只允许 OAuth 白名单键: \(payload.keys.sorted())"
         )
     }
 
     private static func grokBotNotInjectedWhenDisabledOrInvalid() async throws {
+        let jwt = makeGrokBotFixtureJWT(sub: "grok|user_01", exp: 1_801_235_861)
+        let credJSON = GrokBotAccountIdentity.encodeStoredOAuth(
+            accessToken: jwt,
+            refreshToken: "fixture-rt",
+            expiry: 1_801_235_861
+        )!
         let (disabled, disabledStore, _) = try makeProvider(enabled: [], credentials: [:])
         _ = try ProviderAccountStore(provider: .grokBot, credentialStore: disabledStore)
-            .addAccount(accountID: "f827599c055f9a8a", displayName: "Grok Bot", credentialJSON: "grok|user_01")
+            .addAccount(accountID: "f827599c055f9a8a", displayName: "Grok Bot", credentialJSON: credJSON)
         let (_, disabledCredentials) = try await runInput(disabled)
         try credentialsExpect(
             disabledCredentials["grokBotQuotaAccounts"] == nil,
@@ -488,11 +524,57 @@ struct SubscriptionCredentialsHarness {
 
         let (invalid, invalidStore, _) = try makeProvider(enabled: [.grokBot], credentials: [:])
         _ = try ProviderAccountStore(provider: .grokBot, credentialStore: invalidStore)
-            .addAccount(accountID: "0000000000000000", displayName: "Grok Bot", credentialJSON: "bad\naccount")
+            .addAccount(accountID: "0000000000000000", displayName: "Grok Bot", credentialJSON: "grok|legacy_only")
         let (_, invalidCredentials) = try await runInput(invalid)
         try credentialsExpect(
             invalidCredentials["grokBotQuotaAccounts"] == nil,
-            "账号标识无效时不应注入"
+            "仅含旧 T39 绑定或非法凭证时不应注入"
+        )
+    }
+
+    /// T40: Collector 发回 `provider: "grok-bot"` 轮换条目时，协调器必须归一为 `.grokBot` 并写回.
+    private static func coordinatorRotationGrokBot() throws {
+        let store = InMemoryCredentialStore()
+        let accounts = ProviderAccountStore(provider: .grokBot, credentialStore: store)
+        let accountKey = GrokBotAccountIdentity.accountKey(for: "grok|user_01")
+        let oldJWT = makeGrokBotFixtureJWT(sub: "grok|user_01", exp: 1_796_000_000)
+        let newJWT = makeGrokBotFixtureJWT(sub: "grok|user_01", exp: 1_806_000_000)
+        let oldJSON = GrokBotAccountIdentity.encodeStoredOAuth(
+            accessToken: oldJWT,
+            refreshToken: "keep-rt",
+            expiry: 1_796_000_000
+        )!
+        _ = try accounts.addAccount(
+            accountID: accountKey,
+            displayName: "Grok Bot · 主账号",
+            credentialJSON: oldJSON
+        )
+
+        let coordinator = CredentialUpdateCoordinator(credentialStore: store)
+        let applied = coordinator.apply(credentialUpdates: [
+            .object([
+                "provider": .string("grok-bot"),
+                "accountId": .string(accountKey),
+                "kind": .string("oauthTokens"),
+                "operation": .string("replace"),
+                "credentials": .object([
+                    "access_token": .string(newJWT),
+                    "expiry": .string("1806000000"),
+                ]),
+            ])
+        ])
+        try credentialsExpect(applied.appliedCount == 1 && applied.failed.isEmpty, "应成功应用 1 条 grok-bot 更新")
+        guard let updatedRecord = try accounts.loadRecord(for: accountKey),
+              let parsed = GrokBotAccountIdentity.parseStoredOAuth(from: updatedRecord.credentialJSON) else {
+            throw CredentialsTestFailure.expectation("写回后未能读取 Grok Bot 凭证")
+        }
+        try credentialsExpect(parsed.accessToken == newJWT, "accessToken 应更新")
+        try credentialsExpect(parsed.refreshToken == "keep-rt", "未轮换 refresh_token 时应保留原值")
+        try credentialsExpect(parsed.expiry == 1_806_000_000, "expiry 应更新")
+        let index = try accounts.loadIndex()
+        try credentialsExpect(
+            index.entry(for: accountKey)?.displayName == "Grok Bot · 主账号",
+            "轮换写回不得覆盖自定义名称"
         )
     }
 

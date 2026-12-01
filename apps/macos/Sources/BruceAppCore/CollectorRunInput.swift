@@ -793,19 +793,28 @@ package final class OnboardingRunInputProvider: CollectorRunInputProviding {
                 }
 
             case .grokBotQuotaAccounts:
-                // T39: 只注入已连接的客户端账号标识; 数据目录、读数读取与账号比对
-                // 由 Collector 完成 (design/02 规则 18), 本端不读 Grok Bot 文件.
+                // T40: 注入独立 PKCE OAuth 令牌 (access_token / refresh_token / expiry);
+                // 旧 T39 纯账号字符串记录不满足 OAuth 形状, 静默跳过 (fail-closed) 由 UI 引导重登.
                 guard let store = accountStores[descriptor.id],
                       let index = try? store.loadIndex(),
                       !index.accounts.isEmpty else { continue }
                 var accounts: [String: JSONValue] = [:]
                 for entry in index.accounts {
                     guard let record = try? store.loadRecord(for: entry.accountID),
-                          GrokBotLocalClient.isValidAccount(record.credentialJSON) else { continue }
-                    accounts[entry.accountID] = .object([
+                          let oauth = GrokBotAccountIdentity.parseStoredOAuth(
+                              from: record.credentialJSON
+                          ) else { continue }
+                    var payload: [String: JSONValue] = [
                         "display_name": .string(entry.displayName),
-                        "account": .string(record.credentialJSON),
-                    ])
+                        "access_token": .string(oauth.accessToken),
+                    ]
+                    if let refresh = oauth.refreshToken, !refresh.isEmpty {
+                        payload["refresh_token"] = .string(refresh)
+                    }
+                    if let expiry = oauth.expiry {
+                        payload["expiry"] = .string(String(expiry))
+                    }
+                    accounts[entry.accountID] = .object(payload)
                 }
                 if !accounts.isEmpty {
                     credentials["grokBotQuotaAccounts"] = .object(accounts)

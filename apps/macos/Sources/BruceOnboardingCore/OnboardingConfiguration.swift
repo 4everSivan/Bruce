@@ -17,7 +17,7 @@ public enum SubscriptionProviderID: String, Codable, Sendable, CaseIterable {
     case stepfun
     case jev
     case cline
-    /// Grok Bot 订阅周用量 (T39): 只读客户端本机读数, 不出站.
+    /// Grok Bot 订阅周用量 (T40): 独立 PKCE OAuth 登录 + 在线查额与自动刷新.
     case grokBot
 }
 
@@ -559,7 +559,7 @@ public enum SubscriptionCredentialAccount {
     public static let jevAPIKey = "jev:api-key"
     /// Cline / ClinePass API key 字符串 (app.cline.bot Settings > API Keys 创建)
     public static let clineAPIKey = "cline:api-key"
-    /// Grok Bot 已连接的客户端账号标识 (非密钥, T39 / design/02 规则 18)
+    /// Grok Bot 独立 PKCE OAuth 多账号凭证槽 (T40 / design/02 规则 18; 沿用账户索引键名)
     public static let grokBotAccount = "grok-bot:account"
 }
 

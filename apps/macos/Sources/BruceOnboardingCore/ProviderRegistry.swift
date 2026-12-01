@@ -27,8 +27,8 @@ public enum InjectionKind: Sendable, Equatable {
     case jevAPIKeyEnv
     /// 顶层 `clineQuotaAccounts` = {accountID: {api_key, display_name}} 映射
     case clineQuotaAccounts
-    /// 顶层 `grokBotQuotaAccounts` = {accountKey: {account, display_name}} 映射 (T39);
-    /// 数据目录由 Collector 注入, 本端不传路径.
+    /// 顶层 `grokBotQuotaAccounts` = {accountKey: {display_name, access_token, refresh_token?, expiry?}} 映射 (T40);
+    /// 独立 PKCE OAuth 凭证, 支持多账号与自动续期.
     case grokBotQuotaAccounts
 }
 

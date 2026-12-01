@@ -64,10 +64,10 @@ extension SettingsView {
             Text("配置并启用后, Agent 用量将在统一授权生效时查询对应云端额度; 拖拽行调整看板展示顺序")
                 .font(.system(size: 11.5))
                 .foregroundStyle(SettingsDemoTokens.text3)
-            // Grok Bot 只读本机读数、不出站 (T39), 不参与出口保护。
+            // T40: Grok Bot 改走在线 OAuth 出站查额, 与其他出站 Provider 一并纳入出口国家保护。
             EgressSettingsCard(
                 coordinator: coordinator,
-                providers: visibleSubscriptionProviders.filter { $0 != .grokBot }
+                providers: visibleSubscriptionProviders
             )
                 .id("egress-settings")
                 .overlay {
@@ -179,7 +179,7 @@ extension SettingsView {
         case .codex: kind = "OAuth 设备码"
         case .claude, .grok: kind = "CLI 登录态"
         case .opencodeGo: kind = "API Key"
-        case .grokBot: kind = "本机客户端读数"
+        case .grokBot: kind = "OAuth 登录"
         }
         let count = model.providerAccountSummaries[id]?.count ?? 0
         return count > 1 ? "\(kind) · \(count) 个账号" : kind
@@ -690,7 +690,23 @@ extension SettingsView {
             )
         case .grokBot:
             GrokBotProviderSettingsSection(
-                onRemove: { removeSubscriptionProvider(.grokBot) }
+                onRemove: { removeSubscriptionProvider(.grokBot) },
+                onRemoveAccount: { accountID, displayName in
+                    accountRemovalRequest = AccountRemovalRequest(
+                        provider: .grokBot,
+                        accountID: accountID,
+                        displayName: displayName
+                    )
+                },
+                onRenameAccount: { accountID, displayName in
+                    accountRenameRequest = AccountRenameRequest(
+                        provider: .grokBot,
+                        accountID: accountID,
+                        displayName: displayName,
+                        existingDisplayNames: (model.providerAccountSummaries[.grokBot] ?? [])
+                            .map(\.displayName)
+                    )
+                }
             )
         }
     }

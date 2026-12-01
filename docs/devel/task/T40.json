@@ -1,0 +1,110 @@
+{
+  "$schema": "https://ad-flow.org/schemas/task-card.v1.json",
+  "id": "T40",
+  "title": "Grok Bot 独立 PKCE OAuth 在线查额与多账号续期",
+  "version": "0.20.0",
+  "milestone": "M20-Grok Bot在线查额",
+  "status": "completed",
+  "branch": "feat/T40-grok-bot-oauth-quota",
+  "depends_on": [],
+  "target": {
+    "module": "core/collector、macOS 与 Windows 订阅额度及出口保护",
+    "design_doc": "docs/devel/design/02-订阅额度与凭据安全存储.md",
+    "design_topic": "SubscriptionQuota"
+  },
+  "goal": "将 Grok Bot 订阅周用量从 T39 本机客户端缓存分片彻底升级为独立 PKCE OAuth 在线查额：不依赖启动 Grok Bot 客户端、零钥匙串弹窗、不读取外部加密文件；主用 cursor.com/api/dashboard/get-sand-usage-status（由 JWT sub 派生 WorkosCursorSessionToken Cookie），经 api2.cursor.sh/oauth/token 自动续期并回写凭据，macOS 与 Windows 双端同步支持多账号（含 T18 重命名）及网络出口国家校验。",
+  "precheck": {
+    "description": "只读检查代码库中是否已存在 Grok Bot 在线查额端点、PKCE 登录或 grok-bot 令牌轮换写回逻辑。",
+    "command": "git grep -nE 'get-sand-usage-status|loginDeepControl|GROK_BOT_OAUTH_TOKEN_URL|grok_bot_pkce|GrokBotPKCE' -- core/collector apps/macos/Sources apps/win || test \"$?\" -eq 1",
+    "expected": "零命中则确认本卡尚未实现，可按设计规范开始实施。",
+    "is_completed": false,
+    "evidence": "2026-12-01 实机调研前置验证已用维护者真实账号（The X Subscription Premium，sub 形态 grok|<redacted>）验证完整链路（零落盘、输出脱敏）：cursor.com/loginDeepControl?redirectTarget=cli + api2.cursor.sh/auth/poll 返回 60 天 JWT accessToken + refreshToken；POST cursor.com/api/dashboard/get-sand-usage-status 返回 HTTP 200（usagePercent 0.23835%、nextResetTimestampUtc 2026-12-07T13:57:41Z、isUnified true、cursorPlanName Premium）；POST api2.cursor.sh/oauth/token 返回新 60 天 access_token 且新令牌复查仍 200。维护者四项设计确认：数值一致立项按方案 A、主用网页同源端点、彻底替换 T39 本地缓存、mac/Win 双端多账号+自动续期+出口校验。"
+  },
+  "callback": {
+    "before": [
+      "git status --short --branch",
+      "git branch --show-current"
+    ],
+    "after": [
+      "zsh scripts/verify-local.sh",
+      "cargo test --manifest-path apps/win/viewmodel/Cargo.toml",
+      "cargo test --manifest-path apps/win/src-tauri/Cargo.toml",
+      "scripts/adflow-verify --json"
+    ]
+  },
+  "tasks": [
+    {
+      "id": "T40-1",
+      "title": "共享 Collector 在线查额、OAuth 续期与 Schema 更新",
+      "capability": "将 collector-provider/src/grok_bot.rs 彻底切换为在线查询 POST https://cursor.com/api/dashboard/get-sand-usage-status（派生 WorkosCursorSessionToken Cookie），支持到期前/401 自动调用 api2.cursor.sh/oauth/token 续期并产出 credential_update（C171 解耦写回与 shouldLogout 识别）；更新 CATALOG_SPECS（local_client_state=false）、collector-credential 白名单（允许 grok-bot）、request-v1.schema.json 及脱敏 fixture。",
+      "done": true
+    },
+    {
+      "id": "T40-2",
+      "title": "macOS PKCE 登录、多账号设置、轮换写回与出口校验",
+      "capability": "新增 BruceOnboardingCore/GrokBotPKCEAuth.swift（替换 GrokBotLocalClient.swift），更新 SubscriptionCredentialEvaluator（旧 T39 纯字符串绑定判 expired → needsRelogin）、CredentialRotationMerge & CredentialUpdateCoordinator（支持 grok-bot 归一 .grokBot 轮换写回）、CollectorRunInput（注入 access_token/refresh_token/expiry，跳过旧绑定）、SubscriptionService+GrokBot（浏览器 PKCE 登录/轮询/取消/多账号 upsert）、GrokBotProviderSettingsSection（多账号列表/重命名/移除/登录状态条）及 SettingsView+SubscriptionPane（移除出口保护过滤、更新副标题）。",
+      "done": true
+    },
+    {
+      "id": "T40-3",
+      "title": "Windows PKCE 登录、多账号设置、轮换写回与出口校验",
+      "capability": "新增 apps/win/src-tauri/src/credentials/grok_bot_pkce.rs（PKCE verifier 仅驻留后端内存会话表、关闭重定向、单次轮询入库），更新 credentials.rs（grokBotQuotaAccounts 切换为 access_token/refresh_token/expiry 校验，旧 account-only 记录 fail-visible 驳回）、credentials/lifecycle.rs（grok-bot 令牌写回）、Tauri 命令与权限清单（grok_bot_login_start/poll/cancel 替代 connect_grok_bot）、settings-subscription.js 多账号 PKCE 登录界面与前端测试。",
+      "done": true
+    },
+    {
+      "id": "T40-4",
+      "title": "补齐双端自动化、脱敏 fixture 与本地全量门禁验证",
+      "capability": "更新 tests/fixtures/grok-bot/ 为真实脱敏的 get-sand-usage-status 响应并补充旋转对拍/边界用例，跑通 zsh scripts/verify-local.sh、Windows crate 单测、Swift Harness 与 scripts/adflow-verify，并保留实机验收证据。",
+      "done": true
+    }
+  ],
+  "acceptance": {
+    "result": "passed",
+    "run_id": "local-20261201-01",
+    "user_quote": "确认",
+    "signoff": "sivan (AI代签)",
+    "checks": [
+      {
+        "item": "在线查额与自动续期契约",
+        "true_if": "GrokBotProvider 主用 cursor.com/api/dashboard/get-sand-usage-status（派生 WorkosCursorSessionToken Cookie），覆盖统一池/旧版池/无额度/试用/已重置/越界/格式漂移，以及临近过期主动刷新、401 单次刷新重试、shouldLogout 拒绝、刷新后查额失败仍产出 credentialUpdates（C171）且不回显任何令牌或账号 URL。",
+        "false_if": "仍依赖本机客户端缓存文件、读取 sand-secrets.json 或钥匙串、或刷新失败后丢弃新令牌/泄露敏感字段。",
+        "evidence": "core/collector 414 项测试（含 collector-provider 101 项）+ clippy -D warnings 全部通过；脱敏 fixture 扫描 files=50 secretFindings=[]；2026-12-01 真号实测 get-sand-usage-status 与 /oauth/token 均 HTTP 200 且数值与官网一致；macOS 打包 App（Universal 2）实机刷新落盘 status=ok、freshness=fresh、plan=Premium。",
+        "result": true
+      },
+      {
+        "item": "双端 PKCE 登录、多账号与旧凭据处置",
+        "true_if": "macOS 与 Windows 均支持浏览器 PKCE 登录（cursor.com/loginDeepControl?redirectTarget=cli + api2.cursor.sh/auth/poll）、取消、多账号并存/T18 重命名/移除与同账号重登保留自定义名；旧 T39 纯账号记录在两端均 fail-visible 提示重新登录且不注入采集；两端均支持 grok-bot 令牌轮换写回。",
+        "false_if": "任一端仍调用旧本地连接、verifier 暴露给前端、或旧 T39 绑定静默失效/崩溃。",
+        "evidence": "macOS BruceOnboardingCoreHarness 184 项 + SubscriptionCredentialsHarness 42 项通过，且维护者在打包部署后的 /Applications/Bruce.app 内实机完成浏览器 PKCE 登录与刷新（2026-12-01 11:56 快照 grokbot_1924729e4815cf65 status=ok/fresh/Premium，旧 T39 绑定升级前 fail-closed 跳过无崩溃）并回复确认；Windows bruce-win 293 项（含 grok_bot_pkce、lifecycle 轮换、credentials_coverage 54 项、command_threading 2 项）+ check-win-frontend 158 项前端与 ACL 校验全部通过（Windows 真机待后续实机补测）。",
+        "result": true
+      },
+      {
+        "item": "出口国家校验与全量回归",
+        "true_if": "Grok Bot 在 macOS 与 Windows 设置页出口国家校验分组中均可选并经共享 Collector 代理/阻断校验；zsh scripts/verify-local.sh、apps/win crate 单测与 adflow-verify 全绿。",
+        "false_if": "Grok Bot 仍被排除在出口校验外，或任一平台构建/单测/契约测试失败。",
+        "evidence": "macOS SettingsView+SubscriptionPane 移除 .grokBot 过滤，Windows settings-egress 已纳入 grokBot，共享 execution.rs 按 grokBot 生效；zsh scripts/verify-local.sh 全量通过（含 Rust 三工作区、全部 20 项 Swift Harness、27 项顶层契约单测与双端视图对拍）。",
+        "result": true
+      }
+    ]
+  },
+  "sync": {
+    "commit": "b03e0abe3e8b2b1a0d45c0dbd54bc52f1bdf41ad"
+  },
+  "gate": {
+    "tool": "adflow-verify",
+    "version": "1.8.1",
+    "ran_at": "2026-12-01",
+    "exit_code": 0,
+    "from_status": "in_progress",
+    "target_status": "completed"
+  },
+  "decisions": [
+    {
+      "date": "2026-12-01",
+      "topic": "数据源与认证方案",
+      "decision": "彻底替换 T39 本机客户端缓存方案，改为独立浏览器 PKCE 登录 + POST cursor.com/api/dashboard/get-sand-usage-status + POST api2.cursor.sh/oauth/token 自动续期，双端同步支持多账号与出口国家校验。",
+      "reason": "T39 需启动 Grok Bot 客户端才能刷新读数；2026-12-01 实机验证确认官方公开 PKCE 登录流可签发独立 60 天 JWT 与 refresh_token，网页同源端点天然无需 x-cursor-checksum，且零钥匙串弹窗、不读任何外部加密文件。",
+      "source": "维护者在会话四项确认中全部选择推荐方案"
+    }
+  ]
+}
