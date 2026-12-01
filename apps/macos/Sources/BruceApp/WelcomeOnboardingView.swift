@@ -10,19 +10,24 @@ import SwiftUI
 /// - 打开期间启用 Regular 激活策略显示 Dock 图标与主菜单;
 /// - 完成向导后自动关闭并触发 `onCompleteOpenDashboard` 展开菜单栏看板.
 @MainActor
-final class WelcomeWindowController: NSObject, NSWindowDelegate {
+final class WelcomeWindowController: NSObject, NSWindowDelegate, AppearanceTransitionHost {
     private let model: AppModel
     private let coordinator: OnboardingCoordinator
     private let onCompleteOpenDashboard: @MainActor () -> Void
     private let onOpenSubscriptionSettings: @MainActor (SubscriptionProviderID?) -> Void
     private let isSettingsWindowVisible: @MainActor () -> Bool
+    var onWindowWillClose: @MainActor () -> Void = {}
     private var window: NSWindow?
+    private var hostController: AppearanceTransitionHostController<AnyView>?
     private var isDockPresentationActive = false
 
     static let contentWidth: CGFloat = 780
     static let contentHeight: CGFloat = 540
 
     var managedWindow: NSWindow? { window }
+    var transitionWindow: NSWindow? { window }
+    var transitionContainerView: NSView? { hostController?.transitionContainerView }
+    var transitionCornerRadius: CGFloat { 0 }
 
     init(
         model: AppModel,
@@ -66,6 +71,7 @@ final class WelcomeWindowController: NSObject, NSWindowDelegate {
     }
 
     func windowWillClose(_ notification: Notification) {
+        onWindowWillClose()
         if !isSettingsWindowVisible() {
             setDockIconVisible(false)
         }
@@ -98,13 +104,17 @@ final class WelcomeWindowController: NSObject, NSWindowDelegate {
             height: Self.contentHeight
         )
 
-        let window = WelcomeHostWindow(
-            contentViewController: NSHostingController(
-                rootView: MotionEnvironmentRoot(
+        let hostController = AppearanceTransitionHostController(
+            rootView: AnyView(
+                MotionEnvironmentRoot(
                     coordinator: coordinator,
                     content: rootView
                 )
             )
+        )
+        self.hostController = hostController
+        let window = WelcomeHostWindow(
+            contentViewController: hostController
         )
         window.title = WelcomeCopy.windowTitle
         window.styleMask = [

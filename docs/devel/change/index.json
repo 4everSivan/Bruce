@@ -1,7 +1,7 @@
 {
   "$schema": "https://ad-flow.org/schemas/change-index.v1.json",
   "version": "1.0",
-  "updated_at": "2026-11-26",
+  "updated_at": "2026-12-01",
   "topics": {
     "SystemOverview": {
       "design_doc": "docs/devel/design/00-系统总体设计.md",
@@ -12,7 +12,9 @@
     },
     "MenuBarIndicator": {
       "design_doc": "docs/devel/design/03-菜单栏状态与多风格原生渲染.md",
-      "changes": []
+      "changes": [
+        "C274"
+      ]
     },
     "PricingEngine": {
       "design_doc": "docs/devel/design/04-设置中心与价格校准交互.md",
@@ -94,6 +96,13 @@
       "branch": "fix/C270-swiftpm-test-targets",
       "topic": "SystemOverview",
       "file": "docs/devel/change/C270.json"
+    },
+    "C274": {
+      "title": "浅色/深色模式切换增加从上到下渐变过渡动画",
+      "status": "closed",
+      "branch": "fix/C274-appearance-gradient-transition",
+      "topic": "MenuBarIndicator",
+      "file": "docs/devel/change/C274.json"
     }
   }
 }
