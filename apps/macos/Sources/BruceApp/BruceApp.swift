@@ -178,6 +178,22 @@ struct BruceApp: App {
         settingsController.onReopenWelcome = { [weak welcomeController] in
             welcomeController?.present()
         }
+        // C274: 登记受管窗口宿主并联动关闭取消, 浅色/深色切换时各可见窗同步自上而下渐变过渡.
+        bootstrap.registerAppearanceTransitionHost(statusController)
+        bootstrap.registerAppearanceTransitionHost(settingsController)
+        bootstrap.registerAppearanceTransitionHost(welcomeController)
+        statusController.onCancelAppearanceTransition = { [bootstrap, weak statusController] in
+            guard let statusController else { return }
+            bootstrap.cancelAppearanceTransition(for: statusController)
+        }
+        settingsController.onWindowWillClose = { [bootstrap, weak settingsController] in
+            guard let settingsController else { return }
+            bootstrap.cancelAppearanceTransition(for: settingsController)
+        }
+        welcomeController.onWindowWillClose = { [bootstrap, weak welcomeController] in
+            guard let welcomeController else { return }
+            bootstrap.cancelAppearanceTransition(for: welcomeController)
+        }
         // 单一投递出口: quota + egress 合并批次, eventId 去重后只 show 一次 (T30).
         let statusAlertCenter = StatusAlertCenter { [weak statusController] items in
             statusController?.showStatusAlertBubble(items: items)

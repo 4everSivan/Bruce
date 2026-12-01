@@ -22,6 +22,7 @@ final class ApplicationBootstrap {
     var onStatusAlerts: (([StatusBubbleAlertItem]) -> Void)?
     private weak var model: AppModel?
     private var started = false
+    private let appearanceTransitions = AppearanceTransitionCoordinator()
     private var appearanceObserver: AnyCancellable?
     private var keychainAccessObserver: AnyCancellable?
     private var keychainStateObserver: AnyCancellable?
@@ -94,11 +95,15 @@ final class ApplicationBootstrap {
             self?.refreshCodexAccountStatuses()
         }
         // 外观偏好应用级生效: SwiftUI preferredColorScheme 只影响环境,
-        // 玻璃与 material 的真实配色由窗口 appearance 驱动.
-        applyAppearance(coordinator.appearanceMode)
-        appearanceObserver = coordinator.$appearanceMode.sink { [weak self] mode in
-            self?.applyAppearance(mode)
-        }
+        // 面板底板与系统控件的真实配色由窗口 appearance 驱动;
+        // 启动首次无动画直接落定, 后续用户切换走 C274 自上而下渐变过渡.
+        applyAppearance(coordinator.appearanceMode, animated: false)
+        appearanceObserver = coordinator.$appearanceMode
+            .removeDuplicates()
+            .dropFirst()
+            .sink { [weak self] mode in
+                self?.applyAppearance(mode, animated: true)
+            }
         // 先启动调度器读取本地快照, 再准备 Keychain. Keychain ACL 可能弹出
         // 系统认证并暂时挂起启动协程; 不能让这个与凭证无关的缓存路径一起
         // 阻塞, 否则状态栏只会显示图标/占位符, 今日用量要等认证结束才出现.
@@ -183,31 +188,43 @@ final class ApplicationBootstrap {
         }
     }
 
-    /// system 恢复跟随系统 (nil), light/dark 强制应用级配色.
-    private func applyAppearance(_ mode: AppearancePreference) {
-        switch mode {
-        case .system:
-            NSApp.appearance = nil
-        case .light:
-            NSApp.appearance = NSAppearance(named: .aqua)
-        case .dark:
-            NSApp.appearance = NSAppearance(named: .darkAqua)
-        }
+    /// 登记可参与外观切换渐变过渡的受管窗口宿主 (看板 / 设置 / 欢迎).
+    func registerAppearanceTransitionHost(_ host: any AppearanceTransitionHost) {
+        appearanceTransitions.register(host: host)
+    }
+
+    /// 面板/窗口关闭时取消在途的外观渐变覆层, 避免下次打开残留.
+    func cancelAppearanceTransition(for host: any AppearanceTransitionHost) {
+        appearanceTransitions.cancelTransition(for: host)
+    }
+
+    /// system 恢复跟随系统 (nil), light/dark 强制应用级配色; 运行中极性翻转时播放自上而下渐变过渡.
+    private func applyAppearance(_ mode: AppearancePreference, animated: Bool) {
+        appearanceTransitions.applyAppearance(
+            mode,
+            motionSuppressed: coordinator.motionSuppressed,
+            animated: animated
+        )
     }
 }
 
 @MainActor
-final class SettingsWindowController: NSObject, NSWindowDelegate {
+final class SettingsWindowController: NSObject, NSWindowDelegate, AppearanceTransitionHost {
     private let model: AppModel
     private let coordinator: OnboardingCoordinator
     private let diagnostics: DiagnosticService
     private let updates: SoftwareUpdateService
     private let pricingSync: PricingCatalogSyncService
     var onReopenWelcome: @MainActor () -> Void = {}
+    var onWindowWillClose: @MainActor () -> Void = {}
     private var window: NSWindow?
+    private var hostController: AppearanceTransitionHostController<AnyView>?
     private var isDockPresentationActive = false
 
     var managedWindow: NSWindow? { window }
+    var transitionWindow: NSWindow? { window }
+    var transitionContainerView: NSView? { hostController?.transitionContainerView }
+    var transitionCornerRadius: CGFloat { 0 }
 
     init(
         model: AppModel,
@@ -248,6 +265,7 @@ final class SettingsWindowController: NSObject, NSWindowDelegate {
     // MARK: - NSWindowDelegate
 
     func windowWillClose(_ notification: Notification) {
+        onWindowWillClose()
         // 关闭配置窗口后, 若欢迎向导窗口未处于可见态则恢复菜单栏-only, 去掉 Dock 图标.
         let welcomeVisible = NSApp.windows.contains {
             $0.identifier?.rawValue == "Bruce.WelcomeWindow" && $0.isVisible
@@ -330,11 +348,13 @@ final class SettingsWindowController: NSObject, NSWindowDelegate {
                 idealHeight: SettingsWindowMetrics.defaultContentHeight,
                 maxHeight: .infinity
             )
+        let hostController = AppearanceTransitionHostController(
+            // C145: 设置窗口与面板共用同一动效抑制开关; C274 容器宿主隔离过渡覆层与 NSHostingView.
+            rootView: AnyView(MotionEnvironmentRoot(coordinator: coordinator, content: rootView))
+        )
+        self.hostController = hostController
         let window = SettingsHostWindow(
-            contentViewController: NSHostingController(
-                // C145: 设置窗口与面板共用同一动效抑制开关.
-                rootView: MotionEnvironmentRoot(coordinator: coordinator, content: rootView)
-            )
+            contentViewController: hostController
         )
         window.title = "Bruce 设置"
         window.styleMask = [

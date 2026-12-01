@@ -11,12 +11,14 @@ import os
 ///   行为与 `.transient` popover 的点外关闭一致.
 /// - toggle 关闭时把前台归还给打开前的应用, 避免焦点留在 Bruce.
 @MainActor
-final class MenuBarStatusItemController: NSObject, NSWindowDelegate {
+final class MenuBarStatusItemController: NSObject, NSWindowDelegate, AppearanceTransitionHost {
     private let model: AppModel
     private let coordinator: OnboardingCoordinator
     private let openSettings: @MainActor () -> Void
     private let openSubscriptionSettings: @MainActor () -> Void
     private let terminateApplication: @MainActor () -> Void
+    /// 关闭/重开面板时取消在途的外观渐变覆层 (C274).
+    var onCancelAppearanceTransition: @MainActor () -> Void = {}
     private var statusItem: NSStatusItem?
     private let panel = DashboardPanel(
         contentRect: .zero,
@@ -69,6 +71,15 @@ final class MenuBarStatusItemController: NSObject, NSWindowDelegate {
     /// C148 起窗口自己承担高度动画, 排队只负责把一次交互的多条上报并成一个目标.
     private var contentSizeApplyScheduled = false
     private var contentSizeApplyWorkItem: DispatchWorkItem?
+
+    var transitionWindow: NSWindow? { panel }
+    var transitionContainerView: NSView? {
+        guard let controller = dashboardGlassController, controller.isViewLoaded else { return nil }
+        return controller.view
+    }
+    var transitionCornerRadius: CGFloat {
+        dashboardGlassController?.panelCornerRadius ?? 14
+    }
 
     init(
         model: AppModel,
@@ -693,6 +704,7 @@ final class MenuBarStatusItemController: NSObject, NSWindowDelegate {
     }
 
     private func openDashboard(relativeTo button: NSStatusBarButton) {
+        onCancelAppearanceTransition()
         quotaAlertBubbleController.hide(animated: false)
         dashboardToggleState = .open
         // 先记录打开前的前台应用 (打开路径会把 Bruce 激活, 前台切到 Bruce).
@@ -789,6 +801,7 @@ final class MenuBarStatusItemController: NSObject, NSWindowDelegate {
     /// 关闭面板; toggle 关闭时把前台归还给打开前的应用,
     /// 因点击其他应用而关闭 (resignActive) 时不归还 (对方已是前台).
     private func closeDashboard(restorePreviousFrontmostApp: Bool) {
+        onCancelAppearanceTransition()
         dashboardToggleState = .closed
         let transition = DashboardPanelVisibilityTransition.close(
             panelIsVisible: panel.isVisible

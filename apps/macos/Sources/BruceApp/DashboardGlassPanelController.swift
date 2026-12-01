@@ -48,7 +48,7 @@ final class DashboardGlassPanelController: NSViewController {
     }
 
     /// 面板圆角: 全风格统一升级为 14pt 呼吸感协同圆角 (协同 8pt 卡片体系, 覆盖所有主题包含 Nothing).
-    private var panelCornerRadius: CGFloat {
+    var panelCornerRadius: CGFloat {
         14
     }
 
@@ -87,10 +87,15 @@ final class DashboardGlassPanelController: NSViewController {
         surfaceStyle = DashboardGlassSurfaceStyle.resolve(
             appearance: dashboardAppearance(for: preferredColorScheme)
         )
-        // 主题切换后圆角跟随 (nothing=10, 其余=22); updateSurface 的
-        // 相等性短路对 nothing↔其他主题恒不命中 (plan 的 backend/material
-        // 必不相同), 此处重设即可覆盖所有到达路径.
         rootView.layer?.cornerRadius = panelCornerRadius
+        // C274: C271 收敛为单一 Nothing 纯色平面后, 外观切换只需原地更新底板颜色,
+        // 避免拆装 hostingController.view 造成滚位抖动或遮盖顶层渐变过渡覆层.
+        if let existingSurface = surfaceView as? DashboardOpaqueSurfaceView,
+           existingSurface.superview === view,
+           hostingController.view.superview === view {
+            existingSurface.updateBackgroundColor(nsColor(for: surfaceStyle.panelTint))
+            return
+        }
         surfaceView?.removeFromSuperview()
         hostingController.view.removeFromSuperview()
 
@@ -181,7 +186,7 @@ private final class DashboardGlassRootView: NSView {
 }
 
 private final class DashboardOpaqueSurfaceView: NSView {
-    private let backgroundColor: NSColor
+    private var backgroundColor: NSColor
 
     /// 默认系统 windowBackgroundColor (无障碍降级路径保持原行为);
     /// Nothing 主题传入主题 panelTint.
@@ -196,6 +201,14 @@ private final class DashboardOpaqueSurfaceView: NSView {
     @available(*, unavailable)
     required init?(coder: NSCoder) {
         fatalError("DashboardOpaqueSurfaceView does not support NSCoder initialization")
+    }
+
+    func updateBackgroundColor(_ color: NSColor) {
+        backgroundColor = color
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        layer?.backgroundColor = color.cgColor
+        CATransaction.commit()
     }
 
     override var isOpaque: Bool { false }

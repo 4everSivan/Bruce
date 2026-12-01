@@ -88,7 +88,9 @@ struct NativeLifecycleHarness {
         try nothingOnlyHeaderAndHeroGlowSourceGuards()
         try welcomeOnboardingPresentationMatchesParityFixture()
         try launchAtLoginServiceMockAndStateTransitions()
-        print("Native lifecycle tests passed: 24")
+        try appearanceTransitionPolicyAndGradientGeometry()
+        try appearanceTransitionCoreAnimationWipeRendersTopToBottom()
+        print("Native lifecycle tests passed: 26")
     }
 
     /// C271: Nothing-only 收敛、Tab 页标题上移与 Hero 静态辉光的源码守卫.
@@ -596,6 +598,251 @@ struct NativeLifecycleHarness {
             DashboardPanelAnimationPolicy.curtainCloseDuration == 0.14,
             "curtain close duration must be 0.14s"
         )
+    }
+
+    /// C274: 外观切换自上而下渐变过渡的门控矩阵、smoothstep 停靠点与遮罩起止几何契约.
+    private static func appearanceTransitionPolicyAndGradientGeometry() throws {
+        // 1. 门控矩阵: 必须同时满足 极性翻转 && 可见 && 未最小化 && 未抑制动效.
+        try expect(
+            AppearanceTransitionPolicy.shouldPlayTransition(
+                from: .light,
+                to: .dark,
+                windowVisible: true,
+                windowMiniaturized: false,
+                motionSuppressed: false
+            ),
+            "light -> dark on visible non-suppressed window must play transition"
+        )
+        try expect(
+            AppearanceTransitionPolicy.shouldPlayTransition(
+                from: .dark,
+                to: .light,
+                windowVisible: true,
+                windowMiniaturized: false,
+                motionSuppressed: false
+            ),
+            "dark -> light on visible non-suppressed window must play transition"
+        )
+        try expect(
+            !AppearanceTransitionPolicy.shouldPlayTransition(
+                from: .light,
+                to: .light,
+                windowVisible: true,
+                windowMiniaturized: false,
+                motionSuppressed: false
+            ),
+            "same light polarity must skip transition"
+        )
+        try expect(
+            !AppearanceTransitionPolicy.shouldPlayTransition(
+                from: .dark,
+                to: .dark,
+                windowVisible: true,
+                windowMiniaturized: false,
+                motionSuppressed: false
+            ),
+            "same dark polarity must skip transition"
+        )
+        try expect(
+            !AppearanceTransitionPolicy.shouldPlayTransition(
+                from: .light,
+                to: .dark,
+                windowVisible: false,
+                windowMiniaturized: false,
+                motionSuppressed: false
+            ),
+            "hidden window must skip transition (C044)"
+        )
+        try expect(
+            !AppearanceTransitionPolicy.shouldPlayTransition(
+                from: .light,
+                to: .dark,
+                windowVisible: true,
+                windowMiniaturized: true,
+                motionSuppressed: false
+            ),
+            "miniaturized window must skip transition"
+        )
+        try expect(
+            !AppearanceTransitionPolicy.shouldPlayTransition(
+                from: .light,
+                to: .dark,
+                windowVisible: true,
+                windowMiniaturized: false,
+                motionSuppressed: true
+            ),
+            "motionSuppressed must disable appearance transition (C145)"
+        )
+
+        // 2. 时长与柔边参数合理性及夹取边界.
+        try expect(
+            AppearanceTransitionPolicy.duration > 0.25 && AppearanceTransitionPolicy.duration <= 0.60,
+            "transition duration should stay smooth and snappy: \(AppearanceTransitionPolicy.duration)"
+        )
+        try expect(
+            AppearanceTransitionPolicy.commitDelay > 0 && AppearanceTransitionPolicy.commitDelay <= 0.05,
+            "commit delay should buffer SwiftUI render without visible lag"
+        )
+        try expect(
+            AppearanceTransitionPolicy.clampedFeatherRatio(.nan) == AppearanceTransitionPolicy.featherRatio,
+            "NaN feather ratio must fall back to default"
+        )
+        try expect(
+            AppearanceTransitionPolicy.clampedFeatherRatio(-1.0) >= 0.05,
+            "negative feather ratio must clamp to lower bound"
+        )
+        try expect(
+            AppearanceTransitionPolicy.clampedFeatherRatio(3.0) <= 0.85,
+            "oversized feather ratio must clamp to upper bound"
+        )
+
+        // 3. smoothstep 停靠点: 单调位置、非增透明度、首 1.0 尾 0.0、中点严格 0.5.
+        let stops = AppearanceTransitionPolicy.gradientStops()
+        try expect(stops.count >= 6, "smoothstep gradient must include intermediate feather stops")
+        try expect(stops.first == AppearanceGradientStop(location: 0.0, alpha: 1.0), "first stop must be opaque")
+        try expect(stops.last == AppearanceGradientStop(location: 1.0, alpha: 0.0), "last stop must be transparent")
+        for index in 1..<stops.count {
+            try expect(
+                stops[index].location > stops[index - 1].location,
+                "gradient stop locations must be strictly increasing"
+            )
+            try expect(
+                stops[index].alpha <= stops[index - 1].alpha,
+                "gradient stop alphas must be monotonically non-increasing"
+            )
+        }
+        let midpointStop = stops.first { abs($0.alpha - 0.5) < 1e-9 }
+        try expect(midpointStop != nil, "smoothstep curve must pass symmetrically through alpha=0.5")
+
+        // 4. 遮罩布局: 非法高度返回 nil; 合法高度起止坐标自上而下无跳变.
+        for invalid in [0.0, -40.0, Double.nan, Double.infinity] {
+            try expect(
+                AppearanceTransitionPolicy.maskLayout(hostHeight: invalid) == nil,
+                "invalid hostHeight \(invalid) must yield nil mask layout"
+            )
+        }
+        let hostHeight = 640.0
+        guard let layout = AppearanceTransitionPolicy.maskLayout(hostHeight: hostHeight) else {
+            throw TestFailure.expectation("valid hostHeight must produce mask layout")
+        }
+        let expectedFeather = AppearanceTransitionPolicy.featherRatio
+        try expect(
+            abs(layout.maskHeight - hostHeight * (2.0 + expectedFeather)) < 1e-9,
+            "maskHeight must equal hostHeight * (2 + featherRatio)"
+        )
+        try expect(
+            abs(layout.startOriginY) < 1e-9,
+            "startOriginY must be 0 so [0, H] samples the opaque bottom band"
+        )
+        try expect(
+            abs(layout.endOriginY - (-hostHeight * (1.0 + expectedFeather))) < 1e-9,
+            "endOriginY must move the transparent top band over [0, H]"
+        )
+        try expect(
+            layout.startPositionY > layout.endPositionY,
+            "unflipped CA position.y must decrease to sweep visually top-to-bottom"
+        )
+    }
+
+    /// C274: 真实 CAGradientLayer 离屏像素渲染验证 (确保顶部先露新外观、中段平滑融合、底部后落)
+    /// 及隐私/无循环动画源码守卫.
+    private static func appearanceTransitionCoreAnimationWipeRendersTopToBottom() throws {
+        let width = 120
+        let height = 240
+        guard let layout = AppearanceTransitionPolicy.maskLayout(hostHeight: Double(height)) else {
+            throw TestFailure.expectation("maskLayout failed for height \(height)")
+        }
+
+        let container = CALayer()
+        container.frame = CGRect(x: 0, y: 0, width: width, height: height)
+        // 底层 = 新外观 (纯蓝)
+        container.backgroundColor = NSColor(srgbRed: 0, green: 0, blue: 1, alpha: 1).cgColor
+
+        let oldOverlay = CALayer()
+        oldOverlay.frame = container.bounds
+        // 覆层 = 旧外观 (纯红)
+        oldOverlay.backgroundColor = NSColor(srgbRed: 1, green: 0, blue: 0, alpha: 1).cgColor
+        oldOverlay.masksToBounds = true
+        container.addSublayer(oldOverlay)
+
+        let mask = CAGradientLayer()
+        let stops = AppearanceTransitionPolicy.gradientStops()
+        mask.colors = stops.map { NSColor(white: 1, alpha: CGFloat($0.alpha)).cgColor }
+        mask.locations = stops.map { NSNumber(value: $0.location) }
+        mask.startPoint = CGPoint(x: 0.5, y: 0.0)
+        mask.endPoint = CGPoint(x: 0.5, y: 1.0)
+        mask.bounds = CGRect(x: 0, y: 0, width: CGFloat(width), height: CGFloat(layout.maskHeight))
+        oldOverlay.mask = mask
+
+        func sample(progress: Double) throws -> (top: (Int, Int), mid: (Int, Int), bot: (Int, Int)) {
+            let posY = layout.startPositionY + (layout.endPositionY - layout.startPositionY) * progress
+            CATransaction.begin()
+            CATransaction.setDisableActions(true)
+            mask.position = CGPoint(x: CGFloat(width) / 2.0, y: CGFloat(posY))
+            CATransaction.commit()
+
+            var pixels = [UInt8](repeating: 0, count: width * height * 4)
+            guard let ctx = CGContext(
+                data: &pixels,
+                width: width,
+                height: height,
+                bitsPerComponent: 8,
+                bytesPerRow: width * 4,
+                space: CGColorSpaceCreateDeviceRGB(),
+                bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+            ) else {
+                throw TestFailure.expectation("failed to allocate offscreen CGContext")
+            }
+            container.render(in: ctx)
+
+            func rbAtVisualY(_ visualY: Int) -> (Int, Int) {
+                // CGBitmapContext 行 0 对应图像顶边 (visualY = 0 为顶边, height - 1 为底边).
+                let offset = (visualY * width + width / 2) * 4
+                return (Int(pixels[offset]), Int(pixels[offset + 2]))
+            }
+            return (rbAtVisualY(12), rbAtVisualY(height / 2), rbAtVisualY(height - 12))
+        }
+
+        let start = try sample(progress: 0.0)
+        try expect(
+            start.top.0 > 240 && start.mid.0 > 240 && start.bot.0 > 240,
+            "p=0.0 must show 100% old red everywhere: \(start)"
+        )
+
+        let middle = try sample(progress: 0.5)
+        try expect(
+            middle.top.1 > 240 && middle.top.0 < 15,
+            "p=0.5 visual TOP must already reveal new blue: \(middle)"
+        )
+        try expect(
+            middle.mid.0 > 90 && middle.mid.0 < 165 && middle.mid.1 > 90 && middle.mid.1 < 165,
+            "p=0.5 visual MID must softly blend old and new: \(middle)"
+        )
+        try expect(
+            middle.bot.0 > 240 && middle.bot.1 < 15,
+            "p=0.5 visual BOTTOM must still show old red: \(middle)"
+        )
+
+        let end = try sample(progress: 1.0)
+        try expect(
+            end.top.1 > 240 && end.mid.1 > 240 && end.bot.1 > 240,
+            "p=1.0 must reveal 100% new blue everywhere: \(end)"
+        )
+
+        // 源码守卫: 禁止录屏 API (防权限弹窗) 与循环动画.
+        let overlayFile = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .appendingPathComponent("Sources/BruceApp/AppearanceTransitionOverlay.swift")
+        let overlaySource = try String(contentsOf: overlayFile, encoding: .utf8)
+        for forbidden in ["CGWindowListCreateImage", "ScreenCaptureKit", "repeatForever"] {
+            try expect(
+                !overlaySource.contains(forbidden),
+                "AppearanceTransitionOverlay.swift must not use \(forbidden)"
+            )
+        }
     }
 
     private static func exitForcesRemainingTasksAfterGracePeriod() throws {

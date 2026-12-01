@@ -5,6 +5,9 @@
 
 ## [Unreleased]
 
+### Added
+- **macOS 浅色/深色模式切换自上而下柔边渐变过渡动画（[C274](docs/devel/change/C274.json)）**：新增 `AppearanceTransitionPolicy` 纯策略与 `AppearanceTransitionOverlay` Core Animation 合成过渡层；在菜单栏看板底栏按钮或设置中心「配色模式」切换且窗口有效明暗极性翻转时，各可见应用窗口（看板面板、设置窗口、欢迎向导）同步截取旧外观 Retina 快照并经 `18ms` 新外观首帧提交缓冲后，以单条 GPU `CABasicAnimation`（`0.42s`、三次贝塞尔 `(0.32, 0.08, 0.24, 1.0)`）驱动 `34%` 高度 smoothstep `CAGradientLayer` 遮罩自顶向下柔边扫过揭露新外观；覆层完全透传交互、连击/缩放/关窗安全取消回收、零录屏权限弹窗，严格遵循同极性跳过、`motionSuppressed` 与隐藏不播门控；`DashboardGlassPanelController` 同步改为原地刷新底板色不再拆装 `hostingController.view`；新增 `NativeLifecycleHarness` 策略、几何与真实离屏 `CAGradientLayer` 像素渲染回归用例，design/03 规则 13 / 30 同步回写。
+
 ### Changed
 - **Grok Bot 升级为独立 PKCE OAuth 在线查额与自动刷新（[T40](docs/devel/task/T40.json)）**：彻底替换 T39 读取 Grok Bot 本机缓存分片（`sand-client-persistence`）的方案，不再需要启动 Grok Bot 客户端。macOS 与 Windows 设置页统一提供「登录新账号」独立 PKCE 浏览器 OAuth 授权流程（`cursor.com/loginDeepControl` + `api2.cursor.sh/auth/poll`，支持多账号与 T18 重命名，Windows 侧 `verifier` 仅留存后端内存）；共享 Collector 改用 `POST https://cursor.com/api/dashboard/get-sand-usage-status`（基于访问令牌 JWT `sub` 派生 `WorkosCursorSessionToken` Cookie，天然无需桌面端 `x-cursor-checksum`），支持到期前主动续期与 401/403 单次自动刷新（`POST https://api2.cursor.sh/oauth/token`）并通过 `credentialUpdates` 写回两端凭据存储；恢复 Grok Bot 的网络出口国家校验接入；仍严禁读取客户端 `sand-secrets.json`、系统钥匙串或浏览器 Cookie；T39 遗留的纯账号绑定记录在采集侧跳过并在设置页显式提示重新登录（同账号重登原位升级并保留自定义名称）。
 
