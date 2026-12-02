@@ -5,8 +5,8 @@
       "edge": "bottom",
       "geometry": {
         "height": 760,
-        "width": 440,
-        "x": 1468,
+        "width": 380,
+        "x": 1528,
         "y": 270
       },
       "monitor": {
@@ -32,8 +32,8 @@
       "edge": "bottom",
       "geometry": {
         "height": 760,
-        "width": 440,
-        "x": 1468,
+        "width": 380,
+        "x": 1528,
         "y": 270
       },
       "monitor": {
@@ -54,8 +54,8 @@
       "edge": "top",
       "geometry": {
         "height": 760,
-        "width": 440,
-        "x": 1468,
+        "width": 380,
+        "x": 1528,
         "y": 50
       },
       "monitor": {
@@ -81,8 +81,8 @@
       "edge": "top",
       "geometry": {
         "height": 760,
-        "width": 440,
-        "x": 1468,
+        "width": 380,
+        "x": 1528,
         "y": 50
       },
       "monitor": {
@@ -103,7 +103,7 @@
       "edge": "left",
       "geometry": {
         "height": 760,
-        "width": 440,
+        "width": 380,
         "x": 52,
         "y": 310
       },
@@ -130,7 +130,7 @@
       "edge": "left",
       "geometry": {
         "height": 760,
-        "width": 440,
+        "width": 380,
         "x": 52,
         "y": 310
       },
@@ -152,8 +152,8 @@
       "edge": "right",
       "geometry": {
         "height": 760,
-        "width": 440,
-        "x": 1428,
+        "width": 380,
+        "x": 1488,
         "y": 310
       },
       "monitor": {
@@ -179,8 +179,8 @@
       "edge": "right",
       "geometry": {
         "height": 760,
-        "width": 440,
-        "x": 1428,
+        "width": 380,
+        "x": 1488,
         "y": 310
       },
       "monitor": {
@@ -201,8 +201,8 @@
       "edge": "bottom",
       "geometry": {
         "height": 1002,
-        "width": 660,
-        "x": 1242,
+        "width": 570,
+        "x": 1332,
         "y": 15
       },
       "monitor": {
@@ -228,8 +228,8 @@
       "edge": "bottom",
       "geometry": {
         "height": 1002,
-        "width": 660,
-        "x": 1242,
+        "width": 570,
+        "x": 1332,
         "y": 15
       },
       "monitor": {
@@ -250,8 +250,8 @@
       "edge": "top",
       "geometry": {
         "height": 1002,
-        "width": 660,
-        "x": 1242,
+        "width": 570,
+        "x": 1332,
         "y": 63
       },
       "monitor": {
@@ -277,8 +277,8 @@
       "edge": "top",
       "geometry": {
         "height": 1002,
-        "width": 660,
-        "x": 1242,
+        "width": 570,
+        "x": 1332,
         "y": 63
       },
       "monitor": {
@@ -299,7 +299,7 @@
       "edge": "left",
       "geometry": {
         "height": 1050,
-        "width": 660,
+        "width": 570,
         "x": 66,
         "y": 15
       },
@@ -326,7 +326,7 @@
       "edge": "left",
       "geometry": {
         "height": 1050,
-        "width": 660,
+        "width": 570,
         "x": 66,
         "y": 15
       },
@@ -348,8 +348,8 @@
       "edge": "right",
       "geometry": {
         "height": 1050,
-        "width": 660,
-        "x": 1194,
+        "width": 570,
+        "x": 1284,
         "y": 15
       },
       "monitor": {
@@ -375,8 +375,8 @@
       "edge": "right",
       "geometry": {
         "height": 1050,
-        "width": 660,
-        "x": 1194,
+        "width": 570,
+        "x": 1284,
         "y": 15
       },
       "monitor": {
@@ -397,8 +397,8 @@
       "edge": "bottom",
       "geometry": {
         "height": 708,
-        "width": 440,
-        "x": 914,
+        "width": 380,
+        "x": 974,
         "y": 10
       },
       "monitor": {
@@ -424,8 +424,8 @@
       "edge": "bottom",
       "geometry": {
         "height": 708,
-        "width": 440,
-        "x": 914,
+        "width": 380,
+        "x": 974,
         "y": 10
       },
       "monitor": {
@@ -446,8 +446,8 @@
       "edge": "top",
       "geometry": {
         "height": 708,
-        "width": 440,
-        "x": 914,
+        "width": 380,
+        "x": 974,
         "y": 50
       },
       "monitor": {
@@ -473,8 +473,8 @@
       "edge": "top",
       "geometry": {
         "height": 708,
-        "width": 440,
-        "x": 914,
+        "width": 380,
+        "x": 974,
         "y": 50
       },
       "monitor": {
@@ -495,7 +495,7 @@
       "edge": "left",
       "geometry": {
         "height": 748,
-        "width": 440,
+        "width": 380,
         "x": 52,
         "y": 10
       },
@@ -522,7 +522,7 @@
       "edge": "left",
       "geometry": {
         "height": 748,
-        "width": 440,
+        "width": 380,
         "x": 52,
         "y": 10
       },
@@ -544,8 +544,8 @@
       "edge": "right",
       "geometry": {
         "height": 748,
-        "width": 440,
-        "x": 874,
+        "width": 380,
+        "x": 934,
         "y": 10
       },
       "monitor": {
@@ -571,8 +571,8 @@
       "edge": "right",
       "geometry": {
         "height": 748,
-        "width": 440,
-        "x": 874,
+        "width": 380,
+        "x": 934,
         "y": 10
       },
       "monitor": {
@@ -593,8 +593,8 @@
       "edge": "bottom",
       "geometry": {
         "height": 950,
-        "width": 550,
-        "x": 1995,
+        "width": 475,
+        "x": 2070,
         "y": 427
       },
       "monitor": {
@@ -620,8 +620,8 @@
       "edge": "bottom",
       "geometry": {
         "height": 950,
-        "width": 550,
-        "x": 1995,
+        "width": 475,
+        "x": 2070,
         "y": 427
       },
       "monitor": {
@@ -642,8 +642,8 @@
       "edge": "top",
       "geometry": {
         "height": 950,
-        "width": 550,
-        "x": 1995,
+        "width": 475,
+        "x": 2070,
         "y": 63
       },
       "monitor": {
@@ -669,8 +669,8 @@
       "edge": "top",
       "geometry": {
         "height": 950,
-        "width": 550,
-        "x": 1995,
+        "width": 475,
+        "x": 2070,
         "y": 63
       },
       "monitor": {
@@ -691,7 +691,7 @@
       "edge": "left",
       "geometry": {
         "height": 950,
-        "width": 550,
+        "width": 475,
         "x": 65,
         "y": 477
       },
@@ -718,7 +718,7 @@
       "edge": "left",
       "geometry": {
         "height": 950,
-        "width": 550,
+        "width": 475,
         "x": 65,
         "y": 477
       },
@@ -740,8 +740,8 @@
       "edge": "right",
       "geometry": {
         "height": 950,
-        "width": 550,
-        "x": 1945,
+        "width": 475,
+        "x": 2020,
         "y": 477
       },
       "monitor": {
@@ -767,8 +767,8 @@
       "edge": "right",
       "geometry": {
         "height": 950,
-        "width": 550,
-        "x": 1945,
+        "width": 475,
+        "x": 2020,
         "y": 477
       },
       "monitor": {
@@ -789,8 +789,8 @@
       "edge": "bottom",
       "geometry": {
         "height": 1520,
-        "width": 880,
-        "x": 2936,
+        "width": 760,
+        "x": 3056,
         "y": 540
       },
       "monitor": {
@@ -816,8 +816,8 @@
       "edge": "bottom",
       "geometry": {
         "height": 1520,
-        "width": 880,
-        "x": 2936,
+        "width": 760,
+        "x": 3056,
         "y": 540
       },
       "monitor": {
@@ -838,8 +838,8 @@
       "edge": "top",
       "geometry": {
         "height": 1520,
-        "width": 880,
-        "x": 2936,
+        "width": 760,
+        "x": 3056,
         "y": 100
       },
       "monitor": {
@@ -865,8 +865,8 @@
       "edge": "top",
       "geometry": {
         "height": 1520,
-        "width": 880,
-        "x": 2936,
+        "width": 760,
+        "x": 3056,
         "y": 100
       },
       "monitor": {
@@ -887,7 +887,7 @@
       "edge": "left",
       "geometry": {
         "height": 1520,
-        "width": 880,
+        "width": 760,
         "x": 104,
         "y": 620
       },
@@ -914,7 +914,7 @@
       "edge": "left",
       "geometry": {
         "height": 1520,
-        "width": 880,
+        "width": 760,
         "x": 104,
         "y": 620
       },
@@ -936,8 +936,8 @@
       "edge": "right",
       "geometry": {
         "height": 1520,
-        "width": 880,
-        "x": 2856,
+        "width": 760,
+        "x": 2976,
         "y": 620
       },
       "monitor": {
@@ -963,8 +963,8 @@
       "edge": "right",
       "geometry": {
         "height": 1520,
-        "width": 880,
-        "x": 2856,
+        "width": 760,
+        "x": 2976,
         "y": 620
       },
       "monitor": {
@@ -985,8 +985,8 @@
       "edge": "right",
       "geometry": {
         "height": 760,
-        "width": 440,
-        "x": 580,
+        "width": 380,
+        "x": 640,
         "y": 1150
       },
       "monitor": {
@@ -1012,8 +1012,8 @@
       "edge": "right",
       "geometry": {
         "height": 760,
-        "width": 440,
-        "x": 580,
+        "width": 380,
+        "x": 640,
         "y": 1150
       },
       "monitor": {
@@ -1034,8 +1034,8 @@
       "edge": "bottom",
       "geometry": {
         "height": 760,
-        "width": 440,
-        "x": 1468,
+        "width": 380,
+        "x": 1528,
         "y": 310
       },
       "monitor": {
@@ -1061,8 +1061,8 @@
       "edge": "right",
       "geometry": {
         "height": 760,
-        "width": 440,
-        "x": 1468,
+        "width": 380,
+        "x": 1528,
         "y": 240
       },
       "monitor": {
@@ -1088,8 +1088,8 @@
       "edge": "bottom",
       "geometry": {
         "height": 760,
-        "width": 440,
-        "x": 1468,
+        "width": 380,
+        "x": 1528,
         "y": 310
       },
       "monitor": {
@@ -1110,8 +1110,8 @@
       "edge": "bottom",
       "geometry": {
         "height": 760,
-        "width": 440,
-        "x": 1468,
+        "width": 380,
+        "x": 1528,
         "y": 262
       },
       "monitor": {
@@ -1137,7 +1137,7 @@
       "edge": "left",
       "geometry": {
         "height": 760,
-        "width": 440,
+        "width": 380,
         "x": 52,
         "y": 262
       },
@@ -1164,8 +1164,8 @@
       "edge": "bottom",
       "geometry": {
         "height": 760,
-        "width": 440,
-        "x": 1468,
+        "width": 380,
+        "x": 1528,
         "y": 262
       },
       "monitor": {
@@ -1186,8 +1186,8 @@
       "edge": "bottom",
       "geometry": {
         "height": 760,
-        "width": 440,
-        "x": 1468,
+        "width": 380,
+        "x": 1528,
         "y": 270
       },
       "monitor": {
@@ -1213,8 +1213,8 @@
       "edge": "right",
       "geometry": {
         "height": 760,
-        "width": 440,
-        "x": -500,
+        "width": 380,
+        "x": -440,
         "y": 310
       },
       "monitor": {

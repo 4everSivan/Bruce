@@ -458,11 +458,11 @@ private struct ProviderIssueCard: View {
     let onOpenSettings: () -> Void
 
     var body: some View {
-        HStack(spacing: 6) {
+        HStack(spacing: 5) {
             Image(systemName: "exclamationmark.triangle.fill")
                 .font(.system(size: 10))
             Text(title)
-                .font(.system(size: 10, weight: .semibold))
+                .font(.system(size: 9.5, weight: .semibold))
                 .lineLimit(1)
             Rectangle()
                 .fill(Color.orange.opacity(0.30))
@@ -472,22 +472,22 @@ private struct ProviderIssueCard: View {
                 .opacity(0.72)
                 .lineLimit(1)
                 .minimumScaleFactor(0.85)
-            Spacer(minLength: 8)
+            Spacer(minLength: 6)
             actions
         }
         .font(.system(size: 9))
         .foregroundStyle(.orange)
-        .padding(.horizontal, 10)
-        .padding(.vertical, 8)
-        .frame(minHeight: 30)
+        .padding(.horizontal, 8)
+        .padding(.vertical, 7)
+        .frame(minHeight: 28)
         .background(Color.orange.opacity(0.1), in: RoundedRectangle(cornerRadius: 8))
         .help(tooltip)
-        .padding(.bottom, 10)
+        .padding(.bottom, 8)
     }
 
-    /// 右侧操作区: 去设置 / 重试 以 8pt 间距 + 1px 竖线分隔.
+    /// 右侧操作区: 去设置 / 重试 以 6pt 间距 + 1px 竖线分隔.
     private var actions: some View {
-        HStack(spacing: 8) {
+        HStack(spacing: 6) {
             Button("去设置", action: onOpenSettings)
                 .buttonStyle(.plain)
             if let refreshControl {
@@ -649,7 +649,7 @@ private struct BalanceDualSlotView: View {
 
 // MARK: - 窗口行
 
-/// 窗口量条行: label 固定 62pt + 量条 + 百分比固定 46pt + 重置文案固定 48pt.
+/// 窗口量条行 (C275 380pt 方案 A): label 固定 54pt + 量条 + 百分比固定 38pt + 重置文案固定 42pt.
 /// ownRow 行在本布局中天然独占一行, 不做缩进或并排处理.
 private struct WindowRowView: View {
     let row: SubscriptionWindowRow
@@ -658,11 +658,12 @@ private struct WindowRowView: View {
     @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
-        HStack(spacing: 8) {
+        HStack(spacing: 6) {
             Text(row.label)
-                .font(NothingFont.mono(10))
+                .font(NothingFont.mono(9.5))
                 .foregroundStyle(labelStyle)
-                .frame(width: 62, alignment: .leading)
+                .lineLimit(1)
+                .frame(width: 54, alignment: .leading)
             // usedPercent 是已用比例, 量条从 0 向 100 填充已用量 (消耗式);
             // 百分比文字 percentText 同样是已用值 (如 "68%"), 与量条语义一致.
             let meterLevel = MeterLevel(usedPercent: row.usedPercent)
@@ -672,7 +673,8 @@ private struct WindowRowView: View {
             Text(row.resetText)
                 .font(NothingFont.mono(9))
                 .foregroundStyle(resetStyle)
-                .frame(width: 48, alignment: .trailing)
+                .lineLimit(1)
+                .frame(width: 42, alignment: .trailing)
         }
         .padding(.vertical, 2.5)
         .accessibilityElement(children: .combine)
@@ -680,9 +682,10 @@ private struct WindowRowView: View {
 
     private var percentText: some View {
         Text(row.percentText)
-            .font(NothingFont.mono(12, weight: .bold))
+            .font(NothingFont.mono(11.5, weight: .bold))
             .monospacedDigit()
-            .frame(width: 46, alignment: .trailing)
+            .lineLimit(1)
+            .frame(width: 38, alignment: .trailing)
     }
 
     private var labelStyle: AnyShapeStyle {
@@ -740,7 +743,7 @@ private enum MeterLevel: Hashable {
 
 }
 
-/// 量条: 24 段方角分段条, 消耗式填充, 数值变化直接落定终值, 不挂任何动画 (C233).
+/// 量条: 20 段方角分段条 (C275 380pt 方案 A), 消耗式填充, 数值变化直接落定终值, 不挂任何动画 (C233).
 private struct MeterBar: View {
     let usedFraction: Double
     let level: MeterLevel
@@ -761,7 +764,7 @@ private struct MeterBar: View {
     }
 }
 
-/// Nothing 分段量条 (定稿 .segbar): 24 段全方角, 段间 2pt;
+/// Nothing 分段量条 (定稿 .segbar, C275 380pt 方案 A 收敛为 20 段): 全方角, 段间 2pt;
 /// 空段 #222222(dark)/#E0E0E0(light); 填充段按档位取阈值色
 /// (<50 success / 50-79 warning / >=80 accent, 定稿 good/warn/crit 口径).
 private struct NothingSegmentedMeter: View {
@@ -770,7 +773,7 @@ private struct NothingSegmentedMeter: View {
     let level: MeterLevel
     let colorScheme: ColorScheme
 
-    private static let segmentCount = 24
+    private static let segmentCount = 20
     private static let segmentSpacing: CGFloat = 2
 
     private var filledCount: Int {
@@ -824,7 +827,7 @@ private struct ProviderAccountCard: View {
                     .accessibilityLabel("这是上次成功的数据")
             }
         }
-        .padding(.horizontal, 9)
+        .padding(.horizontal, 8)
         .padding(.vertical, 6)
         .background(
             NothingTokens.surfaceRaised(colorScheme),

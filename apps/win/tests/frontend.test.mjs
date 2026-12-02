@@ -591,14 +591,14 @@ test("Nothing theme renders segmented meters and dot-matrix day columns", async 
   // C271: Nothing 为唯一界面风格, 启动即分段量条 + 点阵日柱.
   assert.equal(app.node("stack").querySelectorAll(".meter.segmented").length, 3);
   const stack = app.node("stack");
-  // 量条: 每条 24 段 (codex 5h 7% → round(0.07×24)=2 段填充; 7d 70% → 17 段)
+  // 量条: C275 380pt 方案 A 每条 20 段 (kimi 32% → round(0.32×20)=6 段; codex 5h 7% → round(0.07×20)=1 段; 7d 70% → 14 段)
   const segmented = [...stack.querySelectorAll(".meter.segmented")];
   assert.equal(segmented.length, 3, "订阅卡三行窗口各一条");
-  assert.equal(segmented[0].children.length, 24);
+  assert.equal(segmented[0].children.length, 20);
   const filled = (meter) => meter.children.filter((cell) => cell.style.background).length;
-  assert.equal(filled(segmented[0]), 8, "kimi 32% → round(0.32×24) = 8 段");
-  assert.equal(filled(segmented[1]), 2, "codex 5h 7% → 2 段");
-  assert.equal(filled(segmented[2]), 17, "codex 7d 70% → 17 段");
+  assert.equal(filled(segmented[0]), 6, "kimi 32% → round(0.32×20) = 6 段");
+  assert.equal(filled(segmented[1]), 1, "codex 5h 7% → round(0.07×20) = 1 段");
+  assert.equal(filled(segmented[2]), 14, "codex 7d 70% → round(0.70×20) = 14 段");
   // 日柱: 点阵 24 格, 填充数按当日占比 (fixture 两日 127K/184K)
   const grids = [...stack.querySelectorAll(".day-dots")];
   assert.equal(grids.length, 2);
@@ -614,7 +614,7 @@ test("styles.css defines the Nothing segmented meter and dot grid", () => {
   const css = readFileSync(new URL("../src/styles.css", import.meta.url), "utf8");
   assert.match(css, /\.meter\.segmented\s*\{[^}]*gap:\s*2px/);
   assert.match(css, /\.meter\.segmented > i\s*\{\s*flex:\s*1;\s*background:\s*#222222/);
-  assert.match(css, /\.day-dots\s*\{[^}]*grid-template-columns:\s*repeat\(3, 6px\)/);
+  assert.match(css, /\.day-dots\s*\{[^}]*grid-template-columns:\s*repeat\(3, 5px\)/);
   // C222: 14 日柱总量改为全主题 hover 显示
   assert.match(css, /\.daily-chart \.day-total\s*\{[^}]*opacity:\s*0/);
   assert.match(css, /\.daily-chart \.day:hover \.day-total\s*\{\s*opacity:\s*1/);

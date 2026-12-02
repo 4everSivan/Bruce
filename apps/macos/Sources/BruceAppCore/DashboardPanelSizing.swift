@@ -9,6 +9,9 @@ import CoreGraphics
 /// - 屏幕夹取: 顶部不得高于可见区上沿 - `edgeInset`, 底部不得低于下沿 + `edgeInset`;
 /// - 超高压缩: 内容高于屏幕可用高度时压缩窗口高度, 优先保证顶栏与底栏留在屏内.
 package enum DashboardPanelSizingPolicy {
+    /// 菜单栏看板面板的统一固定宽度 (pt, C275 方案 A 精致收窄: 440 -> 380).
+    package static let panelWidth: CGFloat = 380
+
     /// 面板与屏幕边缘的安全内距 (pt), 与 `DashboardPanelPlacementResolver` 的 `panelEdgeInset` 一致.
     package static let edgeInset: CGFloat = 8
 

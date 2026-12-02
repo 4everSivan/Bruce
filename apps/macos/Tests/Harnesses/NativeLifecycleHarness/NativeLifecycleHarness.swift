@@ -292,10 +292,14 @@ struct NativeLifecycleHarness {
         )
     }
 
-    /// C147: 面板尺寸裁决 —— 顶边锚定、屏幕夹取、超高压缩、水平夹取.
+    /// C147 + C275: 面板尺寸裁决 —— 380pt 宽度单一真源、顶边锚定、屏幕夹取、超高压缩、水平夹取.
     private static func panelSizingKeepsTopAnchoredWithinScreen() throws {
+        try expect(
+            DashboardPanelSizingPolicy.panelWidth == 380,
+            "C275: 面板宽度单一真源应为 380pt, got \(DashboardPanelSizingPolicy.panelWidth)"
+        )
         let visibleFrame = CGRect(x: 0, y: 0, width: 1920, height: 1055)
-        let content = CGSize(width: 440, height: 662)
+        let content = CGSize(width: DashboardPanelSizingPolicy.panelWidth, height: 662)
 
         // 1. 正常尺寸: 顶部保持不动, 高度不变.
         let anchored = DashboardPanelSizingPolicy.topAnchoredFrame(
@@ -312,7 +316,7 @@ struct NativeLifecycleHarness {
         // 2. 内容高于屏幕可用高度: 压缩高度, 顶栏与底栏都留在屏内.
         let oversized = DashboardPanelSizingPolicy.topAnchoredFrame(
             topY: 1000,
-            contentSize: CGSize(width: 440, height: 1600),
+            contentSize: CGSize(width: DashboardPanelSizingPolicy.panelWidth, height: 1600),
             currentX: 700,
             visibleFrame: visibleFrame
         )
@@ -484,9 +488,13 @@ struct NativeLifecycleHarness {
         )
     }
 
-    /// C233: 拖拽手柄必须完整落在卡片左边距内 —— 手柄一旦宽过边距就得挤占标题行,
-    /// 标题又会在每次收放时横移.
+    /// C233 + C275: 拖拽手柄必须完整落在卡片左边距内 (380pt 方案 A 为 14pt, 手柄 13pt <= 14pt) ——
+    /// 手柄一旦宽过边距就得挤占标题行, 标题又会在每次收放时横移.
     private static func cardHeaderHandleStaysInsideCardGutter() throws {
+        try expect(
+            DashboardCardHeaderLayout.cardHorizontalPadding == 14,
+            "C275: 卡片左边距应收敛为 14pt, got \(DashboardCardHeaderLayout.cardHorizontalPadding)"
+        )
         try expect(
             DashboardCardHeaderLayout.handleWidth > 0,
             "drag handle must have a positive width"
@@ -494,6 +502,20 @@ struct NativeLifecycleHarness {
         try expect(
             DashboardCardHeaderLayout.handleFitsGutter,
             "drag handle must fit inside the card gutter"
+        )
+        let menuBarViews = try String(
+            contentsOf: URL(fileURLWithPath: #filePath)
+                .deletingLastPathComponent()
+                .deletingLastPathComponent()
+                .deletingLastPathComponent()
+                .deletingLastPathComponent()
+                .appendingPathComponent("Sources/BruceApp/MenuBarViews.swift"),
+            encoding: .utf8
+        )
+        try expect(
+            menuBarViews.contains(".frame(width: DashboardPanelSizingPolicy.panelWidth)")
+                && !menuBarViews.contains(".frame(width: 440)"),
+            "C275: MenuBarViews 必须消费 DashboardPanelSizingPolicy.panelWidth (380pt) 且不残留 440pt"
         )
     }
 
