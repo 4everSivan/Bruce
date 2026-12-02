@@ -502,13 +502,13 @@
     }
 
     /* ======================================================== */
-    /* Windows 托盘弹出看板窗口 (440 × 760 对齐 macOS 菜单栏弹窗) */
+    /* Windows 托盘弹出看板窗口 (380 × 760 对齐 macOS 菜单栏弹窗, C275) */
     /* ======================================================== */
     .sim-dashboard-container {
       position: absolute;
       left: 0;   /* 位置/尺寸由 applyGeometry() 按 compute_dashboard_geometry 物理几何注入 */
       top: 0;
-      width: 440px;
+      width: 380px;
       height: 760px;
       background: rgba(26, 26, 32, 0.94);
       backdrop-filter: blur(40px) saturate(180%);
@@ -519,7 +519,7 @@
       flex-direction: column;
       overflow: hidden;
       z-index: 600;
-      /* transform 承载 DPI 缩放 (440 逻辑px × dpi = 物理尺寸), 动画只用 opacity */
+      /* transform 承载 DPI 缩放 (380 逻辑px × dpi = 物理尺寸), 动画只用 opacity */
       transform-origin: top left;
       animation: dashFadeIn 0.16s ease-out;
     }
@@ -949,8 +949,8 @@
         <div class="spec-row"><span>物理分辨率:</span><span class="spec-val" id="tel-res">1920 × 1080</span></div>
         <div class="spec-row"><span>可用工作区 (work_area):</span><span class="spec-val" id="tel-work">1920 × 1040 (40px 任务栏)</span></div>
         <div class="spec-row"><span>DPI 缩放比率:</span><span class="spec-val" id="tel-scale">1.0 (100%)</span></div>
-        <div class="spec-row"><span>面板逻辑尺寸:</span><span class="spec-val" id="tel-size">440 × 760 px</span></div>
-        <div class="spec-row"><span>面板物理尺寸:</span><span class="spec-val" id="tel-physical">440 × 760 px</span></div>
+        <div class="spec-row"><span>面板逻辑尺寸:</span><span class="spec-val" id="tel-size">380 × 760 px</span></div>
+        <div class="spec-row"><span>面板物理尺寸:</span><span class="spec-val" id="tel-physical">380 × 760 px</span></div>
         <div class="spec-row"><span>面板物理坐标:</span><span class="spec-val" id="tel-coord">x=1468, y=270</span></div>
         <div class="spec-row"><span>挂靠对齐锚点:</span><span class="spec-val" id="tel-pos">底部任务栏上方 10px / 托盘中心对齐</span></div>
         <div class="spec-status" id="tel-status">
@@ -1425,7 +1425,7 @@
 
     function computeSize(monitor, scale) {
       const maxLogicalW = Math.max(monitor.work_width / scale - 16, 240);
-      const targetLogicalW = Math.min(440, maxLogicalW);
+      const targetLogicalW = Math.min(380, maxLogicalW);
       const winW = Math.min(Math.round(targetLogicalW * scale), monitor.work_width);
       const availLogicalH = monitor.work_height / scale;
       const maxLogicalH = Math.max(availLogicalH - 20, 320);
@@ -1554,8 +1554,8 @@
       taskbarRoot.style.transform = `scale(${stage.k})`;
       taskbarRoot.style.transformOrigin = "top left";
 
-      // 面板: 逻辑尺寸 440 × logicalHeight 布局, transform 承载 DPI × 视口 缩放
-      dashWindow.style.width = "440px";
+      // 面板: 逻辑尺寸 380 × logicalHeight 布局, transform 承载 DPI × 视口 缩放
+      dashWindow.style.width = "380px";
       dashWindow.style.height = `${geom.logicalHeight}px`;
       const panelView = toView({ x: geom.x, y: geom.y, width: geom.width, height: geom.height }, stage.k);
       dashWindow.style.left = `${panelView.x}px`;
@@ -1608,7 +1608,7 @@
         telWork.textContent = `${work.work_width} × ${work.work_height} (x=${work.work_x}, y=${work.work_y}, ${case_.bar}px ${EDGE_CN[geom.edge]}任务栏)`;
       }
       if (telScale) telScale.textContent = `${p.scale} (${Math.round(p.scale * 100)}%)`;
-      if (telSize) telSize.textContent = `440 × ${geom.logicalHeight} px`;
+      if (telSize) telSize.textContent = `380 × ${geom.logicalHeight} px`;
       if (telPhysical) telPhysical.textContent = `${geom.width} × ${geom.height} px`;
       if (telCoord) telCoord.textContent = `x=${geom.x}, y=${geom.y}`;
       if (telPos) {

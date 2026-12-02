@@ -629,9 +629,9 @@ function glyphSvg(glyph) {
 }
 function meterLevel(percent) { return percent < 50 ? "normal" : percent < 80 ? "warning" : "critical"; }
 function clampedPercent(value) { return Number.isFinite(value) ? Math.max(0, Math.min(100, value)) : 0; }
-// mac Nothing 量条: 24 段方角, 段间 2pt, 高 10; 填充段数 = round(clamp(fraction,0,1) * 24),
+// mac Nothing 量条 (C275 380pt 方案 A): 20 段方角, 段间 2pt, 高 10; 填充段数 = round(clamp(fraction,0,1) * 20),
 // 纯色取阈值档色 (normal #4A9E5C / warning #D4A843 / critical #D71921)。
-const NOTHING_METER_SEGMENTS = 24;
+const NOTHING_METER_SEGMENTS = 20;
 const NOTHING_THRESHOLD_COLORS = { normal: "#4A9E5C", warning: "#D4A843", critical: "#D71921" };
 function nothingMeter(level, usedPercent) {
   const meter = el("div", `meter segmented ${level}`);

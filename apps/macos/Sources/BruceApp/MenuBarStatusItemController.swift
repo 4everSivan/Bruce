@@ -792,7 +792,7 @@ final class MenuBarStatusItemController: NSObject, NSWindowDelegate, AppearanceT
         let hasUsableFittingSize = fittingSize.width > 0 && fittingSize.height >= 120
         let fallback = hasUsableFittingSize
             ? fittingSize
-            : CGSize(width: max(panel.frame.width, 440), height: 640)
+            : CGSize(width: max(panel.frame.width, DashboardPanelSizingPolicy.panelWidth), height: 640)
         let resolved = DashboardPanelSizingPolicy.resolvedContentSize(fallback)
         lastContentSize = hasUsableFittingSize ? resolved : nil
         return resolved

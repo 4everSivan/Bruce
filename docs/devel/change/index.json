@@ -1,7 +1,7 @@
 {
   "$schema": "https://ad-flow.org/schemas/change-index.v1.json",
   "version": "1.0",
-  "updated_at": "2026-12-01",
+  "updated_at": "2026-12-02",
   "topics": {
     "SystemOverview": {
       "design_doc": "docs/devel/design/00-系统总体设计.md",
@@ -13,7 +13,8 @@
     "MenuBarIndicator": {
       "design_doc": "docs/devel/design/03-菜单栏状态与多风格原生渲染.md",
       "changes": [
-        "C274"
+        "C274",
+        "C275"
       ]
     },
     "PricingEngine": {
@@ -22,7 +23,9 @@
     },
     "WindowsCompat": {
       "design_doc": "docs/devel/design/05-Windows平台适配.md",
-      "changes": []
+      "changes": [
+        "C275"
+      ]
     },
     "SubscriptionQuota": {
       "design_doc": "docs/devel/design/02-订阅额度与凭据安全存储.md",
@@ -103,6 +106,13 @@
       "branch": "fix/C274-appearance-gradient-transition",
       "topic": "MenuBarIndicator",
       "file": "docs/devel/change/C274.json"
+    },
+    "C275": {
+      "title": "仪表盘面板宽度收敛至 380pt（方案 A 精致收窄，双端同步比例适配）",
+      "status": "closed",
+      "branch": "fix/C275-dashboard-width-380",
+      "topic": "MenuBarIndicator",
+      "file": "docs/devel/change/C275.json"
     }
   }
 }

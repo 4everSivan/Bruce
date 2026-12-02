@@ -238,9 +238,9 @@ fn usable_tray<'a>(
     }
 }
 
-/// 自适应尺寸: 宽度基准 440 逻辑px、高度基准 760 逻辑px，依次受工作区宽/高与 DPI 缩放约束。
+/// 自适应尺寸: 宽度基准 380 逻辑px (C275 方案 A 精致收窄)、高度基准 760 逻辑px，依次受工作区宽/高与 DPI 缩放约束。
 fn compute_size(monitor: &MonitorBounds, scale: f64) -> (u32, u32) {
-    let base_logical_w = 440.0_f64;
+    let base_logical_w = 380.0_f64;
     let max_logical_w = (monitor.work_width as f64 / scale - 16.0).max(240.0);
     let target_logical_w = base_logical_w.min(max_logical_w);
     let win_w = ((target_logical_w * scale).round() as u32).min(monitor.work_width);

@@ -318,7 +318,7 @@ html[data-motion="off"] #panel.curtain-exit {
   background: var(--card-bg);
   border: 1px solid var(--card-border);
   border-radius: 8px;
-  padding: 12px 14px;
+  padding: 10px 14px;
   box-shadow: 0 1px 4px rgba(0,0,0,.14);
   position: relative;
   overflow: hidden;
@@ -517,20 +517,20 @@ html[data-motion="off"] #panel.curtain-exit {
   padding: 2px 8px; border-radius: 6px; cursor: pointer;
 }
 .tier-seg button.active { background: rgba(255,255,255,.12); color: var(--ink); }
-.model-row { display: flex; align-items: center; gap: 7px; padding: 5px 0; }
+.model-row { display: flex; align-items: center; gap: 6px; padding: 4.5px 0; }
 .model-row .sw { width: 7px; height: 7px; border-radius: 2px; flex: none; }
 .model-row .name {
-  font-size: 10.5px; font-weight: 500; color: var(--ink); opacity: .9;
+  font-size: 10px; font-weight: 500; color: var(--ink); opacity: .9;
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
-  flex: 0 1 auto; min-width: 0; max-width: 140px;
+  flex: 0 1 auto; min-width: 0; max-width: 112px;
 }
 .model-row .track { flex: 1 1 0; min-width: 24px; height: 4px; border-radius: 2px; background: var(--hairline); overflow: hidden; }
 .model-row .track > div { height: 100%; border-radius: 2px; }
-.model-row .pct { width: 30px; flex: none; text-align: right; font-size: 8.5px; color: var(--faint); font-variant-numeric: tabular-nums; }
-/* 数值列按 "10000M" 量级预留 62 宽并单行显示 (mac 同) */
+.model-row .pct { width: 28px; flex: none; text-align: right; font-size: 8.5px; color: var(--faint); font-variant-numeric: tabular-nums; }
+/* 数值列按 "10000M" 量级预留 56 宽并单行显示 (mac C275 380pt 同) */
 .model-row .tot {
-  width: 62px; flex: none; text-align: right; white-space: nowrap;
-  font-size: 11px; font-weight: 600; color: var(--ink); opacity: .9; font-variant-numeric: tabular-nums;
+  width: 56px; flex: none; text-align: right; white-space: nowrap;
+  font-size: 10.5px; font-weight: 600; color: var(--ink); opacity: .9; font-variant-numeric: tabular-nums;
 }
 .models-empty { font-size: 10px; color: var(--faint); padding: 6px 0; }
 
@@ -654,10 +654,10 @@ html[data-motion="off"] #panel.curtain-exit {
 }
 
 /* 窗口量条行 (mac WindowRowView): 标签 62 + 量条 + 百分比 46 + 重置 48 */
-.win-row { display: flex; align-items: center; gap: 8px; padding: 2.5px 0; }
-.win-row .wl { width: 62px; flex: none; font-size: 10px; color: var(--secondary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.win-row .wp { width: 46px; flex: none; text-align: right; font-size: 10px; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
-.win-row .wr { width: 48px; flex: none; text-align: right; font-size: 9px; color: var(--secondary); white-space: nowrap; }
+.win-row { display: flex; align-items: center; gap: 6px; padding: 2.5px 0; }
+.win-row .wl { width: 54px; flex: none; font-size: 9.5px; color: var(--secondary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.win-row .wp { width: 38px; flex: none; text-align: right; font-size: 10px; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.win-row .wr { width: 42px; flex: none; text-align: right; font-size: 9px; color: var(--secondary); white-space: nowrap; }
 /* 量条 (mac MeterBar classic): 高 5, 圆角 3, 轨道白 12%, 三档渐变无外发光 */
 .meter { flex: 1; min-width: 0; height: 5px; border-radius: 3px; background: var(--meter-track); overflow: hidden; }
 .meter > :not(i) { display: block; height: 100%; border-radius: 3px; }
@@ -839,33 +839,33 @@ html[data-motion="off"] #panel.curtain-exit {
    颜色经 currentColor 由 CSS 决定 (Nothing 覆写为 heroGreen), 严禁内联描边色 (C029)。 */
 .spark { height: 26px; margin-top: 4px; color: var(--spark-color, #8e8e93); }
 .spark svg, .mini-spark svg { display: block; width: 100%; height: 100%; overflow: visible; }
-/* Nothing 日柱: 3×8 点阵 (6px 格 / 2pt 间隔 / 底部对齐) */
+/* Nothing 日柱 (C275 380pt 方案 A): 3×8 点阵 (5px 格 / 1.5px 间隔 / 底部对齐) */
 .day-dots {
   flex: none;
-  display: grid; grid-template-columns: repeat(3, 6px); grid-auto-rows: 6px;
-  gap: 2px; align-content: end; justify-content: center;
+  display: grid; grid-template-columns: repeat(3, 5px); grid-auto-rows: 5px;
+  gap: 1.5px; align-content: end; justify-content: center;
 }
 .day-dots i { background: #1A1A1A; border-radius: 0; }
-/* Nothing 量条: 24 段方角, 段间 2pt, 高 10 (mac NothingSegmentedMeter) */
+/* Nothing 量条 (C275 380pt 方案 A): 20 段方角, 段间 2pt, 高 10 (mac NothingSegmentedMeter) */
 .meter.segmented {
   display: flex; gap: 2px; height: 10px;
   background: transparent; border-radius: 0; overflow: visible;
 }
 .meter.segmented > i { flex: 1; background: #222222; border-radius: 0; height: 100%; }
-/* 行级明细 (mac detailSection C216): 缩进 14, 两段统一紧凑条形.
+/* 行级明细 (mac detailSection C216 + C275 380pt 紧凑列宽): 缩进 10, 两段统一紧凑条形.
    段头标题 + 数量; 行: 序号 / 名称 / 内联占比条 / 百分比 / Token. */
-.detail { padding-left: 14px; padding-top: 7px; }
+.detail { padding-left: 10px; padding-top: 7px; }
 .detail-compact + .detail-compact { margin-top: 7px; }
 .detail-compact-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin-bottom: 5px; }
 .detail-compact-title { font-size: 9px; font-weight: 600; letter-spacing: .3px; color: var(--secondary); }
 .detail-compact-count { font-size: 9px; color: var(--secondary); font-variant-numeric: tabular-nums; }
-.detail-compact-row { display: flex; align-items: center; gap: 6px; height: 19px; }
-.dc-idx { flex: none; width: 18px; font-family: var(--mono-font); font-size: 8.5px; font-weight: 600; }
-.dc-name { flex: none; width: 100px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 9.5px; color: rgba(255,255,255,.9); }
+.detail-compact-row { display: flex; align-items: center; gap: 5px; height: 19px; }
+.dc-idx { flex: none; width: 15px; font-family: var(--mono-font); font-size: 8.5px; font-weight: 600; }
+.dc-name { flex: none; width: 80px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 9px; color: rgba(255,255,255,.9); }
 .dc-bar { flex: 1 1 30px; min-width: 22px; height: 3px; border-radius: 2px; background: var(--hairline); overflow: hidden; }
 .dc-bar i { display: block; height: 100%; border-radius: inherit; }
-.dc-pct { flex: none; width: 28px; text-align: right; font-family: var(--mono-font); font-size: 9.5px; font-weight: 600; font-variant-numeric: tabular-nums; }
-.dc-tokens { flex: none; width: 42px; text-align: right; font-family: var(--mono-font); font-size: 9px; color: var(--secondary); font-variant-numeric: tabular-nums; }
+.dc-pct { flex: none; width: 26px; text-align: right; font-family: var(--mono-font); font-size: 9px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.dc-tokens { flex: none; width: 40px; text-align: right; font-family: var(--mono-font); font-size: 8.5px; color: var(--secondary); font-variant-numeric: tabular-nums; }
 .detail-compact-divider { height: 1px; margin: 7px 0; background: var(--divider); }
 
 /* 收起态迷你折线 (mac collapsedMini: 12pt 走势 + 峰值文案, 间距 15) */
@@ -1922,8 +1922,9 @@ details summary {
 .theme-nothing #panel::before { display: none; }
 .theme-nothing #hud, .theme-nothing #footer { background: #000000; }
 
-/* HUD Header: 四色状态灯 + Space Grotesk 11 粗 Bruce + 右侧 mono 9 运行数 (C100) */
-.theme-nothing #hud { gap: 8px; }
+/* HUD Header: 四色状态灯 + Space Grotesk 11 粗 Bruce + 右侧 mono 9 运行数 (C100, C275 380pt 紧凑内边距) */
+.theme-nothing #hud { gap: 8px; padding: 9px 12px; }
+.theme-nothing #footer { padding: 8px 10px; }
 .theme-nothing .hud-dot-wrap.tone-ok { --dot-color: #4A9E5C; }
 .theme-nothing .hud-dot-wrap.tone-warn { --dot-color: #D4A843; }
 .theme-nothing .hud-dot-wrap.tone-error { --dot-color: var(--crit); }
@@ -1937,14 +1938,14 @@ details summary {
 .theme-nothing .hud-right { font: 400 9px/normal "Space Mono", var(--mono-font); color: #8A8A8A; }
 .theme-nothing .hud-right.standby { color: #666666; }
 
-/* 卡片栈与卡片: 水平 10 / 顶 8 / 底 10, 间距 8; 卡片圆角 8、#111 底、#222 描边、无阴影 */
-.theme-nothing .card-stack { padding: 8px 10px 10px; gap: 8px; }
+/* 卡片栈与卡片 (C275 380pt 方案 A): 水平 8 / 顶 8 / 底 10, 间距 8; 卡片圆角 8、#111 底、#222 描边、无阴影 */
+.theme-nothing .card-stack { padding: 8px 8px 10px; gap: 8px; }
 .theme-nothing .card { border-radius: 8px; box-shadow: none; }
 
-/* 标题行: 标题定宽 84, Space Grotesk 11.5 半粗 secondary; 行内间距 8 */
+/* 标题行: 标题定宽 76 (C275 380pt), Space Grotesk 11.5 半粗 secondary; 行内间距 8 */
 .theme-nothing .card-head { gap: 8px; }
 .theme-nothing .card-title {
-  width: 84px;
+  width: 76px;
   font-family: "Space Grotesk", sans-serif;
   font-size: 11.5px;
   line-height: normal;
@@ -1963,13 +1964,13 @@ details summary {
   mask-image: linear-gradient(to bottom, #000 42%, transparent 88%);
 }
 
-/* Hero: Doto 52 粗体纯色 accent (字体自身即点阵, 不再叠加遮罩), 小数点为 4×4 实心方块;
+/* Hero: Doto 44 粗体纯色 accent (C275 380pt 方案 A), 小数点为 4×4 实心方块;
    C233: 静态渲染, 不再呼吸 */
 .theme-nothing .hero-num {
   font-family: "Doto", "Space Mono", monospace;
-  font-size: 52px;
+  font-size: 44px;
   font-weight: 700;
-  letter-spacing: -1.04px;
+  letter-spacing: -0.88px;
   line-height: normal;
   display: inline-flex;
   align-items: baseline;
@@ -1980,30 +1981,33 @@ details summary {
   display: inline-block;
   width: 4px;
   height: 4px;
-  margin: 0 4px;
+  margin: 0 3.5px;
   background: #4A9E5C;
   box-shadow: 0 0 3px #4A9E5C;
 }
 .theme-nothing .hero-unit {
-  font: 400 11px/normal "Space Mono", var(--mono-font);
-  letter-spacing: 1.1px;
-  text-transform: uppercase;
-  color: #999999;
-}
-.theme-nothing .hero-cost {
-  font: 400 17px/normal "Space Mono", var(--mono-font);
-  color: #E8E8E8;
-}
-
-/* 四格细分: 标签 mono 10 大写 secondary, 数值 mono 13 粗 primary */
-.theme-nothing .breakdown .label {
   font: 400 10px/normal "Space Mono", var(--mono-font);
   letter-spacing: .9px;
   text-transform: uppercase;
   color: #999999;
 }
+.theme-nothing .hero-cost {
+  font: 400 15px/normal "Space Mono", var(--mono-font);
+  color: #E8E8E8;
+}
+
+/* 四格细分 (C275 380pt 方案 A): 四列均分铺满, 标签 mono 9.5 大写 secondary, 数值 mono 12.5 粗 primary */
+.theme-nothing .breakdown .cell { flex: 1 1 0; padding: 0 9px; }
+.theme-nothing .breakdown .cell:first-child { padding-left: 0; }
+.theme-nothing .breakdown .cell:last-child { padding-right: 0; }
+.theme-nothing .breakdown .label {
+  font: 400 9.5px/normal "Space Mono", var(--mono-font);
+  letter-spacing: .7px;
+  text-transform: uppercase;
+  color: #999999;
+}
 .theme-nothing .breakdown .value {
-  font: 700 13px/normal "Space Mono", var(--mono-font);
+  font: 700 12.5px/normal "Space Mono", var(--mono-font);
   color: #E8E8E8;
   opacity: 1;
 }
@@ -2099,8 +2103,8 @@ details summary {
   background: color-mix(in srgb, var(--brand-nothing, #999999) 16%, transparent);
   color: var(--brand-nothing, #999999);
 }
-.theme-nothing .win-row .wl { font: 400 10px/normal "Space Mono", var(--mono-font); color: #999999; }
-.theme-nothing .win-row .wp { font: 700 12px/normal "Space Mono", var(--mono-font); }
+.theme-nothing .win-row .wl { font: 400 9.5px/normal "Space Mono", var(--mono-font); color: #999999; }
+.theme-nothing .win-row .wp { font: 700 11.5px/normal "Space Mono", var(--mono-font); }
 .theme-nothing .win-row .wp.normal { color: #4A9E5C; }
 .theme-nothing .win-row .wp.warning { color: #D4A843; }
 .theme-nothing .win-row .wp.critical { color: #D71921; }
@@ -2205,13 +2209,13 @@ details summary {
 /* 明细 C216: 段头 mono 9 字距 .8; 行 Space Mono + 方角条, 档位色由 JS 内联下发 */
 .theme-nothing .detail-compact-title { font: 400 9px/normal "Space Mono", var(--mono-font); letter-spacing: .8px; color: #999999; }
 .theme-nothing .detail-compact-count { font: 400 8.5px/normal "Space Mono", var(--mono-font); color: #666666; }
-.theme-nothing .detail-compact-row { gap: 6px; }
-.theme-nothing .dc-idx { width: 16px; font: 700 8.5px/normal "Space Mono", var(--mono-font); }
-.theme-nothing .dc-name { width: 92px; font: 400 9.5px/normal "Space Mono", var(--mono-font); color: #E8E8E8; }
+.theme-nothing .detail-compact-row { gap: 5px; }
+.theme-nothing .dc-idx { width: 15px; font: 700 8.5px/normal "Space Mono", var(--mono-font); }
+.theme-nothing .dc-name { width: 80px; font: 400 9px/normal "Space Mono", var(--mono-font); color: #E8E8E8; }
 .theme-nothing .dc-bar { border-radius: 0; background: #1A1A1A; }
 .theme-nothing .dc-bar i { border-radius: 0; }
-.theme-nothing .dc-pct { font: 700 9.5px/normal "Space Mono", var(--mono-font); }
-.theme-nothing .dc-tokens { font: 400 9px/normal "Space Mono", var(--mono-font); color: #666666; }
+.theme-nothing .dc-pct { font: 700 9px/normal "Space Mono", var(--mono-font); }
+.theme-nothing .dc-tokens { font: 400 8.5px/normal "Space Mono", var(--mono-font); color: #666666; }
 .theme-nothing .detail-compact-divider { background: #222222; }
 
 /* 底栏按钮 (mac NothingPanelButtonStyle): #1A1A1A 底 + #333 描边, 圆角 3, 内边距 9/6 */

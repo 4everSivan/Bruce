@@ -237,14 +237,11 @@ struct HourlyLineCard: View {
 
     // MARK: Nothing 点阵柱状图
 
-    /// Nothing 点阵柱状图: 每天 3 列 x 8 行 = 24 格 6pt 方格 (圆角 0),
-    /// 格间 2pt; 列均分整行宽, 不再用固定列间距 (固定间距要么留右缘空白,
-    /// 要么总宽超出卡片内容宽撑爆面板导致左右裁切);
+    /// Nothing 点阵柱状图 (C275 380pt 方案 A): 每天 3 列 x 8 行 = 24 格 5pt 方格 (圆角 0),
+    /// 格间 1.5pt (每列宽 18pt, 14 列共 252pt, 在 336pt 内宽下保持约 6.5pt 列间呼吸感);
     /// 自下而上按当日总量比例填充 (格子数 = round(v/maxV*24), 至少 1);
     /// 填充格按 agent 绿阶分段堆叠, 段色 = PanelAgentColor.nothingRampHex,
     /// 与下方图例色块一一对应 (F3 定稿).
-    /// 列均分整行宽 (每列 flexible slot 居中 22pt 点阵), 左右缘与卡片内容对齐,
-    /// 不留右缘空白.
     private var nothingDailyChart: some View {
         HStack(alignment: .bottom, spacing: 0) {
             ForEach(Array(dailyDays.enumerated()), id: \.element.date) { _, day in
@@ -255,7 +252,7 @@ struct HourlyLineCard: View {
         .frame(maxWidth: .infinity)
     }
 
-    /// 单日点阵列: 8 行分段网格 (高 8*6 + 7*2 = 62pt).
+    /// 单日点阵列: 8 行分段网格 (高 8*5 + 7*1.5 = 50.5pt).
     /// 总量标注以 overlay 挂在网格上方 (不参与布局): fixedSize 文本若作为
     /// VStack 子视图会把每列撑到标注宽度, 进而撑宽整个面板导致裁切;
     /// overlay + offset 只影响绘制. 常态隐藏, 悬停该列才显示 (T2 触碰定稿).
@@ -288,14 +285,14 @@ struct HourlyLineCard: View {
     private func nothingDotGrid(_ day: UsageChartDay) -> some View {
         let filled = nothingFilledCells(day.total)
         let cells = nothingCellSlots(day: day, filled: filled)
-        return VStack(spacing: 2) {
+        return VStack(spacing: 1.5) {
             ForEach(0..<8, id: \.self) { row in
-                HStack(spacing: 2) {
+                HStack(spacing: 1.5) {
                     ForEach(0..<3, id: \.self) { column in
                         let cellIndex = row * 3 + column
                         Rectangle()
                             .fill(cells[cellIndex] ?? nothingTokens.raised)
-                            .frame(width: 6, height: 6)
+                            .frame(width: 5, height: 5)
                     }
                 }
             }
@@ -620,7 +617,7 @@ struct HourlyLineCard: View {
                 )
             }
         }
-        .padding(.leading, 14)
+        .padding(.leading, 10)
         .padding(.top, 3)
     }
 
@@ -657,29 +654,29 @@ struct HourlyLineCard: View {
         index: Int,
         color: Color
     ) -> some View {
-        HStack(spacing: 6) {
+        HStack(spacing: 5) {
             Text(String(format: "%02d", index + 1))
                 .font(NothingFont.mono(8.5, weight: .bold))
                 .foregroundStyle(color)
-                .frame(width: 16, alignment: .leading)
+                .frame(width: 15, alignment: .leading)
             Text(bar.name)
-                .font(NothingFont.mono(9.5))
+                .font(NothingFont.mono(9))
                 .foregroundStyle(nothingTokens.primary)
                 .lineLimit(1)
                 .truncationMode(.tail)
-                .frame(width: 92, alignment: .leading)
+                .frame(width: 80, alignment: .leading)
             compactShareBar(share: bar.share, color: color)
                 .frame(maxWidth: .infinity)
             Text(Self.sharePercentText(bar.share))
-                .font(NothingFont.mono(9.5, weight: .bold))
+                .font(NothingFont.mono(9, weight: .bold))
                 .monospacedDigit()
                 .foregroundStyle(color)
-                .frame(width: 28, alignment: .trailing)
+                .frame(width: 26, alignment: .trailing)
             Text(bar.totalText)
-                .font(NothingFont.mono(9))
+                .font(NothingFont.mono(8.5))
                 .monospacedDigit()
                 .foregroundStyle(nothingTokens.disabled)
-                .frame(width: 42, alignment: .trailing)
+                .frame(width: 40, alignment: .trailing)
         }
         .frame(height: 19)
         .accessibilityElement(children: .combine)

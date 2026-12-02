@@ -188,7 +188,7 @@ struct MenuBarDashboardView: View {
                 footerHeight = height
             }
         }
-        .frame(width: 440)
+        .frame(width: DashboardPanelSizingPolicy.panelWidth)
         .overlay {
             panelShape.strokeBorder(panelBorderColor, lineWidth: 1)
         }
@@ -263,7 +263,7 @@ struct MenuBarDashboardView: View {
     private var reportedContentSize: CGSize? {
         guard headerHeight > 0, footerHeight > 0, cardStackHeight > 0 else { return nil }
         return CGSize(
-            width: 440,
+            width: DashboardPanelSizingPolicy.panelWidth,
             height: headerHeight + cardStackHeight + footerHeight
         )
     }
@@ -318,7 +318,7 @@ struct MenuBarDashboardView: View {
                     .transition(.opacity)
             }
         }
-        .padding(.horizontal, 14)
+        .padding(.horizontal, 12)
         .padding(.vertical, 9)
     }
 
@@ -472,7 +472,7 @@ struct MenuBarDashboardView: View {
         )
         .animation(motionSuppressed ? nil : .easeOut(duration: 0.24), value: tabCardHeight)
         .clipped()
-        .padding(.horizontal, 10)
+        .padding(.horizontal, 8)
         .padding(.top, 8)
         .padding(.bottom, 10)
     }
@@ -642,7 +642,7 @@ struct MenuBarDashboardView: View {
                 emptyPanelState
             }
         }
-        .padding(.horizontal, 10)
+        .padding(.horizontal, 8)
         .padding(.top, 8)
         .padding(.bottom, 10)
     }
@@ -840,8 +840,8 @@ struct MenuBarDashboardView: View {
         }
         .labelStyle(.iconOnly)
         .help("刷新、外观、设置或退出 Bruce")
-        .padding(.horizontal, 12)
-        .padding(.vertical, 9)
+        .padding(.horizontal, 10)
+        .padding(.vertical, 8)
         .panelGlassButtonStyle()
     }
 }

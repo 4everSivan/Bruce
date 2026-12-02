@@ -1,0 +1,110 @@
+{
+  "$schema": "https://ad-flow.org/schemas/change-card.v1.json",
+  "id": "C275",
+  "title": "仪表盘面板宽度收敛至 380pt（方案 A 精致收窄，双端同步比例适配）",
+  "version": "0.20.0",
+  "type": "Enhancement",
+  "status": "closed",
+  "branch": "fix/C275-dashboard-width-380",
+  "is_hotfix": false,
+  "target": {
+    "module": "apps/macos/Sources/BruceAppCore + apps/macos/Sources/BruceApp + apps/win",
+    "component": "DashboardPanelSizing / PanelModels / MenuBarViews / MenuBarStatusItemController / PanelCardContainer / UsageHeroCard / SubscriptionCard / HourlyLineCard / runtime_core::geometry / win dashboard styles & app",
+    "design_doc": "docs/devel/design/03-菜单栏状态与多风格原生渲染.md",
+    "design_topic": "MenuBarIndicator"
+  },
+  "why": "当前 Bruce 菜单栏仪表盘固定宽度为 440pt，在 14 寸等常见笔记本屏幕上作为菜单栏弹层略显偏宽。经五套全光谱宽度可视化 Demo（380/440/488/560/680pt）对比评审后，维护者选定方案 A（精致收窄 380pt）：在把面板宽度收敛至 380pt、使 14 寸屏幕占宽降至约 25% 的同时，对内边距、Hero 展示字号与防溢出压缩、四格细分分布、模型名列宽、订阅量条段数（24→20 段）与窗口行栏宽、14 日点阵单格尺寸（6pt→5pt）与 Agent 明细栏宽做体系化比例重排，并在 macOS 与 Windows 双端（含几何对拍 fixture、前端样式/脚本与回归测试）保持 1:1 一致。",
+  "precheck": {
+    "description": "确认当前代码库面板基准宽度仍为 440pt（尚未切换至 380pt）",
+    "command": "rg -n \"frame\\(width: 440\\)|base_logical_w = 440\" apps/macos/Sources apps/win/src-tauri/src",
+    "expected": "命中 macOS MenuBarViews.swift (.frame(width: 440)) 与 Windows geometry.rs (base_logical_w = 440.0_f64)",
+    "is_completed": false,
+    "evidence": "2026-12-02 实测命中 apps/macos/Sources/BruceApp/MenuBarViews.swift:191 (.frame(width: 440)) 与 apps/win/src-tauri/src/runtime_core/geometry.rs:243 (let base_logical_w = 440.0_f64;)，确认尚未收窄至 380pt。"
+  },
+  "callback": {
+    "before": [
+      "git checkout -b fix/C275-dashboard-width-380"
+    ],
+    "after": [
+      "zsh scripts/verify-local.sh",
+      "node scripts/check-win-frontend.mjs",
+      "cargo test --manifest-path apps/win/src-tauri/Cargo.toml --test runtime_coverage",
+      "scripts/adflow-verify --card C275 --to verified --record"
+    ]
+  },
+  "changes": [
+    {
+      "scope": "macOS 仪表盘 380pt 宽度常量与卡片比例重构 (BruceAppCore + BruceApp)",
+      "before": "面板固定宽度 440pt（硬编码散落于 MenuBarViews / MenuBarStatusItemController），外边距 10pt、卡片水平内边距 15pt / 垂直 13pt（内宽 390pt）；Token Hero 52pt / 成本 17pt、四格细分固定 13pt 内边距、模型名 135pt；订阅量条 24 段、窗口行 62/46/48pt；Agent 14 日点阵 6pt 格 / 2pt 间距、明细名称 92pt。",
+      "after": "在 BruceAppCore 抽出单一真源常量 DashboardPanelSizingPolicy.panelWidth = 380（内容宽 336pt：外边距 8pt、cardHorizontalPadding = 14pt、卡片垂直内边距 11pt，维持 handleWidth(13pt) <= cardHorizontalPadding(14pt) 不变式）；MenuBarViews 与 MenuBarStatusItemController 消费同一常量；Token Hero 调整为 44pt + 成本 15pt 并对大数值加单行最小缩放防碰撞、四格细分均分铺满、模型名列 112pt / 数值列 56pt；订阅量条调整为 20 段、窗口行 54/38/42pt、段间距 6pt；Agent 14 日点阵调整为 5pt 格 / 1.5pt 间距（单列 18pt、14 列 252pt 留足列间呼吸感）、明细缩进 10pt / 名称 80pt。",
+      "impact": "macOS 菜单栏仪表盘收窄 60pt（-13.6%），在 380pt 下三张卡与收起态摘要、压力大数值、出口阻断条均保持无裁切无碰撞。"
+    },
+    {
+      "scope": "Windows 看板 380 逻辑px 几何、样式、渲染与对拍对齐 (apps/win + tests/fixtures/geometry-parity)",
+      "before": "tauri.conf.json 与 runtime_core::geometry.rs 基准宽 440px，tests/fixtures/geometry-parity/cases.json 与 win-taskbar-interaction-demo.html 均锁定 440px；app.js 订阅量条 24 段，styles.css 沿用 440px 内边距、52px Hero、6px 点阵与旧列宽。",
+      "after": "tauri.conf.json、geometry.rs (base_logical_w = 380.0)、win-taskbar-interaction-demo.html、runtime_coverage.rs 与 dump_geometry 重新生成的 geometry-parity/cases.json 全部同步至 380 逻辑px；app.js 订阅量条同步为 20 段，styles.css Nothing 看板同步外边距 8px、卡片内边距 11px/14px、44px Hero / 15px 成本、等分四格细分、112px 模型名、54/38/42px 窗口行、5px/1.5px 点阵与 80px 明细列；同步更新 apps/win/tests/frontend.test.mjs 断言。",
+      "impact": "macOS 与 Windows 仪表盘宽度、量条段数、点阵几何与任务栏贴靠对拍 100% 保持同源一致。"
+    },
+    {
+      "scope": "设计文档 03 与 05 规格更新及回归测试",
+      "before": "设计 03 面板规格基准为 440pt、卡片左边距 15pt、模型名 135pt、24 段量条；设计 05 几何基线为 440 逻辑px。",
+      "after": "修订设计 03（面板基准 380pt、新增规则 31 记录方案 A 380pt 全卡比例契约）与设计 05（Windows 看板基准宽 380 逻辑px 与 Nothing 紧凑参数）；NativeLifecycleHarness 新增 380pt 宽度单一真源与手柄槽宽兼容断言。",
+      "impact": "设计基线与双端实现、自动校验门禁闭环一致。"
+    }
+  ],
+  "design": {
+    "doc": "docs/devel/design/03-菜单栏状态与多风格原生渲染.md",
+    "topic": "MenuBarIndicator",
+    "modified": true,
+    "rule_diff": {
+      "before": "面板规格基准固定为 440pt（卡片左右内边距 15pt / 垂直 13pt、Hero 52pt、模型名 135pt、订阅分段量条 24 段、14 日点阵 6pt 格 / 2pt 间距）。",
+      "after": "面板规格基准收敛为 380pt（方案 A 精致收窄，新增规则 31）：外边距 8pt、卡片内边距 14pt/11pt（内宽 336pt，拖拽手柄 13pt 仍满足 <= 14pt 不变式）、Hero 44pt + 成本 15pt + 单行防碰撞缩放、模型名 112pt、订阅分段量条 20 段 + 窗口行 54/38/42pt、14 日点阵 5pt 格 / 1.5pt 间距、Agent 明细名称 80pt；macOS 与 Windows 双端同源对齐。"
+    }
+  },
+  "verification": {
+    "result": true,
+    "run_id": "local-20261202-16",
+    "user_quote": "确认签收，合并分支，清理分支，推送",
+    "signoff": "sivan (AI代签)",
+    "checks": [
+      {
+        "item": "自动化测试",
+        "true_if": "zsh scripts/verify-local.sh、node scripts/check-win-frontend.mjs 与 Windows runtime_coverage 测试全部 Exit 0，含 380pt 宽度/手柄槽宽/20 段量条/5pt 点阵/几何对拍回归用例",
+        "false_if": "任一构建、Harness、Node 契约测试、Windows 前端测试或 Rust 几何对拍失败",
+        "evidence": "2026-12-02 执行全量验证均 Exit 0：(1) zsh scripts/verify-local.sh（日志 local/C275-verify-local.log）：Rust workspace/clippy、Swift 构建 0 warning、全部 20 个 Swift Harness（含 NativeLifecycleHarness 26/26，覆盖 DashboardPanelSizingPolicy.panelWidth == 380、cardHorizontalPadding == 14、handleFitsGutter == true 与 MenuBarViews 无 440pt 残留断言）、27/27 顶层 Node 契约测试、5/5 Panel 视图模型双端对拍全绿；(2) node scripts/check-win-frontend.mjs：Windows 前端 142/142（含 20 段量条、5px 点阵、14px 拖拽手柄槽宽不变式）+ geometry-parity 2/2（380px 对拍）+ 表现层 14/14 全部通过；(3) cargo test --manifest-path apps/win/src-tauri/Cargo.toml --no-default-features --test runtime_coverage：48/48 全绿（含 380px 各 DPI/四边贴靠与 fixture 一致性校验）。",
+        "result": true
+      },
+      {
+        "item": "行为实测",
+        "true_if": "macOS 真机编译安装（或实机核验）后，菜单栏弹出看板呈现 380pt 紧凑比例，三张卡展开/收起、多账号展开、Agent 明细与深浅色过渡均无裁切、重叠或滚动条异常",
+        "false_if": "出现宽度未生效、数字/文案重叠、14 日点阵溢宽、拖拽手柄压标题或高度跳动",
+        "evidence": "2026-12-02 执行 zsh scripts/build-test-app.sh --universal --install 构建并安装 Universal 2 测试包至 /Applications/Bruce.app（PID 32397，BruceApp SHA256 334a159bb315e7b6a1f0848cffe60725c0c09a385afb9330c37bd971b88d8898，codesign --verify --deep --strict 通过，构建日志 local/build-C275-r1.log 0 error / 0 Swift warning）；维护者真机实测 380pt 面板宽度与三卡比例后明确确认验收（原话「确认签收，合并分支，清理分支，推送」）。",
+        "result": true
+      },
+      {
+        "item": "反向影响排查",
+        "true_if": "设置中心窗口、配额预警气泡（280pt）、欢迎向导、官网同步检查与 Panel 双端视图模型对拍均无退化",
+        "false_if": "破坏设置窗口、预警气泡、官网契约或跨端对拍",
+        "evidence": "verify-local.sh 中 SettingsWindowMetricsHarness、DashboardGlassSurfaceHarness、DashboardStatusToneHarness、check-change-ledger、check-site-sync、tests/unit 27/27 与 PanelParityHarness 5/5 全部通过；未改动设置窗口（1000×680）、配额预警气泡（280pt）与欢迎向导。",
+        "result": true
+      }
+    ]
+  },
+  "rejections": [],
+  "sync": {
+    "design_pinned": true,
+    "changelog": true,
+    "commit": "1e4a299d",
+    "tag": ""
+  },
+  "gate": {
+    "tool": "adflow-verify",
+    "version": "1.8.1",
+    "ran_at": "2026-12-02",
+    "exit_code": 0,
+    "from_status": "verified",
+    "target_status": "closed",
+    "signed_quote": "确认签收，合并分支，清理分支，推送",
+    "signed_rejection_count": 0
+  }
+}

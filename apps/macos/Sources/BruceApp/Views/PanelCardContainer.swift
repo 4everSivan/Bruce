@@ -28,7 +28,7 @@ struct PanelCardContainer<Content: View>: View {
     var body: some View {
         content
             .padding(.horizontal, DashboardCardHeaderLayout.cardHorizontalPadding)
-            .padding(.vertical, 13)
+            .padding(.vertical, 11)
             .background { cardBackground }
             .overlay {
                 shape.strokeBorder(surfaceTokens.borderColor, lineWidth: 1)
@@ -149,8 +149,8 @@ struct CollapsibleCardHeader<Status: View, Mini: View>: View {
     @Environment(\.motionSuppressed) private var motionSuppressed
     @State private var hovering = false
 
-    /// 标题定宽 84 (与 Demo A 严格齐平).
-    private var resolvedTitleWidth: CGFloat { 84 }
+    /// 标题定宽 76 (C275 380pt 方案 A 紧凑齐平, 给收起态摘要多留 8pt 横向余量).
+    private var resolvedTitleWidth: CGFloat { 76 }
 
     var body: some View {
         Button {

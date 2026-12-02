@@ -2,7 +2,7 @@
 
 <!-- @topic: WindowsCompat -->
 > **文档ID**: DESIGN-WINDOWS ｜ **状态**: 现行基线
-> **最后更新**: 2026-11-24 ｜ **所属总体**: [00-系统总体设计.md](00-系统总体设计.md) ｜ **对应 Topic**: `WindowsCompat`
+> **最后更新**: 2026-12-02 ｜ **所属总体**: [00-系统总体设计.md](00-系统总体设计.md) ｜ **对应 Topic**: `WindowsCompat`
 > 📌 **变更总账**: 参见 [变更总账 (WindowsCompat)](../change/index.json#WindowsCompat)
 
 ---
@@ -304,7 +304,7 @@ Windows Tauri 后端 (Rust)
     - **判边**：由工作区相对显示器四边的内缩量定位任务栏所在边，托盘 `rect` 落于哪条候选条带内即判该边（第三方 appbar/dock 与真任务栏共存时唯一可靠的消歧信号）；四边均无内缩（任务栏自动隐藏）时按托盘贴边方向推断，仍无结论则按 Windows 默认停靠顺序（底 > 右 > 上 > 左）兜底；
     - **贴边**：面板恒贴任务栏内侧（水平 12 / 垂直 10 逻辑px），完整落在工作区内，与任务栏条带永不相交；
     - **对齐**：沿任务栏轴向居中于托盘图标；托盘坐标缺失或与判定出的任务栏边不一致（陈旧 rect）时丢弃并贴托盘所在角落兜底；
-    - 窗口高度按可用工作区高度动态自适应（逻辑高度上限 760px），前端 `#scroll` 必须使用 `flex: 1 1 0; min-height: 0;`，且**不显示滚动条**（C101，对齐 mac `.scrollIndicators(.hidden)` + C044 看门狗：`scrollbar-width: none` 供 WebView2 Chromium 121+，`::-webkit-scrollbar { display: none }` 兜底更早运行时；`overflow-y: auto` 保留，滚轮 / 触控板照常滚动，溢出时也不再让出滚动条宽度挤窄卡片），底栏 `#footer` 绝对锁定 `flex: 0 0 auto`，确保在 1080p 150%、1366x768 等任意笔记本分辨率下，窗口永不出界、底栏设置与退出按钮永久完整可见。
+    - 窗口宽度基准为 `380` 逻辑px（C275 方案 A 精致收窄，原 440px，1:1 对齐 macOS `DashboardPanelSizingPolicy.panelWidth`；同步更新 `tauri.conf.json`、`geometry.rs`、`win-taskbar-interaction-demo.html`、`geometry-parity/cases.json` 与 Nothing 看板 20 段量条 / 5px 点阵 / 紧凑列宽，详见 design/03 规则 31）；窗口高度按可用工作区高度动态自适应（逻辑高度上限 760px），前端 `#scroll` 必须使用 `flex: 1 1 0; min-height: 0;`，且**不显示滚动条**（C101，对齐 mac `.scrollIndicators(.hidden)` + C044 看门狗：`scrollbar-width: none` 供 WebView2 Chromium 121+，`::-webkit-scrollbar { display: none }` 兜底更早运行时；`overflow-y: auto` 保留，滚轮 / 触控板照常滚动，溢出时也不再让出滚动条宽度挤窄卡片），底栏 `#footer` 绝对锁定 `flex: 0 0 auto`，确保在 1080p 150%、1366x768 等任意笔记本分辨率下，窗口永不出界、底栏设置与退出按钮永久完整可见。
 13. **渲染层以 mac 源码为唯一数值来源**（C067）：看板与设置窗口的尺寸、字号、字重、颜色、圆角一律取自 mac `MenuBarViews.swift` / `Views/*.swift` / `SettingsView.swift` / `FluentSettingsChrome.swift` 及 `GlassSurfacePlan` token（Fluent = mac classic 分支 dark 侧，Nothing = isNothing 分支 dark 侧），不得自创形态。落地约束：
     - **字体与行高**：系统字体行高固定 1.2（Segoe / 雅黑自身度量高于 SF，`normal` 会把每行撑高约 20%）；Nothing 字体（Doto / Space Grotesk / Space Mono）双端为同一字体文件，行高一律 `normal`（取字体自身度量，与 SwiftUI 一致）。mac 只在显式指定的元素上换 Nothing 字体，Windows 不得在容器级改 `font-family`；
     - **描边**：mac 描边为 overlay `strokeBorder`（不增加尺寸），CSS `border` 会把盒子撑大 2px —— 带边框组件的 padding 必须扣除边框宽度，或改用 `box-shadow: inset 0 0 0 1px`；

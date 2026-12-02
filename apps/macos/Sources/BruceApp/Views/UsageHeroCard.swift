@@ -118,12 +118,14 @@ struct UsageHeroCard: View {
         let hasCost = viewModel.costText != nil
         let subItems = Self.collapsedSubItems(summary)
 
-        return HStack(alignment: .center, spacing: 8) {
+        return HStack(alignment: .center, spacing: 6) {
             Text(viewModel.totalTokensText)
-                .font(NothingFont.display(17, weight: .bold))
+                .font(NothingFont.display(16, weight: .bold))
                 .tracking(0)
                 .monospacedDigit()
                 .foregroundStyle(AnyShapeStyle(Self.accent))
+                .lineLimit(1)
+                .minimumScaleFactor(0.85)
                 .fixedSize()
             Spacer(minLength: 4)
             VStack(alignment: .trailing, spacing: 2) {
@@ -226,25 +228,28 @@ struct UsageHeroCard: View {
     // MARK: Hero 行
 
     private var heroRow: some View {
-        HStack(alignment: .firstTextBaseline, spacing: 8) {
+        HStack(alignment: .firstTextBaseline, spacing: 6) {
             heroNumber
             Text("tokens")
-                .font(NothingFont.mono(11))
-                .tracking(1.1)
+                .font(NothingFont.mono(10))
+                .tracking(0.9)
                 .textCase(Text.Case.uppercase)
                 .foregroundStyle(Self.nothingSecondary)
-            Spacer()
+                .fixedSize()
+            Spacer(minLength: 6)
             if let costText = viewModel.costText {
                 Text(costText)
-                    .font(NothingFont.mono(17))
+                    .font(NothingFont.mono(15))
                     .monospacedDigit()
                     .foregroundStyle(Self.nothingPrimary)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.85)
             }
         }
     }
 
     /// Hero 总量数字: 拆分整数/小数部分, 小数点用 4x4 实心方块压基线呈现
-    /// (左右各 4pt), Doto display 纯色; C233 起静态渲染, 不呼吸.
+    /// (左右各 3.5pt), Doto display 纯色; C233 起静态渲染, 不呼吸; C275 380pt 方案 A 收敛至 44pt 并支持极长数值弹性压缩防碰撞.
     private var heroNumber: some View {
         nothingHeroContent
     }
@@ -257,15 +262,17 @@ struct UsageHeroCard: View {
                 Rectangle()
                     .fill(Self.accent)
                     .frame(width: 4, height: 4)
-                    .padding(.horizontal, 4)
+                    .padding(.horizontal, 3.5)
                 Text(String(viewModel.totalTokensText[viewModel.totalTokensText.index(after: dotIndex)...]))
             } else {
                 Text(viewModel.totalTokensText)
             }
         }
-        .font(NothingFont.display(52, weight: .bold))
-        .tracking(-1.04)
+        .font(NothingFont.display(44, weight: .bold))
+        .tracking(-0.88)
         .monospacedDigit()
+        .lineLimit(1)
+        .minimumScaleFactor(0.72)
         .foregroundStyle(Self.accent)
         // C271: 数字本体静态氛围辉光 (方案 C); 纯阴影, 无动画无定时器.
         .shadow(
@@ -298,17 +305,22 @@ struct UsageHeroCard: View {
                 }
                 VStack(alignment: .leading, spacing: 2) {
                     Text(item.label)
-                        .font(NothingFont.mono(10))
-                        .tracking(0.9)
+                        .font(NothingFont.mono(9.5))
+                        .tracking(0.7)
                         .textCase(Text.Case.uppercase)
                         .foregroundStyle(Self.nothingSecondary)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.85)
                     Text(item.valueText)
-                        .font(NothingFont.mono(13, weight: .bold))
+                        .font(NothingFont.mono(12.5, weight: .bold))
                         .monospacedDigit()
                         .foregroundStyle(Self.nothingPrimary)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.85)
                 }
-                .padding(.leading, index == 0 ? 0 : 13)
-                .padding(.trailing, index == viewModel.breakdown.count - 1 ? 0 : 13)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.leading, index == 0 ? 0 : 9)
+                .padding(.trailing, index == viewModel.breakdown.count - 1 ? 0 : 9)
             }
         }
         .fixedSize(horizontal: false, vertical: true)
@@ -386,13 +398,15 @@ struct UsageHeroCard: View {
                 .tracking(0.81)
                 .foregroundStyle((month.isCurrent || isSelected) ? Self.accent : Self.nothingSecondary)
             Text(month.totalText)
-                .font(NothingFont.mono(13))
+                .font(NothingFont.mono(12.5))
                 .monospacedDigit()
                 .foregroundStyle(Self.nothingPrimary)
+                .lineLimit(1)
+                .minimumScaleFactor(0.85)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.horizontal, 9)
-        .padding(.vertical, 6)
+        .padding(.horizontal, 8)
+        .padding(.vertical, 5)
         .background(
             month.isCurrent ? Self.nothingSurfaceRaised : Color.clear,
             in: RoundedRectangle(cornerRadius: 6, style: .continuous)
@@ -516,17 +530,17 @@ struct UsageHeroCard: View {
     }
 
     private func modelRow(_ row: UsageModelRow) -> some View {
-        HStack(spacing: 7) {
+        HStack(spacing: 6) {
             RoundedRectangle(cornerRadius: 1)
                 .fill(Color(hex: row.colorHex))
                 .frame(width: 7, height: 7)
             Text(row.name)
-                .font(NothingFont.mono(10, weight: .medium))
-                .tracking(0.5)
+                .font(NothingFont.mono(9.5, weight: .medium))
+                .tracking(0.4)
                 .textCase(.uppercase)
                 .foregroundStyle(Self.ink.opacity(0.9))
                 .lineLimit(1)
-                .frame(maxWidth: 135, alignment: .leading)
+                .frame(maxWidth: 112, alignment: .leading)
             GeometryReader { proxy in
                 ZStack(alignment: .leading) {
                     Rectangle()
@@ -537,21 +551,21 @@ struct UsageHeroCard: View {
                 }
             }
             .frame(height: 4)
-            .frame(minWidth: 45)
+            .frame(minWidth: 36)
             Text(row.pctText)
                 .font(.system(size: 8.5))
                 .monospacedDigit()
                 .foregroundStyle(Self.faint)
-                .frame(width: 30, alignment: .trailing)
-            // 数值列按 "10000M" 量级预留宽度并单行显示, 过千数值 (如 5626.4M) 不再折行.
+                .frame(width: 28, alignment: .trailing)
+            // 数值列按 "10000M" 量级预留 56pt 宽并单行显示, 过千数值 (如 5626.4M) 不折行 (C275 380pt).
             Text(row.totalText)
-                .font(.system(size: 11, weight: .semibold))
+                .font(.system(size: 10.5, weight: .semibold))
                 .monospacedDigit()
                 .foregroundStyle(Self.ink.opacity(0.9))
                 .lineLimit(1)
-                .frame(width: 62, alignment: .trailing)
+                .frame(width: 56, alignment: .trailing)
         }
-        .padding(.vertical, 5)
+        .padding(.vertical, 4.5)
     }
 
     // MARK: 用量热力图

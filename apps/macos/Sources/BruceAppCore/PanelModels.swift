@@ -1042,8 +1042,8 @@ package enum DashboardStackShortcutMotionPolicy {
 /// 拖拽手柄只在收起态出现. 它若占标题行的布局宽度, 标题就得在每次收放时横移让位;
 /// 因此手柄固定落在卡片左边距内, 标题全周期停在同一位置. 手柄宽度必须不超过左边距.
 package enum DashboardCardHeaderLayout {
-    /// 卡片内容左右边距 (pt), 同时是手柄可用的槽宽.
-    package static let cardHorizontalPadding: Double = 15
+    /// 卡片内容左右边距 (pt, C275 380pt 方案 A 收敛至 14), 同时是手柄可用的槽宽 (13 <= 14).
+    package static let cardHorizontalPadding: Double = 14
     /// 手柄点阵列间距 (pt).
     package static let handleDotSpacing: Double = 3
     /// 手柄悬停底左右内边距 (pt).
@@ -1072,8 +1072,8 @@ package enum DashboardCardHeaderLayout {
 /// `scrollTo(id)` 做最小滚动, 标题行已可见时一像素不动 (与鼠标路径逐帧一致),
 /// 只有标题行在视口外时才把它带回来.
 package enum DashboardStackShortcutScrollAnchor {
-    /// 标题行探针高度 (pt): 卡片上内边距 13 + 标题行 + 下内边距 13, 约等于收起态整卡高度.
-    package static let headerProbeHeight: Double = 44
+    /// 标题行探针高度 (pt): 卡片上内边距 11 + 标题行 + 下内边距 11, 约等于收起态整卡高度 (C275).
+    package static let headerProbeHeight: Double = 40
 
     /// 标题行探针的滚动标识; 与卡片自身的 `.id(cardID)` 区分开.
     package static func headerID(for cardID: DashboardCardID) -> String {

@@ -730,13 +730,13 @@ fn dashboard_geometry_standard_1080p_100_percent() {
         height: 40,
     };
     let geom = compute_dashboard_geometry(&monitor, Some(&tray));
-    assert_eq!(geom.width, 440);
+    assert_eq!(geom.width, 380);
     assert_eq!(geom.height, 760);
     // 底部贴靠：1040 - 760 - 10 = 270
     assert_eq!(geom.y, 270);
     assert!(geom.y + geom.height as i32 <= monitor.work_height as i32);
-    // 水平对齐：托盘中心 1820 - 220 = 1600，被右边界安全 clamp (1920 - 440 - 12 = 1468)
-    assert_eq!(geom.x, 1468);
+    // 水平对齐：托盘中心 1820 - 190 = 1630，被右边界安全 clamp (1920 - 380 - 12 = 1528)
+    assert_eq!(geom.x, 1528);
     assert!(geom.x + geom.width as i32 <= monitor.work_width as i32);
 }
 
@@ -764,7 +764,7 @@ fn dashboard_geometry_1080p_150_percent_high_dpi_laptop_never_overflows() {
     let geom = compute_dashboard_geometry(&monitor, Some(&tray));
     // 逻辑可用高度 1032 / 1.5 = 688，最大逻辑高度 688 - 20 = 668
     // 物理高度 668 * 1.5 = 1002 <= 1032
-    assert_eq!(geom.width, 660); // 440 * 1.5
+    assert_eq!(geom.width, 570); // 380 * 1.5
     assert_eq!(geom.height, 1002);
     // y = 1032 - 1002 - 15 = 15
     assert_eq!(geom.y, 15);
@@ -796,7 +796,7 @@ fn dashboard_geometry_compact_laptop_768p_adapts_height() {
     let geom = compute_dashboard_geometry(&monitor, Some(&tray));
     // 自动从 760 缩小至 728 - 20 = 708
     assert_eq!(geom.height, 708);
-    assert_eq!(geom.width, 440);
+    assert_eq!(geom.width, 380);
     assert_eq!(geom.y, 10);
     assert!(geom.y + geom.height as i32 <= 728);
 }
@@ -817,7 +817,7 @@ fn dashboard_geometry_2k_and_4k_scaling() {
         scale_factor: 1.25,
     };
     let geom_2k = compute_dashboard_geometry(&monitor_2k, None);
-    assert_eq!(geom_2k.width, 550); // 440 * 1.25
+    assert_eq!(geom_2k.width, 475); // 380 * 1.25
     assert_eq!(geom_2k.height, 950); // 760 * 1.25
     assert!(geom_2k.y + geom_2k.height as i32 <= 1390);
 
@@ -834,7 +834,7 @@ fn dashboard_geometry_2k_and_4k_scaling() {
         scale_factor: 2.0,
     };
     let geom_4k = compute_dashboard_geometry(&monitor_4k, None);
-    assert_eq!(geom_4k.width, 880); // 440 * 2.0
+    assert_eq!(geom_4k.width, 760); // 380 * 2.0
     assert_eq!(geom_4k.height, 1520); // 760 * 2.0
     assert!(geom_4k.y + geom_4k.height as i32 <= 2080);
 }
@@ -880,9 +880,9 @@ fn dashboard_geometry_hotkey_fallback_without_tray() {
         scale_factor: 1.0,
     };
     let geom = compute_dashboard_geometry(&monitor, None);
-    assert_eq!(geom.width, 440);
+    assert_eq!(geom.width, 380);
     assert_eq!(geom.height, 760);
-    assert_eq!(geom.x, 1920 - 440 - 12);
+    assert_eq!(geom.x, 1920 - 380 - 12);
     assert_eq!(geom.y, 1040 - 760 - 10);
 }
 
@@ -957,7 +957,7 @@ fn dashboard_geometry_right_taskbar_aligns_along_edge_to_tray() {
         height: 40,
     };
     let geom = compute_dashboard_geometry(&monitor, Some(&tray));
-    assert_eq!(geom.x, 1872 - 12 - 440);
+    assert_eq!(geom.x, 1872 - 12 - 380);
     assert_eq!(geom.y, 1080 - 760 - 10);
 }
 
@@ -1010,14 +1010,14 @@ fn dashboard_geometry_right_taskbar_hotkey_invocation_stays_on_taskbar_side() {
         scale_factor: 1.0,
     };
     let geom = compute_dashboard_geometry(&monitor, None);
-    assert_eq!(geom.x, 1872 - 12 - 440);
+    assert_eq!(geom.x, 1872 - 12 - 380);
     assert_eq!(geom.y, 1080 - 760 - 10);
 }
 
 #[test]
 fn dashboard_geometry_portrait_right_taskbar_keeps_panel_inside_work_area() {
     use bruce_win_lib::runtime_core::{compute_dashboard_geometry, MonitorBounds, TrayIconBounds};
-    // 竖屏 1080x1920 + 右侧 48px 任务栏: 宽度上限仍取 440 逻辑px, 面板完整落在工作区内
+    // 竖屏 1080x1920 + 右侧 48px 任务栏: 宽度上限仍取 380 逻辑px, 面板完整落在工作区内
     let monitor = MonitorBounds {
         x: 0,
         y: 0,
@@ -1036,9 +1036,9 @@ fn dashboard_geometry_portrait_right_taskbar_keeps_panel_inside_work_area() {
         height: 40,
     };
     let geom = compute_dashboard_geometry(&monitor, Some(&tray));
-    assert_eq!(geom.width, 440);
+    assert_eq!(geom.width, 380);
     assert_eq!(geom.height, 760);
-    assert_eq!(geom.x, 1032 - 12 - 440);
+    assert_eq!(geom.x, 1032 - 12 - 380);
     assert_eq!(geom.y, 1920 - 760 - 10);
 }
 
@@ -1106,7 +1106,7 @@ fn dashboard_geometry_stale_tray_rect_from_other_monitor_is_ignored() {
         height: 40,
     };
     let geom = compute_dashboard_geometry(&monitor, Some(&stale));
-    assert_eq!(geom.x, 1920 - 12 - 440);
+    assert_eq!(geom.x, 1920 - 12 - 380);
     assert_eq!(geom.y, 1040 - 760 - 10);
 }
 
@@ -1150,7 +1150,7 @@ fn detect_taskbar_edge_falls_back_to_tray_when_taskbar_auto_hides() {
     );
     assert_eq!(
         compute_dashboard_geometry(&monitor, Some(&right_tray)).x,
-        1920 - 12 - 440
+        1920 - 12 - 380
     );
     // 既无内缩也无托盘坐标: 回落到 Windows 默认底部
     assert_eq!(detect_taskbar_edge(&monitor, None), TaskbarEdge::Bottom);
