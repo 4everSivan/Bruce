@@ -1339,7 +1339,7 @@ test("dashboard accent aligns with Nothing green while settings keep blue (C220)
   assert.doesNotMatch(js, /const TIER_COLORS/, "五档 tier 彩色退役");
 });
 
-test("tab switcher keeps a hairline border and tints the active icon without a pill (C214)", async () => {
+test("tab switcher has no outer frame and tints the active icon without a pill (C276)", async () => {
   const app = await boot({ settings: { ...defaults, layoutMode: "tabbed", activeCardId: "usage" } });
   assert.equal(app.document.querySelector("#tab-active-pill"), null, "选中滑块节点退役");
   assert.equal(app.node("tab-btn-usage").classList.contains("active"), true, "页签 active 语义保留");
@@ -1347,7 +1347,9 @@ test("tab switcher keeps a hairline border and tints the active icon without a p
   const js = readFileSync(new URL("../src/app.js", import.meta.url), "utf8");
   assert.doesNotMatch(css, /#tab-active-pill/);
   assert.match(css, /\.segmented-track\s*\{[^}]*background:\s*transparent/, "容器无底色");
-  assert.match(css, /\.segmented-track\s*\{[^}]*border:\s*1px solid/, "保留 1px 发丝框");
+  assert.doesNotMatch(css, /\.segmented-track\s*\{[^}]*border\s*:/, "C276: 取消最外层长方形外框");
+  assert.doesNotMatch(css, /\.theme-nothing \.segmented-track\s*\{/, "C276: Nothing 外框覆盖一并退役");
+  assert.match(css, /\.tab-icon-btn\s*\{[^}]*width:\s*24px[^}]*height:\s*20px/, "图标点击区对齐 mac 24×20");
   assert.match(css, /\.theme-nothing \.tab-icon-btn\.active\s*\{[^}]*color:\s*#4A9E5C/, "Nothing 选中图标取 accent");
   assert.doesNotMatch(js, /tab-active-pill/, "滑块位移逻辑退役");
 });

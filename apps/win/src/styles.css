@@ -239,27 +239,20 @@ html[data-motion="off"] #panel.curtain-exit {
 
 /* ============ 顶栏 Tab 分段切换器 (对齐 mac FR-5) ============ */
 #hud-right-wrap { margin-left: auto; display: flex; align-items: center; }
-/* C214: 仅保留 1px 发丝外框; 容器无填充、无选中胶囊/滑块, 选中仅图标变色. */
+/* C276: 取消最外层长方形外框与容器内边距; 三图标直接平铺 (对齐 mac 24×20 / 间距 2). */
 .segmented-track {
   display: inline-flex;
   align-items: center;
-  padding: 2px;
-  border-radius: 3px;
-  border: 1px solid var(--hairline);
-  background: transparent;
-}
-.theme-nothing .segmented-track {
-  border-radius: 3px;
-  border: 1px solid #303030;
-  padding: 2px;
+  gap: 2px;
+  padding: 0;
   background: transparent;
 }
 .tab-icon-btn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 27px;
-  height: 22px;
+  width: 24px;
+  height: 20px;
   border: none;
   background: transparent;
   color: var(--secondary);

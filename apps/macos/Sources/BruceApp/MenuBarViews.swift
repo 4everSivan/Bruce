@@ -281,7 +281,7 @@ struct MenuBarDashboardView: View {
 
         HStack(spacing: 8) {
             // 左侧：四色状态灯 (C100, hover 显示原因) + 统一品牌字 Bruce;
-            // C271: Tab 模式在 Bruce 后追加 1px 分隔线与当前页标题 (方案 B).
+            // C276: Tab 模式不再追加页标题与分隔线, 顶栏仅保留品牌标识.
             HStack(spacing: 6) {
                 topHeaderStatusDot(status: resolvedStatus, isLive: isLive)
                 Text("Bruce")
@@ -291,20 +291,6 @@ struct MenuBarDashboardView: View {
                         light: Color(hex: "#1A1A1A"),
                         dark: Color(hex: "#E8E8E8")
                     ))
-                if model.layoutMode == .tabbed {
-                    Rectangle()
-                        .fill(Color.adaptive(light: Color(hex: "#CCCCCC"), dark: Color(hex: "#333333")))
-                        .frame(width: 1, height: 10)
-                        .padding(.horizontal, 1)
-                    Text(model.selectedCardID.pageTitle)
-                        .font(NothingFont.ui(12.5, weight: .semibold))
-                        .foregroundStyle(Color.adaptive(
-                            light: Color(hex: "#1A1A1A"),
-                            dark: Color(hex: "#E8E8E8")
-                        ))
-                        .lineLimit(1)
-                        .transition(.opacity)
-                }
             }
 
             Spacer(minLength: 0)
@@ -322,7 +308,7 @@ struct MenuBarDashboardView: View {
         .padding(.vertical, 9)
     }
 
-    /// 顶栏 Tab 分段切换器: 3 个图标 + 1px 发丝外框, 选中仅图标变色 (C214);
+    /// 顶栏 Tab 分段切换器: 3 个图标, 无容器填充/描边 (C276 移除最外层长方形外框);
     /// C208 起不再渲染绿点角标, 活跃数仅悬停提示.
     @ViewBuilder
     private func headerTabSwitcher(activeCount: Int) -> some View {
@@ -346,15 +332,6 @@ struct MenuBarDashboardView: View {
                 .buttonStyle(.plain)
                 .help("\(cardID.title)\(cardID == .hourly && activeCount > 0 ? " (\(activeCount) 个运行中)" : "")")
             }
-        }
-        .padding(2)
-        .background {
-            // 仅保留 1px 发丝描边作边界; 容器无填充、无选中胶囊/滑块 (C214).
-            RoundedRectangle(cornerRadius: 3, style: .continuous)
-                .strokeBorder(
-                    Color.adaptive(light: Color(hex: "#CCCCCC"), dark: Color(hex: "#303030")),
-                    lineWidth: 1
-                )
         }
     }
 

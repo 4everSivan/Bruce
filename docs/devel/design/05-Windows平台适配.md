@@ -128,7 +128,7 @@
 
 | 规则 | mac 语义 | Windows 渲染层 |
 |---|---|---|
-| 看板布局与顶栏 Tab | 支持「纵向级联」与「顶栏 Tab (单卡极简)」双模式，持久化于 `dashboard.layoutMode`；Tab 模式下 HUD Header 右侧渲染 3 图标 + 1px 发丝外框（C214 起无填充、无滑动滑块，选中图标变色：经典主文本色 / Nothing `#4A9E5C`），活跃 Agent 数量仅经悬停提示呈现（C208 起双端不再渲染绿点角标）；C211 起固定快捷键为 ⌘1/⌘2/⌘3（Tab 切页签 / 纵向级联先滚动再收放，裸 1/2/3 退役），并按方案 1 执行水平定向滑动与 `dashboard.activeCardID` 状态记忆 | 同语义；设置中心 `buildGeneral` 提供对应分段选择器；全局快捷键分组卡在唤出看板行下方展示只读 `Ctrl+1/2/3` 键帽；Tauri 前端以硬件加速 CSS `transform: translateX` 驱动方案 1 水平滑动（仅卡片切换，切换器本身不再有滑块），持久化至 `%APPDATA%\Bruce\settings.json` 的 `layoutMode` 与 `activeCardID` 字段 |
+| 看板布局与顶栏 Tab | 支持「纵向级联」与「顶栏 Tab (单卡极简)」双模式，持久化于 `dashboard.layoutMode`；Tab 模式下 HUD Header 右侧渲染 3 图标，C276 起取消最外层长方形外框与内边距、三图标直接平铺（点击区 `24×20`、间距 `2`；无填充、无滑动滑块，选中图标变色：经典主文本色 / Nothing `#4A9E5C`），活跃 Agent 数量仅经悬停提示呈现（C208 起双端不再渲染绿点角标）；C211 起固定快捷键为 ⌘1/⌘2/⌘3（Tab 切页签 / 纵向级联先滚动再收放，裸 1/2/3 退役），并按方案 1 执行水平定向滑动与 `dashboard.activeCardID` 状态记忆 | 同语义；设置中心 `buildGeneral` 提供对应分段选择器；全局快捷键分组卡在唤出看板行下方展示只读 `Ctrl+1/2/3` 键帽；Tauri 前端以硬件加速 CSS `transform: translateX` 驱动方案 1 水平滑动（仅卡片切换，切换器本身不再有滑块），持久化至 `%APPDATA%\Bruce\settings.json` 的 `layoutMode` 与 `activeCardID` 字段 |
 | Agent 用量卡（C212） | 进入/展开默认打开首个有模型/项目明细的 agent；有数据时「今日」+ 图标刷新；今日空态保留 14 日柱状图（无历史不渲染），空态图标/文案下唯一刷新；收起空态「暂无用量」 | 同语义（`hourlyExpansionPending` + `makeCollapsible(onExpand)` 重置；`refresh_agent_usage_local` 只跑本地采集、保留订阅 services；刷新按钮与订阅 `ProviderRefreshButton` 同构：14×14 无边框、刷新中 `.sub-spinner`） |
 | 订阅段分支 | `accounts >= 2` 走多账号（默认折叠，折叠态渲染 `collapsedWindow` 单行，展开渲染账号子卡）；其余单账号段渲染 `windows`；`windows` 空且非多账号且 `balance` 非空为纯余额型，渲染「可用余额 / 订阅状态」双槽 | 同语义（`isMultiAccount` / `isBalanceBased`）；单账号段**不得**读取 `section.accounts`（Rust 对单账号同样下发单条 accounts，误读会重复渲染额度行） |
 | `section.note` | 仅 `status ∈ {error, empty}` 渲染 | 同 |
@@ -275,7 +275,8 @@ Windows Tauri 后端 (Rust)
 | C218 | 缺陷修复 | Agent 卡 14 日柱顶部标注与图例徽章尺寸 | mac y 域留 20% 顶部余量；双端图例徽章 14→12pt，Windows 用 forceBrand 保留品牌真彩/色环；14 日柱 calc 预留标注行不变 |
 | C217 | 缺陷修复 | mac Agent 卡徽章左侧被裁切 | 仅 mac `.clipped()` 内容左缘把 seriesRing 裁掉；图例首项与行首留 3pt leading 内缩。Windows 卡片裁剪在卡片外缘，无此问题，不改 |
 | C213 | 界面对齐 | Token 用量热力图静态化（双端） | 删除 nothing-heat-breathe / --lo / --d 相位；图例与迷你周格不再呼吸，档位底色与单行 footer 保持 |
-| C214 | 界面对齐 | 顶栏 Tab 切换器去底色（双端） | 删除 #tab-active-pill 与 translateX；.segmented-track 仅 1px 发丝描边 + 透明底，Nothing 选中图标 #4A9E5C，经典 --ink |
+| C214 | 界面对齐 | 顶栏 Tab 切换器去底色（双端） | 删除 #tab-active-pill 与 translateX；.segmented-track 透明底，Nothing 选中图标 #4A9E5C，经典 --ink（C276 起外框亦退役） |
+| C276 | 界面对齐 | 仪表盘 Tab 顶栏精简：移除页标题文字与三图标外框（双端） | mac 顶栏去 pageTitle 与分隔线、headerTabSwitcher 去 strokeBorder；Windows .segmented-track 去 1px 外框与 padding，三图标 24×20 / gap 2 直接平铺 |
 | C215 | 文案对齐 | 订阅 Provider 展示名统一为 OpenCode（双端） | settings-state providers 显示名改为 OpenCode；provider ID / 存储键 / 配置字段不变 |
 | C216 | 界面对齐 | Agent 明细统一为紧凑条形（双端） | 删除 stackedShareBar/detailGroup/nothingProjectConsole 与 share-bar/prj-console；新增 .detail-compact / .dc-*，内容与 mac 方案 C 同构 |
 | C219 | 缺陷修复 | 热力图首尾列铺满（双端） | 删除 `.heatmap .cell.empty` 的 transparent 覆写；C223 起模型输出完整 7 天块（无 nil），首尾列自然铺满，`.empty` 仅作异常兜底 |
