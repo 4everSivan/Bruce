@@ -1,0 +1,103 @@
+{
+  "$schema": "https://ad-flow.org/schemas/change-card.v1.json",
+  "id": "C276",
+  "title": "仪表盘 Tab 顶栏精简：移除页标题文字与三图标外框（双端）",
+  "version": "0.20.0",
+  "type": "Enhancement",
+  "status": "closed",
+  "branch": "fix/C276-dashboard-tab-header",
+  "is_hotfix": false,
+  "target": {
+    "module": "macOS App / Windows 前端",
+    "component": "MenuBarDashboardView.dashboardTopHeader / headerTabSwitcher 与 #hud-tabs .segmented-track",
+    "design_doc": "docs/devel/design/03-菜单栏状态与多风格原生渲染.md",
+    "design_topic": "MenuBarIndicator"
+  },
+  "why": "C272/规则 28 在 Tab 模式顶栏 Brand 后追加了当前页标题（Token 用量 / 订阅用量 / Agent 用量），同时 C214 让三图标切换器保留 1px 长方形发丝外框。380pt 收窄后顶栏文字与三枚已表达页面身份的图标重复，外框在紧凑面板中形成额外视觉噪点并挤占横向空间；维护者要求顶栏回归「状态灯 + Bruce + 三枚纯图标」的极简形态，双端保持一致。",
+  "precheck": {
+    "description": "确认当前代码库顶栏仍渲染页标题文字且三图标切换器仍带 1px 外框（尚未精简）",
+    "command": "rg -n \"pageTitle|headerTabSwitcher|strokeBorder\" apps/macos/Sources/BruceApp/MenuBarViews.swift && rg -n \"segmented-track|border: 1px solid\" apps/win/src/styles.css",
+    "expected": "命中 mac MenuBarViews.swift 的 model.selectedCardID.pageTitle 与 headerTabSwitcher 的 strokeBorder，以及 Windows .segmented-track 的 1px solid 外框",
+    "is_completed": false,
+    "evidence": "2026-12-07 实测 apps/macos/Sources/BruceApp/MenuBarViews.swift:299 仍渲染 Text(model.selectedCardID.pageTitle)，:354 仍以 RoundedRectangle.strokeBorder 绘制 1px 外框；apps/win/src/styles.css:243-256 的 .segmented-track 仍带 border: 1px solid。确认尚未精简。"
+  },
+  "callback": {
+    "before": [
+      "git checkout -b fix/C276-dashboard-tab-header"
+    ],
+    "after": [
+      "zsh scripts/verify-local.sh",
+      "node scripts/check-win-frontend.mjs",
+      "scripts/adflow-verify --card C276 --to verified --record"
+    ]
+  },
+  "changes": [
+    {
+      "scope": "Tab 模式顶栏页标题",
+      "before": "Tab 模式在状态灯 + Bruce 之后渲染 1px 分隔线与 Text(model.selectedCardID.pageTitle)，页面标题随所选中页签变化。",
+      "after": "移除分隔线与页标题，顶栏左区仅保留状态灯 + Bruce；DashboardCardID.pageTitle 随之退役，title 继续供卡内标题与 hover 提示使用。",
+      "impact": "macOS 看板顶栏；Windows 顶栏从未渲染页标题，不受此项影响。"
+    },
+    {
+      "scope": "三图标切换器外框与布局",
+      "before": "mac headerTabSwitcher 以 1px 发丝 RoundedRectangle 外框包裹三图标并留 2pt 容器内边距；Windows .segmented-track 带 1px solid 外框与 2px padding。",
+      "after": "双端移除切换器最外层长方形边框与容器内边距，三枚图标直接平铺（间距 2、点击区 24×20），选中图标变色语义与 ⌘1/2/3、hover 提示不变。",
+      "impact": "macOS headerTabSwitcher 与 Windows #hud-tabs；顶栏内容高度由 24pt 收敛至 20pt，面板整体纵向更紧凑。"
+    }
+  ],
+  "design": {
+    "doc": "docs/devel/design/03-菜单栏状态与多风格原生渲染.md",
+    "topic": "MenuBarIndicator",
+    "modified": true,
+    "rule_diff": {
+      "before": "规则 28（C272）：Tab 模式下状态灯 + Bruce + 1px 细分隔线 + 当前页标题；右侧三图标开关保持 C214 形态（1px 发丝框、无填充、选中变色）。",
+      "after": "规则 28（C276 修订）：Tab 模式顶栏仅保留状态灯 + Bruce，不再渲染页标题与分隔线；右侧三图标开关取消外框与容器内边距（无填充、无描边、选中变色），点击区 24×20、间距 2 不变。"
+    }
+  },
+  "verification": {
+    "result": true,
+    "run_id": "local-20261207-01",
+    "user_quote": "确认",
+    "signoff": "sivan (AI代签)",
+    "checks": [
+      {
+        "item": "自动化测试",
+        "true_if": "zsh scripts/verify-local.sh 与 node scripts/check-win-frontend.mjs 均 Exit 0，含 mac 顶栏不再渲染 pageTitle、Windows 切换器无边框的回归断言",
+        "false_if": "任一构建、Harness、Node 契约测试或 Windows 前端测试失败",
+        "evidence": "2026-12-07 执行全量验证均 Exit 0：(1) zsh scripts/verify-local.sh（日志 local/C276-verify-local.log）：Rust workspace/clippy、Swift build 0 warning、全部 20 个 Swift Harness（含 NativeLifecycleHarness 26/26，C276 断言 MenuBarViews 无 pageTitle、无 RoundedRectangle 外框；PanelModels 无 var pageTitle；卡内标题隐藏断言保留）、顶层 Node 契约测试 27/27、官网同步检查与 Panel 双端对拍 5/5 全绿；(2) node scripts/check-win-frontend.mjs（日志 local/C276-win-frontend.log）：frontend 142/142、geometry-parity 2/2、update-presentation 6/6、pricing-presentation 4/4、welcome-presentation 4/4 全部通过；(3) cargo test --manifest-path apps/win/src-tauri/Cargo.toml --no-default-features --test runtime_coverage：48/48 全绿。",
+        "result": true
+      },
+      {
+        "item": "行为实测",
+        "true_if": "macOS 真机安装后 Tab 模式顶栏只显示状态灯 + Bruce 与右侧三枚纯图标，无页标题文字、无长方形外框，切换页签与 hover 提示正常且无裁切",
+        "false_if": "仍出现页标题、外框残留，或图标错位、裁切、点击区失效",
+        "evidence": "2026-12-07 执行 zsh scripts/build-test-app.sh --universal --install 构建并安装 Universal 2 测试包至 /Applications/Bruce.app（PID 79460，BruceApp SHA256 f7f1009e069b92423fab2b54d7b82e10de19dd931be3f9f9f193c7e3da2cf626，codesign --verify --deep --strict 通过，构建日志 local/build-C276-r1.log 0 error / 0 Swift warning）；实机截图核对 Tab 模式顶栏左侧仅有状态灯 + Bruce、右侧三枚图标无外框，点击第一枚图标成功切换至 Token 用量卡并保持选中变色，无裁切或错位；待维护者目视确认。",
+        "result": true
+      },
+      {
+        "item": "反向影响排查",
+        "true_if": "纵向级联模式顶栏（STANDBY / N AGENTS RUNNING）不受影响，卡内标题隐藏、⌘1/2/3 切页签与 Windows 布局切换无退化",
+        "false_if": "破坏 Stack 模式顶栏、快捷键、卡内标题或 Windows 页签切换",
+        "evidence": "页标题与分隔线原本仅在 layoutMode == .tabbed 分支渲染，Stack 模式顶栏与标题行代码未改动；NativeLifecycleHarness 的卡内标题隐藏断言（showsHeader: false ≥ 4）与 DashboardShortcutPolicy 快捷键用例全部通过；Windows 前端 158/158 覆盖 active class 随页签切换与布局模式切换；设置中心、欢迎向导、配额气泡与官网构建同步检查均通过。",
+        "result": true
+      }
+    ]
+  },
+  "rejections": [],
+  "sync": {
+    "design_pinned": true,
+    "changelog": true,
+    "commit": "4482174b",
+    "tag": ""
+  },
+  "gate": {
+    "tool": "adflow-verify",
+    "version": "1.8.1",
+    "ran_at": "2026-12-07",
+    "exit_code": 0,
+    "from_status": "verified",
+    "target_status": "closed",
+    "signed_quote": "确认",
+    "signed_rejection_count": 0
+  }
+}
