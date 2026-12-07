@@ -948,16 +948,7 @@ package enum DashboardCardID: String, CaseIterable, Equatable, Sendable, Identif
         }
     }
 
-    /// C271: 页面标题 —— 与卡内标题同源, 供 Tab 模式顶栏使用;
-    /// `title` 继续承担 tooltip 面的短名, 两者不得混用.
-    package var pageTitle: String {
-        switch self {
-        case .usage: return "Token 用量"
-        case .subscription: return "订阅用量"
-        case .hourly: return "Agent 用量"
-        }
-    }
-
+    /// C276: 顶栏页标题退役 (C271 的 pageTitle 已删除), 页面身份只由三图标与 hover 提示表达.
     package var systemImage: String {
         switch self {
         case .usage: return "chart.bar.xaxis"

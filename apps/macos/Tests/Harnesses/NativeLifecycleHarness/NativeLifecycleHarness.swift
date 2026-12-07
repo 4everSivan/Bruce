@@ -118,8 +118,12 @@ struct NativeLifecycleHarness {
             encoding: .utf8
         )
         try expect(
-            header.contains("model.selectedCardID.pageTitle"),
-            "C271: Tab 顶栏必须渲染当前页标题"
+            !header.contains("pageTitle"),
+            "C276: Tab 顶栏不再渲染当前页标题文字"
+        )
+        try expect(
+            !header.contains("RoundedRectangle(cornerRadius: 3, style: .continuous)"),
+            "C276: 三图标切换器不再渲染最外层长方形外框"
         )
         try expect(
             header.components(separatedBy: "showsHeader: false").count - 1 >= 4,
@@ -144,9 +148,10 @@ struct NativeLifecycleHarness {
             encoding: .utf8
         )
         try expect(
-            models.contains("case .subscription: return \"订阅用量\"")
-                && models.contains("case .hourly: return \"Agent 用量\""),
-            "C271: 页面标题必须与卡内标题同源"
+            !models.contains("var pageTitle")
+                && models.contains("case .subscription: return \"订阅与配额\"")
+                && models.contains("case .hourly: return \"Agent 活跃\""),
+            "C276: 顶栏页标题字段退役, 卡内标题与 hover 短名保持不变"
         )
     }
 

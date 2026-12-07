@@ -515,10 +515,9 @@
         ICON[t[1]] + "</span>"
       );
     }).join("");
-    var pageTitle = (TABS.filter(function (t) { return t[0] === cardName; })[0] || TABS[0])[2];
+    // C276: 顶栏不再渲染页标题与分隔线, 页面身份只由选中图标表达.
     return (
       '<header class="bp-head"><span class="bp-dot"></span><span class="bp-brand">Bruce</span>' +
-      '<span class="bp-brandsep"></span><span class="bp-pagetitle">' + pageTitle + "</span>" +
       '<div class="bp-head__right"><div class="bp-tabs"' +
       (interactive ? ' role="tablist" aria-label="切换卡片"' : ' aria-hidden="true"') +
       ">" +

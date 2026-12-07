@@ -14,7 +14,8 @@
       "design_doc": "docs/devel/design/03-菜单栏状态与多风格原生渲染.md",
       "changes": [
         "C274",
-        "C275"
+        "C275",
+        "C276"
       ]
     },
     "PricingEngine": {
@@ -113,6 +114,13 @@
       "branch": "fix/C275-dashboard-width-380",
       "topic": "MenuBarIndicator",
       "file": "docs/devel/change/C275.json"
+    },
+    "C276": {
+      "title": "仪表盘 Tab 顶栏精简：移除页标题文字与三图标外框（双端）",
+      "status": "closed",
+      "branch": "fix/C276-dashboard-tab-header",
+      "topic": "MenuBarIndicator",
+      "file": "docs/devel/change/C276.json"
     }
   }
 }
