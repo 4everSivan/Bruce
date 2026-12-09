@@ -276,15 +276,8 @@ package final class PricingCatalogSyncService: ObservableObject {
 
         do {
             let data = try await transport.fetchCatalog(from: remoteURL)
+            // 校验 / 字段约束 / 防降级由共享 pricingValidate 唯一判定 (C268).
             let parsed = try BuiltinModelPricingCatalog.validateAndParse(data: data, source: .synced)
-
-            // Anti-Rollback 门禁: 远端版本不得低于内置基线
-            if BuiltinModelPricingCatalog.compareUpdatedAt(
-                parsed.updatedAt,
-                BuiltinModelPricingCatalog.builtinUpdatedAt
-            ) == .orderedAscending {
-                throw PricingSyncFailureReason.staleVersion
-            }
 
             // 比对是否与当前生效目录一致
             let isIdentical: Bool
@@ -359,8 +352,12 @@ package final class PricingCatalogSyncService: ObservableObject {
             let reason: PricingSyncFailureReason
             if let failure = error as? PricingSyncFailureReason {
                 reason = failure
-            } else if error is PricingCatalogError {
-                reason = .invalidCatalog
+            } else if let catalogError = error as? PricingCatalogError {
+                if case .staleVersionComparedToBuiltin = catalogError {
+                    reason = .staleVersion
+                } else {
+                    reason = .invalidCatalog
+                }
             } else {
                 reason = .offline
             }

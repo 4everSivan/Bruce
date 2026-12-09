@@ -20,11 +20,13 @@
         "alertDecide",
         "pricingValidate",
         "updateDecide",
+        "updateCatchup",
+        "providerOfId",
         null
       ]
     },
     "result": {
-      "description": "quotaPlan → {policy}; quotaMerge / quotaAnnotate → {services}; boundaryIds → {boundaries}; boundaryWake → {delay, consumed}; backoff → {seconds}; alertDecide → {state, events}; pricingValidate → {accepted, updatedAt, modelCount, code, message}; updateDecide → {trustworthy, decision, clearSkip, clearSkipOnCatchup}; 失败时为 null",
+      "description": "quotaPlan → {policy}; quotaMerge / quotaAnnotate → {services}; boundaryIds → {boundaries}; boundaryWake → {delay, consumed}; backoff → {seconds}; alertDecide → {state, events}; pricingValidate → {accepted, updatedAt, modelCount, code, message}; updateDecide → {trustworthy, decision, clearSkip, clearSkipOnCatchup, newerThanLocal}; updateCatchup → {shouldClear}; providerOfId → {provider}; 失败时为 null",
       "oneOf": [
         {
           "type": "object",
@@ -96,7 +98,24 @@
             "trustworthy": { "type": "boolean" },
             "decision": { "enum": ["offer", "ignore", "reject"] },
             "clearSkip": { "type": "boolean" },
-            "clearSkipOnCatchup": { "type": "boolean" }
+            "clearSkipOnCatchup": { "type": "boolean" },
+            "newerThanLocal": { "type": ["boolean", "null"] }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["shouldClear"],
+          "properties": {
+            "shouldClear": { "type": "boolean" }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["provider"],
+          "properties": {
+            "provider": { "type": "string" }
           }
         },
         { "type": "null" }

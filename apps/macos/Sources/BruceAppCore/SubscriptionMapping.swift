@@ -1,3 +1,4 @@
+import BruceOnboardingCore
 import Foundation
 
 // MARK: - Subscription mapping
@@ -316,36 +317,4 @@ extension PanelViewModelMapper {
     }
 }
 
-extension JSONValue {
-    var stringValue: String? {
-        if case .string(let value) = self { return value }
-        return nil
-    }
-
-    var doubleValue: Double? {
-        switch self {
-        case .double(let value):
-            return value
-        case .integer(let value):
-            return Double(value)
-        default:
-            return nil
-        }
-    }
-
-    var intValue: Int? {
-        switch self {
-        case .integer(let value):
-            return value
-        case .double(let value):
-            return Int(value)
-        default:
-            return nil
-        }
-    }
-
-    var boolValue: Bool? {
-        if case .boolean(let value) = self { return value }
-        return nil
-    }
-}
+// JSONValue 读取访问器已下沉 BruceOnboardingCore (C268)。

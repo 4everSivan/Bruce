@@ -139,6 +139,27 @@
       }
     },
     {
+      "title": "updateCatchup: 本地版本追平/超过跳过版本时清除记录 (C268)",
+      "additionalProperties": false,
+      "required": ["localVersion"],
+      "properties": {
+        "schemaVersion": { "const": 1 },
+        "operation": { "const": "updateCatchup" },
+        "localVersion": { "type": "string" },
+        "skippedVersion": { "type": ["string", "null"] }
+      }
+    },
+    {
+      "title": "providerOfId: service / section ID 归一为 provider rawValue (C268)",
+      "additionalProperties": false,
+      "required": ["id"],
+      "properties": {
+        "schemaVersion": { "const": 1 },
+        "operation": { "const": "providerOfId" },
+        "id": { "type": "string" }
+      }
+    },
+    {
       "title": "backoff: 刷新退避秒数 (T17)",
       "additionalProperties": false,
       "required": ["retryCount", "rateLimited", "base", "max", "rateLimit"],

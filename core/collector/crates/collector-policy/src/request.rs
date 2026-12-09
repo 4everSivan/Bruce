@@ -14,19 +14,20 @@ use serde_json::{json, Map, Value};
 
 use crate::alerts::{decide, AlertState};
 use crate::pricing::{validate_catalog, CatalogDecision};
-use crate::quota::{annotate_services, merge, plan, PlanInput, QuotaRunPolicy};
+use crate::quota::{annotate_services, merge, plan, provider_of_id, PlanInput, QuotaRunPolicy};
 use crate::refresh::{
     backoff_seconds, boundary_delay, boundary_ids, boundary_vec, DEFAULT_BOUNDARY_SLACK_SECS,
 };
 use crate::update::{
-    is_manifest_trustworthy, should_clear_skipped_on_catchup, skip_decision, SkipDecision,
+    compare_semver, is_manifest_trustworthy, should_clear_skipped_on_catchup, skip_decision,
+    SkipDecision,
 };
 
 pub const POLICY_SCHEMA_VERSION: u64 = 1;
 /// 请求上限: 与采集请求同为 4 MiB (正常请求只含 services, 约数 KB)。
 pub const MAX_POLICY_REQUEST_BYTES: usize = 4 * 1024 * 1024;
 
-const OPERATIONS: [&str; 9] = [
+const OPERATIONS: [&str; 11] = [
     "quotaPlan",
     "quotaMerge",
     "quotaAnnotate",
@@ -36,6 +37,8 @@ const OPERATIONS: [&str; 9] = [
     "alertDecide",
     "pricingValidate",
     "updateDecide",
+    "updateCatchup",
+    "providerOfId",
 ];
 
 #[derive(Deserialize)]
@@ -142,6 +145,22 @@ struct UpdateDecideRequest {
     skipped_version: Option<String>,
     #[serde(default)]
     local_version: Option<String>,
+}
+
+/// C268: 启动时清理已追平的跳过版本 (本地版本 >= 跳过版本)。
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct UpdateCatchupRequest {
+    local_version: String,
+    #[serde(default)]
+    skipped_version: Option<String>,
+}
+
+/// C268: service / section ID 归一为 provider rawValue。
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct ProviderOfIdRequest {
+    id: String,
 }
 
 struct Failure {
@@ -336,6 +355,12 @@ fn run(operation: &str, fields: Value) -> Result<Value, Failure> {
         }
         "updateDecide" => {
             let request: UpdateDecideRequest = parse(fields)?;
+            let clear_skip_on_catchup = request.local_version.as_deref().is_some_and(|local| {
+                should_clear_skipped_on_catchup(local, request.skipped_version.as_deref())
+            });
+            let newer_than_local = request.local_version.as_deref().map(|local| {
+                compare_semver(&request.offered_version, local) == std::cmp::Ordering::Greater
+            });
             let decision =
                 if is_manifest_trustworthy(&request.manifest_version, &request.download_url)
                     && request.offered_version == request.manifest_version
@@ -348,19 +373,15 @@ fn run(operation: &str, fields: Value) -> Result<Value, Failure> {
                             "trustworthy": true,
                             "decision": "ignore",
                             "clearSkip": false,
-                            "clearSkipOnCatchup": false,
+                            "clearSkipOnCatchup": clear_skip_on_catchup,
+                            "newerThanLocal": newer_than_local,
                         }),
                         SkipDecision::Offer { clear_skip } => json!({
                             "trustworthy": true,
                             "decision": "offer",
                             "clearSkip": clear_skip,
-                            "clearSkipOnCatchup": request
-                                .local_version
-                                .as_deref()
-                                .is_some_and(|local| should_clear_skipped_on_catchup(
-                                    local,
-                                    request.skipped_version.as_deref()
-                                )),
+                            "clearSkipOnCatchup": clear_skip_on_catchup,
+                            "newerThanLocal": newer_than_local,
                         }),
                     }
                 } else {
@@ -368,10 +389,24 @@ fn run(operation: &str, fields: Value) -> Result<Value, Failure> {
                         "trustworthy": false,
                         "decision": "reject",
                         "clearSkip": false,
-                        "clearSkipOnCatchup": false,
+                        "clearSkipOnCatchup": clear_skip_on_catchup,
+                        "newerThanLocal": newer_than_local,
                     })
                 };
             Ok(decision)
+        }
+        "updateCatchup" => {
+            let request: UpdateCatchupRequest = parse(fields)?;
+            Ok(json!({
+                "shouldClear": should_clear_skipped_on_catchup(
+                    &request.local_version,
+                    request.skipped_version.as_deref(),
+                ),
+            }))
+        }
+        "providerOfId" => {
+            let request: ProviderOfIdRequest = parse(fields)?;
+            Ok(json!({"provider": provider_of_id(&request.id)}))
         }
         _ => Err(Failure::new("POLICY_UNKNOWN_OPERATION", "未知的策略操作")),
     }

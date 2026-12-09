@@ -6,6 +6,8 @@ publish = false
 
 [dependencies]
 collector-domain = { path = "../../../core/collector/crates/collector-domain" }
+# C268: provider id 归一与状态码词表复用跨端共享策略。
+collector-policy = { path = "../../../core/collector/crates/collector-policy" }
 serde = { version = "1", features = ["derive"] }
 # float_roundtrip: mac JSONEncoder 的 17 位浮点表示需精确解析, 否则对拍差 1 ULP
 serde_json = { version = "1", features = ["float_roundtrip"] }

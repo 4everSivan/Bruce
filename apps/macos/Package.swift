@@ -17,7 +17,9 @@ let package = Package(
     targets: [
         .target(
             name: "BruceOnboardingCore",
-            path: "Sources/BruceOnboardingCore"
+            dependencies: ["BrucePolicyFFI"],
+            path: "Sources/BruceOnboardingCore",
+            linkerSettings: [.unsafeFlags(["-L", policyLibraryDirectory])]
         ),
         .systemLibrary(
             name: "BrucePolicyFFI",

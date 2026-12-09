@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-11-24",
+  "updatedAt": "2026-12-09",
   "nothingRamp": {
     "dark": ["#8CCB98", "#5FAF6E", "#4A9E5C", "#35854A", "#2A6B3C"],
     "light": ["#946A08", "#B8860B", "#D4A843", "#E3BE6B", "#F0D69A"]
@@ -17,5 +17,91 @@
     "pi": 4,
     "dsh": 1,
     "antigravity": 3
+  },
+  "providerPrefixes": [
+    { "prefix": "codex", "provider": "codex" },
+    { "prefix": "claude", "provider": "claude" },
+    { "prefix": "kimi", "provider": "kimi" },
+    { "prefix": "deepseek", "provider": "deepseek" },
+    { "prefix": "volcengine", "provider": "volcengine" },
+    { "prefix": "volc", "provider": "volcengine" },
+    { "prefix": "zhipu", "provider": "zhipu" },
+    { "prefix": "glm", "provider": "zhipu" },
+    { "prefix": "grokBot", "provider": "grokBot" },
+    { "prefix": "grokbot", "provider": "grokBot" },
+    { "prefix": "grok-bot", "provider": "grokBot" },
+    { "prefix": "grok", "provider": "grok" },
+    { "prefix": "opencode", "provider": "opencodeGo" },
+    { "prefix": "stepfun", "provider": "stepfun" },
+    { "prefix": "step", "provider": "stepfun" },
+    { "prefix": "cline", "provider": "cline" },
+    { "prefix": "jev", "provider": "jev" }
+  ],
+  "providerDisplayNames": {
+    "codex": "ChatGPT",
+    "kimi": "Kimi",
+    "deepseek": "DeepSeek",
+    "volcengine": "火山引擎",
+    "zhipu": "Z.ai",
+    "claude": "Claude",
+    "grok": "Grok",
+    "opencodeGo": "OpenCode",
+    "stepfun": "StepFun",
+    "jev": "Jev",
+    "cline": "Cline",
+    "grokBot": "Grok Bot"
+  },
+  "statusLabels": {
+    "ok": "正常",
+    "fresh": "正常",
+    "ready": "可刷新",
+    "refreshing": "刷新中",
+    "loading": "刷新中",
+    "partial": "部分失败",
+    "failed": "刷新失败",
+    "error": "失败",
+    "stale": "数据过期",
+    "unavailable": "不可用",
+    "idle": "等待刷新",
+    "empty": "暂无数据",
+    "notConfigured": "未配置",
+    "authRequired": "需要授权"
+  },
+  "statusTones": {
+    "collection": {
+      "failed": "error",
+      "error": "error",
+      "unavailable": "error",
+      "partial": "warn",
+      "stale": "warn",
+      "authRequired": "warn",
+      "fresh": "ok",
+      "ready": "ok",
+      "ok": "ok",
+      "idle": "neutral",
+      "refreshing": "neutral",
+      "loading": "neutral",
+      "notConfigured": "neutral",
+      "empty": "neutral"
+    },
+    "collectionWithData": {
+      "idle": "ok",
+      "refreshing": "ok",
+      "loading": "ok"
+    },
+    "section": {
+      "error": "error",
+      "failed": "error",
+      "unavailable": "error",
+      "partial": "warn",
+      "stale": "warn",
+      "authRequired": "warn",
+      "ok": "ok",
+      "fresh": "ok",
+      "ready": "ok",
+      "empty": "neutral",
+      "notConfigured": "neutral",
+      "idle": "neutral"
+    }
   }
 }

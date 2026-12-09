@@ -145,34 +145,47 @@ struct PricingCatalogSyncHarness {
 
     // MARK: - Tests
 
+    /// C268: updatedAt 格式与版本比较改由共享 pricingValidate 判定,
+    /// Swift 侧不再保留第二份解析/比较实现。
     static func testUpdatedAtFormattingAndComparison() throws {
-        try expect(BuiltinModelPricingCatalog.isValidUpdatedAt("2026-10-31"))
-        try expect(BuiltinModelPricingCatalog.isValidUpdatedAt("2026-10-31.1"))
-        try expect(BuiltinModelPricingCatalog.isValidUpdatedAt("2026-10-31.12"))
-        try expect(!BuiltinModelPricingCatalog.isValidUpdatedAt("2026-1-31"))
-        try expect(!BuiltinModelPricingCatalog.isValidUpdatedAt("2026-10-31."))
-        try expect(!BuiltinModelPricingCatalog.isValidUpdatedAt("2026-10-31.a"))
-        try expect(!BuiltinModelPricingCatalog.isValidUpdatedAt("invalid"))
+        func decision(updatedAt: String, builtin: String = "2026-10-31") throws -> PricingPolicyClient.Decision {
+            let json = """
+            {"schemaVersion":1,"updatedAt":"\(updatedAt)","models":[
+                {"model":"m","displayName":"M","vendor":"V","input":1,"output":2,"note":""}
+            ]}
+            """.data(using: .utf8)!
+            return try PricingPolicyClient.validate(catalogData: json, builtinUpdatedAt: builtin)
+        }
 
-        try expectEqual(
-            BuiltinModelPricingCatalog.compareUpdatedAt("2026-10-31", "2026-10-31"),
-            .orderedSame
+        let same = try decision(updatedAt: "2026-10-31")
+        let newer = try decision(updatedAt: "2026-11-01")
+        let older = try decision(updatedAt: "2026-10-30")
+        let lowerRevision = try decision(updatedAt: "2026-10-31", builtin: "2026-10-31.1")
+        let numericRevision = try decision(updatedAt: "2026-10-31.2", builtin: "2026-10-31.10")
+        let badShortMonth = try decision(updatedAt: "2026-1-31")
+        let badEmptyRevision = try decision(updatedAt: "2026-10-31.")
+        let badText = try decision(updatedAt: "invalid")
+
+        try expect(same.accepted, "同版本应接受")
+        try expect(newer.accepted, "更新版本应接受")
+        try expect(!older.accepted, "低于基线应拒绝")
+        try expect(
+            older.code == "PRICING_OLDER_THAN_BUILTIN",
+            "防降级应返回共享错误码"
         )
-        try expectEqual(
-            BuiltinModelPricingCatalog.compareUpdatedAt("2026-10-30", "2026-10-31"),
-            .orderedAscending
+        try expect(!lowerRevision.accepted, "同日修订号更低应拒绝")
+        try expect(!numericRevision.accepted, "同日修订号按整数比较")
+        try expect(
+            badShortMonth.code == "PRICING_INVALID_UPDATED_AT",
+            "非法 updatedAt 应拒绝"
         )
-        try expectEqual(
-            BuiltinModelPricingCatalog.compareUpdatedAt("2026-11-01", "2026-10-31"),
-            .orderedDescending
+        try expect(
+            badEmptyRevision.code == "PRICING_INVALID_UPDATED_AT",
+            "空修订号应拒绝"
         )
-        try expectEqual(
-            BuiltinModelPricingCatalog.compareUpdatedAt("2026-10-31", "2026-10-31.1"),
-            .orderedAscending
-        )
-        try expectEqual(
-            BuiltinModelPricingCatalog.compareUpdatedAt("2026-10-31.2", "2026-10-31.10"),
-            .orderedAscending
+        try expect(
+            badText.code == "PRICING_INVALID_UPDATED_AT",
+            "非日期应拒绝"
         )
     }
 
@@ -180,7 +193,7 @@ struct PricingCatalogSyncHarness {
         let validJSON = """
         {
           "schemaVersion": 1,
-          "updatedAt": "2026-10-31",
+          "updatedAt": "2099-01-01",
           "models": [
             {
               "model": "test-m1",
@@ -199,6 +212,7 @@ struct PricingCatalogSyncHarness {
               "vendor": "Test",
               "input": 1.0,
               "output": 2.0,
+              "note": "",
               "listed": false
             }
           ]
@@ -207,13 +221,13 @@ struct PricingCatalogSyncHarness {
 
         let parsed = try BuiltinModelPricingCatalog.validateAndParse(data: validJSON, source: .synced)
         try expectEqual(parsed.schemaVersion, 1)
-        try expectEqual(parsed.updatedAt, "2026-10-31")
+        try expectEqual(parsed.updatedAt, "2099-01-01")
         try expectEqual(parsed.models.count, 1) // only listed models
         try expectEqual(parsed.models[0].modelName, "test-m1")
 
         // Bad schemaVersion
         let badSchema = """
-        {"schemaVersion": 2, "updatedAt": "2026-10-31", "models": [{"model":"m","displayName":"M","vendor":"V","input":1,"output":2}]}
+        {"schemaVersion": 2, "updatedAt": "2099-01-01", "models": [{"model":"m","displayName":"M","vendor":"V","input":1,"output":2,"note":""}]}
         """.data(using: .utf8)!
         do {
             _ = try BuiltinModelPricingCatalog.validateAndParse(data: badSchema)
@@ -224,9 +238,9 @@ struct PricingCatalogSyncHarness {
 
         // Duplicate model
         let dup = """
-        {"schemaVersion": 1, "updatedAt": "2026-10-31", "models": [
-            {"model":"m1","displayName":"M1","vendor":"V","input":1,"output":2},
-            {"model":"M1","displayName":"M1 dup","vendor":"V","input":1,"output":2}
+        {"schemaVersion": 1, "updatedAt": "2099-01-01", "models": [
+            {"model":"m1","displayName":"M1","vendor":"V","input":1,"output":2, "note": ""},
+            {"model":"M1","displayName":"M1 dup","vendor":"V","input":1,"output":2, "note": ""}
         ]}
         """.data(using: .utf8)!
         do {
@@ -265,7 +279,7 @@ struct PricingCatalogSyncHarness {
           "schemaVersion": 1,
           "updatedAt": "2020-01-01",
           "models": [
-            {"model": "stale-model", "displayName": "Stale", "vendor": "V", "input": 1, "output": 1, "listed": true}
+            {"model": "stale-model", "displayName": "Stale", "vendor": "V", "input": 1, "output": 1, "listed": true, "note": ""}
           ]
         }
         """.data(using: .utf8)!
@@ -287,7 +301,7 @@ struct PricingCatalogSyncHarness {
           "schemaVersion": 1,
           "updatedAt": "2020-01-01",
           "models": [
-            {"model": "stale-m", "displayName": "Stale", "vendor": "V", "input": 1, "output": 1, "listed": true}
+            {"model": "stale-m", "displayName": "Stale", "vendor": "V", "input": 1, "output": 1, "listed": true, "note": ""}
           ]
         }
         """.data(using: .utf8)!
@@ -322,8 +336,8 @@ struct PricingCatalogSyncHarness {
           "schemaVersion": 1,
           "updatedAt": "2099-01-01",
           "models": [
-            {"model": "k3-agent", "displayName": "Kimi K3 (Agent)", "vendor": "Moonshot Kimi", "input": 99.0, "output": 15.0, "listed": true},
-            {"model": "brand-new-model", "displayName": "Brand New", "vendor": "NewVendor", "input": 5.0, "output": 25.0, "listed": true}
+            {"model": "k3-agent", "displayName": "Kimi K3 (Agent)", "vendor": "Moonshot Kimi", "input": 99.0, "output": 15.0, "listed": true, "note": ""},
+            {"model": "brand-new-model", "displayName": "Brand New", "vendor": "NewVendor", "input": 5.0, "output": 25.0, "listed": true, "note": ""}
           ]
         }
         """.data(using: .utf8)!
@@ -375,8 +389,8 @@ struct PricingCatalogSyncHarness {
           "schemaVersion": 1,
           "updatedAt": "2099-01-01",
           "models": [
-            {"model": "k3-agent", "displayName": "Kimi K3 (Agent)", "vendor": "Moonshot Kimi", "input": 99.0, "output": 15.0, "listed": true},
-            {"model": "brand-new-model", "displayName": "Brand New", "vendor": "NewVendor", "input": 5.0, "output": 25.0, "listed": true}
+            {"model": "k3-agent", "displayName": "Kimi K3 (Agent)", "vendor": "Moonshot Kimi", "input": 99.0, "output": 15.0, "listed": true, "note": ""},
+            {"model": "brand-new-model", "displayName": "Brand New", "vendor": "NewVendor", "input": 5.0, "output": 25.0, "listed": true, "note": ""}
           ]
         }
         """.data(using: .utf8)!
@@ -489,7 +503,7 @@ struct PricingCatalogSyncHarness {
           "schemaVersion": 1,
           "updatedAt": "2099-02-01",
           "models": [
-            {"model": "k3-agent", "displayName": "K3", "vendor": "Kimi", "input": 3, "output": 15, "listed": true}
+            {"model": "k3-agent", "displayName": "K3", "vendor": "Kimi", "input": 3, "output": 15, "listed": true, "note": ""}
           ]
         }
         """.data(using: .utf8)!
@@ -515,7 +529,7 @@ struct PricingCatalogSyncHarness {
           "schemaVersion": 1,
           "updatedAt": "2099-03-01",
           "models": [
-            {"model": "k3-agent", "displayName": "K3", "vendor": "Kimi", "input": 3, "output": 15, "listed": true}
+            {"model": "k3-agent", "displayName": "K3", "vendor": "Kimi", "input": 3, "output": 15, "listed": true, "note": ""}
           ]
         }
         """.data(using: .utf8)!
@@ -706,9 +720,9 @@ struct PricingCatalogSyncHarness {
         let syncedJSON = """
         {
           "schemaVersion": 1,
-          "updatedAt": "2026-11-20",
+          "updatedAt": "2099-01-01",
           "models": [
-            {"model": "m-dyn", "displayName": "Dyn", "vendor": "V", "input": 1, "output": 2, "listed": true}
+            {"model": "m-dyn", "displayName": "Dyn", "vendor": "V", "input": 1, "output": 2, "listed": true, "note": ""}
           ]
         }
         """.data(using: .utf8)!

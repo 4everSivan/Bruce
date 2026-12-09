@@ -1,3 +1,4 @@
+import BruceOnboardingCore
 import Foundation
 
 // 菜单栏 Nothing 面板的 artifact -> view model 映射入口.

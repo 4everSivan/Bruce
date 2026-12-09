@@ -373,14 +373,33 @@ fn update_decide_returns_trust_and_skip_semantics() {
     assert_eq!(offer["result"]["trustworthy"], true);
     assert_eq!(offer["result"]["decision"], "offer");
     assert_eq!(offer["result"]["clearSkip"], false);
+    assert_eq!(offer["result"]["newerThanLocal"], true);
 
     let ignored = call(&base(Some("0.14.0"), Some("0.13.0")));
     assert_eq!(ignored["result"]["decision"], "ignore");
+    assert_eq!(ignored["result"]["clearSkipOnCatchup"], false);
 
     let recovered = call(&base(Some("0.13.0"), Some("0.13.5")));
     assert_eq!(recovered["result"]["decision"], "offer");
     assert_eq!(recovered["result"]["clearSkip"], true);
     assert_eq!(recovered["result"]["clearSkipOnCatchup"], true);
+
+    // C268: 本地追平/超过跳过版本时无条件给出清理信号 (与 skip 决策解耦)。
+    let caught_up = call(&json!({
+        "schemaVersion": 1,
+        "operation": "updateCatchup",
+        "localVersion": "0.14.0",
+        "skippedVersion": "0.14.0",
+    }));
+    assert_eq!(caught_up["status"], "success", "{caught_up}");
+    assert_eq!(caught_up["result"]["shouldClear"], true);
+    let not_caught_up = call(&json!({
+        "schemaVersion": 1,
+        "operation": "updateCatchup",
+        "localVersion": "0.13.0",
+        "skippedVersion": "0.14.0",
+    }));
+    assert_eq!(not_caught_up["result"]["shouldClear"], false);
 
     let untrusted = call(&json!({
         "schemaVersion": 1,
@@ -391,4 +410,30 @@ fn update_decide_returns_trust_and_skip_semantics() {
     }));
     assert_eq!(untrusted["result"]["trustworthy"], false);
     assert_eq!(untrusted["result"]["decision"], "reject");
+}
+
+/// C268: service / section ID 归一走共享前缀规则。
+#[test]
+fn provider_of_id_normalizes_service_ids() {
+    let cases = [
+        ("kimi_coding", "kimi"),
+        ("grokbot_acct", "grokBot"),
+        ("grok-bot", "grokBot"),
+        ("opencode-go", "opencodeGo"),
+        ("opencode_go_team", "opencodeGo"),
+        ("codex_a1b2", "codex"),
+        ("volcengine", "volcengine"),
+        ("grokBotQuotaAccounts", "grokBot"),
+        ("kimi2", "kimi2"),
+        ("unknown_service", "unknown_service"),
+    ];
+    for (id, expected) in cases {
+        let response = call(&json!({
+            "schemaVersion": 1,
+            "operation": "providerOfId",
+            "id": id,
+        }));
+        assert_eq!(response["status"], "success", "{response}");
+        assert_eq!(response["result"]["provider"], expected, "id={id}");
+    }
 }

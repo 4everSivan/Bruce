@@ -113,8 +113,14 @@ package final class SoftwareUpdateService: ObservableObject {
     }
 
     /// 启动时即时比对当前版本; 本地版本追平或超过跳过版本时清除记录 (07 §4.2 R4).
+    /// 追平判定由共享 `updateCatchup` 唯一决定 (C268).
     private func cleanupStaleSkippedVersion(localVersion: SemanticVersion) {
-        if let skipped = preferences.skippedVersion, skipped <= localVersion {
+        guard let skipped = preferences.skippedVersion else { return }
+        let shouldClear = (try? UpdatePolicyClient.shouldClearSkippedOnCatchup(
+            localVersion: localVersion.description,
+            skippedVersion: skipped.description
+        )) ?? false
+        if shouldClear {
             preferences.skippedVersion = nil
         }
     }
@@ -204,13 +210,24 @@ package final class SoftwareUpdateService: ObservableObject {
         do {
             let data = try await transport.fetchManifest(from: manifestURL)
             var release = try UpdateRelease.parse(manifestData: data)
-            if release.version > localVersion {
+            // 可信度 / 跳过恢复 / 本地比较全部取共享 updateDecide 的决策 (C268)。
+            let decision = try UpdatePolicyClient.decide(
+                offeredVersion: release.version.description,
+                manifestVersion: release.version.description,
+                downloadURL: release.downloadURL.absoluteString,
+                skippedVersion: preferences.skippedVersion?.description,
+                localVersion: localVersion.description
+            )
+            guard decision.trustworthy else {
+                throw UpdateCheckFailure.invalidManifest
+            }
+            if decision.newerThanLocal == true {
                 release.sizeBytes = await transport.contentLength(of: release.downloadURL)
             }
             let checkedAt = now()
             lastCheckAt = checkedAt
             preferences.lastCheckAt = checkedAt
-            apply(release: release, localVersion: localVersion, checkedAt: checkedAt)
+            apply(release: release, decision: decision, checkedAt: checkedAt)
             if checkIsManual {
                 clearStatusLine()
             }
@@ -224,8 +241,12 @@ package final class SoftwareUpdateService: ObservableObject {
         }
     }
 
-    /// 检查结果落到状态机; 跳过语义: 远端不高于已跳过版本保持跳过, 出现更新版本自动解除 (R4).
-    private func apply(release: UpdateRelease, localVersion: SemanticVersion, checkedAt: Date) {
+    /// 检查结果落到状态机; 跳过语义由共享决策给出 (R4).
+    private func apply(
+        release: UpdateRelease,
+        decision: UpdatePolicyClient.Result,
+        checkedAt: Date
+    ) {
         switch phase {
         case .downloading, .ready, .relaunching:
             // 静默检查在途期间用户已开始下载/安装: 迟到的结果不得覆盖用户驱动的状态.
@@ -233,15 +254,14 @@ package final class SoftwareUpdateService: ObservableObject {
         case .idle, .checking, .latest, .available, .failed, .skipped:
             break
         }
-        if let skipped = preferences.skippedVersion,
-           skipped <= localVersion || release.version > skipped {
+        if decision.clearSkip || decision.clearSkipOnCatchup {
             preferences.skippedVersion = nil
         }
-        guard release.version > localVersion else {
+        guard decision.newerThanLocal == true else {
             phase = .latest(checkedAt: checkedAt)
             return
         }
-        if let skipped = preferences.skippedVersion, release.version <= skipped {
+        if decision.decision == .ignore {
             phase = .skipped(release)
             return
         }

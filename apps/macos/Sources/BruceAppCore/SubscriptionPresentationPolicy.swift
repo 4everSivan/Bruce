@@ -31,30 +31,21 @@ package enum SubscriptionPresentationPolicy: Sendable {
     /// 供用户自定义顺序查找. Kimi 的 service ID 是 "kimi_coding" 而
     /// provider rawValue 是 "kimi"; 其他 service ID 与 provider rawValue 一致.
     package static func providerID(forServiceID serviceID: String) -> String {
-        switch serviceID {
-        case "kimi_coding": return "kimi"
-        case "grok-bot", "grokbot": return SubscriptionProviderID.grokBot.rawValue
-        case "opencode-go": return SubscriptionProviderID.opencodeGo.rawValue
-        default:
-            // T39: collector 前缀 `grokbot_` 与 rawValue `grokBot` 大小写不同, 须先于通用前缀匹配.
-            if serviceID.hasPrefix("grokbot_") {
-                return SubscriptionProviderID.grokBot.rawValue
-            }
-            // 多账号 service ID 格式: <provider>_<accountID> (如 codex_a1b2c3d4).
-            // 按 provider rawValue 前缀分组.
-            for provider in SubscriptionProviderID.allCases {
-                let prefix = provider.rawValue + "_"
-                if serviceID.hasPrefix(prefix) {
-                    return provider.rawValue
-                }
-            }
-            // collector 连字符命名 (opencode_go_xxx): 归一为 rawValue
-            // (与 providerOrder 配置键一致, 供自定义顺序查找).
-            if serviceID.hasPrefix("opencode_go_") {
-                return SubscriptionProviderID.opencodeGo.rawValue
-            }
-            return serviceID
+        // C268: 前缀表由 config/brand-registry.json 生成, 与共享策略 providerOfId /
+        // Windows viewmodel 同一份规则; 未命中时原样返回.
+        for entry in BrandRegistryGenerated.providerPrefixes
+        where matchesProviderPrefix(serviceID, prefix: entry.prefix) {
+            return entry.provider
         }
+        return serviceID
+    }
+
+    /// 前缀边界: 精确命中, 或后接 `_` / `-` / 大写驼峰字段名, 避免 `kimi2` 误并到 `kimi`.
+    private static func matchesProviderPrefix(_ id: String, prefix: String) -> Bool {
+        if id == prefix { return true }
+        guard id.hasPrefix(prefix) else { return false }
+        guard let next = id.dropFirst(prefix.count).first else { return false }
+        return next == "_" || next == "-" || (next.isASCII && next.isUppercase)
     }
 
     /// 服务所属 provider (C118): 优先 collector 显式下发的 `provider`, 旧 artifact 缺省时
@@ -154,23 +145,10 @@ package enum SubscriptionPresentationPolicy: Sendable {
         return displayName
     }
 
-    /// 多账号分组的展示名: 按 provider ID 取固定名称.
+    /// 多账号分组的展示名 (C268: 与 Windows viewmodel 共用注册表).
     package static func groupDisplayName(providerID: String) -> String {
-        switch providerID {
-        case "codex": return "ChatGPT"
-        case "kimi": return "Kimi"
-        case "deepseek": return "DeepSeek"
-        case "volcengine": return "火山引擎"
-        case "zhipu": return "Z.ai"
-        case "claude": return "Claude"
-        case "grok": return "Grok"
-        case "opencodeGo", "opencode-go": return "OpenCode"
-        case "stepfun": return "StepFun"
-        case "jev": return "Jev"
-        case "cline": return "Cline"
-        case "grokBot", "grok-bot": return "Grok Bot"
-        default: return providerID
-        }
+        let normalized = Self.providerID(forServiceID: providerID)
+        return BrandRegistryGenerated.providerDisplayNames[normalized] ?? providerID
     }
 
     /// 通用账号短名: 按 provider 剥离前缀. Codex 剥离 "Codex · ",

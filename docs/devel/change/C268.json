@@ -19,7 +19,7 @@
     "command": "rg -n \"pricingValidate|updateDecide\" apps/macos/Sources; rg -n \"struct BuiltinModelPricingCatalog|class PricingCatalogSyncService|func parseSemVer|skippedVersion\" apps/macos/Sources",
     "expected": "第一条无命中（mac 未调用两项策略操作）；第二条命中 Swift 侧自实现的价卡目录、同步服务与 SemVer/跳过版本逻辑",
     "is_completed": false,
-    "evidence": ""
+    "evidence": "2026-12-09 复核：mac 源码无 pricingValidate/updateDecide 调用（第一条无命中）；BuiltinModelPricingCatalog、PricingCatalogSyncService、SemVer/skippedVersion 仍为 Swift 自实现（第二条命中），与卡内前提一致。"
   },
   "callback": {
     "before": [
@@ -54,8 +54,11 @@
   "design": {
     "doc": "docs/devel/design/08-跨端共享策略核心.md",
     "topic": "SharedPolicyCore",
-    "modified": false,
-    "rule_diff": null
+    "modified": true,
+    "rule_diff": {
+      "before": "design/08 规则 9：Swift 侧（价卡校验/防降级 + 软件更新纯策略）仍为本地实现，切换共享 FFI 拆出 C268",
+      "after": "design/08 规则 9：C268 已完成 Swift 切换（pricingValidate/updateDecide/updateCatchup），删除 Swift 重复校验与比较；规则 7 扩展 provider 前缀/展示名/状态词表四端生成"
+    }
   },
   "verification": {
     "result": null,

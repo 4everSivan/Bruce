@@ -2,61 +2,7 @@ import Darwin
 import Foundation
 import BruceOnboardingCore
 
-package enum JSONValue: Codable, Equatable, Sendable {
-    case string(String)
-    case integer(Int)
-    case double(Double)
-    case boolean(Bool)
-    case object([String: JSONValue])
-    case array([JSONValue])
-    case null
-
-    package init(from decoder: Decoder) throws {
-        let container = try decoder.singleValueContainer()
-        if container.decodeNil() {
-            self = .null
-        } else if let value = try? container.decode(Bool.self) {
-            self = .boolean(value)
-        } else if let value = try? container.decode(Int.self) {
-            self = .integer(value)
-        } else if let value = try? container.decode(Double.self) {
-            self = .double(value)
-        } else if let value = try? container.decode(String.self) {
-            self = .string(value)
-        } else if let value = try? container.decode(
-            [String: JSONValue].self
-        ) {
-            self = .object(value)
-        } else if let value = try? container.decode([JSONValue].self) {
-            self = .array(value)
-        } else {
-            throw DecodingError.dataCorruptedError(
-                in: container,
-                debugDescription: "Unsupported JSON value"
-            )
-        }
-    }
-
-    package func encode(to encoder: Encoder) throws {
-        var container = encoder.singleValueContainer()
-        switch self {
-        case .string(let value):
-            try container.encode(value)
-        case .integer(let value):
-            try container.encode(value)
-        case .double(let value):
-            try container.encode(value)
-        case .boolean(let value):
-            try container.encode(value)
-        case .object(let value):
-            try container.encode(value)
-        case .array(let value):
-            try container.encode(value)
-        case .null:
-            try container.encodeNil()
-        }
-    }
-}
+// JSONValue 已下沉 BruceOnboardingCore (C268): 策略 FFI 与价卡校验共用同一表示。
 
 struct CollectorTimeouts: Encodable, Equatable, Sendable {
     let externalRequestSeconds: Double
