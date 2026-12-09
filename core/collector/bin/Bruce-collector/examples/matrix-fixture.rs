@@ -109,7 +109,6 @@ fn main() -> io::Result<()> {
             "cache_deletions": output.scan_stats.cache_deletions,
             "sources": source_metrics_payload(&output.source_metrics),
             "http_request_count": output.metrics.http_request_count,
-            "retry_count": output.metrics.retry_count,
             "credential_refresh_count": output.metrics.credential_refresh_count,
             "fixture_http_calls": http.calls.load(Ordering::Acquire),
         },

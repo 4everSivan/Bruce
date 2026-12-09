@@ -2,78 +2,15 @@
 //! 返回与 mac `EgressRouteTester` 同口径的脱敏结论。该测试不是持续保证，仅用于设置页
 //! 「测试线路」即时反馈；采集侧放行/阻断仍由共享 `collector-application` 引擎判定。
 
+use collector_provider::egress_trace::{
+    is_country_code, parse_trace, Trace, FALLBACK_TRACE_URL, PRIMARY_TRACE_URL,
+};
 use serde_json::Value;
-use std::net::IpAddr;
 use std::time::Duration;
 
-const PRIMARY_TRACE_URL: &str = "https://cloudflare.com/cdn-cgi/trace";
-const FALLBACK_TRACE_URL: &str = "https://1.1.1.1/cdn-cgi/trace";
 const PRIMARY_TIMEOUT: Duration = Duration::from_secs(3);
 const FALLBACK_TIMEOUT: Duration = Duration::from_secs(5);
 const MAX_TRACE_BYTES: u64 = 4096;
-
-struct Trace {
-    country: String,
-    masked_ip: String,
-}
-
-fn is_country_code(code: &str) -> bool {
-    const COUNTRIES: &str = "AD AE AF AG AI AL AM AO AQ AR AS AT AU AW AX AZ \
-        BA BB BD BE BF BG BH BI BJ BL BM BN BO BQ BR BS BT BV BW BY BZ \
-        CA CC CD CF CG CH CI CK CL CM CN CO CR CU CV CW CX CY CZ \
-        DE DJ DK DM DO DZ EC EE EG EH ER ES ET FI FJ FK FM FO FR \
-        GA GB GD GE GF GG GH GI GL GM GN GP GQ GR GS GT GU GW GY \
-        HK HM HN HR HT HU ID IE IL IM IN IO IQ IR IS IT JE JM JO JP \
-        KE KG KH KI KM KN KP KR KW KY KZ LA LB LC LI LK LR LS LT LU LV LY \
-        MA MC MD ME MF MG MH MK ML MM MN MO MP MQ MR MS MT MU MV MW MX MY MZ \
-        NA NC NE NF NG NI NL NO NP NR NU NZ OM PA PE PF PG PH PK PL PM PN PR PS PT PW PY \
-        QA RE RO RS RU RW SA SB SC SD SE SG SH SI SJ SK SL SM SN SO SR SS ST SV SX SY SZ \
-        TC TD TF TG TH TJ TK TL TM TN TO TR TT TV TW TZ UA UG UM US UY UZ \
-        VA VC VE VG VI VN VU WF WS YE YT ZA ZM ZW";
-    COUNTRIES
-        .split_ascii_whitespace()
-        .any(|country| country == code)
-}
-
-fn parse_trace(body: &[u8]) -> Option<Trace> {
-    let content = std::str::from_utf8(body).ok()?;
-    let mut country = None;
-    let mut ip = None;
-    for line in content.lines() {
-        if let Some(value) = line.strip_prefix("loc=") {
-            if country.replace(value).is_some() {
-                return None;
-            }
-        }
-        if let Some(value) = line.strip_prefix("ip=") {
-            if ip.replace(value).is_some() {
-                return None;
-            }
-        }
-    }
-    let country = country?;
-    if !is_country_code(country) {
-        return None;
-    }
-    let address = ip?.parse::<IpAddr>().ok()?;
-    let masked_ip = match address {
-        IpAddr::V4(address) => {
-            let octets = address.octets();
-            format!("{}.{}.***.***", octets[0], octets[1])
-        }
-        IpAddr::V6(address) => {
-            let parts = address.segments();
-            format!(
-                "{:x}:{:x}:****:****:****:****:****:****",
-                parts[0], parts[1]
-            )
-        }
-    };
-    Some(Trace {
-        country: country.to_owned(),
-        masked_ip,
-    })
-}
 
 fn probe(port: u16) -> Result<Trace, String> {
     let proxy = ureq::Proxy::new(format!("http://127.0.0.1:{port}"))

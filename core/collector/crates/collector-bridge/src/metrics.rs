@@ -132,7 +132,6 @@ pub(crate) fn build_metrics_payload(
         "json_lines_parsed": stats.json_lines_parsed,
         "sqlite_rows_read": stats.sqlite_rows_read,
         "http_request_count": metrics.http_request_count,
-        "retry_count": metrics.retry_count,
         "credential_refresh_count": metrics.credential_refresh_count,
         "request_log_rows_written": metrics.request_log_rows_written,
         "request_log_rows_pruned": metrics.request_log_rows_pruned,
@@ -307,11 +306,7 @@ fn write_atomic(path: &PathBuf, bytes: &[u8]) -> std::io::Result<()> {
             .write(true)
             .create_new(true)
             .open(&temporary)?;
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::PermissionsExt;
-            file.set_permissions(fs::Permissions::from_mode(0o600))?;
-        }
+        collector_secure_fs::restrict_open_file(&file)?;
         file.write_all(bytes)?;
         file.write_all(b"\n")?;
         file.sync_all()?;

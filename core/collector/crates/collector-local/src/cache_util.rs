@@ -15,8 +15,38 @@ use serde::Serialize;
 use sha2::{Digest, Sha256};
 use std::fs::{self, File, OpenOptions};
 use std::io::{self, Read, Seek, SeekFrom, Write};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
+
+/// 文件物理身份 (dev, inode); 非 unix 平台回落 `(0, 0)` 表示不可用。
+/// C269: JSONL / SQLite / codex / dsh / antigravity 共用同一份实现。
+pub(crate) fn file_identity(metadata: &fs::Metadata) -> (u64, u64) {
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::MetadataExt;
+        (metadata.dev(), metadata.ino())
+    }
+    #[cfg(not(unix))]
+    {
+        let _ = metadata;
+        (0, 0)
+    }
+}
+
+/// 源根集合的稳定摘要: 同一缓存根下不同源根 (多实例 / 多根扫描) 的缓存文件互不覆盖。
+/// 根路径按字典序拼接后 SHA-256, 调用方以 `<name>-<digest>.json` 命名。
+pub(crate) fn source_roots_digest(domain: &str, roots: &[PathBuf]) -> String {
+    let mut hasher = Sha256::new();
+    hasher.update(domain.as_bytes());
+    hasher.update([0u8]);
+    let mut sorted: Vec<&PathBuf> = roots.iter().collect();
+    sorted.sort();
+    for root in sorted {
+        hasher.update(root.to_string_lossy().as_bytes());
+        hasher.update([0u8]);
+    }
+    format!("{:x}", hasher.finalize())
+}
 
 /// 缓存条目的读取结果: 缺失与损坏必须区分 —— 两者计入不同的统计
 /// (`cache_corruptions` 只统计后者), 并共同触发重建。
@@ -75,12 +105,7 @@ pub(crate) fn write_json_atomic<T: Serialize>(
             .create_new(true)
             .open(&temporary)
             .map_err(SourceScanError::Io)?;
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::PermissionsExt;
-            file.set_permissions(fs::Permissions::from_mode(0o600))
-                .map_err(SourceScanError::Io)?;
-        }
+        collector_secure_fs::restrict_open_file(&file).map_err(SourceScanError::Io)?;
         // C110: 先序列化到内存再一次写入 —— 直接 to_writer 到未缓冲的 File 会把每个
         // JSON 记号变成一次 write 系统调用 (Claude 冷扫约 0.6 s 内核态)。
         let mut bytes = serde_json::to_vec(value).map_err(|error| {

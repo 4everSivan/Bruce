@@ -84,16 +84,11 @@ package enum WelcomeOnboardingPresentation {
         consentConfirmed: Bool,
         keychainAccessConfigured: Bool
     ) -> Bool {
-        if let completed = welcomeCompletedVersion,
-           completed >= OnboardingConfiguration.currentWelcomeVersion {
-            return false
-        }
-        if (welcomeCompletedVersion == nil || welcomeCompletedVersion == 0),
-           consentConfirmed,
-           keychainAccessConfigured {
-            return false
-        }
-        return true
+        WelcomeGate.shouldPresent(
+            welcomeCompletedVersion: welcomeCompletedVersion,
+            consentConfirmed: consentConfirmed,
+            keychainAccessConfigured: keychainAccessConfigured
+        )
     }
 
     /// Step 1 就绪源计数胶囊文案.

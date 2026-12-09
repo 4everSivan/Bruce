@@ -53,7 +53,6 @@ private final class CapturingArchiver: DiagnosticArchiving {
     }
 }
 
-@main
 @MainActor
 struct DiagnosticsHarness {
     private static let fixedDate = Date(

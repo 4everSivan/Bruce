@@ -470,8 +470,9 @@ private func isBoolLike(_ number: NSNumber) -> Bool {
 
 // MARK: - 主入口
 
-@main
 struct PanelParityHarness {
+    struct ParityFailure: Error { let message: String }
+
     static func main() async {
         let arguments = CommandLine.arguments.dropFirst()
         guard let repoRoot = arguments.first else {
@@ -479,7 +480,19 @@ struct PanelParityHarness {
             exit(2)
         }
         let updateMode = arguments.contains("--update")
-        let root = URL(fileURLWithPath: repoRoot, isDirectory: true)
+        do {
+            try await run(
+                repoRoot: URL(fileURLWithPath: repoRoot, isDirectory: true),
+                updateMode: updateMode
+            )
+        } catch {
+            print("PanelParityHarness 执行失败: \(error)")
+            exit(1)
+        }
+    }
+
+    /// 测试入口 (C270): 不读 CLI 参数、不退出进程。
+    static func run(repoRoot root: URL, updateMode: Bool = false) async throws {
         // 工作台分析 golden (C070): 新版 artifact (workbench, 含明细桶) 与旧版 (valid, 无明细) 各一份,
         // 每份含全部 5 个时间范围; Windows 侧 apps/win/viewmodel/tests/analytics_parity.rs 逐字段比对。
         for name in ["workbench", "valid"] {
@@ -497,8 +510,7 @@ struct PanelParityHarness {
                     updateMode: updateMode
                 )
             } catch {
-                print("PanelParityHarness 执行失败 (\(name) 工作台分析): \(error)")
-                exit(1)
+                throw ParityFailure(message: "工作台分析 \(name): \(error)")
             }
         }
         for name in ["valid", "partial", "empty"] {
@@ -534,8 +546,7 @@ struct PanelParityHarness {
                     updateMode: updateMode
                 )
             } catch {
-                print("PanelParityHarness 执行失败: \(error)")
-                exit(1)
+                throw ParityFailure(message: "Panel 视图模型 \(name): \(error)")
             }
         }
     }
@@ -552,8 +563,7 @@ struct PanelParityHarness {
             return
         }
         guard FileManager.default.fileExists(atPath: goldenURL.path) else {
-            print("golden 快照不存在: \(goldenURL.path) (先运行 --update 生成)")
-            exit(1)
+            throw ParityFailure(message: "golden 快照不存在: \(goldenURL.path) (先运行 --update 生成)")
         }
         let goldenObject = try JSONSerialization.jsonObject(with: Data(contentsOf: goldenURL))
         let producedObject = try JSONSerialization.jsonObject(with: produced)
@@ -564,8 +574,9 @@ struct PanelParityHarness {
         } else {
             print("\(label) 双端对拍失败, \(errors.count) 处差异:")
             errors.prefix(20).forEach { print("  - \($0)") }
-            print("若为 mac 端预期行为变更, 运行 --update 刷新 golden 并同步审视 Windows 侧实现")
-            exit(1)
+            throw ParityFailure(
+                message: "\(label) 双端对拍失败; 若为 mac 端预期行为变更, 运行 --update 刷新 golden 并同步审视 Windows 侧实现"
+            )
         }
     }
 }

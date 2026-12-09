@@ -65,7 +65,6 @@ private struct IsolatedRunInputProvider: CollectorRunInputProviding {
     }
 }
 
-@main
 @MainActor
 struct LocalIntegrationHarness {
     static func main() async throws {
@@ -74,11 +73,17 @@ struct LocalIntegrationHarness {
                 "expected repository root and Rust Collector path"
             )
         }
-        let repository = URL(
-            fileURLWithPath: CommandLine.arguments[1],
-            isDirectory: true
+        try await run(
+            repository: URL(
+                fileURLWithPath: CommandLine.arguments[1],
+                isDirectory: true
+            ),
+            rust: URL(fileURLWithPath: CommandLine.arguments[2])
         )
-        let rust = URL(fileURLWithPath: CommandLine.arguments[2])
+    }
+
+    /// 测试入口 (C270): 由 XCTest 提供仓库根与 Rust Collector 路径。
+    static func run(repository: URL, rust: URL) async throws {
         try integrationExpect(
             repository.isFileURL
                 && rust.path.hasPrefix("/"),

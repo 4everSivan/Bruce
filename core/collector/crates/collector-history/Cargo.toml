@@ -5,6 +5,7 @@ edition.workspace = true
 license.workspace = true
 
 [dependencies]
+collector-secure-fs = { path = "../collector-secure-fs" }
 collector-domain = { path = "../collector-domain" }
 rusqlite = { workspace = true }
 serde_json = { workspace = true }

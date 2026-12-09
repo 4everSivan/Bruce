@@ -444,9 +444,9 @@ fn parse<T: for<'de> Deserialize<'de>>(fields: Value) -> Result<T, Failure> {
 }
 
 fn now_ms(text: &str) -> Result<i64, Failure> {
-    chrono::DateTime::parse_from_rfc3339(text)
+    collector_domain::parse_rfc3339_utc(text)
         .map(|time| time.timestamp_millis())
-        .map_err(|_| Failure::new("POLICY_INVALID_TIME", "now 必须是 RFC 3339 时间"))
+        .ok_or_else(|| Failure::new("POLICY_INVALID_TIME", "now 必须是 RFC 3339 时间"))
 }
 
 /// 凭据形态的键: 去掉非字母数字并小写后含凭据标记, 或为 `*QuotaAccounts` 凭据白名单键。

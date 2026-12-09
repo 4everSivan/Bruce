@@ -4,6 +4,8 @@
 //! Submodules split protocol decoders, signing helpers, quota parsers, and
 //! provider implementations by single responsibility (C053).
 
+pub mod egress_trace;
+
 mod grok_bot;
 mod protobuf;
 mod providers;
@@ -33,7 +35,7 @@ pub use quota_parsers::{
     parse_stepfun_usage, parse_volcengine_usage, parse_zhipu_usage,
 };
 
-use chrono::{DateTime, NaiveDateTime, Utc};
+use chrono::Utc;
 use collector_domain::Diagnostic;
 use collector_runtime::{CancellationToken, RuntimeError};
 use serde::{Deserialize, Serialize};
@@ -1008,22 +1010,13 @@ pub(crate) fn reset_epoch(value: Option<&Value>) -> Option<i64> {
     if let Ok(parsed) = text.parse::<f64>() {
         return reset_epoch(Some(&Value::from(parsed)));
     }
-    if let Ok(parsed) = DateTime::parse_from_rfc3339(text) {
-        return Some(parsed.timestamp());
-    }
-    NaiveDateTime::parse_from_str(text, "%Y-%m-%dT%H:%M:%S%.f")
-        .ok()
-        .map(|parsed| parsed.and_utc().timestamp())
+    collector_domain::parse_rfc3339_or_naive_utc(text).map(|parsed| parsed.timestamp())
 }
 
 pub(crate) fn captured_epoch(captured_at: &str) -> i64 {
-    DateTime::parse_from_rfc3339(captured_at)
+    collector_domain::parse_rfc3339_or_naive_utc(captured_at)
         .map(|value| value.timestamp())
-        .or_else(|_| {
-            NaiveDateTime::parse_from_str(captured_at, "%Y-%m-%dT%H:%M:%S%.f")
-                .map(|value| value.and_utc().timestamp())
-        })
-        .unwrap_or_else(|_| Utc::now().timestamp())
+        .unwrap_or_else(|| Utc::now().timestamp())
 }
 
 pub(crate) fn parse_window_percentage(

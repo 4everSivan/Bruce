@@ -23,17 +23,20 @@ private func storeExpect(
     }
 }
 
-@main
 @MainActor
 struct ArtifactStoreHarness {
     static func main() async throws {
         guard CommandLine.arguments.count == 2 else {
             throw StoreTestFailure.expectation("expected repository root")
         }
-        let repository = URL(
+        try await run(repository: URL(
             fileURLWithPath: CommandLine.arguments[1],
             isDirectory: true
-        )
+        ))
+    }
+
+    /// 测试入口 (C270): 由 XCTest 提供仓库根, 不读 CLI 参数。
+    static func run(repository: URL) async throws {
         try await validatesVersionedArtifacts(repository: repository)
         try await writesPrivateAtomicSnapshots(repository: repository)
         try await fallsBackAfterCorruptionAndWriteFailure(repository: repository)

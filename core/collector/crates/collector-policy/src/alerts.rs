@@ -362,8 +362,7 @@ fn reset_epoch(value: Option<&Value>) -> Option<i64> {
             .as_i64()
             .or_else(|| number.as_f64().map(|value| value as i64))
             .filter(|value| *value > 0),
-        Some(Value::String(text)) => chrono::DateTime::parse_from_rfc3339(text)
-            .ok()
+        Some(Value::String(text)) => collector_domain::parse_rfc3339_utc(text)
             .map(|time| time.timestamp())
             .filter(|value| *value > 0)
             .or_else(|| text.parse::<i64>().ok().filter(|value| *value > 0)),

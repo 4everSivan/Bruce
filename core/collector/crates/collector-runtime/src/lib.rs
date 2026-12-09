@@ -110,6 +110,8 @@ impl CancellationToken {
 
 #[derive(Clone)]
 pub struct RuntimeBudgets {
+    // C269 保留: 本地 / 网络许可仍是唯一并发上限。当前调用方按同数开线程,
+    // 许可通常不产生额外等待, 但池化边界防止未来调用方放大并发或无界起线程。
     local: PermitPool,
     network: PermitPool,
 }

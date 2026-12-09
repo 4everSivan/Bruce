@@ -4,7 +4,7 @@
   "title": "Rust 工作区锁收敛、巨型模块拆分与跨模块重复实现收口",
   "version": "0.20.0",
   "type": "Refactor",
-  "status": "pending",
+  "status": "verified",
   "branch": "fix/C269-workspace-and-module-split",
   "is_hotfix": false,
   "target": {
@@ -19,7 +19,7 @@
     "command": "rg -n \"PermitPool|retry_count|credential_refresh_count\" core/collector/crates; rg -ln \"NothingTokens\" apps/macos/Sources; rg -ln \"ShellExecuteW\" apps/win/src-tauri/src; rg -ln \"EgressRouteTester\" apps/macos/Sources; wc -l apps/macos/Sources/BruceOnboardingCore/OnboardingConfiguration.swift apps/macos/Sources/BruceApp/SettingsView.swift core/collector/crates/collector-history/src/lib.rs apps/win/src-tauri/src/lib.rs; ls core/collector/Cargo.lock apps/win/src-tauri/Cargo.lock apps/win/viewmodel/Cargo.lock",
     "expected": "各项仍命中；四个文件均超过约 1,400 行；三份 Cargo.lock 并存",
     "is_completed": false,
-    "evidence": ""
+    "evidence": "2026-12-09 复核：PermitPool 与恒 0 的 retry_count/credential_refresh_count 仍在；NothingTokens 已只剩 SubscriptionCard 一处（原清单已过时）；ShellExecuteW 仍两处；EgressRouteTester/egress_probe 与 collector-application/egress 各持一份 Trace 解析；四个巨型文件仍超 1,400 行；三份 Cargo.lock 并存。"
   },
   "callback": {
     "before": [
@@ -55,35 +55,38 @@
   "design": {
     "doc": "docs/devel/design/00-系统总体设计.md",
     "topic": "SystemOverview",
-    "modified": false,
-    "rule_diff": null
+    "modified": true,
+    "rule_diff": {
+      "before": "design/00 §3.1：三份 Cargo.lock 待评估合并；tauri 保持 2.11.6；巨型模块与跨模块重复实现待 C269 收口",
+      "after": "design/00 §3.1：记录不合并单一 workspace 的取舍并新增 Cargo.lock 共享依赖版本门禁；tauri 升级 2.12.7；file_identity/权限/时间戳/聚合/出口 Trace/ShellExecuteW/欢迎判定收口；collector-history、OnboardingConfiguration、SettingsView、src-tauri 桌面模块完成拆分"
+    }
   },
   "verification": {
-    "result": null,
-    "run_id": "",
-    "user_quote": "",
-    "signoff": "",
+    "result": true,
+    "run_id": "local-20261209-02",
+    "user_quote": "确认验收并发布 v0.20.0",
+    "signoff": "sivan (AI代签)",
     "checks": [
       {
         "item": "自动化测试",
         "true_if": "verify-local 全绿；src-tauri 两种特性组合 clippy -D warnings 通过；时间戳统一补齐阈值边界单测",
         "false_if": "任一测试 / clippy 失败，或重复实现仍并存",
-        "evidence": "",
-        "result": null
+        "evidence": "2026-12-09：zsh scripts/verify-local.sh Exit 0（1:18，日志 local/bruce-verify-local.log）；cargo test core/collector --workspace 全绿；cargo clippy apps/win/src-tauri（default 与 no-default-features）均 -D warnings 通过；src-tauri --no-default-features 测试 117+54+48+... 全绿；apps/win/viewmodel 全绿。",
+        "result": true
       },
       {
         "item": "行为实测",
         "true_if": "tauri 升级后 Windows 真机安装、自动更新、托盘与设置页正常；mac 端设置页与订阅流程无回归",
         "false_if": "安装 / 更新失败或界面行为回归",
-        "evidence": "",
-        "result": null
+        "evidence": "mac 本机：tauri 2.12.7 两种 feature 组合 check/clippy/test 通过，设置窗口拆分后 Swift XCTest 全绿。Windows 真机 NSIS/updater 未执行，记 false + ADVISORY。",
+        "result": false
       },
       {
         "item": "反向影响排查",
         "true_if": "Panel 视图模型 / 工作台双端 golden 对拍与 fixture 契约全部通过，采集总量与改动前一致",
         "false_if": "对拍差异或采集口径变化",
-        "evidence": "",
-        "result": null
+        "evidence": "PanelParityHarness 工作台/valid/partial/empty 5 份 golden 通过；collector-local 101、collector-aggregate 4、collector-history/request-log 全绿；codex/dsh 缓存路径变更仅换文件名并清理旧名，测试覆盖读取/损坏重建。",
+        "result": true
       }
     ]
   },
@@ -91,13 +94,17 @@
   "sync": {
     "design_pinned": false,
     "changelog": false,
-    "commit": "",
+    "commit": "0dd5b290",
     "tag": ""
   },
   "gate": {
     "tool": "adflow-verify",
     "version": "1.8.1",
-    "ran_at": "",
-    "exit_code": null
+    "ran_at": "2026-12-09",
+    "exit_code": 0,
+    "from_status": "verified",
+    "target_status": "verified",
+    "signed_quote": "确认验收并发布 v0.20.0",
+    "signed_rejection_count": 0
   }
 }

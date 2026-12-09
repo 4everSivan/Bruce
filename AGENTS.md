@@ -197,11 +197,12 @@ scripts/adflow-verify --card <卡号> --receipt
 
 | 命令 | 用途 |
 |---|---|
-| `zsh scripts/verify-local.sh` | **标准本地全量验证**：Rust fmt / test / clippy + JSON fixture 语法与敏感扫描 + Swift build + 全部 Harness 测试（`apps/macos/Package.swift` 中每个 `*Harness` target，当前 20 个；脚本校验无遗漏）+ 顶层 Node 契约测试（`node --test tests/unit/*.test.mjs`，含漏跑自检，C242） |
+| `zsh scripts/verify-local.sh` | **标准本地全量验证**：Rust fmt / test / clippy + JSON fixture 语法与敏感扫描 + Swift build + 全部 XCTest（`apps/macos/Package.swift` 中每个 `*Harness` testTarget，当前 20 个；脚本校验均有对应 XCTestCase）+ 顶层 Node 契约测试（`node --test tests/unit/*.test.mjs`，含漏跑自检，C242） |
 | `cargo test --manifest-path core/collector/Cargo.toml --workspace` | Rust Collector 单元与集成测试 |
 | `zsh scripts/check-collector-fixtures.sh` | 测试 fixture 语法校验与敏感凭证扫描 |
 | `zsh scripts/check-no-python-assets.zsh` | 仓库内禁 Python 资产门禁（含自检；白名单仅 `scripts/adflow_verify.py`） |
-| `swift run --package-path apps/macos BruceOnboardingCoreHarness` | Onboarding Core 核心凭证、存储与门控边界测试（当前 184 项） |
+| `swift test --package-path apps/macos` | 全部 macOS XCTest（C270：原 20 个 Harness executableTarget 已迁移为 testTarget） |
+| `swift test --package-path apps/macos --filter BruceOnboardingCoreHarnessTests` | Onboarding Core 核心凭证、存储与门控边界测试（当前 184 项） |
 | `zsh scripts/build-test-app.sh --universal --install` | 构建 Universal 2 双架构 App 并安装至 `/Applications/Bruce.app` |
 
 ### 4. 数据安全与凭据管理规范

@@ -242,15 +242,37 @@ fn parse_now(value: &str, timezone: Tz) -> Result<DateTime<FixedOffset>, WindowE
         .ok_or_else(|| WindowError::InvalidNow(value.to_owned()))
 }
 
-fn parse_timestamp(value: &str, timezone: Tz) -> Option<DateTime<Utc>> {
-    if let Ok(parsed) = DateTime::parse_from_rfc3339(value) {
-        return Some(parsed.with_timezone(&Utc));
+/// RFC 3339 (可带小数秒) → UTC。C269: 共享给 provider / policy 的时间戳解析。
+pub fn parse_rfc3339_utc(value: &str) -> Option<DateTime<Utc>> {
+    DateTime::parse_from_rfc3339(value)
+        .ok()
+        .map(|parsed| parsed.with_timezone(&Utc))
+}
+
+/// RFC 3339 或无时区 `YYYY-MM-DDTHH:MM:SS[.f]` (按给定时区解释, 取最早实例)。
+pub fn parse_rfc3339_or_naive(value: &str, timezone: Tz) -> Option<DateTime<Utc>> {
+    if let Some(parsed) = parse_rfc3339_utc(value) {
+        return Some(parsed);
     }
     let naive = chrono::NaiveDateTime::parse_from_str(value, "%Y-%m-%dT%H:%M:%S%.f").ok()?;
     timezone
         .from_local_datetime(&naive)
         .earliest()
         .map(|value| value.with_timezone(&Utc))
+}
+
+/// RFC 3339 或无时区时间 (按 UTC 解释); 用于已约定 UTC 的 artifact 字段。
+pub fn parse_rfc3339_or_naive_utc(value: &str) -> Option<DateTime<Utc>> {
+    if let Some(parsed) = parse_rfc3339_utc(value) {
+        return Some(parsed);
+    }
+    chrono::NaiveDateTime::parse_from_str(value, "%Y-%m-%dT%H:%M:%S%.f")
+        .ok()
+        .map(|naive| naive.and_utc())
+}
+
+fn parse_timestamp(value: &str, timezone: Tz) -> Option<DateTime<Utc>> {
+    parse_rfc3339_or_naive(value, timezone)
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, Default)]

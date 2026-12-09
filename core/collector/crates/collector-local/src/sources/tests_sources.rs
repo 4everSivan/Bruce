@@ -1305,7 +1305,11 @@ fn codex_unreadable_rollout_is_not_cached_as_empty() {
             Some("Codex 会话文件读取失败 1 个, 本轮沿用上次结果或暂未计入, 下次刷新重试"),
             "{round}"
         );
-        let cache = fs::read_to_string(cache_dir.join("codex-files-v1.json")).unwrap();
+        let cache = fs::read_to_string(super::codex::codex_cache_path_for_tests(
+            &cache_dir,
+            std::slice::from_ref(&root),
+        ))
+        .unwrap();
         let cache: Value = serde_json::from_str(&cache).unwrap();
         assert_eq!(
             cache["files"].as_object().unwrap().len(),
@@ -1401,7 +1405,8 @@ fn codex_file_cache_left_empty_or_truncated_is_rebuilt() {
     let cold = scan_codex_cached(std::slice::from_ref(&root), &w, &cache_dir);
     assert_eq!(cold.contribution, expected.contribution);
 
-    let cache_path = cache_dir.join("codex-files-v1.json");
+    let cache_path =
+        super::codex::codex_cache_path_for_tests(&cache_dir, std::slice::from_ref(&root));
     let intact = fs::read(&cache_path).unwrap();
     for damaged in [&intact[..0], &intact[..intact.len() / 2]] {
         fs::write(&cache_path, damaged).unwrap();

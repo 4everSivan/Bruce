@@ -10,7 +10,8 @@ use std::time::{Duration, Instant};
 #[derive(Debug, Clone, Copy, Default)]
 pub struct CollectionMetrics {
     pub http_request_count: u64,
-    pub retry_count: u64,
+    /// C269: 实际写回的凭据刷新数 (由执行层按 credentialUpdates 计数);
+    /// 原 `retry_count` 恒 0 且无消费方, 已删除。
     pub credential_refresh_count: u64,
     /// Request-log rows inserted or updated this run (design/14 §3.5.6).
     pub request_log_rows_written: u64,
@@ -35,7 +36,6 @@ pub struct SourcePerformanceMetric {
 #[derive(Debug, Default)]
 pub(crate) struct RuntimeCounters {
     pub http_request_count: AtomicUsize,
-    pub retry_count: AtomicUsize,
     pub credential_refresh_count: AtomicUsize,
     pub request_log_rows_written: AtomicUsize,
     pub request_log_rows_pruned: AtomicUsize,
@@ -48,7 +48,6 @@ impl RuntimeCounters {
     pub fn snapshot(&self) -> CollectionMetrics {
         CollectionMetrics {
             http_request_count: self.http_request_count.load(Ordering::Acquire) as u64,
-            retry_count: self.retry_count.load(Ordering::Acquire) as u64,
             credential_refresh_count: self.credential_refresh_count.load(Ordering::Acquire) as u64,
             request_log_rows_written: self.request_log_rows_written.load(Ordering::Acquire) as u64,
             request_log_rows_pruned: self.request_log_rows_pruned.load(Ordering::Acquire) as u64,

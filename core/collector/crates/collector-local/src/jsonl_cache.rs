@@ -16,7 +16,8 @@ use super::{
     READ_BUFFER_BYTES,
 };
 use crate::cache_util::{
-    ends_with_newline, fingerprint_range, load_json_cache, write_json_atomic, CacheLoad,
+    ends_with_newline, file_identity, fingerprint_range, load_json_cache, write_json_atomic,
+    CacheLoad,
 };
 use collector_domain::{CollectionWindow, UsageContribution};
 use collector_runtime::CancellationToken;
@@ -58,19 +59,6 @@ impl JsonlFileSignature {
             size: metadata.len(),
             modified_ns,
         }
-    }
-}
-
-fn file_identity(metadata: &fs::Metadata) -> (u64, u64) {
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::MetadataExt;
-        (metadata.dev(), metadata.ino())
-    }
-    #[cfg(not(unix))]
-    {
-        let _ = metadata;
-        (0, 0)
     }
 }
 

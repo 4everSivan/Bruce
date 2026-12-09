@@ -20,7 +20,6 @@ private func expect(
     }
 }
 
-@main
 struct DashboardGlassSurfaceHarness {
     static func main() throws {
         try planIsFlatMonochromeOnly()

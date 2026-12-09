@@ -10,7 +10,7 @@ use super::super::{
     read_bounded_line, trim_line_end, ScanStats, MAX_JSONL_RECORD_BYTES, READ_BUFFER_BYTES,
 };
 use super::{finish, SourceScan, SourceScanError};
-use crate::cache_util::{load_json_cache, write_json_atomic, CacheLoad};
+use crate::cache_util::{file_identity, load_json_cache, write_json_atomic, CacheLoad};
 use collector_domain::{CollectionWindow, RequestRecord, UsageContributionBuilder, UsageSample};
 use collector_runtime::CancellationToken;
 use rusqlite::{params_from_iter, types::Value as SqlValue, Connection, OpenFlags};
@@ -80,20 +80,6 @@ struct CacheEntryRef<'a> {
     device: u64,
     inode: u64,
     steps: &'a [CachedStep],
-}
-
-/// 文件身份 (unix 为 dev/ino；其他平台为 0)。
-fn file_identity(metadata: &fs::Metadata) -> (u64, u64) {
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::MetadataExt;
-        (metadata.dev(), metadata.ino())
-    }
-    #[cfg(not(unix))]
-    {
-        let _ = metadata;
-        (0, 0)
-    }
 }
 
 struct MergedStep {

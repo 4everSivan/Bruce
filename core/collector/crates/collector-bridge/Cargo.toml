@@ -8,6 +8,7 @@ license.workspace = true
 chrono.workspace = true
 collector-application = { path = "../collector-application" }
 collector-domain = { path = "../collector-domain" }
+collector-secure-fs = { path = "../collector-secure-fs" }
 libc.workspace = true
 serde_json.workspace = true
 uuid.workspace = true

@@ -59,7 +59,6 @@ private final class Runtime: ApplicationRuntimeControlling {
     private(set) var resumeCount = 0
 }
 
-@main
 @MainActor
 struct NativeLifecycleHarness {
     static func main() throws {

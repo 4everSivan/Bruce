@@ -25,7 +25,6 @@ private func expect(
     }
 }
 
-@main
 @MainActor
 struct SubscriptionRefreshControlHarness {
     static func main() throws {

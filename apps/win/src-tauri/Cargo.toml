@@ -21,10 +21,9 @@ crate-type = ["staticlib", "cdylib", "rlib"]
 tauri-build = { version = "2", features = [], optional = true }
 
 [dependencies]
-# C265: 解除精确钉版 —— serde 不再冻结在 1.0.210, 2.12 树可解析; 实际运行版本仍由
-# Cargo.lock 锁定为已验证的 2.11.6, 升到 2.12 须单独运行 cargo update 并在 Windows
-# 真机验证 NSIS/updater 链路后再改锁。
-tauri = { version = "2.11.6", features = ["tray-icon", "image-png"], optional = true }
+# C269: 有意升级到 tauri 2.12 运行时; 锁由本 crate 的 Cargo.lock 固定。
+# Windows NSIS / updater 真机回归仍需在 Windows 侧完成 (见 C269 验收记录)。
+tauri = { version = "~2.12.7", features = ["tray-icon", "image-png"], optional = true }
 bruce-win-viewmodel = { path = "../viewmodel" }
 collector-domain = { path = "../../../core/collector/crates/collector-domain" }
 collector-bridge = { path = "../../../core/collector/crates/collector-bridge" }

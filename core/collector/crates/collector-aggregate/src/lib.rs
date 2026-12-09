@@ -4,24 +4,18 @@
 
 use collector_domain::{
     AgentUsage, CollectionWindow, DailyModelUsage, DailyUsage, HourModelUsage, ModelUsage,
-    MonthModelUsage, PricingTable, ProjectUsage, TokenBucket,
+    MonthModelUsage, PricingTable, ProjectUsage, TokenBucket, UsageContributionBuilder,
 };
 use std::collections::{BTreeMap, HashMap};
 
 pub use collector_domain::{ModelDelta, ProjectDelta, UsageContribution, UsageSample};
 
+/// C269: 聚合器不再复制 `UsageContributionBuilder` 的字段与合并逻辑,
+/// 只保留最终 artifact 装配 (token → 展示结构 + 计价)。
 #[derive(Debug, Clone)]
 pub struct UsageAccumulator {
     window: CollectionWindow,
-    by_day: BTreeMap<String, TokenBucket>,
-    models_by_month: BTreeMap<String, BTreeMap<String, TokenBucket>>,
-    models_today: HashMap<String, TokenBucket>,
-    model_order: Vec<String>,
-    projects_today: HashMap<String, u64>,
-    project_order: Vec<String>,
-    hours: [u64; 24],
-    models_by_day: BTreeMap<String, BTreeMap<String, TokenBucket>>,
-    hour_models_today: BTreeMap<u8, BTreeMap<String, TokenBucket>>,
+    builder: UsageContributionBuilder,
 }
 
 /// 一个 token 桶的采集端计价 (C070): 无匹配单价时两者均为 None, 工作台计为未定价。
@@ -41,65 +35,12 @@ fn price_bucket(
 
 impl UsageAccumulator {
     pub fn new(window: CollectionWindow) -> Self {
-        Self {
-            window,
-            by_day: BTreeMap::new(),
-            models_by_month: BTreeMap::new(),
-            models_today: HashMap::new(),
-            model_order: Vec::new(),
-            projects_today: HashMap::new(),
-            project_order: Vec::new(),
-            hours: [0; 24],
-            models_by_day: BTreeMap::new(),
-            hour_models_today: BTreeMap::new(),
-        }
+        let builder = UsageContributionBuilder::new(window.clone());
+        Self { window, builder }
     }
 
     pub fn merge_delta(&mut self, delta: &UsageContribution) -> bool {
-        if delta.hours.len() != self.hours.len() {
-            return false;
-        }
-        for (day, bucket) in &delta.by_day {
-            self.by_day.entry(day.clone()).or_default().merge(bucket);
-        }
-        for (month, models) in &delta.models_by_month {
-            let month_entry = self.models_by_month.entry(month.clone()).or_default();
-            for (model, bucket) in models {
-                month_entry.entry(model.clone()).or_default().merge(bucket);
-            }
-        }
-        for model in &delta.models_today {
-            if !self.models_today.contains_key(&model.model) {
-                self.model_order.push(model.model.clone());
-            }
-            self.models_today
-                .entry(model.model.clone())
-                .or_default()
-                .merge(&model.bucket);
-        }
-        for project in &delta.projects_today {
-            if !self.projects_today.contains_key(&project.name) {
-                self.project_order.push(project.name.clone());
-            }
-            let entry = self.projects_today.entry(project.name.clone()).or_default();
-            *entry = entry.saturating_add(project.total);
-        }
-        for (index, value) in delta.hours.iter().enumerate() {
-            self.hours[index] = self.hours[index].saturating_add(*value);
-        }
-        for (day, models) in &delta.models_by_day {
-            let day_entry = self.models_by_day.entry(day.clone()).or_default();
-            for (model, bucket) in models {
-                day_entry.entry(model.clone()).or_default().merge(bucket);
-            }
-        }
-        for (hour, models) in &delta.hour_models_today {
-            let hour_entry = self.hour_models_today.entry(*hour).or_default();
-            for (model, bucket) in models {
-                hour_entry.entry(model.clone()).or_default().merge(bucket);
-            }
-        }
-        true
+        self.builder.merge_contribution(delta)
     }
 
     pub fn finalize(self, agent_id: &str, agent_name: &str) -> AgentUsage {
@@ -112,13 +53,35 @@ impl UsageAccumulator {
         agent_name: &str,
         pricing: &PricingTable,
     ) -> AgentUsage {
+        let contribution = self.builder.contribution();
+        let models_today: HashMap<String, TokenBucket> = contribution
+            .models_today
+            .iter()
+            .map(|entry| (entry.model.clone(), entry.bucket.clone()))
+            .collect();
+        let model_order: Vec<String> = contribution
+            .models_today
+            .iter()
+            .map(|entry| entry.model.clone())
+            .collect();
+        let projects_today: HashMap<String, u64> = contribution
+            .projects_today
+            .iter()
+            .map(|entry| (entry.name.clone(), entry.total))
+            .collect();
+        let project_order: Vec<String> = contribution
+            .projects_today
+            .iter()
+            .map(|entry| entry.name.clone())
+            .collect();
+
         let empty = TokenBucket::default();
         let daily = self
             .window
             .day_list
             .iter()
             .map(|date| {
-                let bucket = self.by_day.get(date).unwrap_or(&empty);
+                let bucket = contribution.by_day.get(date).unwrap_or(&empty);
                 DailyUsage {
                     date: date.clone(),
                     input: bucket.display_input(),
@@ -129,18 +92,17 @@ impl UsageAccumulator {
                 }
             })
             .collect();
-        let today = self
+        let today = contribution
             .by_day
             .get(&self.window.today)
             .cloned()
             .unwrap_or_default();
 
-        let mut ordered_models: Vec<(usize, String, TokenBucket)> = self
-            .model_order
+        let mut ordered_models: Vec<(usize, String, TokenBucket)> = model_order
             .iter()
             .enumerate()
             .filter_map(|(position, model)| {
-                self.models_today
+                models_today
                     .get(model)
                     .cloned()
                     .map(|bucket| (position, model.clone(), bucket))
@@ -176,7 +138,7 @@ impl UsageAccumulator {
 
         let mut total_today_cost = 0.0;
         let mut has_cost = false;
-        for (model, bucket) in &self.models_today {
+        for (model, bucket) in &models_today {
             if let Some(rule) = pricing.resolve(model) {
                 total_today_cost += pricing.calculate_cost(bucket, &rule);
                 has_cost = true;
@@ -189,7 +151,7 @@ impl UsageAccumulator {
             None
         };
 
-        let model_months: BTreeMap<String, BTreeMap<String, u64>> = self
+        let model_months: BTreeMap<String, BTreeMap<String, u64>> = contribution
             .models_by_month
             .iter()
             .map(|(month, models)| {
@@ -203,12 +165,11 @@ impl UsageAccumulator {
             })
             .collect();
 
-        let mut projects: Vec<(usize, String, u64)> = self
-            .project_order
+        let mut projects: Vec<(usize, String, u64)> = project_order
             .iter()
             .enumerate()
             .filter_map(|(position, project)| {
-                self.projects_today
+                projects_today
                     .get(project)
                     .copied()
                     .map(|total| (position, project.clone(), total))
@@ -230,7 +191,7 @@ impl UsageAccumulator {
             .saturating_sub(collector_domain::DETAIL_DAYS);
         let detail_days: std::collections::BTreeSet<&String> =
             self.window.day_list[detail_floor..].iter().collect();
-        let daily_models = self
+        let daily_models = contribution
             .models_by_day
             .iter()
             .filter(|(day, _)| detail_days.contains(day))
@@ -251,7 +212,7 @@ impl UsageAccumulator {
                 }
             })
             .collect();
-        let month_models = self
+        let month_models = contribution
             .models_by_month
             .iter()
             .flat_map(|(month, models)| {
@@ -271,7 +232,7 @@ impl UsageAccumulator {
                 }
             })
             .collect();
-        let hour_models = self
+        let hour_models = contribution
             .hour_models_today
             .iter()
             .flat_map(|(hour, models)| {
@@ -304,7 +265,7 @@ impl UsageAccumulator {
             model_months,
             today_models,
             projects,
-            hours: self.hours.to_vec(),
+            hours: contribution.hours.clone(),
             today_cost_usd,
             daily_models,
             month_models,

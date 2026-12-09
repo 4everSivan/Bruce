@@ -2,7 +2,10 @@ use super::{
     finish, line_may_match, number_u64, parse_json_line, scan_jsonl_file, SourceScan,
     SourceScanError,
 };
-use crate::cache_util::{fingerprint_head_tail, load_json_cache, write_json_atomic, CacheLoad};
+use crate::cache_util::{
+    file_identity, fingerprint_head_tail, load_json_cache, source_roots_digest, write_json_atomic,
+    CacheLoad,
+};
 use crate::jsonl_cache::{
     file_drift_notice, truncated_usage_notice, CachedUsageObservation, UsageProbe,
     FILE_DRIFT_STREAK,
@@ -191,20 +194,6 @@ pub(super) struct CodexFileCandidate {
     pub(super) digest: Option<String>,
     pub(super) device: u64,
     pub(super) inode: u64,
-}
-
-/// 文件物理身份 (dev, inode); 非 unix 平台回落 (0, 0) 表示不可用.
-fn file_identity(metadata: &fs::Metadata) -> (u64, u64) {
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::MetadataExt;
-        (metadata.dev(), metadata.ino())
-    }
-    #[cfg(not(unix))]
-    {
-        let _ = metadata;
-        (0, 0)
-    }
 }
 
 /// codex 文件收集的递归护栏 (C045): 深度上限 + 已访问目录 canonical 集合。
@@ -632,13 +621,25 @@ impl CodexFileEntry {
     }
 }
 
-fn codex_file_cache_path(cache_root: &Path) -> PathBuf {
-    cache_root.join("codex-files-v1.json")
+/// C269: 缓存文件名带上源根集合摘要, 多个 Codex 根共用同一缓存目录时互不覆盖。
+fn codex_file_cache_path(cache_root: &Path, roots: &[PathBuf]) -> PathBuf {
+    let digest = source_roots_digest("bruce-codex-files-v1", roots);
+    cache_root.join(format!("codex-files-v1-{digest}.json"))
 }
 
 /// C117 前的整树缓存文件, 迁移后删除。
 fn legacy_codex_tree_cache_path(cache_root: &Path) -> PathBuf {
     cache_root.join("codex-tree-v1.json")
+}
+
+/// C269 前的单文件缓存名 (未按源根区分); 命中旧文件时删除, 由新条目重建。
+fn legacy_codex_file_cache_path(cache_root: &Path) -> PathBuf {
+    cache_root.join("codex-files-v1.json")
+}
+
+#[cfg(test)]
+pub(super) fn codex_cache_path_for_tests(cache_root: &Path, roots: &[PathBuf]) -> PathBuf {
+    codex_file_cache_path(cache_root, roots)
 }
 
 fn codex_path_key(path: &Path) -> String {
@@ -916,7 +917,9 @@ pub fn scan_codex_cached_with_cancellation(
     let has_selected_codex_files = groups.values().any(|candidates| !candidates.is_empty());
     let groups = resolve_codex_files(groups, cancellation, &mut stats)?;
 
-    let cache_path = codex_file_cache_path(cache_root);
+    let cache_path = codex_file_cache_path(cache_root, roots);
+    // C269: 旧版未按源根区分的文件只服务单根历史; 已由新条目接管, 静默清理。
+    let _ = fs::remove_file(legacy_codex_file_cache_path(cache_root));
     let mut previous = match load_json_cache::<CodexFileCache>(&cache_path) {
         CacheLoad::Entry(cache)
             if cache.schema_version == CODEX_FILE_CACHE_SCHEMA
