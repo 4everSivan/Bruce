@@ -100,7 +100,11 @@
   "gate": {
     "tool": "adflow-verify",
     "version": "1.8.1",
-    "ran_at": "",
-    "exit_code": null
+    "ran_at": "2026-12-09",
+    "exit_code": 0,
+    "from_status": "verified",
+    "target_status": "verified",
+    "signed_quote": "确认验收并发布 v0.20.0",
+    "signed_rejection_count": 0
   }
 }
