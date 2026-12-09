@@ -18,6 +18,9 @@
 - **仪表盘面板宽度收敛至 380pt（方案 A 精致收窄，双端对齐，[C275](docs/archive/0.20.0/change/C275.json)）**：主看板固定宽度由 `440pt` 收敛至 `380pt`（14 寸屏占宽约 25%）；macOS 在 `BruceAppCore.DashboardPanelSizingPolicy.panelWidth` 抽出唯一宽度真源，`MenuBarViews` 与 `MenuBarStatusItemController` 统一消费，卡片外边距 `8pt`、卡片内边距 `14/11pt`（内宽 `336pt`，拖拽手柄 `13pt <= 14pt` 不变式保持通过）、收起标题定宽 `76pt`；Token 用量卡 Hero Doto 调整为 `44pt`（带单行最小缩放防碰撞）+ 费用 `15pt`、四格细分等分铺满、模型名 `112pt` / 总量 `56pt`；订阅用量卡分段量条调整为 `20` 段、窗口行 `54/38/42pt`；Agent 用量卡 14 日点阵调整为 `5pt` 方格 / `1.5pt` 间距、明细名称 `80pt`。Windows 端同步 `tauri.conf.json`、`runtime_core::geometry.rs`（`380` 逻辑px）、`app.js`（20 段量条）、`styles.css`、`win-taskbar-interaction-demo.html`、`tests/fixtures/geometry-parity/cases.json` 及双端回归测试，design/03 规则 31 与 design/05 同步回写。
 - **Grok Bot 升级为独立 PKCE OAuth 在线查额与自动刷新（[T40](docs/archive/0.20.0/task/T40.json)）**：彻底替换 T39 读取 Grok Bot 本机缓存分片（`sand-client-persistence`）的方案，不再需要启动 Grok Bot 客户端。macOS 与 Windows 设置页统一提供「登录新账号」独立 PKCE 浏览器 OAuth 授权流程（`cursor.com/loginDeepControl` + `api2.cursor.sh/auth/poll`，支持多账号与 T18 重命名，Windows 侧 `verifier` 仅留存后端内存）；共享 Collector 改用 `POST https://cursor.com/api/dashboard/get-sand-usage-status`（基于访问令牌 JWT `sub` 派生 `WorkosCursorSessionToken` Cookie，天然无需桌面端 `x-cursor-checksum`），支持到期前主动续期与 401/403 单次自动刷新（`POST https://api2.cursor.sh/oauth/token`）并通过 `credentialUpdates` 写回两端凭据存储；恢复 Grok Bot 的网络出口国家校验接入；仍严禁读取客户端 `sand-secrets.json`、系统钥匙串或浏览器 Cookie；T39 遗留的纯账号绑定记录在采集侧跳过并在设置页显式提示重新登录（同账号重登原位升级并保留自定义名称）。
 
+### Fixed
+- **跨平台构建与回环代理测试加固（C269）**：`collector-secure-fs` 在非 unix 平台不再导入未使用的 `std::fs`，修复 Windows `cargo clippy -D warnings`；macOS 回环代理测试在 `accept` 后显式恢复阻塞模式，消除 CI 高负载下 `WouldBlock` 偶发失败。
+
 ## [0.19.0] - 2026-11-26
 
 ### Added
