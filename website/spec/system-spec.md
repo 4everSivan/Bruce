@@ -440,7 +440,7 @@ about ten subscription providers (Kimi, DeepSeek, Volcengine, Zhipu, Codex/OpenA
 OpenCode, StepFun, Jev, Cline) for 5-hour and weekly windows. Its status item is a compact
 single-orbit quota gauge plus up to three live metrics (minimum/average remaining quota, today's
 tokens, today's cost) rendered at 22pt with tiered green/amber/red coloring; clicking it drops a
-440pt-wide borderless glass panel (`MenuBarViews.swift:204`) with Token 用量, 订阅与配额 and Agent 活跃 cards, switchable between a
+380pt-wide borderless Nothing-flat panel (`MenuBarViews.swift:191`, C271/C275) with Token 用量, 订阅与配额 and Agent 活跃 cards, switchable between a
 stacked and a tabbed layout, with refresh, appearance, settings and quit in the footer. A Fluent-styled
 six-pane settings window (通用 / 模型用量 / 模型计费 / 订阅额度 / 授权与隐私 / 维护) handles appearance and
 motion policy, the deep analytics workbench, per-model price calibration, provider credentials and egress

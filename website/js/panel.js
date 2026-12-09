@@ -13,7 +13,7 @@
 
   var THEMES = ["quota", "hourly", "token"];
   var slotOrder = ["quota", "hourly", "token"];
-  var DECK_W = 776;
+  var DECK_W = 716;
   var STEP_Y = 42;
   var CARD_LABEL = { token: "Token 用量", quota: "订阅用量", hourly: "Agent 用量" };
   var CARD_INDEX = { token: 0, quota: 1, hourly: 2 };
@@ -406,7 +406,8 @@
     var level = w.used >= 80 ? "critical" : w.used >= 50 ? "warning" : "normal";
     var meter;
     var dStyle = delayMs != null ? ";--d:" + delayMs + "ms" : "";
-      var total = 24;
+      /* C275: 380pt 方案 A 收敛为 20 段方角量条 */
+      var total = 20;
       var on = Math.round((Math.min(100, w.used) / 100) * total);
       var cells = "";
       for (var i = 0; i < total; i += 1) {
@@ -594,8 +595,10 @@
         it.style.setProperty("--slot", String(sIdx));
         it.classList.toggle("is-front", theme === front);
         it.classList.toggle("is-focus", theme === front);
-        var label = it.querySelector(".deck__peek-v");
+        var label = it.querySelector(".deck__peek-k");
         if (label) label.textContent = CARD_LABEL[CARD[theme]] || "";
+        var meta = it.querySelector(".deck__peek-v");
+        if (meta) meta.textContent = "Nothing";
       }
     });
   }
@@ -607,7 +610,7 @@
     if (narrowMq.matches) {
       host.setAttribute("data-mode", "thumb");
       var avail = host.clientWidth;
-      var scale = Math.min(1, avail / 440);
+      var scale = Math.min(1, avail / 380);
       THEMES.forEach(function (theme) {
         var it = item(theme);
         var sh = sheet(theme);
@@ -627,7 +630,7 @@
           return;
         }
         var h = panel.offsetHeight;
-        sh.style.width = Math.round(440 * scale) + "px";
+        sh.style.width = Math.round(380 * scale) + "px";
         sh.style.height = h ? Math.round(h * scale) + "px" : "";
         panel.style.transform = "scale(" + scale + ")";
       });
@@ -691,7 +694,7 @@
   /* ---------- 01 看板：丝滑双向切换 + 手风琴联动 ------------------- */
   function getAnatomyScale() {
     if (!anatomyStage) return 1;
-    return Math.min(1, anatomyStage.clientWidth / 440);
+    return Math.min(1, anatomyStage.clientWidth / 380);
   }
 
   function fitAnatomy() {
@@ -705,10 +708,10 @@
       anatomyPanel.style.transform = "scale(" + scale + ")";
     }
     var rawH = targetEl.offsetHeight;
-    anatomyBox.style.width = Math.round(440 * scale) + "px";
+    anatomyBox.style.width = Math.round(380 * scale) + "px";
     anatomyBox.style.height = Math.round(rawH * scale) + "px";
     if (anatomyMenubar) {
-      anatomyMenubar.style.width = Math.round(440 * scale) + "px";
+      anatomyMenubar.style.width = Math.round(380 * scale) + "px";
     }
     syncAnatomyGlider();
   }

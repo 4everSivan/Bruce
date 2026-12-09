@@ -187,10 +187,10 @@ async function checkEngine(name, launcher, browserType, url, shots) {
     await page.goto(url, { waitUntil: "networkidle" });
     await page.waitForTimeout(450);
     const before = await measure(page);
-    await page.click('.deck__peek[data-deck-theme="nothing"]');
+    await page.click('.deck__peek[data-deck-theme="quota"]');
     await page.waitForTimeout(250);
     const after = await measure(page);
-    ok = assert(before.front !== after.front && after.front === "nothing", `${name}  390px 顶条切换`, `${before.front} → ${after.front}`) && ok;
+    ok = assert(before.front !== after.front && after.front === "quota", `${name}  390px 顶条切换`, `${before.front} → ${after.front}`) && ok;
     ok = assert(after.sheetsVisible === 1 && after.sheets[0].display !== "none", `${name}  390px 切换后单卡展开`, "") && ok;
     await ctx.close();
   } finally {

@@ -132,3 +132,30 @@ test("UT-website-005: 顶栏右上角提供个人 GitHub Pages 图标链接", ()
   const metaStart = html.indexOf('class="masthead__meta"');
   assert.ok(metaStart >= 0 && metaStart < start, "图标链接应位于顶栏右上角 .masthead__meta 内");
 });
+
+test("UT-website-006: 官网看板样张对齐 380pt 收窄比例体系（C275/C276）", () => {
+  const panelCss = readFileSync(join(siteRoot, "css", "panel.css"), "utf8");
+  const siteCss = readFileSync(join(siteRoot, "css", "site.css"), "utf8");
+  const panelJs = readFileSync(join(siteRoot, "js", "panel.js"), "utf8");
+  const html = readFileSync(join(siteRoot, "index.html"), "utf8");
+
+  assert.match(panelCss, /\.bruce-panel\s*{[^}]*width:\s*380px/, "面板固定宽应为 380px（C275）");
+  assert.match(panelCss, /\.bp-card\s*{[^}]*padding:\s*11px 14px/, "卡片内距应为 11/14（C275）");
+  assert.match(panelCss, /\.bp-heatmap__grid\s*{[^}]*repeat\(26, minmax\(0, 1fr\)\)/, "26 周热力图应自适应铺满内容宽");
+  assert.match(panelCss, /grid-template-columns:\s*repeat\(3, 5px\)/, "14 日点阵应为 5px 方格（C275）");
+  assert.match(panelCss, /gap:\s*1\.5px/, "14 日点阵间距应为 1.5px（C275）");
+  assert.match(panelCss, /font-size:\s*44px;[\s\S]*?letter-spacing:\s*-0\.88px/, "Hero 数字应为 44px / -0.88px（C275）");
+  assert.ok(!panelCss.includes("animation: bp-breathe"), "热力图不得残留呼吸循环（C213/C271 静态化）");
+
+  assert.ok(panelJs.includes("var DECK_W = 716;"), "牌堆自然宽应为 716（380 + 2×168）");
+  assert.ok(panelJs.includes("var total = 20;"), "订阅量条应为 20 段（C275）");
+  assert.ok(panelJs.includes("avail / 380"), "菜单栏与看板缩放基准应为 380");
+  assert.ok(!panelJs.includes("avail / 440"), "不得残留 440pt 缩放基准");
+
+  assert.ok(siteCss.includes("width: 716px;"), "牌堆容器宽应为 716px");
+  assert.ok(siteCss.includes("width: 380px;"), "牌堆、菜单栏条与看板舞台应为 380px");
+  assert.ok(!siteCss.includes("width: 440px;"), "不得残留 440px 面板宽度");
+
+  assert.ok(html.includes("380pt"), "页面元信息应写 380pt");
+  assert.ok(!html.includes("440pt"), "页面不得残留 440pt 文案");
+});

@@ -539,7 +539,7 @@ button.cta {
 .deck {
   position: relative;
   z-index: 1;
-  width: 776px;
+  width: 716px;
   height: 818px;
   transform-origin: top left;
   flex: 0 0 auto;
@@ -635,7 +635,7 @@ button.cta {
 
 .deck__item .bruce-panel,
 .deck__sheet {
-  width: 440px;
+  width: 380px;
 }
 
 .deck__peek {
@@ -681,7 +681,7 @@ button.cta {
 /* Mobile (≤720px): vertical accordion thumb mode, placed right below title */
 .deck-host[data-mode="thumb"] .deck {
   position: static;
-  width: min(100%, 440px);
+  width: min(100%, 380px);
   height: auto !important;
   margin-inline: auto;
   transform: none !important;
@@ -1136,7 +1136,7 @@ button.cta {
 
 /* Mock macOS Menu Bar Strip above popover */
 .menubar-bar {
-  width: 440px;
+  width: 380px;
   max-width: 100%;
   min-height: 32px;
   padding: 3px 10px;
@@ -1199,7 +1199,7 @@ button.cta {
 
 .anatomy__panelbox {
   position: relative;
-  width: 440px;
+  width: 380px;
   max-width: 100%;
   transition: height 340ms var(--ease-morph), width 260ms var(--ease);
 }

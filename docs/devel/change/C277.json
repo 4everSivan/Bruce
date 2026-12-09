@@ -1,0 +1,119 @@
+{
+  "$schema": "https://ad-flow.org/schemas/change-card.v1.json",
+  "id": "C277",
+  "title": "官网对齐仪表盘 380pt 收窄与顶栏精简版式",
+  "version": "0.20.1",
+  "type": "Enhancement",
+  "status": "in_progress",
+  "branch": "fix/C277-website-dashboard-380",
+  "is_hotfix": false,
+  "target": {
+    "module": "官方网站",
+    "component": "01 看板面板样张、首屏三卡牌堆与 22pt 菜单栏状态条（website/panel.js、panel.css、site.css、spec、index.html）",
+    "design_doc": "docs/devel/design/13-官方网站.md",
+    "design_topic": "OfficialWebsite"
+  },
+  "why": "C275 已把仪表盘主面板由 440pt 收窄至 380pt（卡片内距 14/11、量条 20 段、14 日点阵 5pt/1.5pt、Hero 44pt），C276 又把 Tab 顶栏精简为状态灯 + Bruce + 三枚无外框图标；官网 01 章与首屏牌堆仍按 440pt / 24 段量条 / 6pt 点阵 / 52px Hero 重建，页面元信息也仍写「440pt 定宽」。官网以「按 SwiftUI 源码尺寸 1:1 绘制」为硬要求，继续滞后会让访客看到与当前产品不一致的面板比例。",
+  "precheck": {
+    "description": "确认官网样张仍按 440pt 与 24 段量条绘制，且 App 侧已收敛至 380pt / 20 段 / 5pt 点阵",
+    "command": "rg -n \"width: 440px|DECK_W = 776|total = 24|440pt\" website/css/panel.css website/css/site.css website/js/panel.js website/index.html && rg -n \"panelWidth: CGFloat = 380|segmentCount = 20|display\\(44|frame\\(width: 5, height: 5\\)\" apps/macos/Sources/BruceAppCore/DashboardPanelSizing.swift apps/macos/Sources/BruceApp/Views/SubscriptionCard.swift apps/macos/Sources/BruceApp/Views/UsageHeroCard.swift apps/macos/Sources/BruceApp/Views/HourlyLineCard.swift",
+    "expected": "官网命中 440px 面板宽、DECK_W = 776、量条 total = 24 与「440pt」文案；App 命中 panelWidth = 380、segmentCount = 20、Hero display(44) 与 5pt 点阵",
+    "is_completed": false,
+    "evidence": "2026-12-09 实测：website/css/panel.css:11 与 site.css:638/1139/1202 仍为 440px，panel.js:16 DECK_W = 776、:409 量条 total = 24，index.html:139/148 仍写「440pt」；对照 apps/macos/Sources/BruceAppCore/DashboardPanelSizing.swift:13 panelWidth = 380、SubscriptionCard.swift:776 segmentCount = 20、UsageHeroCard.swift:271 display(44)、HourlyLineCard.swift:295 5pt 点阵。确认官网尚未对齐。"
+  },
+  "callback": {
+    "before": [
+      "git checkout fix/C277-website-dashboard-380"
+    ],
+    "after": [
+      "node scripts/check-site-sync.mjs",
+      "node scripts/build-site.mjs --strict",
+      "node --test tests/unit/u_website_contract.test.mjs",
+      "node website/tools/responsive-check.mjs",
+      "scripts/adflow-verify --card C277 --to verified --record"
+    ]
+  },
+  "changes": [
+    {
+      "scope": "面板与牌堆几何",
+      "before": "官网面板固定宽 440px（panel.css / site.css），首屏牌堆自然宽 776、菜单栏状态条与 01 章舞台均按 440 缩放；移动端缩略牌堆上限 440px。",
+      "after": "面板固定宽 380px，卡片内距由 15/13 收敛为 14/11；牌堆自然宽 716（380 + 168×2）并保持 168/42 步进；菜单栏状态条、01 章面板舞台与移动端缩略牌堆同步 380px。",
+      "impact": "首屏三卡牌堆、01 章交互看板（含手风琴高度跟随与缩放）与 22pt 菜单栏状态条；其他章节不受影响。"
+    },
+    {
+      "scope": "Token 用量卡比例",
+      "before": "Hero 数字 52px / 字距 -1.04px，单位 11px / 字距 1.1px，费用 17px，方点小数点左右 4px；四格细分 10/13px；月卡内距 9/6px、数值 13px；模型行 spacing 8、名称上限 108px、百分比 32px、总量 50px。",
+      "after": "Hero 数字 44px / 字距 -0.88px，单位 10px / 字距 0.9px，费用 15px，方点小数点左右 3.5px；四格细分 9.5/12.5px；月卡内距 8/5px、数值 12.5px；模型行 spacing 6、名称上限 112px、进度条最小 36px、百分比 28px、总量 56px。",
+      "impact": "01 章 Token 卡与首屏 Token 面板样张。"
+    },
+    {
+      "scope": "订阅用量卡量条",
+      "before": "分段量条固定 24 段；窗口行 spacing 8，标签 62pt、百分比 46px（11px Bold）、重置时间 48pt。",
+      "after": "分段量条收敛为 20 段（段间 2pt、高 10px）；窗口行 spacing 6，标签 54pt、百分比 38px（11.5px Bold）、重置时间 42pt；多账号子卡水平内距 8px、账号间距 5px。",
+      "impact": "01 章订阅卡与首屏订阅面板样张的窗口进度与多账号折叠区。"
+    },
+    {
+      "scope": "Agent 用量卡点阵",
+      "before": "14 日点阵柱为 6px 方格 / 2px 间距；展开明细左缩进 14px、行内 spacing 6。",
+      "after": "14 日点阵柱收敛为 5px 方格 / 1.5px 间距；展开明细左缩进 10px、行内 spacing 5。",
+      "impact": "01 章 Agent 用量卡与首屏 Agent 面板样张。"
+    },
+    {
+      "scope": "页面文案、规格与截图",
+      "before": "index.html 元信息与正文写「440pt 定宽 / 440pt 宽」；panel-spec.md 与 system-spec.md 仍以 440pt 为基准；设计 13 的 3.6/3.7 仍描述三主题牌堆与 24 段量条；站点截图停留在 440pt 版本。",
+      "after": "官网文案改为 380pt；panel-spec.md 更新面板宽度、卡片内距、20 段量条、5pt 点阵与静态热力图并登记 C275/C276 修订；system-spec.md 同步 380pt；设计 13 的 3.6/3.7 改为三张 Nothing 卡片牌堆与 380pt/20 段口径；重拍首屏、看板与移动端三张截图。",
+      "impact": "官网 01 章文案、website/spec 两份规格摘录、设计 13 正文与 docs/assets/screenshots。"
+    }
+  ],
+  "design": {
+    "doc": "docs/devel/design/13-官方网站.md",
+    "topic": "OfficialWebsite",
+    "modified": true,
+    "rule_diff": {
+      "before": "3.7 首屏牌堆由 Nothing、液态玻璃、经典三块面板叠成（Nothing→Token、液态玻璃→Agent、经典→订阅），自然尺寸 776×818，24 段刻度条；3.6 称「右侧三种主题的面板牌堆」。",
+      "after": "3.7 首屏牌堆由 Token / 订阅 / Agent 三张卡片组成，统一按当前产品唯一的 Nothing 平面绘制，自然宽 716；面板固定宽 380pt，量条 20 段、点阵 5pt/1.5pt，顶栏只保留状态灯 + Bruce + 三枚无外框图标；3.6 同步为「三张卡片的 Nothing 牌堆」。"
+    }
+  },
+  "verification": {
+    "result": true,
+    "run_id": "local-20261209-01",
+    "user_quote": "",
+    "signoff": "",
+    "checks": [
+      {
+        "item": "自动化测试",
+        "true_if": "官网同步门禁、严格构建、官网契约测试与响应式检查均 Exit 0，且契约测试新增 380pt / 20 段 / 5pt 点阵回归断言",
+        "false_if": "任一脚本报错或退出码非 0，或缺少对齐断言的回归用例",
+        "evidence": "2026-12-09 执行：zsh scripts/verify-local.sh Exit 0（日志 local/C277-verify-local.log）：Rust fmt/clippy/workspace 测试通过（Bruce Rust 验证全部通过），20 个 Swift testTarget 全部通过，顶层 Node 契约测试 28/28（含新增 UT-website-006 的 380pt / 20 段 / 5pt 点阵断言），官网同步门禁通过；node scripts/check-site-sync.mjs Exit 0（版本 0.20.0，厂商图标 10 个）；node scripts/build-site.mjs --strict Exit 0（30 files / 535 KB / 31 placeholders）；node --test tests/unit/u_website_contract.test.mjs 6/6；node website/tools/responsive-check.mjs --playwright /tmp/bruce-pw/node_modules/playwright-core/index.mjs Exit 0（chromium 320/390/768/1024/1100/1101/1440 全部 PASS，390px 顶条切换 token→quota）。WebKit 因本机缺少 ms-playwright webkit 二进制被工具 SKIP，未参与本轮断言。",
+        "result": true
+      },
+      {
+        "item": "行为实测",
+        "true_if": "本地构建的官网在桌面与移动宽度下渲染正常：面板 380px、牌堆发牌与 01 章切换无裁切/溢出，订阅量条 20 段、Agent 点阵 5px、Hero 44px 与 App 截图一致",
+        "false_if": "出现横向溢出、文字压叠、量条/点阵比例与 App 不符",
+        "evidence": "2026-12-09 以构建产物 local/dist/site 在 Chrome（Playwright chromium channel chrome）1440×900 与 390×900 实拍核对：01 章面板宽 380px、卡片内距 14/11，订阅量条 20 段，14 日点阵 5px/1.5px，Token Hero 44px；三卡牌堆发牌、01 章三卡切换、移动端顶条展开均无裁切或横向溢出；截图存 local/site-audit/site-{hero,panel,mobile}-new.png，并已回写 docs/assets/screenshots/site-{hero,panel,mobile}.png。",
+        "result": true
+      },
+      {
+        "item": "反向影响排查",
+        "true_if": "02–05 章与设置窗口样张布局不受影响；官网同步门禁、版本占位符与品牌图标比对保持通过",
+        "false_if": "破坏其他章节布局、版本注入或品牌资产同步",
+        "evidence": "仅修改 website/、website/spec、docs/devel/design/13-官方网站.md、CHANGELOG、tests/unit/u_website_contract.test.mjs 与站点截图；02–05 章与设置窗口样张未改，响应式检查在 320–1440 各档位无横向溢出、无 JS 错误；check-site-sync / build-site --strict / check-change-ledger / adflow-verify 均 Exit 0，版本占位符与厂商图标比对保持通过。",
+        "result": true
+      }
+    ]
+  },
+  "rejections": [],
+  "sync": {
+    "design_pinned": true,
+    "changelog": true,
+    "commit": "",
+    "tag": ""
+  },
+  "gate": {
+    "tool": "adflow-verify",
+    "version": "1.8.1",
+    "ran_at": "",
+    "exit_code": null
+  }
+}

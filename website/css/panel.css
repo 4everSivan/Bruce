@@ -1,14 +1,14 @@
 /* ============================================================
    BRUCE — official site
    panel.css : the menu bar popover, rebuilt to the app's constants
-   Panel 440 · radius 14 · card radius 8 · card pad 15/13
+   Panel 380 · radius 14 · card radius 8 · card pad 14/11
    Product chrome uses system sans; it is software, not type.
    ============================================================ */
 
 .bruce-panel {
   position: relative;
   z-index: 2;
-  width: 440px;
+  width: 380px;
   font-family: var(--sans);
   font-size: 13px;
   line-height: 1.25;
@@ -22,7 +22,7 @@
   --bp-card: rgba(255, 255, 255, 0.96);
   --bp-border: rgba(0, 0, 0, 0.1);
   border-radius: 14px;
-  padding: 10px 12px;
+  padding: 10px 8px;
   background: rgba(246, 248, 252, 0.92);
   border: 1px solid var(--bp-border);
   box-shadow:
@@ -40,10 +40,10 @@
   display: flex;
   align-items: center;
   gap: 7px;
-  padding: 0 2px 9px;
+  padding: 0 4px 9px;
   border-bottom: 1px solid rgba(0, 0, 0, 0.07);
-  margin-bottom: 9px;
-  min-height: 31px;
+  margin-bottom: 8px;
+  min-height: 29px;
 }
 
 .bp-dot {
@@ -98,14 +98,14 @@
 .bp-cards {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 8px;
 }
 
 .bp-card {
   position: relative;
   background: var(--bp-card);
   border-radius: 8px;
-  padding: 13px 15px;
+  padding: 11px 14px;
   box-shadow: 0 1px 5px rgba(15, 23, 42, 0.05), inset 0 0 0 1px rgba(0, 0, 0, 0.045);
   overflow: hidden;
   transition: background-color 420ms var(--ease);
@@ -338,8 +338,8 @@
 
 .bp-heatmap__grid {
   display: grid;
-  grid-template-columns: repeat(26, 11.96px);
-  grid-template-rows: repeat(7, 11.96px);
+  grid-template-columns: repeat(26, minmax(0, 1fr));
+  grid-template-rows: repeat(7, 10.04px);
   gap: 3px;
   padding-top: 4px;
 }
@@ -767,7 +767,7 @@
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 9px 0 0;
+  padding: 9px 2px 0;
   margin-top: 0;
   border-top: 1px solid rgba(255, 255, 255, 0.5);
   box-shadow: 0 -1px 0 rgba(0, 0, 0, 0.07);
@@ -1060,12 +1060,11 @@
 .bp-surface[data-material="nothing"] .bp-model__val { color: #111; }
 .bp-surface[data-material="nothing"] .bp-models__more { color: #666; }
 
-/* 热力图：方点阵 + 呼吸（Nothing 专属） */
+/* 热力图：方点阵（C213/C271 静态渲染，无呼吸循环） */
 .bp-surface[data-material="nothing"] .bp-heatmap__cell {
   border-radius: 0;
   background: #e8e8e8;
-  animation: bp-breathe 3.2s ease-in-out infinite alternate;
-  animation-delay: var(--ph, 0s);
+  animation: none;
 }
 .bp-surface[data-material="nothing"] .bp-heatmap__cell[data-level="1"] { background: #c9e3cd; }
 .bp-surface[data-material="nothing"] .bp-heatmap__cell[data-level="2"] { background: #8ccb98; }
@@ -1073,15 +1072,10 @@
 .bp-surface[data-material="nothing"] .bp-heatmap__cell[data-level="4"] { background: #35854a; }
 .bp-surface[data-material="nothing"] .bp-heatmap__cell[data-level="5"] { background: #2a6b3c; }
 
-@keyframes bp-breathe {
-  from { opacity: 0.42; }
-  to { opacity: 1; }
-}
-
 .bp-surface[data-material="nothing"] .bp-heatmap__axis,
 .bp-surface[data-material="nothing"] .bp-heatmap__legend { color: #666; }
 
-/* 订阅：24 段刻度条 */
+/* 订阅：20 段刻度条 */
 .bp-surface[data-material="nothing"] .bp-prov { border-top-color: #e8e8e8; }
 .bp-surface[data-material="nothing"] .bp-prov__name { color: #111; }
 .bp-surface[data-material="nothing"] .bp-prov__count,
@@ -1122,8 +1116,6 @@
   mask-image: linear-gradient(to bottom, transparent 34%, #000 76%, #000 100%);
   pointer-events: none;
 }
-
-@keyframes bp-breathe2 { from { opacity: 1; } to { opacity: 1; } }
 
 /* ================================================================
    模型用量区块（经典 / 液态 / Nothing 共用骨架）
@@ -1214,7 +1206,7 @@
 
 .bp-models__more:hover { color: rgba(0, 0, 0, 0.75); }
 
-/* Nothing：24 段刻度量条 */
+/* Nothing：20 段刻度量条（C275 380pt 方案 A） */
 .bp-meter--seg {
   display: flex;
   gap: 2px;
@@ -1239,25 +1231,25 @@
 .bp-meter--seg[data-level="warning"] .bp-seg-cell.is-frontier { background: #e6c884; }
 .bp-meter--seg[data-level="critical"] .bp-seg-cell.is-frontier { background: #e5726d; }
 
-/* Nothing：14 日柱状换成 3×8 点阵，折线统一翡翠绿 */
+/* Nothing：14 日柱状换成 3×8 点阵（C275 380pt：5px 方格 / 1.5px 间距），折线统一翡翠绿 */
 .bp-bars__col--dots {
   display: grid;
-  grid-template-columns: repeat(3, 6px);
-  grid-template-rows: repeat(8, 6px);
-  gap: 2px;
+  grid-template-columns: repeat(3, 5px);
+  grid-template-rows: repeat(8, 5px);
+  gap: 1.5px;
   align-content: end;
   justify-content: center;
 }
 
 .bp-dot-cell {
-  width: 6px;
-  height: 6px;
+  width: 5px;
+  height: 5px;
   background: #ececec;
 }
 
 .bp-dot-cell.is-on { background: #4a9e5c; }
 
-.bp-surface[data-material="nothing"] .bp-bars { height: 68px; }
+.bp-surface[data-material="nothing"] .bp-bars { height: 50.5px; }
 
 /* ================================================================
    静态样张：去掉一切"可点"的暗示（hover / cursor / 折叠箭头）
@@ -1482,26 +1474,23 @@
   color: #fff;
 }
 
-/* 热力图：琥珀色阶 + 更大圆角（含图例同步） */
-.bp-surface[data-material="nothing"] .bp-heatmap__grid { gap: 4px; }
+/* 热力图：accent 透明度档（C219/C271：五档彩色退役，全方角静态） */
+.bp-surface[data-material="nothing"] .bp-heatmap__grid { gap: 3px; }
 .bp-surface[data-material="nothing"] .bp-heatmap__cell,
 .bp-surface[data-material="nothing"] .bp-heatmap__legend i {
-  border-radius: 3px;
-  background: #ececec;
-}
-.bp-surface[data-material="nothing"] .bp-heatmap__cell {
-  border-radius: 4px;
+  border-radius: 0;
+  background: #f0f0f0;
 }
 .bp-surface[data-material="nothing"] .bp-heatmap__cell[data-level="1"],
-.bp-surface[data-material="nothing"] .bp-heatmap__legend i[data-level="1"] { background: #efe6d2; }
+.bp-surface[data-material="nothing"] .bp-heatmap__legend i[data-level="1"] { background: #eae2cd; }
 .bp-surface[data-material="nothing"] .bp-heatmap__cell[data-level="2"],
-.bp-surface[data-material="nothing"] .bp-heatmap__legend i[data-level="2"] { background: #e3d0a4; }
+.bp-surface[data-material="nothing"] .bp-heatmap__legend i[data-level="2"] { background: #e5d3ab; }
 .bp-surface[data-material="nothing"] .bp-heatmap__cell[data-level="3"],
-.bp-surface[data-material="nothing"] .bp-heatmap__legend i[data-level="3"] { background: #d6b877; }
+.bp-surface[data-material="nothing"] .bp-heatmap__legend i[data-level="3"] { background: #dfc588; }
 .bp-surface[data-material="nothing"] .bp-heatmap__cell[data-level="4"],
-.bp-surface[data-material="nothing"] .bp-heatmap__legend i[data-level="4"] { background: #d4a843; }
+.bp-surface[data-material="nothing"] .bp-heatmap__legend i[data-level="4"] { background: #dab666; }
 .bp-surface[data-material="nothing"] .bp-heatmap__cell[data-level="5"],
-.bp-surface[data-material="nothing"] .bp-heatmap__legend i[data-level="5"] { background: #b8860b; }
+.bp-surface[data-material="nothing"] .bp-heatmap__legend i[data-level="5"] { background: #d4a843; }
 
 .bp-surface[data-material="nothing"] .bp-section__title {
   font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif;
@@ -1656,7 +1645,7 @@
 
 /* ================================================================
    触控热区：预览整体缩放后命中面积会同比变小，粗指针下把 01 章
-   可点的面板 tab 放大到 38×32（440 设计宽内），仍留 2px 间隙不重叠。
+   可点的面板 tab 放大到 38×32（380 设计宽内），仍留 2px 间隙不重叠。
    ================================================================ */
 @media (pointer: coarse) {
   .anatomy__stage .bp-tabs .bp-tab {
@@ -1669,7 +1658,7 @@
    01 看板交互动效：双向层叠过渡、量条舒展、曲线描边与手风琴收放
    ================================================================ */
 .anatomy__panel-layer {
-  width: 440px;
+  width: 380px;
   transform-origin: top left;
   will-change: transform, opacity;
 }
@@ -1991,3 +1980,70 @@
   color: #d4a843;
 }
 .bp-surface[data-material="nothing"] .bp-tab:hover { background: transparent; }
+
+/* ================================================================
+   C275 · 380pt 精致收窄比例体系（对齐 design/03 规则 31）
+   面板 380 / 卡片内距 14·11 / Hero 44 / 量条 20 段 / 点阵 5pt
+   ================================================================ */
+.bp-surface[data-material="nothing"] .bp-card[data-card="token"] .bp-hero__num {
+  font-size: 44px;
+  letter-spacing: -0.88px;
+}
+
+.bp-surface[data-material="nothing"] .bp-hero__dot {
+  width: 4px;
+  height: 4px;
+  margin: 0 3.5px;
+}
+
+.bp-surface[data-material="nothing"] .bp-hero__unit {
+  font-size: 10px;
+  letter-spacing: 0.9px;
+}
+
+.bp-surface[data-material="nothing"] .bp-hero__cost { font-size: 15px; }
+
+.bp-surface[data-material="nothing"] .bp-breakdown > div { padding: 0 9px; }
+.bp-surface[data-material="nothing"] .bp-breakdown dt {
+  font-size: 9.5px;
+  letter-spacing: 0.05em;
+}
+.bp-surface[data-material="nothing"] .bp-breakdown dd { font-size: 12.5px; }
+
+.bp-surface[data-material="nothing"] .bp-month { padding: 5px 8px; }
+.bp-surface[data-material="nothing"] .bp-month__v { font-size: 12.5px; }
+
+.bp-surface[data-material="nothing"] .bp-model { gap: 6px; }
+.bp-surface[data-material="nothing"] .bp-model__name { flex: 0 0 112px; }
+.bp-surface[data-material="nothing"] .bp-model__bar { height: 4px; min-width: 36px; }
+.bp-surface[data-material="nothing"] .bp-model__pct { flex: 0 0 28px; }
+.bp-surface[data-material="nothing"] .bp-model__val { flex: 0 0 56px; }
+
+.bp-surface[data-material="nothing"] .bp-window { gap: 6px; }
+.bp-surface[data-material="nothing"] .bp-window__k {
+  flex: 0 0 54px;
+  font-size: 9.5px;
+}
+.bp-surface[data-material="nothing"] .bp-window__pct {
+  flex: 0 0 38px;
+  font-size: 11.5px;
+}
+.bp-surface[data-material="nothing"] .bp-window__when { flex: 0 0 42px; }
+
+.bp-surface[data-material="nothing"] .bp-accounts__inner { gap: 5px; }
+.bp-surface[data-material="nothing"] .bp-account { padding: 6px 8px; }
+
+.bp-surface[data-material="nothing"] .bp-agent__detail { padding-left: 10px; }
+.bp-surface[data-material="nothing"] .bp-share-row { gap: 5px; }
+
+.bp-surface[data-material="nothing"] .bp-bars {
+  display: grid;
+  grid-template-columns: repeat(14, 18px);
+  justify-content: space-between;
+  align-items: end;
+  gap: 0;
+}
+
+.bp-surface[data-material="nothing"] .bp-dot-cell:not(.is-on) { background: #f0f0f0; }
+
+.bp-surface[data-material="nothing"] .bp-tab svg { width: 11px; height: 11px; }
