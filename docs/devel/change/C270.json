@@ -4,7 +4,7 @@
   "title": "macOS Harness 迁移为 SwiftPM 标准 testTarget",
   "version": "0.20.0",
   "type": "Refactor",
-  "status": "pending",
+  "status": "in_progress",
   "branch": "fix/C270-swiftpm-test-targets",
   "is_hotfix": false,
   "target": {
@@ -87,7 +87,7 @@
   "sync": {
     "design_pinned": false,
     "changelog": false,
-    "commit": "",
+    "commit": "0dd5b290",
     "tag": ""
   },
   "gate": {
