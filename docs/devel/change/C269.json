@@ -4,7 +4,7 @@
   "title": "Rust 工作区锁收敛、巨型模块拆分与跨模块重复实现收口",
   "version": "0.20.0",
   "type": "Refactor",
-  "status": "verified",
+  "status": "closed",
   "branch": "fix/C269-workspace-and-module-split",
   "is_hotfix": false,
   "target": {
@@ -94,7 +94,7 @@
   "sync": {
     "design_pinned": false,
     "changelog": false,
-    "commit": "0dd5b290",
+    "commit": "92081b89",
     "tag": ""
   },
   "gate": {
@@ -102,8 +102,8 @@
     "version": "1.8.1",
     "ran_at": "2026-12-09",
     "exit_code": 0,
-    "from_status": "verified",
-    "target_status": "verified",
+    "from_status": "closed",
+    "target_status": "closed",
     "signed_quote": "确认验收并发布 v0.20.0",
     "signed_rejection_count": 0
   }
