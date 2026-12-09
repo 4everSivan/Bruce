@@ -4,7 +4,7 @@
   "title": "官网对齐仪表盘 380pt 收窄与顶栏精简版式",
   "version": "0.20.1",
   "type": "Enhancement",
-  "status": "in_progress",
+  "status": "verified",
   "branch": "fix/C277-website-dashboard-380",
   "is_hotfix": false,
   "target": {
@@ -77,8 +77,8 @@
   "verification": {
     "result": true,
     "run_id": "local-20261209-01",
-    "user_quote": "",
-    "signoff": "",
+    "user_quote": "提交并推送",
+    "signoff": "sivan (AI代签)",
     "checks": [
       {
         "item": "自动化测试",
@@ -107,7 +107,7 @@
   "sync": {
     "design_pinned": true,
     "changelog": true,
-    "commit": "",
+    "commit": "7317a215",
     "tag": ""
   },
   "gate": {
