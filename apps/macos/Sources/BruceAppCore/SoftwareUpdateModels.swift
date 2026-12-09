@@ -120,18 +120,24 @@ package struct UpdateRelease: Equatable, Sendable {
         ) else {
             throw UpdateCheckFailure.invalidManifest
         }
-        guard let version = SemanticVersion(manifest.version),
-              let darwin = manifest.platforms[UpdateManifest.darwinPlatformKey],
+        guard let darwin = manifest.platforms[UpdateManifest.darwinPlatformKey],
               let url = URL(string: darwin.url),
-              url.scheme == "https",
-              url.host?.lowercased() == "github.com",
               let sha = darwin.sha256?.lowercased(),
               sha.count == 64,
               sha.unicodeScalars.allSatisfy({
                   ("0"..."9").contains($0) || ("a"..."f").contains($0)
               }),
               let signature = darwin.signature?.trimmingCharacters(in: .whitespacesAndNewlines),
-              !signature.isEmpty else {
+              !signature.isEmpty,
+              // 严格 SemVer 与下载域白名单由共享 updateDecide 唯一判定 (C268)。
+              (try? UpdatePolicyClient.decide(
+                  offeredVersion: manifest.version,
+                  manifestVersion: manifest.version,
+                  downloadURL: darwin.url,
+                  skippedVersion: nil,
+                  localVersion: nil
+              ))?.trustworthy == true,
+              let version = SemanticVersion(manifest.version) else {
             throw UpdateCheckFailure.invalidManifest
         }
         return UpdateRelease(

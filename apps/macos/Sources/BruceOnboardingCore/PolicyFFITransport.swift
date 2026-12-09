@@ -1,5 +1,4 @@
 import Foundation
-import BruceOnboardingCore
 import BrucePolicyFFI
 
 // MARK: - 共享策略 FFI 传输层 (C263, design/08)

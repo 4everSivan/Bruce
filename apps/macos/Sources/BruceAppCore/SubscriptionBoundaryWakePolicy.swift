@@ -1,3 +1,4 @@
+import BruceOnboardingCore
 import Foundation
 
 /// 额度窗口边界唤醒策略 (C037): 定时刷新不得跨过未来的额度窗口重置时刻。

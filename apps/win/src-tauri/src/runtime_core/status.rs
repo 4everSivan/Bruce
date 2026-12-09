@@ -41,42 +41,29 @@ pub struct DashboardStatus {
     pub reason: String,
 }
 
-/// 状态码 -> 中文态名 (与 mac `DashboardStatusToneResolver.statusLabel` / `app.js` `statusLabel` 同表)。
+/// 状态码 -> 中文态名 (C268: 由 `config/brand-registry.json` 生成, 三端同表)。
 fn status_label(state: &str) -> &str {
-    match state {
-        "ok" | "fresh" => "正常",
-        "ready" => "可刷新",
-        "refreshing" | "loading" => "刷新中",
-        "partial" => "部分失败",
-        "failed" => "刷新失败",
-        "error" => "失败",
-        "stale" => "数据过期",
-        "unavailable" => "不可用",
-        "idle" => "等待刷新",
-        "empty" => "暂无数据",
-        "notConfigured" => "未配置",
-        "authRequired" => "需要授权",
-        other => other,
+    bruce_win_viewmodel::brand_registry::status_label(state).unwrap_or(state)
+}
+
+fn tone_from(raw: &str) -> StatusTone {
+    match raw {
+        "ok" => StatusTone::Ok,
+        "warn" => StatusTone::Warn,
+        "error" => StatusTone::Error,
+        _ => StatusTone::Neutral,
     }
 }
 
 fn collection_tone(module_state: &str, has_data: bool) -> StatusTone {
-    match module_state {
-        "failed" | "error" | "unavailable" => StatusTone::Error,
-        "partial" | "stale" | "authRequired" => StatusTone::Warn,
-        "fresh" | "ready" | "ok" => StatusTone::Ok,
-        "idle" | "refreshing" | "loading" if has_data => StatusTone::Ok,
-        _ => StatusTone::Neutral,
-    }
+    tone_from(bruce_win_viewmodel::brand_registry::collection_tone(
+        module_state,
+        has_data,
+    ))
 }
 
 fn section_tone(status: &str) -> StatusTone {
-    match status {
-        "error" | "failed" | "unavailable" => StatusTone::Error,
-        "partial" | "stale" | "authRequired" => StatusTone::Warn,
-        "ok" | "fresh" | "ready" => StatusTone::Ok,
-        _ => StatusTone::Neutral,
-    }
+    tone_from(bruce_win_viewmodel::brand_registry::section_tone(status))
 }
 
 /// `runtime.error` 机器码 -> 中文释义 (与 `app.js` `RUNTIME_ERROR_TEXT` 同表, 由测试锁定);

@@ -132,22 +132,6 @@ pub struct SubscriptionViewModel {
 
 // MARK: - Provider 展示策略 (对齐 SubscriptionPresentationPolicy)
 
-/// SubscriptionProviderID rawValues (BruceOnboardingCore); 分组前缀匹配依赖顺序。
-const PROVIDER_IDS: [&str; 12] = [
-    "kimi",
-    "deepseek",
-    "volcengine",
-    "zhipu",
-    "codex",
-    "claude",
-    "grok",
-    "opencodeGo",
-    "stepfun",
-    "jev",
-    "cline",
-    "grokBot",
-];
-
 /// 暂时屏蔽的 Provider (对齐 mac isProviderTemporarilyDisabled):
 /// Jev 官方未开放查额 API, 双端界面隐藏, 底层凭证与采集保留。
 fn is_provider_temporarily_disabled(provider_id: &str) -> bool {
@@ -179,26 +163,9 @@ pub fn gate_verified_services(
 }
 
 /// 把 artifact service ID 归一化为 provider rawValue。
-/// Kimi 的 service ID 是 "kimi_coding" 而 provider rawValue 是 "kimi";
-/// 多账号 service ID 格式 "<provider>_<accountID>"; collector 连字符命名归一。
+/// C268: 前缀表由 `config/brand-registry.json` 生成, 与 mac / 共享策略同一份规则。
 pub fn provider_id_for_service(service_id: &str) -> String {
-    if service_id == "kimi_coding" {
-        return "kimi".to_owned();
-    }
-    // T39: collector 前缀 `grokbot_` 与 rawValue `grokBot` 大小写不同, 单列。
-    if service_id.starts_with("grokbot_") {
-        return "grokBot".to_owned();
-    }
-    for provider in PROVIDER_IDS {
-        let prefix = format!("{provider}_");
-        if service_id.starts_with(&prefix) {
-            return provider.to_owned();
-        }
-    }
-    if service_id.starts_with("opencode_go_") {
-        return "opencodeGo".to_owned();
-    }
-    service_id.to_owned()
+    collector_policy::provider_of_id(service_id).to_owned()
 }
 
 /// 订阅展示名: 火山引擎剥离 collector 名称里的 Coding Plan 后缀 (仅显示层)。
@@ -228,24 +195,12 @@ fn should_skip_placeholder(
     kind.is_none() && !has_windows && !has_balance && status == "partial"
 }
 
-/// 多账号分组展示名 (冻结表)。
+/// 多账号分组展示名 (C268: 与 mac / 前端共用品牌注册表)。
 fn group_display_name(provider_id: &str) -> String {
-    match provider_id {
-        "codex" => "ChatGPT",
-        "kimi" => "Kimi",
-        "deepseek" => "DeepSeek",
-        "volcengine" => "火山引擎",
-        "zhipu" => "Z.ai",
-        "claude" => "Claude",
-        "grok" => "Grok",
-        "opencodeGo" | "opencode-go" => "OpenCode GO",
-        "stepfun" => "StepFun",
-        "jev" => "Jev",
-        "cline" => "Cline",
-        "grokBot" => "Grok Bot",
-        other => other,
-    }
-    .to_owned()
+    let normalized = collector_policy::provider_of_id(provider_id);
+    crate::brand_registry::provider_display_name(normalized)
+        .unwrap_or(provider_id)
+        .to_owned()
 }
 
 /// 通用账号短名: Codex 剥离 "Codex · "; 其他剥离首个 " · " 前缀。

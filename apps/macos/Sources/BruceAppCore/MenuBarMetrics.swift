@@ -1,3 +1,4 @@
+import BruceOnboardingCore
 import Foundation
 
 package enum MenuBarMetric: String, CaseIterable, Codable, Identifiable, Sendable {

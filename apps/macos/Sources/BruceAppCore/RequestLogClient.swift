@@ -1,3 +1,4 @@
+import BruceOnboardingCore
 import Foundation
 
 /// Read-only request-log query client.

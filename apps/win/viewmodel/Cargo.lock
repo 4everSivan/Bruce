@@ -38,6 +38,7 @@ version = "0.1.0"
 dependencies = [
  "chrono",
  "collector-domain",
+ "collector-policy",
  "serde",
  "serde_json",
 ]
@@ -103,6 +104,16 @@ version = "0.1.0"
 dependencies = [
  "chrono",
  "chrono-tz",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "collector-policy"
+version = "0.1.0"
+dependencies = [
+ "chrono",
+ "collector-domain",
  "serde",
  "serde_json",
 ]

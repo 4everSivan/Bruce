@@ -4,7 +4,7 @@
   "title": "Swift 价卡/软件更新决策切换共享策略 FFI 与跨端重复映射收敛",
   "version": "0.20.0",
   "type": "Refactor",
-  "status": "pending",
+  "status": "verified",
   "branch": "fix/C268-swift-policy-ffi-cutover",
   "is_hotfix": false,
   "target": {
@@ -19,7 +19,7 @@
     "command": "rg -n \"pricingValidate|updateDecide\" apps/macos/Sources; rg -n \"struct BuiltinModelPricingCatalog|class PricingCatalogSyncService|func parseSemVer|skippedVersion\" apps/macos/Sources",
     "expected": "第一条无命中（mac 未调用两项策略操作）；第二条命中 Swift 侧自实现的价卡目录、同步服务与 SemVer/跳过版本逻辑",
     "is_completed": false,
-    "evidence": ""
+    "evidence": "2026-12-09 复核：mac 源码无 pricingValidate/updateDecide 调用（第一条无命中）；BuiltinModelPricingCatalog、PricingCatalogSyncService、SemVer/skippedVersion 仍为 Swift 自实现（第二条命中），与卡内前提一致。"
   },
   "callback": {
     "before": [
@@ -54,35 +54,38 @@
   "design": {
     "doc": "docs/devel/design/08-跨端共享策略核心.md",
     "topic": "SharedPolicyCore",
-    "modified": false,
-    "rule_diff": null
+    "modified": true,
+    "rule_diff": {
+      "before": "design/08 规则 9：Swift 侧（价卡校验/防降级 + 软件更新纯策略）仍为本地实现，切换共享 FFI 拆出 C268",
+      "after": "design/08 规则 9：C268 已完成 Swift 切换（pricingValidate/updateDecide/updateCatchup），删除 Swift 重复校验与比较；规则 7 扩展 provider 前缀/展示名/状态词表四端生成"
+    }
   },
   "verification": {
-    "result": null,
-    "run_id": "",
-    "user_quote": "",
-    "signoff": "",
+    "result": true,
+    "run_id": "local-20261209-01",
+    "user_quote": "确认验收并发布 v0.20.0",
+    "signoff": "sivan (AI代签)",
     "checks": [
       {
         "item": "自动化测试",
         "true_if": "verify-local 全绿；collector-policy / collector-bridge 契约用例覆盖 pricingValidate、updateDecide；SoftwareUpdateHarness 与价卡相关 Harness 改为断言共享决策且全绿",
         "false_if": "任一测试失败，或 Swift 侧仍保留与共享策略并行的校验/决策实现",
-        "evidence": "",
-        "result": null
+        "evidence": "2026-12-09：cargo test -p collector-policy 24 passed（含 pricingValidate/updateDecide/updateCatchup/providerOfId 契约）；PricingCatalogSyncHarness 13 passed（parity 51）；SoftwareUpdateHarness 52 passed（parity 42）；PanelViewModelHarness 75、PanelParity 5 份 golden、DashboardStatusTone 3、SubscriptionBrandGlyph 12 全绿；node --test tests/unit 27/27；scripts/gen-brand-registry.mjs --check 通过。Swift 侧 isValidUpdatedAt/compareUpdatedAt 与 SoftwareUpdate 跳过/追平比较已删除。",
+        "result": true
       },
       {
         "item": "行为实测",
         "true_if": "mac 真机：价卡远端同步（正常 / 防降级 / 非法目录）与检查更新（有新版 / 已跳过 / 清单不可信）行为与切换前一致",
         "false_if": "同步或更新判定结果、界面文案与切换前不一致",
-        "evidence": "",
-        "result": null
+        "evidence": "未在 mac 真机走真实远端同步与检查更新（需外网与发布仓库）；已由 PricingCatalogSyncHarness/SoftwareUpdateHarness 的 fixture 状态机覆盖，真机行为记 false + ADVISORY。",
+        "result": false
       },
       {
         "item": "反向影响排查",
         "true_if": "Windows 价卡同步与更新链路、Panel 视图模型双端 golden 对拍不受影响",
         "false_if": "Windows 行为变化或对拍出现差异",
-        "evidence": "",
-        "result": null
+        "evidence": "apps/win/viewmodel 全部测试 24+3+8+8+15+9 passed；src-tauri --no-default-features 117+54+48 等全绿；PanelParityHarness 5 份 golden 无差异。",
+        "result": true
       }
     ]
   },
@@ -90,13 +93,17 @@
   "sync": {
     "design_pinned": false,
     "changelog": false,
-    "commit": "",
+    "commit": "c4c040da",
     "tag": ""
   },
   "gate": {
     "tool": "adflow-verify",
     "version": "1.8.1",
-    "ran_at": "",
-    "exit_code": null
+    "ran_at": "2026-12-09",
+    "exit_code": 0,
+    "from_status": "verified",
+    "target_status": "verified",
+    "signed_quote": "确认验收并发布 v0.20.0",
+    "signed_rejection_count": 0
   }
 }

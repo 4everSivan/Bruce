@@ -246,6 +246,8 @@ fn legacy_service_ids_resolve_to_providers() {
         ("grokQuotaAccounts", "grok"),
         ("clineQuotaAccounts", "cline"),
         ("cline", "cline"),
+        ("kimi2", "kimi2"),
+        ("opencodev2", "opencodev2"),
         ("unknown_x", "unknown_x"),
     ] {
         assert_eq!(provider_of_id(id), provider, "{id}");

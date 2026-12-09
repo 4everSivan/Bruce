@@ -11,6 +11,8 @@
 //! 双端口径由 `tests/fixtures/quota-policy-parity`、`quota-carry-over-parity` 与
 //! `refresh-policy-parity` 三份共享用例裁判。
 
+mod provider_registry_generated;
+
 pub mod alerts;
 pub mod pricing;
 pub mod quota;

@@ -405,27 +405,11 @@ package struct CodexQuotaSnapshotMerger: Sendable {
 }
 
 extension JSONValue {
-    var arrayValue: [JSONValue]? {
-        if case .array(let values) = self { return values }
-        return nil
-    }
-
-    var objectValue: [String: JSONValue]? {
-        if case .object(let object) = self { return object }
-        return nil
-    }
-
     func stringId() -> String? {
         if case .object(let object) = self,
            case .string(let id)? = object["id"] {
             return id
         }
-        return nil
-    }
-
-    /// JSONValue 自身是字符串时取值 (与 stringId 区分, 避免重名).
-    var stringIdValue: String? {
-        if case .string(let value) = self { return value }
         return nil
     }
 

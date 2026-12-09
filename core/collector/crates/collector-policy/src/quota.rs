@@ -245,28 +245,28 @@ pub fn provider_id(service: &Value) -> &str {
 /// service ID (如 `zhipu_9be9…`), 多账号分组 section 的 ID 即 provider 本身 (如 `cline`),
 /// 两者经同一前缀规则归一; 无法识别时原样返回。
 pub fn provider_of_id(id: &str) -> &str {
-    // `grokBot` / `grokbot` 必须先于 `grok`: 前缀按序首个命中 (T39)。前者覆盖 rawValue
-    // 与 Windows 设置页按凭证字段 (`grokBotQuotaAccounts`) 发起的定向刷新, 后者覆盖服务 ID。
-    const PREFIXES: [(&str, &str); 14] = [
-        ("codex", "codex"),
-        ("claude", "claude"),
-        ("kimi", "kimi"),
-        ("deepseek", "deepseek"),
-        ("volc", "volcengine"),
-        ("zhipu", "zhipu"),
-        ("glm", "zhipu"),
-        ("grokBot", "grokBot"),
-        ("grokbot", "grokBot"),
-        ("grok", "grok"),
-        ("opencode", "opencodeGo"),
-        ("step", "stepfun"),
-        ("cline", "cline"),
-        ("jev", "jev"),
-    ];
-    PREFIXES
+    // C268: 前缀表由 `config/brand-registry.json` 生成, mac/Windows/采集端共用同一份。
+    // `grokBot` / `grokbot` / `grok-bot` 必须先于 `grok`: 前缀按序首个命中 (T39)。
+    crate::provider_registry_generated::PROVIDER_PREFIXES
         .iter()
-        .find(|(prefix, _)| id.starts_with(prefix))
+        .find(|(prefix, _)| provider_prefix_matches(id, prefix))
         .map_or(id, |(_, provider)| provider)
+}
+
+/// 前缀边界: 精确命中, 或后接 `_` / `-` / 大写驼峰字段名
+/// (`grokBotQuotaAccounts`), 避免 `kimi2` 之类误并到 `kimi`。
+fn provider_prefix_matches(id: &str, prefix: &str) -> bool {
+    if id == prefix {
+        return true;
+    }
+    let Some(rest) = id.strip_prefix(prefix) else {
+        return false;
+    };
+    match rest.chars().next() {
+        Some('_') | Some('-') => true,
+        Some(character) => character.is_ascii_uppercase(),
+        None => false,
+    }
 }
 
 fn services(artifact: Option<&Value>) -> &[Value] {

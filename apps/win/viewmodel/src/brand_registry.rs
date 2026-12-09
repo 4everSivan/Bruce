@@ -29,3 +29,97 @@ pub fn nothing_agent_tier(agent_id: &str) -> Option<usize> {
         _ => None,
     }
 }
+
+/// 多账号分组展示名 (C268: 与 mac/Windows 前端同一份注册表)。
+pub fn provider_display_name(provider_id: &str) -> Option<&'static str> {
+    match provider_id {
+        "claude" => Some("Claude"),
+        "cline" => Some("Cline"),
+        "codex" => Some("ChatGPT"),
+        "deepseek" => Some("DeepSeek"),
+        "grok" => Some("Grok"),
+        "grokBot" => Some("Grok Bot"),
+        "jev" => Some("Jev"),
+        "kimi" => Some("Kimi"),
+        "opencodeGo" => Some("OpenCode"),
+        "stepfun" => Some("StepFun"),
+        "volcengine" => Some("火山引擎"),
+        "zhipu" => Some("Z.ai"),
+        _ => None,
+    }
+}
+
+/// 状态码 -> 中文态名 (双端统一词表, C268)。
+pub fn status_label(state: &str) -> Option<&'static str> {
+    match state {
+        "authRequired" => Some("需要授权"),
+        "empty" => Some("暂无数据"),
+        "error" => Some("失败"),
+        "failed" => Some("刷新失败"),
+        "fresh" => Some("正常"),
+        "idle" => Some("等待刷新"),
+        "loading" => Some("刷新中"),
+        "notConfigured" => Some("未配置"),
+        "ok" => Some("正常"),
+        "partial" => Some("部分失败"),
+        "ready" => Some("可刷新"),
+        "refreshing" => Some("刷新中"),
+        "stale" => Some("数据过期"),
+        "unavailable" => Some("不可用"),
+        _ => None,
+    }
+}
+
+/// 采集态 -> 灯色 (C268); 调用方把字符串映射到 StatusTone。
+pub fn collection_tone(module_state: &str, has_data: bool) -> &'static str {
+    if has_data {
+        match module_state {
+            "idle" => "ok",
+            "loading" => "ok",
+            "refreshing" => "ok",
+            _ => collection_tone_base(module_state),
+        }
+    } else {
+        collection_tone_base(module_state)
+    }
+}
+
+/// 采集态基础灯色 (不含 hasData 覆盖)。
+pub fn collection_tone_base(module_state: &str) -> &'static str {
+    match module_state {
+        "authRequired" => "warn",
+        "empty" => "neutral",
+        "error" => "error",
+        "failed" => "error",
+        "fresh" => "ok",
+        "idle" => "neutral",
+        "loading" => "neutral",
+        "notConfigured" => "neutral",
+        "ok" => "ok",
+        "partial" => "warn",
+        "ready" => "ok",
+        "refreshing" => "neutral",
+        "stale" => "warn",
+        "unavailable" => "error",
+        _ => "neutral",
+    }
+}
+
+/// 订阅 section 状态 -> 灯色。
+pub fn section_tone(status: &str) -> &'static str {
+    match status {
+        "authRequired" => "warn",
+        "empty" => "neutral",
+        "error" => "error",
+        "failed" => "error",
+        "fresh" => "ok",
+        "idle" => "neutral",
+        "notConfigured" => "neutral",
+        "ok" => "ok",
+        "partial" => "warn",
+        "ready" => "ok",
+        "stale" => "warn",
+        "unavailable" => "error",
+        _ => "neutral",
+    }
+}

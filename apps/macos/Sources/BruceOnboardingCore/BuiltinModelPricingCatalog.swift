@@ -156,13 +156,15 @@ public enum BuiltinModelPricingCatalog {
             _isInitialized = true
             let url = defaultSyncedFileURL()
             if FileManager.default.fileExists(atPath: url.path) {
-                if let data = try? Data(contentsOf: url),
-                   let parsed = try? validateAndParse(data: data, source: .synced) {
-                    if compareUpdatedAt(parsed.updatedAt, builtinUpdatedAt) == .orderedAscending {
-                        try? FileManager.default.removeItem(at: url)
+                if let data = try? Data(contentsOf: url) {
+                    do {
+                        _activeCatalog = try validateAndParse(data: data, source: .synced)
+                    } catch {
+                        // 共享策略判定低于内置基线: 静默清理本地同步文件并回退内置.
+                        if isStaleVersionError(error) {
+                            try? FileManager.default.removeItem(at: url)
+                        }
                         _activeCatalog = nil
-                    } else {
-                        _activeCatalog = parsed
                     }
                 } else {
                     _activeCatalog = nil
@@ -223,14 +225,11 @@ public enum BuiltinModelPricingCatalog {
 
         do {
             let data = try Data(contentsOf: url)
-            let parsed = try validateAndParse(data: data, source: .synced)
-            if compareUpdatedAt(parsed.updatedAt, builtinUpdatedAt) == .orderedAscending {
-                try? FileManager.default.removeItem(at: url)
-                _activeCatalog = nil
-            } else {
-                _activeCatalog = parsed
-            }
+            _activeCatalog = try validateAndParse(data: data, source: .synced)
         } catch {
+            if isStaleVersionError(error) {
+                try? FileManager.default.removeItem(at: url)
+            }
             _activeCatalog = nil
         }
     }
@@ -253,50 +252,7 @@ public enum BuiltinModelPricingCatalog {
         _activeCatalog = nil
     }
 
-    // MARK: - 校验与版本比对
-
-    /// 校验 updatedAt 格式 (`YYYY-MM-DD` 或 `YYYY-MM-DD.N`).
-    public static func isValidUpdatedAt(_ s: String) -> Bool {
-        let parts = s.split(separator: ".", maxSplits: 1, omittingEmptySubsequences: false)
-        let datePart = parts[0]
-        let dateSubparts = datePart.split(separator: "-", omittingEmptySubsequences: false)
-        guard dateSubparts.count == 3 else { return false }
-        guard dateSubparts[0].count == 4 && dateSubparts[0].allSatisfy({ $0.isNumber }),
-              dateSubparts[1].count == 2 && dateSubparts[1].allSatisfy({ $0.isNumber }),
-              dateSubparts[2].count == 2 && dateSubparts[2].allSatisfy({ $0.isNumber })
-        else { return false }
-
-        if parts.count == 2 {
-            let revPart = parts[1]
-            guard !revPart.isEmpty && revPart.allSatisfy({ $0.isNumber }) else { return false }
-        }
-        return true
-    }
-
-    /// 比较两份价格表的 updatedAt 版本 (支持同日修订号 .N 整数比对).
-    public static func compareUpdatedAt(_ a: String, _ b: String) -> ComparisonResult {
-        guard isValidUpdatedAt(a), isValidUpdatedAt(b) else {
-            return a.compare(b)
-        }
-        let aParts = a.split(separator: ".", maxSplits: 1, omittingEmptySubsequences: false)
-        let bParts = b.split(separator: ".", maxSplits: 1, omittingEmptySubsequences: false)
-        let aDate = String(aParts[0])
-        let bDate = String(bParts[0])
-
-        let dateCmp = aDate.compare(bDate)
-        if dateCmp != .orderedSame {
-            return dateCmp
-        }
-
-        let aRev = aParts.count == 2 ? (Int(aParts[1]) ?? 0) : 0
-        let bRev = bParts.count == 2 ? (Int(bParts[1]) ?? 0) : 0
-        if aRev < bRev {
-            return .orderedAscending
-        } else if aRev > bRev {
-            return .orderedDescending
-        }
-        return .orderedSame
-    }
+    // MARK: - 校验与解析 (共享策略唯一判定, C268)
 
     private struct RawCatalogModel: Decodable {
         let model: String
@@ -316,7 +272,8 @@ public enum BuiltinModelPricingCatalog {
         let models: [RawCatalogModel]?
     }
 
-    /// 严格校验并解析 JSON 数据 (R3 规范).
+    /// 校验并解析 JSON 数据 (R3 规范): 合法性、字段约束与防降级由共享
+    /// `pricingValidate` 唯一判定, Swift 侧只负责展示模型映射。
     public static func validateAndParse(
         data: Data,
         source: PricingCatalogSource = .synced
@@ -328,66 +285,37 @@ public enum BuiltinModelPricingCatalog {
             throw PricingCatalogError.invalidJSON(error.localizedDescription)
         }
 
-        guard let schemaVersion = file.schemaVersion, schemaVersion == 1 else {
-            throw PricingCatalogError.unsupportedSchemaVersion(file.schemaVersion ?? 0)
+        let decision: PricingPolicyClient.Decision
+        do {
+            decision = try PricingPolicyClient.validate(
+                catalogData: data,
+                builtinUpdatedAt: builtinUpdatedAt
+            )
+        } catch PricingPolicyClient.Failure.rejected(let code) {
+            throw policyError(code: code, message: nil, file: file)
+        } catch {
+            throw PricingCatalogError.invalidJSON("共享策略入口不可用")
         }
-        guard let updatedAt = file.updatedAt, isValidUpdatedAt(updatedAt) else {
-            throw PricingCatalogError.invalidUpdatedAt(file.updatedAt ?? "")
+        guard decision.accepted else {
+            throw policyError(code: decision.code, message: decision.message, file: file)
         }
-        guard let rawModels = file.models, !rawModels.isEmpty && rawModels.count <= 2000 else {
-            throw PricingCatalogError.emptyOrTooManyModels
+        guard let schemaVersion = file.schemaVersion,
+              let updatedAt = file.updatedAt,
+              let rawModels = file.models else {
+            throw PricingCatalogError.invalidJSON("价卡字段缺失")
         }
 
-        var models: [BuiltinModelPricing] = []
-        var seenKeys = Set<String>()
-
-        for (idx, entry) in rawModels.enumerated() {
-            let key = entry.model.trimmingCharacters(in: .whitespacesAndNewlines)
-            if key.isEmpty {
-                throw PricingCatalogError.invalidModel("第 \(idx) 条 model 键为空")
-            }
-            let displayName = entry.displayName.trimmingCharacters(in: .whitespacesAndNewlines)
-            if displayName.isEmpty {
-                throw PricingCatalogError.invalidModel("模型 \(key) displayName 为空")
-            }
-            let vendor = entry.vendor.trimmingCharacters(in: .whitespacesAndNewlines)
-            if vendor.isEmpty {
-                throw PricingCatalogError.invalidModel("模型 \(key) vendor 为空")
-            }
-            let lower = key.lowercased()
-            if !seenKeys.insert(lower).inserted {
-                throw PricingCatalogError.duplicateModel(key)
-            }
-            if !entry.input.isFinite || entry.input < 0 {
-                throw PricingCatalogError.invalidModel("模型 \(key) input 价格无效: \(entry.input)")
-            }
-            if !entry.output.isFinite || entry.output < 0 {
-                throw PricingCatalogError.invalidModel("模型 \(key) output 价格无效: \(entry.output)")
-            }
-            if let cacheRead = entry.cacheRead {
-                if !cacheRead.isFinite || cacheRead < 0 {
-                    throw PricingCatalogError.invalidModel("模型 \(key) cacheRead 价格无效: \(cacheRead)")
-                }
-            }
-            if let cacheWrite = entry.cacheWrite {
-                if cacheWrite.count != 2 || !cacheWrite[0].isFinite || cacheWrite[0] <= 0 || !cacheWrite[1].isFinite || cacheWrite[1] <= 0 {
-                    throw PricingCatalogError.invalidModel("模型 \(key) cacheWrite 倍率无效")
-                }
-            }
-
-            if entry.listed != false {
-                models.append(
-                    BuiltinModelPricing(
-                        modelName: key,
-                        displayName: displayName,
-                        vendor: vendor,
-                        inputPricePerMillion: entry.input,
-                        outputPricePerMillion: entry.output,
-                        cacheReadPricePerMillion: entry.cacheRead,
-                        defaultNote: entry.note ?? ""
-                    )
-                )
-            }
+        let models: [BuiltinModelPricing] = rawModels.compactMap { entry in
+            guard entry.listed != false else { return nil }
+            return BuiltinModelPricing(
+                modelName: entry.model.trimmingCharacters(in: .whitespacesAndNewlines),
+                displayName: entry.displayName.trimmingCharacters(in: .whitespacesAndNewlines),
+                vendor: entry.vendor.trimmingCharacters(in: .whitespacesAndNewlines),
+                inputPricePerMillion: entry.input,
+                outputPricePerMillion: entry.output,
+                cacheReadPricePerMillion: entry.cacheRead,
+                defaultNote: entry.note ?? ""
+            )
         }
 
         return ParsedPricingCatalogFile(
@@ -397,6 +325,50 @@ public enum BuiltinModelPricingCatalog {
             source: source,
             rawData: data
         )
+    }
+
+    /// 共享策略拒绝码 → 既有 Swift 错误分类 (界面文案与测试断言不变).
+    private static func policyError(
+        code: String?,
+        message: String?,
+        file: RawCatalogFile
+    ) -> PricingCatalogError {
+        switch code {
+        case "PRICING_INVALID_JSON":
+            return .invalidJSON(message ?? "JSON 格式无效")
+        case "PRICING_INVALID_SCHEMA_VERSION":
+            return .unsupportedSchemaVersion(file.schemaVersion ?? 0)
+        case "PRICING_INVALID_UPDATED_AT":
+            return .invalidUpdatedAt(file.updatedAt ?? "")
+        case "PRICING_INVALID_MODEL_COUNT":
+            return .emptyOrTooManyModels
+        case "PRICING_DUPLICATE_MODEL":
+            return .duplicateModel(firstDuplicateKey(in: file.models ?? []) ?? "")
+        case "PRICING_INVALID_MODEL":
+            return .invalidModel(message ?? "模型定义无效")
+        case "PRICING_OLDER_THAN_BUILTIN":
+            return .staleVersionComparedToBuiltin(file.updatedAt ?? "")
+        default:
+            return .invalidJSON(message ?? code ?? "共享策略拒绝价卡")
+        }
+    }
+
+    private static func firstDuplicateKey(in models: [RawCatalogModel]) -> String? {
+        var seen = Set<String>()
+        for entry in models {
+            let key = entry.model.trimmingCharacters(in: .whitespacesAndNewlines)
+            if !seen.insert(key.lowercased()).inserted {
+                return key
+            }
+        }
+        return nil
+    }
+
+    /// 价卡低于内置基线 (共享策略判定): 调用方据此清理本地同步文件.
+    private static func isStaleVersionError(_ error: Error) -> Bool {
+        guard let catalogError = error as? PricingCatalogError else { return false }
+        if case .staleVersionComparedToBuiltin = catalogError { return true }
+        return false
     }
 
     // MARK: - 覆盖合并

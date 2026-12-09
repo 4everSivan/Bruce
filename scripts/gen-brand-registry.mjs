@@ -23,6 +23,11 @@ const sourcePath = join(repoRoot, "config/brand-registry.json");
 const jsOut = join(repoRoot, "apps/win/src/brand-registry.generated.js");
 const rustOut = join(repoRoot, "apps/win/viewmodel/src/brand_registry.rs");
 const swiftOut = join(repoRoot, "apps/macos/Sources/BruceAppCore/BrandRegistryGenerated.swift");
+// C268: provider 前缀归一由共享策略 crate 直接消费同一份注册表。
+const policyRustOut = join(
+  repoRoot,
+  "core/collector/crates/collector-policy/src/provider_registry_generated.rs"
+);
 
 const REGISTRY = JSON.parse(readFileSync(sourcePath, "utf8"));
 
@@ -47,6 +52,35 @@ function validate() {
       fail(`agentTiers.${agent} 必须为 0..4 的整数`);
     }
   }
+  const prefixes = REGISTRY.providerPrefixes;
+  if (!Array.isArray(prefixes) || prefixes.length === 0) {
+    fail("providerPrefixes 必须是非空数组");
+  }
+  for (const entry of prefixes) {
+    if (!entry.prefix || !entry.provider) fail("providerPrefixes 条目缺少 prefix/provider");
+  }
+  const names = REGISTRY.providerDisplayNames || {};
+  for (const [provider, name] of Object.entries(names)) {
+    if (!provider.trim() || !name.trim()) fail(`providerDisplayNames.${provider} 无效`);
+  }
+  const labels = REGISTRY.statusLabels || {};
+  for (const [state, label] of Object.entries(labels)) {
+    if (!state.trim() || !label.trim()) fail(`statusLabels.${state} 无效`);
+  }
+  const tones = REGISTRY.statusTones || {};
+  const allowedTones = new Set(["ok", "warn", "error", "neutral"]);
+  for (const table of ["collection", "collectionWithData", "section"]) {
+    const entries = tones[table] || {};
+    for (const [state, tone] of Object.entries(entries)) {
+      if (!allowedTones.has(tone)) fail(`statusTones.${table}.${state} 非法灯色 ${tone}`);
+    }
+  }
+}
+
+function sortedMap(object) {
+  return Object.entries(object || {}).sort(([left], [right]) =>
+    left.localeCompare(right, "en")
+  );
 }
 
 function sortedTiers() {
@@ -59,11 +93,24 @@ function jsList(values) {
   return `[${values.map((value) => JSON.stringify(value)).join(", ")}]`;
 }
 
+function jsMap(object) {
+  const entries = sortedMap(object)
+    .map(([key, value]) => `      ${JSON.stringify(key)}: ${JSON.stringify(value)},`)
+    .join("\n");
+  return `{\n${entries}\n    }`;
+}
+
 function generateJs() {
   const tiers = sortedTiers()
     .map(([agent, tier]) => `      ${JSON.stringify(agent)}: ${tier},`)
     .join("\n");
-  return `// 本文件由 scripts/gen-brand-registry.mjs 生成, 请勿手改 (C263)。
+  const prefixes = REGISTRY.providerPrefixes
+    .map(
+      ({ prefix, provider }) =>
+        `      { prefix: ${JSON.stringify(prefix)}, provider: ${JSON.stringify(provider)} },`
+    )
+    .join("\n");
+  return `// 本文件由 scripts/gen-brand-registry.mjs 生成, 请勿手改 (C263/C268)。
 // 修改 config/brand-registry.json 后运行 node scripts/gen-brand-registry.mjs;
 // verify-local 以 --check 拦截漂移。
 (function () {
@@ -76,6 +123,16 @@ function generateJs() {
     },
     agentTiers: {
 ${tiers}
+    },
+    providerPrefixes: [
+${prefixes}
+    ],
+    providerDisplayNames: ${jsMap(REGISTRY.providerDisplayNames)},
+    statusLabels: ${jsMap(REGISTRY.statusLabels)},
+    statusTones: {
+      collection: ${jsMap(REGISTRY.statusTones.collection)},
+      collectionWithData: ${jsMap(REGISTRY.statusTones.collectionWithData)},
+      section: ${jsMap(REGISTRY.statusTones.section)},
     },
   };
   // UTF-8 字节序列: 与 Rust as_bytes()/Swift utf8 逐字节一致。
@@ -140,6 +197,76 @@ ${tiers}
         _ => None,
     }
 }
+
+/// 多账号分组展示名 (C268: 与 mac/Windows 前端同一份注册表)。
+pub fn provider_display_name(provider_id: &str) -> Option<&'static str> {
+    match provider_id {
+${sortedMap(REGISTRY.providerDisplayNames)
+  .map(([provider, name]) => `        ${JSON.stringify(provider)} => Some(${JSON.stringify(name)}),`)
+  .join("\n")}
+        _ => None,
+    }
+}
+
+/// 状态码 -> 中文态名 (双端统一词表, C268)。
+pub fn status_label(state: &str) -> Option<&'static str> {
+    match state {
+${sortedMap(REGISTRY.statusLabels)
+  .map(([state, label]) => `        ${JSON.stringify(state)} => Some(${JSON.stringify(label)}),`)
+  .join("\n")}
+        _ => None,
+    }
+}
+
+/// 采集态 -> 灯色 (C268); 调用方把字符串映射到 StatusTone。
+pub fn collection_tone(module_state: &str, has_data: bool) -> &'static str {
+    if has_data {
+        match module_state {
+${sortedMap(REGISTRY.statusTones.collectionWithData)
+  .map(([state, tone]) => `            ${JSON.stringify(state)} => ${JSON.stringify(tone)},`)
+  .join("\n")}
+            _ => collection_tone_base(module_state),
+        }
+    } else {
+        collection_tone_base(module_state)
+    }
+}
+
+/// 采集态基础灯色 (不含 hasData 覆盖)。
+pub fn collection_tone_base(module_state: &str) -> &'static str {
+    match module_state {
+${sortedMap(REGISTRY.statusTones.collection)
+  .map(([state, tone]) => `        ${JSON.stringify(state)} => ${JSON.stringify(tone)},`)
+  .join("\n")}
+        _ => "neutral",
+    }
+}
+
+/// 订阅 section 状态 -> 灯色。
+pub fn section_tone(status: &str) -> &'static str {
+    match status {
+${sortedMap(REGISTRY.statusTones.section)
+  .map(([state, tone]) => `        ${JSON.stringify(state)} => ${JSON.stringify(tone)},`)
+  .join("\n")}
+        _ => "neutral",
+    }
+}
+`;
+}
+
+function generatePolicyRust() {
+  const prefixes = REGISTRY.providerPrefixes
+    .map(({ prefix, provider }) => `    (${JSON.stringify(prefix)}, ${JSON.stringify(provider)}),`)
+    .join("\n");
+  return `//! 本文件由 scripts/gen-brand-registry.mjs 生成, 请勿手改 (C268)。
+//!
+//! 唯一事实源: \`config/brand-registry.json\` 的 \`providerPrefixes\`。
+//! 修改后运行 \`node scripts/gen-brand-registry.mjs\`; verify-local 以 \`--check\` 拦截漂移。
+
+/// service / section ID 前缀 -> provider rawValue (按序首个命中)。
+pub(crate) const PROVIDER_PREFIXES: [(&str, &str); ${REGISTRY.providerPrefixes.length}] = [
+${prefixes}
+];
 `;
 }
 
@@ -168,6 +295,48 @@ ${REGISTRY.nothingRamp.light.map((color) => `        "${color}",`).join("\n")}
     package static let nothingAgentTiers: [String: Int] = [
 ${tiers}
     ]
+
+    /// service / section ID 前缀 -> provider rawValue (按序首个命中, C268)。
+    package static let providerPrefixes: [(prefix: String, provider: String)] = [
+${REGISTRY.providerPrefixes
+  .map(({ prefix, provider }) => `        (${JSON.stringify(prefix)}, ${JSON.stringify(provider)}),`)
+  .join("\n")}
+    ]
+
+    /// 多账号分组展示名 (C268)。
+    package static let providerDisplayNames: [String: String] = [
+${sortedMap(REGISTRY.providerDisplayNames)
+  .map(([provider, name]) => `        ${JSON.stringify(provider)}: ${JSON.stringify(name)},`)
+  .join("\n")}
+    ]
+
+    /// 状态码 -> 中文态名 (双端统一词表, C268)。
+    package static let statusLabels: [String: String] = [
+${sortedMap(REGISTRY.statusLabels)
+  .map(([state, label]) => `        ${JSON.stringify(state)}: ${JSON.stringify(label)},`)
+  .join("\n")}
+    ]
+
+    /// 采集态基础灯色。
+    package static let collectionTones: [String: String] = [
+${sortedMap(REGISTRY.statusTones.collection)
+  .map(([state, tone]) => `        ${JSON.stringify(state)}: ${JSON.stringify(tone)},`)
+  .join("\n")}
+    ]
+
+    /// 有数据时 idle / refreshing / loading 的灯色覆盖。
+    package static let collectionTonesWithData: [String: String] = [
+${sortedMap(REGISTRY.statusTones.collectionWithData)
+  .map(([state, tone]) => `        ${JSON.stringify(state)}: ${JSON.stringify(tone)},`)
+  .join("\n")}
+    ]
+
+    /// 订阅 section 状态 -> 灯色。
+    package static let sectionTones: [String: String] = [
+${sortedMap(REGISTRY.statusTones.section)
+  .map(([state, tone]) => `        ${JSON.stringify(state)}: ${JSON.stringify(tone)},`)
+  .join("\n")}
+    ]
 }
 `;
 }
@@ -185,6 +354,7 @@ const outputs = [
   [jsOut, generateJs()],
   [rustOut, generateRust()],
   [swiftOut, generateSwift()],
+  [policyRustOut, generatePolicyRust()],
 ];
 
 if (process.argv.includes("--check")) {

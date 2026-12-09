@@ -37,4 +37,100 @@ package enum BrandRegistryGenerated {
         "pi": 4,
         "zcode": 3,
     ]
+
+    /// service / section ID 前缀 -> provider rawValue (按序首个命中, C268)。
+    package static let providerPrefixes: [(prefix: String, provider: String)] = [
+        ("codex", "codex"),
+        ("claude", "claude"),
+        ("kimi", "kimi"),
+        ("deepseek", "deepseek"),
+        ("volcengine", "volcengine"),
+        ("volc", "volcengine"),
+        ("zhipu", "zhipu"),
+        ("glm", "zhipu"),
+        ("grokBot", "grokBot"),
+        ("grokbot", "grokBot"),
+        ("grok-bot", "grokBot"),
+        ("grok", "grok"),
+        ("opencode", "opencodeGo"),
+        ("stepfun", "stepfun"),
+        ("step", "stepfun"),
+        ("cline", "cline"),
+        ("jev", "jev"),
+    ]
+
+    /// 多账号分组展示名 (C268)。
+    package static let providerDisplayNames: [String: String] = [
+        "claude": "Claude",
+        "cline": "Cline",
+        "codex": "ChatGPT",
+        "deepseek": "DeepSeek",
+        "grok": "Grok",
+        "grokBot": "Grok Bot",
+        "jev": "Jev",
+        "kimi": "Kimi",
+        "opencodeGo": "OpenCode",
+        "stepfun": "StepFun",
+        "volcengine": "火山引擎",
+        "zhipu": "Z.ai",
+    ]
+
+    /// 状态码 -> 中文态名 (双端统一词表, C268)。
+    package static let statusLabels: [String: String] = [
+        "authRequired": "需要授权",
+        "empty": "暂无数据",
+        "error": "失败",
+        "failed": "刷新失败",
+        "fresh": "正常",
+        "idle": "等待刷新",
+        "loading": "刷新中",
+        "notConfigured": "未配置",
+        "ok": "正常",
+        "partial": "部分失败",
+        "ready": "可刷新",
+        "refreshing": "刷新中",
+        "stale": "数据过期",
+        "unavailable": "不可用",
+    ]
+
+    /// 采集态基础灯色。
+    package static let collectionTones: [String: String] = [
+        "authRequired": "warn",
+        "empty": "neutral",
+        "error": "error",
+        "failed": "error",
+        "fresh": "ok",
+        "idle": "neutral",
+        "loading": "neutral",
+        "notConfigured": "neutral",
+        "ok": "ok",
+        "partial": "warn",
+        "ready": "ok",
+        "refreshing": "neutral",
+        "stale": "warn",
+        "unavailable": "error",
+    ]
+
+    /// 有数据时 idle / refreshing / loading 的灯色覆盖。
+    package static let collectionTonesWithData: [String: String] = [
+        "idle": "ok",
+        "loading": "ok",
+        "refreshing": "ok",
+    ]
+
+    /// 订阅 section 状态 -> 灯色。
+    package static let sectionTones: [String: String] = [
+        "authRequired": "warn",
+        "empty": "neutral",
+        "error": "error",
+        "failed": "error",
+        "fresh": "ok",
+        "idle": "neutral",
+        "notConfigured": "neutral",
+        "ok": "ok",
+        "partial": "warn",
+        "ready": "ok",
+        "stale": "warn",
+        "unavailable": "error",
+    ]
 }

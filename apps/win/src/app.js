@@ -584,9 +584,16 @@ const PROVIDER_GLYPHS = window.BRUCE_PROVIDER_GLYPHS || {};
 // 供徽章、余额胶囊取品牌色与看板排序; 多账号 section id 本身就是 provider 键, 原样返回。
 function providerKey(id) {
   const raw = String(id || "");
-  if (raw === "kimi_coding") return "kimi";
-  if (raw === "grok-bot" || raw === "grokbot" || raw.startsWith("grokbot_")) return "grokBot";
-  if (raw === "opencode-go" || raw.startsWith("opencode_go_")) return "opencodeGo";
+  // C268: 前缀表来自 config/brand-registry.json 生成产物, 三端同一份归一规则。
+  // 边界: 精确命中, 或后接 `_` / `-` / 大写驼峰字段名, 避免 `kimi2` 误并到 `kimi`。
+  for (const entry of window.BRUCE_BRAND_REGISTRY.providerPrefixes) {
+    if (raw === entry.prefix) return entry.provider;
+    if (!raw.startsWith(entry.prefix)) continue;
+    const next = raw.charAt(entry.prefix.length);
+    if (next === "_" || next === "-" || (next >= "A" && next <= "Z")) {
+      return entry.provider;
+    }
+  }
   return raw.split("_")[0];
 }
 // 品牌图形徽章 (C026): 品牌色瓷砖 + 品牌图形 (PROVIDER_GLYPHS, 由
@@ -1402,73 +1409,25 @@ document.getElementById("tab-btn-usage")?.addEventListener("click", () => select
 document.getElementById("tab-btn-subscription")?.addEventListener("click", () => selectTab("subscription"));
 document.getElementById("tab-btn-hourly")?.addEventListener("click", () => selectTab("hourly"));
 
+// C268: 状态词表与灯色映射由 config/brand-registry.json 生成, 与 mac / Rust 同表。
+const BRAND_REGISTRY = window.BRUCE_BRAND_REGISTRY;
+
 function statusLabel(status) {
-  return {
-    ok: "正常",
-    fresh: "正常",
-    ready: "可刷新",
-    refreshing: "刷新中",
-    loading: "刷新中",
-    partial: "部分失败",
-    failed: "刷新失败",
-    error: "失败",
-    stale: "数据过期",
-    unavailable: "不可用",
-    idle: "等待刷新",
-    empty: "暂无数据",
-    notConfigured: "未配置",
-    authRequired: "需要授权",
-  }[status] || status;
+  return BRAND_REGISTRY.statusLabels[status] || status;
 }
 
 const TONE_RANK = { neutral: 0, ok: 1, warn: 2, error: 3 };
 const TONE_CLASSES = ["tone-ok", "tone-warn", "tone-error", "tone-neutral", "tone-idle"];
 
 function collectionTone(moduleState, hasData) {
-  switch (moduleState) {
-    case "failed":
-    case "error":
-    case "unavailable":
-      return "error";
-    case "partial":
-    case "stale":
-    case "authRequired":
-      return "warn";
-    case "fresh":
-    case "ready":
-    case "ok":
-      return "ok";
-    case "idle":
-    case "refreshing":
-    case "loading":
-      return hasData ? "ok" : "neutral";
-    case "notConfigured":
-    case "empty":
-    default:
-      return "neutral";
+  if (hasData && BRAND_REGISTRY.statusTones.collectionWithData[moduleState]) {
+    return BRAND_REGISTRY.statusTones.collectionWithData[moduleState];
   }
+  return BRAND_REGISTRY.statusTones.collection[moduleState] || "neutral";
 }
 
 function sectionTone(status) {
-  switch (status) {
-    case "error":
-    case "failed":
-    case "unavailable":
-      return "error";
-    case "partial":
-    case "stale":
-    case "authRequired":
-      return "warn";
-    case "ok":
-    case "fresh":
-    case "ready":
-      return "ok";
-    case "empty":
-    case "notConfigured":
-    case "idle":
-    default:
-      return "neutral";
-  }
+  return BRAND_REGISTRY.statusTones.section[status] || "neutral";
 }
 
 // C100: 双端同构的顶部四色状态灯单一判定源 (与 mac BruceAppCore.DashboardStatusToneResolver 逐字对齐)。

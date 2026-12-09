@@ -48,70 +48,27 @@ package struct DashboardStatusSubscription: Equatable, Sendable {
 
 /// 双端同构的顶部状态灯纯函数判定器 (macOS 与 Windows `app.js` 逐字对齐, 由共享 fixture 对拍锁死).
 package enum DashboardStatusToneResolver {
-    /// 状态码 -> 中文态名 (双端统一词表).
+    /// 状态码 -> 中文态名 (双端统一词表, C268: 由品牌注册表生成).
     package static func statusLabel(for state: String) -> String {
-        switch state {
-        case "ok", "fresh":
-            return "正常"
-        case "ready":
-            return "可刷新"
-        case "refreshing", "loading":
-            return "刷新中"
-        case "partial":
-            return "部分失败"
-        case "failed":
-            return "刷新失败"
-        case "error":
-            return "失败"
-        case "stale":
-            return "数据过期"
-        case "unavailable":
-            return "不可用"
-        case "idle":
-            return "等待刷新"
-        case "empty":
-            return "暂无数据"
-        case "notConfigured":
-            return "未配置"
-        case "authRequired":
-            return "需要授权"
-        default:
-            return state
-        }
+        BrandRegistryGenerated.statusLabels[state] ?? state
     }
 
-    /// 采集态映射为灯色.
+    private static func tone(from raw: String?) -> DashboardStatusTone {
+        raw.flatMap(DashboardStatusTone.init(rawValue:)) ?? .neutral
+    }
+
+    /// 采集态映射为灯色 (C268: 状态表由品牌注册表生成).
     private static func collectionTone(for moduleState: String, hasData: Bool) -> DashboardStatusTone {
-        switch moduleState {
-        case "failed", "error", "unavailable":
-            return .error
-        case "partial", "stale", "authRequired":
-            return .warn
-        case "fresh", "ready", "ok":
-            return .ok
-        case "idle", "refreshing", "loading":
-            return hasData ? .ok : .neutral
-        case "notConfigured", "empty":
-            return .neutral
-        default:
-            return .neutral
+        if hasData,
+           let withData = BrandRegistryGenerated.collectionTonesWithData[moduleState] {
+            return tone(from: withData)
         }
+        return tone(from: BrandRegistryGenerated.collectionTones[moduleState])
     }
 
     /// 单个订阅 section.status 映射为灯色; 订阅卡余额双槽的状态点同源 (C225).
     package static func sectionTone(for status: String) -> DashboardStatusTone {
-        switch status {
-        case "error", "failed", "unavailable":
-            return .error
-        case "partial", "stale", "authRequired":
-            return .warn
-        case "ok", "fresh", "ready":
-            return .ok
-        case "empty", "notConfigured", "idle":
-            return .neutral
-        default:
-            return .neutral
-        }
+        tone(from: BrandRegistryGenerated.sectionTones[status])
     }
 
     /// 聚合「采集健康度」与「订阅服务健康度」, 按最严重态优先 `error > warn > ok > neutral` 取并.
