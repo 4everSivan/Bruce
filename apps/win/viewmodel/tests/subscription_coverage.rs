@@ -179,7 +179,10 @@ fn opencode_go_and_unknown_providers_normalize() {
     ]);
     let (subscription, _) = map(services);
     let sections = subscription.unwrap().sections;
-    assert_eq!(sections[0].name, "OpenCode", "连字符命名归一 (C213 显示名对齐 mac)");
+    assert_eq!(
+        sections[0].name, "OpenCode",
+        "连字符命名归一 (C213 显示名对齐 mac)"
+    );
     assert_eq!(sections[1].name, "futureprovider", "未知 provider 原样回退");
 }
 

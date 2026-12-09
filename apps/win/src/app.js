@@ -1410,7 +1410,7 @@ document.getElementById("tab-btn-subscription")?.addEventListener("click", () =>
 document.getElementById("tab-btn-hourly")?.addEventListener("click", () => selectTab("hourly"));
 
 // C268: 状态词表与灯色映射由 config/brand-registry.json 生成, 与 mac / Rust 同表。
-const BRAND_REGISTRY = window.BRUCE_BRAND_REGISTRY;
+// `BRAND_REGISTRY` 已在文件前部 (C263) 声明, 这里复用同一实例。
 
 function statusLabel(status) {
   return BRAND_REGISTRY.statusLabels[status] || status;
