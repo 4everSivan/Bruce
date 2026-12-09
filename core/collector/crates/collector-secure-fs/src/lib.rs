@@ -5,7 +5,9 @@
 //! usage-history、request-log 与缓存条目此前各自复制一份 0700 / 0600 设置;
 //! 这里保留唯一实现, 非 unix 平台为 no-op。
 
-use std::fs::{self, File};
+#[cfg(unix)]
+use std::fs;
+use std::fs::File;
 use std::io;
 use std::path::Path;
 

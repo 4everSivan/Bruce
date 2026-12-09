@@ -69,6 +69,9 @@ fn https_request_uses_explicit_loopback_proxy() {
         loop {
             match listener.accept() {
                 Ok((mut stream, _)) => {
+                    // macOS 上 accept 出的 socket 可能继承 listener 的非阻塞标志,
+                    // CI 高负载时 read 会偶发 WouldBlock; 显式恢复阻塞读取。
+                    stream.set_nonblocking(false).unwrap();
                     stream
                         .set_read_timeout(Some(Duration::from_secs(2)))
                         .unwrap();
