@@ -89,14 +89,14 @@
     },
     "C269": {
       "title": "Rust 工作区锁收敛、巨型模块拆分与跨模块重复实现收口",
-      "status": "in_progress",
+      "status": "verified",
       "branch": "fix/C269-workspace-and-module-split",
       "topic": "SystemOverview",
       "file": "docs/devel/change/C269.json"
     },
     "C270": {
       "title": "macOS Harness 迁移为 SwiftPM 标准 testTarget",
-      "status": "in_progress",
+      "status": "verified",
       "branch": "fix/C270-swiftpm-test-targets",
       "topic": "SystemOverview",
       "file": "docs/devel/change/C270.json"
