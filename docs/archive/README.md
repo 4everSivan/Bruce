@@ -1,6 +1,6 @@
 # 版本与阶段归档库 (archive/)
 
-> **created**: 2026-09-23 ｜ **last-change**: 2026-11-26 ｜ **status**: active
+> **created**: 2026-09-23 ｜ **last-change**: 2026-12-09 ｜ **status**: active
 
 ## 1. 简介
 
@@ -22,6 +22,7 @@
 
 | 项目版本或阶段 | 归档路径 | 归档日期 | 范围说明 |
 |---|---|---|---|
+| v0.20.0 | `docs/archive/0.20.0/` | 2026-12-09 | C268–C270、C274–C276（6 张 closed：Swift 价卡/软件更新决策切换共享策略 FFI 与跨端映射收敛、Rust 工作区/重复实现收口与模块拆分、macOS Harness testTarget 迁移、深浅色渐变过渡、面板 380pt、Tab 顶栏精简）+ T40（1 张 completed：Grok Bot 独立 PKCE OAuth 在线查额）；T01–T04 未声明 version，留在活跃区；0.19.0 拆出的 C268–C270 随本批次完成 |
 | v0.19.0 | `docs/archive/0.19.0/` | 2026-11-26 | C248–C267、C271、C272、C273（23 张 closed：请求日志模块与工作台、Windows 适配与加固批次、采集/调度热路径、跨端共享策略首批、依赖与死代码治理、Schema 契约与 Universal 2 打包、官网同步、Nothing 收敛、请求日志重放标记加固与内容签名）+ T34–T39（6 张 completed：Antigravity 接入、请求粒度台账 T35–T38、Grok Bot 订阅周用量）；T01–T04 未声明 version，留在活跃区；C268–C270 待办卡归入下一批次 0.20.0，留在活跃区 |
 | v0.18.0 | `docs/archive/0.18.0/` | 2026-11-18 | C226–C247（22 张 closed：0.17.1 批次——总账瘦身、DST/采集与测试治理、面板高度与快捷键、订阅卡收起摘要、出口探测退避与分类、官网版式与动效、订阅失败问题卡、官网 GitHub Pages 入口）+ T28–T33（6 张 completed：订阅额度预警四层重构 T28–T32、官网移动端适配 T33）；T01–T04 未声明 version，留在活跃区；0.17.1 未单独发布，其终态卡经人工决定随本批次归档，卡内 version 原样保留 |
 | v0.17.0 | `docs/archive/0.17.0/` | 2026-11-06 | C190–C225（36 张 closed：采集口径与台账健壮性修复 C190–C201、热力图/订阅卡与预警配置 C202–C209、面板交互与主题视觉 C210–C225）+ T26（1 张 completed：用量历史聚合台账）+ T27（1 张 completed：官方网站落地主仓与 Pages 发布）；T01–T04 未声明 version，留在活跃区；2026-11-06 补入 C179–C189（11 张 closed）+ T22–T25（4 张 completed）：0.16.1 未单独发布，其 `sync.commit` 均已包含于 v0.17.0 tag，卡内 `version` 原样保留 |

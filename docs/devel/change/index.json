@@ -5,18 +5,11 @@
   "topics": {
     "SystemOverview": {
       "design_doc": "docs/devel/design/00-系统总体设计.md",
-      "changes": [
-        "C269",
-        "C270"
-      ]
+      "changes": []
     },
     "MenuBarIndicator": {
       "design_doc": "docs/devel/design/03-菜单栏状态与多风格原生渲染.md",
-      "changes": [
-        "C274",
-        "C275",
-        "C276"
-      ]
+      "changes": []
     },
     "PricingEngine": {
       "design_doc": "docs/devel/design/04-设置中心与价格校准交互.md",
@@ -24,9 +17,7 @@
     },
     "WindowsCompat": {
       "design_doc": "docs/devel/design/05-Windows平台适配.md",
-      "changes": [
-        "C275"
-      ]
+      "changes": []
     },
     "SubscriptionQuota": {
       "design_doc": "docs/devel/design/02-订阅额度与凭据安全存储.md",
@@ -46,9 +37,7 @@
     },
     "SharedPolicyCore": {
       "design_doc": "docs/devel/design/08-跨端共享策略核心.md",
-      "changes": [
-        "C268"
-      ]
+      "changes": []
     },
     "AgentBrandIdentity": {
       "design_doc": "docs/devel/design/04-设置中心与价格校准交互.md",
@@ -79,48 +68,5 @@
       "changes": []
     }
   },
-  "cards": {
-    "C268": {
-      "title": "Swift 价卡/软件更新决策切换共享策略 FFI 与跨端重复映射收敛",
-      "status": "closed",
-      "branch": "fix/C268-swift-policy-ffi-cutover",
-      "topic": "SharedPolicyCore",
-      "file": "docs/devel/change/C268.json"
-    },
-    "C269": {
-      "title": "Rust 工作区锁收敛、巨型模块拆分与跨模块重复实现收口",
-      "status": "closed",
-      "branch": "fix/C269-workspace-and-module-split",
-      "topic": "SystemOverview",
-      "file": "docs/devel/change/C269.json"
-    },
-    "C270": {
-      "title": "macOS Harness 迁移为 SwiftPM 标准 testTarget",
-      "status": "closed",
-      "branch": "fix/C270-swiftpm-test-targets",
-      "topic": "SystemOverview",
-      "file": "docs/devel/change/C270.json"
-    },
-    "C274": {
-      "title": "浅色/深色模式切换增加从上到下渐变过渡动画",
-      "status": "closed",
-      "branch": "fix/C274-appearance-gradient-transition",
-      "topic": "MenuBarIndicator",
-      "file": "docs/devel/change/C274.json"
-    },
-    "C275": {
-      "title": "仪表盘面板宽度收敛至 380pt（方案 A 精致收窄，双端同步比例适配）",
-      "status": "closed",
-      "branch": "fix/C275-dashboard-width-380",
-      "topic": "MenuBarIndicator",
-      "file": "docs/devel/change/C275.json"
-    },
-    "C276": {
-      "title": "仪表盘 Tab 顶栏精简：移除页标题文字与三图标外框（双端）",
-      "status": "closed",
-      "branch": "fix/C276-dashboard-tab-header",
-      "topic": "MenuBarIndicator",
-      "file": "docs/devel/change/C276.json"
-    }
-  }
+  "cards": {}
 }

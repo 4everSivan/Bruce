@@ -1,0 +1,97 @@
+{
+  "$schema": "adflow-archive-batch-v1",
+  "release": "0.20.0",
+  "archived_at": "2026-12-09",
+  "cards": {
+    "C268": {
+      "title": "Swift 价卡/软件更新决策切换共享策略 FFI 与跨端重复映射收敛",
+      "type": "Refactor",
+      "status": "closed",
+      "branch": "fix/C268-swift-policy-ffi-cutover",
+      "topic": "SharedPolicyCore",
+      "version": "0.20.0",
+      "file": "docs/archive/0.20.0/change/C268.json"
+    },
+    "C269": {
+      "title": "Rust 工作区锁收敛、巨型模块拆分与跨模块重复实现收口",
+      "type": "Refactor",
+      "status": "closed",
+      "branch": "fix/C269-workspace-and-module-split",
+      "topic": "SystemOverview",
+      "version": "0.20.0",
+      "file": "docs/archive/0.20.0/change/C269.json"
+    },
+    "C270": {
+      "title": "macOS Harness 迁移为 SwiftPM 标准 testTarget",
+      "type": "Refactor",
+      "status": "closed",
+      "branch": "fix/C270-swiftpm-test-targets",
+      "topic": "SystemOverview",
+      "version": "0.20.0",
+      "file": "docs/archive/0.20.0/change/C270.json"
+    },
+    "C274": {
+      "title": "浅色/深色模式切换增加从上到下渐变过渡动画",
+      "type": "Enhancement",
+      "status": "closed",
+      "branch": "fix/C274-appearance-gradient-transition",
+      "topic": "MenuBarIndicator",
+      "version": "0.20.0",
+      "file": "docs/archive/0.20.0/change/C274.json"
+    },
+    "C275": {
+      "title": "仪表盘面板宽度收敛至 380pt（方案 A 精致收窄，双端同步比例适配）",
+      "type": "Enhancement",
+      "status": "closed",
+      "branch": "fix/C275-dashboard-width-380",
+      "topic": "MenuBarIndicator",
+      "version": "0.20.0",
+      "file": "docs/archive/0.20.0/change/C275.json"
+    },
+    "C276": {
+      "title": "仪表盘 Tab 顶栏精简：移除页标题文字与三图标外框（双端）",
+      "type": "Enhancement",
+      "status": "closed",
+      "branch": "fix/C276-dashboard-tab-header",
+      "topic": "MenuBarIndicator",
+      "version": "0.20.0",
+      "file": "docs/archive/0.20.0/change/C276.json"
+    }
+  },
+  "tasks": {
+    "T40": {
+      "title": "Grok Bot 独立 PKCE OAuth 在线查额与多账号续期",
+      "status": "completed",
+      "branch": "feat/T40-grok-bot-oauth-quota",
+      "topic": "SubscriptionQuota",
+      "milestone": "M20-Grok Bot在线查额",
+      "depends_on": [],
+      "file": "docs/archive/0.20.0/task/T40.json"
+    }
+  },
+  "topics": {
+    "SharedPolicyCore": {
+      "changes": [
+        "C268"
+      ]
+    },
+    "SystemOverview": {
+      "changes": [
+        "C269",
+        "C270"
+      ]
+    },
+    "MenuBarIndicator": {
+      "changes": [
+        "C274",
+        "C275",
+        "C276"
+      ]
+    },
+    "SubscriptionQuota": {
+      "tasks": [
+        "T40"
+      ]
+    }
+  }
+}
