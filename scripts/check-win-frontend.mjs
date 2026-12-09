@@ -201,7 +201,15 @@ if (/\bPANEL\b/.test(appSource)) {
     if (handlers.length) fail(`${page} 使用内联事件属性 (CSP 拦截): ${handlers[0]}`);
   }
 
-  const lib = readFileSync(join(repoRoot, "apps/win/src-tauri/src/lib.rs"), "utf8");
+  // C269: lib.rs 已拆为 desktop/ 子模块, generate_handler! 可能在任意 src/*.rs;
+  // 递归扫描全部 Rust 源, 避免拆分后误判清单为空。
+  const rustSources = (dir) =>
+    readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
+      const full = join(dir, entry.name);
+      if (entry.isDirectory()) return rustSources(full);
+      return entry.name.endsWith(".rs") ? [readFileSync(full, "utf8")] : [];
+    });
+  const lib = rustSources(join(repoRoot, "apps/win/src-tauri/src")).join("\n");
   const buildRs = readFileSync(join(repoRoot, "apps/win/src-tauri/build.rs"), "utf8");
   const handler = (lib.match(/generate_handler!\[([\s\S]*?)\]\)/)?.[1] || "")
     .split(",").map((item) => item.trim().split("::").pop()).filter(Boolean);

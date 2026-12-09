@@ -1,18 +1,17 @@
 //! 专用代理的出口探测与受管订阅放行决策。
 
+use collector_provider::egress_trace::{
+    is_country_code, parse_trace as parse_shared_trace, FALLBACK_TRACE_URL, PRIMARY_TRACE_URL,
+};
 use collector_provider::{HttpClient, HttpRequest};
 use collector_runtime::CancellationToken;
 use serde_json::Value;
 use std::collections::{BTreeMap, HashMap};
-use std::net::IpAddr;
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::Duration;
 
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) struct Trace {
-    pub country: String,
-    pub masked_ip: String,
-}
+/// C269: 出口 Trace 解析与 IP 脱敏由 `collector-provider::egress_trace` 唯一实现。
+pub(crate) use collector_provider::egress_trace::Trace;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum ProbeError {
@@ -37,8 +36,6 @@ impl ProbeError {
 }
 
 /// 首次探测使用 Cloudflare 主信标；失败后退避并改用备用的 1.1.1.1 信标。
-const PRIMARY_TRACE_URL: &str = "https://cloudflare.com/cdn-cgi/trace";
-const FALLBACK_TRACE_URL: &str = "https://1.1.1.1/cdn-cgi/trace";
 const PRIMARY_TIMEOUT: Duration = Duration::from_secs(3);
 const FALLBACK_TIMEOUT: Duration = Duration::from_secs(5);
 const RETRY_BACKOFF: Duration = Duration::from_millis(400);
@@ -48,25 +45,6 @@ const MAX_TRACE_BODY_BYTES: usize = 4096;
 pub(crate) struct Rule {
     pub country: String,
     pub port: u16,
-}
-
-fn is_country_code(code: &str) -> bool {
-    // ISO 3166-1 alpha-2 (249 个正式分配项)；拒绝 Trace 的未知及 CLDR 宏地区码。
-    const COUNTRIES: &str = "AD AE AF AG AI AL AM AO AQ AR AS AT AU AW AX AZ \
-        BA BB BD BE BF BG BH BI BJ BL BM BN BO BQ BR BS BT BV BW BY BZ \
-        CA CC CD CF CG CH CI CK CL CM CN CO CR CU CV CW CX CY CZ \
-        DE DJ DK DM DO DZ EC EE EG EH ER ES ET FI FJ FK FM FO FR \
-        GA GB GD GE GF GG GH GI GL GM GN GP GQ GR GS GT GU GW GY \
-        HK HM HN HR HT HU ID IE IL IM IN IO IQ IR IS IT JE JM JO JP \
-        KE KG KH KI KM KN KP KR KW KY KZ LA LB LC LI LK LR LS LT LU LV LY \
-        MA MC MD ME MF MG MH MK ML MM MN MO MP MQ MR MS MT MU MV MW MX MY MZ \
-        NA NC NE NF NG NI NL NO NP NR NU NZ OM PA PE PF PG PH PK PL PM PN PR PS PT PW PY \
-        QA RE RO RS RU RW SA SB SC SD SE SG SH SI SJ SK SL SM SN SO SR SS ST SV SX SY SZ \
-        TC TD TF TG TH TJ TK TL TM TN TO TR TT TV TW TZ UA UG UM US UY UZ \
-        VA VC VE VG VI VN VU WF WS YE YT ZA ZM ZW";
-    COUNTRIES
-        .split_ascii_whitespace()
-        .any(|country| country == code)
 }
 
 /// 缺字段表示未启用；出现但格式无效则阻断，不能退化为未分组。
@@ -195,46 +173,7 @@ pub(crate) fn decide(expected: &str, trace: &Trace) -> Result<(), ProbeError> {
 }
 
 fn parse_trace(body: &[u8]) -> Result<Trace, ProbeError> {
-    let content = std::str::from_utf8(body).map_err(|_| ProbeError::UnknownCountry)?;
-    let mut country = None;
-    let mut ip = None;
-    for line in content.lines() {
-        if let Some(value) = line.strip_prefix("loc=") {
-            if country.replace(value).is_some() {
-                return Err(ProbeError::UnknownCountry);
-            }
-        }
-        if let Some(value) = line.strip_prefix("ip=") {
-            if ip.replace(value).is_some() {
-                return Err(ProbeError::UnknownCountry);
-            }
-        }
-    }
-    let country = country.ok_or(ProbeError::UnknownCountry)?;
-    if !is_country_code(country) {
-        return Err(ProbeError::UnknownCountry);
-    }
-    let address = ip
-        .ok_or(ProbeError::UnknownCountry)?
-        .parse::<IpAddr>()
-        .map_err(|_| ProbeError::UnknownCountry)?;
-    let masked_ip = match address {
-        IpAddr::V4(address) => {
-            let octets = address.octets();
-            format!("{}.{}.***.***", octets[0], octets[1])
-        }
-        IpAddr::V6(address) => {
-            let parts = address.segments();
-            format!(
-                "{:x}:{:x}:****:****:****:****:****:****",
-                parts[0], parts[1]
-            )
-        }
-    };
-    Ok(Trace {
-        country: country.to_owned(),
-        masked_ip,
-    })
+    parse_shared_trace(body).ok_or(ProbeError::UnknownCountry)
 }
 
 #[cfg(test)]

@@ -28,7 +28,6 @@ private func expect(
     }
 }
 
-@main
 @MainActor
 struct SubscriptionBrandGlyphHarness {
     static func main() throws {

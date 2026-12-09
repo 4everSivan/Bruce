@@ -6,6 +6,7 @@ members = [
     "crates/collector-request-log",
     "crates/collector-aggregate",
     "crates/collector-runtime",
+    "crates/collector-secure-fs",
     "crates/collector-provider",
     "crates/collector-credential",
     "crates/collector-application",

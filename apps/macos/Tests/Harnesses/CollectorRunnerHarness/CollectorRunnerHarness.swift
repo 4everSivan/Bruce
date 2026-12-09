@@ -195,10 +195,19 @@ private struct RunnerFixture {
     }
 }
 
-@main
 @MainActor
 struct CollectorRunnerHarness {
     static func main() async throws {
+        guard CommandLine.arguments.count >= 2 else {
+            throw RunnerTestFailure.expectation(
+                "expected an absolute Rust Collector path"
+            )
+        }
+        try await run(rustURL: URL(fileURLWithPath: CommandLine.arguments[1]))
+    }
+
+    /// 测试入口 (C270): 由 XCTest 提供 Rust Collector 路径, 不读 CLI 参数。
+    static func run(rustURL: URL) async throws {
         try await requestUsesAbsolutePathsAndPrivateStdin()
         try await enforcesModuleConcurrency()
         try await handlesTimeoutCancellationAndCrash()
@@ -224,7 +233,7 @@ struct CollectorRunnerHarness {
         try await runInputDeniesQuotasWhenCredentialCorrupted()
         try await runInputDeniesQuotasWhenProviderDisabled()
         try await unavailableRustAdapterFailsClosed()
-        try await runsRustCollector()
+        try await runsRustCollector(rustURL: rustURL)
         try await codexBatchResolverMaxConcurrencyIs4()
         try await codexBatchResolverOutputOrderStable()
         print("CollectorRunner tests passed: 28")
@@ -518,13 +527,7 @@ struct CollectorRunnerHarness {
         }
     }
 
-    private static func runsRustCollector() async throws {
-        guard CommandLine.arguments.count >= 2 else {
-            throw RunnerTestFailure.expectation(
-                "expected an absolute Rust Collector path"
-            )
-        }
-        let rustURL = URL(fileURLWithPath: CommandLine.arguments[1])
+    private static func runsRustCollector(rustURL: URL) async throws {
         try runnerExpect(
             FileManager.default.isExecutableFile(atPath: rustURL.path),
             "configured Rust Collector is not executable"

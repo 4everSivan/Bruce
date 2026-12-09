@@ -23,7 +23,9 @@ use super::jsonl_adapters::{dedupe_key, DedupeRule, DedupedAggregator};
 use super::{
     line_may_match, number_u64, parse_json_line, timestamp_number, SourceScan, SourceScanError,
 };
-use crate::cache_util::{load_json_cache, write_json_atomic, CacheLoad};
+use crate::cache_util::{
+    file_identity, load_json_cache, source_roots_digest, write_json_atomic, CacheLoad,
+};
 use crate::jsonl_cache::{
     file_drift_notice, join_notices, truncated_usage_notice, unreadable_files_notice,
     CachedFilePayload, JsonlAggregator, JsonlFileSignature, JsonlObservation, UsageProbe,
@@ -169,7 +171,7 @@ fn scan_dsh(
     // 遍历顺序由文件系统给出; 排序让去重取舍与 payload 顺序在机器之间稳定。
     candidates.sort_by(|left, right| left.path.cmp(&right.path));
 
-    let cache_path = cache_root.map(dsh_cache_path);
+    let cache_path = cache_root.map(|root| dsh_cache_path(root, sessions_root));
     let mut previous = BTreeMap::new();
     if let Some(cache_path) = cache_path.as_deref() {
         match load_json_cache::<DshCacheFile>(cache_path) {
@@ -309,8 +311,15 @@ fn dsh_cache_identity_matches(cache: &DshCacheFile) -> bool {
         && cache.aggregation_version == DSH_CACHE_AGGREGATION_VERSION
 }
 
-fn dsh_cache_path(cache_root: &Path) -> PathBuf {
-    cache_root.join("dsh-sessions-v1.json")
+/// C269: 缓存文件名带上会话根摘要, 多个 dsh 根共用同一缓存目录时互不覆盖。
+fn dsh_cache_path(cache_root: &Path, sessions_root: &Path) -> PathBuf {
+    let digest = source_roots_digest("bruce-dsh-sessions-v1", &[sessions_root.to_path_buf()]);
+    cache_root.join(format!("dsh-sessions-v1-{digest}.json"))
+}
+
+#[cfg(test)]
+pub(super) fn dsh_cache_path_for_tests(cache_root: &Path, sessions_root: &Path) -> PathBuf {
+    dsh_cache_path(cache_root, sessions_root)
 }
 
 fn dsh_path_key(path: &Path) -> String {
@@ -414,19 +423,6 @@ fn dsh_file_signature(metadata: &fs::Metadata) -> JsonlFileSignature {
         inode,
         size: metadata.len(),
         modified_ns,
-    }
-}
-
-fn file_identity(metadata: &fs::Metadata) -> (u64, u64) {
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::MetadataExt;
-        (metadata.dev(), metadata.ino())
-    }
-    #[cfg(not(unix))]
-    {
-        let _ = metadata;
-        (0, 0)
     }
 }
 

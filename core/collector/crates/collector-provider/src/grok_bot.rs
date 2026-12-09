@@ -9,7 +9,6 @@ use crate::{
     clamp_percent, invalid_credential, provider_headers, send_json, service_result, window,
     CancellationToken, HttpClient, ProviderError, ProviderRequest, QuotaProvider,
 };
-use chrono::DateTime;
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 
@@ -168,9 +167,7 @@ fn parse_expiry_secs(value: Option<&Value>) -> Option<i64> {
             if let Ok(num) = trimmed.parse::<f64>() {
                 Some(num)
             } else {
-                return DateTime::parse_from_rfc3339(trimmed)
-                    .ok()
-                    .map(|dt| dt.timestamp());
+                return collector_domain::parse_rfc3339_utc(trimmed).map(|dt| dt.timestamp());
             }
         }
         _ => None,
@@ -435,9 +432,9 @@ fn parse_optional_rfc3339(value: Option<&Value>) -> Result<Option<i64>, Provider
             if trimmed.is_empty() {
                 return Ok(None);
             }
-            DateTime::parse_from_rfc3339(trimmed)
+            collector_domain::parse_rfc3339_utc(trimmed)
                 .map(|dt| Some(dt.timestamp()))
-                .map_err(|_| format_drift())
+                .ok_or_else(format_drift)
         }
         Some(_) => Err(format_drift()),
     }

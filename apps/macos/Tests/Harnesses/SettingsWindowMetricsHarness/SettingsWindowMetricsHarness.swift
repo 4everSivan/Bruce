@@ -26,7 +26,6 @@ private func expect(
     }
 }
 
-@main
 struct SettingsWindowMetricsHarness {
     static func main() throws {
         try defaultSize()

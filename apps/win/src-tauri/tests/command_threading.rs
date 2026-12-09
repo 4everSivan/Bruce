@@ -2,10 +2,17 @@
 //!
 //! Tauri 2 的同步 command 在主线程执行, 期间托盘、看板与设置窗口全部失去响应;
 //! 网络调用必须在 `async fn` command 内经 `off_main_thread` 放到阻塞线程池。
-//! 本用例逐个解析 `src/lib.rs` 中的 `#[tauri::command]` 函数体, 同步 command 一旦
-//! 直接调用下列网络入口即失败 (能在回退为同步 fn 时变红)。
+//! 本用例逐个解析 `src/lib.rs` 与 `src/desktop/commands/` 中的 `#[tauri::command]`
+//! 函数体, 同步 command 一旦直接调用下列网络入口即失败 (能在回退为同步 fn 时变红)。
 
-const LIB: &str = include_str!("../src/lib.rs");
+const SOURCES: &[&str] = &[
+    include_str!("../src/lib.rs"),
+    include_str!("../src/desktop/commands/credentials.rs"),
+    include_str!("../src/desktop/commands/dashboard.rs"),
+    include_str!("../src/desktop/commands/settings.rs"),
+    include_str!("../src/desktop/commands/stepfun.rs"),
+    include_str!("../src/desktop/commands/windows.rs"),
+];
 
 /// 会发起阻塞 HTTP 的入口 (credentials 设备码 / 订阅试查 / 采集链路) 与 ureq 直用。
 const NETWORK_ENTRY_POINTS: &[&str] = &[
@@ -68,25 +75,29 @@ struct Command<'a> {
 
 fn commands() -> Vec<Command<'static>> {
     let mut found = Vec::new();
-    let mut cursor = 0;
-    while let Some(offset) = LIB[cursor..].find("#[tauri::command]") {
-        let attribute_end = cursor + offset + "#[tauri::command]".len();
-        let signature_start =
-            attribute_end + LIB[attribute_end..].find("fn ").expect("command 后应有 fn");
-        let prefix = LIB[attribute_end..signature_start].trim();
-        let is_async = prefix.ends_with("async");
-        let name_start = signature_start + 3;
-        let name_end = name_start
-            + LIB[name_start..]
-                .find(['(', '<'])
-                .expect("函数名后应有参数表");
-        let body_start = name_end + LIB[name_end..].find('{').expect("函数体");
-        found.push(Command {
-            name: &LIB[name_start..name_end],
-            is_async,
-            body: function_body(LIB, body_start),
-        });
-        cursor = body_start;
+    for &source in SOURCES {
+        let mut cursor = 0;
+        while let Some(offset) = source[cursor..].find("#[tauri::command]") {
+            let attribute_end = cursor + offset + "#[tauri::command]".len();
+            let signature_start = attribute_end
+                + source[attribute_end..]
+                    .find("fn ")
+                    .expect("command 后应有 fn");
+            let prefix = source[attribute_end..signature_start].trim();
+            let is_async = prefix.ends_with("async");
+            let name_start = signature_start + 3;
+            let name_end = name_start
+                + source[name_start..]
+                    .find(['(', '<'])
+                    .expect("函数名后应有参数表");
+            let body_start = name_end + source[name_end..].find('{').expect("函数体");
+            found.push(Command {
+                name: &source[name_start..name_end],
+                is_async,
+                body: function_body(source, body_start),
+            });
+            cursor = body_start;
+        }
     }
     found
 }

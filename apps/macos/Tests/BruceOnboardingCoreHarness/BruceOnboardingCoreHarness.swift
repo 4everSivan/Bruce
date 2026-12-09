@@ -19,7 +19,6 @@ enum IsNonInteractiveEnvironment {
 
 // MARK: - Harness
 
-@main
 @MainActor
 struct BruceOnboardingCoreHarness {
     static func main() async throws {

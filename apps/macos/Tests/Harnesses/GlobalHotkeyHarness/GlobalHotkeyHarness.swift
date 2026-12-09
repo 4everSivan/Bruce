@@ -22,7 +22,6 @@ private func expect(
     }
 }
 
-@main
 struct GlobalHotkeyHarness {
     static func main() throws {
         try hotkeyCodableRoundTrip()

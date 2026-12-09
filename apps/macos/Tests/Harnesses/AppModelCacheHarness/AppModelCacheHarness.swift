@@ -25,7 +25,6 @@ private func expect(
     }
 }
 
-@main
 @MainActor
 struct AppModelCacheHarness {
     static func main() throws {

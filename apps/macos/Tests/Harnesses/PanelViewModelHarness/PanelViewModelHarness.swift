@@ -252,7 +252,6 @@ private let readyStatuses: [DashboardModule: ModuleStatus] = [
     .agentUsage: ModuleStatus(state: .fresh, detail: nil),
 ]
 
-@main
 struct PanelViewModelHarness {
     @MainActor
     static func main() throws {
@@ -3166,16 +3165,19 @@ struct PanelViewModelHarness {
     }
 
     private static func resolveRepoRoot() -> URL {
-        if CommandLine.arguments.count > 1 {
-            return URL(fileURLWithPath: CommandLine.arguments[1], isDirectory: true)
+        if let root = ProcessInfo.processInfo.environment["BRUCE_REPO_ROOT"], !root.isEmpty {
+            return URL(fileURLWithPath: root, isDirectory: true)
         }
-        return URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent() // PanelViewModelHarness.swift -> PanelViewModelHarness/
-            .deletingLastPathComponent() // -> Harnesses/
-            .deletingLastPathComponent() // -> Tests/
-            .deletingLastPathComponent() // -> macos/
-            .deletingLastPathComponent() // -> apps/
-            .deletingLastPathComponent() // -> repoRoot
+        var candidate = URL(fileURLWithPath: #filePath)
+        while candidate.path != "/" {
+            if FileManager.default.fileExists(
+                atPath: candidate.appendingPathComponent("core/collector/Cargo.toml").path
+            ) {
+                return candidate
+            }
+            candidate.deleteLastPathComponent()
+        }
+        return URL(fileURLWithPath: #filePath).deletingLastPathComponent()
     }
 
     private static func unwrap<T>(_ value: T?) throws -> T {

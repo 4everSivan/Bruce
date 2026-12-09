@@ -38,102 +38,102 @@ let package = Package(
             name: "BruceApp",
             dependencies: ["BruceAppCore", "BruceOnboardingCore", "BruceGlassSurfaceCore"]
         ),
-        .executableTarget(
+        .testTarget(
             name: "BruceOnboardingCoreHarness",
             dependencies: ["BruceOnboardingCore"],
             path: "Tests/BruceOnboardingCoreHarness"
         ),
-        .executableTarget(
+        .testTarget(
             name: "ArtifactStoreHarness",
             dependencies: ["BruceAppCore", "BruceOnboardingCore"],
             path: "Tests/Harnesses/ArtifactStoreHarness"
         ),
-        .executableTarget(
+        .testTarget(
             name: "BruceRequestLogHarness",
             dependencies: ["BruceAppCore", "BruceOnboardingCore"],
             path: "Tests/Harnesses/RequestLogHarness"
         ),
-        .executableTarget(
+        .testTarget(
             name: "CollectorRunnerHarness",
             dependencies: ["BruceAppCore", "BruceOnboardingCore"],
             path: "Tests/Harnesses/CollectorRunnerHarness"
         ),
-        .executableTarget(
+        .testTarget(
             name: "RefreshSchedulerHarness",
             dependencies: ["BruceAppCore", "BruceOnboardingCore"],
             path: "Tests/Harnesses/RefreshSchedulerHarness"
         ),
-        .executableTarget(
+        .testTarget(
             name: "NativeLifecycleHarness",
             dependencies: ["BruceAppCore", "BruceOnboardingCore"],
             path: "Tests/Harnesses/NativeLifecycleHarness"
         ),
-        .executableTarget(
+        .testTarget(
             name: "DiagnosticsHarness",
             dependencies: ["BruceAppCore", "BruceOnboardingCore"],
             path: "Tests/Harnesses/DiagnosticsHarness"
         ),
-        .executableTarget(
+        .testTarget(
             name: "LocalIntegrationHarness",
             dependencies: ["BruceAppCore", "BruceOnboardingCore"],
             path: "Tests/Harnesses/LocalIntegrationHarness"
         ),
-        .executableTarget(
+        .testTarget(
             name: "PanelViewModelHarness",
             dependencies: ["BruceAppCore", "BruceOnboardingCore"],
             path: "Tests/Harnesses/PanelViewModelHarness"
         ),
-        .executableTarget(
+        .testTarget(
             name: "PanelParityHarness",
             dependencies: ["BruceAppCore"],
             path: "Tests/Harnesses/PanelParityHarness"
         ),
-        .executableTarget(
+        .testTarget(
             name: "SubscriptionCredentialsHarness",
             dependencies: ["BruceAppCore", "BruceOnboardingCore"],
             path: "Tests/Harnesses/SubscriptionCredentialsHarness"
         ),
-        .executableTarget(
+        .testTarget(
             name: "GlobalHotkeyHarness",
             dependencies: ["BruceAppCore", "BruceOnboardingCore"],
             path: "Tests/Harnesses/GlobalHotkeyHarness"
         ),
-        .executableTarget(
+        .testTarget(
             name: "AppModelCacheHarness",
             dependencies: ["BruceAppCore", "BruceOnboardingCore"],
             path: "Tests/Harnesses/AppModelCacheHarness"
         ),
-        .executableTarget(
+        .testTarget(
             name: "DashboardGlassSurfaceHarness",
             dependencies: ["BruceGlassSurfaceCore"],
             path: "Tests/Harnesses/DashboardGlassSurfaceHarness"
         ),
-        .executableTarget(
+        .testTarget(
             name: "SubscriptionRefreshControlHarness",
             dependencies: ["BruceAppCore", "BruceOnboardingCore"],
             path: "Tests/Harnesses/SubscriptionRefreshControlHarness"
         ),
-        .executableTarget(
+        .testTarget(
             name: "SubscriptionBrandGlyphHarness",
             dependencies: ["BruceAppCore", "BruceOnboardingCore"],
             path: "Tests/Harnesses/SubscriptionBrandGlyphHarness"
         ),
-        .executableTarget(
+        .testTarget(
             name: "DashboardStatusToneHarness",
             dependencies: ["BruceAppCore", "BruceOnboardingCore"],
             path: "Tests/Harnesses/DashboardStatusToneHarness"
         ),
-        .executableTarget(
+        .testTarget(
             name: "SoftwareUpdateHarness",
             dependencies: ["BruceAppCore"],
             path: "Tests/Harnesses/SoftwareUpdateHarness"
         ),
-        .executableTarget(
+        .testTarget(
             name: "SettingsWindowMetricsHarness",
             dependencies: ["BruceAppCore"],
             path: "Tests/Harnesses/SettingsWindowMetricsHarness"
         ),
-        .executableTarget(
+        .testTarget(
             name: "PricingCatalogSyncHarness",
             dependencies: ["BruceAppCore", "BruceOnboardingCore"],
             path: "Tests/Harnesses/PricingCatalogSyncHarness"

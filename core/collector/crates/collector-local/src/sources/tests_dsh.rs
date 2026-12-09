@@ -494,7 +494,7 @@ fn dsh_cancellation_returns_typed_runtime_error() {
         Err(super::SourceScanError::Runtime(RuntimeError::Cancelled))
     ));
     assert!(
-        !cache_root.join("dsh-sessions-v1.json").exists(),
+        !super::dsh::dsh_cache_path_for_tests(&cache_root, &root.join("sessions")).exists(),
         "取消的扫描不得落盘部分缓存"
     );
     fs::remove_dir_all(root).ok();
@@ -579,7 +579,8 @@ fn dsh_cache_hits_unchanged_files_and_rebuilds_appended_frames() {
     assert_eq!(today(&appended).total, 12 + 5 + 24);
 
     // 缓存条目损坏: 计入 cache_corruptions 并整体重建, 结果不变。
-    fs::write(cache_root.join("dsh-sessions-v1.json"), b"not-json").unwrap();
+    let cache_path = super::dsh::dsh_cache_path_for_tests(&cache_root, &root);
+    fs::write(cache_path, b"not-json").unwrap();
     let repaired =
         scan_dsh_cached(&root, &window(), &cache_root, &CancellationToken::new()).unwrap();
     assert_eq!(repaired.contribution, expected.contribution);
@@ -768,7 +769,7 @@ fn dsh_cache_version_mismatch_invalidates_instead_of_corrupting() {
         ],
     );
     let cold = scan_dsh_cached(&root, &window(), &cache_root, &CancellationToken::new()).unwrap();
-    let cache_path = cache_root.join("dsh-sessions-v1.json");
+    let cache_path = super::dsh::dsh_cache_path_for_tests(&cache_root, &root);
     let content = fs::read_to_string(&cache_path).unwrap();
     fs::write(
         &cache_path,

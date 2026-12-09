@@ -115,6 +115,13 @@ pub(crate) fn execute_quota_accounts(
     for result in results.into_iter().flatten() {
         output.services.push(result.service);
         output.diagnostics.extend(result.diagnostics);
+        // C269: credentialUpdates 即写回的刷新凭据, 计数不再恒 0。
+        if !result.credential_updates.is_empty() {
+            context
+                .metrics
+                .credential_refresh_count
+                .fetch_add(result.credential_updates.len(), Ordering::AcqRel);
+        }
         output.credential_updates.extend(result.credential_updates);
         output
             .credential_challenges

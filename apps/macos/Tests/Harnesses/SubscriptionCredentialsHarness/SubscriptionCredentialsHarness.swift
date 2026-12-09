@@ -28,7 +28,6 @@ private func credentialsExpect(
 /// - 无应用凭证且外部来源未允许时仅保留 providerMeta, Collector 不回退主机凭证
 /// - 禁用 provider 时两者皆无
 /// - Coordinator: codex / 未知账号跳过; 成功写回可加载
-@main
 @MainActor
 struct SubscriptionCredentialsHarness {
     static func main() async throws {

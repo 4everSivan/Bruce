@@ -460,30 +460,8 @@ fn row_to_entry(row: &rusqlite::Row<'_>) -> rusqlite::Result<RequestLogEntry> {
     })
 }
 
-#[cfg(unix)]
-fn restrict_directory(path: &Path) {
-    use std::os::unix::fs::PermissionsExt;
-    let _ = std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o700));
-}
-
-#[cfg(not(unix))]
-fn restrict_directory(_path: &Path) {}
-
-#[cfg(unix)]
-fn restrict_database_files(path: &Path) {
-    use std::os::unix::fs::PermissionsExt;
-    let mut candidates = vec![path.to_path_buf()];
-    if let Some(name) = path.file_name().and_then(|value| value.to_str()) {
-        candidates.push(path.with_file_name(format!("{name}-wal")));
-        candidates.push(path.with_file_name(format!("{name}-shm")));
-    }
-    for candidate in candidates {
-        let _ = std::fs::set_permissions(&candidate, std::fs::Permissions::from_mode(0o600));
-    }
-}
-
-#[cfg(not(unix))]
-fn restrict_database_files(_path: &Path) {}
+// C269: 目录 / 数据库文件权限收紧统一走 collector-secure-fs。
+use collector_secure_fs::{restrict_database_files, restrict_directory};
 
 #[cfg(test)]
 mod tests {

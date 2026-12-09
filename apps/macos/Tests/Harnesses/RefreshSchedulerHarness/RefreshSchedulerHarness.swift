@@ -4,18 +4,20 @@ import BruceOnboardingCore
 
 // MARK: - Harness
 
-@main
 @MainActor
 struct RefreshSchedulerHarness {
     static func main() async throws {
         guard CommandLine.arguments.count == 2 else {
             throw RefreshTestFailure.expectation("expected repository root")
         }
-        let repository = URL(
+        try await run(repository: URL(
             fileURLWithPath: CommandLine.arguments[1],
             isDirectory: true
-        )
+        ))
+    }
 
+    /// 测试入口 (C270): 由 XCTest 提供仓库根, 不读 CLI 参数。
+    static func run(repository: URL) async throws {
         print("Refresh scheduler: timer")
         try await timerFiresTriggersRefresh(repository: repository)
         print("Refresh scheduler: manual rerun")

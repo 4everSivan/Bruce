@@ -113,9 +113,9 @@ pub fn timestamp_iso(now_ms: i64) -> String {
 /// 解析 service 的时间戳字段 (RFC 3339, 可带小数秒 / epoch 秒 / epoch 毫秒) 为毫秒。
 pub fn parse_ms(value: Option<&Value>) -> Option<i64> {
     match value? {
-        Value::String(text) => chrono::DateTime::parse_from_rfc3339(text)
-            .ok()
-            .map(|dt| dt.timestamp_millis()),
+        Value::String(text) => {
+            collector_domain::parse_rfc3339_utc(text).map(|dt| dt.timestamp_millis())
+        }
         // C254: 接受浮点秒/毫秒，并在秒→毫秒处做饱和转换，避免极大值溢出回绕。
         Value::Number(number) => {
             let raw = number.as_f64()?;
@@ -454,7 +454,7 @@ pub fn is_qualified_previous(service: &Value) -> bool {
     let captured = service
         .get("capturedAt")
         .and_then(Value::as_str)
-        .is_some_and(|text| chrono::DateTime::parse_from_rfc3339(text).is_ok());
+        .is_some_and(|text| collector_domain::parse_rfc3339_utc(text).is_some());
     if !captured {
         return false;
     }

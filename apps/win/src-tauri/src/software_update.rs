@@ -637,24 +637,8 @@ pub mod desktop_impl {
 
     #[cfg(windows)]
     fn open_release_url(url: &str) -> Result<(), String> {
-        use windows_sys::Win32::UI::Shell::ShellExecuteW;
-        let operation: Vec<u16> = "open\0".encode_utf16().collect();
-        let file: Vec<u16> = format!("{url}\0").encode_utf16().collect();
-        let result = unsafe {
-            ShellExecuteW(
-                std::ptr::null_mut(),
-                operation.as_ptr(),
-                file.as_ptr(),
-                std::ptr::null(),
-                std::ptr::null(),
-                1,
-            )
-        };
-        if result as isize > 32 {
-            Ok(())
-        } else {
-            Err("OPEN_PAGE_FAILED".to_owned())
-        }
+        // C269: `ShellExecuteW` 统一由 platform 模块封装。
+        crate::platform::open_url(url).map_err(|_| "OPEN_PAGE_FAILED".to_owned())
     }
 
     #[cfg(not(windows))]

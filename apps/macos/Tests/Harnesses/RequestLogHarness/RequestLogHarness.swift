@@ -101,14 +101,17 @@ private func settle(until condition: () -> Bool) async throws {
     try expect(condition(), "async work did not settle")
 }
 
-@main
 struct RequestLogHarness {
     static func main() async throws {
         guard CommandLine.arguments.count == 2 else {
             print("usage: BruceRequestLogHarness <repository-root>")
             exit(2)
         }
-        let repository = URL(fileURLWithPath: CommandLine.arguments[1])
+        try await run(repository: URL(fileURLWithPath: CommandLine.arguments[1]))
+    }
+
+    /// 测试入口 (C270): 不读 CLI 参数、不退出进程。
+    static func run(repository: URL) async throws {
         try await clientDecodesPage()
         try await clientMapsCollectorError()
         try await missingExecutableFailsClosed()

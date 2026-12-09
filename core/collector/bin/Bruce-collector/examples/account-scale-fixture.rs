@@ -72,7 +72,6 @@ fn main() -> io::Result<()> {
         "diagnostics": diagnostics,
         "metrics": {
             "http_request_count": output.metrics.http_request_count,
-            "retry_count": output.metrics.retry_count,
             "credential_refresh_count": output.metrics.credential_refresh_count,
             "physical_disk_read_bytes": physical_disk_read_bytes,
             "fixture_http_calls": http.calls.load(Ordering::Acquire),
