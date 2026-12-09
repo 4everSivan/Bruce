@@ -74,7 +74,7 @@
     "C277": {
       "title": "官网对齐仪表盘 380pt 收窄与顶栏精简版式",
       "type": "Enhancement",
-      "status": "verified",
+      "status": "closed",
       "branch": "fix/C277-website-dashboard-380",
       "topic": "OfficialWebsite",
       "version": "0.20.1",
