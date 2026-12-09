@@ -82,7 +82,7 @@
   "cards": {
     "C268": {
       "title": "Swift 价卡/软件更新决策切换共享策略 FFI 与跨端重复映射收敛",
-      "status": "in_progress",
+      "status": "verified",
       "branch": "fix/C268-swift-policy-ffi-cutover",
       "topic": "SharedPolicyCore",
       "file": "docs/devel/change/C268.json"
