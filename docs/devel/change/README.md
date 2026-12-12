@@ -1,6 +1,6 @@
 # 变更与核验卡池 (change/)
 
-> **created**: 2026-09-23 ｜ **last-change**: 2026-11-24 ｜ **status**: active
+> **created**: 2026-09-23 ｜ **last-change**: 2026-12-12 ｜ **status**: active
 
 ## 1. 简介
 
@@ -12,7 +12,7 @@ C 卡承载缺陷修复、功能回调、参数或契约调整及重构，记录
 
 | 入口 | 用途 | 维护时机 |
 |---|---|---|
-| [变更卡模板](../../standards/change-template.json) | 复制生成真实 C 卡 | 建卡时替换示例字段 |
+| [变更卡模板](../../standards/change-template.json) | 由 A6 生成真实 C 卡 | 建卡时替换示例字段 |
 | [index.json](index.json) | `cards` 保存活跃卡路由，`topics` 关联设计主题 | 建卡、转状态、闭环时；归档时移出本批次登记 |
 | [设计中心](../design/README.md) | 定位具体设计正文与主题 | 建卡前及规则回写时 |
 | [待办池](../todo/README.md) | 接收尚未入轨事项 | 建卡登记后移出对应行 |
@@ -20,7 +20,7 @@ C 卡承载缺陷修复、功能回调、参数或契约调整及重构，记录
 
 ## 3. 建卡与状态规则
 
-建卡前先运行 `scripts/adflow-verify --scaffold new-card --plan --track change --design-topic <主题> --title <标题> --card-version <批次> --branch <分支> --todo <待办行文本> --json`；`executable` 为 true 后按 `writes` / `topics` / `todo` 创建卡片、登记总账并删除待办行，禁止手抄模板或手写登记；为 false 时先补齐 `missing` 输入再重跑。这些命令由 Agent 执行，人类只需用自然语言提出需求。
+明确的直接需求无需先写待办再删除。建卡前先运行 `scripts/adflow-verify --scaffold new-card --plan --track change --design-topic <主题> --title <标题> --card-version <批次> --branch <分支> [--todo <待办行文本>] --json`；`executable` 为 true 后按[写入与交接](../../README.md#5-写入与交接)核对计划，用 `--apply` 落盘，禁止手抄模板或手写登记；为 false 时先补齐 `missing` 输入再重跑。这些命令由 Agent 执行，人类只需用自然语言提出需求。
 
 卡号由计划给出（口径同 `scripts/adflow-verify --next-id change`），如 `C001`：它覆盖现行总账、各归档批次总账与归档目录，以及本机其他工作树和本地/远端跟踪分支中的最大编号，跨版本不重置。该结果不是原子预占，合入主干前须在合并结果上校验（见 [AGENTS.md](../../../AGENTS.md) 五.1），结合 `ID_DUPLICATE` 和 Git 冲突检查；撞号先修正卡号及引用，不得覆盖另一事项。
 
@@ -45,7 +45,7 @@ C 卡承载缺陷修复、功能回调、参数或契约调整及重构，记录
 
 ## 4. 执行与收口
 
-1. **建卡登记**：复制模板，填写目标和验收契约，在 `index.json.cards` 登记路径及同一状态；来自 todo 的事项同时删除原行。
+1. **建卡登记**：按计划生成卡片，填写目标和验收契约，在 `index.json.cards` 登记路径及同一状态；来自 todo 的事项同时删除原行。
 2. **预检与修复**：在授权范围内运行 `precheck.command`。若已修复，保存证据并跳过重复编码，仍执行后续核验；否则运行适用回调、修复并补针对性回归。
 3. **实测与确认**：逐项比对验收条件，记录命令、实际输出及 `local-YYYYMMDD-HH` 或纯数字 `run_id`。所有业务验收项满足后运行 `scripts/adflow-verify --card <卡号> --receipt`，以节点回执汇报并请求确认；人工明确确认后摘录真实 `user_quote` 与 `signoff`，不得用测试输出代替确认。
 4. **预检 `verified`**：保持当前卡片及索引状态，执行下列命令；Exit 0 后再同步两处状态为 `verified`，以节点回执复核。
@@ -63,7 +63,7 @@ scripts/adflow-verify --card C001 --to verified --record
 scripts/adflow-verify --card C001 --to closed --record
 ```
 
-每次预检 Exit 0 后，同步状态再运行下列命令复核，并把输出的节点回执按 [AGENTS.md](../../../AGENTS.md) 二.3 的格式转交人类（只填「未覆盖」「需要你」两行）。`--record` 只回写本卡真实 `gate`，不会变更卡片或索引状态；结构通过仍需人工核对业务证据。失败处理沿用 [共同校验规则](../../README.md#4-校验与收口)，不手改 gate 消除失败。
+每次预检 Exit 0 且核对验收后，用相同卡号和目标将 `--record` 换成 `--sync` 同步状态再运行下列命令复核，并把输出的节点回执按 [AGENTS.md](../../../AGENTS.md) 二.3 的格式转交人类（只填「未覆盖」「需要你」两行）。`--record` 只回写本卡真实 `gate`，不会变更卡片或索引状态；结构通过仍需人工核对业务证据。失败处理沿用 [共同校验规则](../../README.md#4-校验与收口)，不手改 gate 消除失败。
 
 ```bash
 scripts/adflow-verify --card C001 --receipt

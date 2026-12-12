@@ -8,6 +8,7 @@
   "branch": "fix/C[001~999]-[short-desc]",
   "is_hotfix": false,
 
+  "handoff": {},
   "target": {
     "module": "模块名",
     "component": "组件名",
@@ -94,7 +95,7 @@
   },
   "gate": {
     "tool": "adflow-verify",
-    "version": "1.8.1",
+    "version": "1.9.0",
     "ran_at": "",
     "exit_code": null
   }

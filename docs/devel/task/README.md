@@ -1,6 +1,6 @@
 # 阶段任务卡池 (task/)
 
-> **created**: 2026-09-23 ｜ **last-change**: 2026-11-24 ｜ **status**: active
+> **created**: 2026-09-23 ｜ **last-change**: 2026-12-12 ｜ **status**: active
 
 ## 1. 简介
 
@@ -12,7 +12,7 @@ T 卡把已批准设计拆成可执行、可验收的能力单元，用 `depends
 
 | 入口 | 用途 | 维护时机 |
 |---|---|---|
-| [任务卡模板](../../standards/task-template.json) | 复制生成真实 T 卡 | 阶段拆解与建卡时 |
+| [任务卡模板](../../standards/task-template.json) | 由 A6 生成真实 T 卡 | 阶段拆解与建卡时 |
 | [index.json](index.json) | `tasks` 保存活跃卡路由，`milestones` 和 `topics` 聚合事项 | 建卡、转状态时；归档时移出本批次登记 |
 | [设计中心](../design/README.md) | 明确设计正文、主题及能力边界 | 任务拆解前 |
 | [待办池](../todo/README.md) | 暂存尚未入轨的需求方向 | 建卡登记后移出对应行 |
@@ -24,11 +24,11 @@ T 卡把已批准设计拆成可执行、可验收的能力单元，用 `depends
 
 ### Grill-me
 
-用户提出按 T 卡推进后，围绕提案与用户完成至少一轮对抗性讨论。结合现行设计、代码和已有任务，主动找出可能遗漏且足以改变方案的假设、边界或失败场景。提出你的判断和理由，请用户修正或确认方案。提问方式随提案和讨论进展调整。把讨论结论用于设计、任务拆解、依赖和验收定义。
+用户提出按 T 卡推进后，围绕提案与用户完成至少一轮对抗性讨论。结合现行设计、代码和已有任务，主动找出可能遗漏且足以改变方案的假设、边界或失败场景。提出你的判断和理由，请用户修正或确认方案。提问方式随提案和讨论进展调整。同一提案的多张卡共用讨论结论。按独立验收、交付与回退边界拆分，必须等待上游交付的事项才设硬依赖。把讨论结论用于设计、任务拆解、依赖和验收定义。
 
 ### 只读建卡计划（A6）
 
-讨论后，运行 `scripts/adflow-verify --scaffold new-card --plan --track task --design-topic <主题> --title <标题> --card-version <批次> --branch <分支> --milestone <里程碑> [--todo <待办文本>] --json`；`executable` 为 true 后按 `writes` / `topics` 创建卡片与总账登记、按 `todo` 删除待办行，禁止手抄模板或手写登记；为 false 时先补齐 `missing` 输入再重跑。这些命令由 Agent 执行，人类只需用自然语言提出需求。
+讨论后，运行 `scripts/adflow-verify --scaffold new-card --plan --track task --design-topic <主题> --title <标题> --card-version <批次> --branch <分支> --milestone <里程碑> [--todo <待办文本>] --json`；`executable` 为 true 后按[写入与交接](../../README.md#5-写入与交接)核对计划，用 `--apply` 落盘，禁止手抄模板或手写登记；为 false 时先补齐 `missing` 输入再重跑。这些命令由 Agent 执行，人类只需用自然语言提出需求。
 
 卡号由计划给出（口径同 `scripts/adflow-verify --next-id task`），如 `T01`：它覆盖现行总账、各归档批次总账与归档目录，以及本机其他工作树和本地/远端跟踪分支中的最大编号，跨版本不重置。该结果不提供原子预占，合入主干前须在合并结果上校验（见 [AGENTS.md](../../../AGENTS.md) 五.1），核对重复号与 Git 冲突；改号时同步卡内子任务编号、索引和依赖引用，不覆盖已有事项。
 
@@ -65,7 +65,7 @@ T 卡把已批准设计拆成可执行、可验收的能力单元，用 `depends
 scripts/adflow-verify --card T01 --to completed --record
 ```
 
-预检 Exit 0 后，同步状态再运行下列命令复核，并把输出的节点回执按 [AGENTS.md](../../../AGENTS.md) 二.3 的格式转交人类（只填「未覆盖」「需要你」两行）。`--record` 仅记录本卡真实门禁结果，不更新状态，也不证明能力已交付。失败时按 [共同校验规则](../../README.md#4-校验与收口) 补证或修复，不手改 gate、验收条件或依赖来绕过失败。
+预检 Exit 0 且核对验收后，用 `--card T01 --to completed --sync` 同步状态再运行下列命令复核，并把输出的节点回执按 [AGENTS.md](../../../AGENTS.md) 二.3 的格式转交人类（只填「未覆盖」「需要你」两行）。`--record` 仅记录本卡真实门禁结果，不更新状态，也不证明能力已交付。失败时按 [共同校验规则](../../README.md#4-校验与收口) 补证或修复，不手改 gate、验收条件或依赖来绕过失败。
 
 ```bash
 scripts/adflow-verify --card T01 --receipt

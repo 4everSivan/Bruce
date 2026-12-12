@@ -13,8 +13,8 @@
 设计原则：
   * 仅用标准库，栈无关——可在任意目标工程里运行。
   * 退出码对齐 references/05-audit-checklist：0 干净 / 4 确定性违规 / 6 仅软告警。
-  * 只读；除非 --record（可用 --card 限定回写范围）。
-  * --card ID --to STATE 仅在内存预检目标状态，不代替人工验收或修改状态。
+  * 查询和计划只读。记录、建卡、协作与同步操作必须显式选择写入选项。
+  * --card ID --to STATE 默认内存预检；--sync 要求成功预检和独立验收。
   * 新增 ADVISORY 诊断不影响退出码，保持既有门禁标准。
   * 每条 finding 带注册表默认 hint，调用点可给出更具体的修复提示；--list-checks 输出静态
     诊断目录（不依赖目标项目），与校验行为共用同一张注册表。
@@ -35,6 +35,10 @@
 """
 import argparse
 import copy
+import hashlib
+import os
+import tempfile
+from contextlib import contextmanager
 import json
 import re
 import subprocess
@@ -42,7 +46,7 @@ import sys
 from datetime import date
 from pathlib import Path
 
-VERSION = "1.8.1"
+VERSION = "1.9.0"
 
 # ---- 常量 ----
 TOPIC_RE = re.compile(r"<!--\s*@topic:\s*([A-Za-z0-9_]+)\s*-->")
@@ -54,7 +58,7 @@ RUNID_RE = re.compile(r"^(\d+|local-[\d\-]+)$")              # 纯数字或 loca
 # Cxxx / Txx；用 ASCII 边界而非 \b，中文紧邻卡号（如“修复C001问题”）也能识别。
 CARD_ID_RE = re.compile(r"(?<![A-Za-z0-9_])([CT]\d{2,3})(?![A-Za-z0-9_])")
 SRC_PATH_RE = re.compile(r"(?:^|/)(src|app|lib|cmd|internal)/[\w/.\-]+\.\w+")
-# ── Bruce 本地判据覆盖 (LOCAL PATCH — 非上游 ad-flow 1.8.1 内容) ──────────────
+# ── Bruce 本地判据覆盖 (LOCAL PATCH — 非上游 ad-flow 1.9.0 内容) ──────────────
 # 上游: CANNED_QUOTES 含中文确认词 (已确认/确认/已通过/同意), 且 user_quote 长度门槛为 6。
 # 本项目维护者的确认天然简短 —— 会话存档实测原话为「确认」「确认，推送」「签收」,
 # 逐字记录也一律被误报为套话, 且该门槛无法在不伪造原话的前提下满足。
@@ -123,6 +127,21 @@ PLACEHOLDER_FIELDS = {
 # 发出时的级别，退出行为仍由调用点决定；回归测试比对全部发出点与注册表，防止两处漂移。
 # hint 是默认修复提示，调用点可传更具体的一条覆盖。--list-checks 与回归测试共用本表。
 CHECKS = {
+    "CARD_VERSION_DRIFT": (
+        "ADVISORY", "卡片与登记版本不一致",
+        "核对实际发布范围，同步卡片与总账的 version；冲突消除前不要发布。"),
+    "TOPIC_ROUTE_MISSING": (
+        "ADVISORY", "活跃卡无法从主主题定位",
+        "核对主主题并补充总账条目 topic 或主题成员，保留其他主题和自定义字段。"),
+    "CLOSURE_GAP": (
+        "ADVISORY", "验收依据或状态流转有缺口",
+        "核对分轨流程、真实证据与回写记录，补齐后重做预检，禁止代造验收结果。"),
+    "GATE_RECHECK_FAILED": (
+        "ADVISORY", "其他卡或全局问题导致最近复核失败",
+        "核实上次失败原因和当前完整检查结果，收口前重新预检。"),
+    "WRITE_REFUSED": (
+        "ERROR", "本次显式写入不安全或前提不满足",
+        "检查冲突与当前工作树，核对输入和授权后重试，不覆盖其他执行者的工作。"),
     "ARCHIVE_ID_COLLISION": (
         "ADVISORY", "未登记的归档卡与其他卡撞号",
         "为两张不同事项分配不同卡号，并同步依赖、主题与总账引用；未登记归档卡不作为依赖解析来源。"),
@@ -194,7 +213,7 @@ CHECKS = {
         "确认缺失时保持当前状态，不要用套话代签。"),
     "EVIDENCE_QUOTE_CANNED": (
         "WARN", "user_quote 疑似套话",
-        "核对会话并摘录维护者明确确认的原话。仅有英文填充词或少于两个字符时，先取得有效确认。"),
+        "改为人类原话摘录（含具体结论），不要只写「已确认」一类词语。"),
     "EVIDENCE_RUNID": (
         "ERROR", "run_id 为空或格式非法",
         "填真实流水号：纯数字或 local-YYYYMMDD-HH；禁止内网 URL、空值与编造。"),
@@ -354,6 +373,7 @@ class Ctx:
         self.findings = []          # list[dict(sev, code, card, path, msg)]
         self._json_cache = {}
         self._text_cache = {}
+        self.original = {}  # 写入前按原始字节检查并发变化
         self._git = None            # None=未知, True/False
         self.proposed_id = None
         self.record_ids = set()
@@ -366,7 +386,9 @@ class Ctx:
     def read_text(self, rel):
         if rel not in self._text_cache:
             p = self.root / rel
-            self._text_cache[rel] = p.read_text(encoding="utf-8") if p.is_file() else None
+            data = p.read_bytes() if p.is_file() else None
+            self.original.setdefault(rel, data)
+            self._text_cache[rel] = data.decode("utf-8") if data is not None else None
         return self._text_cache[rel]
 
     def load_json(self, rel):
@@ -386,7 +408,7 @@ class Ctx:
                     return dict(pairs)
 
                 try:
-                    data = json.loads(p.read_text(encoding="utf-8"), object_pairs_hook=keep_last)
+                    data = json.loads(self.read_text(rel), object_pairs_hook=keep_last)
                     self.dup_keys[rel] = dups
                     if not isinstance(data, dict):
                         self.hard("JSON_TYPE", None, rel, "JSON 顶层必须为对象")
@@ -398,7 +420,7 @@ class Ctx:
         return self._json_cache[rel]
 
     def exists(self, rel):
-        return (self.root / rel).is_file()
+        return self._json_cache.get(rel) is not None or (self.root / rel).is_file()
 
     def topics_in(self, rel):
         txt = self.read_text(rel)
@@ -1126,6 +1148,30 @@ def collect_cards(ctx):
     return cards
 
 
+def card_versions(ctx, cid, card):
+    return {norm_version(source.get("version"))
+            for source in (card, ctx.entries.get(cid, {}))} - {""}
+
+
+def closure_gaps(card, track, origin=None):
+    gaps = []
+    status = card.get("status")
+    if origin and origin != status:
+        allowed = {"closed": {"verified"}, "completed": {"in_progress"},
+                   "verified": {"in_progress", "pending"}}
+        if origin not in allowed.get(status, set()):
+            gaps.append("需核对状态顺序 %s → %s" % (origin, status))
+    proof = card.get("verification" if track == "change" else "acceptance") or {}
+    if any(not str(c.get("evidence") or "").strip() for c in proof.get("checks") or []):
+        gaps.append("验收项缺实际证据")
+    if proof.get("result") is False:
+        gaps.append("验收总结果为失败")
+    if status == "closed" and (card.get("design") or {}).get("modified") is True:
+        if (card.get("sync") or {}).get("design_pinned") is not True:
+            gaps.append("设计规则尚未回写")
+    return gaps
+
+
 def check_advisories(ctx, cards):
     """新增覆盖先旁路观察；不提高已有项目的硬门槛。"""
     task_cards = {}
@@ -1133,7 +1179,33 @@ def check_advisories(ctx, cards):
         if not (card.get("target", {}) or {}).get("design_topic"):
             ctx.advisory("DESIGN_TOPIC_MISSING", cid, rel,
                          "未声明 target.design_topic；现有门禁通过不代表已检查主题挂接")
+        track = "task" if "/devel/task/" in rel else "change"
+        entry = ctx.entries.get(cid, {})
+        versions = card_versions(ctx, cid, card)
+        if len(versions) > 1:
+            ctx.advisory("CARD_VERSION_DRIFT", cid, rel,
+                         "正文 %s 与总账 %s 不一致" % (card["version"], entry["version"]))
+        topic = (card.get("target") or {}).get("design_topic")
+        ledger = "docs/devel/%s/index.json" % track
+        idx = ctx.load_json(ledger) or {}
+        topics = idx.get("topics")
+        if topic and entry and entry.get("topic") != topic and (
+                isinstance(topics, dict) or idx.get("$schema") or "topic" in entry):
+            topics = topics or {}
+            info = topics.get(topic) if isinstance(topics, dict) else None
+            key = TOPIC_KEYS[track]
+            members = info.get(key) if isinstance(info, dict) else None
+            if not isinstance(members, list) or cid not in members:
+                ctx.advisory("TOPIC_ROUTE_MISSING", cid, ledger,
+                             "主主题 @%s 不可达，建议核对后追加 topics.%s.%s += %s" %
+                             (topic, topic, key, cid))
+        if (card.get("gate") or {}).get("last_failure"):
+            ctx.advisory("GATE_RECHECK_FAILED", cid, rel, "上次完整复核失败，已保留成功依据")
         if card.get("status") in TERMINAL:
+            gaps = closure_gaps(card, track, ctx.load_json(rel).get("status")
+                                if ctx.proposed_id == cid else None)
+            if gaps:
+                ctx.advisory("CLOSURE_GAP", cid, rel, "、".join(gaps))
             checks = checks_of(card)
             if not checks or any(c.get("result") is not True for c in checks):
                 ctx.advisory("CHECKS_NOT_ALL_TRUE", cid, rel,
@@ -1223,8 +1295,8 @@ def check_release(ctx, cards, release):
     target = norm_version(release)
     for rel, card, cid in cards:
         track = "change" if "/devel/change/" in rel else "task"
-        version = norm_version(card.get("version")) or norm_version(
-            (ctx.entries.get(cid) or {}).get("version"))
+        versions = card_versions(ctx, cid, card)
+        version = next(iter(versions)) if len(versions) == 1 else ""
         if card.get("status") == TRACK_TERMINAL[track]:
             key, target_key = version_key(version), version_key(target)
             if version != target and key and target_key and key < target_key:
@@ -1232,16 +1304,18 @@ def check_release(ctx, cards, release):
                              "终态卡批次 %s 早于本次发布 %s，仍滞留活跃区；确认是否随本批次归档"
                              "（卡片 version 保持原值）" % (version, release))
             continue
-        if not version:
+        if not versions:
             ctx.soft("RELEASE_SCOPE_UNKNOWN", cid, rel,
                      "未收口卡未填写 version，无法判定是否属于 %s 批次（先补批次或显式延后）" % release)
-        elif version == target:
+        elif target in versions:
             ctx.hard("RELEASE_NOT_TERMINAL", cid, rel,
                      "发布批次 %s 内的卡处于 %r（C 卡须 closed，T 卡须 completed）"
                      % (release, card.get("status")))
-    in_batch = [cid for cid, card in ctx.all_ids.items()
-                if target in (norm_version(card.get("version")),
-                              norm_version((ctx.entries.get(cid) or {}).get("version")))]
+    in_batch = sorted(cid for cid, card in ctx.all_ids.items()
+                      if target in card_versions(ctx, cid, card))
+    ctx.release_members = in_batch
+    ctx.release_conflicts = [cid for cid in in_batch
+                             if len(card_versions(ctx, cid, ctx.all_ids[cid])) > 1]
     if not in_batch:
         ctx.advisory("RELEASE_BATCH_EMPTY", None, "-",
                      "未找到 version 为 %s 的卡片；核对版本拼写或确认本次发布确无卡片" % release)
@@ -1369,7 +1443,7 @@ def _topic_doc(ctx, tinfo, rel, name, docs):
 def _topic_members(tinfo, reg, name, key):
     members = set()
     if isinstance(tinfo, dict):
-        for item in tinfo.get(key) or []:
+        for item in (tinfo.get(key) if isinstance(tinfo.get(key), list) else []):
             if isinstance(item, str):
                 members.add(item)
     for cid, ent in reg.items():
@@ -1603,6 +1677,44 @@ SCAFFOLD_REQUIRED = (("design_topic", "设计主题"), ("title", "标题"),
                      ("card_version", "发布批次"), ("branch", "执行分支"))
 
 
+def design_status(ctx, doc):
+    hub = ctx.load_json("docs/devel/index.json") or {}
+    states = set()
+    subsystems = hub.get("subsystems")
+    for sub in subsystems if isinstance(subsystems, list) else []:
+        if isinstance(sub, dict) and sub.get("name") == "design" and isinstance(sub.get("designs"), list):
+            for row in sub["designs"]:
+                if isinstance(row, dict) and row.get("file") == doc and row.get("status"):
+                    states.add(str(row["status"]).strip().lower())
+    for line in (ctx.read_text(doc) or "").splitlines()[:8]:
+        match = re.search(r"\bstatus\**\s*[:：]\s*\**\s*([a-z]+)", line, re.I)
+        if match:
+            states.add(match.group(1).lower())
+    if not states:
+        return "unknown"
+    return "baseline" if states == {"baseline"} else "unapproved"
+
+
+def todo_match(ctx, text, track, missing):
+    paths = ["docs/devel/todo/%s.md" % k for k in ("now", "future")]
+    matches = []
+    for rel in paths:
+        lines = (ctx.read_text(rel) or "").splitlines()
+        for n, line in enumerate(lines, 1):
+            if n < len(lines) and re.fullmatch(r"[\s|:-]*-[\s|:-]*", lines[n]):
+                continue
+            if line.strip().startswith("|") and text.strip() in line:
+                matches.append((rel, n, line))
+    default = paths[1] if track == "task" else paths[0]
+    path, n, line = matches[0] if matches else (default, None, None)
+    if (len(matches) != 1 or not text.strip() or
+            text.strip() not in [line.strip()] + [s.strip() for s in line.split("|")] or
+            re.fullmatch(r"[\s|:-]*", line)):
+        missing.append("todo（须唯一匹配待办表的完整数据行或单元格，建议传入整行）")
+    return ({"path": path, "action": "remove", "match": text, "present": len(matches) == 1},
+            {"number": n, "line": line})
+
+
 def scaffold_design_issue(ctx, doc, topic):
     if is_readme(doc):
         return "README 不能作为设计正文"
@@ -1621,17 +1733,27 @@ def scaffold_design_issue(ctx, doc, topic):
     return None
 
 
-def scaffold_plan(ctx, args):
+def scaffold_plan(ctx, args, allocation=None):
     """只读建卡计划：给出确定性写入差异与缺失输入；不写文件。
 
     卡号遵循 --next-id 的取号规则。Agent 核对计划后按建卡 SOP 落盘并复核。
     """
     track = args.track or "change"
-    card_id, basis = next_id(ctx, track)
+    card_id, basis = allocation or next_id(ctx, track)
     template = STANDARD_FILES[SCAFFOLD_TEMPLATE[track]]
     index_rel = "docs/devel/%s/index.json" % track
     card_rel = "docs/devel/%s/%s.json" % (track, card_id)
-    missing = [label for name, label in SCAFFOLD_REQUIRED if not getattr(args, name)]
+    missing = [label for name, label in SCAFFOLD_REQUIRED if not (getattr(args, name) or "").strip()]
+    if track == "change" and args.milestone:
+        missing.append("变更卡不使用里程碑")
+    if track == "task" and not (args.milestone or "").strip():
+        missing.append("里程碑")
+    if args.design_topic and not TOPIC_NAME_RE.fullmatch(args.design_topic):
+        missing.append("设计主题格式")
+    if ctx.exists(card_rel):
+        missing.append("卡号已占用")
+    candidates = []
+    baseline = "unknown"
 
     design_doc, anchor_ok = args.design_doc, None
     if args.design_topic:
@@ -1644,16 +1766,27 @@ def scaffold_plan(ctx, args):
             for path in sorted((ctx.root / "docs/devel/design").glob("*.md")):
                 rel = str(path.relative_to(ctx.root))
                 if scaffold_design_issue(ctx, rel, args.design_topic) is None:
-                    design_doc, anchor_ok = rel, True
-                    break
-            if design_doc is None:
+                    candidates.append({"doc": rel, "status": design_status(ctx, rel)})
+            approved = [c for c in candidates if c["status"] == "baseline"]
+            choices = approved or [c for c in candidates if c["status"] == "unknown"]
+            if len(choices) == 1:
+                design_doc, anchor_ok = choices[0]["doc"], True
+            elif choices:
+                missing.append("design_doc（多个候选，请明确指定现行基线）")
+            else:
                 missing.append("design_doc（主题 %s 未在现行设计正文中命中）" % args.design_topic)
+        if anchor_ok:
+            baseline = design_status(ctx, design_doc)
+            if baseline == "unapproved":
+                missing.append("design_doc（设计未批准或状态冲突）")
 
     tpl = ctx.load_json(template)
     if not isinstance(tpl, dict):
         missing.append("模板（%s 不存在或不可解析）" % template)
         tpl = {}
     card = copy.deepcopy(tpl)
+    fields = getattr(args, "fields", {})
+    card.update(copy.deepcopy(fields))
     card["id"] = card_id
     card["status"] = card.get("status") or ("draft" if track == "change" else "pending")
     if args.title:
@@ -1674,36 +1807,50 @@ def scaffold_plan(ctx, args):
             card["design"]["topic"] = args.design_topic
         if design_doc:
             card["design"]["doc"] = design_doc
-    if track == "task" and args.milestone:
+    if track == "task":
         card["milestone"] = args.milestone
+        for n, task in enumerate(card.get("tasks") or [], 1):
+            if isinstance(task, dict):
+                task["id"] = "%s-%d" % (card_id, n)
 
     index = ctx.load_json(index_rel)
     key = SCAFFOLD_TRACK_KEY[track]
     if isinstance(index, dict) and key not in index and "cards" in index:
         key = "cards"  # 兼容旧布局的 cards 键
+    entry = {field: card.get(field) for field in ("status", "title", "version", "branch")}
+    entry.update(file=card_rel, topic=args.design_topic)
+    if track == "task":
+        entry.update(milestone=args.milestone, depends_on=card.get("depends_on", []))
+    if track == "task" and args.milestone and isinstance(index, dict):
+        milestones = index.get("milestones", {})
+        if not isinstance(milestones, dict):
+            missing.append("有效的里程碑登记")
+        elif isinstance(milestones.get(args.milestone), dict) and (
+                milestones[args.milestone].get("status") == "completed"):
+            missing.append("里程碑已完成")
+    if not isinstance(index, dict) or not isinstance(index.get(key), dict):
+        missing.append("有效的总账")
     writes = [
         {"path": card_rel, "action": "create", "content": card},
         {"path": index_rel, "action": "upsert", "collection": key,
-         "entry": {card_id: {"status": card.get("status"), "file": card_rel}}},
+         "entry": {card_id: entry}},
     ]
     topics = None
     if args.design_topic:
         topics = {"path": index_rel, "action": "append", "topic": args.design_topic,
                   "key": SCAFFOLD_TOPIC_KEY[track], "card": card_id}
-    todo = None
-    if args.todo:
-        todo_path = "docs/devel/todo/%s.md" % ("now" if track == "change" else "future")
-        present = args.todo in (ctx.read_text(todo_path) or "")
-        todo = {"path": todo_path, "action": "remove", "match": args.todo, "present": present}
-        if not present:
-            missing.append("todo（未在 %s 匹配到给定文本）" % todo_path)
+    todo, row = todo_match(ctx, args.todo, track, missing) if args.todo is not None else (None, None)
 
     data = {"action": "new-card", "track": track, "card_id": card_id,
             "next_id_basis": basis, "template": template,
             "design": {"doc": design_doc, "topic": args.design_topic, "anchor_ok": anchor_ok},
             "writes": writes, "topics": topics, "todo": todo,
             "milestone": args.milestone if track == "task" else None,
-            "missing": missing, "executable": not missing}
+            "baseline": baseline, "candidates": candidates, "todo_row": row,
+            "missing": missing, "executable": not missing,
+            "complete_before_work": ["target.module", "precheck", "callback"] +
+            (["tasks", "goal", "acceptance.checks"] if track == "task"
+             else ["why", "changes", "design", "verification.checks"])}
 
     basis_text = ("当前最大 %s 位于 %s" % (basis["max"], "、".join(basis["found_in"]))
                   if basis.get("max") else "未发现既有卡号")
@@ -1770,16 +1917,323 @@ def run_init(ctx):
     check_placeholders(ctx)
 
 
-# ---- --record：把本次真实结果回写进卡片 gate 块 ----
+# ---- 显式写入。只允许卡池和两份待办，多文件写入以可校验的清单恢复。----
+JOURNAL = "docs/devel/.adflow-pending.json"
+WRITABLE = re.compile(r"docs/devel/(?:(?:task|change)/(?:[CT]\d+|index)\.json|todo/(?:now|future)\.md)")
+
+
+def encoded(value):
+    return json.dumps(value, ensure_ascii=False, indent=2) + "\n"
+
+
+@contextmanager
+def writer(root):
+    """针对当前工作树的协作锁；进程结束时由系统释放。"""
+    try:
+        import fcntl
+    except ImportError:
+        raise ValueError("本平台缺少文件锁支持，请在 POSIX 工作树中写入")
+    fd = os.open(str(root), os.O_RDONLY)
+    try:
+        try:
+            fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            raise ValueError("另一执行者正在更新工作树")
+        yield
+    finally:
+        os.close(fd)
+
+
+def file_hash(data):
+    return hashlib.sha256(data).hexdigest() if data is not None else None
+
+
+def put_file(path, content, before):
+    # 同目录原子替换。新文件使用排他创建，避免覆盖并发生成的卡。
+    with tempfile.NamedTemporaryFile(dir=str(path.parent), delete=False) as tmp:
+        stage = Path(tmp.name)
+        tmp.write(content)
+        tmp.flush()
+        os.fsync(tmp.fileno())
+    try:
+        if before is None:
+            os.link(str(stage), str(path))
+        else:
+            if path.is_symlink() or file_hash(path.read_bytes()) != before:
+                raise ValueError("写入前内容已改变 " + str(path))
+            stage.chmod(path.stat().st_mode & 0o777)
+            os.replace(str(stage), str(path))
+    finally:
+        if stage.exists():
+            stage.unlink()
+
+
+def destinations(ctx, changes):
+    for rel, item in changes.items():
+        if (not WRITABLE.fullmatch(rel) or ledger_rel(ctx, rel) != rel or
+                not isinstance(item, dict) or not isinstance(item.get("text"), str)
+                or "before" not in item):
+            raise ValueError("拒绝非受管写入 " + rel)
+        path = ctx.root / rel
+        if not path.parent.is_dir() or path.is_symlink():
+            raise ValueError("目标目录不存在或路径有符号链接 " + rel)
+        current = path.read_bytes() if path.exists() else None
+        content = item["text"].encode()
+        if current != content:
+            if file_hash(current) != item["before"]:
+                raise ValueError("文件已改变，不能覆盖 " + rel)
+            yield path, content, item["before"]
+
+
+def write_group(ctx, updates, recover=None):
+    journal = ctx.root / JOURNAL
+    if ledger_rel(ctx, JOURNAL) != JOURNAL:
+        raise ValueError("写入清单路径异常")
+    location = [ctx.git_out("rev-parse", "HEAD"), ctx.git_out("symbolic-ref", "-q", "HEAD")]
+    if recover:
+        doc = json.loads(journal.read_text(encoding="utf-8"))
+        if (not isinstance(doc, dict) or doc.get("root") != str(ctx.root)
+                or doc.get("location") != location
+                or not isinstance(doc.get("files"), dict) or digest(doc) != recover):
+            raise ValueError("恢复摘要或工作树不匹配")
+        changes = doc["files"]
+    else:
+        changes = {}
+        for rel, value in updates.items():
+            if ctx.dup_keys.get(rel):
+                raise ValueError("文件存在重复键，不可重写 " + rel)
+            changes[rel] = {"before": file_hash(ctx.original.get(rel)),
+                            "text": value if isinstance(value, str) else encoded(value)}
+        doc = {"root": str(ctx.root), "location": location, "files": changes}
+    pending = list(destinations(ctx, changes))
+    if not recover and len(pending) > 1:
+        put_file(journal, encoded(doc).encode(), None)
+    for path, content, before in pending:
+        put_file(path, content, before)
+    if recover or len(pending) > 1:
+        if list(destinations(ctx, changes)) or digest(json.loads(journal.read_text(encoding="utf-8"))) != digest(doc):
+            raise ValueError("落盘复核不一致，已保留恢复清单")
+        journal.unlink()
+
+
+def require_clean(ctx):
+    if summarize(ctx)[2] or any(f["code"] in ("LEDGER_DUPLICATE_KEY", "ARCHIVE_ID_COLLISION")
+                                for f in ctx.findings):
+        raise ValueError("先处理全局阻断或撞号，再重新检查")
+
+
+def plan_inputs(args):
+    if not args.batch:
+        return [args]
+    items = json.loads(Path(args.batch).read_text(encoding="utf-8"))
+    if not isinstance(items, list) or not items:
+        raise ValueError("批量输入须为非空 JSON 数组")
+    inputs = []
+    keys = ("track", "title", "design_topic", "design_doc", "card_version", "branch", "milestone", "todo")
+    for item in items:
+        if (not isinstance(item, dict) or set(item) - set(keys) - {"fields"}
+                or any(not isinstance(item[k], str) for k in keys if k in item)
+                or item.get("track") not in ("change", "task")):
+            raise ValueError("批量条目须指定 track，并使用建卡选项对应的字符串字段")
+        fields = item.get("fields", {})
+        if (not isinstance(fields, dict) or set(fields) -
+                {"goal", "why", "tasks", "changes", "depends_on", "precheck", "callback"}
+                or not isinstance(fields.get("tasks", []), list)
+                or any(not isinstance(t, dict) or t.get("done") is not False for t in fields.get("tasks", []))
+                or not isinstance(fields.get("depends_on", []), list)
+                or any(not isinstance(dep, str) for dep in fields.get("depends_on", []))):
+            raise ValueError("批量业务字段无效，不允许预填完成或验收结果")
+        inputs.append(argparse.Namespace(fields=fields, **{k: item.get(k) for k in keys}))
+    return inputs
+
+
+def prepare_scaffolds(ctx, args):
+    plans, descriptions, allocation, claimed = [], [], {}, set()
+    for row in plan_inputs(args):
+        track = row.track or "change"
+        if track not in allocation:
+            allocation[track] = next_id(ctx, track)
+        cid, basis = allocation[track]
+        plan, description = scaffold_plan(ctx, row, (cid, basis))
+        allocation[track] = (cid[0] + str(int(cid[1:]) + 1).zfill(len(cid) - 1), basis)
+        if plan["todo"]:
+            key = (plan["todo"]["path"], plan["todo_row"]["number"])
+            if key in claimed:
+                plan["missing"].append("同一待办被多次选择")
+                plan["executable"] = False
+            claimed.add(key)
+        plans.append(plan)
+        descriptions.append(description)
+    summary = ({"cards": plans, "executable": all(p["executable"] for p in plans)}
+               if args.batch else plans[0])
+    if args.batch:
+        descriptions.append("批次可执行 " + ("是" if summary["executable"] else "否"))
+    sources = {rel: file_hash(data) for rel, data in ctx.original.items()
+               if rel.startswith("docs/devel/") or rel.startswith("docs/standards/")}
+    summary["plan_id"] = digest([str(ctx.root), ctx.git_out("rev-parse", "HEAD"),
+                                 ctx.git_out("symbolic-ref", "-q", "HEAD"), sources, plans])
+    summary["gate_exit"] = summarize(ctx)[2]
+    if args.apply:
+        require_clean(ctx)
+        if args.apply != summary["plan_id"] or not summary["executable"]:
+            raise ValueError("预览不存在、输入已变或计划不可执行，请重新生成计划")
+        write_group(ctx, scaffold_updates(ctx, plans))
+        return {"applied": [p["card_id"] for p in plans]}, "已建卡 " + ", ".join(p["card_id"] for p in plans)
+    if args.compact:
+        for p in plans:
+            del p["writes"][0]["content"]
+    return summary, "\n".join(descriptions) + "\n计划摘要 " + summary["plan_id"]
+
+
+def scaffold_updates(ctx, plans):
+    updates, ledgers, removals = {}, {}, {}
+    for plan in plans:
+        create, register = plan["writes"]
+        cid = plan["card_id"]
+        rel = register["path"]
+        card = create["content"]
+        if (ctx.dup_keys.get(plan["template"]) or ctx.exists(create["path"])
+                or card["status"] != ("pending" if plan["track"] == "task" else "draft")):
+            raise ValueError("模板、初始状态或卡号冲突")
+        updates[create["path"]] = card
+        if rel not in ledgers:
+            ledgers[rel] = copy.deepcopy(ctx.load_json(rel))
+        idx = ledgers[rel]
+        idx[register["collection"]].update(register["entry"])
+        idx["updated_at"] = date.today().isoformat()
+        topic = plan["topics"]
+        info = idx.setdefault("topics", {}).setdefault(topic["topic"], {})
+        if not isinstance(info, dict) or info.get("design_doc", plan["design"]["doc"]) != plan["design"]["doc"]:
+            raise ValueError("主题设计登记冲突")
+        info["design_doc"] = plan["design"]["doc"]
+        members = info.setdefault(topic["key"], [])
+        if not isinstance(members, list) or cid in members:
+            raise ValueError("主题成员登记冲突")
+        members.append(cid)
+        if plan["milestone"]:
+            milestones = idx.setdefault("milestones", {})
+            if not isinstance(milestones, dict):
+                raise ValueError("里程碑登记格式冲突")
+            milestone = milestones.setdefault(plan["milestone"], {"status": "pending", "tasks": []})
+            if isinstance(milestone, dict):
+                if milestone.get("status") == "completed":
+                    raise ValueError("里程碑已完成")
+                milestone = milestone.setdefault("tasks", [])
+            if not isinstance(milestone, list) or cid in milestone:
+                raise ValueError("里程碑成员冲突")
+            milestone.append(cid)
+        if plan["todo"]:
+            removals.setdefault(plan["todo"]["path"], set()).add(plan["todo_row"]["number"])
+    updates.update(ledgers)
+    for rel, numbers in removals.items():
+        lines = ctx.read_text(rel).splitlines(keepends=True)
+        updates[rel] = "".join(line for i, line in enumerate(lines, 1) if i not in numbers)
+    # 在内存中复核整个批次，包括同批依赖与环路。
+    shadow = Ctx(ctx.root)
+    for rel, value in updates.items():
+        if rel.endswith(".json"):
+            shadow._json_cache[rel] = value
+        else:
+            shadow._text_cache[rel] = value
+    audit(shadow)
+    require_clean(shadow)
+    if any(f["code"] == "DEP_CYCLE" for f in shadow.findings):
+        raise ValueError("请先处理任务依赖环")
+    return updates
+
+
+def gate_digest(ctx, card, git):
+    fields = {k: v for k, v in card.items() if k != "gate"}
+    doc = (card.get("target") or {}).get("design_doc")
+    return digest([fields, ctx.read_text(doc) if doc else None, git.get("snapshot"),
+                   git.get("branch"), git.get("head")])
+
+
+def update_card(ctx, args):
+    cid = args.card
+    rel = ctx.paths[cid]
+    track = "task" if "/task/" in rel else "change"
+    card = copy.deepcopy(ctx.load_json(rel))
+    owner = card.get("owner")
+    actor = args.claim or args.unclaim or args.actor
+    if owner and actor != owner:
+        raise ValueError("执行者不匹配，请先由原执行者交还")
+    if card["status"] in CLOSED:
+        raise ValueError("终态卡不再接受协作写入")
+    if args.unclaim:
+        if not owner:
+            raise ValueError("当前没有执行者")
+        card.pop("owner")
+    elif args.claim:
+        row = progress(ctx, card, cid, track)
+        if (row["reasons"] or row["phase"] == "decision"
+                or card["status"] not in ("pending", "in_progress", "draft", "rejected")
+                or not args.claim.strip()):
+            raise ValueError("依赖、状态或阻塞条件不允许领取")
+        card["owner"] = args.claim
+        card["status"] = "in_progress"
+    elif args.checkpoint:
+        fields = json.loads(Path(args.checkpoint).read_text(encoding="utf-8"))
+        if not isinstance(fields, dict) or not fields or set(fields) - {
+                "next_action", "blockers", "unverified", "pending_decisions", "evidence_run_id"}:
+            raise ValueError("交接仅接收下一步、阻塞、未覆盖、待决定及实测流水")
+        note = card.setdefault("handoff", {})
+        if not isinstance(note, dict):
+            raise ValueError("已有 handoff 与当前结构冲突")
+        git = workspace(ctx)
+        if "evidence_run_id" in fields:
+            run = fields.pop("evidence_run_id")
+            proof = proof_of(card, track)
+            if not runid_ok(run) or run != proof.get("run_id") or not git["snapshot"]:
+                raise ValueError("记录实测基准需要可核对的工作树及本卡实际测试流水")
+            note["tested"] = dict(snapshot=git["snapshot"], run_id=run,
+                                  checks=digest(proof.get("checks")), head=git["head"])
+        for key, value in fields.items():
+            if key == "next_action":
+                if not isinstance(value, str):
+                    raise ValueError("next_action 须为文本")
+            elif not isinstance(value, list) or not all(isinstance(v, str) for v in value):
+                raise ValueError("交接清单须为字符串数组")
+            note[key] = value
+        note["checkpoint"] = {k: git[k] for k in ("branch", "head", "snapshot")}
+    elif args.sync:
+        gate = card.get("gate") or {}
+        git = workspace(ctx)
+        proof = proof_of(card, track)
+        if (gate.get("exit_code") != 0 or gate.get("last_failure")
+                or gate.get("from_status") != card["status"] or gate.get("target_status") != args.to
+                or gate.get("input_digest") != gate_digest(ctx, card, git)):
+            raise ValueError("缺少匹配当前卡、设计和工作区的成功预检，请重新核对后记录")
+        if (not git["snapshot"] or evidence_state(card, track, git) == "stale"
+                or not proof.get("checks") or proof.get("result") is not True
+                or any(c.get("result") is not True for c in proof["checks"])
+                or not all(str(proof.get(k) or "").strip() for k in ("user_quote", "signoff"))
+                or (track == "task" and not card.get("tasks"))
+                or handoff_of(card).get("blockers") or handoff_of(card).get("pending_decisions")
+                or any(f["card"] == cid and f["sev"] == "ADVISORY" for f in ctx.findings)):
+            raise ValueError("本卡验收、交接或证据仍有缺口，不能同步收口")
+        card["status"] = args.to
+        if args.to in CLOSED:
+            card.pop("owner", None)
+    updates = {rel: card}
+    if card["status"] != ctx.load_json(rel)["status"]:
+        idx_rel = "docs/devel/%s/index.json" % track
+        idx = copy.deepcopy(ctx.load_json(idx_rel))
+        ledger_cards(idx, track)[cid]["status"] = card["status"]
+        idx["updated_at"] = date.today().isoformat()
+        updates[idx_rel] = idx
+    write_group(ctx, updates)
+
+
 def record_gates(ctx, cards, selected=None):
     # 全局/其他卡违规同样阻断本次完整门禁，不把局部无错误伪装成整体通过。
     _, _, code = summarize(ctx)
+    updates = {}
+    git = workspace(ctx) if selected else {}
     for rel, card, cid in cards:
         if selected is not None and cid != selected:
             continue
-        p = ctx.root / rel
-        # 重新读取实际卡片，候选状态只用于校验，不能随 gate 回写落盘。
-        actual = json.loads(p.read_text(encoding="utf-8"))
+        actual = copy.deepcopy(ctx.load_json(rel))
         prev = actual.get("gate") if isinstance(actual.get("gate"), dict) else {}
         gate = {"tool": "adflow-verify", "version": VERSION,
                 "ran_at": date.today().isoformat(), "exit_code": code}
@@ -1796,8 +2250,21 @@ def record_gates(ctx, cards, selected=None):
             signature = {"signed_quote": quote,
                          "signed_rejection_count": len(actual.get("rejections") or [])}
         gate.update(signature)
+        if selected:
+            gate["input_digest"] = gate_digest(ctx, actual, git)
+            gate["snapshot"] = git.get("snapshot")
+            if code:
+                failure = dict(gate, codes=code_counts(ctx.findings))
+                if prev.get("exit_code") == 0 and not any(
+                        f["card"] == cid and f["sev"] != "ADVISORY" for f in ctx.findings):
+                    gate = dict(prev, last_failure=failure)
+                elif prev.get("exit_code") == 0:
+                    gate["last_success"] = {k: v for k, v in prev.items() if k != "last_failure"}
+                elif prev.get("last_success"):
+                    gate["last_success"] = prev["last_success"]
         actual["gate"] = gate
-        p.write_text(json.dumps(actual, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+        updates[rel] = actual
+    write_group(ctx, updates)
 
 
 # ---- --receipt：按固定格式输出卡片节点回执 ----
@@ -1906,8 +2373,283 @@ def render_receipt(ctx, card, cid, rel, track, code):
         lines.append("- 驳回：共 %d 次，最近 %s：%s" % (len(rejections), cell(last.get("date")),
                                                cell(last.get("reason"))))
     lines.append("- 改动：" + delta)
-    lines += ["- %s：%s" % item for item in RECEIPT_TODO.items()]
+    note = handoff_of(card)
+    for key, field in (("未覆盖", "unverified"), ("需要你", "pending_decisions")):
+        items = note.get(field)
+        value = ("、".join(cell(v) for v in items) or "无") if isinstance(items, list) else RECEIPT_TODO[key]
+        lines.append("- %s：%s" % (key, value))
     return "\n".join(lines)
+
+
+# ---- 工作区与协作视图 ----
+def digest(value):
+    data = json.dumps(value, sort_keys=True, ensure_ascii=False, separators=(",", ":"))
+    return hashlib.sha256(data.encode()).hexdigest()
+
+
+def proof_of(card, track):
+    return card.get("verification" if track == "change" else "acceptance") or {}
+
+
+def handoff_of(card):
+    return card["handoff"] if isinstance(card.get("handoff"), dict) else {}
+
+
+def contract(card, track):
+    return [{k: c.get(k) for k in ("item", "true_if", "false_if")}
+            for c in proof_of(card, track).get("checks") or []]
+
+
+def implementation_file(name):
+    return not re.fullmatch(r"docs/devel/(change|task)/(index|[CT]\d+)\.json", name)
+
+
+def workspace(ctx, base=None):
+    """快照包含索引和未提交的实现文件，不把源码或日志正文带入视图。"""
+    head = (ctx.git_out("rev-parse", "--verify", "HEAD") or "").strip()
+    branch = (ctx.git_out("symbolic-ref", "-q", "--short", "HEAD") or "").strip()
+    info = {"head": head or None, "branch": branch or None, "snapshot": None}
+    if not ctx.git_ok():
+        return info
+
+    def files(*args):
+        out = ctx.git_out(*args, "--", ".")
+        return None if out is None else [name for name in out.split("\0") if name]
+
+    diff = ("diff", "--no-ext-diff", "--no-renames", "--relative", "--name-only", "-z")
+    info["staged"] = files(*diff, "--cached")
+    info["unstaged"] = files(*diff)
+    info["untracked"] = files("ls-files", "--others", "--exclude-standard", "-z")
+    if base:
+        if not re.fullmatch(r"[A-Za-z0-9_][A-Za-z0-9_./~^-]*", base):
+            raise ValueError("无效比较基准")
+        ref = (ctx.git_out("rev-parse", "--verify", base + "^{commit}") or "").strip()
+        if not ref:
+            raise ValueError("无法解析比较基准 " + base)
+        info["base"] = ref
+        info["changed"] = files(*diff, ref)
+    ref = info.get("base", head)
+    if ref:
+        stats = ctx.git_out("diff", "--no-ext-diff", "--no-renames", "--relative", "--shortstat",
+                            ref, "--", ".")
+        info["diff_stat"] = stats.strip() if stats is not None else None
+    if not head or any(info[k] is None for k in ("staged", "unstaged", "untracked")):
+        return info
+    # 只计算工作区差异的内容，其他文件复用索引 blob。
+    entries = files("ls-files", "--stage", "-z")
+    if entries is None:
+        return info
+    tree = {}
+    for entry in entries:
+        meta, name = entry.split("\t", 1)
+        if not meta.endswith(" 0"):
+            return info
+        if implementation_file(name):
+            tree[name] = meta
+    for name in set(info["unstaged"] + info["untracked"]):
+        if not implementation_file(name):
+            continue
+        path = ctx.root / name
+        if path.is_symlink() or path.is_dir():
+            return info
+        if not path.exists():
+            tree.pop(name, None)
+            continue
+        if not path.is_file():
+            return info
+        # 与 Git blob 的原始表示对齐，避免每个变更文件启动一次子进程。
+        raw = hashlib.new("sha256" if len(head) == 64 else "sha1")
+        raw.update(("blob %d\0" % path.stat().st_size).encode())
+        with path.open("rb") as stream:
+            for chunk in iter(lambda: stream.read(65536), b""):
+                raw.update(chunk)
+        blob = raw.hexdigest()
+        tree[name] = "%s %s 0" % ("100755" if os.access(str(path), os.X_OK) else "100644",
+                                  blob.strip())
+    info["snapshot"] = digest(tree)
+    return info
+
+
+def evidence_state(card, track, git):
+    saved = handoff_of(card).get("tested")
+    proof = proof_of(card, track)
+    if not isinstance(saved, dict) or not git.get("snapshot"):
+        return "unknown"
+    if (saved.get("snapshot") != git["snapshot"] or saved.get("run_id") != proof.get("run_id")
+            or saved.get("checks") != digest(proof.get("checks"))):
+        return "stale"
+    return "match"
+
+
+def progress(ctx, card, cid, track):
+    proof = proof_of(card, track)
+    checks = proof.get("checks") or []
+    tasks = card.get("tasks") or []
+    status = card["status"]
+    handoff = handoff_of(card)
+    deps = {dep: ctx.all_ids.get(dep, {}).get("status") for dep in card.get("depends_on") or []}
+    reasons = [dep + " " + str(state) for dep, state in deps.items() if state != "completed"]
+    reasons += [f["code"] for f in ctx.findings if f["card"] == cid and (
+        f["sev"] != "ADVISORY" or f["code"] in (
+            "CARD_VERSION_DRIFT", "TOPIC_ROUTE_MISSING", "DEP_CYCLE", "DESIGN_TOPIC_MISSING",
+            "SIGNOFF_STALE", "CLOSURE_GAP", "GATE_RECHECK_FAILED"))]
+    if any(f["code"] in ("ID_DUPLICATE", "LEDGER_DUPLICATE_KEY", "ARCHIVE_ID_COLLISION")
+           for f in ctx.findings):
+        reasons.append("需先解决卡号冲突")
+    if any(f["card"] in deps and (f["sev"] != "ADVISORY" or f["code"] in (
+            "DEP_CYCLE", "TASK_SIGNOFF_MISSING", "TASKS_NOT_ALL_DONE", "CHECKS_NOT_ALL_TRUE",
+            "CLOSURE_GAP", "CARD_VERSION_DRIFT")) for f in ctx.findings):
+        reasons.append("前置任务存在待复核的问题")
+    if handoff.get("blockers"):
+        reasons.append("存在交接阻塞")
+    if status in ("draft", "pending") and (card.get("target") or {}).get("module") == "模块名":
+        reasons.append("尚未补全业务模板")
+    if status == "pending" and card.get("owner"):
+        reasons.append("已有执行者")
+    passed = all(c.get("result") is True and str(c.get("evidence") or "").strip()
+                 for c in checks) and bool(checks) and proof.get("result") is not False
+    done = track == "change" or bool(tasks) and all(t.get("done") is True for t in tasks)
+    signed = all(str(proof.get(k) or "").strip() for k in ("user_quote", "signoff"))
+    if status in TERMINAL and not (passed and done and signed):
+        reasons.append("核对实际验收、工作项和人工确认")
+    if reasons:
+        phase, action = "blocked", "处理阻塞后重新核验"
+    elif handoff.get("pending_decisions"):
+        phase, action = "decision", "核对待决定事项与人工反馈"
+    elif status in CLOSED:
+        phase, action = "terminal", "核对批次与发布授权"
+    elif status == "verified":
+        phase, action = "integration", "核对合入授权、实际合入提交、设计回写与变更日志"
+    elif status == "rejected":
+        phase, action = "rework", "按驳回记录返工并重新取证"
+    elif done and passed:
+        if not runid_ok(proof.get("run_id")):
+            phase, action = "evidence", "核对测试流水和覆盖范围"
+        elif not signed:
+            phase, action = "acceptance", "核对证据后请求人工确认"
+        elif track == "task" and not (card.get("sync") or {}).get("commit"):
+            phase, action = "closure", "核对人工确认范围与实现提交，再回填提交并做完成预检"
+        else:
+            phase, action = "closure", "核对人工确认范围与目标预检，复核后同步状态"
+    elif status == "pending":
+        phase, action = "ready", "领取前核对工作范围，执行授权范围内的预检"
+    elif status == "draft":
+        phase, action = "draft", "补齐业务目标与验收契约"
+    elif (track == "task" and done) or any(c.get("result") is False for c in checks):
+        phase, action = "evidence", "核对失败和未覆盖项，补齐实现或实测"
+    else:
+        phase, action = "working", "核对已有改动与未完成项"
+    return {"id": cid, "title": card.get("title"), "status": status,
+            "version": card.get("version"), "milestone": card.get("milestone"),
+            "phase": phase, "owner": card.get("owner"), "dependencies": deps,
+            "reasons": reasons, "next": action}
+
+
+def work_view(ctx, cards, args):
+    mode = next(k for k in ("ready", "board", "context", "resume", "review") if getattr(args, k))
+    if mode in ("board", "ready"):
+        rows = [progress(ctx, card, cid, "task" if "/task/" in rel else "change")
+                for rel, card, cid in cards]
+        return mode, {"cards": [r for r in rows if mode == "board" or r["phase"] == "ready"],
+                      "scope": "活跃卡，执行前须复核授权与全局发现"}
+    cid = getattr(args, mode)
+    matches = [(r, c) for r, c, key in cards if key == cid]
+    if len(matches) != 1:
+        ctx.hard("TRANSITION_CARD", cid, "-", "请指定唯一的活跃卡号")
+        return mode, {}
+    rel, card = matches[0]
+    track = "task" if "/task/" in rel else "change"
+    proof = proof_of(card, track)
+    view = progress(ctx, card, cid, track)
+    target = card.get("target") or {}
+    doc = target.get("design_doc")
+    anchor = target.get("design_topic")
+    lines = (ctx.read_text(doc) or "").splitlines() if doc and ledger_rel(ctx, doc) else []
+    # 已安装项目、技能包自身和旧布局的入口不同，只返回实际可读的路径。
+    sop = "references/03-task-sop.md" if track == "task" else "references/02-change-sop.md"
+    rules = ("docs/devel/%s/README.md" % track, sop, "AGENTS.md")
+    view.update(file=rel, version=card.get("version"), branch=card.get("branch"),
+                goal=card.get("goal") or card.get("why"), topic=anchor, design=doc,
+                line=next((i for i, line in enumerate(lines, 1) if anchor in TOPIC_RE.findall(line)), None),
+                rules=next((p for p in rules if ctx.exists(p)), None),
+                remaining=[t.get("title") for t in card.get("tasks") or [] if t.get("done") is not True],
+                handoff=handoff_of(card), authority="核实确认范围和操作授权，视图不授予权限")
+    if mode == "context":
+        coding = STANDARD_FILES["coding"]
+        view.update(precheck=card.get("precheck"), criteria=contract(card, track),
+                    coding=next((p for p in (coding, LEGACY_FILES[coding]) if ctx.exists(p)), None))
+        return mode, view
+    git = workspace(ctx, args.base)
+    view.update(workspace=git, branch_match=(card.get("branch") == git["branch"]
+                if card.get("branch") and git["branch"] else None),
+                evidence_state=evidence_state(card, track, git),
+                run_id=proof.get("run_id"), sync=card.get("sync"),
+                checks_passed=sum(c.get("result") is True for c in proof.get("checks") or []),
+                checks_total=len(proof.get("checks") or []),
+                user_quote=proof.get("user_quote"), signoff=proof.get("signoff"), gate=card.get("gate"))
+    saved = handoff_of(card).get("checkpoint")
+    if isinstance(saved, dict):
+        view["checkpoint_changed"] = [k for k in ("branch", "head", "snapshot") if saved.get(k) != git[k]]
+        if view["checkpoint_changed"]:
+            view["reasons"].append("上次交接后工作区已变化")
+    checks = proof.get("checks") or []
+    view["verification"] = {
+        "all_checks_passed": bool(checks) and all(c.get("result") is True for c in checks),
+        "missing_evidence": [c.get("item") for c in checks if not str(c.get("evidence") or "").strip()],
+        "overall": proof.get("result"),
+        "signoff_recorded": all(str(proof.get(k) or "").strip() for k in ("user_quote", "signoff")),
+        "target_preflight": (card.get("gate") or {}).get("target_status"),
+        "authority": "未由工具核实",
+    }
+    recorded = (card.get("gate") or {}).get("snapshot")
+    view["gate_snapshot_matches"] = (recorded == git["snapshot"]
+                                     if recorded and git["snapshot"] else None)
+    if view["gate_snapshot_matches"] is False:
+        view["reasons"].append("门禁记录后的实现已变化")
+    if view["branch_match"] is False:
+        view["reasons"].append("声明分支与当前分支不同，核对工作树")
+    if view["evidence_state"] == "stale":
+        view["reasons"].append("实现、验收条件或证据有变化，重新核验")
+    if view["reasons"]:
+        view["phase"] = "blocked"
+        view["next"] = "先核对风险，暂停依赖这些条件的操作"
+    if mode == "review":
+        view.update(changes=card.get("changes"), design_change=card.get("design"),
+                    tasks=card.get("tasks"), checks=proof.get("checks"), result=proof.get("result"),
+                    rejections=card.get("rejections"), criteria_changed=None,
+                    comparison="指定 --base 比较历史提交，默认仅显示工作区差异")
+        if git.get("base"):
+            prefix = (ctx.git_out("rev-parse", "--show-prefix") or "").strip()
+            old = ctx.git_out("show", git["base"] + ":" + prefix + rel)
+            view["comparison"] = "未找到可用的历史卡片，需人工核对"
+            try:
+                prev = json.loads(old or "")
+                if prev.get("id") == cid:
+                    before = contract(prev, track)
+                    view.update(criteria_changed=before != contract(card, track),
+                                comparison="基准提交与当前卡片")
+                    if view["criteria_changed"]:
+                        view["previous_criteria"] = before
+            except (ValueError, TypeError, AttributeError):
+                pass
+    if args.compact:
+        for k in ("staged", "unstaged", "untracked", "changed"):
+            if git.get(k) and len(git[k]) > 8:
+                git[k + "_total"] = len(git[k])
+                git[k] = git[k][:8]
+    return mode, view
+
+
+def grouped_findings(ctx, cid):
+    deps = set((getattr(ctx, "all_ids", {}).get(cid) or {}).get("depends_on") or [])
+    groups = {}
+    for f in ctx.findings:
+        scope = ("card" if cid and cid == f["card"] else
+                 "dependency" if f["card"] in deps else "global")
+        key = (scope, f["code"], f["sev"])
+        group = groups.setdefault(key, dict(f, scope=scope, count=0))
+        group["count"] += 1
+    return list(groups.values())
 
 
 # ---- 报告 ----
@@ -1944,9 +2686,13 @@ def report(ctx, mode, as_json, warn_only, release=None, payload=None):
                "findings": ctx.findings}
         if release:
             out["release"] = release
+            out["members"] = ctx.release_members
+            out["version_conflicts"] = ctx.release_conflicts
         if payload:
             out.update(payload[0])
-        print(json.dumps(out, ensure_ascii=False, indent=2))
+        if getattr(ctx, "compact", False):
+            out["findings"] = grouped_findings(ctx, ctx.focus)
+        print(json.dumps(out, ensure_ascii=False, indent=None if getattr(ctx, "compact", False) else 2))
     elif payload:
         # 问题明细用 --json 查看；回执自带复核退出码，查询结果另在 stderr 提示非零复核。
         print(payload[1])
@@ -1969,7 +2715,7 @@ def report(ctx, mode, as_json, warn_only, release=None, payload=None):
 
 
 def main(argv=None):
-    ap = argparse.ArgumentParser(description="ad-flow 流程纪律可执行校验层（方案 W）")
+    ap = argparse.ArgumentParser(description="ad-flow 流程纪律可执行校验层（方案 W）", allow_abbrev=False)
     ap.add_argument("target_dir", nargs="?", default=".", help="目标工程根目录，默认当前目录")
     ap.add_argument("--json", action="store_true", help="JSON 输出，供 CI/Agent 消费")
     ap.add_argument("--warn-only", action="store_true", help="全部降级为告警，不阻断（试点期）")
@@ -1991,7 +2737,7 @@ def main(argv=None):
     ap.add_argument("--list-checks", action="store_true",
                     help="只读查询：列出全部诊断码、默认严重级别、释义与修复提示（不依赖目标项目）")
     ap.add_argument("--scaffold", choices=["new-card"],
-                    help="只读建卡计划（需搭配 --plan；不落盘，写入流程未实现）")
+                    help="建卡预览 --plan，或以相同输入和 --apply 摘要落盘")
     ap.add_argument("--plan", action="store_true", help="与 --scaffold new-card 搭配：只输出计划")
     ap.add_argument("--track", choices=["change", "task"], help="scaffold 计划的目标轨道，缺省 change")
     ap.add_argument("--design-topic", metavar="NAME", help="scaffold 计划挂接的设计主题")
@@ -2001,31 +2747,65 @@ def main(argv=None):
     ap.add_argument("--design-doc", metavar="PATH", help="scaffold 计划挂接的设计文档；缺省按主题查找")
     ap.add_argument("--todo", metavar="TEXT", help="scaffold 计划拟从待办池删除的事项文本")
     ap.add_argument("--milestone", metavar="NAME", help="任务卡 scaffold 计划中的里程碑")
+    views = ap.add_mutually_exclusive_group()
+    views.add_argument("--context", metavar="ID", help="按卡定位目标、设计、规则与验收条件")
+    views.add_argument("--resume", metavar="ID", help="恢复执行上下文并比对实际工作区")
+    views.add_argument("--review", metavar="ID", help="检查实际变更范围、验收和风险")
+    views.add_argument("--ready", action="store_true", help="列出可开工的活跃卡")
+    views.add_argument("--board", action="store_true", help="列出活跃卡进度与阻塞原因")
+    ap.add_argument("--base", help="审查的 Git 基准提交或引用")
+    ap.add_argument("--compact", action="store_true", help="精简 JSON，按范围和诊断码聚合，省略计划模板")
+    ap.add_argument("--check-code", choices=sorted(CHECKS), metavar="CODE", help="限定诊断目录中的单个码")
+    ap.add_argument("--batch", metavar="FILE", help="批量建卡 JSON 数组")
+    ap.add_argument("--apply", metavar="PLAN_ID", help="重算后应用指定摘要的计划")
+    ap.add_argument("--actor", help="声明已领取卡片的执行者")
+    action = ap.add_mutually_exclusive_group()
+    action.add_argument("--claim", metavar="NAME", help="领取本卡并开始工作")
+    action.add_argument("--unclaim", metavar="NAME", help="交还本卡")
+    action.add_argument("--checkpoint", metavar="FILE", help="按 JSON 输入保存交接信息")
+    action.add_argument("--sync", action="store_true", help="使用已记录的成功预检同步本卡与总账状态")
+    action.add_argument("--recover", metavar="DIGEST", help="核对摘要后继续被中断的受管写入")
     args = ap.parse_args(argv)
+    args.view = args.context or args.resume or args.review or args.ready or args.board
+    args.edit = args.claim or args.unclaim or args.checkpoint or args.sync
+    if any(v is not None and isinstance(v, str) and not v.strip()
+           for k, v in vars(args).items() if k not in ("todo", "title", "design_topic", "card_version",
+                                                         "branch", "milestone", "design_doc")):
+        ap.error("选项值不能为空")
+    exclusive = (args.view, args.scaffold, args.list_checks, args.topic is not None, args.next_id,
+                 args.mode == "init", args.release is not None, args.recover,
+                 args.card or args.record or args.to or args.receipt or args.edit)
+    if sum(map(bool, exclusive)) > 1:
+        ap.error("请选择单一查询、预检或写入操作")
+    if args.compact and not args.json:
+        ap.error("--compact 需要 --json")
+    if args.base and not args.review:
+        ap.error("--base 仅用于 --review")
+    if args.check_code and not args.list_checks:
+        ap.error("--check-code 需要 --list-checks")
+    if (args.batch or args.apply) and not args.scaffold:
+        ap.error("--batch/--apply 需要 --scaffold")
+    if args.edit and (not args.card or args.receipt or args.record or bool(args.to) != args.sync):
+        ap.error("协作写入需要 --card，只有 --sync 必须搭配 --to，且不能同时 --receipt/--record")
+    if args.actor and not (args.sync or args.checkpoint or (args.record and args.card)):
+        ap.error("--actor 仅用于本卡 --record/--checkpoint/--sync")
+    if args.warn_only and (args.view or args.edit or args.recover or args.list_checks
+                           or args.next_id or args.topic is not None or args.scaffold):
+        ap.error("协作查询及写入不支持 --warn-only")
     scaffold_args = (args.track, args.design_topic, args.title, args.card_version,
                      args.branch, args.design_doc, args.todo, args.milestone)
     if args.scaffold:
-        if not args.plan:
-            ap.error("--scaffold 需要 --plan（当前只提供只读计划，写入流程未实现）")
-        if (args.next_id or args.topic is not None or args.card or args.to or args.record
-                or args.receipt or args.warn_only or args.release is not None
-                or args.mode == "init" or args.scope):
-            ap.error("--scaffold 为只读计划查询，不可与 --next-id/--topic/--scope/--card/--to/"
-                     "--record/--receipt/--release/--warn-only/--mode init/--list-checks 合用")
+        if args.plan == bool(args.apply) or (args.batch and any(scaffold_args)):
+            ap.error("--scaffold 选择 --plan 或 --apply 摘要，--batch 不与单卡参数混用")
     elif args.plan:
         ap.error("--plan 需要 --scaffold new-card")
-    elif any(scaffold_args):
+    elif any(a is not None for a in scaffold_args):
         ap.error("--track/--design-topic/--title/--card-version/--branch/--design-doc/--todo/"
                  "--milestone 仅在 --scaffold 下使用")
     if args.scope and args.topic is None:
         ap.error("--scope 需要 --topic")
     if args.list_checks:
-        if (args.next_id or args.topic is not None or args.card or args.to or args.record
-                or args.receipt or args.warn_only or args.release is not None
-                or args.mode == "init" or args.scope):
-            ap.error("--list-checks 为静态目录查询，不可与 --next-id/--topic/--scope/--card/--to/"
-                     "--record/--receipt/--release/--warn-only/--mode init 合用")
-        catalog = check_catalog()
+        catalog = [c for c in check_catalog() if not args.check_code or c["code"] == args.check_code]
         if args.json:
             print(json.dumps({"tool": "adflow-verify", "version": VERSION,
                               "checks": catalog}, ensure_ascii=False, indent=2))
@@ -2035,20 +2815,10 @@ def main(argv=None):
                 print("%-24s %-9s %s" % (item["code"], item["severity"], item["meaning"]))
                 print("    ↳ 修复: %s" % item["hint"])
         return 0
-    if args.next_id or args.topic is not None:
-        if args.next_id and args.topic is not None:
-            ap.error("--next-id 与 --topic 一次只能查询一项")
-        if (args.card or args.to or args.record or args.receipt or args.warn_only
-                or args.release is not None or args.mode == "init"):
-            ap.error("--next-id/--topic 为只读查询，不可与 --card/--to/--record/--receipt/"
-                     "--release/--warn-only/--mode init 合用")
-        if args.topic is not None and not TOPIC_NAME_RE.fullmatch(args.topic):
-            ap.error("--topic 需要设计锚标中的主题名，如 MarketService")
+    if args.topic is not None and not TOPIC_NAME_RE.fullmatch(args.topic):
+        ap.error("--topic 需要设计锚标中的主题名，如 MarketService")
     if args.to and not args.card:
         ap.error("--to 需要 --card")
-    if args.mode == "init" and (args.card or args.to or args.record or args.receipt
-                                or args.release is not None):
-        ap.error("初始化检查不支持 --card/--to/--record/--receipt/--release")
     if args.warn_only and args.record:
         ap.error("--warn-only 不可与 --record 合用；试点降级不得写入正式 gate")
     if args.receipt:
@@ -2059,10 +2829,56 @@ def main(argv=None):
     if args.release is not None:
         if not norm_version(args.release):
             ap.error("--release 需要非空版本号，如 v0.1.0")
-        if args.card or args.record:
-            ap.error("--release 为只读批次预检，不可与 --card/--to/--record 合用")
 
     ctx = Ctx(args.target_dir)
+    ctx.compact = args.compact or bool(args.view)
+    ctx.focus = args.card or args.context or args.resume or args.review
+    mutating = args.record or args.edit or args.apply or args.recover
+    try:
+        if mutating:
+            with writer(ctx.root):
+                journal = ctx.root / JOURNAL
+                if args.recover:
+                    write_group(ctx, {}, args.recover)
+                    return after_write(ctx, args, {"recovered": True}, "已恢复受管写入")
+                if journal.exists():
+                    data = json.loads(journal.read_text(encoding="utf-8"))
+                    raise ValueError("存在未完成写入，先核对 %s，再 --recover %s" % (JOURNAL, digest(data)))
+                return execute(ctx, args)
+        return execute(ctx, args)
+    except (OSError, ValueError) as exc:
+        if not mutating:
+            ap.error(str(exc))
+        ctx.hard("WRITE_REFUSED", args.card, "-", str(exc))
+        return report(ctx, "process", args.json, False)
+
+
+def audit(ctx, args=None):
+    if ctx.exists(JOURNAL):
+        ctx.hard("WRITE_REFUSED", None, JOURNAL, "存在未完成的受管写入，核对清单后恢复")
+    cards = collect_cards(ctx)
+    if args and args.record:
+        ctx.record_ids = {cid for _, _, cid in cards if args.card is None or cid == args.card}
+    if args and args.card and not any(cid == args.card for _, _, cid in cards):
+        ctx.hard("TRANSITION_CARD", args.card, "-", "目标卡不存在于活跃卡池")
+    if args and args.to:
+        propose_state(ctx, cards, args.card, args.to)
+    for rel, card, cid in cards:
+        track = "change" if "/devel/change/" in rel else "task"
+        check_card(ctx, card, cid, rel, track)
+    check_globals(ctx)
+    check_advisories(ctx, cards)
+    return cards
+
+
+def after_write(ctx, args, data, message):
+    fresh = Ctx(ctx.root)
+    fresh.focus, fresh.compact = ctx.focus, ctx.compact
+    audit(fresh)
+    return report(fresh, "process", args.json, False, payload=(data, message, []))
+
+
+def execute(ctx, args):
     payload = None
     if args.mode == "init":
         run_init(ctx)
@@ -2071,22 +2887,29 @@ def main(argv=None):
         payload = ({"topic": data}, text, [])
         return report(ctx, "query", args.json, False, None, payload)
     else:
-        cards = collect_cards(ctx)
-        if args.record:
-            ctx.record_ids = {cid for _, _, cid in cards if args.card is None or cid == args.card}
-        if args.card and not any(cid == args.card for _, _, cid in cards):
-            ctx.hard("TRANSITION_CARD", args.card, "-", "目标卡不存在于活跃卡池")
-        if args.to:
-            propose_state(ctx, cards, args.card, args.to)
-        for rel, card, cid in cards:
-            track = "change" if "/devel/change/" in rel else "task"
-            check_card(ctx, card, cid, rel, track)
-        check_globals(ctx)
-        check_advisories(ctx, cards)
+        cards = audit(ctx, args)
         if args.release is not None:
             check_release(ctx, cards, args.release)
+        if args.view:
+            key, data = work_view(ctx, cards, args)
+            text = encoded(data).rstrip()
+            if key in ("ready", "board"):
+                lines = ["| 卡号 | 标题 | 状态 | 阶段 | 执行者 | 下一步或阻塞 |", "|---|---|---|---|---|---|"]
+                for row in data["cards"]:
+                    values = [row[k] for k in ("id", "title", "status", "phase", "owner")]
+                    values.append("、".join(row["reasons"]) or row["next"])
+                    lines.append("| " + " | ".join(cell(v) for v in values) + " |")
+                text = "\n".join(lines + [data["scope"]])
+            payload = ({key: data}, text + "\n" + issue_summary(ctx, ctx.focus), [])
+        if args.edit:
+            require_clean(ctx)
+            update_card(ctx, args)
+            return after_write(ctx, args, {"updated": args.card}, "已更新 " + args.card)
         if args.record and not any(f["code"] in {"TRANSITION_CARD", "TRANSITION_STATE", "ID_DUPLICATE"}
                                    for f in ctx.findings):
+            if any(card.get("owner") and card["owner"] != args.actor
+                   for _, card, cid in cards if cid in ctx.record_ids):
+                raise ValueError("请指定与领取者一致的 --actor 并限定本卡")
             record_gates(ctx, cards, args.card)
         if args.receipt:
             matches = [(rel, card) for rel, card, cid in cards if cid == args.card]
@@ -2104,7 +2927,9 @@ def main(argv=None):
             data, text = topic_history(ctx, cards, args.topic)
             payload = ({"topic": data}, text, [])
         elif args.scaffold:
-            data, text = scaffold_plan(ctx, args)
+            data, text = prepare_scaffolds(ctx, args)
+            if args.apply:
+                return after_write(ctx, args, data, text)
             payload = ({"scaffold": data}, text, [])
 
     code = report(ctx, args.mode, args.json, args.warn_only, args.release, payload)
