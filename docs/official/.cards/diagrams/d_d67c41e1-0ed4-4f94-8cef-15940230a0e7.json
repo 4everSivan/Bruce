@@ -1,0 +1,36 @@
+{
+  "schema_version": "1.0",
+  "id": "d_d67c41e1-0ed4-4f94-8cef-15940230a0e7",
+  "title": "模型价卡同步与三层裁决",
+  "type": "data_flow",
+  "view": "implementation",
+  "nodes": [
+    {"id": "repo", "label": "仓库 config/pricing-catalog.json", "role": "source", "evidence_refs": ["repo"]},
+    {"id": "fetch", "label": "远端拉取与严格校验", "role": "process", "properties": {"transformation": "HTTPS、10 秒、512 KiB、schema 与字段校验"}, "evidence_refs": ["fetch"]},
+    {"id": "synced", "label": "本地同步价卡", "role": "store", "evidence_refs": ["local"]},
+    {"id": "builtin", "label": "编译期内置基线", "role": "source", "evidence_refs": ["builtin"]},
+    {"id": "overrides", "label": "用户价格覆盖", "role": "source", "evidence_refs": ["overrides"]},
+    {"id": "resolve", "label": "三层裁决", "role": "process", "properties": {"transformation": "覆盖 > 同步 > 内置，并执行防倒退"}, "evidence_refs": ["policy"]},
+    {"id": "collector", "label": "Collector 计价", "role": "sink", "evidence_refs": ["context"]},
+    {"id": "apps", "label": "macOS / Windows 活动价卡", "role": "sink", "evidence_refs": ["apps"]}
+  ],
+  "relations": [
+    {"id": "publish", "from": "repo", "to": "fetch", "kind": "transfers", "properties": {"data": "价卡 JSON"}},
+    {"id": "validate", "from": "fetch", "to": "synced", "kind": "persists", "properties": {"data": "通过校验且版本更高的价卡"}},
+    {"id": "synced-resolve", "from": "synced", "to": "resolve", "kind": "transfers", "properties": {"data": "同步价卡"}},
+    {"id": "builtin-resolve", "from": "builtin", "to": "resolve", "kind": "transfers", "properties": {"data": "内置基线"}},
+    {"id": "overrides-resolve", "from": "overrides", "to": "resolve", "kind": "transfers", "properties": {"data": "用户覆盖"}},
+    {"id": "resolve-collector", "from": "resolve", "to": "collector", "kind": "derives", "properties": {"data": "生效价卡"}},
+    {"id": "resolve-apps", "from": "resolve", "to": "apps", "kind": "derives", "properties": {"data": "活动价卡与模型数"}}
+  ],
+  "evidence": {
+    "repo": {"path": "config/pricing-catalog.json", "locator": "schemaVersion, updatedAt, models", "kind": "original_declaration", "supports": "仓库价卡是内置基线与远端同步的共同事实源。"},
+    "fetch": {"path": "apps/macos/Sources/BruceAppCore/PricingCatalogSyncService.swift", "locator": "URLSessionPricingCatalogTransport, runSync", "kind": "static_implementation", "supports": "HTTPS、超时、字节上限、校验与失败分类。"},
+    "local": {"path": "apps/win/src-tauri/src/pricing_sync.rs", "locator": "pricing_catalog_path, save_catalog_atomic", "kind": "static_implementation", "supports": "本地同步价卡路径与原子落盘。"},
+    "builtin": {"path": "core/collector/crates/collector-domain/src/pricing.rs", "locator": "builtin_catalog", "kind": "static_implementation", "supports": "编译期内置价卡作为离线兜底。"},
+    "overrides": {"path": "apps/macos/Sources/BruceAppCore/OnboardingConfiguration.swift", "locator": "pricingOverrides", "kind": "static_implementation", "supports": "用户手动覆盖保存于非敏感配置。"},
+    "policy": {"path": "core/collector/crates/collector-policy/src/pricing.rs", "locator": "validate_catalog", "kind": "static_implementation", "supports": "价卡校验与防降级比较。"},
+    "context": {"path": "core/collector/crates/collector-application/src/lib.rs", "locator": "pricingCatalog context", "kind": "static_implementation", "supports": "宿主把生效价卡注入 Collector 计价。"},
+    "apps": {"path": "apps/macos/Sources/BruceAppCore/BuiltinModelPricingCatalog.swift", "locator": "defaultSyncedFileURL, allModels", "kind": "static_implementation", "supports": "macOS 活动价卡读取本地同步文件并回退内置。"}
+  }
+}

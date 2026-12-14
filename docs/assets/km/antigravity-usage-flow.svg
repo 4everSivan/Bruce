@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" id="d_63934c07-164c-4c67-b6ce-776e72950c5e" viewBox="0 0 1100 580" role="img" aria-labelledby="d_63934c07-164c-4c67-b6ce-776e72950c5e-title d_63934c07-164c-4c67-b6ce-776e72950c5e-desc">
+<title id="d_63934c07-164c-4c67-b6ce-776e72950c5e-title">Antigravity 双根会话到用量与请求行</title>
+<desc id="d_63934c07-164c-4c67-b6ce-776e72950c5e-desc">CLI 与 IDE 两个 brain 根按 session 与 step 合并，完成响应分别产出用量样本与请求观测</desc>
+<defs><style>#d_63934c07-164c-4c67-b6ce-776e72950c5e{font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei","Noto Sans CJK SC",sans-serif} text{fill:#243247;font-size:15px} .node{fill:#fff;stroke:#768397;stroke-width:1.5} .connector{fill:none;stroke:#516176;stroke-width:1.5} .label{font-size:12.5px;fill:#516176}</style><marker id="d_63934c07-164c-4c67-b6ce-776e72950c5e-arrow" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0 L8 4 L0 8 Z" fill="#516176"/></marker></defs>
+<rect width="1100" height="580" fill="#fff"/>
+<text x="24" y="32" style="font-size:20px;font-weight:600">Antigravity 双根会话到用量与请求行</text>
+<g data-relation-id="cli-read"><line class="connector" x1="260" y1="125" x2="338" y2="160" marker-end="url(#d_63934c07-164c-4c67-b6ce-776e72950c5e-arrow)"/></g>
+<g data-relation-id="ide-read"><line class="connector" x1="260" y1="235" x2="338" y2="200" marker-end="url(#d_63934c07-164c-4c67-b6ce-776e72950c5e-arrow)"/></g>
+<g data-relation-id="merge-parse"><line class="connector" x1="560" y1="175" x2="618" y2="175" marker-end="url(#d_63934c07-164c-4c67-b6ce-776e72950c5e-arrow)"/></g>
+<g data-relation-id="parse-sample"><line class="connector" x1="660" y1="210" x2="566" y2="318" marker-end="url(#d_63934c07-164c-4c67-b6ce-776e72950c5e-arrow)"/></g>
+<g data-relation-id="parse-request"><line class="connector" x1="730" y1="210" x2="730" y2="318" marker-end="url(#d_63934c07-164c-4c67-b6ce-776e72950c5e-arrow)"/></g>
+<g data-relation-id="sample-aggregate"><polyline class="connector" points="450,390 450,450 985,450 985,372" marker-end="url(#d_63934c07-164c-4c67-b6ce-776e72950c5e-arrow)"/></g>
+<g data-relation-id="request-log"><polyline class="connector" points="730,390 730,515 898,515" marker-end="url(#d_63934c07-164c-4c67-b6ce-776e72950c5e-arrow)"/></g>
+<g data-node-id="cli"><rect class="node" x="60" y="90" width="200" height="70" rx="8"/><text text-anchor="middle"><tspan x="160" y="120">CLI brain 根</tspan><tspan x="160" y="140" class="label">antigravity-cli</tspan></text></g>
+<g data-node-id="ide"><rect class="node" x="60" y="200" width="200" height="70" rx="8"/><text text-anchor="middle"><tspan x="160" y="230">IDE brain 根</tspan><tspan x="160" y="250" class="label">antigravity</tspan></text></g>
+<g data-node-id="merge"><rect class="node" x="340" y="140" width="220" height="70" rx="8"/><text text-anchor="middle"><tspan x="450" y="170">按 session 与 step 合并</tspan><tspan x="450" y="190" class="label">冲突计数进入 note</tspan></text></g>
+<g data-node-id="parse"><rect class="node" x="620" y="140" width="220" height="70" rx="8"/><text text-anchor="middle"><tspan x="730" y="170">完成响应解析</tspan><tspan x="730" y="190" class="label">DONE 且 Token &gt; 0</tspan></text></g>
+<g data-node-id="sample"><rect class="node" x="340" y="320" width="220" height="70" rx="8"/><text text-anchor="middle"><tspan x="450" y="350">UsageSample</tspan><tspan x="450" y="370" class="label">四类 Token 与模型</tspan></text></g>
+<g data-node-id="request"><rect class="node" x="620" y="320" width="220" height="70" rx="8"/><text text-anchor="middle"><tspan x="730" y="350">RequestObservation</tspan><tspan x="730" y="370" class="label">请求键与可选耗时</tspan></text></g>
+<g data-node-id="history"><rect class="node" x="900" y="300" width="170" height="70" rx="8"/><text text-anchor="middle"><tspan x="985" y="330">用量历史</tspan><tspan x="985" y="350" class="label">聚合工件</tspan></text></g>
+<g data-node-id="log"><rect class="node" x="900" y="480" width="170" height="70" rx="8"/><text text-anchor="middle"><tspan x="985" y="510">请求日志库</tspan><tspan x="985" y="530" class="label">逐请求行</tspan></text></g>
+</svg>

@@ -15,9 +15,6 @@ Windows 由一个后台采集线程更新 `SnapshotState` 中的采集结果，�
   - [4.2 服务级旧数据保留](#windows-carryover)
 - [5. 异常与恢复](#chapter-5)
 - [6. 场景推演](#chapter-6)
-- [7. 参考文献](#chapter-7)
-  - [7.1 原始资料与实现入口](#original-references)
-  - [7.2 相关文档](#related)
 
 <a id="chapter-1"></a>
 ## 1. 目标与范围
@@ -50,8 +47,6 @@ Windows 由一个后台采集线程更新 `SnapshotState` 中的采集结果，�
 
 **边界与非目标**：`cached_panel` 不执行 Collector。
 
-依据：[`lib.rs`](../../apps/win/src-tauri/src/lib.rs) 的 `desktop::run`、`refresh_now`、凭证与设置命令；[`scheduler.rs`](../../apps/win/src-tauri/src/scheduler.rs) 的 `SchedulerControl`、`spawn`、`run_refresh_with_kind`、`cached_panel`；[`app.js`](../../apps/win/src/app.js) 的刷新按钮与 `init`。
-
 <a id="chapter-3"></a>
 ## 3. 流程设计
 
@@ -65,8 +60,6 @@ Windows 由一个后台采集线程更新 `SnapshotState` 中的采集结果，�
 限流由诊断码 `PROVIDER_RATE_LIMIT` 或兼容分类 `rateLimit` 识别，固定等待 `300` 秒。其他失败从 `30` 秒起指数增加，叠加小于约 `10%` 的纳秒取模抖动，最大 `1800` 秒。手动来源通过 `manual_alert_reason` 延续到本次失败产生的退避重试，避免重试转为自动通知；进入下一正常周期后不再保留该来源。
 
 成功采集后，`window_boundaries` 提取 `kind = windows` 服务中的整数 `resetsAt`。`boundary_wake` 只考虑严格在未来且未消费的边界，计算 `resetsAt + 20 秒 - 当前时间`，若比原等待短就采用。这里的 `20` 秒加在重置时刻之后；例如距离重置 `600` 秒，候选等待为 `620` 秒。每次只消费选中的边界，并移除过去的记录；未选中边界时保留原等待。
-
-依据：[`scheduler.rs`](../../apps/win/src-tauri/src/scheduler.rs) 的 `compute_backoff`、`classify_rate_limited`、`spawn`；[`runtime_core.rs`](../../apps/win/src-tauri/src/runtime_core.rs) 的 `next_delay`、`manual_alert_reason`、`window_boundaries`、`boundary_wake`；[`scheduler_collector_coverage.rs`](../../apps/win/src-tauri/tests/scheduler_collector_coverage.rs) 的 `boundary_wake_never_crosses_future_window_reset` 规定 `600 + 20 = 620` 的预期。
 
 <a id="windows-presentation"></a>
 ### 3.2 从快照到界面状态
@@ -88,8 +81,6 @@ Windows 由一个后台采集线程更新 `SnapshotState` 中的采集结果，�
 
 **边界与非目标**：关闭 `usageEnabled` 不删除存储中的用量数据。`usage.isLive` 由 artifact 时间决定，不检查 `runtime.phase`；窗口的“刷新中”也只是到期文案，两者均不能替代本次采集结果。`clear_snapshot_cache` 不立即清空 `SchedulerControl.snapshot`，所以新采集完成前仍可能看到内存中的卡片。
 
-依据：[`runtime_core.rs`](../../apps/win/src-tauri/src/runtime_core.rs) 的 `SnapshotState::panel_json`、`clear_snapshot`；[`usage.rs`](../../apps/win/viewmodel/src/usage.rs) 的 `LIVE_LOOKBACK_SECS`、`DEFAULT_LIVE_THRESHOLD_SECS`、`make_usage`；[`subscription.rs`](../../apps/win/viewmodel/src/subscription.rs) 的 `reset_text`；[`scheduler.rs`](../../apps/win/src-tauri/src/scheduler.rs) 的 `publish`；[`app.js`](../../apps/win/src/app.js) 的 `renderStatus`、`render`；[`lib.rs`](../../apps/win/src-tauri/src/lib.rs) 的 `clear_snapshot_cache`。
-
 <a id="chapter-4"></a>
 ## 4. 状态与数据变化
 
@@ -106,6 +97,8 @@ Windows 由一个后台采集线程更新 `SnapshotState` 中的采集结果，�
 
 `begin_refresh` 只修改阶段，不清除旧 artifact、错误码或最近成功时间。因而刷新中仍可展示上一次数据及错误上下文。`apply_response` 则先更新受限格式的诊断码，再决定是否接受 artifact。
 
+采集执行使用租约与 105 秒看门狗：线程卡死时租约到期，后续刷新不再被永久占用；全量刷新遇到定向或局部采集在途时排队等待。写快照前先把现有文件轮换为 `snapshot.previous.json`，主文件损坏时按该副本恢复。租约过期或看门狗触发只影响本轮结果，不删除旧 artifact。
+
 | 条件 | 阶段与错误 | artifact 与最近成功时间 |
 |---|---|---|
 | 快照文件不存在 | `idle`，无错误 | 无 artifact，无最近成功时间 |
@@ -118,8 +111,6 @@ Windows 由一个后台采集线程更新 `SnapshotState` 中的采集结果，�
 | 快照保存失败 | 有 artifact 为 `stale`，否则为 `failed`；`SNAPSHOT_WRITE_FAILED` | 保留当前内存 artifact |
 
 **边界与非目标**：持久化失败与采集失败没有完全相同的调度结果：`run_refresh_with_kind` 在 `apply_response` 成功后保存，保存失败会调用 `fail`，但仍按 `applied.is_ok()` 返回 `RefreshOutcome::Success`。这时面板为 `stale`，等待策略仍走采集成功路径，并可能评估通知。维护时应同时检查 `runtime.phase`、`runtime.error` 和调度返回值。
-
-依据：[`runtime_core.rs`](../../apps/win/src-tauri/src/runtime_core.rs) 的 `SnapshotState::default`、`load`、`begin_refresh`、`apply_response`、`fail`、`save`、`validate_artifact`；[`scheduler.rs`](../../apps/win/src-tauri/src/scheduler.rs) 的 `run_refresh_with_kind`。
 
 <a id="windows-carryover"></a>
 ### 4.2 服务级旧数据保留
@@ -136,8 +127,6 @@ Windows 由一个后台采集线程更新 `SnapshotState` 中的采集结果，�
 
 **边界与非目标**：本次未返回的历史服务不会通过合并复活。删除账号后，即使磁盘快照仍含历史服务，下一次面板组装也会裁剪内存中的该服务。旧数值因此仍可供查看，但不会作为一条新鲜的超阈值提醒。
 
-依据：[`runtime_core.rs`](../../apps/win/src-tauri/src/runtime_core.rs) 的 `qualified`、`merge_snapshot`、`SnapshotState::prune_credentials`、`fail`；[`subscription.rs`](../../apps/win/viewmodel/src/subscription.rs) 的 `last_success_text`、`make_subscription`；[`alerts.rs`](../../apps/win/src-tauri/src/alerts.rs) 的 `over_threshold_entries`。
-
 <a id="chapter-5"></a>
 ## 5. 异常与恢复
 
@@ -148,20 +137,4 @@ Windows 由一个后台采集线程更新 `SnapshotState` 中的采集结果，�
 
 **方案机制**：按实现推演：磁盘存在有效快照时先恢复为 stale，首次采集进入 refreshing；有效 success 更新最近成功时间并进入 fresh。若下一轮失败，保留旧数据为 stale，等待退避。采集中连续点击只留下一个待执行手动请求；保存快照失败的轮次虽显示 stale，仍按 Success 选择下一等待。
 
-<a id="chapter-7"></a>
-## 7. 参考文献
-
-<a id="original-references"></a>
-### 7.1 原始资料与实现入口
-
-- [lib.rs](../../apps/win/src-tauri/src/lib.rs)：本主题的原始声明或实现入口。
-- [scheduler.rs](../../apps/win/src-tauri/src/scheduler.rs)：本主题的原始声明或实现入口。
-- [app.js](../../apps/win/src/app.js)：本主题的原始声明或实现入口。
-
-<a id="related"></a>
-### 7.2 相关文档
-
-- [Bruce 设计文档](Bruce设计文档.md#windows)：本主题在完整系统中的职责、关系和约束。
-- [Windows 应用设计](Windows应用设计.md)：系统入口、IPC、配置门控、凭证恢复与证据范围。
-
-最后更新：2026-10-20
+最后更新：2026-12-14

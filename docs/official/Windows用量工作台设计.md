@@ -16,16 +16,13 @@ Windows 设置页的 Agent 用量工作台以已映射的 `PanelViewModel` 为�
 - [4. 数据与接口](#chapter-4)
 - [5. 异常与边界](#chapter-5)
 - [6. 验证要点](#chapter-6)
-- [7. 参考文献](#chapter-7)
 
 <a id="chapter-1"></a>
 ## 1. 目标
 
 **功能需求**：T08 声明对齐 macOS 分析工作台，并提出多维系列、MA7、悬停探针及渠道下钻。当前 `buildAgentUsage` 创建工作台、会话来源和采集授权区；`renderAgentUsageWorkbench` 完成数据派生与 DOM 绘制。
 
-**边界与非目标**：部分分析能力的当前展示仍与任务目标存在差异，判断算法是否等价，需要检查具体数据路径，不能只依据任务卡的完成状态。macOS 的归一化键、历史模型份额、趋势系列和导出由独立实现负责，见 [Agent 用量分析设计](Agent用量分析设计.md)。Windows 的缓存、采集与窗口边界见 [Windows 应用设计](Windows应用设计.md)。
-
-依据：[T08](../archive/0.12.2/task/T08.json) 的目标与任务；[`settings.js`](../../apps/win/src/settings.js) 的 `buildAgentUsage`、`renderAgentUsageWorkbench`。
+**边界与非目标**：部分分析能力的当前展示仍与任务目标存在差异，判断算法是否等价，需要检查具体数据路径，不能只依据任务卡的完成状态。macOS 的归一化键、历史模型份额、趋势系列和导出由独立实现负责；Windows 的缓存、采集与窗口边界由平台层负责。两端算法不能仅凭界面相似推定等价。
 
 <a id="chapter-2"></a>
 ## 2. 设计
@@ -50,8 +47,6 @@ Windows 设置页的 Agent 用量工作台以已映射的 `PanelViewModel` 为�
 
 **边界与非目标**：上游 `make_usage` 只把各 Agent 日期并集最后 14 项写入 `usage.days`。因此“近 30 天”和“全部历史”最多使用这 14 项已有数据，不能据按钮名称推断完整历史。月份项缺失时保留今日 Token，费用也保持今日文本。月汇总来自另一条全量 daily 聚合路径，覆盖范围可以超过曲线。没有命中率项时固定显示 `21.0%`；活跃 Agent 与命中率均不按所选历史范围重算。“43 款基准模型价格引擎折算”是固定界面文案，当前工作台的费用分支没有据此查询模型价格表。
 
-依据：[`settings.js`](../../apps/win/src/settings.js) 的 `TIME_RANGES` 与 KPI 分支；[`usage.rs`](../../apps/win/viewmodel/src/usage.rs) 的 `make_usage`、`make_usage_monthly`。
-
 <a id="windows-timeline"></a>
 ### 2.2 曲线与维度按钮
 
@@ -62,8 +57,6 @@ Windows 设置页的 Agent 用量工作台以已映射的 `PanelViewModel` 为�
 点集映射到 `600×150` 的 SVG，峰值至少为 1，再乘 `1.15` 留出空间。相邻点用 Catmull-Rom 控制点转换为三次贝塞尔，纵向控制点钳制在图高内，面积路径沿底边闭合。
 
 **边界与非目标**：平滑显示已有离散总量，不产生新的计量样本。四个按钮修改 `selectedDimension` 并重绘，但后续点集计算没有读取该变量，只有按钮 active 样式发生变化。目前没有费用、模型或 Agent 独立系列，也没有 MA7、十字线或悬停取值事件。T08 的这些目标须与当前代码区分。
-
-依据：[`settings.js`](../../apps/win/src/settings.js) 的 `catmullRomToBezier`、`selectedDimension` 和 chartPoints 分支。
 
 <a id="windows-models"></a>
 ### 2.3 模型合并与渠道
@@ -78,8 +71,6 @@ Windows 设置页的 Agent 用量工作台以已映射的 `PanelViewModel` 为�
 
 **边界与非目标**：别名匹配不等同于 macOS 的 canonicalKey 规则。这里没有按“原模型名＋Agent ID”再次去重；固定每百万 Token `16.5` 元估算，没有使用其输入/输出拆分或价格覆盖。渠道树没有单独的渠道展开按钮。矩阵模型行本身已由上游筛选和聚合，工作台也不随时间按钮重新选模型历史，不能把这里的渠道总量解释为所选月份的逐笔账单。
 
-依据：[`settings.js`](../../apps/win/src/settings.js) 的 `normalizeModelName`、canonicalMap 和 channels；[`usage.rs`](../../apps/win/viewmodel/src/usage.rs) 的 `make_hourly` 及模型行映射。
-
 <a id="windows-matrix"></a>
 ### 2.4 Agent 矩阵与 Token 构成
 
@@ -90,8 +81,6 @@ Windows 设置页的 Agent 用量工作台以已映射的 `PanelViewModel` 为�
 四格构成按中文标签从 breakdown 取输入、输出、缓存读取、缓存写入文本，缺项显示 `—`。下面的堆叠条只包含前三类，其数值分别使用 `value || 40`、`value || 20`、`value || 30`。
 
 **边界与非目标**：标题虽为“周期 Token”，实现仍取今日总量；项目标签没有下钻或展开事件。当前 Rust `make_usage` 提供输入、输出、缓存读取和命中率，没有缓存写入项。真实零值也会被默认数替代；该条只能解释为当前展示规则，不能据此还原完整的四类原始 Token 桶。
-
-依据：[`settings.js`](../../apps/win/src/settings.js) 的 agent-matrix、compItems 和 totalComp；[`usage.rs`](../../apps/win/viewmodel/src/usage.rs) 的 breakdown 构造。
 
 <a id="chapter-3"></a>
 ## 3. 流程
@@ -122,11 +111,9 @@ Windows 设置页的 Agent 用量工作台以已映射的 `PanelViewModel` 为�
 
 ![Windows 重检命令先返回，缓存可先绘制，新采集结果随后通过独立事件更新](../assets/km/windows-workbench-refresh-sequence.svg)
 
-图：重检的成功示例。实线为同步调用，虚线实心箭头为返回，虚线空心箭头为异步通道或事件。省略运行中事件与失败分支，其状态处理见 [Windows 快照与刷新状态](Windows快照与刷新状态.md)。
+图：重检的成功示例。实线为同步调用，虚线实心箭头为返回，虚线空心箭头为异步通道或事件。省略运行中事件与失败分支，其状态处理见 Windows 快照与刷新状态。
 
-**边界与非目标**：不能描述为先订阅事件再读取缓存。这段 await 链没有等待该轮采集完成，因此第一次重绘可能仍是旧缓存，后续结果依赖后台事件；按钮提示本身不是采集成功证据。通道已满或不可用时也不向前端确认接收状态；后台完成与缓存读取二者没有固定全序。`loadPlans` 的 catch 只清空 providerPlans，不重新赋空 currentDashboard；已有工作台可能保留旧数据。后台错误与陈旧状态的完整规则见 [Windows 快照与刷新状态](Windows快照与刷新状态.md#windows-snapshot)。
-
-依据：[`settings.js`](../../apps/win/src/settings.js) 的 ready、`loadPlans` 与 session-rescan 回调；[`scheduler.rs`](../../apps/win/src-tauri/src/scheduler.rs) 的 `SchedulerControl`。
+**边界与非目标**：不能描述为先订阅事件再读取缓存。这段 await 链没有等待该轮采集完成，因此第一次重绘可能仍是旧缓存，后续结果依赖后台事件；按钮提示本身不是采集成功证据。通道已满或不可用时也不向前端确认接收状态；后台完成与缓存读取二者没有固定全序。`loadPlans` 的 catch 只清空 providerPlans，不重新赋空 currentDashboard；已有工作台可能保留旧数据。后台错误与陈旧状态的完整规则见 Windows 快照与刷新状态。
 
 <a id="chapter-4"></a>
 ## 4. 数据与接口
@@ -142,7 +129,7 @@ Windows 设置页的 Agent 用量工作台以已映射的 `PanelViewModel` 为�
 | `hourly.rows` | Agent、模型与项目 | 已映射的展示行 |
 | `get_dashboard` / `dashboard-updated` | 初始读取与后台更新 | Tauri 缓存读接口及事件 |
 
-**边界与非目标**：本工作台没有 macOS 的 CSV/完整 artifact JSON 导出按钮；Windows 维护页的账单与诊断导出是另一条流程。主题只改变样式，不能改变这些数据范围；字体和 Nothing 渲染规则见 [Windows 应用设计](Windows应用设计.md#windows-theme)。
+**边界与非目标**：本工作台没有 macOS 的 CSV/完整 artifact JSON 导出按钮；Windows 维护页的账单与诊断导出是另一条流程。主题只改变样式，不能改变这些数据范围；字体和 Nothing 渲染规则由平台样式层决定。
 
 <a id="chapter-5"></a>
 ## 5. 异常与边界
@@ -163,14 +150,4 @@ Windows 设置页的 Agent 用量工作台以已映射的 `PanelViewModel` 为�
 
 `frontend.test.mjs` 中的工作台用例检查四格 KPI、五个时间按钮、SVG、模型和矩阵。它没有断言完整 30 天历史、不同维度系列、MA7 或耗时指标；测试定义与本次执行结果须分别记录。
 
-<a id="chapter-7"></a>
-## 7. 参考文献
-
-- [`settings.js`](../../apps/win/src/settings.js)：工作台入口、范围规则、模型归并、事件和缓存读取。
-- [`usage.rs`](../../apps/win/viewmodel/src/usage.rs)：面板日期截断、月汇总与今日构成。
-- [`frontend.test.mjs`](../../apps/win/tests/frontend.test.mjs)：工作台结构和交互的测试定义。
-- [T08](../archive/0.12.2/task/T08.json)：工作台目标与历史完成记录。
-- [Bruce 设计文档](Bruce设计文档.md#windows-workbench)：本主题的系统职责与边界。
-- [Agent 用量分析设计](Agent用量分析设计.md)：macOS 的独立算法与口径。
-
-最后更新：2026-10-20
+最后更新：2026-12-14

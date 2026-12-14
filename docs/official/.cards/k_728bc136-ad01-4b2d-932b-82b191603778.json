@@ -1,0 +1,63 @@
+{
+  "schema_version": "1.0",
+  "id": "k_728bc136-ad01-4b2d-932b-82b191603778",
+  "term": "PricingCatalogSync",
+  "aliases": [
+    "模型价格表远端同步"
+  ],
+  "category": "project_term",
+  "context": "Bruce 模型基准价卡的版本与热更新",
+  "definition": "将模型基准价卡从客户端内置数组中抽离为仓库顶层配置文件，并允许客户端在运行期从 GitHub 拉取、校验与原子落盘，实现免发版的价格更新。",
+  "project_usage": "唯一事实源为 `config/pricing-catalog.json`，含 `schemaVersion`、`updatedAt` 与模型数组。客户端从 GitHub Raw 直链拉取，校验通过后原子写入本机 `config/pricing-catalog.json`；费用按“用户覆盖 > 本地同步价卡 > 编译期内置基线”三层优先级取值，同步文件版本低于内置基线时被清理。",
+  "basis": {
+    "definition": "document_declared",
+    "project_usage": "code_supported"
+  },
+  "status": "current",
+  "sources": [
+    {
+      "kind": "document",
+      "path": "docs/devel/design/09-模型价格表远端同步.md",
+      "topic": "PricingCatalogSync",
+      "supports": [
+        "definition"
+      ]
+    },
+    {
+      "kind": "code",
+      "path": "core/collector/crates/collector-policy/src/pricing.rs",
+      "symbol": "validate_catalog",
+      "supports": [
+        "project_usage"
+      ]
+    },
+    {
+      "kind": "code",
+      "path": "apps/macos/Sources/BruceAppCore/PricingCatalogSyncService.swift",
+      "symbol": "PricingCatalogSyncService",
+      "supports": [
+        "project_usage"
+      ]
+    },
+    {
+      "kind": "code",
+      "path": "apps/win/src-tauri/src/pricing_sync.rs",
+      "symbol": "RAW_CATALOG_URL",
+      "supports": [
+        "project_usage"
+      ]
+    }
+  ],
+  "tags": [
+    "价卡",
+    "热更新"
+  ],
+  "articles": [
+    {
+      "path": "模型价格表远端同步设计.md"
+    },
+    {
+      "path": "术语表.md"
+    }
+  ]
+}

@@ -1,0 +1,39 @@
+{
+  "schema_version": "1.0",
+  "id": "d_826ba7ea-4f90-4bef-91b6-11e56df597ad",
+  "title": "查额前的出口国家决策",
+  "type": "flowchart",
+  "view": "implementation",
+  "nodes": [
+    {"id": "entry", "label": "查额前读取 egressRules", "role": "entry", "evidence_refs": ["execution"]},
+    {"id": "has-rule", "label": "存在国家组规则？", "role": "decision", "evidence_refs": ["rule"]},
+    {"id": "direct", "label": "原路径查额", "role": "exit", "evidence_refs": ["execution"]},
+    {"id": "probe", "label": "经专用端口探测出口", "role": "action", "evidence_refs": ["probe"]},
+    {"id": "probe-ok", "label": "探测成功？", "role": "decision", "evidence_refs": ["probe"]},
+    {"id": "blocked", "label": "阻断并安排退避", "role": "exit", "evidence_refs": ["quota"]},
+    {"id": "cn", "label": "loc=CN 且期望非 CN？", "role": "decision", "evidence_refs": ["decide"]},
+    {"id": "cn-exit", "label": "EGRESS_CN_DIRECT", "role": "exit", "evidence_refs": ["decide"]},
+    {"id": "match", "label": "loc=期望国家？", "role": "decision", "evidence_refs": ["decide"]},
+    {"id": "allowed", "label": "放行并记录 allowed", "role": "exit", "evidence_refs": ["execution"]},
+    {"id": "mismatch", "label": "EGRESS_COUNTRY_MISMATCH", "role": "exit", "evidence_refs": ["decide"]}
+  ],
+  "relations": [
+    {"id": "r1", "from": "entry", "to": "has-rule", "kind": "flow", "evidence_refs": ["execution"]},
+    {"id": "r2", "from": "has-rule", "to": "direct", "kind": "flow", "condition": "未配置该服务商", "evidence_refs": ["rule"]},
+    {"id": "r3", "from": "has-rule", "to": "probe", "kind": "flow", "condition": "存在有效国家组", "evidence_refs": ["rule"]},
+    {"id": "r4", "from": "probe", "to": "probe-ok", "kind": "flow", "evidence_refs": ["probe"]},
+    {"id": "r5", "from": "probe-ok", "to": "blocked", "kind": "flow", "condition": "主备信标均失败或代理不可用", "evidence_refs": ["probe", "quota"]},
+    {"id": "r6", "from": "probe-ok", "to": "cn", "kind": "flow", "condition": "取得有效 Trace", "evidence_refs": ["probe"]},
+    {"id": "r7", "from": "cn", "to": "cn-exit", "kind": "flow", "condition": "是", "evidence_refs": ["decide"]},
+    {"id": "r8", "from": "cn", "to": "match", "kind": "flow", "condition": "否", "evidence_refs": ["decide"]},
+    {"id": "r9", "from": "match", "to": "allowed", "kind": "flow", "condition": "是", "evidence_refs": ["decide", "execution"]},
+    {"id": "r10", "from": "match", "to": "mismatch", "kind": "flow", "condition": "否", "evidence_refs": ["decide"]}
+  ],
+  "evidence": {
+    "execution": {"path": "core/collector/crates/collector-application/src/execution.rs", "locator": "execute_one", "kind": "static_implementation", "supports": "查额前读取规则、探测、放行后获取网络许可并写入 egress 状态。"},
+    "rule": {"path": "core/collector/crates/collector-application/src/egress.rs", "locator": "rule_for", "kind": "static_implementation", "supports": "缺字段表示未启用，出现但无效时按配置错误阻断。"},
+    "probe": {"path": "core/collector/crates/collector-application/src/egress.rs", "locator": "ProbeCache::probe", "kind": "static_implementation", "supports": "主备信标、超时、退避与同端口合并探测。"},
+    "decide": {"path": "core/collector/crates/collector-application/src/egress.rs", "locator": "decide", "kind": "static_implementation", "supports": "CN 熔断与国家比对返回不同错误。"},
+    "quota": {"path": "core/collector/crates/collector-policy/src/quota.rs", "locator": "is_pending_egress_retry", "kind": "static_implementation", "supports": "瞬态出口失败按退避字段延后重试，期间保持阻断。"}
+  }
+}

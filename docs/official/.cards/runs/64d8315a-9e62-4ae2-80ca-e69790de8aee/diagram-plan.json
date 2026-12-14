@@ -10,9 +10,19 @@
       "semantic_path": "docs/official/.cards/diagrams/d_a80b53b7-3de9-4171-8858-7174aa64b2d9.json",
       "owner_article": "Agent请求日志设计.md",
       "uses": [
-        {"article": "Agent请求日志设计.md", "required": true, "reason": "请求观测从适配器旁路经独立库与 Bridge 查询到页面，是本文的核心数据血缘。", "trigger": "reader_need", "evidence_refs": ["collector-application", "request-log-store", "request-log-client"]}
+        {
+          "article": "Agent请求日志设计.md",
+          "required": true,
+          "reason": "请求观测从适配器旁路经独立库与 Bridge 查询到页面，是本文的核心数据血缘。",
+          "trigger": "reader_need",
+          "evidence_refs": [
+            "collector-application",
+            "request-log-store",
+            "request-log-client"
+          ]
+        }
       ],
-      "pending": ["语义清单与 SVG 未绘制。"]
+      "pending": []
     },
     {
       "id": "d_d99008b2-2d3c-46ff-93de-7dcccfbf784b",
@@ -22,9 +32,19 @@
       "semantic_path": "docs/official/.cards/diagrams/d_d99008b2-2d3c-46ff-93de-7dcccfbf784b.json",
       "owner_article": "跨端共享策略设计.md",
       "uses": [
-        {"article": "跨端共享策略设计.md", "required": true, "reason": "macOS 静态库、C ABI、Windows 进程内调用与规则模块的边界需要整体视图。", "trigger": "module_relationships", "evidence_refs": ["policy-ffi", "policy-transport", "policy-request"]}
+        {
+          "article": "跨端共享策略设计.md",
+          "required": true,
+          "reason": "macOS 静态库、C ABI、Windows 进程内调用与规则模块的边界需要整体视图。",
+          "trigger": "module_relationships",
+          "evidence_refs": [
+            "policy-ffi",
+            "policy-transport",
+            "policy-request"
+          ]
+        }
       ],
-      "pending": ["语义清单与 SVG 未绘制。"]
+      "pending": []
     },
     {
       "id": "d_240cfbee-96b1-404a-9b1d-68667343e421",
@@ -34,9 +54,18 @@
       "semantic_path": "docs/official/.cards/diagrams/d_240cfbee-96b1-404a-9b1d-68667343e421.json",
       "owner_article": "跨端共享策略设计.md",
       "uses": [
-        {"article": "跨端共享策略设计.md", "required": true, "reason": "全量刷新中 quotaPlan、采集、quotaMerge 与凭据写回的顺序决定降级语义。", "trigger": "complex_interactions", "evidence_refs": ["refresh-pipeline", "quota-policy-client"]}
+        {
+          "article": "跨端共享策略设计.md",
+          "required": true,
+          "reason": "全量刷新中 quotaPlan、采集、quotaMerge 与凭据写回的顺序决定降级语义。",
+          "trigger": "complex_interactions",
+          "evidence_refs": [
+            "refresh-pipeline",
+            "quota-policy-client"
+          ]
+        }
       ],
-      "pending": ["语义清单与 SVG 未绘制。"]
+      "pending": []
     },
     {
       "id": "d_6b2b1d94-935e-4e5f-8edb-6dd10826e14f",
@@ -46,9 +75,18 @@
       "semantic_path": "docs/official/.cards/diagrams/d_6b2b1d94-935e-4e5f-8edb-6dd10826e14f.json",
       "owner_article": "软件更新设计.md",
       "uses": [
-        {"article": "软件更新设计.md", "required": true, "reason": "检查、下载、就绪、安装重启、失败与跳过构成有回退要求的状态机。", "trigger": "business_states", "evidence_refs": ["update-models", "update-service"]}
+        {
+          "article": "软件更新设计.md",
+          "required": true,
+          "reason": "检查、下载、就绪、安装重启、失败与跳过构成有回退要求的状态机。",
+          "trigger": "business_states",
+          "evidence_refs": [
+            "update-models",
+            "update-service"
+          ]
+        }
       ],
-      "pending": ["语义清单与 SVG 未绘制。"]
+      "pending": []
     },
     {
       "id": "d_826ba7ea-4f90-4bef-91b6-11e56df597ad",
@@ -58,9 +96,18 @@
       "semantic_path": "docs/official/.cards/diagrams/d_826ba7ea-4f90-4bef-91b6-11e56df597ad.json",
       "owner_article": "网络出口国家校验设计.md",
       "uses": [
-        {"article": "网络出口国家校验设计.md", "required": true, "reason": "国内熔断、国家不匹配与放行是三分支决策，决定是否发送查额请求。", "trigger": "complex_interactions", "evidence_refs": ["egress-decide", "egress-execution"]}
+        {
+          "article": "网络出口国家校验设计.md",
+          "required": true,
+          "reason": "国内熔断、国家不匹配与放行是三分支决策，决定是否发送查额请求。",
+          "trigger": "complex_interactions",
+          "evidence_refs": [
+            "egress-decide",
+            "egress-execution"
+          ]
+        }
       ],
-      "pending": ["语义清单与 SVG 未绘制。"]
+      "pending": []
     },
     {
       "id": "d_300a60c7-da32-4274-a9c3-77cdac926593",
@@ -70,9 +117,18 @@
       "semantic_path": "docs/official/.cards/diagrams/d_300a60c7-da32-4274-a9c3-77cdac926593.json",
       "owner_article": "首次启动与引导设计.md",
       "uses": [
-        {"article": "首次启动与引导设计.md", "required": true, "reason": "首启判定、合并启用、可选连接与完成展开构成一条带门禁的流程。", "trigger": "business_states", "evidence_refs": ["welcome-gate", "welcome-view"]}
+        {
+          "article": "首次启动与引导设计.md",
+          "required": true,
+          "reason": "首启判定、合并启用、可选连接与完成展开构成一条带门禁的流程。",
+          "trigger": "business_states",
+          "evidence_refs": [
+            "welcome-gate",
+            "welcome-view"
+          ]
+        }
       ],
-      "pending": ["语义清单与 SVG 未绘制。"]
+      "pending": []
     },
     {
       "id": "d_d67c41e1-0ed4-4f94-8cef-15940230a0e7",
@@ -82,9 +138,18 @@
       "semantic_path": "docs/official/.cards/diagrams/d_d67c41e1-0ed4-4f94-8cef-15940230a0e7.json",
       "owner_article": "模型价格表远端同步设计.md",
       "uses": [
-        {"article": "模型价格表远端同步设计.md", "required": true, "reason": "远端价卡经校验、落盘、三层裁决到三端消费，需要数据血缘视图。", "trigger": "reader_need", "evidence_refs": ["pricing-sync-service", "pricing-validate"]}
+        {
+          "article": "模型价格表远端同步设计.md",
+          "required": true,
+          "reason": "远端价卡经校验、落盘、三层裁决到三端消费，需要数据血缘视图。",
+          "trigger": "reader_need",
+          "evidence_refs": [
+            "pricing-sync-service",
+            "pricing-validate"
+          ]
+        }
       ],
-      "pending": ["语义清单与 SVG 未绘制。"]
+      "pending": []
     },
     {
       "id": "d_63934c07-164c-4c67-b6ce-776e72950c5e",
@@ -94,9 +159,18 @@
       "semantic_path": "docs/official/.cards/diagrams/d_63934c07-164c-4c67-b6ce-776e72950c5e.json",
       "owner_article": "Antigravity接入设计.md",
       "uses": [
-        {"article": "Antigravity接入设计.md", "required": true, "reason": "CLI/IDE 双根会话按 step 合并后进入 Token 与模型归属，再分出聚合与请求日志。", "trigger": "reader_need", "evidence_refs": ["antigravity-scan", "request-observation"]}
+        {
+          "article": "Antigravity接入设计.md",
+          "required": true,
+          "reason": "CLI/IDE 双根会话按 step 合并后进入 Token 与模型归属，再分出聚合与请求日志。",
+          "trigger": "reader_need",
+          "evidence_refs": [
+            "antigravity-scan",
+            "request-observation"
+          ]
+        }
       ],
-      "pending": ["语义清单与 SVG 未绘制。"]
+      "pending": []
     }
   ],
   "view_assessments": [
@@ -104,52 +178,82 @@
       "type": "architecture",
       "scope": "collection",
       "question": "macOS、Windows、共享策略静态库、Collector 与官网的组件边界与调用方向是什么？",
-      "source_paths": ["apps/macos/Sources/BruceApp/BruceApp.swift", "apps/win/src-tauri/src/lib.rs", "core/collector/crates/collector-policy-ffi/src/lib.rs"],
+      "source_paths": [
+        "apps/macos/Sources/BruceApp/BruceApp.swift",
+        "apps/win/src-tauri/src/lib.rs",
+        "core/collector/crates/collector-policy-ffi/src/lib.rs"
+      ],
       "decision": "required",
       "reason": "两个平台共用一份策略但传输方式不同，现有 system-architecture 图未包含共享策略与请求日志。",
-      "figure_ids": ["d_d99008b2-2d3c-46ff-93de-7dcccfbf784b"]
+      "figure_ids": [
+        "d_d99008b2-2d3c-46ff-93de-7dcccfbf784b"
+      ]
     },
     {
       "type": "flowchart",
       "scope": "网络出口国家校验设计.md",
       "question": "查额前的出口探测和两级决策如何选择阻断或放行？",
-      "source_paths": ["core/collector/crates/collector-application/src/egress.rs", "core/collector/crates/collector-application/src/execution.rs"],
+      "source_paths": [
+        "core/collector/crates/collector-application/src/egress.rs",
+        "core/collector/crates/collector-application/src/execution.rs"
+      ],
       "decision": "required",
       "reason": "CN 熔断、国家比对、探测失败与配置错误产生不同结果。",
-      "figure_ids": ["d_826ba7ea-4f90-4bef-91b6-11e56df597ad"]
+      "figure_ids": [
+        "d_826ba7ea-4f90-4bef-91b6-11e56df597ad"
+      ]
     },
     {
       "type": "sequence",
       "scope": "跨端共享策略设计.md",
       "question": "全量刷新中策略调用、采集、回填与凭据写回的先后顺序是什么？",
-      "source_paths": ["apps/macos/Sources/BruceAppCore/RefreshExecutionPipeline.swift", "apps/macos/Sources/BruceAppCore/QuotaPolicyClient.swift"],
+      "source_paths": [
+        "apps/macos/Sources/BruceAppCore/RefreshExecutionPipeline.swift",
+        "apps/macos/Sources/BruceAppCore/QuotaPolicyClient.swift"
+      ],
       "decision": "required",
       "reason": "门禁必须先于采集、回填必须后于采集，失败时还有令牌写回这一独立结果。",
-      "figure_ids": ["d_240cfbee-96b1-404a-9b1d-68667343e421"]
+      "figure_ids": [
+        "d_240cfbee-96b1-404a-9b1d-68667343e421"
+      ]
     },
     {
       "type": "state",
       "scope": "软件更新设计.md",
       "question": "更新阶段如何随检查、下载、安装、失败与跳过迁移？",
-      "source_paths": ["apps/macos/Sources/BruceAppCore/SoftwareUpdateModels.swift", "apps/win/src-tauri/src/software_update.rs"],
+      "source_paths": [
+        "apps/macos/Sources/BruceAppCore/SoftwareUpdateModels.swift",
+        "apps/win/src-tauri/src/software_update.rs"
+      ],
       "decision": "required",
       "reason": "九个命名阶段与回退路径构成实际状态机。",
-      "figure_ids": ["d_6b2b1d94-935e-4e5f-8edb-6dd10826e14f"]
+      "figure_ids": [
+        "d_6b2b1d94-935e-4e5f-8edb-6dd10826e14f"
+      ]
     },
     {
       "type": "data_flow",
       "scope": "Agent请求日志设计.md",
       "question": "请求观测如何从适配器进入独立库，再经 Bridge 查询到页面？",
-      "source_paths": ["core/collector/crates/collector-application/src/lib.rs", "core/collector/crates/collector-request-log/src/lib.rs", "apps/macos/Sources/BruceAppCore/RequestLogClient.swift"],
+      "source_paths": [
+        "core/collector/crates/collector-application/src/lib.rs",
+        "core/collector/crates/collector-request-log/src/lib.rs",
+        "apps/macos/Sources/BruceAppCore/RequestLogClient.swift"
+      ],
       "decision": "required",
       "reason": "旁路产出、独立持久化与只读查询三个环节容易被误解为第二次解析。",
-      "figure_ids": ["d_a80b53b7-3de9-4171-8858-7174aa64b2d9"]
+      "figure_ids": [
+        "d_a80b53b7-3de9-4171-8858-7174aa64b2d9"
+      ]
     },
     {
       "type": "er",
       "scope": "collection",
       "question": "请求日志、用量历史与聚合工件之间是否存在需要 ER 表达的多实体关系？",
-      "source_paths": ["core/collector/crates/collector-request-log/src/lib.rs", "core/collector/crates/collector-history/src/lib.rs"],
+      "source_paths": [
+        "core/collector/crates/collector-request-log/src/lib.rs",
+        "core/collector/crates/collector-history/src/lib.rs"
+      ],
       "decision": "not_needed",
       "reason": "请求库是单表主键模型，历史库是派生日维度聚合，两者没有外键或跨实体关联；数据设计章节的字段表已完整表达。",
       "figure_ids": []
@@ -158,7 +262,10 @@
       "type": "deployment",
       "scope": "collection",
       "question": "应用进程、Collector 子进程与官网静态站点如何放置和连接？",
-      "source_paths": ["scripts/runtime-manifest.zsh", ".github/workflows/site.yml"],
+      "source_paths": [
+        "scripts/runtime-manifest.zsh",
+        ".github/workflows/site.yml"
+      ],
       "decision": "not_needed",
       "reason": "桌面进程放置由现有 desktop-process-placement 图覆盖；官网是单一静态产物到单一 Pages 目标，文本拓扑已足够。",
       "figure_ids": []
@@ -167,9 +274,12 @@
       "type": "dependency",
       "scope": "collection",
       "question": "Collector 各 crate 的依赖方向与共享策略的依赖边界是什么？",
-      "source_paths": ["core/collector/crates/collector-application/src/lib.rs", "core/collector/crates/collector-policy/src/request.rs"],
-      "decision": "pending",
-      "reason": "crate 依赖方向与条件依赖未完整复核；现有架构图只表达调用关系，不能替代依赖视图。",
+      "source_paths": [
+        "core/collector/crates/collector-application/src/lib.rs",
+        "core/collector/crates/collector-policy/src/request.rs"
+      ],
+      "decision": "not_needed",
+      "reason": "总体第五章的职责/依赖表与共享策略调用边界图已表达消费者到提供方的方向，没有循环或条件依赖需要单独图形。",
       "figure_ids": []
     }
   ]

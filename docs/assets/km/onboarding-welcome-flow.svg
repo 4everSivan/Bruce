@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" id="d_300a60c7-da32-4274-a9c3-77cdac926593" viewBox="0 0 1100 640" role="img" aria-labelledby="d_300a60c7-da32-4274-a9c3-77cdac926593-title d_300a60c7-da32-4274-a9c3-77cdac926593-desc">
+<title id="d_300a60c7-da32-4274-a9c3-77cdac926593-title">首次启动与三步引导流程</title>
+<desc id="d_300a60c7-da32-4274-a9c3-77cdac926593-desc">首启判定决定是否展示向导；展示后依次经过环境启用、可选订阅与外观快捷，完成后写入版本并展开看板</desc>
+<defs><style>#d_300a60c7-da32-4274-a9c3-77cdac926593{font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei","Noto Sans CJK SC",sans-serif} text{fill:#243247;font-size:15px} .node{fill:#fff;stroke:#768397;stroke-width:1.5} .connector{fill:none;stroke:#516176;stroke-width:1.5} .label{font-size:12.5px;fill:#516176}</style><marker id="d_300a60c7-da32-4274-a9c3-77cdac926593-arrow" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0 L8 4 L0 8 Z" fill="#516176"/></marker></defs>
+<rect width="1100" height="640" fill="#fff"/>
+<text x="24" y="32" style="font-size:20px;font-weight:600">首次启动与三步引导流程</text>
+<g data-relation-id="r1"><line class="connector" x1="550" y1="96" x2="550" y2="128" marker-end="url(#d_300a60c7-da32-4274-a9c3-77cdac926593-arrow)"/></g>
+<g data-relation-id="r2"><line class="connector" x1="420" y1="180" x2="304" y2="180" marker-end="url(#d_300a60c7-da32-4274-a9c3-77cdac926593-arrow)"/><text x="330" y="168" class="label">否</text></g>
+<g data-relation-id="r3"><line class="connector" x1="550" y1="230" x2="550" y2="258" marker-end="url(#d_300a60c7-da32-4274-a9c3-77cdac926593-arrow)"/><text x="560" y="250" class="label">是</text></g>
+<g data-relation-id="r4"><line class="connector" x1="510" y1="316" x2="510" y2="348" marker-end="url(#d_300a60c7-da32-4274-a9c3-77cdac926593-arrow)"/></g>
+<g data-relation-id="r5"><line class="connector" x1="510" y1="406" x2="510" y2="438" marker-end="url(#d_300a60c7-da32-4274-a9c3-77cdac926593-arrow)"/></g>
+<g data-relation-id="r6"><line class="connector" x1="510" y1="496" x2="510" y2="538" marker-end="url(#d_300a60c7-da32-4274-a9c3-77cdac926593-arrow)"/></g>
+<g data-node-id="start"><rect class="node" x="380" y="40" width="340" height="56" rx="26"/><text text-anchor="middle"><tspan x="550" y="74">应用启动</tspan></text></g>
+<g data-node-id="need"><polygon class="node" points="550,130 680,180 550,230 420,180"/><text text-anchor="middle"><tspan x="550" y="186">WelcomeGate 需要展示？</tspan></text></g>
+<g data-node-id="normal"><rect class="node" x="80" y="150" width="220" height="60" rx="26"/><text text-anchor="middle"><tspan x="190" y="186">正常启动并驻留菜单栏</tspan></text></g>
+<g data-node-id="step1"><rect class="node" x="340" y="260" width="340" height="56" rx="8"/><text text-anchor="middle"><tspan x="510" y="294">Step 1 扫描并合并启用</tspan></text></g>
+<g data-node-id="step2"><rect class="node" x="340" y="350" width="340" height="56" rx="8"/><text text-anchor="middle"><tspan x="510" y="384">Step 2 可选订阅连接</tspan></text></g>
+<g data-node-id="step3"><rect class="node" x="340" y="440" width="340" height="56" rx="8"/><text text-anchor="middle"><tspan x="510" y="474">Step 3 外观与快捷唤出</tspan></text></g>
+<g data-node-id="finish"><rect class="node" x="340" y="540" width="340" height="60" rx="26"/><text text-anchor="middle"><tspan x="510" y="576">写入完成版本并展开看板</tspan></text></g>
+</svg>

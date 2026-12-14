@@ -13,9 +13,6 @@ Widget 是用于 Daimon / Kimi Work Blueprint 的单文件展示组件。宿主�
 - [5. 流程与状态](#chapter-5)
   - [5.1 动画的可见性与释放](#animation)
 - [6. 异常与恢复](#chapter-6)
-- [7. 参考文献](#chapter-7)
-  - [7.1 原始资料与实现入口](#original-references)
-  - [7.2 相关文档](#related)
 
 <a id="chapter-1"></a>
 ## 1. 目标与职责
@@ -36,8 +33,6 @@ Widget 是用于 Daimon / Kimi Work Blueprint 的单文件展示组件。宿主�
 
 **边界与非目标**：组件内没有采集调度器或 Provider 网络请求。宿主接口缺失时不注册数据回调；`main` 或 `agents` 缺失时只把总量占位符设为“—”并返回，其他旧卡片仍然保留。原生打包清单收拢图标与字体，并复制 Collector 二进制，没有复制 Widget 或将原生快照推送到 Daimon 的步骤。宿主如何生产这份数据由外部集成负责。
 
-依据：[`apps/widget/index.html`](../../apps/widget/index.html) 的 `render()`、`renderStatus()` 与末尾宿主回调注册；[`scripts/runtime-manifest.zsh`](../../scripts/runtime-manifest.zsh) 的 `BRUCE_BUNDLE_FILES`、`Bruce_copy_rust_collector()`。
-
 <a id="chapter-3"></a>
 ## 3. 内部结构
 
@@ -57,9 +52,7 @@ Widget 是用于 Daimon / Kimi Work Blueprint 的单文件展示组件。宿主�
 
 **边界与非目标**：它依赖宿主提供一致的日期数组，不在页面内补齐缺失日期。该均值是页面汇总指标，不是服务端共同余额。
 
-底部关于 CC Switch 与“每 30 分钟”的文字是固定文案，不能据此推断宿主的真实定价来源或调度周期。原生调度行为见[刷新生命周期](刷新生命周期设计.md)。
-
-依据：[`apps/widget/index.html`](../../apps/widget/index.html) 的 `render()`、`renderCombo()`、`detailView()`、`renderQuota()`、`groupBlock()`。
+底部关于 CC Switch 与“每 30 分钟”的文字是固定文案，不能据此推断宿主的真实定价来源或调度周期。原生应用的调度周期、订阅查询与快照发布由宿主自身负责，Widget 只消费宿主提供的事件。
 
 <a id="chapter-5"></a>
 ## 5. 流程与状态
@@ -81,28 +74,9 @@ Widget 是用于 Daimon / Kimi Work Blueprint 的单文件展示组件。宿主�
 
 **边界与非目标**：性能 Harness 使用伪 Canvas 和伪调度器表达隐藏、8 fps 上限、交互与销毁的预期，不覆盖 Daimon 宿主集成。
 
-依据：[`apps/widget/index.html`](../../apps/widget/index.html) 的 `mount()`、`motionAllowed()`、`setVisible()`、`updateField()`；[`scripts/widget-performance-harness.mjs`](../../scripts/widget-performance-harness.mjs)。
-
 <a id="chapter-6"></a>
 ## 6. 异常与恢复
 
 **边界与非目标**：`data.main` 或 `agents` 缺失时仅重设总量占位并提前返回，已有其它卡片不会被统一清空。按实现推演，隐藏会取消动画调度，重新可见仅在允许运动时恢复；数据更新先销毁旧实例再挂载新实例。宿主数据日期不齐不会在页面内自动修补。
 
-<a id="chapter-7"></a>
-## 7. 参考文献
-
-<a id="original-references"></a>
-### 7.1 原始资料与实现入口
-
-- [index.html](../../apps/widget/index.html)：本主题的原始声明或实现入口。
-- [runtime-manifest.zsh](../../scripts/runtime-manifest.zsh)：本主题的原始声明或实现入口。
-- [widget-performance-harness.mjs](../../scripts/widget-performance-harness.mjs)：本主题的原始声明或实现入口。
-
-<a id="related"></a>
-### 7.2 相关文档
-
-- [Bruce 设计文档](Bruce设计文档.md#widget)：本主题在完整系统中的职责、关系和约束。
-- [系统设计](Bruce设计文档.md)：原生应用、Collector 与独立 Widget 的关系。
-- [Collector 设计](采集引擎与本地用量设计.md)：上游用量与 Artifact 的含义。
-
-最后更新：2026-10-20
+最后更新：2026-12-14

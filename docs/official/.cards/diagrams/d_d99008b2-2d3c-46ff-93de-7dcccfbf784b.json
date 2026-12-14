@@ -1,0 +1,24 @@
+{
+  "schema_version": "1.0",
+  "id": "d_d99008b2-2d3c-46ff-93de-7dcccfbf784b",
+  "title": "双端共享策略调用边界",
+  "type": "architecture",
+  "view": "implementation",
+  "nodes": [
+    {"id": "mac", "label": "macOS 策略调用方", "role": "component", "properties": {"responsibility": "经 PolicyFFITransport 编码请求并解码响应"}, "evidence_refs": ["mac"]},
+    {"id": "ffi", "label": "策略 C ABI", "role": "component", "properties": {"responsibility": "传递 JSON 字节、校验 ABI 版本并释放响应缓冲"}, "evidence_refs": ["ffi"]},
+    {"id": "policy", "label": "collector-policy", "role": "component", "properties": {"responsibility": "计算额度、刷新、预警、价卡与更新决策"}, "evidence_refs": ["policy"]},
+    {"id": "win", "label": "Windows 刷新宿主", "role": "component", "properties": {"responsibility": "在进程内调用同一组 Rust 函数"}, "evidence_refs": ["win"]}
+  ],
+  "relations": [
+    {"id": "mac-ffi", "from": "mac", "to": "ffi", "kind": "calls", "label": "请求与响应 JSON 字节", "evidence_refs": ["mac", "ffi"]},
+    {"id": "ffi-policy", "from": "ffi", "to": "policy", "kind": "calls", "label": "bruce_policy_call → handle_request", "evidence_refs": ["ffi", "policy"]},
+    {"id": "win-policy", "from": "win", "to": "policy", "kind": "calls", "label": "Rust 进程内调用", "evidence_refs": ["policy", "win"]}
+  ],
+  "evidence": {
+    "mac": {"path": "apps/macos/Sources/BruceOnboardingCore/PolicyFFITransport.swift", "locator": "PolicyFFITransport.call", "kind": "static_implementation", "supports": "调用方构造策略 JSON 并解码响应，统一注入 schemaVersion 与 operation。"},
+    "ffi": {"path": "core/collector/crates/collector-policy-ffi/src/lib.rs", "locator": "bruce_policy_call / bruce_policy_free / bruce_policy_abi_version", "kind": "static_implementation", "supports": "C ABI 传递缓冲区、暴露 ABI 版本并负责返回内存释放契约。"},
+    "policy": {"path": "core/collector/crates/collector-policy/src/request.rs", "locator": "handle_request", "kind": "static_implementation", "supports": "统一校验信封并分发额度、刷新、预警、价卡与更新操作。"},
+    "win": {"path": "apps/win/src-tauri/src/scheduler.rs", "locator": "collector_policy::backoff_seconds", "kind": "static_implementation", "supports": "Windows 调度在进程内调用共享刷新策略。"}
+  }
+}

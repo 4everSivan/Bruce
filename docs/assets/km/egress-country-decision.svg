@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" id="d_826ba7ea-4f90-4bef-91b6-11e56df597ad" viewBox="0 0 1120 760" role="img" aria-labelledby="d_826ba7ea-4f90-4bef-91b6-11e56df597ad-title d_826ba7ea-4f90-4bef-91b6-11e56df597ad-desc">
+<title id="d_826ba7ea-4f90-4bef-91b6-11e56df597ad-title">查额前的出口国家决策</title>
+<desc id="d_826ba7ea-4f90-4bef-91b6-11e56df597ad-desc">未分组直接查额；有国家组时经专用端口探测，按国内出口、国家不匹配或放行分支处理</desc>
+<defs><style>#d_826ba7ea-4f90-4bef-91b6-11e56df597ad{font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei","Noto Sans CJK SC",sans-serif} text{fill:#243247;font-size:15px} .node{fill:#fff;stroke:#768397;stroke-width:1.5} .connector{fill:none;stroke:#516176;stroke-width:1.5} .label{font-size:12.5px;fill:#516176}</style><marker id="d_826ba7ea-4f90-4bef-91b6-11e56df597ad-arrow" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0 L8 4 L0 8 Z" fill="#516176"/></marker></defs>
+<rect width="1120" height="760" fill="#fff"/>
+<text x="24" y="32" style="font-size:20px;font-weight:600">查额前的出口国家决策</text>
+<g data-relation-id="r1"><line class="connector" x1="550" y1="96" x2="550" y2="128" marker-end="url(#d_826ba7ea-4f90-4bef-91b6-11e56df597ad-arrow)"/></g>
+<g data-relation-id="r2"><line class="connector" x1="420" y1="180" x2="304" y2="180" marker-end="url(#d_826ba7ea-4f90-4bef-91b6-11e56df597ad-arrow)"/><text x="330" y="168" class="label">未配置</text></g>
+<g data-relation-id="r3"><line class="connector" x1="680" y1="180" x2="756" y2="180" marker-end="url(#d_826ba7ea-4f90-4bef-91b6-11e56df597ad-arrow)"/><text x="692" y="168" class="label">有规则</text></g>
+<g data-relation-id="r4"><line class="connector" x1="880" y1="210" x2="880" y2="248" marker-end="url(#d_826ba7ea-4f90-4bef-91b6-11e56df597ad-arrow)"/></g>
+<g data-relation-id="r5"><line class="connector" x1="880" y1="350" x2="880" y2="428" marker-end="url(#d_826ba7ea-4f90-4bef-91b6-11e56df597ad-arrow)"/><text x="892" y="390" class="label">失败</text></g>
+<g data-relation-id="r6"><line class="connector" x1="760" y1="300" x2="566" y2="368" marker-end="url(#d_826ba7ea-4f90-4bef-91b6-11e56df597ad-arrow)"/><text x="636" y="326" class="label">成功</text></g>
+<g data-relation-id="r7"><line class="connector" x1="420" y1="430" x2="344" y2="430" marker-end="url(#d_826ba7ea-4f90-4bef-91b6-11e56df597ad-arrow)"/><text x="352" y="418" class="label">是</text></g>
+<g data-relation-id="r8"><line class="connector" x1="560" y1="490" x2="560" y2="538" marker-end="url(#d_826ba7ea-4f90-4bef-91b6-11e56df597ad-arrow)"/><text x="570" y="516" class="label">否</text></g>
+<g data-relation-id="r9"><line class="connector" x1="410" y1="600" x2="344" y2="600" marker-end="url(#d_826ba7ea-4f90-4bef-91b6-11e56df597ad-arrow)"/><text x="352" y="588" class="label">是</text></g>
+<g data-relation-id="r10"><line class="connector" x1="710" y1="600" x2="784" y2="600" marker-end="url(#d_826ba7ea-4f90-4bef-91b6-11e56df597ad-arrow)"/><text x="718" y="588" class="label">否</text></g>
+<g data-node-id="entry"><rect class="node" x="380" y="40" width="340" height="56" rx="26"/><text text-anchor="middle"><tspan x="550" y="74">查额前读取 egressRules</tspan></text></g>
+<g data-node-id="has-rule"><polygon class="node" points="550,130 680,180 550,230 420,180"/><text text-anchor="middle"><tspan x="550" y="186">存在国家组规则？</tspan></text></g>
+<g data-node-id="direct"><rect class="node" x="80" y="150" width="220" height="60" rx="26"/><text text-anchor="middle"><tspan x="190" y="186">原路径查额</tspan></text></g>
+<g data-node-id="probe"><rect class="node" x="760" y="150" width="240" height="60" rx="8"/><text text-anchor="middle"><tspan x="880" y="186">经专用端口探测出口</tspan></text></g>
+<g data-node-id="probe-ok"><polygon class="node" points="880,250 1000,300 880,350 760,300"/><text text-anchor="middle"><tspan x="880" y="306">探测成功？</tspan></text></g>
+<g data-node-id="blocked"><rect class="node" x="760" y="428" width="240" height="60" rx="26"/><text text-anchor="middle"><tspan x="880" y="464">阻断并安排退避</tspan></text></g>
+<g data-node-id="cn"><polygon class="node" points="560,370 700,430 560,490 420,430"/><text text-anchor="middle"><tspan x="560" y="424">loc=CN 且</tspan><tspan x="560" y="444">期望非 CN？</tspan></text></g>
+<g data-node-id="cn-exit"><rect class="node" x="120" y="400" width="220" height="60" rx="26"/><text text-anchor="middle"><tspan x="230" y="436">EGRESS_CN_DIRECT</tspan></text></g>
+<g data-node-id="match"><polygon class="node" points="560,540 710,600 560,660 410,600"/><text text-anchor="middle"><tspan x="560" y="606">loc=期望国家？</tspan></text></g>
+<g data-node-id="allowed"><rect class="node" x="120" y="570" width="220" height="60" rx="26"/><text text-anchor="middle"><tspan x="230" y="606">放行并记录 allowed</tspan></text></g>
+<g data-node-id="mismatch"><rect class="node" x="790" y="570" width="240" height="60" rx="26"/><text text-anchor="middle"><tspan x="910" y="606">EGRESS_COUNTRY_MISMATCH</tspan></text></g>
+</svg>

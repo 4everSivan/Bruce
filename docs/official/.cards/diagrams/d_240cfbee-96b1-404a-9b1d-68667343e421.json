@@ -1,0 +1,27 @@
+{
+  "schema_version": "1.0",
+  "id": "d_240cfbee-96b1-404a-9b1d-68667343e421",
+  "title": "全量刷新中的共享策略调用顺序",
+  "type": "sequence",
+  "view": "implementation",
+  "nodes": [
+    {"id": "scheduler", "label": "RefreshScheduler", "role": "actor", "evidence_refs": ["scheduler"]},
+    {"id": "policy", "label": "QuotaPolicyClient", "role": "service", "evidence_refs": ["policy"]},
+    {"id": "collector", "label": "Collector", "role": "service", "evidence_refs": ["collector"]},
+    {"id": "store", "label": "凭据存储", "role": "store", "evidence_refs": ["store"]}
+  ],
+  "relations": [
+    {"id": "m1", "from": "scheduler", "to": "policy", "kind": "sync_call", "properties": {"order": 1}, "label": "quotaPlan", "evidence_refs": ["policy"]},
+    {"id": "m2", "from": "policy", "to": "scheduler", "kind": "return", "properties": {"order": 2}, "label": "查询与跳过计划", "evidence_refs": ["policy"]},
+    {"id": "m3", "from": "scheduler", "to": "collector", "kind": "sync_call", "properties": {"order": 3}, "label": "执行采集", "evidence_refs": ["collector"]},
+    {"id": "m4", "from": "collector", "to": "store", "kind": "async_message", "properties": {"order": 4}, "label": "credentialUpdates", "condition": "响应携带轮换", "evidence_refs": ["store"]},
+    {"id": "m5", "from": "scheduler", "to": "policy", "kind": "sync_call", "properties": {"order": 5}, "label": "quotaMerge", "evidence_refs": ["policy"]},
+    {"id": "m6", "from": "policy", "to": "scheduler", "kind": "return", "properties": {"order": 6}, "label": "回填后的 services", "evidence_refs": ["policy"]}
+  ],
+  "evidence": {
+    "scheduler": {"path": "apps/macos/Sources/BruceAppCore/RefreshScheduler.swift", "locator": "RefreshScheduler startRefresh", "kind": "static_implementation", "supports": "调度器发起单轮刷新。"},
+    "policy": {"path": "apps/macos/Sources/BruceAppCore/QuotaPolicyClient.swift", "locator": "plan/merge/annotate", "kind": "static_implementation", "supports": "经共享策略计算门禁与回填。"},
+    "collector": {"path": "apps/macos/Sources/BruceAppCore/RefreshExecutionPipeline.swift", "locator": "run", "kind": "static_implementation", "supports": "采集前取计划、采集后合并并发布。"},
+    "store": {"path": "apps/macos/Sources/BruceAppCore/CredentialUpdateCoordinator.swift", "locator": "apply", "kind": "static_implementation", "supports": "轮换结果先写回凭据存储再发布工件。"}
+  }
+}

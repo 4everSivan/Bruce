@@ -1,0 +1,34 @@
+{
+  "schema_version": "1.0",
+  "id": "d_63934c07-164c-4c67-b6ce-776e72950c5e",
+  "title": "Antigravity 双根会话到用量与请求行",
+  "type": "data_flow",
+  "view": "implementation",
+  "nodes": [
+    {"id": "cli", "label": "CLI brain 根", "role": "source", "evidence_refs": ["scan"]},
+    {"id": "ide", "label": "IDE brain 根", "role": "source", "evidence_refs": ["scan"]},
+    {"id": "merge", "label": "按 session 与 step 合并", "role": "process", "properties": {"transformation": "同 step 取较新时间或后遍历根"}, "evidence_refs": ["merge"]},
+    {"id": "parse", "label": "完成响应解析", "role": "process", "properties": {"transformation": "PLANNER_RESPONSE + DONE + Token>0"}, "evidence_refs": ["parse"]},
+    {"id": "sample", "label": "UsageSample", "role": "process", "evidence_refs": ["parse"]},
+    {"id": "request", "label": "RequestObservation", "role": "process", "evidence_refs": ["record"]},
+    {"id": "history", "label": "用量历史与聚合工件", "role": "sink", "evidence_refs": ["aggregate"]},
+    {"id": "log", "label": "request-log-v1.sqlite", "role": "sink", "evidence_refs": ["log"]}
+  ],
+  "relations": [
+    {"id": "cli-read", "from": "cli", "to": "merge", "kind": "transfers", "properties": {"data": "transcript step"}},
+    {"id": "ide-read", "from": "ide", "to": "merge", "kind": "transfers", "properties": {"data": "transcript step"}},
+    {"id": "merge-parse", "from": "merge", "to": "parse", "kind": "derives", "properties": {"data": "去重后的 step 序列"}},
+    {"id": "parse-sample", "from": "parse", "to": "sample", "kind": "derives", "properties": {"data": "四类 Token、模型、工程、时间"}},
+    {"id": "parse-request", "from": "parse", "to": "request", "kind": "derives", "properties": {"data": "请求键、原始模型、可选耗时"}},
+    {"id": "sample-aggregate", "from": "sample", "to": "history", "kind": "persists", "properties": {"data": "聚合贡献与历史台账"}},
+    {"id": "request-log", "from": "request", "to": "log", "kind": "persists", "properties": {"data": "逐请求行"}}
+  ],
+  "evidence": {
+    "scan": {"path": "core/collector/crates/collector-local/src/sources/antigravity.rs", "locator": "scan_antigravity_cached", "kind": "static_implementation", "supports": "扫描 CLI 与 IDE 两个 brain 根。"},
+    "merge": {"path": "core/collector/crates/collector-local/src/sources/antigravity.rs", "locator": "session merge loop", "kind": "static_implementation", "supports": "同一 session 跨根按 step 合并，冲突计数。"},
+    "parse": {"path": "core/collector/crates/collector-local/src/sources/antigravity.rs", "locator": "PLANNER/DONE token gate", "kind": "static_implementation", "supports": "只计量完成且 Token 非零的规划响应，并继承模型。"},
+    "record": {"path": "core/collector/crates/collector-local/src/sources/antigravity.rs", "locator": "builder.record_request", "kind": "static_implementation", "supports": "每个完成响应同时产出请求观测。"},
+    "aggregate": {"path": "core/collector/crates/collector-history/src/merge.rs", "locator": "merge", "kind": "static_implementation", "supports": "派生用量单调合并且来源消失仍保留历史。"},
+    "log": {"path": "core/collector/crates/collector-application/src/lib.rs", "locator": "persist_request_logs", "kind": "static_implementation", "supports": "请求观测写入独立请求库。"}
+  }
+}

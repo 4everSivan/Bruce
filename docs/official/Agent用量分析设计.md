@@ -2,7 +2,7 @@
 
 设置中心的 Agent 用量工作台以已缓存的 `AgentUsageArtifact` 为输入，在内存中生成 KPI、模型归并结果、趋势和 Agent 对比。切换视图只更新分析结果；探针重检则交由协调器触发会话扫描。模型归并、历史比例分配和费用估算的精度不同，界面数字应按各自的数据来源解释，不能统一视为原始逐笔计量。
 
-本文的分析算法属于 macOS。Windows 新工作台使用 PanelViewModel 和独立 JavaScript 派生，范围、别名与费用规则见 [Windows 用量工作台设计](Windows用量工作台设计.md)。
+本文的分析算法属于 macOS。Windows 新工作台使用 PanelViewModel 和独立 JavaScript 派生，范围、别名与费用规则由平台文档在其自身章节说明。Collector 当前的 11 个 Agent 都可以进入分析，未知模型保留原始键或在无标签时归入未标注模型；请求日志提供同一批 Agent 的逐请求下钻，但不参与这里的 KPI、趋势与归并计算。
 
 ## 目录
 
@@ -18,7 +18,6 @@
 - [4. 数据与接口](#chapter-4)
 - [5. 异常与边界](#chapter-5)
 - [6. 验证要点](#chapter-6)
-- [7. 参考文献](#chapter-7)
 
 <a id="chapter-1"></a>
 ## 1. 目标
@@ -29,17 +28,15 @@
 
 **边界与非目标**：工作台只分析当前工件包含的历史。界面“全部历史”表示现有 `daily`、`modelMonths` 的范围，没有另行读取无限历史库。原设计中的 MA7 均线和 ≤16 ms 切换目标不能从 Charts 组件或任务卡完成标记推出：当前图表没有 MA7 计算与绘制路径，原设计未提供相应的交互耗时测量记录。
 
-依据：[原分析工作台设计](../devel/design/06-Agent用量分析与Token统计工作台.md) 的目标、算法与验收标准；[`SettingsView.swift`](../../apps/macos/Sources/BruceApp/SettingsView.swift) 的 `agentUsagePane`；[`TimelineChartCard.swift`](../../apps/macos/Sources/BruceApp/Settings/TimelineChartCard.swift)；[`AppModel.swift`](../../apps/macos/Sources/BruceAppCore/AppModel.swift) 的分析接口。
-
 <a id="chapter-2"></a>
 ## 2. 设计
 
 | 功能点 | 结果 | 主说明 |
 |---|---|---|
-| 时间范围与 KPI | 同一范围下的汇总与估算 | [时间范围与 KPI](#time-kpi) |
-| 模型归一化 | 合并主模型并保留原渠道与 Agent | [归一化规则](#model-normalization) |
-| 趋势与下钻 | 时间系列、模型来源、Agent 和项目视图 | [派生流程](#timeline-flow) |
-| 探针与导出 | 重新检查来源，保存分析 CSV 或完整工件 JSON | [导出边界](#export) |
+| 时间范围与 KPI | 同一范围下的汇总与估算 | 时间范围与 KPI |
+| 模型归一化 | 合并主模型并保留原渠道与 Agent | 归一化规则 |
+| 趋势与下钻 | 时间系列、模型来源、Agent 和项目视图 | 派生流程 |
+| 探针与导出 | 重新检查来源，保存分析 CSV 或完整工件 JSON | 导出边界 |
 
 <a id="time-kpi"></a>
 ### 2.1 时间范围与 KPI
@@ -52,14 +49,12 @@
 
 **边界与非目标（估算口径）**：活跃 Agent 按“今日大于 0 或任一 daily 大于 0”计数，没有按所选范围重新判断。交互轮次是 `activeAgentsCount×12`，不是会话记录的真实轮数。缓存命中率为 `cacheRead/(input+cacheRead+cacheCreation)`；收益用 `cacheRead×平均每 Token 费用×0.9`，无可用均价时取 0.000003。这些数值由界面规则推导。
 
-依据：[`AnalyticsModels.swift`](../../apps/macos/Sources/BruceAppCore/AnalyticsModels.swift) 的 `AnalyticsTimeRange`、`AnalyticsKPISummary.init`；[`AppModel.swift`](../../apps/macos/Sources/BruceAppCore/AppModel.swift) 的 `analyticsKPISummary`。
-
 <a id="model-normalization"></a>
 ### 2.2 模型归一化与渠道贡献
 
 **功能需求**：把多 Agent、多渠道的原始模型名归并为规范模型键并累加，同时保留原渠道与 Agent 身份；缺窗口映射时按份额比例分配。
 
-**方案机制**：`canonicalKey(for:)` 先转小写并修剪首尾空白，从第一个 `[` 截断，去掉最后一个 `/` 及之前所有内容，再依次去尾部八位或四位日期、`-preview` 或 `-latest`。`step-5-preview` 与 `hy4-preview` 保留 preview。实现剥离任意斜杠前缀，不限原设计列举的渠道，也没有把全部空格替换为连字符。
+**方案机制**：`canonicalKey(for:)` 先转小写并修剪首尾空白，从第一个 `` 截断，去掉最后一个 `/` 及之前所有内容，再依次去尾部八位或四位日期、`-preview` 或 `-latest`。`step-5-preview` 与 `hy4-preview` 保留 preview。实现剥离任意斜杠前缀，不限原设计列举的渠道，也没有把全部空格替换为连字符。
 
 清理后按包含关系匹配别名：GLM 5 系列聚为 glm-5.3，GLM 4 为 glm-4；DeepSeek 依次判 r1、reasoner、pro、chat，剩余归为 deepseek-v4.1-flash；任意包含 opus 的名称归为 claude-opus-5-5。Sonnet、Haiku、GPT 和 Kimi 各有顺序分支，未匹配时保留清理后的键。
 
@@ -70,8 +65,6 @@
 费用优先沿用原条目 costUsd；缺失时匹配 `BuiltinModelPricingCatalog.resolveAll` 的有效价格。有 input/output 时按两者计价，没有分项时按 70% 输入、30% 输出估算，不单独计算缓存价。未知且没有完整价格规则的模型仍保留 Token，费用可为空。
 
 **边界与非目标**：这是本项目的聚合策略，不是对厂商模型等价性的通用断言。今日前五模型截断与历史比例分配均使“归并模型总量等于全部原始日志”不能成为通用保证。该路径与 Rust 的四类 Token 计费须分开理解。
-
-依据：[`ModelNormalizer.swift`](../../apps/macos/Sources/BruceAppCore/ModelNormalizer.swift) 的 `canonicalKey`、`matches`、`aggregateCanonicalModels`；[`BuiltinModelPricingCatalog.swift`](../../apps/macos/Sources/BruceOnboardingCore/BuiltinModelPricingCatalog.swift) 的 `resolveAll`；[本地会话解析与计费](本地会话解析与计费.md#pricing)。
 
 <a id="analytics-display"></a>
 ### 2.3 趋势、Agent 与项目下钻
@@ -86,8 +79,6 @@
 
 Token 四象限当前显示：Prompt Input=`max(0,total-cacheRead)`，Model Output=`total/5`，Cache Read 为 KPI 值，Cache Creation=`cacheRead/4`。后两项之外的这些比例不能作为真实四类桶分解，四项也没有总量守恒保证。24 小时热力条始终累加 artifact.hours，与所选历史范围独立。
 
-依据：[`TimelineChartCard.swift`](../../apps/macos/Sources/BruceApp/Settings/TimelineChartCard.swift) 的 `chartView`、`activeSeriesMeta`、`chartPoints`；[`CanonicalModelAnalyticsCard.swift`](../../apps/macos/Sources/BruceApp/Settings/CanonicalModelAnalyticsCard.swift)；[`AgentComparisonMatrixCard.swift`](../../apps/macos/Sources/BruceApp/Settings/AgentComparisonMatrixCard.swift)；[`TokenCompositionCard.swift`](../../apps/macos/Sources/BruceApp/Settings/TokenCompositionCard.swift)；[`AppModel.swift`](../../apps/macos/Sources/BruceAppCore/AppModel.swift) 的 `analyticsAgents`。
-
 <a id="export"></a>
 ### 2.4 探针与导出
 
@@ -101,8 +92,6 @@ CSV 按当前时间范围导出归并模型，列为 CanonicalModel、Vendor、T
 
 **边界与非目标**：它没有原始逐笔账单与每个渠道的明细行。取消保存不写文件；JSON 没有工件、编码失败及文件保存失败分别显示提示。导出的完整 artifact 包含用量和项目等信息，不能把它等同于限定字段的诊断 JSON。
 
-依据：[`AgentUsageWorkbenchView.swift`](../../apps/macos/Sources/BruceApp/Settings/AgentUsageWorkbenchView.swift) 的 `sessionProbeFooterCard`、`exportCSV`、`exportJSON`、`saveTextToFile`。
-
 <a id="chapter-3"></a>
 ## 3. 流程
 
@@ -113,13 +102,11 @@ CSV 按当前时间范围导出归并模型，列为 CanonicalModel、Vendor、T
 
 **方案机制**：视图每次使用范围与价格覆盖请求派生数据，Collector 工件保持原样。模型份额、来源份额和 KPI 是不同消费者，数据关系如下。
 
-![工件经范围选择、模型清理和价格匹配产生归并汇总及来源明细](../assets/km/analytics-model-flow.svg)
+![工件经范围选择、模型清理和价格匹配产生归并汇总及来源明细
 
 图：模型归并数据流。范围数据缺失时的比例回退只生成分析数据，不回写源日志或工件。
 
-先选择数据，再归一键，才能在相同模型下累加来自多个 Agent 的渠道。正常输入有完整当月映射时直接求和；缺映射而只有 daily 总量时，才使用来源份额估算，精度限制见[归一化规则](#model-normalization)。
-
-依据：[`ModelNormalizer.swift`](../../apps/macos/Sources/BruceAppCore/ModelNormalizer.swift) 的 `aggregateCanonicalModels`；[`AgentUsageWorkbenchView.swift`](../../apps/macos/Sources/BruceApp/Settings/AgentUsageWorkbenchView.swift) 的 `body`。
+先选择数据，再归一键，才能在相同模型下累加来自多个 Agent 的渠道。正常输入有完整当月映射时直接求和；缺映射而只有 daily 总量时，才使用来源份额估算，精度限制在 2.2 节的归一化规则中说明。
 
 <a id="timeline-flow"></a>
 ### 3.2 时间桶与趋势系列
@@ -142,8 +129,6 @@ allTime 且日期数超过 28 时，每七个现有日期组成一桶，末尾�
 
 **边界与非目标**：没有数据时返回空点集及占位文案。标签只保留月日，跨年数据可能产生相同 `id=label`，当前实现没有附加年份区分。
 
-依据：[`ModelNormalizer.swift`](../../apps/macos/Sources/BruceAppCore/ModelNormalizer.swift) 的 `buildTimelinePoints`；[`AnalyticsModels.swift`](../../apps/macos/Sources/BruceAppCore/AnalyticsModels.swift) 的 `AnalyticsTimelinePoint`。
-
 <a id="chapter-4"></a>
 ## 4. 数据与接口
 
@@ -160,11 +145,9 @@ allTime 且日期数超过 28 时，每七个现有日期组成一桶，末尾�
 
 ![macOS 规范模型通过 sources 数组包含保留原名和 Agent 身份的来源贡献](../assets/km/analytics-entities.svg)
 
-图：内存逻辑实体关系，非数据库表或外键。一个规范模型包含零至多个来源对象；构造器允许空数组，实际归并只为有贡献的模型创建结果。来源 id 在当前主模型内用于合并，不能推导为跨窗口持久主键。`shareOfModelPercent` 与主模型自身份额的分母不同，见[归一化规则](#model-normalization)。
+图：内存逻辑实体关系，非数据库表或外键。一个规范模型包含零至多个来源对象；构造器允许空数组，实际归并只为有贡献的模型创建结果。来源 id 在当前主模型内用于合并，不能推导为跨窗口持久主键。`shareOfModelPercent` 与主模型自身份额的分母不同，具体口径在 2.2 节说明。
 
-**边界与非目标**：AppModel 没有可解码工件时，KPI 返回零量和空费用，模型、趋势、Agent 返回空集合。范围、图表维度、图形类型及展开集合为 SwiftUI `@State`；价格覆盖由协调器提供，保存流程见[价格配置](设置中心与价格校准设计.md#pricing-activation)。
-
-依据：[`AppModel.swift`](../../apps/macos/Sources/BruceAppCore/AppModel.swift) 的分析接口；[`AnalyticsModels.swift`](../../apps/macos/Sources/BruceAppCore/AnalyticsModels.swift)；[`AgentUsageWorkbenchView.swift`](../../apps/macos/Sources/BruceApp/Settings/AgentUsageWorkbenchView.swift)。
+**边界与非目标**：AppModel 没有可解码工件时，KPI 返回零量和空费用，模型、趋势、Agent 返回空集合。范围、图表维度、图形类型及展开集合为 SwiftUI `@State`；价格覆盖由协调器提供，保存成功后触发下一轮采集并按新价卡重算。
 
 <a id="chapter-5"></a>
 ## 5. 异常与边界
@@ -172,8 +155,6 @@ allTime 且日期数超过 28 时，每七个现有日期组成一桶，末尾�
 **边界与非目标**：工件缺失与无用量分别显示空态；没有价格时模型 Token 仍保留，费用可为空。CSV 把空费用写成 0.0 会失去这一区别。范围总量回退今日值、模型 Top 5 截断、独立取整与比例推导也会使不同卡片总量或费用不一致，不能将这些分歧解释为新的服务端计费事实。
 
 当前分析不按 Agent.status=ok 统一过滤输入。Collector 允许部分来源与诊断并存，维护者需要结合探针状态解释数据覆盖。原设计承诺的逐项守恒、精确缓存与真实轮次，不应由特定 fixture 的守恒断言扩大为任意输入保证。
-
-依据：[`ModelNormalizer.swift`](../../apps/macos/Sources/BruceAppCore/ModelNormalizer.swift) 的输入遍历、round 与费用选择；[`AppModel.swift`](../../apps/macos/Sources/BruceAppCore/AppModel.swift) 的 KPI 回退；[`AgentUsageWorkbenchView.swift`](../../apps/macos/Sources/BruceApp/Settings/AgentUsageWorkbenchView.swift) 的 CSV 编码；[原分析设计](../devel/design/06-Agent用量分析与Token统计工作台.md)。
 
 <a id="chapter-6"></a>
 ## 6. 验证要点
@@ -184,15 +165,4 @@ allTime 且日期数超过 28 时，每七个现有日期组成一桶，末尾�
 
 `timelineWeeklyBucketingPerformanceContracts` 用 182 个日期检验约 26 桶和 Token 求和不变；这段测试没有测量 UI 帧耗时。图表字体、滚动、悬停与系统窗口表现需要在目标应用中验证，编译和数据契约测试无法单独建立这些结论。
 
-依据：[`PanelViewModelHarness.swift`](../../apps/macos/Tests/Harnesses/PanelViewModelHarness/PanelViewModelHarness.swift) 的模型归并、价格继承与周分桶用例；[`ModelNormalizer.swift`](../../apps/macos/Sources/BruceAppCore/ModelNormalizer.swift) 的 round 分配。
-
-<a id="chapter-7"></a>
-## 7. 参考文献
-
-- [原分析工作台设计](../devel/design/06-Agent用量分析与Token统计工作台.md)：需求、目标与算法声明。
-- [`ModelNormalizer.swift`](../../apps/macos/Sources/BruceAppCore/ModelNormalizer.swift)：归一化、窗口回退、模型计费与趋势派生。
-- [`AnalyticsModels.swift`](../../apps/macos/Sources/BruceAppCore/AnalyticsModels.swift)：分析数据契约及展示估算。
-- [Bruce 设计文档](Bruce设计文档.md#agent-analytics)：本主题的系统职责与关联。
-- [本地会话解析与计费](本地会话解析与计费.md)：上游四类桶、窗口与精确计价的边界。
-
-最后更新：2026-10-20
+最后更新：2026-12-14

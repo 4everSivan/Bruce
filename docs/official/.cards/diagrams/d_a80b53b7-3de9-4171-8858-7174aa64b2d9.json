@@ -1,0 +1,32 @@
+{
+  "schema_version": "1.0",
+  "id": "d_a80b53b7-3de9-4171-8858-7174aa64b2d9",
+  "title": "请求日志的数据血缘",
+  "type": "data_flow",
+  "view": "implementation",
+  "nodes": [
+    {"id": "sessions", "label": "Agent 会话文件", "role": "source", "evidence_refs": ["local"]},
+    {"id": "adapters", "label": "collector-local 适配器", "role": "process", "properties": {"transformation": "解析会话并去重"}, "evidence_refs": ["local"]},
+    {"id": "observation", "label": "RequestObservation", "role": "process", "properties": {"transformation": "复用用量样本与请求键"}, "evidence_refs": ["builder"]},
+    {"id": "assemble", "label": "装配与计价", "role": "process", "properties": {"transformation": "按 30 天过滤并计算费用"}, "evidence_refs": ["app"]},
+    {"id": "store", "label": "request-log-v1.sqlite", "role": "store", "evidence_refs": ["store"]},
+    {"id": "bridge", "label": "Bridge module=request-log", "role": "process", "properties": {"transformation": "只读分页查询"}, "evidence_refs": ["app"]},
+    {"id": "ui", "label": "macOS / Windows 请求日志页面", "role": "sink", "evidence_refs": ["mac", "win"]}
+  ],
+  "relations": [
+    {"id": "read-sessions", "from": "sessions", "to": "adapters", "kind": "transfers", "properties": {"data": "JSONL / SQLite 会话记录"}},
+    {"id": "derive-observation", "from": "adapters", "to": "observation", "kind": "derives", "properties": {"data": "用量样本与请求观测"}},
+    {"id": "assemble-observation", "from": "observation", "to": "assemble", "kind": "transfers", "properties": {"data": "请求键、模型、四类 Token、耗时"}},
+    {"id": "persist", "from": "assemble", "to": "store", "kind": "persists", "properties": {"data": "30 天请求行"}},
+    {"id": "query", "from": "store", "to": "bridge", "kind": "transfers", "properties": {"data": "筛选后的分页结果"}},
+    {"id": "render", "from": "bridge", "to": "ui", "kind": "transfers", "properties": {"data": "摘要、模型分面与请求行"}}
+  ],
+  "evidence": {
+    "local": {"path": "core/collector/crates/collector-local/src/lib.rs", "locator": "UsageContributionBuilder", "kind": "static_implementation", "supports": "适配器把会话记录转为用量样本，并在同一位置记录请求观测。"},
+    "builder": {"path": "core/collector/crates/collector-application/src/lib.rs", "locator": "persist_request_logs", "kind": "static_implementation", "supports": "装配阶段按请求日志来源范围过滤并写入独立库。"},
+    "app": {"path": "core/collector/crates/collector-application/src/lib.rs", "locator": "query_request_log_artifact", "kind": "static_implementation", "supports": "Bridge 查询只读打开请求库并返回分页结果。"},
+    "store": {"path": "core/collector/crates/collector-request-log/src/lib.rs", "locator": "RequestLogStore", "kind": "static_implementation", "supports": "请求库的 schema、主键、合并与只读查询。"},
+    "mac": {"path": "apps/macos/Sources/BruceAppCore/RequestLogClient.swift", "locator": "query", "kind": "static_implementation", "supports": "macOS 以 module=request-log 调用 Collector。"},
+    "win": {"path": "apps/win/src/settings-requestlog.js", "locator": "get_request_log", "kind": "static_implementation", "supports": "Windows 设置页调用 get_request_log 渲染明细。"}
+  }
+}

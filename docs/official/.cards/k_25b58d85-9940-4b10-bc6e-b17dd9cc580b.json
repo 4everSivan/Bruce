@@ -1,0 +1,63 @@
+{
+  "schema_version": "1.0",
+  "id": "k_25b58d85-9940-4b10-bc6e-b17dd9cc580b",
+  "term": "EgressCountry",
+  "aliases": [
+    "网络出口国家校验"
+  ],
+  "category": "project_term",
+  "context": "Bruce 订阅额度查询前的出口保护",
+  "definition": "在向云端模型服务商查询订阅额度前，探测专用代理线路的实际出口国家；不匹配或探测失败时阻断查额并保留合格历史额度。",
+  "project_usage": "Collector 在账号查询执行前按 `egressRules` 查找服务商的国家与回环代理端口，经该端口请求 Cloudflare Trace；国内出口返回 `EGRESS_CN_DIRECT`，国家不匹配返回 `EGRESS_COUNTRY_MISMATCH`，探测失败与配置错误各有独立错误码。阻断结果写入 service 的 `egress` 对象，瞬态失败由共享策略安排 90/180/300 秒退避，期间始终 fail-closed。",
+  "basis": {
+    "definition": "document_declared",
+    "project_usage": "code_supported"
+  },
+  "status": "current",
+  "sources": [
+    {
+      "kind": "document",
+      "path": "docs/devel/design/11-网络出口国家校验.md",
+      "topic": "NetworkEgressCountry",
+      "supports": [
+        "definition"
+      ]
+    },
+    {
+      "kind": "code",
+      "path": "core/collector/crates/collector-application/src/egress.rs",
+      "symbol": "decide",
+      "supports": [
+        "project_usage"
+      ]
+    },
+    {
+      "kind": "code",
+      "path": "core/collector/crates/collector-application/src/execution.rs",
+      "symbol": "rule_for",
+      "supports": [
+        "project_usage"
+      ]
+    },
+    {
+      "kind": "code",
+      "path": "core/collector/crates/collector-policy/src/quota.rs",
+      "symbol": "is_pending_egress_retry",
+      "supports": [
+        "project_usage"
+      ]
+    }
+  ],
+  "tags": [
+    "出口校验",
+    "订阅额度"
+  ],
+  "articles": [
+    {
+      "path": "网络出口国家校验设计.md"
+    },
+    {
+      "path": "术语表.md"
+    }
+  ]
+}

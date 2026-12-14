@@ -1,6 +1,6 @@
 # Bruce 设计文档
 
-Bruce 将本机 AI Agent 的会话用量、参考费用和服务端订阅额度汇总到桌面看板。共享 Rust Collector 负责数据生产，macOS 和 Windows 客户端分别负责配置、凭据管理、刷新调度与界面呈现。独立 Widget 由外部宿主提供数据。
+Bruce 将本机 AI Agent 的会话用量、参考费用和服务端订阅额度汇总到桌面看板。共享 Rust Collector 负责数据生产，macOS 和 Windows 客户端分别负责配置、凭据管理、刷新调度与界面呈现。当前接入 11 个本机 Agent，另提供请求粒度明细、跨端共享策略、应用内更新、首次启动引导、网络出口校验与模型价卡远端同步。独立 Widget 由外部宿主提供数据。
 
 ## 目录
 
@@ -14,6 +14,7 @@ Bruce 将本机 AI Agent 的会话用量、参考费用和服务端订阅额度�
   - [4.4 刷新与恢复](#capability-4)
   - [4.5 分析工作台](#capability-5)
   - [4.6 Windows 与 Widget](#capability-6)
+  - [4.7 请求日志、更新与平台引导](#capability-7)
 - [5. 架构设计](#chapter-5)
   - [5.1 数据与状态归属](#shared-state)
   - [5.2 刷新主干协作](#backbone-flow)
@@ -30,9 +31,15 @@ Bruce 将本机 AI Agent 的会话用量、参考费用和服务端订阅额度�
   - [6.10 工程验证与交付设计](#delivery)
   - [6.11 Agent 用量分析与跨源归并设计](#agent-analytics)
   - [6.12 Windows 用量工作台设计](#windows-workbench)
-- [7. 参考文献](#chapter-7)
-  - [7.1 原始设计与实现入口](#source-references)
-  - [7.2 相关文档](#related-reading)
+  - [6.13 Agent 请求日志设计](#request-log)
+  - [6.14 跨端共享策略设计](#shared-policy)
+  - [6.15 软件更新设计](#software-update)
+  - [6.16 网络出口国家校验设计](#network-egress)
+  - [6.17 首次启动与引导设计](#onboarding)
+  - [6.18 开机自启动设计](#launch-at-login)
+  - [6.19 模型价格表远端同步设计](#pricing-sync)
+  - [6.20 官方网站设计](#website)
+  - [6.21 Antigravity 接入设计](#antigravity)
 
 <a id="chapter-1"></a>
 ## 1. 简介
@@ -41,8 +48,6 @@ Bruce 将本机 AI Agent 的会话用量、参考费用和服务端订阅额度�
 
 主要领域对象为 `AgentUsageArtifact`（展示工件）、`TokenBucket`（四类 Token）与宿主快照。Bridge 负责受控请求和响应；UI 不直接扫描会话，Collector 不拥有长期调度或用户窗口。
 
-依据：[原系统设计](../devel/design/00-系统总体设计.md)；[`collector-domain/src/lib.rs`](../../core/collector/crates/collector-domain/src/lib.rs)；[`BruceApp.swift`](../../apps/macos/Sources/BruceApp/BruceApp.swift)。
-
 <a id="chapter-2"></a>
 ## 2. 需求
 
@@ -50,16 +55,16 @@ Bruce 将本机 AI Agent 的会话用量、参考费用和服务端订阅额度�
 
 | 原始需求 | 当前实现与边界 | 详细位置 |
 |---|---|---|
-| 多源 Token 与参考成本 | JSONL/SQLite 适配、来源去重与缓存；部分来源为估算 | [本地解析](本地会话解析与计费.md#normalization) |
-| 窗口/余额查询 | 注入账号后查询 Provider；客户端和服务失败独立表达 | [额度执行](订阅额度查询设计.md#account-execution) |
-| 凭据安全与低干扰 | 自有受保护文件、外部只读；真实系统交互仍需对应环境证据 | [凭据边界](订阅配置与凭据管理设计.md#external-oauth) |
-| 常驻看板与可配置展示 | 菜单栏指标、面板、主题、设置及价格覆盖 | [原生呈现](菜单栏与看板设计.md#metrics) |
-| 长周期分析与渠道归并 | 五档范围、跨源模型与导出；部分字段为比例估算，MA7 未接入 | [分析工作台](Agent用量分析设计.md#chapter-5) |
-| Windows 与独立 Widget | Tauri 共享引擎、Widget 宿主事件；平台集成分别验收 | [Windows](Windows应用设计.md#windows-limits)、[Widget](Widget设计.md#host-contract) |
+| 多源 Token 与参考成本 | 11 个 JSONL/SQLite 来源的适配、去重与缓存；估算来源显式标注 | 本地解析 |
+| 窗口/余额查询 | 注入账号后查询 Provider；客户端和服务失败独立表达；受管 Provider 先过出口校验 | 额度执行 |
+| 凭据安全与低干扰 | 自有受保护文件、外部只读；Windows 使用 NTFS + DPAPI | 凭据边界 |
+| 常驻看板与可配置展示 | 菜单栏指标、380pt 面板、Nothing 主题、设置及价格覆盖 | 原生呈现 |
+| 请求粒度明细 | 独立请求库、四源逐请求行、只读查询页面 | 请求日志 |
+| 长周期分析与渠道归并 | 五档范围、跨源模型与导出；部分字段为比例估算，MA7 未接入 | 分析工作台 |
+| 更新、引导与出口保护 | 应用内更新、首次启动向导、开机自启动、价卡远端同步、出口国家校验 | 对应主题 |
+| Windows 与独立 Widget | Tauri 共享引擎、Widget 宿主事件；平台集成分别验收 | Windows、Widget |
 
 角色包括本机开发者、提供会话的 Agent、额度 Provider 和 Widget 宿主。外部日志结构、OAuth/API 鉴权、操作系统通知和窗口框架属于依赖边界。
-
-依据：[原采集设计](../devel/design/01-数据采集与多模型计费引擎.md)、[原订阅设计](../devel/design/02-订阅额度与凭据安全存储.md)、[原菜单栏设计](../devel/design/03-菜单栏状态与多风格原生渲染.md)、[原设置设计](../devel/design/04-设置中心与价格校准交互.md)、[原 Windows 设计](../devel/design/05-Windows平台适配.md)、[原分析设计](../devel/design/06-Agent用量分析与Token统计工作台.md)。
 
 <a id="chapter-3"></a>
 ## 3. 目标
@@ -67,8 +72,6 @@ Bruce 将本机 AI Agent 的会话用量、参考费用和服务端订阅额度�
 原系统设计声明引擎与 UI 解耦、本地优先、成本感知与低干扰交互。非目标是代理模型对话、修改外部会话、修复第三方数据库或建立中心化同步。当前实现以宿主长期调度与一次性采集分工，支持部分结果和旧值保留；这些机制不提供跨凭据文件、工件与元数据的统一事务。
 
 原采集设计给出扫描延迟、峰值内存等性能目标，分析设计给出切换延迟目标；本文没有相应运行测量，目标不作为当前达标结论。原设计中的"缓存零冗余 I/O""全历史精确模型统计""无扫描热重算"等声明也须对照实际缓存遍历、Top 5 截断、比例估算和保存后刷新路径理解。
-
-依据：[原系统设计](../devel/design/00-系统总体设计.md) 的目标与非目标；[原采集设计](../devel/design/01-数据采集与多模型计费引擎.md) 的性能指标；[原分析设计](../devel/design/06-Agent用量分析与Token统计工作台.md) 的验收目标；[`RefreshExecutionPipeline.swift`](../../apps/macos/Sources/BruceAppCore/RefreshExecutionPipeline.swift)。
 
 <a id="chapter-4"></a>
 ## 4. 功能设计
@@ -82,14 +85,14 @@ Bruce 将本机 AI Agent 的会话用量、参考费用和服务端订阅额度�
 
 | 功能点 | 主要规则与结果位置 |
 |---|---|
-| Bridge请求校验与跨宿主调用 | [采集引擎与本地用量设计](采集引擎与本地用量设计.md#bridge-contract) |
-| 本地与额度并行编排及工件装配 | [采集引擎与本地用量设计](采集引擎与本地用量设计.md#collection-flow) |
-| 取消、资源限制与诊断封套 | [采集引擎与本地用量设计](采集引擎与本地用量设计.md#cancellation) |
-| 时间窗口与多源只读扫描 | [本地会话解析与计费](本地会话解析与计费.md#source-window) |
-| 来源去重与Token归一化 | [本地会话解析与计费](本地会话解析与计费.md#normalization) |
-| 文件/SQLite/整树缓存复用追加重建 | [本地会话解析与计费](本地会话解析与计费.md#cache) |
-| 贡献替换与多维聚合 | [本地会话解析与计费](本地会话解析与计费.md#contributions) |
-| 价格匹配与四类Token计费 | [本地会话解析与计费](本地会话解析与计费.md#pricing) |
+| Bridge请求校验与跨宿主调用 | 采集引擎与本地用量设计 |
+| 本地与额度并行编排及工件装配 | 采集引擎与本地用量设计 |
+| 取消、资源限制与诊断封套 | 采集引擎与本地用量设计 |
+| 时间窗口与多源只读扫描 | 本地会话解析与计费 |
+| 来源去重与Token归一化 | 本地会话解析与计费 |
+| 文件/SQLite/整树缓存复用追加重建 | 本地会话解析与计费 |
+| 贡献替换与多维聚合 | 本地会话解析与计费 |
+| 价格匹配与四类Token计费 | 本地会话解析与计费 |
 
 <a id="capability-2"></a>
 ### 4.2 订阅与账号
@@ -98,16 +101,16 @@ Bruce 将本机 AI Agent 的会话用量、参考费用和服务端订阅额度�
 
 | 功能点 | 主要规则与结果位置 |
 |---|---|
-| 多账号计划与固定结果顺序 | [订阅额度查询设计](订阅额度查询设计.md#account-plan) |
-| 限额并发、请求合并与服务隔离 | [订阅额度查询设计](订阅额度查询设计.md#account-execution) |
-| Provider窗口余额适配与Cline条件查询 | [订阅额度查询设计](订阅额度查询设计.md#provider-adapters) |
-| Claude到期续期与401重试 | [订阅额度查询设计](订阅额度查询设计.md#claude-refresh) |
-| 凭据更新、Codex挑战与宿主门禁 | [订阅额度查询设计](订阅额度查询设计.md#credential-updates) |
-| 非敏感配置与自有凭据隔离存储 | [订阅配置与凭据管理设计](订阅配置与凭据管理设计.md#storage) |
-| 统一同意与自动输入门控 | [订阅配置与凭据管理设计](订阅配置与凭据管理设计.md#activation-gate) |
-| Claude外部读取和较新CLI凭据选择 | [订阅配置与凭据管理设计](订阅配置与凭据管理设计.md#external-oauth) |
-| Codex发现登录与可用token决议 | [订阅配置与凭据管理设计](订阅配置与凭据管理设计.md#codex-accounts) |
-| 轮换合并、写回与失败降级 | [订阅配置与凭据管理设计](订阅配置与凭据管理设计.md#rotation-writeback) |
+| 多账号计划与固定结果顺序 | 订阅额度查询设计 |
+| 限额并发、请求合并与服务隔离 | 订阅额度查询设计 |
+| Provider窗口余额适配与Cline条件查询 | 订阅额度查询设计 |
+| Claude到期续期与401重试 | 订阅额度查询设计 |
+| 凭据更新、Codex挑战与宿主门禁 | 订阅额度查询设计 |
+| 非敏感配置与自有凭据隔离存储 | 订阅配置与凭据管理设计 |
+| 统一同意与自动输入门控 | 订阅配置与凭据管理设计 |
+| Claude外部读取和较新CLI凭据选择 | 订阅配置与凭据管理设计 |
+| Codex发现登录与可用token决议 | 订阅配置与凭据管理设计 |
+| 轮换合并、写回与失败降级 | 订阅配置与凭据管理设计 |
 
 <a id="capability-3"></a>
 ### 4.3 原生交互与设置
@@ -116,17 +119,17 @@ Bruce 将本机 AI Agent 的会话用量、参考费用和服务端订阅额度�
 
 | 功能点 | 主要规则与结果位置 |
 |---|---|
-| 启动装配、缓存恢复与延后凭据准备 | [macOS原生应用设计](macOS原生应用设计.md#bootstrap) |
-| 共享模型失效和呈现过滤 | [macOS原生应用设计](macOS原生应用设计.md#app-contract) |
-| 优雅退出、强制终止与取消退出 | [macOS原生应用设计](macOS原生应用设计.md#termination) |
-| 指标选择与额度环规绘制 | [菜单栏与看板设计](菜单栏与看板设计.md#metrics) |
-| 面板点击切换与失焦关闭 | [菜单栏与看板设计](菜单栏与看板设计.md#panel-toggle) |
-| 主题解析、卡片折叠与隐藏释放 | [菜单栏与看板设计](菜单栏与看板设计.md#theme) |
-| 设置窗口与偏好模型 | [设置中心与价格校准设计](设置中心与价格校准设计.md#settings-window) |
-| 指标编辑与主题生效 | [设置中心与价格校准设计](设置中心与价格校准设计.md#settings-navigation) |
-| 价格校准保存、重置与刷新 | [设置中心与价格校准设计](设置中心与价格校准设计.md#pricing-activation) |
-| 锁屏暂停开关保存与生效 | [设置中心与价格校准设计](设置中心与价格校准设计.md#lock-preference) |
-| Windows独立设置校验 | [设置中心与价格校准设计](设置中心与价格校准设计.md#windows-settings) |
+| 启动装配、缓存恢复与延后凭据准备 | macOS原生应用设计 |
+| 共享模型失效和呈现过滤 | macOS原生应用设计 |
+| 优雅退出、强制终止与取消退出 | macOS原生应用设计 |
+| 指标选择与额度环规绘制 | 菜单栏与看板设计 |
+| 面板点击切换与失焦关闭 | 菜单栏与看板设计 |
+| 主题解析、卡片折叠与隐藏释放 | 菜单栏与看板设计 |
+| 设置窗口与偏好模型 | 设置中心与价格校准设计 |
+| 指标编辑与主题生效 | 设置中心与价格校准设计 |
+| 价格校准保存、重置与刷新 | 设置中心与价格校准设计 |
+| 锁屏暂停开关保存与生效 | 设置中心与价格校准设计 |
+| Windows独立设置校验 | 设置中心与价格校准设计 |
 
 <a id="capability-4"></a>
 ### 4.4 刷新与恢复
@@ -135,12 +138,12 @@ Bruce 将本机 AI Agent 的会话用量、参考费用和服务端订阅额度�
 
 | 功能点 | 主要规则与结果位置 |
 |---|---|
-| 定时手动定向触发与意图合并 | [刷新生命周期设计](刷新生命周期设计.md#scheduler-state) |
-| 离线暂停与联网补偿 | [刷新生命周期设计](刷新生命周期设计.md#offline-quota) |
-| 锁屏本地采集与解锁补偿 | [刷新生命周期设计](刷新生命周期设计.md#screen-lock) |
-| 额度节流、限流冷却和旧服务回填 | [刷新生命周期设计](刷新生命周期设计.md#offline-quota) |
-| 单轮凭据恢复、发布和告警 | [刷新生命周期设计](刷新生命周期设计.md#refresh-sequence) |
-| 快照写入、损坏回退与取消退出 | [刷新生命周期设计](刷新生命周期设计.md#snapshot) |
+| 定时手动定向触发与意图合并 | 刷新生命周期设计 |
+| 离线暂停与联网补偿 | 刷新生命周期设计 |
+| 锁屏本地采集与解锁补偿 | 刷新生命周期设计 |
+| 额度节流、限流冷却和旧服务回填 | 刷新生命周期设计 |
+| 单轮凭据恢复、发布和告警 | 刷新生命周期设计 |
+| 快照写入、损坏回退与取消退出 | 刷新生命周期设计 |
 
 <a id="capability-5"></a>
 ### 4.5 分析工作台
@@ -149,11 +152,11 @@ Bruce 将本机 AI Agent 的会话用量、参考费用和服务端订阅额度�
 
 | 功能点 | 主要规则与结果位置 |
 |---|---|
-| 时间范围、KPI与估算口径 | [Agent用量分析设计](Agent用量分析设计.md#time-kpi) |
-| 模型归一化与保留来源渠道 | [Agent用量分析设计](Agent用量分析设计.md#model-normalization) |
-| 时间桶和趋势系列派生 | [Agent用量分析设计](Agent用量分析设计.md#timeline-flow) |
-| Agent及项目下钻和Token构成 | [Agent用量分析设计](Agent用量分析设计.md#analytics-display) |
-| 探针重检与CSV/JSON导出 | [Agent用量分析设计](Agent用量分析设计.md#export) |
+| 时间范围、KPI与估算口径 | Agent用量分析设计 |
+| 模型归一化与保留来源渠道 | Agent用量分析设计 |
+| 时间桶和趋势系列派生 | Agent用量分析设计 |
+| Agent及项目下钻和Token构成 | Agent用量分析设计 |
+| 探针重检与CSV/JSON导出 | Agent用量分析设计 |
 
 <a id="capability-6"></a>
 ### 4.6 Windows 与 Widget
@@ -162,21 +165,38 @@ Bruce 将本机 AI Agent 的会话用量、参考费用和服务端订阅额度�
 
 | 功能点 | 主要规则与结果位置 |
 |---|---|
-| Windows主题、字体与项目终端形态 | [Windows应用设计](Windows应用设计.md#windows-theme) |
-| Windows工作台范围、曲线与模型汇总 | [Windows用量工作台设计](Windows用量工作台设计.md#windows-ranges) |
-| Tauri启动与窗口IPC | [Windows应用设计](Windows应用设计.md#windows-startup) |
-| 授权配置与凭据装配 | [Windows应用设计](Windows应用设计.md#windows-config) |
-| 受限凭据落盘与Codex恢复 | [Windows应用设计](Windows应用设计.md#windows-credentials) |
-| 面板映射、告警与导出 | [Windows应用设计](Windows应用设计.md#windows-mapping) |
-| 容量一手动通道与后台循环 | [Windows快照与刷新状态](Windows快照与刷新状态.md#windows-triggers) |
-| 快照阶段与旧服务保留 | [Windows快照与刷新状态](Windows快照与刷新状态.md#windows-snapshot) |
-| 退避和窗口边界唤醒 | [Windows快照与刷新状态](Windows快照与刷新状态.md#windows-retry) |
-| 缓存映射与可见性补绘 | [Windows快照与刷新状态](Windows快照与刷新状态.md#windows-presentation) |
-| 宿主事件与缺失数据处理 | [Widget设计](Widget设计.md#host-contract) |
-| 用量额度展示与日期对齐 | [Widget设计](Widget设计.md#display) |
-| 像素场可见性、交互与销毁 | [Widget设计](Widget设计.md#animation) |
+| Windows主题、字体与项目终端形态 | Windows应用设计 |
+| Windows工作台范围、曲线与模型汇总 | Windows用量工作台设计 |
+| Tauri启动与窗口IPC | Windows应用设计 |
+| 授权配置与凭据装配 | Windows应用设计 |
+| 受限凭据落盘与Codex恢复 | Windows应用设计 |
+| 面板映射、告警与导出 | Windows应用设计 |
+| 容量一手动通道与后台循环 | Windows快照与刷新状态 |
+| 快照阶段与旧服务保留 | Windows快照与刷新状态 |
+| 退避和窗口边界唤醒 | Windows快照与刷新状态 |
+| 缓存映射与可见性补绘 | Windows快照与刷新状态 |
+| 宿主事件与缺失数据处理 | Widget设计 |
+| 用量额度展示与日期对齐 | Widget设计 |
+| 像素场可见性、交互与销毁 | 宿主事件与动画生命周期 |
 
-工程交付通过验证脚本、Universal 2 组包与 tag CI 完成，操作入口与检查边界见[构建验证与发布](构建验证与发布.md)。
+<a id="capability-7"></a>
+### 4.7 请求日志、更新与平台引导
+
+**功能需求**：用户需要逐请求查看用量明细、在应用内完成更新、按引导完成首次配置，并在网络出口不符合预期时得到保护。共享策略要为两端提供同一套额度、刷新与更新决策。
+
+| 功能点 | 主要规则与结果位置 |
+|---|---|
+| 逐请求明细与只读查询 | Agent请求日志设计 |
+| 共享策略信封、操作与 C ABI | 跨端共享策略设计 |
+| 更新检查、下载、校验与安装 | 软件更新设计 |
+| 出口国家分组、探测与阻断 | 网络出口国家校验设计 |
+| 首次启动判定与三步向导 | 首次启动与引导设计 |
+| 系统登录项注册与双入口开关 | 开机自启动设计 |
+| 价卡远端拉取、防倒退与热生效 | 模型价格表远端同步设计 |
+| 官网构建、品牌同步与 Pages 发布 | 官方网站设计 |
+| Antigravity 双根合并与 Token 口径 | Antigravity接入设计 |
+
+工程交付通过验证脚本、Universal 2 组包与 tag CI 完成，操作入口与检查边界见构建验证与发布。
 
 <a id="chapter-5"></a>
 ## 5. 架构设计
@@ -191,21 +211,28 @@ macOS 从 `BruceApp` 装配输入提供器、Runner、快照库、模型和调�
 
 图：Bruce 模块关系。当前实现按职责抽象，未表示运行中的部署实例。
 
-| 设计主题 | 职责与主要依赖 | 详细设计 |
-|---|---|---|
-| 本地采集与计费 | 只读会话、归一化、缓存和价格折算；依赖来源适配与聚合 | [采集引擎与本地用量设计](采集引擎与本地用量设计.md) |
-| 订阅额度查询 | 账号计划、服务请求与响应适配；依赖凭据输入和网络运行时 | [订阅额度查询设计](订阅额度查询设计.md) |
-| 订阅配置与凭据 | 同意门控、账号、导入及受保护存储；依赖 Onboarding Core | [订阅配置与凭据管理设计](订阅配置与凭据管理设计.md) |
-| macOS 应用装配 | 启动、对象组合、模型映射与退出；依赖 Collector 和原生框架 | [macOS 原生应用设计](macOS原生应用设计.md) |
-| 菜单栏与看板 | 状态项、面板、可见性和主题；消费模型及配置 | [菜单栏与看板设计](菜单栏与看板设计.md) |
-| 设置与价格校准 | 配置编辑、落盘和生效；向采集输入提供价格覆盖 | [设置中心与价格校准设计](设置中心与价格校准设计.md) |
-| 刷新、快照与恢复 | 意图合并、门禁、执行、持久化和旧值保留 | [刷新生命周期设计](刷新生命周期设计.md) |
-| Windows 平台适配 | Tauri IPC、托盘、配置、状态映射；依赖共享 Bridge | [Windows 应用设计](Windows应用设计.md) |
-| Agent 用量分析 | 从缓存工件派生范围 KPI、模型归并和趋势；依赖 AppModel 与价格目录 | [Agent 用量分析设计](Agent用量分析设计.md) |
-| 独立 Widget | 宿主事件、展示与动画生命周期；依赖浏览器环境 | [Widget 设计](Widget设计.md) |
-| 工程验证与交付 | 验证、组包、版本和发布资产；依赖工具链与 CI | [构建、验证与发布](构建验证与发布.md) |
-
-依据：[原系统设计](../devel/design/00-系统总体设计.md) 的领域分层与主题矩阵；[`BruceApp.swift`](../../apps/macos/Sources/BruceApp/BruceApp.swift)；[`apps/win/src-tauri/src/lib.rs`](../../apps/win/src-tauri/src/lib.rs) 的 `run()`；[`apps/widget/index.html`](../../apps/widget/index.html)。
+| 设计主题 | 职责与主要依赖 |
+|---|---|
+| 本地采集与计费 | 只读会话、归一化、缓存和价格折算；依赖来源适配与聚合 |
+| 订阅额度查询 | 账号计划、服务请求与响应适配；依赖凭据输入和网络运行时 |
+| 订阅配置与凭据 | 同意门控、账号、导入及受保护存储；依赖 Onboarding Core |
+| macOS 应用装配 | 启动、对象组合、模型映射与退出；依赖 Collector 和原生框架 |
+| 菜单栏与看板 | 状态项、面板、可见性和主题；消费模型及配置 |
+| 设置与价格校准 | 配置编辑、落盘和生效；向采集输入提供价格覆盖 |
+| 刷新、快照与恢复 | 意图合并、门禁、执行、持久化和旧值保留 |
+| Windows 平台适配 | Tauri IPC、托盘、配置、状态映射；依赖共享 Bridge |
+| Agent 用量分析 | 从缓存工件派生范围 KPI、模型归并和趋势；依赖 AppModel 与价格目录 |
+| 独立 Widget | 宿主事件、展示与动画生命周期；依赖浏览器环境 |
+| 工程验证与交付 | 验证、组包、版本和发布资产；依赖工具链与 CI |
+| Agent 请求日志 | 旁路请求观测、独立库、30 天保留与只读查询 |
+| 跨端共享策略 | 额度、刷新、预警、价卡与更新决策的单一 Rust 实现 |
+| 软件更新 | 清单、状态机、macOS 自替换与 Windows 升级 |
+| 网络出口国家校验 | 国家组、专用代理探测、阻断与退避 |
+| 首次启动与引导 | 首启判定、三步向导与合并启用 |
+| 开机自启动 | 系统登录项注册与双入口状态 |
+| 模型价格表远端同步 | 价卡校验、三层优先级与热生效 |
+| 官方网站 | 静态站点构建、品牌同步与 Pages 发布 |
+| Antigravity 接入 | 双根会话合并、Token 归一与模型归属 |
 
 <a id="shared-state"></a>
 ### 5.1 数据与状态归属
@@ -216,8 +243,6 @@ Bridge 的请求与响应构成宿主和 Collector 的边界，凭据是受控�
 
 各设计中的"成功""可用""陈旧"和"已验收"有不同含义。能发布部分工件不代表全部 Provider 成功，保留旧窗口不代表本轮重新查询，静态代码和自动化期望也不证明真实凭据或设备表现。未完成的平台与凭据事项由研发卡片记录，仍需对应环境验证。
 
-依据：[`CollectorRunInput.swift`](../../apps/macos/Sources/BruceAppCore/CollectorRunInput.swift)；[`collector-bridge/src/lib.rs`](../../core/collector/crates/collector-bridge/src/lib.rs)；[研发变更总账](../devel/change/index.json)。
-
 <a id="backbone-flow"></a>
 ### 5.2 刷新主干协作
 
@@ -225,11 +250,9 @@ macOS 的主干交接如下，Provider 续期和宿主恢复在各自位置执�
 
 ![单轮刷新从旧快照和输入经采集恢复、凭据写回再发布](../assets/km/refresh-sequence.svg)
 
-图：macOS 刷新主干。共享此图只说明系统协作，具体网络、锁屏和失败守卫见[刷新生命周期](刷新生命周期设计.md#refresh-sequence)。
+图：macOS 刷新主干。共享此图只说明系统协作，具体网络、锁屏和失败守卫由 6.7 节说明。
 
 发布前先应用凭据更新，再持久化工件，最后回调模型；凭据保存与快照不是单一事务。Windows 在进程内调用 Bridge，Widget 没有从此链路自动接收推送。
-
-依据：[`RefreshExecutionPipeline.swift`](../../apps/macos/Sources/BruceAppCore/RefreshExecutionPipeline.swift)；[`ArtifactStore.swift`](../../apps/macos/Sources/BruceAppCore/ArtifactStore.swift)；[`apps/win/src-tauri/src/collector.rs`](../../apps/win/src-tauri/src/collector.rs)；[`apps/widget/index.html`](../../apps/widget/index.html)。
 
 <a id="chapter-6"></a>
 ## 6. 详细设计
@@ -251,10 +274,6 @@ macOS 的主干交接如下，Provider 续期和宿主恢复在各自位置执�
 
 **边界与非目标**：费用属于参考估算；未知模型、无效价格、来源缺失和读取失败分别保留其诊断，不能用零费用表示所有未知情况。该模块向看板提供数据，接受设置设计的价格输入，并参与刷新设计的资源预算与取消。
 
-详细设计：[采集引擎与本地用量设计](采集引擎与本地用量设计.md)；深入机制见[本地会话解析与计费](本地会话解析与计费.md)。
-
-依据：[`collector-application/src/lib.rs`](../../core/collector/crates/collector-application/src/lib.rs) 的 `collect_local_usage()`；[`collector-aggregate/src/lib.rs`](../../core/collector/crates/collector-aggregate/src/lib.rs)；[`collector-domain/src/pricing.rs`](../../core/collector/crates/collector-domain/src/pricing.rs)。
-
 <a id="provider-quota"></a>
 ### 6.2 订阅额度查询设计
 
@@ -273,10 +292,6 @@ Claude 在到期前 60 秒内尝试主动续期，未成功刷新且查询遇到
 
 **边界与非目标**：服务间局部失败保留其它结果；这些新增门禁不能推定 Windows 已采用相同策略；失败、空态和更新写回不构成一个远端/本地事务。
 
-详细设计：[订阅额度查询设计](订阅额度查询设计.md)；宿主策略及回填见[刷新生命周期设计](刷新生命周期设计.md)。
-
-依据：[`collector-application/src/account.rs`](../../core/collector/crates/collector-application/src/account.rs) 的 `build_account_plan()`；[`collector-application/src/lib.rs`](../../core/collector/crates/collector-application/src/lib.rs)；[`collector-bridge/src/lib.rs`](../../core/collector/crates/collector-bridge/src/lib.rs) 的白名单；[`QuotaRefreshPolicy.swift`](../../apps/macos/Sources/BruceAppCore/QuotaRefreshPolicy.swift)。
-
 <a id="credentials"></a>
 ### 6.3 订阅配置与凭据设计
 
@@ -293,10 +308,6 @@ Claude 通过外部 security 子进程和本地文件顺序读取，已存 claud
 
 **边界与非目标**：应用内已有账号并不自动代表当前凭据有效，导入成功也不等于服务商查询成功。
 
-详细设计：[订阅配置与凭据管理设计](订阅配置与凭据管理设计.md)。
-
-依据：[原订阅与凭据设计](../devel/design/02-订阅额度与凭据安全存储.md)；[`CollectorRunInput.swift`](../../apps/macos/Sources/BruceAppCore/CollectorRunInput.swift)；[`ExternalCredentialReader.swift`](../../apps/macos/Sources/BruceOnboardingCore/ExternalCredentialReader.swift)；[`SubscriptionCredentialImport.swift`](../../apps/macos/Sources/BruceOnboardingCore/SubscriptionCredentialImport.swift)。
-
 <a id="macos-app"></a>
 ### 6.4 macOS 应用装配设计
 
@@ -311,49 +322,37 @@ Claude 通过外部 security 子进程和本地文件顺序读取，已存 claud
 
 **边界与非目标**：窗口、状态项和快捷键有各自的清理责任，不由组合根统一处理。
 
-详细设计：[macOS 原生应用设计](macOS原生应用设计.md)。
-
-依据：[`BruceApp.swift`](../../apps/macos/Sources/BruceApp/BruceApp.swift)；[`ApplicationBootstrap.swift`](../../apps/macos/Sources/BruceApp/ApplicationBootstrap.swift)；[`AppModel.swift`](../../apps/macos/Sources/BruceAppCore/AppModel.swift)；[`ApplicationLifecycleCore.swift`](../../apps/macos/Sources/BruceAppCore/ApplicationLifecycleCore.swift)。
-
 <a id="dashboard"></a>
 ### 6.5 菜单栏与看板设计
 
-**功能需求**：菜单栏要在有限宽度内稳定展示指标并支持打开看板，模型更新时重绘不能跳变；主题须适配系统能力；点击开关的可见性变化不能被失焦通知抢先改变。
+**功能需求**：菜单栏要在有限宽度内稳定展示指标并支持打开看板，模型更新时重绘不能跳变；界面使用单一 Nothing 主题；点击开关的可见性变化不能被失焦通知抢先改变。
 
 **设计目标**：
 - 布局稳定、重绘不跳变（满足：模型更新后读取新值重绘单张图像）；
 - 逻辑状态与可见性分离（满足：避免失焦通知覆盖第二次点击）；
-- 主题按系统能力回退（满足：不支持液态玻璃时回退经典）。
+- 面板几何统一（满足：宽度由单一常量 380pt 决定，高度顶边锚定并夹取进屏）。
 
 **方案机制**：状态项将图标与指标绘成单张图像，保持布局稳定，并在模型更新后读取新值重绘。额度环规按选定的最低或平均剩余值呈现，刷新动画与文本宽度由原生控制器管理。看板使用独立 `NSPanel` 承载 SwiftUI 内容，卡片折叠保留标题与摘要。点击开关的逻辑状态与 AppKit 异步的可见性分开维护，避免失焦通知抢先改变第二次点击的结果。
 
-经典、液态玻璃和 Nothing 是三种界面偏好。主题解析同时考虑持久化配置及系统能力：不支持液态玻璃时回退经典，Nothing 保留自身分支；明暗偏好与玻璃变体分别作用于原生材质。
+经典与液态玻璃已产品级退役，磁盘上的旧偏好加载后统一收敛为 Nothing。看板宽度 380pt，卡片外边距 8pt、内边距 14/11pt；Tab 模式顶栏只保留状态灯、`Bruce` 与三枚无外框图标，页标题与发丝外框已退役。明暗切换时由 `AppearanceTransitionOverlay` 播放一次柔边遮罩过渡。
 
 **边界与非目标**：隐藏、遮挡与退出还影响动画是否继续执行；该设计消费设置与模型，系统能力回退和窗口焦点规则由原生控制器落实。
-
-详细设计：[菜单栏与看板设计](菜单栏与看板设计.md)。
-
-依据：[原菜单栏设计](../devel/design/03-菜单栏状态与多风格原生渲染.md)；[`MenuBarStatusItemController.swift`](../../apps/macos/Sources/BruceApp/MenuBarStatusItemController.swift)；[`DashboardPanelVisibility.swift`](../../apps/macos/Sources/BruceAppCore/DashboardPanelVisibility.swift)；[`ThemeResolution.swift`](../../apps/macos/Sources/BruceOnboardingCore/ThemeResolution.swift)。
 
 <a id="settings-pricing"></a>
 ### 6.6 设置与价格校准设计
 
-**功能需求**：用户需要一个集中窗口编辑展示、刷新、模型计费、订阅和维护等配置；调整模型价格后，下一轮采集应使用新价格；刷新间隔、锁屏等开关保存后即时生效；设置页同时承载分析工作台入口。
+**功能需求**：用户需要一个集中窗口编辑展示、刷新、模型计费、订阅和维护等配置；调整模型价格后，下一轮采集应使用新价格；刷新间隔等偏好保存后即时生效；设置页同时承载分析工作台、请求日志与维护入口。
 
 **设计目标**：
 - 配置按消费者分发（满足：保存后通知各自负责的组件生效）；
 - 价格覆盖进入下一轮采集输入（满足：重新聚合而非内存热改）；
-- 开关失败保留旧值（满足：不让坏配置进入运行态）。
+- 失败保留旧值（满足：不让坏配置进入运行态）。
 
-**方案机制**：设置中心以六类侧栏组织展示、刷新、模型计费、订阅和维护等配置，并通过协调器保存及通知相应消费者。菜单栏指标可预览、选择和拖拽排序；模型价格表支持搜索、用量/自定义筛选、单项校准与重置，配置预览展示覆盖集合。设置窗口由单例控制器管理，打开时进入有 Dock 图标的普通应用呈现，关闭后恢复菜单栏模式。
+**方案机制**：设置中心以七类侧栏组织通用、Agent 用量、请求日志、模型计费、订阅额度、授权与隐私、维护配置，并通过协调器保存及通知相应消费者。菜单栏指标可预览、选择和拖拽排序；模型价格表支持搜索、用量/自定义筛选、单项校准与重置，配置预览展示覆盖集合。设置窗口由单例控制器管理，打开时进入有 Dock 图标的普通应用呈现，关闭后恢复菜单栏模式。维护页提供软件更新、模型价格表同步、数据清理与诊断；订阅额度页提供云端凭据与网络出口校验两张卡。
 
-价格校准写入 `pricingOverrides`，下一轮输入携带覆盖值供 Collector 重新聚合；当前 `persistPricingOverrides()` 保存成功后触发刷新。刷新间隔保存后同时更新本地采集周期与订阅额度新鲜度周期；429 冷却仍独立保持 30 分钟。锁屏开关先保存配置再通知调度器。
+价格校准写入 `pricingOverrides`，下一轮输入携带覆盖值供 Collector 重新聚合；当前 `persistPricingOverrides()` 保存成功后触发刷新。刷新间隔保存后同时更新本地采集周期与订阅额度新鲜度周期；429 冷却仍独立保持 30 分钟。锁屏订阅抑制恒开，不再提供可保存开关。
 
-**边界与非目标**：原设计中"内存热重算、无需重新扫描"的目标与当前实现链路不同；手动、边界和恢复意图有各自规则，设置周期并非所有网络请求的固定间距；锁屏开关失败保持旧值；Agent 用量分区挂载分析工作台，其数据派生和精度由独立[分析设计](Agent用量分析设计.md)说明；菜单栏交互、配置持久化和采集策略分别归其所属组件负责。
-
-详细设计：[设置中心与价格校准设计](设置中心与价格校准设计.md)。
-
-依据：[原设置设计](../devel/design/04-设置中心与价格校准交互.md)；[`SettingsView.swift`](../../apps/macos/Sources/BruceApp/SettingsView.swift)；[`OnboardingCoordinator.swift`](../../apps/macos/Sources/BruceApp/OnboardingCoordinator.swift) 的 `persistPricingOverrides()`；[`CollectorRunInput.swift`](../../apps/macos/Sources/BruceAppCore/CollectorRunInput.swift)。
+**边界与非目标**：原设计中"内存热重算、无需重新扫描"的目标与当前实现链路不同；手动、边界和恢复意图有各自规则，设置周期并非所有网络请求的固定间距；Agent 用量分区挂载分析工作台，其数据派生和精度由独立分析设计说明；菜单栏交互、配置持久化和采集策略分别归其所属组件负责。
 
 <a id="refresh-snapshot"></a>
 ### 6.7 刷新、快照与恢复设计
@@ -374,10 +373,6 @@ Claude 通过外部 security 子进程和本地文件顺序读取，已存 claud
 
 **边界与非目标**：凭据写回失败和快照发布失败属于不同结果，不能假定二者具有统一回滚事务；解锁补偿不保证每次解锁都立即查额度。
 
-详细设计：[刷新生命周期设计](刷新生命周期设计.md)。
-
-依据：[`RefreshScheduler.swift`](../../apps/macos/Sources/BruceAppCore/RefreshScheduler.swift)；[`RefreshExecutionPipeline.swift`](../../apps/macos/Sources/BruceAppCore/RefreshExecutionPipeline.swift)；[`NetworkReachability.swift`](../../apps/macos/Sources/BruceAppCore/NetworkReachability.swift)；[`QuotaRefreshPolicy.swift`](../../apps/macos/Sources/BruceAppCore/QuotaRefreshPolicy.swift)；[`ArtifactStore.swift`](../../apps/macos/Sources/BruceAppCore/ArtifactStore.swift)。
-
 <a id="windows"></a>
 ### 6.8 Windows 平台适配设计
 
@@ -392,11 +387,7 @@ Claude 通过外部 security 子进程和本地文件顺序读取，已存 claud
 
 Windows 看板新增透明窗口配置和平滑曲线；Nothing 使用本地 Doto/Space 字体、纯黑几何底座、固定阈值图例及 PRJ.CONSOLE 项目形态。
 
-**边界与非目标**：Windows 与 macOS 共享协议及部分视图模型语义，但凭据装配、调度、存储路径和界面实现分别维护；配置差异、错误恢复和真实系统交互必须按 Windows 来源解释，共享 crate 或 fixture 对拍不能证明双端的授权、窗口、快捷键与设备行为完全相同；主题只作用于展示；源码与原卡片目标的局部尺寸差异在平台详设中说明；设置页的新分析工作台另有自己的窗口和估算规则，见[工作台设计](#windows-workbench)。
-
-详细设计：[Windows 应用设计](Windows应用设计.md)；状态细节见[Windows 快照与刷新状态](Windows快照与刷新状态.md)。
-
-依据：[原 Windows 设计](../devel/design/05-Windows平台适配.md)；[`apps/win/src-tauri/src/lib.rs`](../../apps/win/src-tauri/src/lib.rs)；[`apps/win/src-tauri/src/runtime_core.rs`](../../apps/win/src-tauri/src/runtime_core.rs)；[`apps/win/viewmodel/src/lib.rs`](../../apps/win/viewmodel/src/lib.rs)。
+**边界与非目标**：Windows 与 macOS 共享协议及部分视图模型语义，但凭据装配、调度、存储路径和界面实现分别维护；配置差异、错误恢复和真实系统交互必须按 Windows 来源解释，共享 crate 或 fixture 对拍不能证明双端的授权、窗口、快捷键与设备行为完全相同；主题只作用于展示；设置页的新分析工作台另有自己的窗口和估算规则，其范围与精度由平台工作台设计说明。
 
 <a id="widget"></a>
 ### 6.9 独立 Widget 设计
@@ -411,27 +402,19 @@ Windows 看板新增透明窗口配置和平滑曲线；Nothing 使用本地 Dot
 
 **边界与非目标**：原生应用的构建清单没有把该文件当成自动供数界面，因此两条展示路径不能混为同一部署关系；Widget 的 Token 与额度展示依赖输入口径一致；动画、可见性与释放属于 Widget 的生命周期责任，宿主负责提供事件和口径一致的数据。
 
-详细设计：[Widget 设计](Widget设计.md)。
-
-依据：[`apps/widget/index.html`](../../apps/widget/index.html) 的 `render()`、`renderStatus()` 及宿主事件；[`scripts/runtime-manifest.zsh`](../../scripts/runtime-manifest.zsh) 的打包清单。
-
 <a id="delivery"></a>
 ### 6.10 工程验证与交付设计
 
-**功能需求**：改动需要一条标准本地验证入口，分层覆盖 Rust、Swift、fixture、Harness 和集成检查；平台打包要组装应用与 Collector，版本号统一；开发机目录状态不能被当作安装环境约定。
+**功能需求**：改动需要一条标准本地验证入口，分层覆盖 Rust、Swift、Node 契约测试与资产门禁；平台打包要组装应用与 Collector，版本号统一；开发机目录状态不能被当作安装环境约定。
 
 **设计目标**：
 - 单一验证入口分层覆盖（满足：本地验证、CI、平台安装各担其责）；
 - 版本与产物统一来源（满足：版本由根目录 `VERSION` 提供）；
 - 环境隔离（满足：构建目录、用户运行数据、知识文档分别维护）。
 
-**方案机制**：工程验证入口覆盖 Rust、Swift、fixture、Harness 和集成检查；平台打包脚本组装应用及 Collector，版本由根目录 `VERSION` 提供。tag CI、Preview 产物与手工签名公证路径各有责任。
+**方案机制**：工程验证入口覆盖 Rust 格式、测试与 Clippy，Swift 构建与全部 `testTarget`，共享策略 C ABI、品牌注册表与 Cargo lock 对拍，fixture 与敏感凭证扫描，以及顶层 Node 契约测试；平台打包脚本组装应用及 Collector，版本由根目录 `VERSION` 提供。tag CI 产出 macOS 与 Windows 资产、更新清单并发布 Release；官网有独立 Pages 工作流。
 
 **边界与非目标**：不能把开发机某次目录状态当成安装环境的约定；本地验证、CI 作业和平台安装验证覆盖不同责任；正式交付需分别核对作业结果、产物组成与平台验证记录。
-
-详细设计：[构建、验证与发布](构建验证与发布.md)。
-
-依据：[`scripts/verify-local.sh`](../../scripts/verify-local.sh)；[`scripts/runtime-manifest.zsh`](../../scripts/runtime-manifest.zsh)；[`scripts/build-test-app.sh`](../../scripts/build-test-app.sh)；[`.github/workflows/ci.yml`](../../.github/workflows/ci.yml)；[部署指南](../guide/01-本地部署指南.md)。
 
 <a id="agent-analytics"></a>
 ### 6.11 Agent 用量分析与跨源归并设计
@@ -447,10 +430,6 @@ Windows 看板新增透明窗口配置和平滑曲线；Nothing 使用本地 Dot
 
 **边界与非目标**：部分 Token 构成、费用和轮次为估算；全部历史只覆盖当前工件范围；CSV 和 JSON 都不是 Bridge 凭据响应；状态、导出失败和原设计未接入项在详细设计中说明。
 
-详细设计：[Agent 用量分析设计](Agent用量分析设计.md)。
-
-依据：[`ModelNormalizer.swift`](../../apps/macos/Sources/BruceAppCore/ModelNormalizer.swift)；[`AnalyticsModels.swift`](../../apps/macos/Sources/BruceAppCore/AnalyticsModels.swift)；[`AgentUsageWorkbenchView.swift`](../../apps/macos/Sources/BruceApp/Settings/AgentUsageWorkbenchView.swift)；[原分析设计](../devel/design/06-Agent用量分析与Token统计工作台.md)。
-
 <a id="windows-workbench"></a>
 ### 6.12 Windows 用量工作台设计
 
@@ -464,27 +443,130 @@ Windows 看板新增透明窗口配置和平滑曲线；Nothing 使用本地 Dot
 
 **边界与非目标**：days 只保留最后 14 个日期，近 30 天和全部历史不会另取完整工件；按月 KPI 取另一条月汇总，而模型与 Agent 仍沿用原面板行；它没有复用 macOS 的 ModelNormalizer；四个维度按钮当前只改变选中样式，没有不同数据系列，MA7 和悬停探针也未接入；不能把按钮提示等同于该轮采集完成。这些边界解释了组件外形对齐与计算口径之间的差异。
 
-详细设计：[Windows 用量工作台设计](Windows用量工作台设计.md)，包含范围、模型、空数据与正常/替代场景。
+<a id="request-log"></a>
+### 6.13 Agent 请求日志设计
 
-依据：[`settings.js`](../../apps/win/src/settings.js) 的 `renderAgentUsageWorkbench`、`loadPlans` 和 ready；[`usage.rs`](../../apps/win/viewmodel/src/usage.rs) 的 `make_usage`、`make_hourly`；[T08](../archive/0.12.2/task/T08.json)。
+**功能需求**：维护者需要查看请求粒度的用量明细，同时保持聚合 KPI、趋势与模型构成不变；明细必须来自现有会话解析，不能引入第二套解析或游标。
 
-<a id="chapter-7"></a>
-## 7. 参考文献
+**设计目标**：
+- 旁路产出（满足：适配器在产生用量样本的同一位置记录请求观测，复用原去重键与归一化 Token）；
+- 独立存储（满足：`request-log-v1.sqlite` 与不可再生的用量历史台账分库，可删除重建）；
+- 故障隔离（满足：请求库失败只产生信息级诊断，不影响聚合工件发布）。
 
-<a id="source-references"></a>
-### 7.1 原始设计与实现入口
+**方案机制**：请求日志保留 30 天逐请求行，主键为 `(agent_id, request_key)`。首批来源为 Claude Code、Codex、Antigravity 与 ZCode，范围由 `REQUEST_LOG_AGENT_IDS` 统一约束。写入使用按列取最大值的幂等合并，重放未变化的行不重写；费用按当前价卡重算，未计价记 `NULL`。Bridge 以 `module=request-log` 提供只读分页查询，支持时间范围、Agent、模型与状态筛选；macOS 与 Windows 设置页提供摘要、表格与详情，后台刷新采用防抖、代次与原地高亮。
 
-- [系统总体设计](../devel/design/00-系统总体设计.md)：目标、边界与跨端交付约束。
-- [采集设计](../devel/design/01-数据采集与多模型计费引擎.md)、[订阅设计](../devel/design/02-订阅额度与凭据安全存储.md)：数据生产和授权声明。
-- [菜单栏设计](../devel/design/03-菜单栏状态与多风格原生渲染.md)、[设置设计](../devel/design/04-设置中心与价格校准交互.md)：交互与配置声明。
-- [Windows 设计](../devel/design/05-Windows平台适配.md)、[分析工作台设计](../devel/design/06-Agent用量分析与Token统计工作台.md)：平台与分析需求。
-- [`main.rs`](../../core/collector/bin/Bruce-collector/src/main.rs)、[`BruceApp.swift`](../../apps/macos/Sources/BruceApp/BruceApp.swift)、[`Windows lib.rs`](../../apps/win/src-tauri/src/lib.rs)、[`Widget`](../../apps/widget/index.html)：真实入口。
+**边界与非目标**：不保存 prompt、response、工具调用、路径、session id 或凭据；不包含未落盘的失败请求；不替代聚合 KPI，也不参与订阅额度、预警或出口校验。
 
-<a id="related-reading"></a>
-### 7.2 相关文档
+<a id="shared-policy"></a>
+### 6.14 跨端共享策略设计
 
-- [术语表](术语表.md)：领域名词与项目上下文。
-- [刷新生命周期](刷新生命周期设计.md)：跨模块刷新、恢复与发布的主要解释。
-- [构建验证与发布](构建验证与发布.md)：工具链、产物与平台验证边界。
+**功能需求**：macOS 与 Windows 对同一份额度门禁、回填、刷新退避、预警与更新规则必须得到一致结果，避免两端各写一份实现后漂移。
 
-最后更新：2026-10-20
+**设计目标**：
+- 单一实现（满足：规则只在 `collector-policy` 中实现一份）；
+- 进程内调用（满足：Windows 直接调用 Rust，macOS 经静态库 C ABI 调用）；
+- 纯计算边界（满足：接口只收发 JSON，不传凭据、不联网、不读写文件）。
+
+**方案机制**：策略入口校验 `schemaVersion=1` 与操作名，拒绝未知字段和凭据形态键，把 panic 收敛为错误信封。当前操作包括额度计划、额度合并、定向时间戳、边界唤醒、退避、预警决策、价卡校验、更新决策、追平清理与 Provider 归一。macOS 的 `PolicyFFITransport` 负责 C ABI 握手与信封解码；Windows 的额度、更新与价卡模块直接复用同一组函数。共享入口失败时不猜测策略：门禁失败按采集失败退避，回填失败不发布本轮结果，已轮换令牌仍先写回。
+
+**边界与非目标**：不迁移面板、工作台、菜单栏摘要与状态灯的映射；这些映射的输入是整份 artifact，继续由两端实现并以 parity fixture 约束。共享策略不承载网络请求、凭据读取或状态文件读写。
+
+<a id="software-update"></a>
+### 6.15 软件更新设计
+
+**功能需求**：用户需要手动检查更新、按默认节奏自动检查、下载并安装新版本，同时能看到当前版本、更新说明与失败原因；更新不得强制或投递系统通知。
+
+**设计目标**：
+- 双端同源清单（满足：两端读取同一份 `latest.json`）；
+- 校验后安装（满足：macOS 校验 SHA-256、minisign、包信息与可写位置；Windows 由 updater 验签后 NSIS 安装）；
+- 失败可回退（满足：macOS 替换失败回滚，Windows 失败保留状态并提示）。
+
+**方案机制**：清单包含双平台下载地址与签名，macOS 另有 `sha256`；下载包大小由客户端 `HEAD` 获取。macOS 自研替换器完成校验、同卷原子改名、先退后起重启与残留清理；Windows 使用 `tauri-plugin-updater` 与 NSIS。两端共享检查、可用、下载、就绪、安装重启、失败与跳过等状态与逐字文案。自动检查在启动 30 秒后首次执行，此后每 24 小时一次，失败静默；跳过版本在远端出现更高版本或本地追平时恢复。
+
+**边界与非目标**：不做增量更新、强制更新或自建更新服务器；macOS ad-hoc 签名无法使用 Sparkle；发版漏传清单或签名会让客户端静默显示无更新。
+
+<a id="network-egress"></a>
+### 6.16 网络出口国家校验设计
+
+**功能需求**：查询云端订阅额度前，需要确认专用代理线路的出口国家符合配置；不匹配或探测失败时阻断查额，避免账号因非预期出口触发风控。
+
+**设计目标**：
+- 仅保护受管 Provider（满足：只有加入国家分组的服务商参与校验）；
+- Fail-closed（满足：探测失败也阻断，不回退直连）；
+- 保留历史额度（满足：阻断不删除凭据、不清空合格快照）。
+
+**方案机制**：国家组按服务商配置两位国家代码与本机回环 HTTP 代理端口。查额前经该端口请求 Cloudflare Trace，主信标 3 秒超时，瞬态失败退避 400 毫秒后用备用信标再试 5 秒；同轮以端口为键合并探测。`loc=CN` 且期望海外时返回 `EGRESS_CN_DIRECT`，国家不符返回 `EGRESS_COUNTRY_MISMATCH`，探测、代理、信标、未知国家与配置错误各有错误码。瞬态失败按 90/180/300 秒退避，不消耗正常额度尝试配额；期间始终阻断查额。界面显示国旗胶囊、单行问题卡、快照保护与边沿触发气泡。
+
+**边界与非目标**：Trace 只证明探测连接当时的出口，不能保证探测与查额之间线路稳定；不自动修改代理配置；阻断不代表凭据失效。
+
+<a id="onboarding"></a>
+### 6.17 首次启动与引导设计
+
+**功能需求**：首次启动需要把本地采集授权、凭据存储初始化与订阅连接合并成一条低摩擦路径；存量用户升级后不应重复看到向导。
+
+**设计目标**：
+- 一步启用（满足：一次确认同时写入采集同意与凭据存储标记，并立即触发首轮采集）；
+- 可选订阅（满足：跳过订阅配置仍可使用本地统计）；
+- 存量免打扰（满足：已完成旧版授权与凭据配置的用户不展示向导）。
+
+**方案机制**：`WelcomeGate.shouldPresent` 统一判定：已完成当前欢迎版本，或未记录完成版本但同意与凭据存储均已完成时，不展示；其余情况展示。向导为 `780 × 540` 双栏三步：环境扫描与启用、订阅额度连接（可选）、外观与快捷唤出。完成后写入完成版本、关闭窗口并展开看板；设置中心保留重新打开入口。Windows 使用同尺寸覆盖层与同一组文案。
+
+**边界与非目标**：首次启动不发起外部网络请求，也不触发系统钥匙串弹窗；向导不替代设置页的授权与撤销入口。
+
+<a id="launch-at-login"></a>
+### 6.18 开机自启动设计
+
+**功能需求**：用户希望 Bruce 在系统登录后自动启动并驻留菜单栏，开关应反映系统真实登录项状态。
+
+**设计目标**：
+- 系统原生注册（满足：使用 `SMAppService.mainApp`，不安装 LaunchAgent）；
+- 双入口一致（满足：设置中心通用页与欢迎向导第三步共享同一状态）；
+- 可诊断（满足：需要批准时引导到系统设置）。
+
+**方案机制**：`SystemLaunchAtLoginService` 把 `SMAppService.mainApp.status` 映射为已启用、未注册、需要批准与不可用；协调器在注册或注销成功后写回 `OnboardingConfiguration.launchAtLogin`，失败时保留系统真实状态并显示错误。设置页与向导读取同一协调器状态。Windows 目前只有设计规划，没有代码实现。
+
+**边界与非目标**：不使用已废弃的 `SMLoginItemSetEnabled` 或 AppleScript 登录项操作；非应用包环境返回不可用，不尝试注册。
+
+<a id="pricing-sync"></a>
+### 6.19 模型价格表远端同步设计
+
+**功能需求**：厂商发布新模型或调价后，已安装客户端应能获得新基准价卡，而不必等待发版。
+
+**设计目标**：
+- 远端可更新（满足：客户端从 GitHub Raw 拉取 `config/pricing-catalog.json`）；
+- 严格校验（满足：schema、日期、模型字段与版本比较全部通过才落盘）；
+- 三层优先级（满足：用户覆盖 > 本地同步价卡 > 编译期内置基线）。
+
+**方案机制**：价卡含 `schemaVersion`、`updatedAt` 与模型数组；客户端在启动 30 秒后与每 24 小时自动同步，失败静默。拉取只接受 HTTPS、10 秒超时、512 KiB 上限；校验通过且版本更高时原子落盘并热替换活动目录，三端按新价卡重算。同步文件版本低于内置基线时被清理；维护页提供自动同步开关、当前来源、模型数与恢复内置。
+
+**边界与非目标**：不爬取第三方厂商网页，不覆盖用户手动校准，不引入自有云端；远端 schema 版本高于客户端支持时拒绝。
+
+<a id="website"></a>
+### 6.20 官方网站设计
+
+**功能需求**：官网需要说明产品定位、数据源、账目口径、出口保护与用量分析，并提供双平台下载；站点更新不应阻塞应用发布。
+
+**设计目标**：
+- 静态零依赖（满足：单页 HTML/CSS/原生 JS，无构建框架）；
+- 版本单一来源（满足：构建时从 `VERSION` 与 Release 资产注入版本和包体大小）；
+- 发布解耦（满足：独立 GitHub Pages 工作流）。
+
+**方案机制**：`build-site.mjs` 复制 `index.html`、`css`、`js`、`assets` 到 `local/dist/site`，替换 `{{VERSION}}`、`{{DMG_SIZE}}`、`{{EXE_SIZE}}`；`--strict` 下未解析即失败。`check-site-sync.mjs` 逐字节校验品牌图形。`site.yml` 只在站点相关路径或版本变化时触发，构建产物交给 Pages。面板样张按 380pt Nothing 比例体系在页面内重建，不读取真实数据。
+
+**边界与非目标**：不做多页路由、登录、埋点或自定义域名；官网故障不影响应用 CI 与 Release。
+
+<a id="antigravity"></a>
+### 6.21 Antigravity 接入设计
+
+**功能需求**：Antigravity 同时存在 CLI 与 IDE 两套会话目录，transcript 只记录模型切换与完成响应，需要按统一口径接入用量与请求日志。
+
+**设计目标**：
+- 双根合并（满足：同一 session 跨 CLI/IDE 按 step 合并，不重复计量）；
+- 只计完成响应（满足：`PLANNER_RESPONSE`、`DONE`、Token 任一大于 0）；
+- 模型可追溯（满足：从 `Model Selection` 继承并归一化，无公开 ID 的标签保留原名、不计价）。
+
+**方案机制**：扫描 `~/.gemini/antigravity-cli/brain` 与 `~/.gemini/antigravity/brain`；同 step 取较新时间或后遍历根，冲突计数进入 note。Token 口径为 input 已排除缓存、output 已含思考、cache read/write 单列。模型显示名转为基础 ID，档位后缀剥离；`Orchestrator` 与 `gemini-api` 不作为可计价模型。按文件缓存记录 `mtime`、`size`、时区与 step 派生值；原生 `conversations/<id>.db` 可用时补充首字与总耗时。请求行为每个完成响应产出一行。
+
+**边界与非目标**：不读取会话正文或工具调用；不修复 Antigravity 数据库；订阅额度方案尚未实施，当前只做本机用量。
+
+最后更新：2026-12-14

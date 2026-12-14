@@ -1,0 +1,28 @@
+{
+  "schema_version": "1.0",
+  "id": "d_300a60c7-da32-4274-a9c3-77cdac926593",
+  "title": "首次启动与三步引导流程",
+  "type": "flowchart",
+  "view": "implementation",
+  "nodes": [
+    {"id": "start", "label": "应用启动", "role": "entry", "evidence_refs": ["gate"]},
+    {"id": "need", "label": "WelcomeGate 需要展示？", "role": "decision", "evidence_refs": ["gate"]},
+    {"id": "normal", "label": "正常启动并驻留菜单栏", "role": "exit", "evidence_refs": ["gate"]},
+    {"id": "step1", "label": "Step 1 扫描并合并启用", "role": "action", "evidence_refs": ["view"]},
+    {"id": "step2", "label": "Step 2 可选订阅连接", "role": "action", "evidence_refs": ["view"]},
+    {"id": "step3", "label": "Step 3 外观与快捷唤出", "role": "action", "evidence_refs": ["view"]},
+    {"id": "finish", "label": "写入完成版本并展开看板", "role": "exit", "evidence_refs": ["view"]}
+  ],
+  "relations": [
+    {"id": "r1", "from": "start", "to": "need", "kind": "flow", "evidence_refs": ["gate"]},
+    {"id": "r2", "from": "need", "to": "normal", "kind": "flow", "condition": "已完成当前版本或存量用户", "evidence_refs": ["gate"]},
+    {"id": "r3", "from": "need", "to": "step1", "kind": "flow", "condition": "未完成且未满足存量豁免", "evidence_refs": ["gate"]},
+    {"id": "r4", "from": "step1", "to": "step2", "kind": "flow", "evidence_refs": ["view"]},
+    {"id": "r5", "from": "step2", "to": "step3", "kind": "flow", "evidence_refs": ["view"]},
+    {"id": "r6", "from": "step3", "to": "finish", "kind": "flow", "evidence_refs": ["view"]}
+  ],
+  "evidence": {
+    "gate": {"path": "apps/macos/Sources/BruceOnboardingCore/WelcomeGate.swift", "locator": "shouldPresent", "kind": "static_implementation", "supports": "已完成版本或存量授权用户不展示，其余展示。"},
+    "view": {"path": "apps/macos/Sources/BruceApp/WelcomeOnboardingView.swift", "locator": "step1/step2/step3 and completeWelcomeWizard", "kind": "static_implementation", "supports": "三步向导、合并启用、可选订阅与完成收口。"}
+  }
+}

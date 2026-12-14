@@ -1,0 +1,63 @@
+{
+  "schema_version": "1.0",
+  "id": "k_ca690582-ab74-40ab-b2a3-af765a2aa5c6",
+  "term": "SharedPolicyCore",
+  "aliases": [
+    "共享策略核心"
+  ],
+  "category": "project_term",
+  "context": "Bruce macOS 与 Windows 客户端的共用决策规则",
+  "definition": "把两端共用的纯策略规则收敛为一份 Rust 实现，由两端在各自进程内调用，避免同一规则出现两份实现与两套口径。",
+  "project_usage": "`collector-policy` 承载额度门禁与回填、定向时间戳、窗口边界唤醒、刷新退避、额度预警、价卡校验与软件更新决策；策略请求使用 `policy-request-v1`，经 `handle_request` 校验后分发到操作；macOS 通过 `collector-policy-ffi` 的 C ABI `bruce_policy_call` 进程内调用，Windows 直接调用 Rust 函数。",
+  "basis": {
+    "definition": "document_declared",
+    "project_usage": "code_supported"
+  },
+  "status": "current",
+  "sources": [
+    {
+      "kind": "document",
+      "path": "docs/devel/design/08-跨端共享策略核心.md",
+      "topic": "SharedPolicyCore",
+      "supports": [
+        "definition"
+      ]
+    },
+    {
+      "kind": "code",
+      "path": "core/collector/crates/collector-policy/src/request.rs",
+      "symbol": "handle_request",
+      "supports": [
+        "project_usage"
+      ]
+    },
+    {
+      "kind": "code",
+      "path": "core/collector/crates/collector-policy-ffi/src/lib.rs",
+      "symbol": "bruce_policy_call",
+      "supports": [
+        "project_usage"
+      ]
+    },
+    {
+      "kind": "code",
+      "path": "apps/macos/Sources/BruceOnboardingCore/PolicyFFITransport.swift",
+      "symbol": "PolicyFFITransport",
+      "supports": [
+        "project_usage"
+      ]
+    }
+  ],
+  "tags": [
+    "共享策略",
+    "跨端一致性"
+  ],
+  "articles": [
+    {
+      "path": "跨端共享策略设计.md"
+    },
+    {
+      "path": "术语表.md"
+    }
+  ]
+}

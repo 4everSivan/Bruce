@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" id="d_d67c41e1-0ed4-4f94-8cef-15940230a0e7" viewBox="0 0 1100 560" role="img" aria-labelledby="d_d67c41e1-0ed4-4f94-8cef-15940230a0e7-title d_d67c41e1-0ed4-4f94-8cef-15940230a0e7-desc">
+<title id="d_d67c41e1-0ed4-4f94-8cef-15940230a0e7-title">模型价卡同步与三层裁决</title>
+<desc id="d_d67c41e1-0ed4-4f94-8cef-15940230a0e7-desc">仓库价卡经校验落盘为本地同步副本，与内置基线和用户覆盖一起按三层优先级裁决后供 Collector 与两端使用</desc>
+<defs><style>#d_d67c41e1-0ed4-4f94-8cef-15940230a0e7{font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei","Noto Sans CJK SC",sans-serif} text{fill:#243247;font-size:15px} .node{fill:#fff;stroke:#768397;stroke-width:1.5} .connector{fill:none;stroke:#516176;stroke-width:1.5} .label{font-size:12.5px;fill:#516176}</style><marker id="d_d67c41e1-0ed4-4f94-8cef-15940230a0e7-arrow" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0 L8 4 L0 8 Z" fill="#516176"/></marker></defs>
+<rect width="1100" height="560" fill="#fff"/>
+<text x="24" y="32" style="font-size:20px;font-weight:600">模型价卡同步与三层裁决</text>
+<g data-relation-id="publish"><line class="connector" x1="300" y1="125" x2="378" y2="125" marker-end="url(#d_d67c41e1-0ed4-4f94-8cef-15940230a0e7-arrow)"/></g>
+<g data-relation-id="validate"><line class="connector" x1="620" y1="125" x2="698" y2="125" marker-end="url(#d_d67c41e1-0ed4-4f94-8cef-15940230a0e7-arrow)"/></g>
+<g data-relation-id="synced-resolve"><line class="connector" x1="820" y1="160" x2="660" y2="298" marker-end="url(#d_d67c41e1-0ed4-4f94-8cef-15940230a0e7-arrow)"/></g>
+<g data-relation-id="builtin-resolve"><line class="connector" x1="300" y1="285" x2="418" y2="320" marker-end="url(#d_d67c41e1-0ed4-4f94-8cef-15940230a0e7-arrow)"/></g>
+<g data-relation-id="overrides-resolve"><line class="connector" x1="300" y1="415" x2="418" y2="360" marker-end="url(#d_d67c41e1-0ed4-4f94-8cef-15940230a0e7-arrow)"/></g>
+<g data-relation-id="resolve-collector"><line class="connector" x1="660" y1="285" x2="778" y2="285" marker-end="url(#d_d67c41e1-0ed4-4f94-8cef-15940230a0e7-arrow)"/></g>
+<g data-relation-id="resolve-apps"><line class="connector" x1="660" y1="360" x2="778" y2="415" marker-end="url(#d_d67c41e1-0ed4-4f94-8cef-15940230a0e7-arrow)"/></g>
+<g data-node-id="repo"><rect class="node" x="60" y="90" width="240" height="70" rx="8"/><text text-anchor="middle"><tspan x="180" y="120">仓库价卡</tspan><tspan x="180" y="140" class="label">config/pricing-catalog.json</tspan></text></g>
+<g data-node-id="fetch"><rect class="node" x="380" y="90" width="240" height="70" rx="8"/><text text-anchor="middle"><tspan x="500" y="120">远端拉取与校验</tspan><tspan x="500" y="140" class="label">HTTPS · 10s · 512KiB</tspan></text></g>
+<g data-node-id="synced"><rect class="node" x="700" y="90" width="240" height="70" rx="8"/><text text-anchor="middle"><tspan x="820" y="120">本地同步价卡</tspan><tspan x="820" y="140" class="label">原子落盘</tspan></text></g>
+<g data-node-id="builtin"><rect class="node" x="60" y="250" width="240" height="70" rx="8"/><text text-anchor="middle"><tspan x="180" y="280">编译期内置基线</tspan><tspan x="180" y="300" class="label">离线兜底</tspan></text></g>
+<g data-node-id="overrides"><rect class="node" x="60" y="380" width="240" height="70" rx="8"/><text text-anchor="middle"><tspan x="180" y="410">用户价格覆盖</tspan><tspan x="180" y="430" class="label">最高优先级</tspan></text></g>
+<g data-node-id="resolve"><rect class="node" x="420" y="290" width="240" height="80" rx="8"/><text text-anchor="middle"><tspan x="540" y="322">三层裁决</tspan><tspan x="540" y="344" class="label">覆盖 &gt; 同步 &gt; 内置</tspan></text></g>
+<g data-node-id="collector"><rect class="node" x="780" y="250" width="240" height="70" rx="8"/><text text-anchor="middle"><tspan x="900" y="280">Collector 计价</tspan><tspan x="900" y="300" class="label">context.pricingCatalog</tspan></text></g>
+<g data-node-id="apps"><rect class="node" x="780" y="380" width="240" height="70" rx="8"/><text text-anchor="middle"><tspan x="900" y="410">macOS / Windows</tspan><tspan x="900" y="430" class="label">活动价卡与模型数</tspan></text></g>
+</svg>

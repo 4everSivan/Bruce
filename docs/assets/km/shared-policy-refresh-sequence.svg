@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" id="d_240cfbee-96b1-404a-9b1d-68667343e421" viewBox="0 0 1000 600" role="img" aria-labelledby="d_240cfbee-96b1-404a-9b1d-68667343e421-title d_240cfbee-96b1-404a-9b1d-68667343e421-desc">
+<title id="d_240cfbee-96b1-404a-9b1d-68667343e421-title">全量刷新中的共享策略调用顺序</title>
+<desc id="d_240cfbee-96b1-404a-9b1d-68667343e421-desc">调度器先取额度计划再采集，采集后应用凭据轮换并执行回填</desc>
+<defs><style>#d_240cfbee-96b1-404a-9b1d-68667343e421{font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei","Noto Sans CJK SC",sans-serif} text{fill:#243247;font-size:15px} .node{fill:#fff;stroke:#768397;stroke-width:1.5} .connector{fill:none;stroke:#516176;stroke-width:1.5} .life{stroke:#c3ccd8;stroke-width:1.2;stroke-dasharray:4 4} .label{font-size:12.5px;fill:#516176}</style><marker id="d_240cfbee-96b1-404a-9b1d-68667343e421-arrow" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0 L8 4 L0 8 Z" fill="#516176"/></marker><marker id="d_240cfbee-96b1-404a-9b1d-68667343e421-open" markerWidth="9" markerHeight="9" refX="8" refY="4.5" orient="auto"><path d="M0 0 L9 4.5 L0 9" fill="none" stroke="#516176" stroke-width="1.4"/></marker></defs>
+<rect width="1000" height="600" fill="#fff"/>
+<text x="24" y="32" style="font-size:20px;font-weight:600">全量刷新中的共享策略调用顺序</text>
+<line class="life" x1="150" y1="110" x2="150" y2="560"/><line class="life" x1="380" y1="110" x2="380" y2="560"/><line class="life" x1="620" y1="110" x2="620" y2="560"/><line class="life" x1="850" y1="110" x2="850" y2="560"/>
+<g data-node-id="scheduler"><rect class="node" x="60" y="70" width="180" height="40" rx="6"/><text text-anchor="middle"><tspan x="150" y="96">RefreshScheduler</tspan></text></g>
+<g data-node-id="policy"><rect class="node" x="290" y="70" width="180" height="40" rx="6"/><text text-anchor="middle"><tspan x="380" y="96">QuotaPolicyClient</tspan></text></g>
+<g data-node-id="collector"><rect class="node" x="530" y="70" width="180" height="40" rx="6"/><text text-anchor="middle"><tspan x="620" y="96">Collector</tspan></text></g>
+<g data-node-id="store"><rect class="node" x="760" y="70" width="180" height="40" rx="6"/><text text-anchor="middle"><tspan x="850" y="96">凭据存储</tspan></text></g>
+<g data-relation-id="m1"><line class="connector" x1="150" y1="150" x2="376" y2="150" marker-end="url(#d_240cfbee-96b1-404a-9b1d-68667343e421-arrow)"/><text x="210" y="140">quotaPlan</text></g>
+<g data-relation-id="m2"><line class="connector" x1="380" y1="205" x2="154" y2="205" stroke-dasharray="6 4" marker-end="url(#d_240cfbee-96b1-404a-9b1d-68667343e421-arrow)"/><text x="210" y="195">查询与跳过计划</text></g>
+<g data-relation-id="m3"><line class="connector" x1="150" y1="265" x2="616" y2="265" marker-end="url(#d_240cfbee-96b1-404a-9b1d-68667343e421-arrow)"/><text x="290" y="255">执行采集</text></g>
+<g data-relation-id="m4"><line class="connector" x1="620" y1="325" x2="846" y2="325" stroke-dasharray="6 4" marker-end="url(#d_240cfbee-96b1-404a-9b1d-68667343e421-open)"/><text x="650" y="315">credentialUpdates</text></g>
+<g data-relation-id="m5"><line class="connector" x1="150" y1="395" x2="376" y2="395" marker-end="url(#d_240cfbee-96b1-404a-9b1d-68667343e421-arrow)"/><text x="210" y="385">quotaMerge</text></g>
+<g data-relation-id="m6"><line class="connector" x1="380" y1="455" x2="154" y2="455" stroke-dasharray="6 4" marker-end="url(#d_240cfbee-96b1-404a-9b1d-68667343e421-arrow)"/><text x="210" y="445">回填后的 services</text></g>
+</svg>

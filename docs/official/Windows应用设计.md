@@ -15,15 +15,13 @@ Windows 原生 WebView2、Toast、系统热键、SID ACL 与真实 Agent 路径�
 - [4. 详细设计](#chapter-4)
   - [4.1 凭证存储与恢复](#windows-credentials)
   - [4.2 视图模型、告警与维护](#windows-mapping)
-  - [4.3 Fluent 与 Nothing 呈现](#windows-theme)
-  - [4.4 Agent 用量工作台](#windows-workbench)
+  - [4.3 Nothing 呈现与 380pt 几何](#windows-theme)
+  - [4.4 请求日志、出口校验与维护页](#windows-extra-pages)
+  - [4.5 Agent 用量工作台](#windows-workbench)
 - [5. 流程与状态](#chapter-5)
   - [5.1 启动、刷新与展示](#windows-startup)
 - [6. 异常与恢复](#chapter-6)
   - [6.1 对齐范围与证据边界](#windows-limits)
-- [7. 参考文献](#chapter-7)
-  - [7.1 原始资料与实现入口](#original-references)
-  - [7.2 相关文档](#related)
 
 <a id="chapter-1"></a>
 ## 1. 目标与职责
@@ -69,8 +67,6 @@ Windows 原生 WebView2、Toast、系统热键、SID ACL 与真实 Agent 路径�
 
 **边界与非目标**：`get_dashboard` 不执行采集；`clear_snapshot_cache` 只删除磁盘快照并请求刷新，内存中的有效 artifact 不在此命令内清空。
 
-依据：[`main.rs`](../../apps/win/src-tauri/src/main.rs) 的 `main`；[`lib.rs`](../../apps/win/src-tauri/src/lib.rs) 的 `desktop::run` 与 IPC 命令；[`scheduler.rs`](../../apps/win/src-tauri/src/scheduler.rs) 的 `SchedulerControl`、`cached_panel`；[`viewmodel/src/lib.rs`](../../apps/win/viewmodel/src/lib.rs)。
-
 <a id="chapter-3"></a>
 ## 3. 内部结构
 
@@ -85,11 +81,11 @@ Windows 原生 WebView2、Toast、系统热键、SID ACL 与真实 Agent 路径�
 |---|---|---|
 | `consentVersion` | `0` | 允许 `0`、`1`；仅 `1` 可向共享采集请求注入订阅凭证 |
 | `usageEnabled` | `true` | 为假时移除 `localSessions` 能力，并隐藏面板的 `usage`、`hourly` |
-| `enabledProviders` | `PROVIDERS` 的全部 `10` 项 | 保存时拒绝未知或重复项；控制凭证筛选与订阅展示 |
+| `enabledProviders` | `PROVIDERS` 的全部 `11` 项 | 保存时拒绝未知或重复项；控制凭证筛选与订阅展示 |
 | `providerOrder` | 空数组 | 调整订阅段顺序；映射后再次排序 |
 | `pricingOverrides` | 空对象 | 最多 `512` 个模型；支持价格、币种、备注字段，价格须为非负有限数值 |
 | `refreshIntervalSecs` | `1800` | 保存范围为 `60` 至 `86400` 秒；加载时先钳制到此范围 |
-| `theme` | `fluent` | 仅允许 `fluent`、`nothing` |
+| `theme` | `nothing` | 仅允许 `nothing`；旧 `fluent` 等值在加载侧迁移为 Nothing |
 | `cardOrder` | `usage`、`subscription`、`hourly` | 拒绝未知或重复卡片；前端补齐未列出的卡片 |
 | `hotkey` | 空字符串 | 空值关闭热键；非空值由插件解析与注册 |
 
@@ -98,8 +94,6 @@ Windows 原生 WebView2、Toast、系统热键、SID ACL 与真实 Agent 路径�
 采集侧分开判断这两个开关：`consentVersion == 1` 决定是否注入订阅凭证，`usageEnabled` 决定是否扫描本机会话。请求默认回看 `182` 天；本地扫描、外部请求与模块预算分别为 `120`、`30`、`150` 秒。价格覆盖通过请求上下文传入共享 Collector。
 
 **边界与非目标**：默认 `consentVersion = 0` 并不关闭默认启用的本机会话扫描，不能把界面上的一次授权说明理解为采集侧对两类能力使用同一条件。设置页与 `PROVIDERS` 含 Cline，但当前凭证校验器没有 `clineQuotaAccounts` 的账号字段分支，`build_configured_request` 也没有 `cline` 的凭证映射。视图模型可以展示已有 Cline service，不代表 Windows 设置页的新增、保存与出站查询链路已完整接通。Jev 由订阅展示策略隐藏。
-
-依据：[`paths.rs`](../../apps/win/src-tauri/src/paths.rs) 的 `data_root`、`collector_cache_root`；[`credentials.rs`](../../apps/win/src-tauri/src/credentials.rs) 的 `app_data_root_with`、`validate_credential_payload`；[`settings.rs`](../../apps/win/src-tauri/src/settings.rs) 的 `AppSettings`、`load_settings`、`validate_settings`；[`collector.rs`](../../apps/win/src-tauri/src/collector.rs) 的 `build_local_request`、`build_configured_request`；[`settings.js`](../../apps/win/src/settings.js) 的 `loadSettings`、`applyConsent`；[`subscription.rs`](../../apps/win/viewmodel/src/subscription.rs) 的 `is_provider_temporarily_disabled`。
 
 <a id="windows-dependencies"></a>
 ### 3.2 共享包的依赖方向
@@ -113,8 +107,6 @@ Windows 原生 WebView2、Toast、系统热键、SID ACL 与真实 Agent 路径�
 **方案机制**：`bruce-win-viewmodel` 不依赖 Tauri，接收领域工件后生成纯展示值；Tauri 壳消费视图模型和 Bridge，并直接使用领域类型。
 
 **边界与非目标**：共享输入类型不意味着两端前端会使用同一套分析算法。
-
-依据：[`Windows Cargo.toml`](../../apps/win/src-tauri/Cargo.toml)、[`viewmodel Cargo.toml`](../../apps/win/viewmodel/Cargo.toml)、[`Bridge Cargo.toml`](../../core/collector/crates/collector-bridge/Cargo.toml) 的 dependencies。
 
 <a id="chapter-4"></a>
 ## 4. 详细设计
@@ -140,8 +132,6 @@ Codex 的 `refresh_token`、`id_token`、`expiry` 等恢复字段留在应用存
 
 **边界与非目标**：收权失败会中止写入，并保留既有凭证文件。账号已删除或被人工替换时不覆盖新值；账号删除或手动替换会阻止旧请求回写，失败诊断留在响应中。重试结果保留本地用量与其他服务。后端导入函数不自行打开外部 CLI 文件。
 
-依据：[`credentials.rs`](../../apps/win/src-tauri/src/credentials.rs) 的 `credential_accounts`、`load_credentials`、`save_credentials_patch`、`write_path_with_permissions`、`import_codex_auth`；[`windows_security.rs`](../../apps/win/src-tauri/src/credentials/windows_security.rs) 的 `current_sid`、`restrict`、`replace`；[`lifecycle.rs`](../../apps/win/src-tauri/src/credentials/lifecycle.rs) 的 `collect_with_recovery_using`、`apply_updates`、`compare_and_replace`；[`collector.rs`](../../apps/win/src-tauri/src/collector.rs) 的 `build_configured_request`、`run_codex_retry`；[`settings.js`](../../apps/win/src/settings.js) 的 `buildSubscription`。
-
 <a id="windows-mapping"></a>
 ### 4.2 视图模型、告警与维护
 
@@ -157,33 +147,40 @@ Codex 的 `refresh_token`、`id_token`、`expiry` 等恢复字段留在应用存
 
 **边界与非目标**：DeepSeek 月度消费账本已按 C020 移除；凭证存储中仍有写入 `deepseek-tracking-id` 的残留逻辑，不应据此推断月度账本仍在运行。前端优先打开系统保存对话框，取消时不导出；对话框不可用时回落数据根下的 `exports/`。
 
-依据：[`models.rs`](../../apps/win/viewmodel/src/models.rs) 的 `PanelViewModel`；[`usage.rs`](../../apps/win/viewmodel/src/usage.rs) 的 `PanelViewModelMapper::make`、`make_usage`；[`subscription.rs`](../../apps/win/viewmodel/src/subscription.rs) 的 `make_subscription`、`last_success_text`；[`app.js`](../../apps/win/src/app.js) 的 `subscriptionCard`、`isMultiAccount`、`isBalanceBased`；[`alerts.rs`](../../apps/win/src-tauri/src/alerts.rs) 的 `over_threshold_entries`、`AlertDeliveryState`；[`runtime_core.rs`](../../apps/win/src-tauri/src/runtime_core.rs) 的 `billing_csv`、`diagnostics_report`；[`settings.js`](../../apps/win/src/settings.js) 的 `runExport`、`showDiagnosticsPreview`；[C020](../archive/0.12.0/change/C020.json) 的 DeepSeek 月度统计移除声明。
-
 <a id="windows-theme"></a>
-### 4.3 Fluent 与 Nothing 呈现
+### 4.3 Nothing 呈现与 380pt 几何
 
-**功能需求**：看板与设置页在 fluent、nothing 两种主题间切换展示样式；主题只改外观，不改采集、凭据、告警或计费口径。
+**功能需求**：看板与设置页统一使用 Nothing 单色平面；旧主题值不得恢复 Fluent 渲染或阻止启动；看板宽度与卡片几何与 macOS 对齐。
 
-**方案机制**：`theme` 保存为 fluent 或 nothing。看板的 `applySettings` 应用 body 类后重绘已有面板，设置页则通过 `applyTheme` 切换同名类。Tauri 的 dashboard 配置新增 `transparent: true`；Fluent 面板使用 16px 圆角、阴影与半透明背景。
+**方案机制**：`theme` 只接受 `nothing`，加载时把旧的 `fluent`、`classic`、`liquidGlass` 值迁移为 Nothing。看板的 `applySettings` 应用 body 类后重绘已有面板，设置页通过 `applyTheme` 切换同名类。Tauri 的 dashboard 配置启用透明通道；Nothing 面板使用纯黑底座、关闭背景模糊与阴影，卡片以深灰底和细描边区分。字体通过本地 `@font-face` 注册 Doto、Space Grotesk 与 Space Mono。
 
-Nothing 使用 `#000000` 面板、10px 圆角、关闭背景模糊和阴影，卡片以 `#111111`、3px 圆角和细描边区分。字体通过本地 @font-face 注册 Doto、Space Grotesk、Space Mono 常规与粗体；文件位于 src/fonts。Hero 最终规则为 Doto 48px，并仍保留 radial-gradient 背景声明。含小数点的总量文本按第一个点拆分，以 `.dot-square` 替代该字符；LIVE 灯为 5×5px 实心方格。
+看板宽度由 `runtime_core::geometry` 的 `380` 逻辑像素统一决定，卡片外边距 8、内边距 14/11；Token 卡 Hero 44px、费用 15px、四格细分 9.5/12.5px；订阅卡量条 20 段，窗口行 54/38/42px；Agent 卡 14 日点阵 5px 方格、1.5px 间距。顶栏只保留状态灯、`Bruce` 与三枚无外框图标，页标题退役；选中图标变色，`Ctrl+1/2/3` 映射三张卡。
 
-订阅卡的 Nothing 分支追加固定三档图例：<50、50–79、≥80，颜色为 `#4A9E5C`、`#D4A843`、`#E44B47`。Agent 项目明细改为 PRJ.CONSOLE，保留名称、Token 与份额，每行六个刻度，亮格数为 `max(share>0 ? 1 : 0, min(6, round(share×6)))`。Fluent 继续使用原项目分布组件，展开状态仍由前端集合持有。
+**边界与非目标**：透明配置与圆角阴影是配置及 CSS 声明，不是 WebView2 合成效果的实机结论。图例本身不新增阈值判定；样式不改变采集、凭据、告警或计费口径。
 
-**边界与非目标**：透明配置与圆角阴影是配置及 CSS 声明，不是 WebView2 合成效果的实机结论。当前 CSS 方块为 5×5px，不能把 C066 文字中的 4×4px 目标当成实际尺寸。图例本身不新增阈值判定。这些选择器和格式分支没有更改采集、凭据、告警或计费口径；工作台也有 Nothing 字体、颜色和几何覆写，但不能由样式推断其数据算法已与 macOS 等价。
+<a id="windows-extra-pages"></a>
+### 4.4 请求日志、出口校验与维护页
 
-依据：[`app.js`](../../apps/win/src/app.js) 的 `applySettings`、`usageCard`、`subscriptionCard`、`nothingProjectConsole`；[`styles.css`](../../apps/win/src/styles.css) 的 @font-face 与 theme-nothing；[`tauri.conf.json`](../../apps/win/src-tauri/tauri.conf.json)；[C066](../archive/0.12.2/change/C066.json) 的目标与变更记录。
+**功能需求**：设置页需要查询本机请求明细、配置网络出口保护、检查更新与同步模型价格表，且这些操作不改变看板的后台采集节奏。
+
+**方案机制**：
+
+- **请求日志**：`get_request_log` 命令以 `module=request-log` 查询本机请求库，页面提供今日 / 近 7 天 / 近 30 天、Agent 多选、模型筛选、分页与行详情；默认只勾选今日有用量的受支持 Agent，用户改选后不再自动覆盖。查询只读，不触发采集。
+- **网络出口校验**：设置页“订阅额度”面板提供国家组、本机回环代理端口、Provider 归属、测试线路与解散；测试结果按匹配、国家不匹配、探测异常显示绿、红、黄三色，并持久化脱敏地址。看板对阻断服务显示单行问题卡并保留快照。
+- **软件更新**：维护页“软件更新”卡包含自动检查、当前版本与检查更新；状态机与文案和 macOS 共享 fixture。Windows 使用 `tauri-plugin-updater` 检查、下载、验签并由 NSIS 静默安装。
+- **模型价格表同步**：维护页“模型价格表”卡从 GitHub Raw 拉取价卡，严格校验后原子落盘，并触发热重算；自动同步默认开启，失败静默。
+- **首次启动向导**：全新安装时启动设置窗口并激活三步欢迎覆盖层；存量用户按 `consent_version` 或完成版本免打扰。完成后隐藏向导、展开看板并保留设置页重开入口。
+
+**边界与非目标**：这些页面消费各自命令与事件，不直接读写 Collector SQLite；请求日志、出口探测与价卡/更新规则的最终计算仍在共享代码或 Rust 命令内。
 
 <a id="windows-workbench"></a>
-### 4.4 Agent 用量工作台
+### 4.5 Agent 用量工作台
 
 **功能需求**：设置页要在不另取完整工件的前提下，从缓存 PanelViewModel 派生 KPI、曲线、模型及 Agent 矩阵，默认今日。
 
 **方案机制**：设置页从缓存 PanelViewModel 生成 KPI、曲线、模型及 Agent 矩阵，默认今日。时间按钮不重新读取完整工件；面板 days 只有最后 14 个日期，30d 和 all 也受此限制。模型、矩阵及构成沿用已有行，不统一跟随历史范围重算。
 
-**边界与非目标**：当前维度按钮只更新选中样式，费用和命中率含固定规则或默认值；MA7、十字悬停和项目下钻没有执行路径。完整的正常、空数据和跨端差异见 [Windows 用量工作台设计](Windows用量工作台设计.md)。
-
-依据：[`settings.js`](../../apps/win/src/settings.js) 的 `renderAgentUsageWorkbench`；[`usage.rs`](../../apps/win/viewmodel/src/usage.rs) 的 `make_usage`、`make_hourly`；[T08](../archive/0.12.2/task/T08.json)。
+**边界与非目标**：当前维度按钮只更新选中样式，费用和命中率含固定规则或默认值；MA7、十字悬停和项目下钻没有执行路径。完整的正常、空数据和跨端差异在 4.5 节展开。
 
 <a id="chapter-5"></a>
 ## 5. 流程与状态
@@ -197,7 +194,7 @@ Nothing 使用 `#000000` 面板、10px 圆角、关闭背景模糊和阴影，�
 
 托盘左键和全局热键切换看板。打开时根据显示器工作区、DPI 与托盘矩形重新计算位置和尺寸，然后请求一次手动刷新。看板失焦或关闭时隐藏并保存坐标，设置窗口失焦保持可见，关闭时隐藏。托盘点击对刚发生的看板失焦隐藏设置 `300 ms` 防抖，前端 `Escape` 调用 `hide_dashboard`。
 
-后台线程不受看板可见性控制。它依次执行采集、凭证恢复、快照更新、通知判定与事件发布，再选择一次可被手动请求中断的等待。`get_dashboard` 和前端刷新按钮均不直接调用 Collector。[Windows 快照与刷新状态](Windows快照与刷新状态.md) 说明这条链路的失败、重试和旧数据保留规则。
+后台线程不受看板可见性控制。它依次执行采集、凭证恢复、快照更新、通知判定与事件发布，再选择一次可被手动请求中断的等待。采集使用租约与 105 秒看门狗：卡死线程不再锁死后续刷新，超时后租约释放，下一轮可继续；全量刷新遇到定向或局部采集在途时排队等待。写快照前把当前文件轮换为 `snapshot.previous.json`，主文件损坏时自动回退。采集超时预算对齐 macOS 的 10 秒外部请求与 90 秒模块预算。`get_dashboard` 和前端刷新按钮均不直接调用 Collector。Windows 快照与刷新状态 说明这条链路的失败、重试和旧数据保留规则。
 
 前端缓存读取与后台采集通过不同通道协作，关系如下。
 
@@ -205,11 +202,9 @@ Nothing 使用 `#000000` 面板、10px 圆角、关闭背景模糊和阴影，�
 
 图：Windows IPC 与后台通道。读取面板不采集；手动意图经唯一后台循环执行，前端隐藏时保留待绘结果。
 
-看板前端启动时先订阅事件，再取设置与缓存面板；设置页有独立的加载顺序，见[工作台更新流程](Windows用量工作台设计.md#windows-refresh)。`dashboard-updated` 到达后重建卡片栈；页面隐藏时只保存待展示面板，恢复可见时补绘一次。退出菜单与 `quit_app` 调用 `app.exit(0)`。
+看板前端启动时先订阅事件，再取设置与缓存面板；设置页有独立的加载顺序。`dashboard-updated` 到达后重建卡片栈；页面隐藏时只保存待展示面板，恢复可见时补绘一次。退出菜单与 `quit_app` 调用 `app.exit(0)`。
 
 **边界与非目标**：保存的 `panelX`、`panelY` 不作为下次唤出的定位依据。账号与 Agent 的展开状态存于前端集合，跨数据刷新保留，不落盘。采集线程的循环没有独立的退出消息分支。
-
-依据：[`tauri.conf.json`](../../apps/win/src-tauri/tauri.conf.json) 的 `app.windows`；[`lib.rs`](../../apps/win/src-tauri/src/lib.rs) 的 `toggle_dashboard`、`open_settings`、`on_window_event`；[`runtime_core.rs`](../../apps/win/src-tauri/src/runtime_core.rs) 的 `window_action`、`compute_dashboard_geometry`；[`scheduler.rs`](../../apps/win/src-tauri/src/scheduler.rs) 的 `spawn`；[`app.js`](../../apps/win/src/app.js) 的 `init`、`renderWhenVisible` 与事件处理。
 
 <a id="chapter-6"></a>
 ## 6. 异常与恢复
@@ -217,30 +212,10 @@ Nothing 使用 `#000000` 面板、10px 圆角、关闭背景模糊和阴影，�
 <a id="windows-limits"></a>
 ### 6.1 对齐范围与证据边界
 
-**边界与非目标**：设计基线选择共享采集引擎、独立 Windows UI 与 Rust 视图模型。液态玻璃、浅色外观和 Daimon Widget 不迁移；Windows 提供深色 Fluent 与 Nothing 风格。C012 记录的是当时九家 Provider 色板对齐的历史验证，当前代码已扩展 Cline 并调整 Z.ai 色值，应以当前品牌色表判断实际数值。
+**边界与非目标**：设计基线选择共享采集引擎、独立 Windows UI 与 Rust 视图模型。Daimon Widget 不迁移；Windows 只提供 Nothing 呈现。C012 记录的是当时九家 Provider 色板对齐的历史验证，当前 `PROVIDERS` 已包含 Cline 与 Grok Bot，应以当前品牌注册表判断实际数值。
 
 `mac_parity_golden_matches` 使用 `valid`、`partial`、`empty` 三个 artifact，按 f64 归一数值后比较 Rust 输出与 macOS golden。`runtime_coverage.rs`、`collector_configuration.rs` 及生产 HTML/JS 的控制 DOM/IPC 用例分别约束状态策略、请求门控与前端事件行为。这些测试代码规定固定输入下的预期，不等于当前执行结果，也不涵盖 Windows 系统集成验收。
 
-C009 仍为 `in_progress`，其原验收记录将 WebView2、原生焦点与窗口重开、系统热键冲突、Toast、实际 SID ACL、真实 Agent 与凭证路径列为未完成项。设计 05 也保留真机路径与任务栏实测清单。维护者判断是否可发布时，应分别检查自动化结果与这些目标环境证据。
+C009 仍为 `in_progress`，其原验收记录将 WebView2、原生焦点与窗口重开、系统热键冲突、Toast、实际 SID ACL、真实 Agent 与凭证路径列为未完成项。设计 05 也保留真机路径与任务栏实测清单。维护者判断是否可发布时，应分别检查自动化结果与这些目标环境证据。Windows 真机上的请求日志、出口校验、软件更新与首次启动向导同样仍需对应环境验收。
 
-依据：[Windows 平台适配设计](../devel/design/05-Windows平台适配.md) 的目标、非目标、真机清单与对拍规则；[C009](../archive/0.10.0/change/C009.json) 的 `status`、`verification`；[C012](../archive/0.11.0/change/C012.json) 的历史色板验证；[`fixture_parity.rs`](../../apps/win/viewmodel/tests/fixture_parity.rs) 的 `mac_parity_golden_matches`；[`runtime_coverage.rs`](../../apps/win/src-tauri/tests/runtime_coverage.rs)；[`collector_configuration.rs`](../../apps/win/src-tauri/tests/collector_configuration.rs)；[`frontend.test.mjs`](../../apps/win/tests/frontend.test.mjs)。
-
-<a id="chapter-7"></a>
-## 7. 参考文献
-
-<a id="original-references"></a>
-### 7.1 原始资料与实现入口
-
-- [05-Windows平台适配.md](../devel/design/05-Windows平台适配.md)：本主题的原始声明或实现入口。
-- [C009.json](../archive/0.10.0/change/C009.json)：本主题的原始声明或实现入口。
-- [main.rs](../../apps/win/src-tauri/src/main.rs)：本主题的原始声明或实现入口。
-- [lib.rs](../../apps/win/src-tauri/src/lib.rs)：本主题的原始声明或实现入口。
-- [scheduler.rs](../../apps/win/src-tauri/src/scheduler.rs)：本主题的原始声明或实现入口。
-
-<a id="related"></a>
-### 7.2 相关文档
-
-- [Bruce 设计文档](Bruce设计文档.md#windows)：本主题在完整系统中的职责、关系和约束。
-- [Windows 快照与刷新状态](Windows快照与刷新状态.md)：调度触发、等待策略、快照合并与前端状态的完整关系。
-
-最后更新：2026-10-20
+最后更新：2026-12-14
