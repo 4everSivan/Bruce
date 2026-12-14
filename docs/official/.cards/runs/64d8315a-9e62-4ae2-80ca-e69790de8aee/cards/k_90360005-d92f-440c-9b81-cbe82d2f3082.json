@@ -1,0 +1,19 @@
+{
+  "schema_version": "1.0",
+  "id": "k_90360005-d92f-440c-9b81-cbe82d2f3082",
+  "term": "RequestLog",
+  "aliases": ["请求日志"],
+  "category": "project_term",
+  "context": "Bruce 本机会话用量采集与只读查询",
+  "definition": "按请求粒度记录模型响应用量、费用与可选耗时的本机台账，是聚合用量的下钻视图，不保存对话内容。",
+  "project_usage": "由 `collector-request-log` 写入独立 SQLite 库 `request-log-v1.sqlite`，主键为 `(agent_id, request_key)`，保留 30 天；Collector 在正常扫描轮旁路产出请求行，Bridge 以 `module=request-log` 提供只读分页查询；首批范围为 `claude-code`、`codex`、`antigravity`、`zcode`。",
+  "basis": {"definition": "document_declared", "project_usage": "code_supported"},
+  "status": "current",
+  "sources": [
+    {"kind": "document", "path": "docs/devel/design/14-Agent请求日志.md", "topic": "RequestLog", "supports": ["definition"]},
+    {"kind": "code", "path": "core/collector/crates/collector-request-log/src/lib.rs", "symbol": "RequestLogStore", "supports": ["project_usage"]},
+    {"kind": "code", "path": "core/collector/crates/collector-domain/src/lib.rs", "symbol": "REQUEST_LOG_AGENT_IDS", "supports": ["project_usage"]},
+    {"kind": "code", "path": "core/collector/crates/collector-application/src/lib.rs", "symbol": "query_request_log_artifact", "supports": ["project_usage"]}
+  ],
+  "tags": ["请求日志", "用量明细"]
+}
