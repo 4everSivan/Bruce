@@ -1,0 +1,166 @@
+{
+  "$schema": "adflow-change-card-v1",
+  "id": "C278",
+  "title": "订阅额度配置交互统一与 StepFun 官方 API Key 迁移",
+  "version": "0.21.0",
+  "type": "BugFix",
+  "status": "closed",
+  "branch": "fix/C278-subscription-config-interaction",
+  "is_hotfix": false,
+  "handoff": {
+    "tested": {
+      "snapshot": "f958b47bc12447122d225a7e12452cef850de66b40399510c5bd9d38b8678588",
+      "run_id": "local-20261218-104621",
+      "checks": "7bb15e5372b9098ac17db0c5a52ceb6510559476ab4915c9820c5cb7e33db565",
+      "head": "438735473ea849992bebaa4b2108a9067e89f951"
+    },
+    "next_action": "已回填本轮人工确认（原话：我确认完成验收 C278），等待合入与收口",
+    "blockers": [],
+    "unverified": [],
+    "ruled_out": [
+      "旧 Oasis-Token 记录残留 — 双端启动/加载/保存/验证清理与注入层过滤均有测试断言，旧记录被移除且其他 Provider 保留",
+      "Windows 命令/权限/gen schema 失配 — cargo check 重新生成生成产物，check-win-frontend 与 cargo test 全通过"
+    ],
+    "pending_decisions": [],
+    "checkpoint": {
+      "branch": "main",
+      "head": "438735473ea849992bebaa4b2108a9067e89f951",
+      "snapshot": "f958b47bc12447122d225a7e12452cef850de66b40399510c5bd9d38b8678588"
+    },
+    "retired_run_ids": [
+      "local-20261216-102242",
+      "local-20261216-152500"
+    ],
+    "accepted": "c232b9f4b709c5086d988416a7199806910675e333b03d70abb31e7209ff431a"
+  },
+  "target": {
+    "module": "macOS 设置中心 / Windows 设置前端 / Collector 订阅额度",
+    "component": "订阅额度配置弹窗（API Key / 本机 CLI / OAuth 登录壳）、账号与移除/验证/保存流程、StepFun 官方 API Key 查询与旧 Oasis-Token 清理",
+    "design_doc": "docs/devel/design/02-订阅额度与凭据安全存储.md",
+    "design_topic": "SubscriptionQuota"
+  },
+  "why": "订阅额度配置的按钮与弹窗交互存在系统性混乱：macOS 同时存在 APIKeyProviderConfigDialog 与 genericProviderConfigSheet 两套配置壳，移除服务/移除账号一个无确认、一个走挂在 SettingsView 根视图的 confirmationDialog（配置 sheet 内触发时被遮挡或延迟到关窗后出现）；通用壳移除服务不关闭配置窗口，残留界面还能经 finishVerification/persistSubscription 把服务复活；API Key 弹窗保存并验证先将输入清空再验证导致失败丢失、保存成功也不关窗且只能点「取消」关闭；Grok Bot 账号列表重复渲染；命名混用（保存并验证/验证并保存、立即检测/重新检测/重新验证、移除服务/移除/移除账号）。Windows 侧二次确认追加到可滚动 body 尾部导致层级错误且取消确认会重绘整窗清空输入，Codex 配置窗还存在可点击但必然报错的「保存并验证」。此外 StepFun 当前依赖网页登录捕获的 Oasis-Token 与私有 console 端点 QueryStepPlanRateLimit；StepFun 官方手册已提供查询套餐用量 API（GET https://api.stepfun.com/step_plan/v1/usage，Bearer 个人 API Key），继续维护网页登录/Oasis-Token 路径既不必要也会误导用户，因此本次统一配置交互并将 StepFun 切换为官方 API Key 查询，彻底移除网页登录配置相关代码与权限。",
+  "precheck": {
+    "description": "确认当前订阅配置仍同时存在两套配置壳与网页登录/Oasis-Token 路径，且尚未实现 StepFun 官方 /step_plan/v1/usage 查询与统一的页脚/确认层/账号区",
+    "command": "rg -n \"StepFunWebLoginView|stepfunWebLogin|stepfun_web_login|Oasis-Token|QueryStepPlanRateLimit\" apps/macos/Sources apps/win/src apps/win/src-tauri/src core/collector/crates/collector-provider/src",
+    "expected": "命中 StepFunWebLoginView、stepfunWebLogin、stepfun_web_login_* 命令、Oasis-Token 与 QueryStepPlanRateLimit，确认 StepFun 仍走网页登录/Oasis-Token 旧链路",
+    "is_completed": true,
+    "evidence": "2026-12-16 建卡前确认：当前主工作区未实施本卡；StepFunWebLoginView.swift、credentials/stepfun_web.rs、desktop/commands/stepfun.rs 及 QueryStepPlanRateLimit 均存在，StepFun 仍配置 Oasis-Token 与双站点网页登录。2026-12-16 实现后按同命令复核残留扫描为空（Exit 1 / 0 行）。"
+  },
+  "callback": {
+    "before": [
+      "git checkout -b fix/C278-subscription-config-interaction 或确认已在卡片分支",
+      "scripts/adflow-verify --card C278 --claim NAME",
+      "scripts/adflow-verify --json --compact"
+    ],
+    "after": [
+      "zsh scripts/verify-local.sh",
+      "node --test apps/win/tests/*.test.mjs",
+      "node scripts/check-win-frontend.mjs",
+      "rg -n \"StepFunWebLoginView|stepfunWebLogin|stepfun_web_login|Oasis-Token|QueryStepPlanRateLimit|stepfunWebSession\" apps/macos/Sources apps/win/src apps/win/src-tauri/src apps/win/src-tauri/capabilities apps/win/src-tauri/build.rs core/collector/crates/collector-provider/src  # 应为空",
+      "scripts/adflow-verify --card C278 --to verified --record"
+    ]
+  },
+  "changes": [
+    {
+      "scope": "macOS 配置弹窗壳统一",
+      "before": "API Key 类走 APIKeyProviderConfigDialog，Claude/Codex/Grok/Grok Bot 走 genericProviderConfigSheet + 各自 section；按钮位置、文案、账号列表、移除/验证入口两套各自维护。",
+      "after": "统一为一个配置弹窗外框、账号区、确认层与页脚；按凭据获取方式分三种内容壳：API Key 壳（Kimi/DeepSeek/Volcengine/Z.ai/StepFun/Cline/OpenCode）、本机 CLI 壳（Claude/Grok）、OAuth 登录壳（Codex/Grok Bot）；Provider 专属内容方式保持不变，页脚统一左侧「移除服务」+ 条件式「重新验证」，右侧「关闭/取消」+ 可表单类的「保存并验证」。",
+      "impact": "设置中心订阅额度配置弹窗；各 Provider 的凭证录入方式、字段与引导内容不变，仅统一外框/页脚/账号区/确认层/状态机。"
+    },
+    {
+      "scope": "移除与确认层级",
+      "before": "API Key 弹窗「移除服务」与账号行垃圾桶无确认直接删除；通用壳「移除」无确认且移后不关窗，后续操作可经 finishVerification/persistSubscription 复活配置；移除账号/CC Switch 导入/Codex 发现 confirmationDialog 挂在 SettingsView body 根，受配置 sheet 阻挡或延迟；Windows 确认块追加到 body 尾部且取消重绘清空输入。",
+      "after": "所有移除服务、移除账号、CC Switch 导入/发现确认统一挂在当前配置 sheet 内的模态确认层；取消保留已填输入；移除成功关闭配置窗、失败留窗重试；busy 时禁用移除；移除结果用 completion 判断成功，避免在途验证复活已移除配置。Windows 确认层独立居中覆盖在配置弹窗上，不再嵌入滚动 body。",
+      "impact": "移除服务、账号移除、Volcengine/Codex 的 CC Switch 确认、StepFun 旧网页登录确认路径；删除/确认安全性与层级一致。"
+    },
+    {
+      "scope": "保存/验证/命名与关闭状态机",
+      "before": "保存并验证/验证并保存混用，保存前无条件清空输入导致验证失败丢失；保存成功不关窗，唯一关闭入口叫「取消」；立即检测/重新检测/重新验证语义重叠；busy/完成态不统一。",
+      "after": "统一文案「保存并验证」「重新验证」「重新检测」「从本机导入」「移除服务」「移除账号」；保存成功才清空并关闭配置窗，失败保留弹窗与全部输入并就地显示错误；「关闭」/「取消」按是否有输入区分；粘贴保存失败不再清空粘贴框；关闭配置窗复位编辑草稿与确认状态；新添加未保存凭据就关闭时回滚空条目（macOS 与 Windows 一致）。",
+      "impact": "所有订阅 Provider 的保存、验证、关闭流程及输入保护；StepFun 在线验证沿用该状态机。"
+    },
+    {
+      "scope": "账号区去重与忙碌门禁",
+      "before": "Grok Bot 账号列表在通用 providerAccountList 与 GrokBotProviderSettingsSection 重复渲染；账号移除/重命名不统一受 busy 门禁；Codex/Grok Bot 账号重新授权入口分散。",
+      "after": "账号区唯一实现，Grok Bot 不再重复列表；Grok Bot/Codex 保留重新授权入口；账号重命名/移除统一受 busy 禁用并在配置壳内处理确认；macOS/Windows 行为一致。",
+      "impact": "Claude/Grok/Grok Bot/Codex 及多账号 Provider 的账号管理区。"
+    },
+    {
+      "scope": "Windows 订阅配置交互对齐",
+      "before": "Codex 配置窗显示可点击但调用 providerCredential 必然报错的「保存并验证」；账号移除/服务移除确认插入滚动 body；重命名/移除取消调用 renderProviderDialog 重绘整窗清空已填输入；保存成功不关闭弹窗只能点取消；点击遮罩直接关窗丢输入。",
+      "after": "Codex/Grok Bot 隐藏保存并验证按钮；确认使用弹窗内 `.cfg-confirm-layer` 模态层；取消确认仅移除确认层并保留表单；保存并验证成功即关闭配置弹窗、失败保留窗口与输入并显示原因；取消/关闭按是否有输入动态显示；移除遮罩点击关闭；新添加未保存关闭回滚空条目。",
+      "impact": "Windows 设置页订阅额度配置对话框、确认层样式、前端状态与测试。"
+    },
+    {
+      "scope": "StepFun 切换官方 API Key 查询",
+      "before": "StepFun 使用 Oasis-Token（网页登录 Cookie 捕获或手动粘贴）与私有 console 端点 QueryStepPlanRateLimit，支持国内/国际双站点与两段 Oasis-Token 刷新写回；凭据形状为 token + site + is_global。",
+      "after": "StepFun 只支持国内站，改用官方 GET https://api.stepfun.com/step_plan/v1/usage（Authorization: Bearer 个人 API Key）；凭据形状对齐 Kimi/DeepSeek/Cline/OpenCode 的 API Key 多账号模型 stepfunQuotaAccounts:{accountID:{display_name, api_key}}，accountID 由 API Key 派生；保存/重新验证执行真实在线校验（200 且结构可解析为通过，401/403 判无效/未订阅，网络/5xx fail-closed）；响应按官方 schema_version/plan/quota.credit_buckets 映射，plan.name 作套餐名，credit_buckets 映射 Credits/加油包 Credits 窗口，不再解析旧 five_hour/weekly/plan_credit_rate_limit 字段；旧 Oasis-Token 记录自动删除，不触碰其他 Provider。",
+      "impact": "Collector StepFunProvider、quota parser、credential/schema 校验、macOS/Windows 凭据存取与验证、StepFun 配置 UI、相关测试与设计文档。"
+    },
+    {
+      "scope": "安全移除 StepFun 网页登录配置",
+      "before": "macOS 存在 StepFunWebLoginView、.stepfunWebLogin extra、showsStepFunWebLogin/stepfunLoginSite 状态；Windows 存在 credentials/stepfun_web.rs、desktop/commands/stepfun.rs、5 个 stepfun_web_login_* Tauri 命令、权限文件、capability 与生成 schema；前端存在网页登录控制面板、stepfunWebSession 状态与 stepfun-page-load 监听。",
+      "after": "先完成官方 API Key 路径与在线验证，再删除上述网页登录专用视图/状态/命令/权限/capability/生成 schema/前端面板与测试；保留 StepFun Provider 身份、品牌徽章与 API Key 配置表单；全仓搜索不到 Oasis-Token/stepfun_web_login/StepFunWebLogin 残留；Windows 权限与 gen schemas 通过构建重新生成并复核。",
+      "impact": "macOS StepFunWebLoginView.swift 删除及订阅面板引用清理；Windows Tauri 命令/权限/前端/测试清理；Collector Oasis 刷新与旧 URL 常量清理；设计 02/05（及必要的官网 StepFun 展示文案）同步，CHANGELOG 在收口阶段补记。"
+    }
+  ],
+  "design": {
+    "doc": "docs/devel/design/02-订阅额度与凭据安全存储.md",
+    "topic": "SubscriptionQuota",
+    "modified": true,
+    "rule_diff": {
+      "before": "StepFun 为网页登录 Token / API Token，stepfun:token 存 Oasis-Token，出站 platform.stepfun.com 接口，静态 Token 校验与双站点探测；规则 24 规定网页登录自动捕获与平台退路；规则 28 规定 StepFun 站点来源与优先序；规则 22/27 将 StepFun 归为本地结构校验。配置弹窗规则未定义统一壳、确认层与保存/移除状态机。",
+      "after": "StepFun 改为官方个人 API Key 查询：只支持国内站，GET https://api.stepfun.com/step_plan/v1/usage，Bearer API Key；凭据 stepfunQuotaAccounts:{accountID:{display_name, api_key}}，账号按 API Key 派生；保存/重新验证做真实在线校验；响应按官方 plan/quota.credit_buckets 映射；删除网页登录/Oasis-Token 双站点规则 24/28，旧 Oasis 记录自动清理。订阅配置弹窗统一外包壳：三类内容壳共用标题/状态横幅/账号区/确认层/页脚，移除服务与移除账号均二次确认且确认层在当前 sheet 内；保存并验证成功关闭、失败留窗保留输入；移除成功关窗、失败留窗；busy 禁操作；Windows 同类确认层与状态机对齐。"
+    }
+  },
+  "verification": {
+    "result": true,
+    "run_id": "local-20261218-104621",
+    "user_quote": "我确认完成验收 C278",
+    "signoff": "sivan (AI代签)",
+    "signoff_run_id": "local-20261218-104621",
+    "checks": [
+      {
+        "item": "自动化测试",
+        "true_if": "zsh scripts/verify-local.sh Exit 0（含 Collector、Swift 全部 testTarget、Node 契约测试），Windows node --test apps/win/tests/*.test.mjs 全通过且 node scripts/check-win-frontend.mjs Exit 0；包含统一壳/确认层/保存关闭/失败保留输入/旧 Oasis 清理/StepFun 官方端点解析与在线校验的针对性回归；移除网页登录后的残留扫描为空",
+        "false_if": "任一测试失败或退出码非 0，缺少上述回归覆盖，或移除后仍能搜到 StepFunWebLoginView/stepfunWebLogin/stepfun_web_login/Oasis-Token/QueryStepPlanRateLimit/stepfunWebSession 残留",
+        "evidence": "2026-12-18 执行（run local-20261218-104621；ad-flow v1.10.1 治理升级后的当前工作树复验）：zsh scripts/verify-local.sh Exit 0（日志 local/C278-verify-local-r3.log；Rust fmt/clippy/workspace 测试全通过，全部 Swift testTarget 通过，顶层 Node 契约 32/32）；cargo test --manifest-path core/collector/Cargo.toml --workspace Exit 0（日志 local/C278-collector-tests-r3.log）；cargo test --manifest-path apps/win/src-tauri/Cargo.toml Exit 0（日志 local/C278-win-rust-tests-r3.log；credentials_coverage 55/55、command_threading 2/2 等全通过）；node --test apps/win/tests/*.test.mjs Exit 0（日志 local/C278-win-tests-r3.log；全通过，含 c278-dialog.test.mjs 5 项与 frontend StepFun 回归）；node scripts/check-win-frontend.mjs Exit 0（日志 local/C278-win-frontend-r3.log）；残留扫描 rg -n \"StepFunWebLoginView|stepfunWebLogin|stepfun_web_login|Oasis-Token|QueryStepPlanRateLimit|stepfunWebSession\" apps/macos/Sources apps/win/src apps/win/src-tauri/src apps/win/src-tauri/capabilities apps/win/src-tauri/build.rs core/collector/crates/collector-provider/src 输出 0 行（Exit 1，日志 local/C278-scan-r3.log）；macOS 新增 verifierStepFunOfficialUsageSuccess、verifierStepFunFailClosed、stepfunCredentialShapeAndLegacyPurge、stepfunInjectsAPIKeyAndSkipsLegacy 用例通过。",
+        "result": true
+      },
+      {
+        "item": "行为实测",
+        "true_if": "macOS/Windows 订阅额度配置：API Key 壳、本机 CLI 壳、OAuth 登录壳共用统一页脚/账号区/确认层；移除服务、移除账号、CC Switch 导入确认在配置弹窗当前层展示并可取消不丢输入；保存并验证成功关闭、失败保留输入；StepFun 配置仅 API Key+在线验证且只支持国内站，旧 Oasis-Token 记录被清除，网页登录入口消失，其他 Provider 配置方式与凭据不受影响",
+        "false_if": "任一确认层级错位/无确认直接删除/移除后残留或复活/保存失败丢输入/StepFun 仍走 Oasis 或网页登录/旧记录未清理/其他 Provider 被误改",
+        "evidence": "2026-12-18 行为回归（run local-20261218-104621 复验）：Windows DOM 生产脚本回归 c278-dialog.test.mjs 5/5 与 frontend 新增用例通过，验证统一页脚/唯一账号区/弹窗内模态确认层取消保留输入/保存成功关闭失败留窗/移除失败留窗重试/新添加未保存关闭回滚空条目/Codex 重新授权入口与保存按钮隐藏；macOS 统一配置壳 ProviderConfigSheet、三类内容壳、账号区去重、模态确认层、保存/移除 completion、persistSubscription 防复活、关闭复位草稿与未保存回滚经 Swift 构建与核心测试核对；StepFun 仅 API Key 表单+在线校验且只支持国内站，旧令牌记录清理与网页登录入口移除由双端自动化回归验证。已由用户「我确认完成验收 C278」人工验收测试包。",
+        "result": true
+      },
+      {
+        "item": "反向影响排查",
+        "true_if": "其余 10 家 Provider 的凭证获取方式、字段与配置入口保持不变（除统一壳外观与流程外）；Windows 删除 stepfun_web_login_* 后 build manifest、capabilities、gen schemas 与前端调用全部一致，无 ACL/命令残留；Collector workspace 与 mac/win 凭据轮换对其他 Provider 无回归；设计 02/05 与 CHANGELOG 在收口前按实回写",
+        "false_if": "改动波及非目标 Provider 或破坏其保存/验证/移除；Windows 构建/ACL 因命令移除失配；其他 Provider 凭据被旧记录清理误删；设计文档未更新",
+        "evidence": "2026-12-18 反向排查（run local-20261218-104621 复验）：其余 10 家 Provider 凭证字段/配置入口/保存验证路径保持不变（仅统一弹窗外壳与页脚/确认层）；Windows 删除 5 个 stepfun_web_login_* 命令后 cargo check --all-targets 重新生成 permissions/gen schemas，capabilities、build.rs 与前端调用一致且 check-win-frontend Exit 0；旧 StepFun 清理仅删除 stepfunQuotaAccounts 旧形状与旧单条键，Kimi 等其他 Provider 记录保留由双端测试断言；collector-credential 移除 stepfun 轮换白名单，Claude/Grok Bot 轮换与全量回归通过；设计 02/05、官网 StepFun 展示标签与 CHANGELOG 已按实回写。",
+        "result": true
+      }
+    ]
+  },
+  "rejections": [],
+  "sync": {
+    "design_pinned": true,
+    "changelog": true,
+    "commit": "166e7bce",
+    "tag": ""
+  },
+  "gate": {
+    "tool": "adflow-verify",
+    "version": "1.10.1",
+    "ran_at": "2026-12-18",
+    "exit_code": 0,
+    "from_status": "verified",
+    "target_status": "closed",
+    "signed_quote": "我确认完成验收 C278",
+    "signed_rejection_count": 0,
+    "input_digest": "27844082531b176eb4eac69b23c4b59328f57e12ef909564f0512f524a47dabd",
+    "snapshot": "f958b47bc12447122d225a7e12452cef850de66b40399510c5bd9d38b8678588"
+  }
+}
