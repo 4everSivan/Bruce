@@ -1,5 +1,5 @@
 {
-  "$schema": "https://ad-flow.org/schemas/change-card.v1.json",
+  "$schema": "adflow-change-card-v1",
   "id": "C230",
   "title": "collector-application 结构整理：lib.rs 约 2000 行内联测试按主题拆为 tests_*.rs，生产文件降至约 1000 行",
   "version": "0.17.1",

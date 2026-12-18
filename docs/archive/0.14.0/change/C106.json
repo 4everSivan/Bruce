@@ -1,5 +1,5 @@
 {
-  "$schema": "https://ad-flow.org/schemas/change-card.v1.json",
+  "$schema": "adflow-change-card-v1",
   "id": "C106",
   "title": "artifact 逐日校验不再每次新建 DateFormatter：消除每轮刷新约 2 秒主线程 CPU",
   "version": "0.14.0",

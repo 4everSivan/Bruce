@@ -1,5 +1,5 @@
 {
-  "$schema": "https://ad-flow.org/schemas/change-card.v1.json",
+  "$schema": "adflow-change-card-v1",
   "id": "C184",
   "title": "修复出口IP检查线路测试结果为不匹配时状态点与文案错误显示为绿色问题，修正为红色警示并持久化保留上次测试结果及地址",
   "version": "0.16.1",

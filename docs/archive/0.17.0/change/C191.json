@@ -1,5 +1,5 @@
 {
-  "$schema": "https://ad-flow.org/schemas/change-card.v1.json",
+  "$schema": "adflow-change-card-v1",
   "id": "C191",
   "title": "Codex 仅含累计计数的事件在计数回退时按重置基线计量（低优先级防御）",
   "version": "0.17.0",

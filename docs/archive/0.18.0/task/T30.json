@@ -1,5 +1,5 @@
 {
-  "$schema": "https://ad-flow.org/schemas/task-card.v1.json",
+  "$schema": "adflow-task-card-v1",
   "id": "T30",
   "title": "mac 宿主接入：状态持久化、单一投递出口与旧去重状态机退役",
   "version": "0.18.0",

@@ -1,5 +1,5 @@
 {
-  "$schema": "https://ad-flow.org/schemas/change-card.v1.json",
+  "$schema": "adflow-change-card-v1",
   "id": "C073",
   "title": "价卡表补 deepseek-flash（官方 API 旧命名）条目：消除工作台唯一未定价模型",
   "type": "BugFix",

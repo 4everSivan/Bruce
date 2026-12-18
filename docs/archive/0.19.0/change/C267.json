@@ -1,5 +1,5 @@
 {
-  "$schema": "https://ad-flow.org/schemas/change-card.v1.json",
+  "$schema": "adflow-change-card-v1",
   "id": "C267",
   "title": "官网产品数据同步、仓库暂存脏文件清理（TD-013）与废弃 Demo 整理",
   "version": "0.19.0",

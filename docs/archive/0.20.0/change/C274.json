@@ -1,5 +1,5 @@
 {
-  "$schema": "https://ad-flow.org/schemas/change-card.v1.json",
+  "$schema": "adflow-change-card-v1",
   "id": "C274",
   "title": "浅色/深色模式切换增加从上到下渐变过渡动画",
   "version": "0.20.0",

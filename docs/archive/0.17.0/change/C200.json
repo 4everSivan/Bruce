@@ -1,5 +1,5 @@
 {
-  "$schema": "https://ad-flow.org/schemas/change-card.v1.json",
+  "$schema": "adflow-change-card-v1",
   "id": "C200",
   "title": "修复 macOS 部分失败状态的原因取首条诊断：信息级说明会盖住真实故障",
   "version": "0.17.0",

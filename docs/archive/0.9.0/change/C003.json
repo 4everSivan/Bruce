@@ -1,5 +1,5 @@
 {
-  "$schema": "https://ad-flow.org/schemas/change-card.v1.json",
+  "$schema": "adflow-change-card-v1",
   "id": "C003",
   "title": "统一 Agent 用量卡片收起动画与过渡行为，消除图表挤压与折线图跳动",
   "type": "Fix",

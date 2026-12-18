@@ -1,5 +1,5 @@
 {
-  "$schema": "https://ad-flow.org/schemas/change-card.v1.json",
+  "$schema": "adflow-change-card-v1",
   "id": "C263",
   "title": "跨端单一事实源收敛：品牌色阶注册表统一生成与价卡/软件更新策略下沉 FFI",
   "version": "0.19.0",

@@ -1,5 +1,5 @@
 {
-  "$schema": "https://ad-flow.org/schemas/task-card.v1.json",
+  "$schema": "adflow-task-card-v1",
   "id": "T32",
   "title": "额度预警架构重构收口：死代码清理、文档/CHANGELOG 与全量验收",
   "version": "0.18.0",

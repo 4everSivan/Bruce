@@ -1,5 +1,5 @@
 {
-  "$schema": "https://ad-flow.org/schemas/change-card.v1.json",
+  "$schema": "adflow-change-card-v1",
   "id": "C157",
   "title": "订阅卡空状态（未配置/无数据）与 Tab 回退修正（mac + Windows）",
   "version": "0.16.0",

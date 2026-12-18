@@ -1,5 +1,5 @@
 {
-  "$schema": "https://ad-flow.org/schemas/change-card.v1.json",
+  "$schema": "adflow-change-card-v1",
   "id": "C086",
   "title": "Windows StepFun 配置对话框与网页登录自动捕获：WebView2 窗口 + Oasis-Token cookie 提取 + 远程校验（含平台退路）",
   "version": "0.13.0",

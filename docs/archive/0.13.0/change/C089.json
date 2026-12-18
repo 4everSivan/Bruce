@@ -1,5 +1,5 @@
 {
-  "$schema": "https://ad-flow.org/schemas/change-card.v1.json",
+  "$schema": "adflow-change-card-v1",
   "id": "C089",
   "title": "Windows「移除服务」只删已添加条目不删凭据：改为删除该 Provider 全部凭据 + 移出已添加集合 + 关闭启用，重加不复活旧账号",
   "version": "0.13.0",

@@ -1,5 +1,5 @@
 {
-  "$schema": "https://ad-flow.org/schemas/change-card.v1.json",
+  "$schema": "adflow-change-card-v1",
   "id": "C006",
   "title": "修复限流退避分类双端死代码：诊断限流判定改按 code 并防御退避输入下溢",
   "type": "Fix",

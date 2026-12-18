@@ -1,5 +1,5 @@
 {
-  "$schema": "https://ad-flow.org/schemas/change-card.v1.json",
+  "$schema": "adflow-change-card-v1",
   "id": "C248",
   "title": "请求日志 ZCode 请求行、速度口径、默认筛选与模型价卡更新",
   "version": "0.19.0",

@@ -1,5 +1,5 @@
 {
-  "$schema": "https://ad-flow.org/schemas/task-card.v1.json",
+  "$schema": "adflow-task-card-v1",
   "id": "T35",
   "title": "请求日志独立存储与 30 天保留",
   "version": "0.19.0",

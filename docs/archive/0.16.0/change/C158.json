@@ -1,5 +1,5 @@
 {
-  "$schema": "https://ad-flow.org/schemas/change-card.v1.json",
+  "$schema": "adflow-change-card-v1",
   "id": "C158",
   "title": "额度条与余额数字的更新动效（mac spring/numericText + Windows 渲染后补间）",
   "version": "0.16.0",

@@ -1,5 +1,5 @@
 {
-  "$schema": "https://ad-flow.org/schemas/task-card.v1.json",
+  "$schema": "adflow-task-card-v1",
   "id": "T33",
   "title": "官网首屏牌堆与看板章节的手机端适配（三档响应式 + 缩略叠放）",
   "version": "0.18.0",

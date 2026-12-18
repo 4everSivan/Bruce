@@ -1,5 +1,5 @@
 {
-  "$schema": "https://ad-flow.org/schemas/change-card.v1.json",
+  "$schema": "adflow-change-card-v1",
   "id": "C102",
   "title": "经典风格升级高斯模糊（方案A 柔光云母高斯）并与 Nothing 风格 1:1 统一紧凑圆角体系",
   "version": "0.13.0",

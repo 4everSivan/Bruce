@@ -1,5 +1,5 @@
 {
-  "$schema": "https://ad-flow.org/schemas/change-card.v1.json",
+  "$schema": "adflow-change-card-v1",
   "id": "C019",
   "title": "修复添加未配置的订阅 Provider 无法移除的死锁态：移除入口门禁改按「已添加」语义",
   "type": "BugFix",

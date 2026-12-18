@@ -1,5 +1,5 @@
 {
-  "$schema": "https://ad-flow.org/schemas/change-card.v1.json",
+  "$schema": "adflow-change-card-v1",
   "id": "C136",
   "title": "技术债 TD-002 评估：分时/分档价卡需先改聚合数据契约，本批次暂缓",
   "version": "0.15.0",

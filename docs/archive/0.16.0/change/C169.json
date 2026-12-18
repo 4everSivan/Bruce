@@ -1,5 +1,5 @@
 {
-  "$schema": "https://ad-flow.org/schemas/change-card.v1.json",
+  "$schema": "adflow-change-card-v1",
   "id": "C169",
   "title": "更新 GPT-6.1 系列模型价格（Sol / Terra / Luna 官方单价与缓存读取对齐）",
   "version": "0.16.0",

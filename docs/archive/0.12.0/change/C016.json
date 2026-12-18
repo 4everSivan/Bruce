@@ -1,5 +1,5 @@
 {
-  "$schema": "https://ad-flow.org/schemas/change-card.v1.json",
+  "$schema": "adflow-change-card-v1",
   "id": "C016",
   "title": "修复 Windows 任务栏托盘弹出位置偏离与多分辨率/DPI 下仪表盘高度溢出截断缺陷",
   "type": "Fix",

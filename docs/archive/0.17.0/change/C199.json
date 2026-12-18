@@ -1,5 +1,5 @@
 {
-  "$schema": "https://ad-flow.org/schemas/change-card.v1.json",
+  "$schema": "adflow-change-card-v1",
   "id": "C199",
   "title": "为用量历史台账补充按来源口径版本向下修正的路径，修复已落库的多计",
   "version": "0.17.0",

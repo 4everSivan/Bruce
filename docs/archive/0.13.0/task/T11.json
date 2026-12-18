@@ -1,5 +1,5 @@
 {
-  "$schema": "https://ad-flow.org/schemas/task-card.v1.json",
+  "$schema": "adflow-task-card-v1",
   "id": "T11",
   "title": "Windows 软件更新全链路：维护页更新卡与 tauri-plugin-updater 自动升级",
   "version": "0.13.0",

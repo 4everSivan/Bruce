@@ -1,5 +1,5 @@
 {
-  "$schema": "https://ad-flow.org/schemas/task-card.v1.json",
+  "$schema": "adflow-task-card-v1",
   "id": "T13",
   "title": "抽出共享额度策略 crate（门禁 + 回填），Windows 改为调用",
   "version": "0.14.0",

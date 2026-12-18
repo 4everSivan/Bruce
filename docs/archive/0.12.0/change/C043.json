@@ -1,5 +1,5 @@
 {
-  "$schema": "https://ad-flow.org/schemas/change-card.v1.json",
+  "$schema": "adflow-change-card-v1",
   "id": "C043",
   "title": "消除采集进程生产 panic 路径：缓存 window 不匹配改回退全量重建、worker join 失败降级为诊断、collector 入口加 panic 兜底输出 error envelope",
   "type": "BugFix",

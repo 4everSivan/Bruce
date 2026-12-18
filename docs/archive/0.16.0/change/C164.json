@@ -1,5 +1,5 @@
 {
-  "$schema": "https://ad-flow.org/schemas/change-card.v1.json",
+  "$schema": "adflow-change-card-v1",
   "id": "C164",
   "title": "订阅额度自动查询增加 3 分钟最短间隔：刷新间隔低于 3 分钟时额度接口不再逐分钟轮询（双端共享 collector-policy）",
   "version": "0.16.0",

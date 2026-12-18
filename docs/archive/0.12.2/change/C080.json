@@ -1,5 +1,5 @@
 {
-  "$schema": "https://ad-flow.org/schemas/change-card.v1.json",
+  "$schema": "adflow-change-card-v1",
   "id": "C080",
   "title": "看板顶部彻底零输出：移除状态行元素、定向刷新拒绝提示与致命错误文案，仅保留 HUD 状态牌",
   "type": "Enhancement",

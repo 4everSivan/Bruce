@@ -1,5 +1,5 @@
 {
-  "$schema": "https://ad-flow.org/schemas/change-card.v1.json",
+  "$schema": "adflow-change-card-v1",
   "id": "C269",
   "title": "Rust 工作区锁收敛、巨型模块拆分与跨模块重复实现收口",
   "version": "0.20.0",

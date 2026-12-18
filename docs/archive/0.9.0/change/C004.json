@@ -1,5 +1,5 @@
 {
-  "$schema": "https://ad-flow.org/schemas/change-card.v1.json",
+  "$schema": "adflow-change-card-v1",
   "id": "C004",
   "title": "精简菜单栏状态指示图标：保留外环与配额比例弧，移除圆环中心微点",
   "type": "Enhancement",

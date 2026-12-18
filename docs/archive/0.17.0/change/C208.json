@@ -1,5 +1,5 @@
 {
-  "$schema": "https://ad-flow.org/schemas/change-card.v1.json",
+  "$schema": "adflow-change-card-v1",
   "id": "C208",
   "title": "移除顶栏 Tab 切换器 Agent 活跃图标绿点角标（双端，悬停数量保留）",
   "version": "0.17.0",

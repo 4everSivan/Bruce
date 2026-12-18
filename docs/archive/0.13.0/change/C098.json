@@ -1,5 +1,5 @@
 {
-  "$schema": "https://ad-flow.org/schemas/change-card.v1.json",
+  "$schema": "adflow-change-card-v1",
   "id": "C098",
   "title": "面板底栏刷新按钮右侧新增外观切换按钮：单击循环「跟随系统/浅色/深色」，与设置中心共用同一持久化偏好",
   "version": "0.13.0",

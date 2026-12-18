@@ -1,5 +1,5 @@
 {
-  "$schema": "https://ad-flow.org/schemas/change-card.v1.json",
+  "$schema": "adflow-change-card-v1",
   "id": "C093",
   "title": "Windows StepFun 站点由对话框默认值决定而非令牌：取消隐式默认站点写入，未显式选择时由令牌推导",
   "version": "0.13.0",

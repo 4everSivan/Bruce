@@ -1,5 +1,5 @@
 {
-  "$schema": "https://ad-flow.org/schemas/task-card.v1.json",
+  "$schema": "adflow-task-card-v1",
   "id": "T36",
   "title": "Claude/Codex/Antigravity 请求行采集与幂等",
   "version": "0.19.0",

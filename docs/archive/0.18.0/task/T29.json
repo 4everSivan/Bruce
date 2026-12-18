@@ -1,5 +1,5 @@
 {
-  "$schema": "https://ad-flow.org/schemas/task-card.v1.json",
+  "$schema": "adflow-task-card-v1",
   "id": "T29",
   "title": "共享额度预警决策内核：collector-policy::alerts 与 alertDecide 契约",
   "version": "0.18.0",

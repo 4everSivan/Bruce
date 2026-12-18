@@ -1,5 +1,5 @@
 {
-  "$schema": "https://ad-flow.org/schemas/change-card.v1.json",
+  "$schema": "adflow-change-card-v1",
   "id": "C190",
   "title": "修复 Codex 跨根同名副本整份择一：分叉副本少计、前缀副本误报冲突",
   "version": "0.17.0",

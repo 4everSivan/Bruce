@@ -1,5 +1,5 @@
 {
-  "$schema": "https://ad-flow.org/schemas/change-card.v1.json",
+  "$schema": "adflow-change-card-v1",
   "id": "C052",
   "title": "设计基线回写：provider 计数口径统一（8/11→10 家）、定价表 26→43 款、design/00 补 Windows 章节、schemas 契约表述改述、技术债池复活",
   "type": "BugFix",

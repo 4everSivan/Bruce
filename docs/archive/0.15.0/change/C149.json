@@ -1,5 +1,5 @@
 {
-  "$schema": "https://ad-flow.org/schemas/change-card.v1.json",
+  "$schema": "adflow-change-card-v1",
   "id": "C149",
   "title": "Windows 启动可达性：启动即呈现面板、单实例唤出既有面板、补齐悬停预览窗口的事件授权",
   "version": "0.15.0",

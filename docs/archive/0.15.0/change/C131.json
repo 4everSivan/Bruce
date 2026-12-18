@@ -1,5 +1,5 @@
 {
-  "$schema": "https://ad-flow.org/schemas/change-card.v1.json",
+  "$schema": "adflow-change-card-v1",
   "id": "C131",
   "title": "技术债 TD-008/010 口径定稿：迁移只在 mac 侧发生，collector-credential 只读函数定位为测试/兼容面",
   "version": "0.15.0",

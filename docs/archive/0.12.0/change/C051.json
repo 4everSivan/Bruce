@@ -1,5 +1,5 @@
 {
-  "$schema": "https://ad-flow.org/schemas/change-card.v1.json",
+  "$schema": "adflow-change-card-v1",
   "id": "C051",
   "title": "清理无生产消费者的死代码与协议面：collector-credential 只读探测函数、bridge 白名单空字段、测试探针侵入生产签名",
   "type": "BugFix",

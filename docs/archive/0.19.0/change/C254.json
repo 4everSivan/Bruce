@@ -1,5 +1,5 @@
 {
-  "$schema": "https://ad-flow.org/schemas/change-card.v1.json",
+  "$schema": "adflow-change-card-v1",
   "id": "C254",
   "title": "采集器额度重试门禁、ClinePass 空真值与 Provider OAuth/限流重试修复",
   "version": "0.19.0",

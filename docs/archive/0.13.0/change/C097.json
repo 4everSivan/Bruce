@@ -1,5 +1,5 @@
 {
-  "$schema": "https://ad-flow.org/schemas/change-card.v1.json",
+  "$schema": "adflow-change-card-v1",
   "id": "C097",
   "title": "Windows 无法配置 Cline：clineQuotaAccounts 在凭证校验器中无匹配分支，保存恒返回「凭证字段不受支持」",
   "version": "0.13.0",

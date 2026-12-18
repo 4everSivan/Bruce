@@ -1,5 +1,5 @@
 {
-  "$schema": "https://ad-flow.org/schemas/change-card.v1.json",
+  "$schema": "adflow-change-card-v1",
   "id": "C101",
   "title": "Windows 看板滚动区隐藏右侧滚动条：对齐 mac 恒不显示滚动指示条，仅保留滚轮/触控板滚动",
   "version": "0.13.0",

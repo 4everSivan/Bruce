@@ -1,5 +1,5 @@
 {
-  "$schema": "https://ad-flow.org/schemas/change-card.v1.json",
+  "$schema": "adflow-change-card-v1",
   "id": "C152",
   "title": "设置窗口侧栏改按窗口宽度锁定比例并收窄默认宽度",
   "version": "0.15.0",

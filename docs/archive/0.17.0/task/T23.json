@@ -1,5 +1,5 @@
 {
-  "$schema": "https://ad-flow.org/schemas/task-card.v1.json",
+  "$schema": "adflow-task-card-v1",
   "id": "T23",
   "title": "订阅额度网络出口国家校验（双卡分立 + Cloudflare Trace 两级检测 + 仪表盘紧凑问题卡）",
   "version": "0.16.1",

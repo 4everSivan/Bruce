@@ -1,5 +1,5 @@
 {
-  "$schema": "https://ad-flow.org/schemas/change-card.v1.json",
+  "$schema": "adflow-change-card-v1",
   "id": "C137",
   "title": "双端仪表盘物理卷轴抽屉展开动效（流派 B · 物理卷轴下拉展开与逆向回卷收拢）",
   "version": "0.15.0",

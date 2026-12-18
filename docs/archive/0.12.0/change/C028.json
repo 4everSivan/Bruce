@@ -1,5 +1,5 @@
 {
-  "$schema": "https://ad-flow.org/schemas/change-card.v1.json",
+  "$schema": "adflow-change-card-v1",
   "id": "C028",
   "title": "补齐 Windows 侧 Cline 支持并镜像 mac 的 Jev 屏蔽：settings PROVIDERS、视图模型 provider 归一化与展示名、runtime provider_id 归一化",
   "type": "Fix",

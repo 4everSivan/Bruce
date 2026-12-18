@@ -1,5 +1,5 @@
 {
-  "$schema": "https://ad-flow.org/schemas/task-card.v1.json",
+  "$schema": "adflow-task-card-v1",
   "id": "T31",
   "title": "Windows 宿主接入：共享预警状态机、状态文件与单出口投递",
   "version": "0.18.0",

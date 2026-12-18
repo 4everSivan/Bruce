@@ -1,5 +1,5 @@
 {
-  "$schema": "https://ad-flow.org/schemas/change-card.v1.json",
+  "$schema": "adflow-change-card-v1",
   "id": "C065",
   "title": "回调 30 分钟额度硬编码门禁：订阅刷新周期联动用户配置间隔（5/10 分钟生效）并加固锁屏状态探测",
   "type": "BugFix",

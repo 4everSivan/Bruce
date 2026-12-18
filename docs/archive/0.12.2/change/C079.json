@@ -1,5 +1,5 @@
 {
-  "$schema": "https://ad-flow.org/schemas/change-card.v1.json",
+  "$schema": "adflow-change-card-v1",
   "id": "C079",
   "title": "看板顶部撤除运行态状态行与诊断行：完全对齐 mac，服务级失败归入订阅卡内部与设置页",
   "type": "Enhancement",

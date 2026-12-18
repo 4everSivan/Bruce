@@ -1,5 +1,5 @@
 {
-  "$schema": "https://ad-flow.org/schemas/change-card.v1.json",
+  "$schema": "adflow-change-card-v1",
   "id": "C168",
   "title": "打包静态资源单一清单：Preview / Release 共用 BRUCE_BUNDLE_FILES 投放与校验，补 Release 漏装的 Nothing 主题字体",
   "version": "0.16.0",

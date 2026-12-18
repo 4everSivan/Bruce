@@ -1,5 +1,5 @@
 {
-  "$schema": "https://ad-flow.org/schemas/change-card.v1.json",
+  "$schema": "adflow-change-card-v1",
   "id": "C156",
   "title": "凭据存储行「配置」打开可复用的凭据存储配置面板",
   "version": "0.15.0",

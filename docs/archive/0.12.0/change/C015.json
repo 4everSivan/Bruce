@@ -1,5 +1,5 @@
 {
-  "$schema": "https://ad-flow.org/schemas/change-card.v1.json",
+  "$schema": "adflow-change-card-v1",
   "id": "C015",
   "title": "修复 Windows 设置窗口打开白屏缺陷并恢复静态预建生命周期",
   "type": "Fix",

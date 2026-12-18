@@ -1,5 +1,5 @@
 {
-  "$schema": "https://ad-flow.org/schemas/change-card.v1.json",
+  "$schema": "adflow-change-card-v1",
   "id": "C246",
   "title": "订阅刷新失败统一为段内问题卡并按 failureKind 输出人话标题（macOS）",
   "version": "0.17.1",

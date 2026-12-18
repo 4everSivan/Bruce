@@ -1,5 +1,5 @@
 {
-  "$schema": "https://ad-flow.org/schemas/change-card.v1.json",
+  "$schema": "adflow-change-card-v1",
   "id": "C209",
   "title": "移除「锁屏暂停订阅刷新」「额度预警气泡」通用配置项：锁屏保护与预警气泡转为恒开默认行为（双端）",
   "version": "0.17.0",

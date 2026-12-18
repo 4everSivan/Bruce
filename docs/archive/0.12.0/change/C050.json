@@ -1,5 +1,5 @@
 {
-  "$schema": "https://ad-flow.org/schemas/change-card.v1.json",
+  "$schema": "adflow-change-card-v1",
   "id": "C050",
   "title": "OpenCode 截断诊断文案改为引用 MAX_SOURCE_ROWS，消除「10000 条」硬编码失真",
   "type": "BugFix",

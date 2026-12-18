@@ -1,20 +1,17 @@
 {
-  "$schema": "https://ad-flow.org/schemas/task-card.v1.json",
+  "$schema": "adflow-task-card-v1",
   "id": "T08",
   "title": "Windows 端视觉重塑与 T07 Agent 用量全景工作台深度对齐",
   "milestone": "M5-Windows视觉与工作台重塑",
   "status": "completed",
   "branch": "main",
   "depends_on": [],
-
   "target": {
     "module": "apps/win",
     "design_doc": "docs/devel/design/05-Windows平台适配.md",
     "design_topic": "WindowsCompat"
   },
-
   "goal": "彻底根除 Windows 端目前与 macOS 存在的代际偏离，将用户界面从 1 分原型水平提升至 9.5 分以上的工业级质感：开启窗口透明通道与 Fluent 2 现代圆角/阴影体系；将锯齿状走势图重构为 Catmull-Rom 三阶平滑贝塞尔曲线与发光渐变；在设置中心 1:1 完整移植 T07 Agent 用量全景工作台（4 格核心 KPI 磁贴、5 档时间选择器、时序折线分析、全域模型归一化大盘、Agent 协同透视矩阵与 Token 四象限）；以现代 Fluent 2 Toggle Switch 全面替换原生粗陋的 checkbox 控件。",
-
   "precheck": {
     "description": "检测 Windows 设置中心是否已具备 T07 KPI 磁贴与工作台组件",
     "command": "grep -rn \"kpi-tiles\" apps/win/src/ || echo \"NOT_FOUND\"",
@@ -22,7 +19,6 @@
     "is_completed": false,
     "evidence": "NOT_FOUND (未发现 kpi-tiles 结构，符合开工前预检)"
   },
-
   "callback": {
     "before": [
       "git checkout -b feat/T08-windows-visual-workbench-redesign 2>/dev/null || git checkout feat/T08-windows-visual-workbench-redesign"
@@ -32,7 +28,6 @@
       "zsh scripts/verify-local.sh"
     ]
   },
-
   "tasks": [
     {
       "id": "T08-1",
@@ -65,7 +60,6 @@
       "done": true
     }
   ],
-
   "acceptance": {
     "result": "passed",
     "run_id": "verify-local-20261020",

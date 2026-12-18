@@ -1,5 +1,5 @@
 {
-  "$schema": "https://ad-flow.org/schemas/change-card.v1.json",
+  "$schema": "adflow-change-card-v1",
   "id": "C083",
   "title": "Windows API Key 类五家专属配置对话框：字段标签/引导文案/外链/脚注逐字对齐，火山引擎补 CC Switch 导入，Z.ai 改站点单选",
   "version": "0.13.0",

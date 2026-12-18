@@ -1,5 +1,5 @@
 {
-  "$schema": "https://ad-flow.org/schemas/task-card.v1.json",
+  "$schema": "adflow-task-card-v1",
   "id": "T15",
   "title": "mac 刷新流水线改调额度策略子命令并删除 Swift 门禁与回填实现",
   "version": "0.14.0",

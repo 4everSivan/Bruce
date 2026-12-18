@@ -1,5 +1,5 @@
 {
-  "$schema": "https://ad-flow.org/schemas/change-card.v1.json",
+  "$schema": "adflow-change-card-v1",
   "id": "C085",
   "title": "Windows Claude / Grok / OpenCode GO 专属对话框：Claude 跟随状态行并入对话框，Grok 补本机导入与重新检测，OpenCode GO 补逐字粘贴引导",
   "version": "0.13.0",

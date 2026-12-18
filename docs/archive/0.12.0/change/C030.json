@@ -1,5 +1,5 @@
 {
-  "$schema": "https://ad-flow.org/schemas/change-card.v1.json",
+  "$schema": "adflow-change-card-v1",
   "id": "C030",
   "title": "Windows 仪表盘 P2 对标：Agent 用量卡行级展开与分组明细形态、24 点折线、柱顶总量、收起态迷你折线、LIVE 标签、卡片背景纹样与折叠态拖拽排序",
   "type": "Enhancement",

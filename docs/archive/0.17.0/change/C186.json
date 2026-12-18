@@ -1,5 +1,5 @@
 {
-  "$schema": "https://ad-flow.org/schemas/change-card.v1.json",
+  "$schema": "adflow-change-card-v1",
   "id": "C186",
   "title": "出口阻断快照的订阅窗口倒计时改为「已拦截」，不再误显示「刷新中」",
   "version": "0.16.1",

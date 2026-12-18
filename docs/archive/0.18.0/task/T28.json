@@ -1,5 +1,5 @@
 {
-  "$schema": "https://ad-flow.org/schemas/task-card.v1.json",
+  "$schema": "adflow-task-card-v1",
   "id": "T28",
   "title": "订阅窗口语义身份契约：collector 输出 windowKey/windowMode 与 artifact 窗口契约",
   "version": "0.18.0",

@@ -1,5 +1,5 @@
 {
-  "$schema": "https://ad-flow.org/schemas/change-card.v1.json",
+  "$schema": "adflow-change-card-v1",
   "id": "C207",
   "title": "Nothing 主题顶栏 Tab 切换器选中态改用点阵数字同源色（浅黄深绿）",
   "version": "0.17.0",

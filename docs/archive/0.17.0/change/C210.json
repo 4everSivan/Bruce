@@ -1,5 +1,5 @@
 {
-  "$schema": "https://ad-flow.org/schemas/change-card.v1.json",
+  "$schema": "adflow-change-card-v1",
   "id": "C210",
   "title": "移除 Token 用量卡标题行 LIVE 徽标与绿色方点（双端，顶部状态灯保留）",
   "version": "0.17.0",

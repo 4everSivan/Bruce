@@ -1,5 +1,5 @@
 {
-  "$schema": "https://ad-flow.org/schemas/change-card.v1.json",
+  "$schema": "adflow-change-card-v1",
   "id": "C244",
   "title": "官网版式精修、去 AI 腔重构与连续动效编排：修复叠牌透印与热力图图例错配、补齐 22pt 菜单栏实况条与 10+10 双源名录、消除切换闪跳并打磨连续过渡",
   "version": "0.17.1",

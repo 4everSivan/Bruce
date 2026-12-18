@@ -1,5 +1,5 @@
 {
-  "$schema": "https://ad-flow.org/schemas/change-card.v1.json",
+  "$schema": "adflow-change-card-v1",
   "id": "C039",
   "title": "Cline 三窗口改为直读网页同源服务端权威端点 /users/me/plan/usage-limits，删除台账翻页、窗口建模与 LedgerCache 脚手架",
   "type": "BugFix",

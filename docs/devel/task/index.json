@@ -1,5 +1,5 @@
 {
-  "$schema": "https://ad-flow.org/schemas/task-index.v1.json",
+  "$schema": "adflow-task-index-v1",
   "phase": "Phase 4 - Agent 请求日志与 Antigravity 接入",
   "updated_at": "2026-12-01",
   "milestones": {

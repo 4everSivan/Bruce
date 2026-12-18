@@ -1,5 +1,5 @@
 {
-  "$schema": "https://ad-flow.org/schemas/task-card.v1.json",
+  "$schema": "adflow-task-card-v1",
   "id": "T04",
   "title": "Windows 打包发布线：安装包、签名与 Release 产物 (P4)",
   "milestone": "M1-Windows适配",

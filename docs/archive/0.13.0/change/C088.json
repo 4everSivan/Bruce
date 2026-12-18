@@ -1,5 +1,5 @@
 {
-  "$schema": "https://ad-flow.org/schemas/change-card.v1.json",
+  "$schema": "adflow-change-card-v1",
   "id": "C088",
   "title": "双端仪表盘新布局：顶栏三图标 Tab 切换、角标融合、方案1水平定向滑动动效与通用设置开关",
   "version": "0.13.0",

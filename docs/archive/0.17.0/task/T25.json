@@ -1,5 +1,5 @@
 {
-  "$schema": "https://ad-flow.org/schemas/task-card.v1.json",
+  "$schema": "adflow-task-card-v1",
   "id": "T25",
   "title": "macOS 原生开机自启动服务与设置中心/欢迎向导双入口配置",
   "version": "0.16.1",

@@ -1,5 +1,5 @@
 {
-  "$schema": "https://ad-flow.org/schemas/task-card.v1.json",
+  "$schema": "adflow-task-card-v1",
   "id": "T01",
   "title": "Windows 采集链路打通：缓存根平台化、Windows CI 与真机路径实测 (P0+P1)",
   "milestone": "M1-Windows适配",

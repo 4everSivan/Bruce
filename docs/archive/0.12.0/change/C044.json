@@ -1,5 +1,5 @@
 {
-  "$schema": "https://ad-flow.org/schemas/change-card.v1.json",
+  "$schema": "adflow-change-card-v1",
   "id": "C044",
   "title": "补齐面板隐藏态可见性门控：订阅卡刷新 spinner 透传 panelVisible、Suppressor 看门狗随面板显隐停止、HourlyLineCard 生长动画纳入策略",
   "type": "BugFix",

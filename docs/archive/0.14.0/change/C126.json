@@ -1,5 +1,5 @@
 {
-  "$schema": "https://ad-flow.org/schemas/change-card.v1.json",
+  "$schema": "adflow-change-card-v1",
   "id": "C126",
   "title": "不走缓存的扫描函数降为测试专用参照实现：collector-local 对外只保留缓存扫描",
   "version": "0.14.0",

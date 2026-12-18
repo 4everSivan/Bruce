@@ -1,5 +1,5 @@
 {
-  "$schema": "https://ad-flow.org/schemas/change-card.v1.json",
+  "$schema": "adflow-change-card-v1",
   "id": "C020",
   "title": "订阅用量仪表盘批量调整：Cline 去「已取消」注记、移除 DeepSeek 月度统计、新增订阅即时生效并仅展示验证通过项",
   "type": "Enhancement",

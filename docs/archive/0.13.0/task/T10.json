@@ -1,5 +1,5 @@
 {
-  "$schema": "https://ad-flow.org/schemas/task-card.v1.json",
+  "$schema": "adflow-task-card-v1",
   "id": "T10",
   "title": "macOS 软件更新全链路：维护页更新卡、检查服务与自替换安装器",
   "version": "0.13.0",

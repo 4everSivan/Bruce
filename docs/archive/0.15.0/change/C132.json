@@ -1,5 +1,5 @@
 {
-  "$schema": "https://ad-flow.org/schemas/change-card.v1.json",
+  "$schema": "adflow-change-card-v1",
   "id": "C132",
   "title": "TD-012：滚动条压制从 0.3s Timer 轮询改为 KVO / 通知事件驱动",
   "version": "0.15.0",

@@ -1,5 +1,5 @@
 {
-  "$schema": "https://ad-flow.org/schemas/change-card.v1.json",
+  "$schema": "adflow-change-card-v1",
   "id": "C014",
   "title": "修复 Windows 仪表盘遗留内嵌 Tab 并彻底对齐 macOS 仪表盘与 Fluent 侧栏设置窗口",
   "type": "Fix",

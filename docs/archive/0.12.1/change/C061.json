@@ -1,5 +1,5 @@
 {
-  "$schema": "https://ad-flow.org/schemas/change-card.v1.json",
+  "$schema": "adflow-change-card-v1",
   "id": "C061",
   "title": "订阅刷新断网仍反复退避重试：全部订阅接入网络可达性闸门，离线不发起自动刷新、不重试，联网后单次补偿",
   "type": "BugFix",

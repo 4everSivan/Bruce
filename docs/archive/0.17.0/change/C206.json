@@ -1,5 +1,5 @@
 {
-  "$schema": "https://ad-flow.org/schemas/change-card.v1.json",
+  "$schema": "adflow-change-card-v1",
   "id": "C206",
   "title": "订阅额度预警窗口重置后不再报警：去重状态补充窗口重置恢复判定（双端）",
   "version": "0.17.0",

@@ -1,5 +1,5 @@
 {
-  "$schema": "https://ad-flow.org/schemas/change-card.v1.json",
+  "$schema": "adflow-change-card-v1",
   "id": "C247",
   "title": "官网顶栏右上角增加个人 GitHub Pages 图标链接",
   "version": "0.17.1",

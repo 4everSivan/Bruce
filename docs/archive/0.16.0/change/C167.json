@@ -1,5 +1,5 @@
 {
-  "$schema": "https://ad-flow.org/schemas/change-card.v1.json",
+  "$schema": "adflow-change-card-v1",
   "id": "C167",
   "title": "mac 自定义刷新间隔焦点离开即提交：此前只认回车，点别处后输入值未保存却仍显示（修正 C160）",
   "version": "0.16.0",

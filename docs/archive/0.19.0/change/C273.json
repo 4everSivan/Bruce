@@ -1,5 +1,5 @@
 {
-  "$schema": "https://ad-flow.org/schemas/change-card.v1.json",
+  "$schema": "adflow-change-card-v1",
   "id": "C273",
   "title": "请求日志重放跳过改用请求行内容签名",
   "version": "0.19.0",

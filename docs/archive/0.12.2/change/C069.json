@@ -1,5 +1,5 @@
 {
-  "$schema": "https://ad-flow.org/schemas/change-card.v1.json",
+  "$schema": "adflow-change-card-v1",
   "id": "C069",
   "title": "Windows 设置窗口改为即时生效 (对齐 mac SettingsView), 移除全局「保存设置」并按采集输入变化门控全量采集",
   "type": "BugFix",

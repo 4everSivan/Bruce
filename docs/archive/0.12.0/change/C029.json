@@ -1,5 +1,5 @@
 {
-  "$schema": "https://ad-flow.org/schemas/change-card.v1.json",
+  "$schema": "adflow-change-card-v1",
   "id": "C029",
   "title": "修正 C027 在 Nothing 主题引入的 hero 渐变回归，并补齐 Windows 侧无法直接验证的两处盲区（真实浏览器渲染自检 + panel_json 端到端 provider 过滤回归）",
   "type": "BugFix",

@@ -1,5 +1,5 @@
 {
-  "$schema": "https://ad-flow.org/schemas/task-card.v1.json",
+  "$schema": "adflow-task-card-v1",
   "id": "T19",
   "title": "价格表抽离至 config/pricing-catalog.json 与 Collector 动态价卡契约",
   "version": "0.16.0",

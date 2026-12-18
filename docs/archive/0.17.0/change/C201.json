@@ -1,5 +1,5 @@
 {
-  "$schema": "https://ad-flow.org/schemas/change-card.v1.json",
+  "$schema": "adflow-change-card-v1",
   "id": "C201",
   "title": "JSONL 与 dsh 会话文件读取失败时补信息级说明（与 Codex 同口径）",
   "version": "0.17.0",

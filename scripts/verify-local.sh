@@ -19,7 +19,7 @@ Bruce_prepare_swift_sdk
 Bruce_prepare_cargo_home
 
 # 仓库内禁 Python 资产 (AGENTS.md「项目自定义规则」第 6 条): 只检查已跟踪与未被忽略的
-# 文件, 唯一例外是 ad-flow 治理校验器 scripts/adflow_verify.py (C231)。
+# 文件，按精确路径放行 ad-flow 校验器入口和官方模块 (C231)。
 zsh "$BRUCE_SCRIPT_DIR/check-no-python-assets.zsh" "$BRUCE_REPO_ROOT"
 
 zsh -n "$BRUCE_SCRIPT_DIR/collector-release-smoke.sh"

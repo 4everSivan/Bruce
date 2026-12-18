@@ -1,5 +1,5 @@
 {
-  "$schema": "https://ad-flow.org/schemas/task-card.v1.json",
+  "$schema": "adflow-task-card-v1",
   "id": "T18",
   "title": "订阅多账号自定义名称：默认「账号 N」+ 设置页重命名（mac / Windows）",
   "version": "0.15.0",

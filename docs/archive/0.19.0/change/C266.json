@@ -1,5 +1,5 @@
 {
-  "$schema": "https://ad-flow.org/schemas/change-card.v1.json",
+  "$schema": "adflow-change-card-v1",
   "id": "C266",
   "title": "协议 Schema 同步与契约化、Release Universal 2 打包修复及 CI/测试流程提效",
   "version": "0.19.0",

@@ -1,5 +1,5 @@
 {
-  "$schema": "https://ad-flow.org/schemas/change-card.v1.json",
+  "$schema": "adflow-change-card-v1",
   "id": "C161",
   "title": "Agent / 模型身份从色点升级为品牌徽章：真彩 App 图标优先、逐档降级，设置中心与仪表盘双端同构",
   "version": "0.16.0",

@@ -1,5 +1,5 @@
 {
-  "$schema": "https://ad-flow.org/schemas/change-card.v1.json",
+  "$schema": "adflow-change-card-v1",
   "id": "C146",
   "title": "设置页去除开关状态文字与软件更新卡冗余小字（双端对齐）",
   "version": "0.15.0",

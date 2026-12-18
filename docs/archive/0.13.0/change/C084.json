@@ -1,5 +1,5 @@
 {
-  "$schema": "https://ad-flow.org/schemas/change-card.v1.json",
+  "$schema": "adflow-change-card-v1",
   "id": "C084",
   "title": "Windows Codex 设备码登录与本机账号发现：usercode/poll/exchange 三步取首次令牌，本机 CLI 与 CC Switch 账号只读元数据发现",
   "version": "0.13.0",

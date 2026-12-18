@@ -1,5 +1,5 @@
 {
-  "$schema": "https://ad-flow.org/schemas/change-card.v1.json",
+  "$schema": "adflow-change-card-v1",
   "id": "C047",
   "title": "缓存与原子写盘去重复：抽出 collector-local 统一缓存工具模块，sources.rs 码克斯树缓存写盘补齐 0600",
   "type": "BugFix",

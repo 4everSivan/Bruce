@@ -1,5 +1,5 @@
 {
-  "$schema": "https://ad-flow.org/schemas/change-card.v1.json",
+  "$schema": "adflow-change-card-v1",
   "id": "C133",
   "title": "TD-009：菜单栏「最低/平均剩余额度」与仪表盘共用验证门禁",
   "version": "0.15.0",

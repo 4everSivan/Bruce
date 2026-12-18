@@ -1,5 +1,5 @@
 {
-  "$schema": "https://ad-flow.org/schemas/change-card.v1.json",
+  "$schema": "adflow-change-card-v1",
   "id": "C153",
   "title": "设置通用页配置项按外观/呈现/刷新/通知/安全分组重排",
   "version": "0.15.0",

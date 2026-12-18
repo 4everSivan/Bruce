@@ -1,5 +1,5 @@
 {
-  "$schema": "https://ad-flow.org/schemas/change-card.v1.json",
+  "$schema": "adflow-change-card-v1",
   "id": "C070",
   "title": "Agent 用量工作台改为真实数据: 采集端输出逐日/逐月/今日逐小时 × 模型 token 桶与计价, mac 与 Windows 去除全部估算并以 golden 对拍",
   "type": "BugFix",

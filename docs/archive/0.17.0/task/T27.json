@@ -1,5 +1,5 @@
 {
-  "$schema": "https://ad-flow.org/schemas/task-card.v1.json",
+  "$schema": "adflow-task-card-v1",
   "id": "T27",
   "title": "官方网站落地主仓 website/：版本注入构建、同步门禁与 Pages 发布",
   "version": "0.17.0",

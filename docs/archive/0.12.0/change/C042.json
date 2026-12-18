@@ -1,5 +1,5 @@
 {
-  "$schema": "https://ad-flow.org/schemas/change-card.v1.json",
+  "$schema": "adflow-change-card-v1",
   "id": "C042",
   "title": "凭据文件存储加固：损坏不得静默转空（否则下次保存抹除全部凭据）、原子写盘对齐 AtomicJSONStore 规格（创建即 0600 + fsync + 重读校验 + 备份回滚）",
   "type": "BugFix",

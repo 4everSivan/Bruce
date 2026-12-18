@@ -1,5 +1,5 @@
 {
-  "$schema": "https://ad-flow.org/schemas/change-card.v1.json",
+  "$schema": "adflow-change-card-v1",
   "id": "C075",
   "title": "Windows 侧 Claude 订阅凭据对齐 mac 零配置跟随：自动读取本机 ~/.claude/.credentials.json（含 ~/.claude.json 回退）替代纯粘贴",
   "type": "BugFix",

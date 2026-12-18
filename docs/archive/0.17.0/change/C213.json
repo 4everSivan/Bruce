@@ -1,5 +1,5 @@
 {
-  "$schema": "https://ad-flow.org/schemas/change-card.v1.json",
+  "$schema": "adflow-change-card-v1",
   "id": "C213",
   "title": "Token 用量热力图移除呼吸动效，全主题改为静态渲染（双端）",
   "version": "0.17.0",

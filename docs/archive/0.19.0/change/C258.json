@@ -1,5 +1,5 @@
 {
-  "$schema": "https://ad-flow.org/schemas/change-card.v1.json",
+  "$schema": "adflow-change-card-v1",
   "id": "C258",
   "title": "Antigravity 双根缺席误报、step 计数修正与会话缓存生命周期完善",
   "version": "0.19.0",

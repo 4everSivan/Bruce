@@ -1,5 +1,5 @@
 {
-  "$schema": "https://ad-flow.org/schemas/task-card.v1.json",
+  "$schema": "adflow-task-card-v1",
   "id": "T20",
   "title": "macOS 模型价格表远端同步服务与维护页卡片",
   "version": "0.16.0",

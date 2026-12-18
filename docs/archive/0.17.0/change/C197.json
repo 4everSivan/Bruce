@@ -1,5 +1,5 @@
 {
-  "$schema": "https://ad-flow.org/schemas/change-card.v1.json",
+  "$schema": "adflow-change-card-v1",
   "id": "C197",
   "title": "修复 Codex rollout 打开失败被缓存为空观测、会话永久记 0 且无诊断",
   "version": "0.17.0",

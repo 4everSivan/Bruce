@@ -1,5 +1,5 @@
 {
-  "$schema": "https://ad-flow.org/schemas/task-card.v1.json",
+  "$schema": "adflow-task-card-v1",
   "id": "T22",
   "title": "首次启动欢迎与三步引导向导（方案 A · macOS / Windows 双端同构）",
   "version": "0.16.1",

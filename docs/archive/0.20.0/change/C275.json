@@ -1,5 +1,5 @@
 {
-  "$schema": "https://ad-flow.org/schemas/change-card.v1.json",
+  "$schema": "adflow-change-card-v1",
   "id": "C275",
   "title": "仪表盘面板宽度收敛至 380pt（方案 A 精致收窄，双端同步比例适配）",
   "version": "0.20.0",

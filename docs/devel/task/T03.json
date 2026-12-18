@@ -1,5 +1,5 @@
 {
-  "$schema": "https://ad-flow.org/schemas/task-card.v1.json",
+  "$schema": "adflow-task-card-v1",
   "id": "T03",
   "title": "Windows 全功能对齐：订阅额度、通知、热键、设置中心与 Onboarding (P3)",
   "milestone": "M1-Windows适配",

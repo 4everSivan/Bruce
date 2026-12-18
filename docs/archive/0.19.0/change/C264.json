@@ -1,5 +1,5 @@
 {
-  "$schema": "https://ad-flow.org/schemas/change-card.v1.json",
+  "$schema": "adflow-change-card-v1",
   "id": "C264",
   "title": "Windows 端对齐网络出口校验、请求日志与采集隔离/快照容灾能力",
   "version": "0.19.0",

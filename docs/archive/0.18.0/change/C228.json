@@ -1,5 +1,5 @@
 {
-  "$schema": "https://ad-flow.org/schemas/change-card.v1.json",
+  "$schema": "adflow-change-card-v1",
   "id": "C228",
   "title": "全仓死代码清理：移除 collector / mac / Windows 三端 20 处零引用声明与 BruceApp 启动期冗余兜底",
   "version": "0.17.1",

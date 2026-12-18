@@ -1,5 +1,5 @@
 {
-  "$schema": "https://ad-flow.org/schemas/change-card.v1.json",
+  "$schema": "adflow-change-card-v1",
   "id": "C081",
   "title": "Windows 订阅凭据载荷形状修正与「已配置」fail-closed：Claude/Grok/OpenCode GO 手工录入改采采集端可解析的原生形状",
   "version": "0.13.0",

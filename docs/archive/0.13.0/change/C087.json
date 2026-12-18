@@ -1,5 +1,5 @@
 {
-  "$schema": "https://ad-flow.org/schemas/change-card.v1.json",
+  "$schema": "adflow-change-card-v1",
   "id": "C087",
   "title": "Windows 看板按 Provider 验证状态过滤：仅展示验证通过的订阅服务，并补双端逐项交互对拍与真机验收清单",
   "version": "0.13.0",

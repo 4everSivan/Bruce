@@ -1,5 +1,5 @@
 {
-  "$schema": "https://ad-flow.org/schemas/change-card.v1.json",
+  "$schema": "adflow-change-card-v1",
   "id": "C276",
   "title": "仪表盘 Tab 顶栏精简：移除页标题文字与三图标外框（双端）",
   "version": "0.20.0",

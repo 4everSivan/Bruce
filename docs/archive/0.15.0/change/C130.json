@@ -1,5 +1,5 @@
 {
-  "$schema": "https://ad-flow.org/schemas/change-card.v1.json",
+  "$schema": "adflow-change-card-v1",
   "id": "C130",
   "title": "技术债 TD-003/006 总账校准：确认已由既有卡落地并从 future.md 移除",
   "version": "0.15.0",

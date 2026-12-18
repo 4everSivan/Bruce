@@ -1,5 +1,5 @@
 {
-  "$schema": "https://ad-flow.org/schemas/change-card.v1.json",
+  "$schema": "adflow-change-card-v1",
   "id": "C055",
   "title": "设计基线与 UI 的本机数据落盘事实校正：design/01 §7.1 缓存三条断言重写、design/04 config.json ×5、design/00 快照文件名、design/05 已实施状态标注、双端用户可见标签",
   "type": "BugFix",

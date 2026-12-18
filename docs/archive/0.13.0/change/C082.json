@@ -1,5 +1,5 @@
 {
-  "$schema": "https://ad-flow.org/schemas/change-card.v1.json",
+  "$schema": "adflow-change-card-v1",
   "id": "C082",
   "title": "Windows 订阅额度页骨架 1:1 对齐 mac：已添加行 + 配置按钮 + 拖拽重排 + 添加服务 picker + Provider 验证状态存储",
   "version": "0.13.0",

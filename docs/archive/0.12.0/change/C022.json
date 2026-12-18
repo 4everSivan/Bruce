@@ -1,5 +1,5 @@
 {
-  "$schema": "https://ad-flow.org/schemas/change-card.v1.json",
+  "$schema": "adflow-change-card-v1",
   "id": "C022",
   "title": "修复 SQLite 源级缓存在 Windows 把「库文件替换」误判为「追加」导致返回陈旧用量",
   "type": "BugFix",

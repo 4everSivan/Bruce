@@ -1,21 +1,18 @@
 {
-  "$schema": "https://ad-flow.org/schemas/change-card.v1.json",
+  "$schema": "adflow-change-card-v1",
   "id": "C066",
   "title": "Windows 端 Nothing 点阵主题 1:1 深度对齐：引入官方 Doto/Space 字体、纯黑 OLED 几何底座、实心方块指示灯、订阅阈值图例与工作台适配",
   "type": "Enhancement",
   "status": "closed",
   "branch": "main",
   "is_hotfix": false,
-
   "target": {
     "module": "apps/win",
     "component": "NothingThemeRenderer",
     "design_doc": "docs/devel/design/05-Windows平台适配.md",
     "design_topic": "WindowsCompat"
   },
-
   "why": "Windows 端当前 Nothing 主题严重偏离 macOS 工业级设计基线：未引入官方 Doto/Space 字体（全局硬编码 Cascadia Mono 且在 Hero 数字上使用粗糙的 CSS 径向渐变文本遮罩模拟点阵，严重失真毛刺）；面板未采用 10pt 紧凑圆角与 #000000 OLED 纯黑底；缺失 LIVE 方块灯、订阅卡底部三档阈值图例（<50/50-79/≥80）与 T07 工作台 Nothing 风格覆盖。",
-
   "precheck": {
     "description": "检测 Windows 端是否缺失 Doto 点阵字体配置",
     "command": "grep -rn \"Doto\" apps/win/src/styles.css || echo \"NOT_FOUND\"",
@@ -23,7 +20,6 @@
     "is_completed": false,
     "evidence": "NOT_FOUND (未找到 Doto 字体声明，符合开工前预检)"
   },
-
   "callback": {
     "before": [
       "git checkout -b fix/C066-windows-nothing-theme-parity 2>/dev/null || git checkout fix/C066-windows-nothing-theme-parity"
@@ -33,7 +29,6 @@
       "zsh scripts/verify-local.sh"
     ]
   },
-
   "changes": [
     {
       "scope": "字体资产与 @font-face 规则",
@@ -60,7 +55,6 @@
       "impact": "设置中心全景工作台与 Nothing 全局主题浑然一体"
     }
   ],
-
   "design": {
     "doc": "docs/devel/design/05-Windows平台适配.md",
     "topic": "WindowsCompat",
@@ -70,7 +64,6 @@
       "after": "Windows 侧 Nothing 主题 1:1 继承 macOS 规范：捆绑 Doto/Space 字体族，锁定 10pt OLED 纯黑无模糊几何，对齐实心方点灯、三档阈值图例与全景工作台"
     }
   },
-
   "verification": {
     "result": "passed",
     "run_id": "RUN-20261020-C066-VERIFY",
@@ -100,9 +93,7 @@
       }
     ]
   },
-
   "rejections": [],
-
   "sync": {
     "design_pinned": true,
     "changelog": true,

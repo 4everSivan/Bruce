@@ -1,5 +1,5 @@
 {
-  "$schema": "https://ad-flow.org/schemas/task-card.v1.json",
+  "$schema": "adflow-task-card-v1",
   "id": "T06",
   "title": "Cline / ClinePass 订阅额度监控全链路适配（三窗口台账 + 账户计划 API + 参考计价）",
   "milestone": "M3-ClinePass适配",

@@ -1,5 +1,5 @@
 {
-  "$schema": "https://ad-flow.org/schemas/change-card.v1.json",
+  "$schema": "adflow-change-card-v1",
   "id": "C041",
   "title": "修复 ZCode 万行截断被误报为故障致菜单栏红圈：SQLite 行上限 1 万→3 万、截断降级为信息级诊断（不触发 partial）",
   "type": "BugFix",

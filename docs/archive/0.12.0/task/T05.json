@@ -1,5 +1,5 @@
 {
-  "$schema": "https://ad-flow.org/schemas/task-card.v1.json",
+  "$schema": "adflow-task-card-v1",
   "id": "T05",
   "title": "TypeSafe Jev 订阅额度监控、API Key 凭据管理与多模型计费全链路适配",
   "milestone": "M2-Jev适配",

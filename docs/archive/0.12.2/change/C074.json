@@ -1,5 +1,5 @@
 {
-  "$schema": "https://ad-flow.org/schemas/change-card.v1.json",
+  "$schema": "adflow-change-card-v1",
   "id": "C074",
   "title": "修正 docs/devel/README.md §3.1 的 version 规范归属：Markdown 元数据节误载 JSON 卡必填字段，与 81 张卡实测实现不一致",
   "type": "BugFix",

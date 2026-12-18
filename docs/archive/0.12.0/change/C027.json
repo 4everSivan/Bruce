@@ -1,5 +1,5 @@
 {
-  "$schema": "https://ad-flow.org/schemas/change-card.v1.json",
+  "$schema": "adflow-change-card-v1",
   "id": "C027",
   "title": "收敛双端渲染层漂移：订阅卡单账号段重复渲染与 note/状态门控、多账号折叠态、余额双槽、收起态峰值窗口、hero 档位渐变、模型分布「其他」行",
   "type": "BugFix",

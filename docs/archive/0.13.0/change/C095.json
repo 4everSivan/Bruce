@@ -1,5 +1,5 @@
 {
-  "$schema": "https://ad-flow.org/schemas/change-card.v1.json",
+  "$schema": "adflow-change-card-v1",
   "id": "C095",
   "title": "Windows 删除三张 mac 没有的遗留凭证卡片（添加或更新账号凭证 / 导入账号 / 高级完整字段维护），执行规则 20 已登记的移除，依赖 C084–C086",
   "version": "0.13.0",

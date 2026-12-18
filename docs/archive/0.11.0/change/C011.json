@@ -1,5 +1,5 @@
 {
-  "$schema": "https://ad-flow.org/schemas/change-card.v1.json",
+  "$schema": "adflow-change-card-v1",
   "id": "C011",
   "title": "Credits 与余额行升格为订阅段头部元数据胶囊并去掉「余额」措辞",
   "type": "Enhancement",

@@ -1,5 +1,5 @@
 {
-  "$schema": "https://ad-flow.org/schemas/change-card.v1.json",
+  "$schema": "adflow-change-card-v1",
   "id": "C058",
   "title": "Claude 订阅统计脱节 cc-switch 现行口径：未解析 limits[] 模型专属周限额 (weekly_scoped)，缺 Fable 窗口且坏窗口会炸整卡",
   "type": "BugFix",

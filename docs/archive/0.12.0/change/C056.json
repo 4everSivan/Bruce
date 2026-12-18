@@ -1,5 +1,5 @@
 {
-  "$schema": "https://ad-flow.org/schemas/change-card.v1.json",
+  "$schema": "adflow-change-card-v1",
   "id": "C056",
   "title": "Windows 应用版本号脱离单一事实源：tauri.conf.json 停留 0.11.5 致 v0.12.0 安装包被命名为 0.11.5，对齐并补 push 级一致性门禁",
   "type": "BugFix",

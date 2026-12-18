@@ -1,5 +1,5 @@
 {
-  "$schema": "https://ad-flow.org/schemas/change-card.v1.json",
+  "$schema": "adflow-change-card-v1",
   "id": "C002",
   "title": "隔离归档历史冗余文档目录至 _adflow_backup 并修订现行设计基线索引",
   "type": "Refactor",

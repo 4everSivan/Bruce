@@ -1,5 +1,5 @@
 {
-  "$schema": "https://ad-flow.org/schemas/task-card.v1.json",
+  "$schema": "adflow-task-card-v1",
   "id": "T17",
   "title": "窗口边界唤醒与刷新退避提为共享 Rust 实现（先补双端 fixture）",
   "version": "0.14.0",

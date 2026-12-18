@@ -1,5 +1,5 @@
 {
-  "$schema": "https://ad-flow.org/schemas/change-card.v1.json",
+  "$schema": "adflow-change-card-v1",
   "id": "C135",
   "title": "TD-011：Windows 设置窗口前端拆分为共享状态 + 分节脚本 + 壳层引导",
   "version": "0.15.0",

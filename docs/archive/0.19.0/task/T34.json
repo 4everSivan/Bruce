@@ -1,5 +1,5 @@
 {
-  "$schema": "https://ad-flow.org/schemas/task-card.v1.json",
+  "$schema": "adflow-task-card-v1",
   "id": "T34",
   "title": "Antigravity 本机用量源接入",
   "version": "0.19.0",

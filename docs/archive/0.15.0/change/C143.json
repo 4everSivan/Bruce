@@ -1,5 +1,5 @@
 {
-  "$schema": "https://ad-flow.org/schemas/change-card.v1.json",
+  "$schema": "adflow-change-card-v1",
   "id": "C143",
   "title": "消除面板滚动条压制观察器的 5 处 MainActor 隔离告警",
   "version": "0.15.0",

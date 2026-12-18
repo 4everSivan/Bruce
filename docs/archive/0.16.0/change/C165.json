@@ -1,5 +1,5 @@
 {
-  "$schema": "https://ad-flow.org/schemas/change-card.v1.json",
+  "$schema": "adflow-change-card-v1",
   "id": "C165",
   "title": "时序趋势图缩放 / 平移 / 刻度缺陷修复：不劫持页面滚动、捏合不叠乘、Windows 拖拽连续且不卡死、刻度锚定整点、峰值两侧让位、费用维度按费用峰值（修正 C162 / C163，双端对拍）",
   "version": "0.16.0",

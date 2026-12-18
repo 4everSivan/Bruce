@@ -1,5 +1,5 @@
 {
-  "$schema": "https://ad-flow.org/schemas/change-card.v1.json",
+  "$schema": "adflow-change-card-v1",
   "id": "C100",
   "title": "双端仪表盘顶部状态牌改为四色状态灯：删除 SYS.OK 文字牌，触碰显示状态原因，品牌字统一为 Bruce",
   "version": "0.13.0",

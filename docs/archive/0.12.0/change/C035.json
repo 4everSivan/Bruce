@@ -1,5 +1,5 @@
 {
-  "$schema": "https://ad-flow.org/schemas/change-card.v1.json",
+  "$schema": "adflow-change-card-v1",
   "id": "C035",
   "title": "看板面板几何改为「任务栏四方向统一模型」，并建立 Demo 几何镜像与 Rust 实现的双向对拍",
   "type": "BugFix",

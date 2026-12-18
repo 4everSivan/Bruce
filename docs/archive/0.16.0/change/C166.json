@@ -1,5 +1,5 @@
 {
-  "$schema": "https://ad-flow.org/schemas/change-card.v1.json",
+  "$schema": "adflow-change-card-v1",
   "id": "C166",
   "title": "Agent / 模型品牌徽章补漏：品牌表双端对拍（Windows 补登记 Cline）、Windows 位图加载失败降级、AgentBrandBadge 编译告警（修正 C161）",
   "version": "0.16.0",

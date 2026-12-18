@@ -1,5 +1,5 @@
 {
-  "$schema": "https://ad-flow.org/schemas/change-card.v1.json",
+  "$schema": "adflow-change-card-v1",
   "id": "C017",
   "title": "精简 Jev 仪表盘卡片：移除伪造速率进度条与模型列表，支持设置中配置余额并对齐 DeepSeek 纯净规范",
   "type": "Fix",

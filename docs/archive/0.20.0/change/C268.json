@@ -1,5 +1,5 @@
 {
-  "$schema": "https://ad-flow.org/schemas/change-card.v1.json",
+  "$schema": "adflow-change-card-v1",
   "id": "C268",
   "title": "Swift 价卡/软件更新决策切换共享策略 FFI 与跨端重复映射收敛",
   "version": "0.20.0",

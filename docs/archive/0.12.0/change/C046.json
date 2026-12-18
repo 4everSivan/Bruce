@@ -1,5 +1,5 @@
 {
-  "$schema": "https://ad-flow.org/schemas/change-card.v1.json",
+  "$schema": "adflow-change-card-v1",
   "id": "C046",
   "title": "静默吞错改为故障可见：合并失败/次要源 I/O 错误/缓存解码异常/账号索引重置一律产出诊断或报错",
   "type": "BugFix",

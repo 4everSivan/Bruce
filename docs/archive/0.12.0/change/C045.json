@@ -1,5 +1,5 @@
 {
-  "$schema": "https://ad-flow.org/schemas/change-card.v1.json",
+  "$schema": "adflow-change-card-v1",
   "id": "C045",
   "title": "统一目录递归防护：jsonl_cache.visit_tree 与 codex 文件收集补齐深度上限与已访问集合（symlink 环防护）",
   "type": "BugFix",

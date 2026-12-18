@@ -1,5 +1,5 @@
 {
-  "$schema": "https://ad-flow.org/schemas/change-card.v1.json",
+  "$schema": "adflow-change-card-v1",
   "id": "C134",
   "title": "TD-004：抽取 collector-local::cache_util 统一缓存原语与 Codex 头尾指纹",
   "version": "0.15.0",

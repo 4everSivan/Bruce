@@ -1,5 +1,5 @@
 {
-  "$schema": "https://ad-flow.org/schemas/change-card.v1.json",
+  "$schema": "adflow-change-card-v1",
   "id": "C049",
   "title": "provider 映射表收敛为单一来源：前缀与凭据字段由 CATALOG_SPECS 派生，消除三处手工重复",
   "type": "BugFix",

@@ -1,5 +1,5 @@
 {
-  "$schema": "https://ad-flow.org/schemas/change-card.v1.json",
+  "$schema": "adflow-change-card-v1",
   "id": "C155",
   "title": "设置窗口行内按钮统一中性样式与最小宽度",
   "version": "0.15.0",

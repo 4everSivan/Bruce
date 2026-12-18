@@ -1,5 +1,5 @@
 {
-  "$schema": "https://ad-flow.org/schemas/change-card.v1.json",
+  "$schema": "adflow-change-card-v1",
   "id": "C235",
   "title": "Token 用量卡收起态右侧由近 7 天迷你热力条改为方案 A4 摘要：缓存命中率 + 估算费用与较昨日 / 省费 / 本月次行（双端）",
   "version": "0.17.1",

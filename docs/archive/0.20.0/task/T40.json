@@ -1,5 +1,5 @@
 {
-  "$schema": "https://ad-flow.org/schemas/task-card.v1.json",
+  "$schema": "adflow-task-card-v1",
   "id": "T40",
   "title": "Grok Bot 独立 PKCE OAuth 在线查额与多账号续期",
   "version": "0.20.0",

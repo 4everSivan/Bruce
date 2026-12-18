@@ -1,5 +1,5 @@
 {
-  "$schema": "https://ad-flow.org/schemas/change-card.v1.json",
+  "$schema": "adflow-change-card-v1",
   "id": "C181",
   "title": "菜单栏 Nothing 主题字体微调：字号由 11pt 放大至 12.5pt 消除视觉偏小",
   "version": "0.16.1",

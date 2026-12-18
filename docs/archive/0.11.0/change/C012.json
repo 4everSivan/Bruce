@@ -1,5 +1,5 @@
 {
-  "$schema": "https://ad-flow.org/schemas/change-card.v1.json",
+  "$schema": "adflow-change-card-v1",
   "id": "C012",
   "title": "收敛双端差异: Windows 品牌色板统一 mac 事实源并显式豁免浅色外观",
   "type": "Fix",

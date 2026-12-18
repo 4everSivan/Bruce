@@ -1,5 +1,5 @@
 {
-  "$schema": "https://ad-flow.org/schemas/change-card.v1.json",
+  "$schema": "adflow-change-card-v1",
   "id": "C091",
   "title": "Windows 订阅行状态尾件不读验证结果与本机登录态：补「验证失败 / 需重新登录」两态，本机 CLI 只读跟随计入「已配置」",
   "version": "0.13.0",

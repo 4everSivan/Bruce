@@ -1,5 +1,5 @@
 {
-  "$schema": "https://ad-flow.org/schemas/change-card.v1.json",
+  "$schema": "adflow-change-card-v1",
   "id": "C037",
   "title": "额度窗口边界唤醒（定时刷新不得跨过未来的窗口重置时刻）+ 过期窗口文案改为「刷新中」（mac/win 双端）",
   "type": "BugFix",

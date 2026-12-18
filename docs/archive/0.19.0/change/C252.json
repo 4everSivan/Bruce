@@ -1,5 +1,5 @@
 {
-  "$schema": "https://ad-flow.org/schemas/change-card.v1.json",
+  "$schema": "adflow-change-card-v1",
   "id": "C252",
   "title": "Windows Codex 设备登录落盘修复、C092 异常凭据读写隔离与域名/存储加固",
   "version": "0.19.0",

@@ -1,7 +1,7 @@
 # AGENTS.md
 
-<!-- @ad-flow: initialized v1.9.0 -->
-> Bruce 研发与 AI 协作规范 (ad-flow v1.9.0)。首次初始化后使用项目内文件，仅同步规范时调用 `$ad-flow`。人类说自然语言，Agent 执行命令。
+<!-- @ad-flow: initialized v1.10.1 -->
+> Bruce 研发与 AI 协作规范 (ad-flow v1.10.1)。首次初始化后使用项目内文件，仅同步规范时调用 `$ad-flow`。人类说自然语言，Agent 执行命令。
 
 ## 一、先定位再读取
 
@@ -18,18 +18,21 @@
 
 ### 2. Bug 修复入口
 
-缺陷、微调和重构按[变更流程](docs/devel/change/README.md)。已明确的事项可直接建 C 卡，已有待办保留到登记成功。按上面的计划命令改用 `--track change` 并省略里程碑。C 卡人工验收后 verified，获授权合入、回写必要设计与 CHANGELOG 后 closed。驳回作废旧确认，同卡返工。S1/P0 仅可在授权范围内先修后补，恢复后 24 小时内补齐。
+缺陷、微调和重构按[变更流程](docs/devel/change/README.md)。已明确的事项可直接建 C 卡，已有待办保留到登记成功。按上面的计划命令改用 `--track change` 并省略里程碑。C 卡人工验收后 verified，获授权合入、回写必要设计与 CHANGELOG 后 closed。驳回作废旧确认，同卡返工。S1/P0 仅可在授权范围内先修后补，恢复后 24 小时内补齐，多张 Hotfix 逐张补票。
 
 ### 3. 建卡、交接与节点回执
 
-- 设计与主题必须指向含匹配 `@topic` 的具体已批准基线，严禁 README。按[写入与交接](docs/README.md#5-写入与交接)核对可执行计划、Exit 0、卡号和文件，再用相同输入将计划选项换成 `--apply PLAN_ID`。批量用 `--batch FILE`。补全业务内容、预检、回调和验收契约后复核。禁止手抄模板、重复建卡或提前删待办。
-- 并行时单卡单人写入。`--card ID --claim NAME` 领取，`--unclaim NAME` 交还。中断、等待人工或交接时用 `--checkpoint FILE` 记录缺口。已领取卡写入加 `--actor NAME`。发现中断清单先核对再 `--recover DIGEST`。执行预检，已实现也须验收。
-- 逐项实测，向人类呈报真实结果、失败和未覆盖项。请求验收、驳回、状态同步后均运行 `--card ID --receipt`，即使失败也原样转交事实行，只补「未覆盖」「需要你」。人类明确确认后才记录对应卡的原话和代签人。严禁伪造或把计划批准当验收。
-- 按分轨 README 补齐前提，`--card ID --to STATE --record` 仅回写本卡真实 gate。核对验收与 Exit 0 后以相同卡号和目标将 record 换为 `--sync`，同步卡与总账再复核回执。普通复核不等于目标预检。Exit 4 阻断，6 待研判，正式收口要求 0。ADVISORY 单列。`--warn-only` 仅供观察。升级只读复核含 `--mode init`，不得记录或改旧卡。
+- 设计与主题必须指向含匹配 `@topic` 的具体已批准基线，严禁 README。按[写入与交接](docs/README.md#5-写入与交接)核对可执行计划、设计、卡号和文件：A6 建卡通常要求 `executable=true` 且 Exit 0，唯一例外是计划仍可执行、返回 Exit 6、所有 WARN 都是 `HOTFIX_OPEN`（可涉及多张卡）且无 ERROR 或其他既有阻断项（含卡号冲突）。此时保留原输入、用同一个 `PLAN_ID` 将计划选项换成 `--apply PLAN_ID`，不把 Exit 6 改成 Exit 0，执行后以 `applied` 和实际写入核实结果；其他告警或错误不放行，该例外只适用于登记新卡，不扩大到领取、状态同步、合入、关闭、归档或发布。批量用 `--batch FILE`。补全业务内容、预检、回调和验收契约后复核。禁止手抄模板、重复建卡或提前删待办。
+- 并行时单卡单人写入。`--card ID --claim NAME` 领取，`--unclaim NAME` 交还。测试通过后用 `--checkpoint FILE` 绑定同值 `evidence_run_id`。实现或验收项变化后用新流水重测。中断、等待人工或交接时记录缺口与已排除的假设。已领取卡写入加 `--actor NAME`。发现中断清单先核对再 `--recover DIGEST`；恢复会按原命令重验前提，前提已变时恢复原输入，或用 `--recover DIGEST --rollback` 撤回本操作已写部分后重做。执行预检，已实现也须验收。
+- 逐项实测，向人类呈报真实结果、失败和未覆盖项。请求验收、驳回、状态同步后均运行 `--card ID --receipt`，即使失败也原样转交事实行，只补「未覆盖」「需要你」。人类明确确认后才记录对应卡的原话、代签人和本轮确认对应的 `signoff_run_id`，原话可与上一轮相同。严禁伪造或把计划批准当验收。
+- 按分轨 README 补齐前提，`--card ID --to STATE --record` 仅回写本卡真实 gate。核对验收与 Exit 0 后以相同卡号和目标将 record 换为 `--sync`，同步卡与总账再复核回执。验收同步要求实测绑定为 match 且 `signoff_run_id` 等于当前流水。T 卡完成、C 卡关闭的 `sync.commit` 须为包含实测实现的提交号。C 卡关闭前核对 `closure_matches`。普通复核不等于目标预检。Exit 4 阻断，6 待研判，正式收口要求 0。ADVISORY 单列。`--warn-only` 仅供观察。升级只读复核含 `--mode init`，不得记录或改旧卡。
 
 ## 三、环境与资产
 
-构建、测试数据和运行产物放在 `local/`，AI 不得删除或重置。部署先读[指南](docs/guide/README.md)，核对现有实例与真实运行态，部署后更新 `local/deploy_report.md`。维护遵循[环境规范](docs/devel/env/README.md)。备份前确保 Git 忽略 `/_adflow_backup/`，快照只读。禁止泄露凭证或敏感拓扑，密钥经环境注入，忽略 .env。
+构建、测试数据和运行产物放在 `local/`，AI 不得擅自删除或重置。部署先读[指南](docs/guide/README.md)，核对现有实例与真实运行态，部署后更新 `local/deploy_report.md`。维护遵循[环境规范](docs/devel/env/README.md)。备份前确保 Git 忽略 `/_adflow_backup/`，快照只读。禁止泄露凭证或敏感拓扑，密钥经环境注入，忽略 .env。
+
+- 普通复核每 24 小时检查正式版，可设 `ADFLOW_NO_UPDATE_CHECK=1` 禁用。显式查询用 `--check-update [--force] --json`。遇到 `UPDATE_AVAILABLE` 先报告当前版本、可用版本、发布链接。明确确认后才用 `--upgrade VERSION --confirm-quote "原话" --json`。只升级当前项目，保留快照和自定义规则，遇到冲突报告原件，核对 applied 与各项复核结果。
+- 用户要求清缓存时用 `--clean`，仅处理可识别的闲置缓存。初始化、升级和收尾不得顺带清理。只有用户明确点名备份或 local 后，才可用 `--clean --target backup` 或 `--clean --target local` 加 `--plan --json`。原样展示待删路径、文件数、字节数和摘要，说明不可逆影响。收到针对清单的明确确认，才保留目标并将 plan 换为 `--apply PLAN_ID --confirm-quote "原话"`。禁止编造确认，清单变化后重新预览和确认。
 
 ## 四、开发与测试
 
@@ -74,7 +77,7 @@
 | `zsh scripts/verify-local.sh` | **标准本地全量验证**：Rust fmt / test / clippy + JSON fixture 语法与敏感扫描 + Swift build + 全部 XCTest（`apps/macos/Package.swift` 中每个 `*Harness` testTarget，当前 20 个；脚本校验均有对应 XCTestCase）+ 顶层 Node 契约测试（`node --test tests/unit/*.test.mjs`，含漏跑自检，C242） |
 | `cargo test --manifest-path core/collector/Cargo.toml --workspace` | Rust Collector 单元与集成测试 |
 | `zsh scripts/check-collector-fixtures.sh` | 测试 fixture 语法校验与敏感凭证扫描 |
-| `zsh scripts/check-no-python-assets.zsh` | 仓库内禁 Python 资产门禁（含自检；白名单仅 `scripts/adflow_verify.py`） |
+| `zsh scripts/check-no-python-assets.zsh` | 仓库内禁 Python 资产门禁（含自检，按路径放行 ad-flow 的 11 个 Python 文件） |
 | `swift test --package-path apps/macos` | 全部 macOS XCTest（C270：原 20 个 Harness executableTarget 已迁移为 testTarget） |
 | `swift test --package-path apps/macos --filter BruceOnboardingCoreHarnessTests` | Onboarding Core 核心凭证、存储与门控边界测试（当前 184 项） |
 | `zsh scripts/build-test-app.sh --universal --install` | 构建 Universal 2 双架构 App 并安装至 `/Applications/Bruce.app` |
@@ -91,8 +94,8 @@
 - **大上下文优先使用 Headroom**：大文件 diff、长日志或多文件探索进入推理前，优先使用 Headroom 进行保真压缩与结构化提取。
 - **第三方库查阅 Context7**：涉及外部 SDK、云服务或系统框架变更时，优先使用 Context7 查询官方实时文档。
 
-### 6. 仓库内禁 Python 资产及其唯一例外
+### 6. 仓库内禁 Python 资产及 ad-flow 校验器例外
 
-- **红线**：仓库内严禁引入任何 Python 资产（`*.py` / `*.pyc` / `pyproject.toml`），由 `scripts/verify-local.sh` 调用的 `scripts/check-no-python-assets.zsh` 强制拦截并 `exit 1`（C231：以 `git ls-files --cached --others --exclude-standard` 只检查已跟踪与未被忽略的文件，`.agent/` 等被忽略的本机 AI 工具目录不是仓库资产、不再误拦；已强制跟踪的被忽略文件照常拦截；脚本先在临时仓库自检 4 项再查本仓库）；AI 工具脚本一律用 Node 或项目原生语言编写。
-- **唯一例外（2026-10-22 登记，2026-11-02 随 v1.6.0、2026-11-06 随 v1.7.0 升级复核）**：`scripts/adflow_verify.py` —— ad-flow 治理规范要求逐字安装的校验器，其 `--mode init` 会校验自身版本与 `docs/index.json` 的 `adflow_version` 一致。该文件属**治理工具链**而非 Python 构建/工具资产，故在门禁中按精确路径白名单放行；除此路径外任何 Python 资产仍一律禁止。**改动该文件即视为改动治理基线**，须同步 `docs/index.json.adflow_version` 与 `AGENTS.md` 顶部标记。
-- **本地判据补丁（2026-10-22 维护者决定，2026-11-02 随 v1.6.0、2026-11-06 随 v1.7.0 升级重施，2026-11-18 随 v1.8.0 升级重施，2026-12-12 随 v1.9.0 升级重施）**：`scripts/adflow_verify.py` 内含一处以 `LOCAL PATCH` 标注的本地覆盖 —— 上游（1.5.0–1.9.0）的 `user_quote` 套话判据把中文确认词（`确认`/`已确认`/`同意`/`已通过`）列入套话集合，且长度门槛为 6 字；本项目维护者的确认天然简短（会话存档实测原话为「确认」「确认，推送」「签收」），逐字记录也一律误报，且该门槛无法在不伪造原话的前提下满足。现调整为：套话集合仅保留不含实质确认的通用英文填充词，长度门槛降为 2（空值仍由 `EVIDENCE_QUOTE` 硬拦）。**重新安装或升级校验器副本后必须重新施加本补丁**；`VERSION` 常量与治理版本同步为 `1.9.0`（与 `docs/index.json.adflow_version` 一致）。
+- **仓库检查**。项目禁止引入 `*.py`、`*.pyc` 和 `pyproject.toml`。AI 工具脚本一律使用 Node 或项目原生语言。`scripts/verify-local.sh` 调用 `scripts/check-no-python-assets.zsh` 检查已跟踪文件和未被忽略的新文件。按 C231 约定，忽略本机工具目录，强制跟踪的文件仍受检查。
+- **精确白名单**。ad-flow v1.10.0 将校验器拆为 `scripts/adflow_verify.py` 和 `scripts/adflow/` 下的 10 个 Python 模块。只有门禁逐项列出的 11 个 Python 文件可以入库。新增模块须按官方安装清单逐项复核并更新门禁和自检，不得放行整个目录。
+- **版本与验收**。自 2026-12-15 升级至 v1.10.0 起，按官方原版安装上述文件和 `scripts/adflow-verify`，停止重施旧版短确认补丁。升级时同步 `AGENTS.md` 标记和 `docs/index.json` 的 `adflow_version`，运行项目与技能包两侧的初始化校验。验收逐字记录用户原话，遇到短确认告警时保留原始证据，不补写或改写历史原话。

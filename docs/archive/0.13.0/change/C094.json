@@ -1,5 +1,5 @@
 {
-  "$schema": "https://ad-flow.org/schemas/change-card.v1.json",
+  "$schema": "adflow-change-card-v1",
   "id": "C094",
   "title": "Windows「授权与隐私」摘要列出全部启用 Provider：改为只列「已启用且已配置」的 Provider，与 mac 一致",
   "version": "0.13.0",

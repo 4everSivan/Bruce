@@ -1,5 +1,5 @@
 {
-  "$schema": "https://ad-flow.org/schemas/change-card.v1.json",
+  "$schema": "adflow-change-card-v1",
   "id": "C195",
   "title": "为可能携带用量的超长行补充持久化计数与信息级说明（目录深度护栏维持现状）",
   "version": "0.17.0",
