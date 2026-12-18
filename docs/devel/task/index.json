@@ -1,7 +1,7 @@
 {
   "$schema": "adflow-task-index-v1",
   "phase": "Phase 4 - Agent 请求日志与 Antigravity 接入",
-  "updated_at": "2026-12-01",
+  "updated_at": "2026-12-18",
   "milestones": {
     "M1-Windows适配": {
       "title": "Windows 托盘常驻看板与采集链路全量对齐（Tauri 2 / 首版全量 / Rust 视图模型+fixture 对拍）",
@@ -162,6 +162,14 @@
       "tasks": [
         "T40"
       ]
+    },
+    "M21-Ollama订阅额度": {
+      "title": "Ollama 订阅额度接入：macOS 与共享采集层先行，Windows 配置入口后补",
+      "design_doc": "docs/devel/design/02-订阅额度与凭据安全存储.md",
+      "tasks": [
+        "T41",
+        "T42"
+      ]
     }
   },
   "topics": {
@@ -176,7 +184,10 @@
     },
     "SubscriptionQuota": {
       "design_doc": "docs/devel/design/02-订阅额度与凭据安全存储.md",
-      "tasks": []
+      "tasks": [
+        "T41",
+        "T42"
+      ]
     },
     "AgentAnalytics": {
       "design_doc": "docs/devel/design/06-Agent用量分析与Token统计工作台.md",
@@ -273,6 +284,28 @@
       ],
       "file": "docs/devel/task/T04.json",
       "branch_note": "2026-10-06 用户指示: Windows 适配全程不开特性分支, 直接在 main 开发"
+    },
+    "T41": {
+      "status": "pending",
+      "title": "Ollama 订阅额度接入（macOS + 共享采集层）",
+      "version": "0.21.0",
+      "branch": "feat/T41-ollama-quota",
+      "file": "docs/devel/task/T41.json",
+      "topic": "SubscriptionQuota",
+      "milestone": "M21-Ollama订阅额度",
+      "depends_on": []
+    },
+    "T42": {
+      "status": "pending",
+      "title": "Ollama 订阅额度 Windows 端接入（配置入口与凭证注入）",
+      "version": "0.21.0",
+      "branch": "feat/T42-ollama-quota-win",
+      "file": "docs/devel/task/T42.json",
+      "topic": "SubscriptionQuota",
+      "milestone": "M21-Ollama订阅额度",
+      "depends_on": [
+        "T41"
+      ]
     }
   }
 }

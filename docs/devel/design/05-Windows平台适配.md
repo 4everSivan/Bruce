@@ -122,6 +122,8 @@
 
 看板前端不另维护 provider 清单或 ID 前缀规则：`runtime_core::panel_json` 在映射完成后为已知 provider 的订阅 section 附加 `provider` 键（经 `provider_of_id` 单点归一，未知不附加），定向刷新按钮与品牌徽章只读该键；该键只在运行时层追加，不进入 mac 对拍的视图模型契约（C068）。
 
+> Ollama 订阅接入（规则 20 / T41）首版仅 macOS 与共享采集层：Windows 的 `PROVIDERS`、设置页表单、`quota_credential_field` 注入与凭证存储入口由后续依赖任务补齐；补齐前 Windows 不登记 Ollama，也不得下发其凭据。
+
 屏蔽规则：mac `SubscriptionPresentationPolicy.isProviderTemporarilyDisabled` 把 `jev`（官方未开放查额 API）整组丢弃，Windows 视图模型同样实现该分支，两处均**不产出诊断**。
 
 **渲染层对标清单（C027）**：视图模型契约层由 `tests/fixtures/viewmodel-parity/*.panel.json`（mac `PanelParityHarness` 产出的 golden）逐字段对拍锁定；**契约之后的绘制为双端两套独立实现，必须按下列清单逐条对齐 mac**，且每条都应有 `apps/win/tests/frontend.test.mjs` 的真实 fixture 断言兜底（合成 section 会绕过真实结构，不可作为唯一防线）：

@@ -1,0 +1,88 @@
+{
+  "$schema": "adflow-task-card-v1",
+  "id": "T42",
+  "title": "Ollama 订阅额度 Windows 端接入（配置入口与凭证注入）",
+  "version": "0.21.0",
+  "milestone": "M21-Ollama订阅额度",
+  "status": "pending",
+  "branch": "feat/T42-ollama-quota-win",
+  "depends_on": [
+    "T41"
+  ],
+  "handoff": {},
+  "target": {
+    "module": "Windows 设置中心订阅额度 / Windows 凭证存储 / Windows 视图模型",
+    "design_doc": "docs/devel/design/02-订阅额度与凭据安全存储.md",
+    "design_topic": "SubscriptionQuota"
+  },
+  "goal": "在 T41 交付的共享采集层与品牌产物基础上，补齐 Ollama 订阅额度在 Windows 端的配置入口与凭证链路：设置页可见清单、表单描述符、凭证存储与保存试查、出站凭证注入表，使用户可在 Windows 配置 Ollama API Key 并查询余额；共享解析、凭据形状与展示规则沿用 T41 与规则 20。",
+  "precheck": {
+    "description": "确认 Windows 端尚未接入 Ollama（PROVIDERS / 设置表单 / 凭证存储 / quota_credential_field 均无 ollama 条目）",
+    "command": "rg -n -i \"ollama\" apps/win/src apps/win/src-tauri/src apps/win/viewmodel/src",
+    "expected": "命中为空（Exit 1）；若已存在实现则按实测结果收口",
+    "is_completed": false,
+    "evidence": "2026-12-18 建卡前只读核对：Windows 源码无 ollama 相关条目（T41 首版不含 Windows 配置入口，按设计 05 注记由本卡补齐）。"
+  },
+  "callback": {
+    "before": [
+      "git checkout -b feat/T42-ollama-quota-win",
+      "scripts/adflow-verify --card T42 --claim sivan",
+      "scripts/adflow-verify --json --compact"
+    ],
+    "after": [
+      "cargo test --manifest-path apps/win/src-tauri/Cargo.toml",
+      "node --test apps/win/tests/*.test.mjs",
+      "node scripts/check-win-frontend.mjs",
+      "zsh scripts/verify-local.sh",
+      "scripts/adflow-verify --card T42 --to completed --record --actor sivan",
+      "scripts/adflow-verify --card T42 --to completed --sync --actor sivan",
+      "scripts/adflow-verify --card T42 --receipt"
+    ]
+  },
+  "tasks": [
+    {
+      "id": "T42-1",
+      "title": "Windows 设置与凭据：清单、表单、存储、试查",
+      "capability": "apps/win/src-tauri/src/settings.rs PROVIDERS 增 ollama 且与 mac SubscriptionProviderID.displayName 对齐；apps/win/src/settings-state.js 字段表与 apps/win/src/settings-subscription.js 描述符（API Key 单字段、引导链接 ollama.com/settings/keys）；credentials.rs 凭据字段白名单、默认名「Ollama · 账号 N」、保存试查（GET https://ollama.com/api/balance：200 通过 / 401 无效 / 403 停用 / 其余 fail-closed）与旧记录清理（对齐 mac）；apps/win/src-tauri/src/collector.rs quota_credential_field 增 ollama → ollamaQuotaAccounts。",
+      "done": false
+    },
+    {
+      "id": "T42-2",
+      "title": "Windows 视图模型、前端与测试对齐",
+      "capability": "apps/win/viewmodel/src/subscription.rs PROVIDER_IDS / group_display_name 增 ollama；设置页表单与订阅行（徽章、副标题 API Key、套餐标签）通过既有通用路径展示；补 Windows Rust 覆盖用例（credentials_coverage / runtime_coverage / settings_coverage 等）与 apps/win/tests 前端用例，验证表单保存试查、多账号、注入与展示；design 05 回写与 CHANGELOG 补记。",
+      "done": false
+    }
+  ],
+  "acceptance": {
+    "result": null,
+    "run_id": "",
+    "user_quote": "",
+    "signoff": "",
+    "signoff_run_id": "",
+    "checks": [
+      {
+        "item": "Windows 配置与凭据链路",
+        "true_if": "Windows 设置中心可添加 Ollama（API Key 表单，保存后真实试查通过才标记已配置）；凭据以 ollamaQuotaAccounts 注入并由 quota_credential_field 映射到 collector；PROVIDERS、PROVIDER_IDS、表单描述符、凭证存储、注入表五处清单齐全（与 mac 同名同序、显示名一致）。",
+        "false_if": "任一处清单缺失、注入表缺 ollama、试查语义与规则 20 不一致或显示名与 mac 不一致。",
+        "evidence": "",
+        "result": null
+      },
+      {
+        "item": "展示与回归",
+        "true_if": "Windows 仪表盘对 Ollama 复用通用展示（现行套餐每月窗口 + 充值胶囊 + 额度剩余小字；PAYG 余额型双槽）；多账号与定向刷新可用；apps/win 测试与 zsh scripts/verify-local.sh Exit 0，其他 Provider 无回归。",
+        "false_if": "展示与规则 20 不一致、Windows 测试或 verify-local Exit 非 0、其他 Provider 被改动。",
+        "evidence": "",
+        "result": null
+      }
+    ]
+  },
+  "sync": {
+    "commit": ""
+  },
+  "gate": {
+    "tool": "adflow-verify",
+    "version": "1.10.1",
+    "ran_at": "",
+    "exit_code": null
+  }
+}

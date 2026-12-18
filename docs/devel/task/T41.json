@@ -1,0 +1,97 @@
+{
+  "$schema": "adflow-task-card-v1",
+  "id": "T41",
+  "title": "Ollama 订阅额度接入（macOS + 共享采集层）",
+  "version": "0.21.0",
+  "milestone": "M21-Ollama订阅额度",
+  "status": "pending",
+  "branch": "feat/T41-ollama-quota",
+  "depends_on": [],
+  "handoff": {},
+  "target": {
+    "module": "Collector 订阅额度 / macOS 设置中心订阅额度 / 品牌与官网订阅源",
+    "design_doc": "docs/devel/design/02-订阅额度与凭据安全存储.md",
+    "design_topic": "SubscriptionQuota"
+  },
+  "goal": "接入 Ollama 订阅额度：以 API Key 直连 GET https://ollama.com/api/balance 查额并调 POST https://ollama.com/api/me 取套餐档位；现行套餐按「每月窗口 + 充值胶囊 + 额度剩余小字」展示，Pay-as-you-go 走余额型双槽，旧套餐映射「会话窗口/每周窗口」；首版交付 macOS 与共享采集层，Windows 配置入口由依赖任务后续补齐。",
+  "precheck": {
+    "description": "确认 Ollama 订阅接入尚未实现（无 ollamaQuotaAccounts 注入、无 Ollama provider 与解析器、官网订阅源不含 Ollama）",
+    "command": "rg -n \"ollamaQuotaAccounts|parse_ollama_balance|OllamaProvider|ollama.com/api/balance\" apps/macos/Sources apps/win core/collector/crates/collector-provider/src config/brand-registry.json website/js/data.js",
+    "expected": "命中为空（Exit 1）；若已存在实现则按实测结果收口",
+    "is_completed": false,
+    "evidence": "2026-12-18 建卡前只读核对：全仓无 Ollama 订阅接入实现（apps/macos/Sources、core/collector、apps/win、config/brand-registry.json、website/js/data.js 均无 ollama 条目），仅 local/ollama-logo-preview 预览与设计规则 20。"
+  },
+  "callback": {
+    "before": [
+      "git checkout -b feat/T41-ollama-quota",
+      "scripts/adflow-verify --card T41 --claim sivan",
+      "scripts/adflow-verify --json --compact"
+    ],
+    "after": [
+      "zsh scripts/verify-local.sh",
+      "node scripts/check-win-frontend.mjs",
+      "scripts/adflow-verify --card T41 --to completed --record --actor sivan",
+      "scripts/adflow-verify --card T41 --to completed --sync --actor sivan",
+      "scripts/adflow-verify --card T41 --receipt"
+    ]
+  },
+  "tasks": [
+    {
+      "id": "T41-1",
+      "title": "共享采集层：Ollama provider 与 balance 解析",
+      "capability": "collector-provider 新增 OllamaProvider（GET https://ollama.com/api/balance + POST https://ollama.com/api/me，Bearer API Key）、parse_ollama_balance（现行套餐月度窗口 / Pay-as-you-go / 旧套餐 session+weekly 映射、extra「额度剩余 $x / $y」、/api/me 失败 plan 置空）与单测；CATALOG_SPECS 增加 ollama 条目（前缀 ollama_、凭据字段 ollamaQuotaAccounts）；collector-bridge ALLOWED_CREDENTIAL_FIELDS 增 ollamaQuotaAccounts；Bridge request/artifact 契约 fixture 同步。",
+      "done": false
+    },
+    {
+      "id": "T41-2",
+      "title": "macOS 配置与凭据：设置入口、注入、保存试查",
+      "capability": "SubscriptionProviderID 增 .ollama（各 switch 补齐）；ProviderRegistry / InjectionKind 与 CollectorRunInput 注入 ollamaQuotaAccounts；ProviderAccountStore 账号 ID 派生与默认名「Ollama · 账号 N」、CredentialRotationMerge 归入不轮换组、StoredCredentialParser 裸 key；ProviderConnectionVerifier.verifyOllama 在线试查（200 通过 / 401 判 key 无效 / 403 判账号停用 / 其余 fail-closed）；saveAndVerifyOllama 与 reverify 分支；SettingsView+SubscriptionPane API Key 表单与引导、WelcomeOnboardingView 文案「API Key · 每月额度 + 充值余额」；相关 Swift 测试。",
+      "done": false
+    },
+    {
+      "id": "T41-3",
+      "title": "品牌、官网与文档同步",
+      "capability": "config/brand-registry.json 增 ollama 前缀与显示名；docs/assets/provider-icons/ollama.svg（Simple Icons CC0-1.0）与 SOURCES.json 登记；scripts/gen-provider-glyphs.mjs、gen-brand-registry.mjs 生成三端产物；ProviderBrandPalette 品牌色 #000000 并归入 isDarkBrand；website/js/data.js 增 Ollama 订阅源、website 图标副本、tests/fixtures/website_contract_fixtures.json expected_provider_sources 11→12；README 订阅额度表与 CHANGELOG 补记。",
+      "done": false
+    }
+  ],
+  "acceptance": {
+    "result": null,
+    "run_id": "",
+    "user_quote": "",
+    "signoff": "",
+    "signoff_run_id": "",
+    "checks": [
+      {
+        "item": "共享查额契约",
+        "true_if": "collector-provider 的 OllamaProvider 以 Bearer API Key 请求 balance 与 me；parse_ollama_balance 覆盖现行套餐月度窗口（usedPercent=1−balance/allowance、resetsAt=period.until、balance/currency=USD、extra「额度剩余」）、Pay-as-you-go（kind=balance）、旧套餐 session/weekly 两条窗口、缺失字段报 invalid payload、/api/me 失败时 plan 为空且不影响余额；单测覆盖上述分支与 401/403/429。",
+        "false_if": "解析字段或边界不符规则 20、/api/me 失败导致整次查额失败、缺少上述任一分支测试。",
+        "evidence": "",
+        "result": null
+      },
+      {
+        "item": "macOS 配置与展示",
+        "true_if": "设置中心可添加 Ollama（API Key 表单，保存真实试查：200 ok / 401 无效 / 403 停用 / 其余 fail-closed）；凭据以裸 key 存入 ollamaQuotaAccounts（注入与回填齐全）；仪表盘现行套餐显示每月窗口 + 充值胶囊 + 额度剩余小字，PAYG 走余额型双槽；多账号、默认名「Ollama · 账号 N」、重新验证、定向刷新与品牌徽章（#000000，深色品牌）可用。",
+        "false_if": "任一表单/试查/注入/展示路径缺失或行为与规则 20 不一致，品牌色或徽章未登记。",
+        "evidence": "",
+        "result": null
+      },
+      {
+        "item": "品牌官网与回归",
+        "true_if": "生成产物（Swift/Windows/Rust）与 config/brand-registry.json、provider-icons 一致；官网订阅源含 Ollama 且契约计数与图标同步通过；zsh scripts/verify-local.sh Exit 0，其他 Provider 行为无回归。",
+        "false_if": "生成校验或官网契约失败、verify-local Exit 非 0、其他 Provider 被改动。",
+        "evidence": "",
+        "result": null
+      }
+    ]
+  },
+  "sync": {
+    "commit": ""
+  },
+  "gate": {
+    "tool": "adflow-verify",
+    "version": "1.10.1",
+    "ran_at": "",
+    "exit_code": null
+  }
+}
