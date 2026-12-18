@@ -21,6 +21,17 @@ vm.createContext(context);
 vm.runInContext(readFileSync(join(repoRoot, local.provider_glyph_source), "utf8"), context);
 const glyphs = context.window.BRUCE_PROVIDER_GLYPHS;
 
+const registryContext = { window: {} };
+vm.createContext(registryContext);
+vm.runInContext(
+  readFileSync(join(repoRoot, local.brand_registry_generated_path), "utf8"),
+  registryContext
+);
+const registry = registryContext.window.BRUCE_BRAND_REGISTRY;
+const registrySource = JSON.parse(
+  readFileSync(join(repoRoot, local.brand_registry_path), "utf8")
+);
+
 // @case: UT-provider_brand-001
 // @feature: FP-provider_brand-01
 // @scenario: normal
@@ -83,4 +94,114 @@ test("UT-provider_brand-004: 未知身份不回退到假图标", () => {
   for (const id of unknown) {
     assert.equal(glyphs[id], undefined, `未登记身份不应出现在 glyph 表: ${id}`);
   }
+});
+
+// @case: UT-provider_brand-005
+// @feature: FP-provider_brand-05
+// @scenario: normal
+test("UT-provider_brand-005: 注册表生成产物与 JSON 单源一致", () => {
+  // Arrange
+  const dataKeys = [
+    "schemaVersion",
+    "updatedAt",
+    "nothingRamp",
+    "agentTiers",
+    "providerPrefixes",
+    "providerDisplayNames",
+    "statusLabels",
+    "statusTones",
+  ];
+  const helperKeys = ["utf8Bytes", "fnv1a64"];
+  // Act + Assert
+  assert.ok(registry, "生成物应挂载 window.BRUCE_BRAND_REGISTRY");
+  assert.equal(registry.schemaVersion, 1, "schemaVersion 应为 1");
+  assert.deepEqual(
+    Object.keys(registry).sort(),
+    [...dataKeys, ...helperKeys].sort(),
+    "生成物应只含 JSON 分区与两个散列辅助函数"
+  );
+  for (const key of dataKeys) {
+    // vm 上下文的原型与宿主不同，先经 JSON 归一化再比较结构。
+    assert.deepEqual(
+      JSON.parse(JSON.stringify(registry[key])),
+      registrySource[key],
+      `${key} 与 config/brand-registry.json 不一致`
+    );
+  }
+  for (const key of helperKeys) {
+    assert.equal(typeof registry[key], "function", `${key} 应为可调用函数`);
+  }
+});
+
+// @case: UT-provider_brand-006
+// @feature: FP-provider_brand-06
+// @scenario: boundary
+test("UT-provider_brand-006: 注册表结构边界", () => {
+  // Arrange
+  const hex = /^#[0-9a-fA-F]{6}$/;
+  const allowedTones = new Set(["ok", "warn", "error", "neutral"]);
+  // Act + Assert
+  for (const mode of ["dark", "light"]) {
+    const ramp = registry.nothingRamp[mode];
+    assert.equal(ramp.length, 5, `nothingRamp.${mode} 应为 5 阶`);
+    for (const color of ramp) assert.match(color, hex, `nothingRamp.${mode} 含非法色值: ${color}`);
+  }
+
+  for (const [agent, tier] of Object.entries(registry.agentTiers)) {
+    assert.ok(agent.length > 0, "agent 档位键不得为空");
+    assert.ok(Number.isInteger(tier) && tier >= 0 && tier <= 4, `${agent} 档位越界: ${tier}`);
+  }
+  for (const agent of brand.agents) {
+    assert.ok(agent.id in registry.agentTiers, `品牌表 agent 缺少档位: ${agent.id}`);
+  }
+
+  const prefixes = registry.providerPrefixes.map((row) => row.prefix);
+  assert.ok(prefixes.length > 0, "providerPrefixes 不得为空");
+  assert.equal(new Set(prefixes).size, prefixes.length, "providerPrefixes.prefix 必须唯一");
+  for (const row of registry.providerPrefixes) {
+    assert.ok(row.prefix.length > 0, "prefix 不得为空");
+    assert.ok(row.provider.length > 0, "provider 不得为空");
+    assert.ok(row.provider in registry.providerDisplayNames, `provider 缺少展示名: ${row.provider}`);
+  }
+  for (const [provider, name] of Object.entries(registry.providerDisplayNames)) {
+    assert.ok(provider.length > 0 && name.length > 0, "展示名键值不得为空");
+  }
+  for (const [code, label] of Object.entries(registry.statusLabels)) {
+    assert.ok(code.length > 0 && label.length > 0, "状态词键值不得为空");
+  }
+  for (const group of ["collection", "collectionWithData", "section"]) {
+    assert.ok(registry.statusTones[group], `statusTones 缺少分组 ${group}`);
+    for (const [code, tone] of Object.entries(registry.statusTones[group])) {
+      assert.ok(code in registry.statusLabels, `statusTones.${group} 的状态 ${code} 未登记词表`);
+      assert.ok(allowedTones.has(tone), `statusTones.${group}.${code} 灯色非法: ${tone}`);
+    }
+  }
+});
+
+// @case: UT-provider_brand-007
+// @feature: FP-provider_brand-07
+// @scenario: normal
+test("UT-provider_brand-007: 未知身份散列与三端口径一致", () => {
+  // Arrange
+  const vectors = new Map([
+    ["", 0xcbf29ce484222325n],
+    ["a", 0xaf63dc4c8601ec8cn],
+    ["foobar", 0x85944171f73967e8n],
+  ]);
+  const samples = ["", "a", "中", "😀", "claude-code", "未知-agent"];
+  // Act + Assert
+  for (const text of samples) {
+    assert.deepEqual(
+      Array.from(registry.utf8Bytes(text)),
+      Array.from(new TextEncoder().encode(text)),
+      `utf8Bytes(${JSON.stringify(text)}) 应与 UTF-8 编码一致`
+    );
+  }
+  for (const [text, expected] of vectors) {
+    assert.equal(registry.fnv1a64(text), expected, `fnv1a64(${JSON.stringify(text)}) 已知向量不匹配`);
+  }
+  const hash = registry.fnv1a64("claude-code");
+  assert.equal(typeof hash, "bigint", "散列结果应为 BigInt");
+  assert.ok(hash >= 0n && hash <= 0xffffffffffffffffn, "散列应落在 64 位无符号范围");
+  assert.notEqual(registry.fnv1a64("claude-code"), registry.fnv1a64("claude"), "不同身份不得散列到同一值");
 });

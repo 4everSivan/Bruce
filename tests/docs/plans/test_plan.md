@@ -1,6 +1,6 @@
 # 全局测试总计划 (Test Plan)
 
-> **module**: global ｜ **type**: test_plan ｜ **updated_at**: 2026-11-02 ｜ **status**: active
+> **module**: global ｜ **type**: test_plan ｜ **updated_at**: 2026-12-14 ｜ **status**: active
 
 ## 1. 目标技术栈与执行环境
 
@@ -26,10 +26,12 @@
 | `artifact_contract` | [artifact_contract_plan.md](artifact_contract_plan.md) | [u_artifact_contract_cases.md](../cases/u_artifact_contract_cases.md) | [b_artifact_contract_cases.md](../cases/b_artifact_contract_cases.md) | `tests/unit/u_artifact_contract.test.mjs` | `tests/benchmark/b_artifact_contract.bench.mjs` | `tests/fixtures/artifact_contract_fixtures.json` |
 | `quota_policy_contract` | [quota_policy_contract_plan.md](quota_policy_contract_plan.md) | [u_quota_policy_contract_cases.md](../cases/u_quota_policy_contract_cases.md) | [b_quota_policy_contract_cases.md](../cases/b_quota_policy_contract_cases.md) | `tests/unit/u_quota_policy_contract.test.mjs` | `tests/benchmark/b_quota_policy_contract.bench.mjs` | `tests/fixtures/quota_policy_contract_fixtures.json` |
 | `provider_brand` | [provider_brand_plan.md](provider_brand_plan.md) | [u_provider_brand_cases.md](../cases/u_provider_brand_cases.md) | [b_provider_brand_cases.md](../cases/b_provider_brand_cases.md) | `tests/unit/u_provider_brand.test.mjs` | `tests/benchmark/b_provider_brand.bench.mjs` | `tests/fixtures/provider_brand_fixtures.json` |
+| `website_contract` | [website_contract_plan.md](website_contract_plan.md) | [u_website_contract_cases.md](../cases/u_website_contract_cases.md) | [b_website_contract_cases.md](../cases/b_website_contract_cases.md) | `tests/unit/u_website_contract.test.mjs` | `tests/benchmark/b_website_contract.bench.mjs` | `tests/fixtures/website_contract_fixtures.json` |
 
 ## 3. 全局夹具与隔离策略
 
 - 外部网络、第三方服务与非受控 I/O 一律通过 `tests/fixtures/` 隔离；本套件不发起任何网络请求。
+- `website_contract` 直接只读仓库内 `website/` 源码与静态资源，校验构建占位符与比例常数；不启动 `build-site.mjs`、不访问 GitHub Release。
 - 既有共享 fixture（`tests/fixtures/{pricing-sync-parity,artifacts,bridge,quota-*-parity,refresh-policy-parity,agent-brand-parity}/`）保持原路径，供 Rust `include_str!`、Swift Harness 与 `scripts/check-collector-fixtures.sh` 继续消费。
 - 运行期产生的所有临时文件与基准原始数据统一输出至 `tests/tmp/`（已加入 `.gitignore`）。
 - 基准使用固定迭代数与预热轮次，只做同一机器上的相对比较；不宣称跨机器绝对性能。

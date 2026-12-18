@@ -24,6 +24,11 @@ const keys = [
   ...brand.models.map((model) => model.glyph),
 ].filter(Boolean);
 
+const benches = [];
+function bench(name, fn) {
+  benches.push({ name, fn });
+}
+
 export const meta = {
   module: "provider_brand",
   cases: ["BM-provider_brand-001"],
@@ -32,7 +37,7 @@ export const meta = {
 // @case: BM-provider_brand-001
 // @feature: FP-provider_brand-01
 // @scenario: hotspot
-export function bench_bm_provider_brand_001_lookup() {
+bench("BM-provider_brand-001: glyph 键查表", () => {
   const rounds = 20000;
   for (let r = 0; r < 1000; r += 1) for (const key of keys) glyphs[key];
   const start = performance.now();
@@ -51,8 +56,8 @@ export function bench_bm_provider_brand_001_lookup() {
     avg_ns: Number(((totalMs * 1_000_000) / iterations).toFixed(1)),
     ops_per_sec: Number(((iterations * 1000) / totalMs).toFixed(1)),
   };
-}
+});
 
 export function run() {
-  return [bench_bm_provider_brand_001_lookup()];
+  return benches.map((entry) => entry.fn());
 }

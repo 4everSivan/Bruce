@@ -16,6 +16,11 @@ const fixture = JSON.parse(
 );
 const NOW = "2026-10-31T14:30:00+08:00";
 
+const benches = [];
+function bench(name, fn) {
+  benches.push({ name, fn });
+}
+
 export const meta = {
   module: "pricing_presentation",
   cases: ["BM-pricing_presentation-001", "BM-pricing_presentation-002"],
@@ -24,7 +29,7 @@ export const meta = {
 // @case: BM-pricing_presentation-001
 // @feature: FP-pricing_presentation-04
 // @scenario: hotspot
-export function bench_bm_pricing_presentation_001_stage_display() {
+bench("BM-pricing_presentation-001: 同步状态机映射", () => {
   const stages = fixture.stages;
   const rounds = 2000;
   for (let r = 0; r < 5; r += 1) for (const item of stages) PP.stageDisplay(item.phase);
@@ -44,12 +49,12 @@ export function bench_bm_pricing_presentation_001_stage_display() {
     avg_ns: Number(((totalMs * 1_000_000) / iterations).toFixed(1)),
     ops_per_sec: Number(((iterations * 1000) / totalMs).toFixed(1)),
   };
-}
+});
 
 // @case: BM-pricing_presentation-002
 // @feature: FP-pricing_presentation-03
 // @scenario: hotspot
-export function bench_bm_pricing_presentation_002_timestamp() {
+bench("BM-pricing_presentation-002: 同步时间格式化", () => {
   const inputs = [
     "2026-10-31T14:02:00+08:00",
     "2026-10-30T09:15:00+08:00",
@@ -70,8 +75,8 @@ export function bench_bm_pricing_presentation_002_timestamp() {
     avg_ns: Number(((totalMs * 1_000_000) / iterations).toFixed(1)),
     ops_per_sec: Number(((iterations * 1000) / totalMs).toFixed(1)),
   };
-}
+});
 
 export function run() {
-  return [bench_bm_pricing_presentation_001_stage_display(), bench_bm_pricing_presentation_002_timestamp()];
+  return benches.map((entry) => entry.fn());
 }

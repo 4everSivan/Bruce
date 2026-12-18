@@ -13,6 +13,11 @@ const validText = readFileSync(
   "utf8"
 );
 
+const benches = [];
+function bench(name, fn) {
+  benches.push({ name, fn });
+}
+
 export const meta = {
   module: "artifact_contract",
   cases: ["BM-artifact_contract-001"],
@@ -33,7 +38,7 @@ function parseAndValidate(text) {
 // @case: BM-artifact_contract-001
 // @feature: FP-artifact_contract-01
 // @scenario: hotspot
-export function bench_bm_artifact_contract_001_parse_validate() {
+bench("BM-artifact_contract-001: artifact 解析与一致性校验", () => {
   const iterations = 5000;
   for (let i = 0; i < 200; i += 1) parseAndValidate(validText);
   const start = performance.now();
@@ -49,8 +54,8 @@ export function bench_bm_artifact_contract_001_parse_validate() {
     avg_ns: Number(((totalMs * 1_000_000) / iterations).toFixed(1)),
     ops_per_sec: Number(((iterations * 1000) / totalMs).toFixed(1)),
   };
-}
+});
 
 export function run() {
-  return [bench_bm_artifact_contract_001_parse_validate()];
+  return benches.map((entry) => entry.fn());
 }

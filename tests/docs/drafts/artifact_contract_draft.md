@@ -1,11 +1,11 @@
 # `artifact_contract` 模块功能点与测试草稿
 
-> **module**: artifact_contract ｜ **type**: draft ｜ **updated_at**: 2026-11-02 ｜ **status**: active
+> **module**: artifact_contract ｜ **type**: draft ｜ **updated_at**: 2026-12-14 ｜ **status**: active
 
 ## 1. 来源与模块边界
 
-- **源文档路径**：`docs/devel/design/01-数据采集与多模型计费引擎.md`、`docs/official/采集引擎与本地用量设计.md`、`README.md`
-- **目标源码路径**：`core/collector/crates/collector-bridge/`、`apps/macos/Sources/BruceAppCore`（artifact 消费方）；契约样本位于 `tests/fixtures/artifacts/agent-usage/` 与 `tests/fixtures/bridge/agent-usage/`
+- **源文档路径**：`docs/devel/design/01-数据采集与多模型计费引擎.md`（2026-11-06 起含 Antigravity 第 11 源与订阅窗口 `windowKey`/`windowMode` 语义身份）、`docs/official/采集引擎与本地用量设计.md`、`README.md`
+- **目标源码路径**：`core/collector/crates/collector-bridge/`、`core/collector/schemas/artifacts/agent-usage-v1.schema.json`、`apps/macos/Sources/BruceAppCore`（artifact 消费方）；契约样本位于 `tests/fixtures/artifacts/agent-usage/` 与 `tests/fixtures/bridge/agent-usage/`
 - **存量测试备份**：`_test_anything_backup/original_tests/tests/fixtures/{artifacts,bridge}/`（已回填至新 `tests/fixtures/`）
 - **模块职责边界**：Collector → Bridge → App 的 JSON artifact/响应契约。覆盖 bucket 计数一致性、状态语义、错误诊断字段；不覆盖 Rust 采集器内部扫描逻辑与 Swift 视图模型。
 
@@ -42,3 +42,4 @@
 | 差异编号 | 涉及功能点 | 差异类型 (`unimplemented`/`conflict`/`missing_data`) | 详细说明与处置方式 |
 |---|---|---|---|
 | `GAP-artifact_contract-01` | `FP-artifact_contract-01` | `missing_data` | Rust 侧 schema 校验由 collector 单测覆盖；本模块以共享 fixture 校验契约样本，不替代真实采集运行态 |
+| `GAP-artifact_contract-02` | `FP-artifact_contract-01` | `missing_data` | 共享样本 `artifacts/agent-usage/*.json` 产出于 `windowKey`/`windowMode` 契约之前，窗口对象仍只有 `label`/`resetsAt`；为避免改动 Rust `include_str!` 与 Swift Harness 的既有样本，本模块不在此样本上强制新字段，解析器侧由 `collector-provider` 单测与 `quota-alert-state-parity` 覆盖 |

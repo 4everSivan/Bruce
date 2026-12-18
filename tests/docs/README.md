@@ -1,6 +1,6 @@
 # Bruce 测试文档中心 (tests/docs/)
 
-> **module**: global ｜ **type**: index ｜ **updated_at**: 2026-11-16 ｜ **status**: active
+> **module**: global ｜ **type**: index ｜ **updated_at**: 2026-12-14 ｜ **status**: active
 
 ## 1. 测试体系概览与快速入口
 
@@ -22,11 +22,12 @@
 
 | 模块 (`module`) | 功能点草稿 (`drafts/`) | 测试计划 (`plans/`) | 单测规格 (`cases/u_*`) | 基准规格 (`cases/b_*`) | 单测数 / 基准数 | 最新运行状态 |
 |---|---|---|---|---|---|---|
-| `pricing_catalog` | [pricing_catalog_draft.md](drafts/pricing_catalog_draft.md) | [pricing_catalog_plan.md](plans/pricing_catalog_plan.md) | [u_pricing_catalog_cases.md](cases/u_pricing_catalog_cases.md) | [b_pricing_catalog_cases.md](cases/b_pricing_catalog_cases.md) | 4 / 1 | not_run |
-| `pricing_presentation` | [pricing_presentation_draft.md](drafts/pricing_presentation_draft.md) | [pricing_presentation_plan.md](plans/pricing_presentation_plan.md) | [u_pricing_presentation_cases.md](cases/u_pricing_presentation_cases.md) | [b_pricing_presentation_cases.md](cases/b_pricing_presentation_cases.md) | 5 / 2 | not_run |
-| `artifact_contract` | [artifact_contract_draft.md](drafts/artifact_contract_draft.md) | [artifact_contract_plan.md](plans/artifact_contract_plan.md) | [u_artifact_contract_cases.md](cases/u_artifact_contract_cases.md) | [b_artifact_contract_cases.md](cases/b_artifact_contract_cases.md) | 5 / 1 | not_run |
-| `quota_policy_contract` | [quota_policy_contract_draft.md](drafts/quota_policy_contract_draft.md) | [quota_policy_contract_plan.md](plans/quota_policy_contract_plan.md) | [u_quota_policy_contract_cases.md](cases/u_quota_policy_contract_cases.md) | [b_quota_policy_contract_cases.md](cases/b_quota_policy_contract_cases.md) | 4 / 1 | not_run |
-| `provider_brand` | [provider_brand_draft.md](drafts/provider_brand_draft.md) | [provider_brand_plan.md](plans/provider_brand_plan.md) | [u_provider_brand_cases.md](cases/u_provider_brand_cases.md) | [b_provider_brand_cases.md](cases/b_provider_brand_cases.md) | 4 / 1 | not_run |
+| `pricing_catalog` | [pricing_catalog_draft.md](drafts/pricing_catalog_draft.md) | [pricing_catalog_plan.md](plans/pricing_catalog_plan.md) | [u_pricing_catalog_cases.md](cases/u_pricing_catalog_cases.md) | [b_pricing_catalog_cases.md](cases/b_pricing_catalog_cases.md) | 4 / 1 | passed / completed |
+| `pricing_presentation` | [pricing_presentation_draft.md](drafts/pricing_presentation_draft.md) | [pricing_presentation_plan.md](plans/pricing_presentation_plan.md) | [u_pricing_presentation_cases.md](cases/u_pricing_presentation_cases.md) | [b_pricing_presentation_cases.md](cases/b_pricing_presentation_cases.md) | 5 / 2 | passed / completed |
+| `artifact_contract` | [artifact_contract_draft.md](drafts/artifact_contract_draft.md) | [artifact_contract_plan.md](plans/artifact_contract_plan.md) | [u_artifact_contract_cases.md](cases/u_artifact_contract_cases.md) | [b_artifact_contract_cases.md](cases/b_artifact_contract_cases.md) | 5 / 1 | passed / completed |
+| `quota_policy_contract` | [quota_policy_contract_draft.md](drafts/quota_policy_contract_draft.md) | [quota_policy_contract_plan.md](plans/quota_policy_contract_plan.md) | [u_quota_policy_contract_cases.md](cases/u_quota_policy_contract_cases.md) | [b_quota_policy_contract_cases.md](cases/b_quota_policy_contract_cases.md) | 5 / 1 | passed / completed |
+| `provider_brand` | [provider_brand_draft.md](drafts/provider_brand_draft.md) | [provider_brand_plan.md](plans/provider_brand_plan.md) | [u_provider_brand_cases.md](cases/u_provider_brand_cases.md) | [b_provider_brand_cases.md](cases/b_provider_brand_cases.md) | 7 / 1 | passed / completed |
+| `website_contract` | [website_contract_draft.md](drafts/website_contract_draft.md) | [website_contract_plan.md](plans/website_contract_plan.md) | [u_website_contract_cases.md](cases/u_website_contract_cases.md) | [b_website_contract_cases.md](cases/b_website_contract_cases.md) | 6 / 1 | passed / completed |
 
 ## 3. 全局计划与最新报告导航
 

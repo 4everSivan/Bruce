@@ -1,10 +1,10 @@
 # `pricing_presentation` 模块功能点与测试草稿
 
-> **module**: pricing_presentation ｜ **type**: draft ｜ **updated_at**: 2026-11-02 ｜ **status**: active
+> **module**: pricing_presentation ｜ **type**: draft ｜ **updated_at**: 2026-12-14 ｜ **status**: active
 
 ## 1. 来源与模块边界
 
-- **源文档路径**：`docs/devel/design/09-模型价格表远端同步.md`、`docs/official/设置中心与价格校准设计.md`
+- **源文档路径**：`docs/devel/design/09-模型价格表远端同步.md`、`docs/official/设置中心与价格校准设计.md`（§3.3 锁屏订阅抑制 C209 起恒开，属 mac 调度域，不在本模块）
 - **目标源码路径**：`apps/win/src/pricing-presentation.js`（`window.BrucePricingPresentation` / CJS 导出）
 - **存量测试备份**：`_test_anything_backup/original_tests/tests/fixtures/pricing-sync-parity/cases.json`（已回填至 `tests/fixtures/pricing-sync-parity/cases.json`）
 - **模块职责边界**：价格表设置页的纯表现层：文案、副标题、时间格式、同步状态机与按钮可用性。无 DOM、无网络；macOS 对应实现为 `PricingCatalogSyncPresentation.swift`，双端以共享 fixture 对拍。
@@ -43,3 +43,4 @@
 | 差异编号 | 涉及功能点 | 差异类型 (`unimplemented`/`conflict`/`missing_data`) | 详细说明与处置方式 |
 |---|---|---|---|
 | `GAP-pricing_presentation-01` | `FP-pricing_presentation-04` | `missing_data` | macOS 侧 Swift 实现不在 Node 可执行范围内；双端一致性依赖共享 fixture 与各自原生测试，本模块只覆盖 Windows 纯函数 |
+| `GAP-pricing_presentation-02` | `FP-pricing_presentation-01` | `missing_data` | `设置中心与价格校准设计` §3.3 的锁屏订阅抑制（C209 恒开）与 `pauseSubscriptionRefreshOnScreenLock` 退役属于 mac 刷新调度行为，不在本模块的价卡表现层契约内；mac 侧由 `RefreshScheduler.swift` 与其 Harness 覆盖 |

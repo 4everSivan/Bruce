@@ -11,6 +11,7 @@ import { run as runPricingPresentation, meta as metaPricingPresentation } from "
 import { run as runArtifactContract, meta as metaArtifactContract } from "./b_artifact_contract.bench.mjs";
 import { run as runQuotaPolicyContract, meta as metaQuotaPolicyContract } from "./b_quota_policy_contract.bench.mjs";
 import { run as runProviderBrand, meta as metaProviderBrand } from "./b_provider_brand.bench.mjs";
+import { run as runWebsiteContract, meta as metaWebsiteContract } from "./b_website_contract.bench.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const repoRoot = join(here, "..", "..");
@@ -23,6 +24,7 @@ const suites = [
   { meta: metaArtifactContract, run: runArtifactContract },
   { meta: metaQuotaPolicyContract, run: runQuotaPolicyContract },
   { meta: metaProviderBrand, run: runProviderBrand },
+  { meta: metaWebsiteContract, run: runWebsiteContract },
 ];
 
 const started = performance.now();

@@ -1,0 +1,47 @@
+{
+  "_meta": {
+    "managed_by": "test-anything",
+    "module": "website_contract",
+    "used_by_cases": [
+      "UT-website_contract-001",
+      "UT-website_contract-002",
+      "UT-website_contract-003",
+      "UT-website_contract-004",
+      "UT-website_contract-005",
+      "UT-website_contract-006",
+      "BM-website_contract-001"
+    ]
+  },
+  "site_root": "website",
+  "expected_agent_sources": 11,
+  "expected_provider_sources": 11,
+  "required_placeholders": ["{{VERSION}}", "{{DMG_SIZE}}", "{{EXE_SIZE}}"],
+  "required_anchor_ids": [
+    "hero-menubar",
+    "anatomy-menubar",
+    "source-agents-list",
+    "source-providers-list",
+    "deck-switcher"
+  ],
+  "forbidden_phrases": ["纸色 #f1efe9", "还没有发生的日子", "桌面上标题在左"],
+  "forbidden_emojis": ["🔥", "📍", "📁", "💡", "🗑"],
+  "required_file_tokens": {
+    "css/base.css": ["--ease-silk", "--ease-morph"],
+    "css/site.css": [
+      ".wb-seg__glider",
+      ".anatomy__glider",
+      ".eg-issue-wrap.is-open",
+      ".eg-sheet-backdrop.is-open",
+      ".wb-drawer.is-open"
+    ],
+    "css/panel.css": [".anatomy__panel-layer"],
+    "js/panel.js": ["slotOrder", "anatomy__glider"],
+    "js/egress.js": ["ensureSpecimenMounted", "ensureSettingsMounted"],
+    "js/analysis.js": ["ensureWorkbenchMounted", "syncTimelineHover"]
+  },
+  "masthead_pages_url": "https://4eversivan.github.io/",
+  "panel_width_px": 380,
+  "deck_width_px": 716,
+  "heatmap_weeks": 26,
+  "dot_grid_px": 5
+}

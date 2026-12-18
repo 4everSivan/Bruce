@@ -7,17 +7,22 @@
       "UT-quota_policy_contract-002",
       "UT-quota_policy_contract-003",
       "UT-quota_policy_contract-004",
+      "UT-quota_policy_contract-005",
       "BM-quota_policy_contract-001"
     ]
   },
   "quota_policy_path": "tests/fixtures/quota-policy-parity/cases.json",
   "quota_carry_over_path": "tests/fixtures/quota-carry-over-parity/cases.json",
   "refresh_policy_path": "tests/fixtures/refresh-policy-parity/cases.json",
+  "quota_alert_state_path": "tests/fixtures/quota-alert-state-parity/cases.json",
   "expected_quota_case_count": 21,
   "expected_carry_over_case_count": 15,
   "expected_refresh_arrays": {
     "boundaryIds": 3,
     "boundaryWake": 10,
     "backoff": 12
-  }
+  },
+  "expected_alert_case_count": 7,
+  "legacy_alert_case": "legacy_without_window_key",
+  "allowed_window_modes": ["block", "rolling", "unknown"]
 }

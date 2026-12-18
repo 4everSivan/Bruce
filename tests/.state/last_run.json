@@ -1,0 +1,67 @@
+{
+  "run_id": "20261214_105601",
+  "scope": "all",
+  "executed_at": "2026-12-14T10:56:01+08:00",
+  "unit": {
+    "status": "passed",
+    "command": "TMPDIR=tests/tmp node --test tests/unit/*.test.mjs",
+    "exit_code": 0,
+    "total": 32,
+    "passed": 32,
+    "failed": 0,
+    "skipped": 0,
+    "duration_ms": 325.79,
+    "report": "tests/docs/reports/u_report_latest.md",
+    "coverage": {
+      "status": "not_supported",
+      "reason": "JavaScript (Node.js 25, ESM) 不在首批覆盖率采集栈（Python / Go）内",
+      "tool": null,
+      "format": null,
+      "line_pct": "N/A",
+      "branch_pct": "N/A",
+      "raw": [],
+      "modules": {},
+      "uncovered": [],
+      "uncovered_omitted": {}
+    }
+  },
+  "benchmark": {
+    "status": "completed",
+    "command": "TMPDIR=tests/tmp node tests/benchmark/b_run_all.bench.mjs",
+    "exit_code": 0,
+    "total": 7,
+    "duration_ms": 1396.25,
+    "metrics_summary": {
+      "BM-artifact_contract-001": {
+        "ops_per_sec": 94833.5,
+        "avg_us": 10.545
+      },
+      "BM-pricing_catalog-001": {
+        "ops_per_sec": 13845.3,
+        "avg_us": 72.227
+      },
+      "BM-pricing_presentation-001": {
+        "ops_per_sec": 11920683.4,
+        "avg_us": 0.084
+      },
+      "BM-pricing_presentation-002": {
+        "ops_per_sec": 2831391,
+        "avg_us": 0.353
+      },
+      "BM-provider_brand-001": {
+        "ops_per_sec": 86528935,
+        "avg_us": 0.012
+      },
+      "BM-quota_policy_contract-001": {
+        "ops_per_sec": 238312.8,
+        "avg_us": 4.196
+      },
+      "BM-website_contract-001": {
+        "ops_per_sec": 2271.5,
+        "avg_us": 440.247
+      }
+    },
+    "report": "tests/docs/reports/b_report_latest.md"
+  },
+  "summary_report": "tests/docs/reports/all_report_latest.md"
+}

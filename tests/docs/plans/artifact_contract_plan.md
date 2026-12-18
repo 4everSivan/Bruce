@@ -1,6 +1,6 @@
 # `artifact_contract` 模块测试计划
 
-> **module**: artifact_contract ｜ **type**: module_plan ｜ **updated_at**: 2026-11-02 ｜ **status**: active
+> **module**: artifact_contract ｜ **type**: module_plan ｜ **updated_at**: 2026-12-14 ｜ **status**: active
 
 ## 1. 功能点 ↔ 用例 ID ↔ 源码符号 双向追溯矩阵
 

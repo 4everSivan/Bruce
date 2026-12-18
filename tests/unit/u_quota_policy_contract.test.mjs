@@ -18,6 +18,7 @@ const readJson = (relative) => JSON.parse(readFileSync(join(repoRoot, relative),
 const quota = readJson(local.quota_policy_path);
 const carry = readJson(local.quota_carry_over_path);
 const refresh = readJson(local.refresh_policy_path);
+const alert = readJson(local.quota_alert_state_path);
 
 function assertUniqueNames(cases, label) {
   const names = cases.map((item) => item.name);
@@ -104,4 +105,48 @@ test("UT-quota_policy_contract-004: 刷新边界用例结构", () => {
       }
     }
   }
+});
+
+// @case: UT-quota_policy_contract-005
+// @feature: FP-quota_policy_contract-05
+// @scenario: normal
+test("UT-quota_policy_contract-005: 预警状态机用例结构", () => {
+  // Arrange
+  const modes = new Set(local.allowed_window_modes);
+  const names = alert.cases.map((item) => item.name);
+  let legacyMissingKeys = 0;
+  // Act + Assert
+  assert.equal(alert.version, 1, "quota-alert-state-parity.version 必须为 1");
+  assert.equal(names.length, local.expected_alert_case_count, "预警用例条数漂移");
+  assert.equal(new Set(names).size, names.length, "预警用例名称必须唯一");
+
+  for (const item of alert.cases) {
+    assert.equal(typeof item.deliverable, "boolean", `${item.name}.deliverable`);
+    assert.ok(item.previousState === null || item.previousState === undefined || item.previousState.version === 1,
+      `${item.name}.previousState.version`);
+    assert.ok(Array.isArray(item.steps) && item.steps.length > 0, `${item.name}.steps 必须为非空数组`);
+    for (const step of item.steps) {
+      assert.ok(Number.isFinite(step.nowMs), `${item.name} 步 nowMs 必须为有限数字`);
+      assert.ok(Array.isArray(step.services), `${item.name} 步 services 必须为数组`);
+      assert.equal(typeof step.expected.windowId, "string", `${item.name}.expected.windowId`);
+      assert.ok(step.expected.windowId.length > 0, `${item.name}.expected.windowId 为空`);
+      assert.ok(Array.isArray(step.expected.eventTiers), `${item.name}.expected.eventTiers`);
+      for (const tier of step.expected.eventTiers) assert.ok(Number.isFinite(tier), `${item.name} 事件档位非法`);
+      assert.ok(Number.isFinite(step.expected.deliveredTier), `${item.name}.expected.deliveredTier`);
+      for (const service of step.services) {
+        for (const window of service.windows || []) {
+          assert.ok(Number.isFinite(window.usedPercent), `${item.name}.${service.id} usedPercent 非法`);
+          if (item.name === local.legacy_alert_case && !("windowKey" in window)) {
+            legacyMissingKeys += 1;
+            assert.ok(!("windowMode" in window), "legacy 用例缺 windowKey 时应同时缺 windowMode");
+            continue;
+          }
+          assert.equal(typeof window.windowKey, "string", `${item.name}.${service.id} windowKey`);
+          assert.ok(window.windowKey.length > 0, `${item.name}.${service.id} windowKey 为空`);
+          assert.ok(modes.has(window.windowMode), `${item.name}.${service.id} windowMode 非法: ${window.windowMode}`);
+        }
+      }
+    }
+  }
+  assert.ok(legacyMissingKeys > 0, "legacy_without_window_key 应至少保留一个缺省 windowKey 的窗口");
 });
