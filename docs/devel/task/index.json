@@ -286,7 +286,7 @@
       "branch_note": "2026-10-06 用户指示: Windows 适配全程不开特性分支, 直接在 main 开发"
     },
     "T41": {
-      "status": "pending",
+      "status": "completed",
       "title": "Ollama 订阅额度接入（macOS + 共享采集层）",
       "version": "0.21.0",
       "branch": "feat/T41-ollama-quota",
