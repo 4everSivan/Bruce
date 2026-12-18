@@ -25,6 +25,10 @@ extension BruceOnboardingCoreHarness {
             "kimi 不参与 OAuth 轮换"
         )
         try coreExpect(
+            !CredentialRotationMerge.supportsAccountScopedRotation(forProvider: "ollama"),
+            "ollama API Key 不参与 OAuth 轮换"
+        )
+        try coreExpect(
             !CredentialRotationMerge.supportsAccountScopedRotation(forProvider: "unknown"),
             "未知 provider 不得轮换"
         )
@@ -45,6 +49,20 @@ extension BruceOnboardingCoreHarness {
             merged == nil,
             "stepfun 不再参与轮换写回, got \(merged ?? "nil")"
         )
+    }
+
+    /// T41: ollama API Key 不参与 OAuth 轮换, 无令牌写回.
+    static func rotationMergeOllamaRejected() throws {
+        let merged = CredentialRotationMerge.mergedAccountJSON(
+            existingCredentialJSON: "ollama-old-key",
+            update: CredentialRotationUpdate(
+                provider: "ollama",
+                accountId: "acc-1",
+                tokens: ["access_token": "new-token"]
+            ),
+            providerID: .ollama
+        )
+        try coreExpect(merged == nil, "ollama 不轮换必须返回 nil, got \(merged ?? "nil")")
     }
 
     /// kimi: API key 不参与 OAuth 轮换.

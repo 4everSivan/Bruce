@@ -6,7 +6,7 @@
 
 | 用例 ID | 用例标题 | 关联功能点 | 场景类型 (`normal`/`boundary`/`exception`) | 目标源码符号 | 绑定测试函数 | 状态 |
 |---|---|---|---|---|---|---|
-| `UT-website_contract-001` | 11 类本地会话与 11 家云端订阅数据源及图标完整 | `FP-website_contract-01` | `normal` | `website/js/data.js :: window.BRUCE_DATA.sources` | `test_ut_website_contract_001_sources_and_assets` | `active` |
+| `UT-website_contract-001` | 11 类本地会话与 12 家云端订阅数据源及图标完整 | `FP-website_contract-01` | `normal` | `website/js/data.js :: window.BRUCE_DATA.sources` | `test_ut_website_contract_001_sources_and_assets` | `active` |
 | `UT-website_contract-002` | 官网 HTML 保留构建占位符、关键锚点且无自指套话 | `FP-website_contract-02` | `boundary` | `website/index.html :: 占位符与关键锚点` | `test_ut_website_contract_002_build_placeholders_and_anchors` | `active` |
 | `UT-website_contract-003` | 面板图例与分析工作台保持原生克制 | `FP-website_contract-03` | `normal` | `website/js/{panel,analysis,egress}.js :: 主题变量与图形` | `test_ut_website_contract_003_restraint_and_orbit_gauge` | `active` |
 | `UT-website_contract-004` | 样张使用连续过渡与持久骨架并强制开启动效 | `FP-website_contract-04` | `boundary` | `website/css/*.css` + `js/{panel,site,egress,analysis}.js` | `test_ut_website_contract_004_continuous_transitions_and_skeletons` | `active` |
@@ -15,15 +15,15 @@
 
 ## 2. 用例规格详情
 
-### UT-website_contract-001: 11 类本地会话与 11 家云端订阅数据源及图标完整
+### UT-website_contract-001: 11 类本地会话与 12 家云端订阅数据源及图标完整
 
 - **关联功能点**：`FP-website_contract-01`（数据源名录与品牌资产完整）
 - **目标符号**：`website/js/data.js :: window.BRUCE_DATA.sources`
 - **场景类型**：`normal`
-- **前置条件与夹具**：`website_contract_fixtures.json` 的 `site_root`、`expected_agent_sources`（11）、`expected_provider_sources`（11）
+- **前置条件与夹具**：`website_contract_fixtures.json` 的 `site_root`、`expected_agent_sources`（11）、`expected_provider_sources`（12）
 - **输入参数（Given / When）**：`node:vm` 执行 `data.js` 后读取 `window.BRUCE_DATA`
 - **预期结果与断言（Then）**：
-  1. `BRUCE_DATA` 挂载到 `window`，`agents` 与 `providers` 长度均为 11
+  1. `BRUCE_DATA` 挂载到 `window`，`agents` 长度 11，`providers` 长度 12
   2. 每行 `name` 与 `tag` 为非空字符串
   3. `icon` 指向的 `assets/provider-icons/<icon>.svg` 存在
   4. `image` 指向的 `assets/agent-icons/<image>.png`、`logo` 指向的 `assets/agent-icons/<logo>.svg` 存在

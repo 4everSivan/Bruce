@@ -64,6 +64,7 @@ struct SubscriptionCredentialsHarness {
         try await zhipuNotInjectedWithoutCredential()
         try await clineInjectedWhenCredentialPresent()
         try await clineNotInjectedWithoutCredential()
+        try await ollamaInjectedWhenCredentialPresent()
         try await stepfunInjectsAPIKeyAndSkipsLegacy()
         try await grokBotInjectsOAuthTokensAndSkipsLegacyT39()
         try await grokBotNotInjectedWhenDisabledOrInvalid()
@@ -73,7 +74,7 @@ struct SubscriptionCredentialsHarness {
         try enabledQuotaProvidersFollowEnabledFlag()
         try await scopedInputCarriesOnlyLiveContractFields()
         try await scopedRunInputForGrokBotCarriesOAuthCredentials()
-        print("Subscription credentials tests passed: 42")
+        print("Subscription credentials tests passed: 43")
     }
 
     /// C278: StepFun 注入新 API Key 形状, 跳过旧网页登录令牌记录 (fail-closed).
@@ -495,6 +496,34 @@ struct SubscriptionCredentialsHarness {
         } else {
             throw CredentialsTestFailure.expectation("cline api_key 应为字符串")
         }
+    }
+
+    /// T41: Ollama 裸 key 账号注入 ollamaQuotaAccounts (多账号形状).
+    private static func ollamaInjectedWhenCredentialPresent() async throws {
+        let (provider, store, _) = try makeProvider(enabled: [.ollama], credentials: [:])
+        let accounts = ProviderAccountStore(provider: .ollama, credentialStore: store)
+        let accountID = ProviderAccountIDGenerator.ollamaAccountID(apiKey: "ollama-fixture-key")
+        _ = try accounts.addAccount(
+            accountID: accountID,
+            displayName: "Ollama · 账号 1",
+            credentialJSON: "ollama-fixture-key"
+        )
+        let (_, credentials) = try await runInput(provider)
+        guard case .object(let injected)? = credentials["ollamaQuotaAccounts"],
+              case .object(let payload)? = injected[accountID] else {
+            throw CredentialsTestFailure.expectation(
+                "ollamaQuotaAccounts 未注入: \(credentials.keys.sorted())"
+            )
+        }
+        try credentialsExpect(
+            payload["display_name"] == .string("Ollama · 账号 1")
+                && payload["api_key"] == .string("ollama-fixture-key"),
+            "Ollama 注入形状应为 {display_name, api_key}: \(payload)"
+        )
+        try credentialsExpect(
+            Set(payload.keys) == ["display_name", "api_key"],
+            "Ollama 账号条目只允许 display_name/api_key: \(payload.keys.sorted())"
+        )
     }
 
     private static func clineNotInjectedWithoutCredential() async throws {

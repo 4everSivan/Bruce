@@ -17,6 +17,8 @@ public enum SubscriptionProviderID: String, Codable, Sendable, CaseIterable {
     case cline
     /// Grok Bot 订阅周用量 (T40): 独立 PKCE OAuth 登录 + 在线查额与自动刷新.
     case grokBot
+    /// Ollama 订阅额度 (T41): API Key 直连 /api/balance + /api/me.
+    case ollama
 }
 
 // MARK: - SubscriptionVerificationStatus

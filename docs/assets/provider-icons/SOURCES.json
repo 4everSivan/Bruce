@@ -74,6 +74,12 @@
       "library": "ZCode 官方 App 图标字形重绘 (黑底白 Z)",
       "license": "品牌官方资源, 用于指示性识别",
       "url": "https://zcode.z.ai/"
+    },
+    "ollama": {
+      "file": "ollama.svg",
+      "library": "Simple Icons",
+      "license": "CC0-1.0",
+      "url": "https://cdn.simpleicons.org/ollama"
     }
   },
   "agent_icons": {

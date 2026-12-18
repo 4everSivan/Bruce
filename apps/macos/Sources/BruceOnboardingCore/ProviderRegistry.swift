@@ -30,6 +30,8 @@ public enum InjectionKind: Sendable, Equatable {
     /// 顶层 `grokBotQuotaAccounts` = {accountKey: {display_name, access_token, refresh_token?, expiry?}} 映射 (T40);
     /// 独立 PKCE OAuth 凭证, 支持多账号与自动续期.
     case grokBotQuotaAccounts
+    /// 顶层 `ollamaQuotaAccounts` = {accountID: {display_name, api_key}} 映射 (T41)
+    case ollamaQuotaAccounts
 }
 
 // MARK: - ConfiguredRule
@@ -249,6 +251,13 @@ public enum ProviderRegistry {
                 id: .grokBot,
                 credentialAccounts: [SubscriptionCredentialAccount.grokBotAccount],
                 injectionKind: .grokBotQuotaAccounts,
+                configuredRule: .allCredentialAccountsNonEmpty
+            )
+        case .ollama:
+            return ProviderDescriptor(
+                id: .ollama,
+                credentialAccounts: [SubscriptionCredentialAccount.ollamaAPIKey],
+                injectionKind: .ollamaQuotaAccounts,
                 configuredRule: .allCredentialAccountsNonEmpty
             )
         }

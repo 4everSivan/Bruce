@@ -57,6 +57,7 @@ package enum BrandRegistryGenerated {
         ("step", "stepfun"),
         ("cline", "cline"),
         ("jev", "jev"),
+        ("ollama", "ollama"),
     ]
 
     /// 多账号分组展示名 (C268)。
@@ -69,6 +70,7 @@ package enum BrandRegistryGenerated {
         "grokBot": "Grok Bot",
         "jev": "Jev",
         "kimi": "Kimi",
+        "ollama": "Ollama",
         "opencodeGo": "OpenCode",
         "stepfun": "StepFun",
         "volcengine": "火山引擎",

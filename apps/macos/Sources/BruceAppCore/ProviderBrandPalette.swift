@@ -33,16 +33,18 @@ package enum ProviderBrandPalette {
             return "#e551ba"
         case "cline":
             return "#18181b"
+        case "ollama":
+            return "#000000"
         default:
             return "#8e8e93"
         }
     }
 
-    /// 深色品牌色 (grok / grokBot / zhipu / cline): Nothing 主题深色表面不可读,
+    /// 深色品牌色 (grok / grokBot / zhipu / cline / ollama): Nothing 主题深色表面不可读,
     /// `grokBot` 保持白色球体 `#FFFFFF`, 其余退回 secondary 灰 `#999999`。
     package static func isDarkBrand(_ providerID: String) -> Bool {
         switch providerID {
-        case "grok", "grokBot", "zhipu", "cline":
+        case "grok", "grokBot", "zhipu", "cline", "ollama":
             return true
         default:
             return false

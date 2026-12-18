@@ -16,7 +16,7 @@
 
 | Provider | 来源 | 许可证 |
 |---|---|---|
-| kimi / deepseek / claude / cline / opencodeGo | Simple Icons | CC0-1.0 |
+| kimi / deepseek / claude / cline / opencodeGo / ollama | Simple Icons | CC0-1.0 |
 | volcengine / stepfun | theSVG（Iconify `thesvg` 集） | MIT |
 | codex（ChatGPT）/ grok | SVG Logos（Iconify `logos` 集） | CC0-1.0 |
 | zhipu（Z.ai） | z.ai 官方站点 `logo.svg`，取 Z 字形图层 | 品牌官方资源 |

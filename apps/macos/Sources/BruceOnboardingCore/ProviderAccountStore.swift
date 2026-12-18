@@ -151,6 +151,8 @@ public enum ProviderAccountKeys {
         case .grokBot:
             // T39 新增 provider, 自始即走多账号存储, 无旧单条键.
             return []
+        case .ollama:
+            return [SubscriptionCredentialAccount.ollamaAPIKey]
         }
     }
 }
@@ -207,6 +209,11 @@ public enum ProviderAccountIDGenerator {
 
     /// Cline / ClinePass: API key SHA-256 前 16 位.
     public static func clineAccountID(apiKey: String) -> String {
+        ProviderAccountKeys.sha256Hex(apiKey)
+    }
+
+    /// Ollama: API Key SHA-256 前 16 位 (T41).
+    public static func ollamaAccountID(apiKey: String) -> String {
         ProviderAccountKeys.sha256Hex(apiKey)
     }
 }
@@ -670,6 +677,11 @@ public final class ProviderAccountStore: @unchecked Sendable {
             return false // Codex 已有独立的多账号体系
         case .grokBot:
             return false // 无旧单条键 (legacyKeys 为空, 上方已提前返回)
+        case .ollama:
+            let key = legacyValues[0]
+            accountID = ProviderAccountIDGenerator.ollamaAccountID(apiKey: key)
+            displayName = defaultName()
+            credentialJSON = key
         }
 
         let added = try addAccount(

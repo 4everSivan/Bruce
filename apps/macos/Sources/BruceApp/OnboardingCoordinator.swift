@@ -306,6 +306,11 @@ final class OnboardingCoordinator: ObservableObject {
         subscriptions.saveAndVerifyCline(apiKey: apiKey, completion: completion)
     }
 
+    /// T41: Ollama 订阅 API Key 录入并在线试查.
+    func saveAndVerifyOllama(apiKey: String, completion: @escaping (Bool) -> Void = { _ in }) {
+        subscriptions.saveAndVerifyOllama(apiKey: apiKey, completion: completion)
+    }
+
     func importClaudeFromLocal(completion: @escaping (Bool) -> Void = { _ in }) {
         subscriptions.importClaudeFromLocal(completion: completion)
     }

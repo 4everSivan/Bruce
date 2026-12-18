@@ -25,6 +25,7 @@
     "grok",
     "grokBot",
     "kimi",
+    "ollama",
     "opencodeGo",
     "stepfun",
     "volcengine",

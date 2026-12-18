@@ -98,6 +98,8 @@ struct BruceOnboardingCoreHarness {
         try await verifierDeepSeekFailClosed()
         try await verifierStepFunOfficialUsageSuccess()
         try await verifierStepFunFailClosed()
+        try await verifierOllamaSuccess()
+        try await verifierOllamaFailClosed()
         try verifierKimiAPIKeyMappings()
         try verifierVolcengineCredentialsMappings()
         try verifierZhipuCredentialsMappings()
@@ -121,6 +123,7 @@ struct BruceOnboardingCoreHarness {
         try codexExpiryPriorityExpiresInOverJWTAndFallback()
         try rotationMergeMapsKnownProviders()
         try rotationMergeStepFunSupported()
+        try rotationMergeOllamaRejected()
         try rotationMergeKimiRejected()
         try rotationMergeCodexRejected()
         try rotationMergeFiltersKeysAndRejectsUnknown()
@@ -181,6 +184,8 @@ struct BruceOnboardingCoreHarness {
         try clineCredentialAccountsAndRegistry()
         try clineEvaluatorValidAndMalformed()
         try clineStoredCredentialParserRawKey()
+        try ollamaCredentialAccountsAndRegistry()
+        try ollamaStoredCredentialParserRawKey()
         try pricingCatalogMatchesCollectorRows()
         try pricingOverrideSelectionMatchesCollector()
         try providerAccountNamingDefaultsAndValidation()
@@ -192,7 +197,7 @@ struct BruceOnboardingCoreHarness {
         try grokBotAccountKeyAndJWTContract()
         try grokBotPollEvaluatorAndRotationContract()
         try grokBotRegistryAndDispatch()
-        print("BruceOnboardingCore tests passed: 184")
+        print("BruceOnboardingCore tests passed: 188")
     }
 
     static func launchAtLoginConfigPersistenceRoundTrip() throws {

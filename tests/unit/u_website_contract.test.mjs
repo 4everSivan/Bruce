@@ -24,7 +24,7 @@ const data = context.window.BRUCE_DATA;
 // @case: UT-website_contract-001
 // @feature: FP-website_contract-01
 // @scenario: normal
-test("UT-website_contract-001: 官网 11 类本地会话与 11 家云端订阅数据源及图标完整", () => {
+test("UT-website_contract-001: 官网 11 类本地会话与 12 家云端订阅数据源及图标完整", () => {
   // Arrange
   const agents = data.sources.agents;
   const providers = data.sources.providers;

@@ -1,10 +1,11 @@
 use crate::{
     bounded_http_body, codex_service_id, parse_claude_usage, parse_codex_usage,
-    parse_deepseek_balance, parse_grok_usage, parse_kimi_usage, parse_opencode_go_usage,
-    parse_stepfun_usage, parse_volcengine_usage, parse_zhipu_usage, resolve_service_catalog,
-    service_template, AccountDescriptor, CancellationToken, CatalogInput, CodexProvider,
-    HttpClient, HttpRequest, HttpResponse, ProviderError, ProviderRequest, QuotaProvider,
-    StepFunProvider, UreqHttpClient, ZhipuProvider, STEPFUN_USAGE_URL,
+    parse_deepseek_balance, parse_grok_usage, parse_kimi_usage, parse_ollama_balance,
+    parse_opencode_go_usage, parse_stepfun_usage, parse_volcengine_usage, parse_zhipu_usage,
+    resolve_service_catalog, service_template, AccountDescriptor, CancellationToken, CatalogInput,
+    CodexProvider, HttpClient, HttpRequest, HttpResponse, OllamaProvider, ProviderError,
+    ProviderRequest, QuotaProvider, StepFunProvider, UreqHttpClient, ZhipuProvider,
+    OLLAMA_BALANCE_URL, OLLAMA_ME_URL, STEPFUN_USAGE_URL,
 };
 use collector_runtime::RuntimeLimits;
 use serde_json::{json, Value};
@@ -198,6 +199,7 @@ fn provider_registry_resolves_only_supported_stable_app_ids() {
         "grok",
         "codex",
         "stepfun",
+        "ollama",
     ] {
         assert_eq!(super::provider_for_app(app).unwrap().app(), app);
     }
@@ -993,4 +995,224 @@ fn stepfun_provider_rejects_legacy_oasis_token_credential() {
         .unwrap_err();
     assert_eq!(error.diagnostic.code, "PROVIDER_INVALID_CREDENTIAL");
     assert!(http.requests().is_empty());
+}
+
+fn ollama_balance_payload() -> Value {
+    json!({
+        "included": {
+            "balance_usd": 72.5,
+            "allowance_usd": 100,
+            "period": {
+                "from": "2026-09-15T09:30:00Z",
+                "until": "2026-10-15T09:30:00Z"
+            }
+        },
+        "purchased": {"balance_usd": 25}
+    })
+}
+
+#[test]
+fn ollama_parser_maps_current_plan_monthly_window_and_extra() {
+    let result = parse_ollama_balance(&ollama_balance_payload(), Some("pro"))
+        .unwrap()
+        .unwrap();
+    assert_eq!(result["kind"], "windows");
+    assert_eq!(result["plan"], "pro");
+    assert_eq!(result["balance"], 25.0);
+    assert_eq!(result["currency"], "USD");
+    assert_eq!(result["extra"], "额度剩余 $72.50 / $100");
+    let windows = result["windows"].as_array().unwrap();
+    assert_eq!(windows.len(), 1);
+    assert_eq!(windows[0]["label"], "每月窗口");
+    assert_eq!(windows[0]["windowKey"], "monthly");
+    assert_eq!(windows[0]["windowMode"], "block");
+    assert_eq!(windows[0]["windowMinutes"], 43_200);
+    assert!((windows[0]["usedPercent"].as_f64().unwrap() - 27.5).abs() < 0.001);
+    assert_eq!(windows[0]["resetsAt"], 1_792_056_600_i64);
+}
+
+#[test]
+fn ollama_parser_clamps_usage_and_omits_zero_balance() {
+    let mut exhausted = ollama_balance_payload();
+    exhausted["included"]["balance_usd"] = json!(0.0);
+    exhausted["purchased"]["balance_usd"] = json!(0.0);
+    let result = parse_ollama_balance(&exhausted, None).unwrap().unwrap();
+    assert_eq!(result["kind"], "windows");
+    assert!(result["plan"].is_null());
+    assert_eq!(result["windows"][0]["usedPercent"], 100.0);
+    assert!(result.get("balance").is_none());
+    assert_eq!(result["currency"], "USD");
+    assert_eq!(result["extra"], "额度剩余 $0 / $100");
+}
+
+#[test]
+fn ollama_parser_maps_pay_as_you_go_to_balance_kind() {
+    let payload = json!({
+        "included": {"balance_usd": 0.0, "allowance_usd": 0},
+        "purchased": {"balance_usd": 12.5}
+    });
+    let result = parse_ollama_balance(&payload, None).unwrap().unwrap();
+    assert_eq!(result["kind"], "balance");
+    assert!(result["windows"].as_array().unwrap().is_empty());
+    assert_eq!(result["balance"], 12.5);
+    assert_eq!(result["currency"], "USD");
+    assert!(result.get("extra").is_none());
+    assert!(result["plan"].is_null());
+}
+
+#[test]
+fn ollama_parser_maps_legacy_session_and_weekly_windows() {
+    let payload = json!({
+        "included": {
+            "session": {"remaining_percent": 75, "resets_at": "2026-10-01T07:00:00Z"},
+            "weekly": {"remaining_percent": 40, "resets_at": "2026-10-05T00:00:00Z"}
+        },
+        "purchased": {"balance_usd": 25}
+    });
+    let result = parse_ollama_balance(&payload, None).unwrap().unwrap();
+    assert_eq!(result["kind"], "windows");
+    assert!(result["plan"].is_null());
+    assert_eq!(result["balance"], 25.0);
+    assert_eq!(result["currency"], "USD");
+    assert!(result.get("extra").is_none());
+    let windows = result["windows"].as_array().unwrap();
+    assert_eq!(windows.len(), 2);
+    assert_eq!(windows[0]["label"], "会话窗口");
+    assert_eq!(windows[0]["windowKey"], "five_hour");
+    assert_eq!(windows[0]["windowMinutes"], 300);
+    assert_eq!(windows[0]["usedPercent"], 25.0);
+    assert_eq!(windows[0]["resetsAt"], 1_790_838_000_i64);
+    assert_eq!(windows[1]["label"], "每周窗口");
+    assert_eq!(windows[1]["windowKey"], "weekly");
+    assert_eq!(windows[1]["windowMinutes"], 10_080);
+    assert_eq!(windows[1]["usedPercent"], 60.0);
+    assert_eq!(windows[1]["resetsAt"], 1_791_158_400_i64);
+}
+
+#[test]
+fn ollama_parser_fails_closed_on_missing_fields() {
+    assert_eq!(
+        parse_ollama_balance(&json!({}), None)
+            .unwrap_err()
+            .diagnostic
+            .code,
+        "PROVIDER_INVALID_PAYLOAD"
+    );
+    assert_eq!(
+        parse_ollama_balance(&json!({"included": {}, "purchased": {}}), None)
+            .unwrap_err()
+            .diagnostic
+            .code,
+        "PROVIDER_INVALID_PAYLOAD"
+    );
+    let missing_balance = json!({
+        "included": {"allowance_usd": 100, "period": {"until": "2026-10-15T09:30:00Z"}},
+        "purchased": {"balance_usd": 0}
+    });
+    assert_eq!(
+        parse_ollama_balance(&missing_balance, None)
+            .unwrap_err()
+            .diagnostic
+            .code,
+        "PROVIDER_INVALID_PAYLOAD"
+    );
+    let broken_legacy = json!({
+        "included": {"session": {"resets_at": "2026-10-01T07:00:00Z"}},
+        "purchased": {"balance_usd": 0}
+    });
+    assert_eq!(
+        parse_ollama_balance(&broken_legacy, None)
+            .unwrap_err()
+            .diagnostic
+            .code,
+        "PROVIDER_INVALID_PAYLOAD"
+    );
+}
+
+#[test]
+fn ollama_provider_queries_balance_then_me_with_bearer_api_key() {
+    let http = FixtureHttp::new(vec![
+        response(&serde_json::to_string(&ollama_balance_payload()).unwrap()),
+        response(r#"{"id":"u1","email":"llama@example.com","name":"llama","plan":"pro"}"#),
+    ]);
+    let request = provider_request("ollama", json!({ "api_key": "ollama-fixture-key" }));
+    let result = OllamaProvider
+        .query(&request, &http, &CancellationToken::default())
+        .unwrap()
+        .unwrap();
+    assert_eq!(result["kind"], "windows");
+    assert_eq!(result["plan"], "pro");
+    assert_eq!(result["balance"], 25.0);
+    let requests = http.requests();
+    assert_eq!(requests.len(), 2);
+    assert_eq!(requests[0].method, "GET");
+    assert_eq!(requests[0].url, OLLAMA_BALANCE_URL);
+    assert_eq!(
+        requests[0].headers["Authorization"],
+        "Bearer ollama-fixture-key"
+    );
+    assert_eq!(requests[0].headers["Accept"], "application/json");
+    assert!(requests[0].body.is_none());
+    assert_eq!(requests[1].method, "POST");
+    assert_eq!(requests[1].url, OLLAMA_ME_URL);
+    assert_eq!(
+        requests[1].headers["Authorization"],
+        "Bearer ollama-fixture-key"
+    );
+    assert_eq!(requests[1].body.as_deref(), Some(&[][..]));
+}
+
+#[test]
+fn ollama_provider_me_failure_keeps_balance_and_null_plan() {
+    for me_response in [
+        Ok(HttpResponse {
+            status: 503,
+            body: b"{\"error\":\"unavailable\"}".to_vec(),
+        }),
+        Ok(HttpResponse {
+            status: 401,
+            body: b"{}".to_vec(),
+        }),
+        response("{}"),
+        Err(ProviderError::new(
+            "PROVIDER_TRANSPORT_ERROR",
+            "request",
+            "boom",
+            true,
+        )),
+    ] {
+        let http = FixtureHttp::new(vec![
+            response(&serde_json::to_string(&ollama_balance_payload()).unwrap()),
+            me_response,
+        ]);
+        let request = provider_request("ollama", json!({ "api_key": "ollama-fixture-key" }));
+        let result = OllamaProvider
+            .query(&request, &http, &CancellationToken::default())
+            .unwrap()
+            .unwrap();
+        assert_eq!(result["kind"], "windows");
+        assert!(result["plan"].is_null());
+        assert_eq!(result["balance"], 25.0);
+        assert_eq!(http.requests().len(), 2);
+    }
+}
+
+#[test]
+fn ollama_provider_maps_auth_permission_and_rate_limit_failures() {
+    for (status, expected) in [
+        (401, "PROVIDER_AUTH_REJECTED"),
+        (403, "PROVIDER_PERMISSION_DENIED"),
+        (429, "PROVIDER_RATE_LIMIT"),
+    ] {
+        let http = FixtureHttp::new(vec![Ok(HttpResponse {
+            status,
+            body: b"{}".to_vec(),
+        })]);
+        let request = provider_request("ollama", json!({ "api_key": "ollama-fixture-key" }));
+        let error = OllamaProvider
+            .query(&request, &http, &CancellationToken::default())
+            .unwrap_err();
+        assert_eq!(error.diagnostic.code, expected, "HTTP {status}");
+        assert_eq!(http.requests().len(), 1, "失败时不得请求 /api/me");
+    }
 }

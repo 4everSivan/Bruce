@@ -47,6 +47,7 @@ const ICONS = {
   opencodeGo: ["opencode.svg", null, null],
   stepfun: ["stepfun.svg", null, null],
   cline: ["cline.svg", null, null],
+  ollama: ["ollama.svg", null, null],
   zcode: ["zcode.svg", null, null],
 };
 

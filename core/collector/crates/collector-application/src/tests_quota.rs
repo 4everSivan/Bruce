@@ -448,6 +448,92 @@ fn application_queries_stepfun_with_official_api_key_and_usage_endpoint() {
     );
 }
 
+#[test]
+fn application_queries_ollama_balance_and_plan_with_bearer_api_key() {
+    let request: BridgeRequest = serde_json::from_value(json!({
+        "schemaVersion": 1,
+        "runId": "12345678-1234-4234-9234-123456789abc",
+        "module": "agent-usage",
+        "timeouts": {
+            "externalRequestSeconds": 10,
+            "moduleSeconds": 90
+        },
+        "context": {
+            "now": "2026-10-01T08:00:00Z",
+            "capabilities": ["externalQuotas"]
+        },
+        "credentials": {
+            "ollamaQuotaAccounts": {
+                "ollama-acc": {
+                    "display_name": "Ollama · 账号 1",
+                    "api_key": "ollama-fixture-key"
+                }
+            }
+        }
+    }))
+    .unwrap();
+
+    struct OllamaMockHttp {
+        requests: std::sync::Mutex<Vec<HttpRequest>>,
+    }
+    impl HttpClient for OllamaMockHttp {
+        fn send(
+            &self,
+            req: HttpRequest,
+            _cancellation: &collector_runtime::CancellationToken,
+        ) -> Result<HttpResponse, ProviderError> {
+            self.requests.lock().unwrap().push(req.clone());
+            let body = if req.url.ends_with("/api/balance") {
+                json!({
+                    "included": {
+                        "balance_usd": 72.5,
+                        "allowance_usd": 100,
+                        "period": {"from": "2026-09-15T09:30:00Z", "until": "2026-10-15T09:30:00Z"}
+                    },
+                    "purchased": {"balance_usd": 25}
+                })
+            } else {
+                json!({"id": "u1", "email": "llama@example.com", "name": "llama", "plan": "pro"})
+            };
+            Ok(HttpResponse {
+                status: 200,
+                body: serde_json::to_vec(&body).unwrap(),
+            })
+        }
+    }
+
+    let http = OllamaMockHttp {
+        requests: std::sync::Mutex::new(Vec::new()),
+    };
+    let output = collect_agent_usage_with_dependencies(&request, &http).unwrap();
+    assert!(
+        output.credential_updates.is_empty(),
+        "API Key 不产生轮换更新"
+    );
+    let services = output.artifact["services"].as_array().unwrap();
+    assert_eq!(services.len(), 1);
+    let service = &services[0];
+    assert_eq!(service["id"], "ollama_ollama-acc");
+    assert_eq!(service["app"], "ollama");
+    assert_eq!(service["provider"], "ollama");
+    assert_eq!(service["name"], "Ollama · 账号 1");
+    assert_eq!(service["status"], "ok");
+    assert_eq!(service["kind"], "windows");
+    assert_eq!(service["plan"], "pro");
+    assert_eq!(service["balance"], 25.0);
+    assert_eq!(service["currency"], "USD");
+    assert_eq!(service["extra"], "额度剩余 $72.50 / $100");
+    assert_eq!(service["windows"][0]["label"], "每月窗口");
+    let requests = http.requests.lock().unwrap();
+    assert_eq!(requests.len(), 2);
+    assert_eq!(requests[0].url, "https://ollama.com/api/balance");
+    assert_eq!(requests[1].url, "https://ollama.com/api/me");
+    assert_eq!(requests[1].method, "POST");
+    for req in requests.iter() {
+        assert_eq!(req.headers["Authorization"], "Bearer ollama-fixture-key");
+    }
+}
+
 /// 出口放行后的额度请求经真实 ureq 传输走一个接受连接但不应答的回环「代理」(C239):
 /// 探测 trace 由夹具直接给出 JP, 额度请求委托给真实 `UreqHttpClient`。
 struct AllowedThenStalledHttp {

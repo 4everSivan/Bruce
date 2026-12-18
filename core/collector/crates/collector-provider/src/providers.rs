@@ -3,8 +3,8 @@
 use crate::protobuf::parse_grok_usage;
 use crate::quota_parsers::{
     cline_pass_entitled, parse_claude_usage, parse_cline_usage_limits, parse_codex_usage,
-    parse_deepseek_balance, parse_jev_models, parse_kimi_usage, parse_opencode_go_usage,
-    parse_stepfun_usage, parse_volcengine_usage, parse_zhipu_usage,
+    parse_deepseek_balance, parse_jev_models, parse_kimi_usage, parse_ollama_balance,
+    parse_opencode_go_usage, parse_stepfun_usage, parse_volcengine_usage, parse_zhipu_usage,
 };
 use crate::signing::{volc_credential_field, volc_headers, volc_secret_candidates};
 use crate::{
@@ -13,7 +13,7 @@ use crate::{
     HttpClient, ProviderError, ProviderOutcome, ProviderRequest, QuotaProvider, CLAUDE_BETA_HEADER,
     CLAUDE_CLIENT_ID, CLAUDE_OAUTH_TOKEN_URL, CLAUDE_USAGE_URL, CLAUDE_USER_AGENT, CLINE_API_BASE,
     CODEX_USAGE_URL, DEEPSEEK_BALANCE_URL, GROK_BILLING_URL, JEV_MODELS_URL, KIMI_USAGE_URL,
-    OPENCODE_GO_USAGE_URL, STEPFUN_USAGE_URL, ZHIPU_QUOTA_PATH,
+    OLLAMA_BALANCE_URL, OLLAMA_ME_URL, OPENCODE_GO_USAGE_URL, STEPFUN_USAGE_URL, ZHIPU_QUOTA_PATH,
 };
 use collector_runtime::CancellationToken;
 use serde_json::{json, Value};
@@ -778,6 +778,70 @@ impl QuotaProvider for StepFunProvider {
             Some("StepFun API Key 无效或未订阅 Step Plan, 请重新配置"),
         )?;
         parse_stepfun_usage(&payload)
+    }
+}
+
+#[derive(Debug, Clone, Copy, Default)]
+pub struct OllamaProvider;
+
+impl QuotaProvider for OllamaProvider {
+    fn app(&self) -> &str {
+        "ollama"
+    }
+
+    /// T41: Ollama 云端额度: 先 GET /api/balance 再 POST /api/me 取套餐名。
+    /// `/api/me` 失败不影响余额输出 (plan 置空), 仅取消向上传播。
+    fn query(
+        &self,
+        request: &ProviderRequest,
+        http: &dyn HttpClient,
+        cancellation: &CancellationToken,
+    ) -> Result<Option<Value>, ProviderError> {
+        let Some(raw_api_key) =
+            optional_credential_string(request, &["api_key", "apiKey", "token"])?
+        else {
+            return Ok(None);
+        };
+        let api_key = raw_api_key.trim().trim_matches('"').trim();
+        let api_key = api_key.strip_prefix("Bearer ").unwrap_or(api_key).trim();
+        if api_key.is_empty() {
+            return Ok(None);
+        }
+        let headers = provider_headers(&[
+            ("Authorization", format!("Bearer {api_key}")),
+            ("Accept", "application/json".to_owned()),
+        ]);
+        let auth_error = "Ollama API Key 无效或账号已停用, 请重新配置";
+        let balance_payload = send_json(
+            request,
+            http,
+            cancellation,
+            "GET",
+            OLLAMA_BALANCE_URL.to_owned(),
+            headers.clone(),
+            None,
+            Some(auth_error),
+        )?;
+        let plan = match send_json(
+            request,
+            http,
+            cancellation,
+            "POST",
+            OLLAMA_ME_URL.to_owned(),
+            headers,
+            Some(Vec::new()),
+            Some(auth_error),
+        ) {
+            Ok(payload) => payload
+                .get("plan")
+                .and_then(Value::as_str)
+                .map(str::trim)
+                .filter(|value| !value.is_empty())
+                .map(str::to_owned),
+            Err(error) if error.diagnostic.code == "PROVIDER_CANCELLED" => return Err(error),
+            Err(_) => None,
+        };
+        parse_ollama_balance(&balance_payload, plan.as_deref())
     }
 }
 

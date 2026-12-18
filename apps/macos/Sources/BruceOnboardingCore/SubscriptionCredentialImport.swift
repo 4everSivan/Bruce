@@ -53,6 +53,7 @@ extension SubscriptionProviderID {
         case .jev: return "Jev"
         case .cline: return "Cline"
         case .grokBot: return "Grok Bot"
+        case .ollama: return "Ollama"
         }
     }
 

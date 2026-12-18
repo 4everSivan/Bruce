@@ -246,6 +246,64 @@ public struct ProviderConnectionVerifier: Sendable {
         }
     }
 
+    /// T41: Ollama 官方余额接口在线试查:
+    /// GET https://ollama.com/api/balance (Bearer API Key).
+    /// 200 通过; 401 判 key 无效; 403 判账号停用; 其余状态码与网络错误 fail-closed.
+    public func verifyOllama(
+        apiKey: String,
+        session: (any URLSessionProtocol)? = nil
+    ) async -> SubscriptionVerificationStatus {
+        let key = apiKey.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !key.isEmpty else {
+            return .failed(reason: "API Key 为空")
+        }
+        guard !key.contains(where: { $0.isWhitespace }) else {
+            return .failed(reason: "API Key 格式不合理")
+        }
+        guard let apiURL = URL(string: "https://ollama.com/api/balance") else {
+            return .failed(reason: "服务地址无效")
+        }
+        var request = URLRequest(url: apiURL, timeoutInterval: requestTimeout)
+        request.httpMethod = "GET"
+        request.setValue("Bearer \(key)", forHTTPHeaderField: "Authorization")
+        request.setValue("application/json", forHTTPHeaderField: "Accept")
+
+        let activeSession: any URLSessionProtocol
+        if let session {
+            activeSession = session
+        } else {
+            let configuration = URLSessionConfiguration.ephemeral
+            configuration.httpCookieStorage = nil
+            configuration.httpShouldSetCookies = false
+            configuration.urlCache = nil
+            let guardDelegate = SameHostRedirectGuard(trustedHost: "ollama.com")
+            activeSession = URLSession(
+                configuration: configuration,
+                delegate: guardDelegate,
+                delegateQueue: nil
+            )
+        }
+
+        do {
+            let (_, response) = try await activeSession.data(for: request)
+            guard let http = response as? HTTPURLResponse else {
+                return .failed(reason: "服务响应无效")
+            }
+            switch http.statusCode {
+            case 200:
+                return .ok
+            case 401:
+                return .failed(reason: "API Key 无效")
+            case 403:
+                return .failed(reason: "账号已停用")
+            default:
+                return .failed(reason: "服务返回 HTTP \(http.statusCode)")
+            }
+        } catch {
+            return .failed(reason: "网络不可达")
+        }
+    }
+
     /// TypeSafe Jev API key 结构校验: 非空且不含空白.
     /// 真实额度查询与模型列表由 collector 完成, 此处不发网络请求.
     public static func verifyJevAPIKey(_ apiKey: String) -> SubscriptionVerificationStatus {

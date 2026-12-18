@@ -197,6 +197,43 @@ extension SubscriptionService {
         }
     }
 
+    /// T41: Ollama API Key 录入. 保存裸 key 到 ollamaQuotaAccounts 后执行真实在线试查
+    /// (GET /api/balance): 200 通过; 401 key 无效; 403 账号停用; 其余 fail-closed.
+    func saveAndVerifyOllama(apiKey: String, completion: @escaping (Bool) -> Void = { _ in }) {
+        let key = apiKey.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !key.isEmpty else {
+            model.setSettingsError("请输入 Ollama API Key", for: .ollama)
+            completion(false)
+            return
+        }
+        guard !key.contains(where: { $0.isWhitespace }) else {
+            finishVerification(.ollama, status: .failed(reason: "API Key 格式不合理"))
+            completion(false)
+            return
+        }
+        Task { @MainActor in
+            model.setBusySubscription(true, for: .ollama)
+            defer { model.setBusySubscription(false, for: .ollama) }
+            let store = accountStore(for: .ollama)
+            let accountID = ProviderAccountIDGenerator.ollamaAccountID(apiKey: key)
+            guard saveProviderAccountCredential(
+                for: .ollama,
+                accountID: accountID,
+                credentialJSON: key
+            ) else {
+                completion(false)
+                return
+            }
+            model.setSubscriptionCredentialConfigured(true, for: .ollama)
+            if let summaries = try? store.summaries() {
+                model.setProviderAccountSummaries(summaries, for: .ollama)
+            }
+            let verifyStatus = await verifier.verifyOllama(apiKey: key)
+            finishVerification(.ollama, status: verifyStatus)
+            completion(verifyStatus == .ok)
+        }
+    }
+
     /// TypeSafe Jev: 录入 API Key 与可选账户余额.
     func saveAndVerifyJev(
         apiKey: String,
@@ -609,6 +646,19 @@ extension SubscriptionService {
             finishVerification(
                 .cline,
                 status: ProviderConnectionVerifier.verifyClineAPIKey(key)
+            )
+        case .ollama:
+            guard case let .apiKey(key) = StoredCredentialParser.parse(
+                provider: .ollama, credentialJSON: record.credentialJSON
+            ) else {
+                model.setSettingsError(
+                    "Ollama 凭证形态不兼容, 请重新填写 API Key", for: .ollama
+                )
+                return
+            }
+            finishVerification(
+                .ollama,
+                status: await verifier.verifyOllama(apiKey: key)
             )
         }
     }

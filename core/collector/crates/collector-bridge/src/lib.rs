@@ -66,6 +66,7 @@ pub const ALLOWED_CREDENTIAL_FIELDS: &[&str] = &[
     "stepfunQuotaAccounts",
     "jevQuotaAccounts",
     "clineQuotaAccounts",
+    "ollamaQuotaAccounts",
     "grokBotQuotaAccounts",
     "providerMeta",
 ];
@@ -953,6 +954,26 @@ mod tests {
                 .iter()
                 .all(|diagnostic| diagnostic.code != "BRIDGE_CREDENTIAL_SCOPE"),
             "clineQuotaAccounts 应通过凭据白名单: {:?}",
+            response.diagnostics
+        );
+    }
+
+    #[test]
+    fn ollama_quota_accounts_pass_credential_scope_validation() {
+        let mut value: Value = serde_json::from_str(&request()).unwrap();
+        value["credentials"]["ollamaQuotaAccounts"] = json!({
+            "acc-ollama-fixture": {
+                "display_name": "Ollama · 账号 1",
+                "api_key": "ollama-fixture-key"
+            }
+        });
+        let response = run_bytes(serde_json::to_vec(&value).unwrap().as_slice());
+        assert!(
+            response
+                .diagnostics
+                .iter()
+                .all(|diagnostic| diagnostic.code != "BRIDGE_CREDENTIAL_SCOPE"),
+            "ollamaQuotaAccounts 应通过凭据白名单: {:?}",
             response.diagnostics
         );
     }

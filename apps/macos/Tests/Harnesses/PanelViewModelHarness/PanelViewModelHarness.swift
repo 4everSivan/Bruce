@@ -262,6 +262,7 @@ struct PanelViewModelHarness {
         try ownRowFlagIsPreserved()
         try balanceSinksToBottom()
         try kimiDisabledBoosterExtraIsHidden()
+        try ollamaMonthlyAndPaygSections()
         try codexAccountsGroupIntoOneSection()
         try subscriptionIsNilWhenAllPlaceholders()
         try serviceErrorKeepsNoteAndDiagnoses()
@@ -332,7 +333,7 @@ struct PanelViewModelHarness {
         try subscriptionEmptyStatePolicyContracts()
         try balanceRowAmountMatchesTextContracts()
         try timelineAxisAndViewportMatchSharedParityFixture()
-        print("PanelViewModel tests passed: 75")
+        print("PanelViewModel tests passed: 76")
     }
 
     // 措辞映射矩阵: windowMinutes 优先, 容差约 2%.
@@ -495,6 +496,42 @@ struct PanelViewModelHarness {
         let vm = try subscriptionSections(services: [disabled, withBalance])
         try expect(vm[0].extraText == nil, "加量包未启用应隐藏: \(vm[0].extraText ?? "nil")")
         try expect(vm[1].extraText == "加量包余额 ¥12.00", "余额文案应保留: \(vm[1].extraText ?? "nil")")
+    }
+
+    // T41: Ollama 现行套餐每月窗口 + 充值胶囊 + 额度剩余小字; PAYG 余额型双槽.
+    private static func ollamaMonthlyAndPaygSections() throws {
+        let monthly = makeService(
+            id: "ollama",
+            name: "Ollama",
+            kind: "windows",
+            windows: [
+                makeWindow(label: "每月窗口", usedPercent: 27.5, windowMinutes: 43200),
+            ],
+            plan: "pro",
+            balance: 25,
+            currency: "USD",
+            extra: "额度剩余 $72.50 / $100"
+        )
+        let monthlySections = try subscriptionSections(services: [monthly])
+        try expect(monthlySections.count == 1, "Ollama 段数量错误")
+        let section = monthlySections[0]
+        try expect(section.name == "Ollama", "Ollama 段名错误: \(section.name)")
+        try expect(section.plan == "pro", "Ollama 套餐名应透传: \(section.plan ?? "nil")")
+        try expect(section.windows.map(\.label) == ["每月"], "Ollama 月度窗口标签错误: \(section.windows.map(\.label))")
+        try expect(section.balance?.amountText == "$ 25.00", "Ollama 充值胶囊错误: \(section.balance?.amountText ?? "nil")")
+        try expect(section.extraText == "额度剩余 $72.50 / $100", "Ollama 额度剩余小字错误: \(section.extraText ?? "nil")")
+
+        let payg = makeService(
+            id: "ollama",
+            name: "Ollama",
+            kind: "balance",
+            balance: 12.5,
+            currency: "USD"
+        )
+        let paygSections = try subscriptionSections(services: [payg])
+        try expect(paygSections.count == 1, "Ollama PAYG 段数量错误")
+        try expect(paygSections[0].windows.isEmpty, "PAYG 不应有窗口")
+        try expect(paygSections[0].balance?.amountText == "$ 12.50", "PAYG 余额文案错误: \(paygSections[0].balance?.amountText ?? "nil")")
     }
 
     // app=="codex" 的多账号分组成一张卡内多个账号子卡.
@@ -2058,11 +2095,17 @@ struct PanelViewModelHarness {
             ("grok-bot", "grokBot"),
             ("grokbot", "grokBot"),
             ("grok_a1b2", "grok"),
+            ("ollama", "ollama"),
+            ("ollama_abc123", "ollama"),
         ]
         for (input, expected) in providerIDCases {
             let got = SubscriptionPresentationPolicy.providerID(forServiceID: input)
             try expect(got == expected, "providerID(\(input)) => \(got), expected \(expected)")
         }
+        try expect(
+            SubscriptionPresentationPolicy.groupDisplayName(providerID: "ollama") == "Ollama",
+            "Ollama 分组展示名应由品牌注册表提供"
+        )
 
         // volcengine 显示名剥离 Coding Plan 后缀; 其他保留.
         let displayCases: [(String, String, String)] = [

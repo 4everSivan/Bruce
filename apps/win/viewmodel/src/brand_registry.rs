@@ -41,6 +41,7 @@ pub fn provider_display_name(provider_id: &str) -> Option<&'static str> {
         "grokBot" => Some("Grok Bot"),
         "jev" => Some("Jev"),
         "kimi" => Some("Kimi"),
+        "ollama" => Some("Ollama"),
         "opencodeGo" => Some("OpenCode"),
         "stepfun" => Some("StepFun"),
         "volcengine" => Some("火山引擎"),

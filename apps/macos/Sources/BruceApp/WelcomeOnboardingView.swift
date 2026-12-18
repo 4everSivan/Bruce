@@ -809,6 +809,7 @@ struct WelcomeOnboardingView: View {
         case .cline: return "Bearer 令牌 · 三窗口"
         case .jev: return "API Key"
         case .grokBot: return "OAuth 登录 · 每周用量"
+        case .ollama: return "API Key · 每月额度 + 充值余额"
         }
     }
 

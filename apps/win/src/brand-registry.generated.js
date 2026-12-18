@@ -4,7 +4,7 @@
 (function () {
   const data = {
     schemaVersion: 1,
-    updatedAt: "2026-12-09",
+    updatedAt: "2026-12-18",
     nothingRamp: {
       dark: ["#8CCB98", "#5FAF6E", "#4A9E5C", "#35854A", "#2A6B3C"],
       light: ["#946A08", "#B8860B", "#D4A843", "#E3BE6B", "#F0D69A"],
@@ -40,6 +40,7 @@
       { prefix: "step", provider: "stepfun" },
       { prefix: "cline", provider: "cline" },
       { prefix: "jev", provider: "jev" },
+      { prefix: "ollama", provider: "ollama" },
     ],
     providerDisplayNames: {
       "claude": "Claude",
@@ -50,6 +51,7 @@
       "grokBot": "Grok Bot",
       "jev": "Jev",
       "kimi": "Kimi",
+      "ollama": "Ollama",
       "opencodeGo": "OpenCode",
       "stepfun": "StepFun",
       "volcengine": "火山引擎",

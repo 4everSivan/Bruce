@@ -176,7 +176,7 @@ extension SettingsView {
         let kind: String
         switch id {
         case .kimi: kind = "Web 令牌"
-        case .deepseek, .volcengine, .zhipu, .jev, .cline, .stepfun, .opencodeGo: kind = "API Key"
+        case .deepseek, .volcengine, .zhipu, .jev, .cline, .stepfun, .opencodeGo, .ollama: kind = "API Key"
         case .codex: kind = "OAuth 设备码"
         case .claude, .grok: kind = "CLI 登录态"
         case .grokBot: kind = "OAuth 登录"
@@ -236,7 +236,7 @@ extension SettingsView {
     /// 三类内容壳: API Key / 本机 CLI / OAuth 登录.
     func providerConfigKind(_ id: SubscriptionProviderID) -> ProviderConfigKind {
         switch id {
-        case .kimi, .deepseek, .volcengine, .zhipu, .stepfun, .jev, .cline, .opencodeGo:
+        case .kimi, .deepseek, .volcengine, .zhipu, .stepfun, .jev, .cline, .opencodeGo, .ollama:
             return .apiKey
         case .claude, .grok:
             return .localCLI
@@ -401,6 +401,19 @@ extension SettingsView {
                 footnote: "Workspace ID 仅多工作区账号需要; 留空时由服务端按 Key 推断",
                 extra: .none
             )
+        case .ollama:
+            ProviderAPIKeyFormContent(
+                id: .ollama,
+                fields: apiKeyFields(for: .ollama),
+                draft: draft,
+                guide: ProviderCredentialGuide(
+                    summary: "在 Ollama 控制台创建 API Key",
+                    linkTitle: "打开 Ollama 控制台",
+                    linkURL: URL(string: "https://ollama.com/settings/keys")
+                ),
+                footnote: "API Key 不过期; 套餐额度与充值余额通过 Ollama 云端接口在线查询",
+                extra: .none
+            )
         case .claude:
             ClaudeProviderSettingsSection(
                 claudePasteText: draft.pasteText,
@@ -495,6 +508,12 @@ extension SettingsView {
                     isOptional: true
                 ),
             ]
+        case .ollama:
+            return [APIKeyFieldDescriptor(
+                id: "apiKey", label: "API Key",
+                placeholder: "•••••••• (输入后不回显)",
+                accessibilityLabel: "Ollama API Key"
+            )]
         case .claude, .grok, .codex, .grokBot:
             return []
         }
@@ -561,6 +580,11 @@ extension SettingsView {
             coordinator.saveAndVerifyOpenCodeGo(
                 apiKey: (values["apiKey"] ?? "").trimmingCharacters(in: .whitespacesAndNewlines),
                 workspaceId: (values["workspaceId"] ?? "").trimmingCharacters(in: .whitespacesAndNewlines),
+                completion: completion
+            )
+        case .ollama:
+            coordinator.saveAndVerifyOllama(
+                apiKey: values["apiKey"] ?? "",
                 completion: completion
             )
         case .claude:

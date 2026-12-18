@@ -777,6 +777,91 @@ extension BruceOnboardingCoreHarness {
         }
     }
 
+    /// T41: Ollama 在线试查: 200 -> ok, 请求带 Bearer API Key 且指向 /api/balance.
+    static func verifierOllamaSuccess() async throws {
+        let session = MockURLSession { request in
+            (
+                Data("{\"included\":{\"balance_usd\":72.5,\"allowance_usd\":100},\"purchased\":{\"balance_usd\":25}}".utf8),
+                HTTPURLResponse(
+                    url: request.url!, statusCode: 200,
+                    httpVersion: nil, headerFields: nil
+                )!
+            )
+        }
+        let verifier = ProviderConnectionVerifier()
+        let status = await verifier.verifyOllama(apiKey: "ollama-fixture-key", session: session)
+        try coreExpect(status == .ok, "200 必须映射 ok, got \(status)")
+        let request = session.lastRequest
+        try coreExpect(
+            request?.value(forHTTPHeaderField: "Authorization") == "Bearer ollama-fixture-key",
+            "API Key 必须经 Bearer header 发送"
+        )
+        try coreExpect(
+            request?.url?.absoluteString == "https://ollama.com/api/balance",
+            "必须请求 /api/balance, got \(String(describing: request?.url))"
+        )
+        try coreExpect(request?.httpMethod == "GET", "必须使用 GET")
+    }
+
+    /// T41: Ollama 在线试查 fail-closed: 401/403 区分原因, 其余状态码 / 网络错误 failed.
+    static func verifierOllamaFailClosed() async throws {
+        let verifier = ProviderConnectionVerifier()
+        for (code, expected) in [
+            (401, "API Key 无效"),
+            (403, "账号已停用"),
+        ] {
+            let session = MockURLSession { request in
+                (
+                    Data(#"{"error":"unauthorized"}"#.utf8),
+                    HTTPURLResponse(
+                        url: request.url!, statusCode: code,
+                        httpVersion: nil, headerFields: nil
+                    )!
+                )
+            }
+            let status = await verifier.verifyOllama(apiKey: "ollama-expired", session: session)
+            guard case .failed(let reason) = status else {
+                throw CoreTestFailure.expectation("\(code) 必须 failed, got \(status)")
+            }
+            try coreExpect(reason == expected, "\(code) 原因不符: \(reason)")
+        }
+
+        for code in [500, 429] {
+            let session = MockURLSession { request in
+                (
+                    Data(),
+                    HTTPURLResponse(
+                        url: request.url!, statusCode: code,
+                        httpVersion: nil, headerFields: nil
+                    )!
+                )
+            }
+            guard case .failed = await verifier.verifyOllama(apiKey: "ollama-any", session: session) else {
+                throw CoreTestFailure.expectation("\(code) 必须 failed")
+            }
+        }
+
+        let networkFail = MockURLSession { _ in throw URLError(.cannotFindHost) }
+        guard case .failed(let reason) = await verifier.verifyOllama(
+            apiKey: "ollama-any", session: networkFail
+        ) else {
+            throw CoreTestFailure.expectation("网络错误必须 failed")
+        }
+        try coreExpect(reason == "网络不可达", "网络错误原因不符: \(reason)")
+
+        let emptyKey = await verifier.verifyOllama(apiKey: "   ")
+        guard case .failed(let reason) = emptyKey else {
+            throw CoreTestFailure.expectation("空 key 必须 failed, got \(emptyKey)")
+        }
+        try coreExpect(reason == "API Key 为空", "空 key 原因不符: \(reason)")
+
+        let spacedKey = await verifier.verifyOllama(apiKey: "ollama key")
+        guard case .failed(let reason) = spacedKey else {
+            throw CoreTestFailure.expectation("带空格 key 必须 failed, got \(spacedKey)")
+        }
+        try coreExpect(reason == "API Key 格式不合理", "带空格原因不符: \(reason)")
+    }
+
     static func verifierVolcengineCredentialsMappings() throws {
         try coreExpect(
             ProviderConnectionVerifier.verifyVolcengineCredentials(

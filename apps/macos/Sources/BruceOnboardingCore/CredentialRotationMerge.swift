@@ -56,8 +56,8 @@ public enum CredentialRotationMerge {
         guard !tokens.isEmpty else { return nil }
 
         switch providerID {
-        case .kimi, .zhipu, .jev, .cline, .stepfun:
-            // Kimi / 智谱 / Jev / Cline / StepFun API key 不参与 OAuth 轮换, 无令牌写回.
+        case .kimi, .zhipu, .jev, .cline, .stepfun, .ollama:
+            // Kimi / 智谱 / Jev / Cline / StepFun / Ollama API key 不参与 OAuth 轮换, 无令牌写回.
             return nil
 
         case .grokBot:

@@ -14,7 +14,7 @@
   },
   "site_root": "website",
   "expected_agent_sources": 11,
-  "expected_provider_sources": 11,
+  "expected_provider_sources": 12,
   "required_placeholders": ["{{VERSION}}", "{{DMG_SIZE}}", "{{EXE_SIZE}}"],
   "required_anchor_ids": [
     "hero-menubar",

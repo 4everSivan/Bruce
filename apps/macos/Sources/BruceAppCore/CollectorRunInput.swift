@@ -791,6 +791,23 @@ package final class OnboardingRunInputProvider: CollectorRunInputProviding {
                     credentials["clineQuotaAccounts"] = .object(accounts)
                 }
 
+            case .ollamaQuotaAccounts:
+                guard let store = accountStores[descriptor.id],
+                      let index = try? store.loadIndex(),
+                      !index.accounts.isEmpty else { continue }
+                var accounts: [String: JSONValue] = [:]
+                for entry in index.accounts {
+                    guard let record = try? store.loadRecord(for: entry.accountID),
+                          !record.credentialJSON.isEmpty else { continue }
+                    accounts[entry.accountID] = .object([
+                        "display_name": .string(entry.displayName),
+                        "api_key": .string(record.credentialJSON),
+                    ])
+                }
+                if !accounts.isEmpty {
+                    credentials["ollamaQuotaAccounts"] = .object(accounts)
+                }
+
             case .grokBotQuotaAccounts:
                 // T40: 注入独立 PKCE OAuth 令牌 (access_token / refresh_token / expiry);
                 // 旧 T39 纯账号字符串记录不满足 OAuth 形状, 静默跳过 (fail-closed) 由 UI 引导重登.

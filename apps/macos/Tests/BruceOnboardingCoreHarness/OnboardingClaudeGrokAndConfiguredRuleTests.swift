@@ -440,6 +440,7 @@ extension BruceOnboardingCoreHarness {
             .jev: .allCredentialAccountsNonEmpty,
             .cline: .allCredentialAccountsNonEmpty,
             .grokBot: .allCredentialAccountsNonEmpty,
+            .ollama: .allCredentialAccountsNonEmpty,
         ]
         for id in SubscriptionProviderID.allCases {
             let rule = ProviderRegistry.descriptor(for: id).configuredRule
@@ -688,6 +689,60 @@ extension BruceOnboardingCoreHarness {
         try coreExpect(raw == .apiKey("sk_cline_fixture_0001"), "纯字符串 Cline 凭证解析失败")
         let blank = StoredCredentialParser.parse(provider: .cline, credentialJSON: "   ")
         try coreExpect(blank == nil, "空白 Cline 凭证应解析为 nil")
+    }
+
+    // MARK: - Ollama (T41)
+
+    static func ollamaCredentialAccountsAndRegistry() throws {
+        try coreExpect(
+            SubscriptionProviderID.ollama.credentialAccounts == [
+                SubscriptionCredentialAccount.ollamaAPIKey
+            ],
+            "ollama credentialAccounts 应含 ollama:api-key"
+        )
+        try coreExpect(
+            ProviderRegistry.descriptor(for: .ollama).injectionKind == .ollamaQuotaAccounts,
+            "ollama injectionKind 应为 ollamaQuotaAccounts"
+        )
+        try coreExpect(
+            ProviderRegistry.descriptor(for: .ollama).configuredRule
+                == .allCredentialAccountsNonEmpty,
+            "ollama configuredRule 应为 allCredentialAccountsNonEmpty"
+        )
+        try coreExpect(
+            SubscriptionProviderID.ollama.displayName == "Ollama",
+            "ollama 展示名应为 Ollama"
+        )
+        let accountID = ProviderAccountIDGenerator.ollamaAccountID(apiKey: "ollama-fixture-key")
+        try coreExpect(!accountID.isEmpty, "ollama accountID 不得为空")
+        try coreExpect(
+            accountID == ProviderAccountIDGenerator.ollamaAccountID(apiKey: "ollama-fixture-key"),
+            "ollama 同 key 应生成相同 accountID"
+        )
+        try coreExpect(
+            accountID != ProviderAccountIDGenerator.ollamaAccountID(apiKey: "ollama-other-key"),
+            "ollama 不同 key 应生成不同 accountID"
+        )
+        try coreExpect(
+            ProviderAccountKeys.legacyKeys(for: .ollama) == [
+                SubscriptionCredentialAccount.ollamaAPIKey
+            ],
+            "ollama legacyKeys 应含 ollama:api-key"
+        )
+        try coreExpect(
+            ProviderAccountNaming.defaultDisplayName(for: .ollama, existingDisplayNames: [])
+                == "Ollama · 账号 1",
+            "ollama 默认名应为 Ollama · 账号 1"
+        )
+    }
+
+    static func ollamaStoredCredentialParserRawKey() throws {
+        let raw = StoredCredentialParser.parse(
+            provider: .ollama, credentialJSON: "  ollama-fixture-key  "
+        )
+        try coreExpect(raw == .apiKey("ollama-fixture-key"), "纯字符串 Ollama 凭证解析失败")
+        let blank = StoredCredentialParser.parse(provider: .ollama, credentialJSON: "   ")
+        try coreExpect(blank == nil, "空白 Ollama 凭证应解析为 nil")
     }
 
     // subscriptionProviderOrder 字段编解码往返, 兼容旧配置缺键.

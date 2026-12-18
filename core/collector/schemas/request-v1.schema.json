@@ -376,6 +376,9 @@
         "clineQuotaAccounts": {
           "$ref": "#/$defs/quotaAccounts"
         },
+        "ollamaQuotaAccounts": {
+          "$ref": "#/$defs/quotaAccounts"
+        },
         "grokBotQuotaAccounts": {
           "$ref": "#/$defs/grokBotQuotaAccounts"
         },

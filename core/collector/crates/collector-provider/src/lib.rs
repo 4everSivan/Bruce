@@ -27,12 +27,13 @@ pub use grok_bot::{
 pub use protobuf::parse_grok_usage;
 pub use providers::{
     ClaudeProvider, ClineProvider, CodexProvider, DeepSeekProvider, GrokProvider, JevProvider,
-    KimiProvider, OpenCodeGoProvider, StepFunProvider, VolcEngineProvider, ZhipuProvider,
+    KimiProvider, OllamaProvider, OpenCodeGoProvider, StepFunProvider, VolcEngineProvider,
+    ZhipuProvider,
 };
 pub use quota_parsers::{
     codex_service_id, parse_claude_usage, parse_cline_usage_limits, parse_codex_usage,
-    parse_deepseek_balance, parse_jev_models, parse_kimi_usage, parse_opencode_go_usage,
-    parse_stepfun_usage, parse_volcengine_usage, parse_zhipu_usage,
+    parse_deepseek_balance, parse_jev_models, parse_kimi_usage, parse_ollama_balance,
+    parse_opencode_go_usage, parse_stepfun_usage, parse_volcengine_usage, parse_zhipu_usage,
 };
 
 use chrono::Utc;
@@ -170,6 +171,17 @@ const CATALOG_SPECS: &[CatalogSpec] = &[
         unwraps_oauth_payload: false,
         local_client_state: false,
     },
+    CatalogSpec {
+        provider: "ollama",
+        prefix: "ollama_",
+        display_prefix: "Ollama",
+        app: "ollama",
+        credential_field: "ollamaQuotaAccounts",
+        direct_credential_field: None,
+        missing_credential_source: None,
+        unwraps_oauth_payload: false,
+        local_client_state: false,
+    },
 ];
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -238,7 +250,8 @@ pub struct AccountDescriptor {
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct CatalogInput {
     /// Keys use stable app/provider IDs: `opencode-go`, `kimi`, `deepseek`,
-    /// `zhipu`, `volcengine`, `claude`, `grok`, `stepfun`, `jev`, `grok-bot`, or `cline`.
+    /// `zhipu`, `volcengine`, `claude`, `grok`, `stepfun`, `jev`, `grok-bot`, `cline`,
+    /// or `ollama`.
     pub accounts: BTreeMap<String, Vec<AccountDescriptor>>,
     pub enabled_official: BTreeSet<String>,
 }
@@ -919,6 +932,10 @@ pub const GROK_BILLING_URL: &str =
 pub const OPENCODE_GO_USAGE_URL: &str = "https://opencode.ai/zen/go/v1/usage";
 /// C278: StepFun Step Plan 官方套餐用量端点 (个人 API Key, Bearer).
 pub const STEPFUN_USAGE_URL: &str = "https://api.stepfun.com/step_plan/v1/usage";
+/// T41: Ollama Cloud 额度余额端点 (个人 API Key, Bearer).
+pub const OLLAMA_BALANCE_URL: &str = "https://ollama.com/api/balance";
+/// T41: Ollama 账号信息端点 (仅取 plan, 失败不影响余额).
+pub const OLLAMA_ME_URL: &str = "https://ollama.com/api/me";
 pub const JEV_MODELS_URL: &str = "https://api.typesafe.ai/v1/models";
 
 pub(crate) fn invalid_payload() -> ProviderError {
@@ -1210,6 +1227,7 @@ pub fn provider_for_app(app: &str) -> Option<Box<dyn QuotaProvider>> {
         "stepfun" => Some(Box::new(StepFunProvider)),
         "jev" => Some(Box::new(JevProvider)),
         "cline" => Some(Box::new(ClineProvider)),
+        "ollama" => Some(Box::new(OllamaProvider)),
         "grok-bot" => Some(Box::new(GrokBotProvider)),
         _ => None,
     }

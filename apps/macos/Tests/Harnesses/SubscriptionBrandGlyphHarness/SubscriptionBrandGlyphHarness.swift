@@ -103,7 +103,7 @@ struct SubscriptionBrandGlyphHarness {
         }
     }
 
-    /// 全 provider (11 家) 除 Jev (界面暂时隐藏, 且全部图标库无覆盖) 外
+    /// 全 provider (12 家) 除 Jev (界面暂时隐藏, 且全部图标库无覆盖) 外
     /// 必须都有图形数据, 且 grokBot 拥有独立球形图形而不复用 grok。
     private static func glyphCoverage() throws {
         for provider in SubscriptionProviderID.allCases {
@@ -212,11 +212,15 @@ struct SubscriptionBrandGlyphHarness {
             ProviderBrandPalette.hex(for: "cline") == "#18181b",
             "cline 品牌色应为 #18181b"
         )
+        try expect(
+            ProviderBrandPalette.hex(for: "ollama") == "#000000",
+            "ollama 品牌色应为 #000000"
+        )
     }
 
     /// 深色品牌色集合: Nothing 主题下退回 secondary 灰的唯一依据; grokBot 保持纯白 #FFFFFF。
     private static func darkBrandSet() throws {
-        for provider in ["grok", "grokBot", "zhipu", "cline"] {
+        for provider in ["grok", "grokBot", "zhipu", "cline", "ollama"] {
             try expect(
                 ProviderBrandPalette.isDarkBrand(provider),
                 "\(provider) 属于深色品牌色, 必须进兜底集合"
@@ -229,6 +233,10 @@ struct SubscriptionBrandGlyphHarness {
         try expect(
             ProviderBrandPalette.nothingDarkHex(for: "grok") == "#999999",
             "grok 在 Nothing 深色主题下应退回 #999999"
+        )
+        try expect(
+            ProviderBrandPalette.nothingDarkHex(for: "ollama") == "#999999",
+            "ollama 在 Nothing 深色主题下应退回 #999999"
         )
         for provider in ["kimi", "deepseek", "volcengine", "codex", "claude", "opencodeGo", "stepfun", "jev"] {
             try expect(

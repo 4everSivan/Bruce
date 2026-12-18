@@ -399,6 +399,162 @@ pub fn parse_stepfun_usage(payload: &Value) -> Result<Option<Value>, ProviderErr
     Ok(Some(service_result("windows", plan, windows)))
 }
 
+/// 金额文案: 整数美元不带小数 (如 "$100"), 其余保留两位 (如 "$72.50").
+fn ollama_usd_amount(value: f64) -> String {
+    let rounded = (value * 100.0).round() / 100.0;
+    if (rounded - rounded.round()).abs() < 0.005 {
+        format!("${:.0}", rounded.round())
+    } else {
+        format!("${rounded:.2}")
+    }
+}
+
+fn ollama_remaining_extra(included: &serde_json::Map<String, Value>) -> Option<String> {
+    let balance = number(included.get("balance_usd"))?;
+    let allowance = number(included.get("allowance_usd"))?;
+    if allowance <= 0.0 {
+        return None;
+    }
+    Some(format!(
+        "额度剩余 {} / {}",
+        ollama_usd_amount(balance),
+        ollama_usd_amount(allowance)
+    ))
+}
+
+fn ollama_legacy_window(
+    object: &serde_json::Map<String, Value>,
+    label: &str,
+    window_key: &str,
+    window_minutes: u64,
+) -> Result<Value, ProviderError> {
+    let remaining = number(object.get("remaining_percent")).ok_or_else(invalid_payload)?;
+    Ok(window(
+        label,
+        window_key,
+        "block",
+        clamp_percent(100.0 - remaining),
+        Some(window_minutes),
+        reset_epoch(object.get("resets_at")),
+    ))
+}
+
+/// Parse the Ollama Cloud `GET /api/balance` response (design/02 规则 20).
+///
+/// - 现行套餐且 `included.allowance_usd > 0`: 一条「每月窗口」,
+///   `usedPercent = clamp(1 - balance/allowance, 0, 1) * 100`, `resetsAt = period.until`;
+///   `extra = "额度剩余 $x / $y"`.
+/// - 现行套餐且 `allowance_usd` 为 0 或缺失 (Pay as you go): `kind=balance`, 无窗口。
+/// - 旧套餐 (`included.session` / `included.weekly`): 两条窗口「会话窗口」「每周窗口」,
+///   `usedPercent = 100 - remaining_percent`.
+/// - `purchased.balance_usd > 0` 才输出 `balance`, 货币固定 USD。
+/// - `included` 与 `purchased` 均缺失视为响应格式无效；`/api/me` 失败时 plan 传 None,
+///   不影响余额与窗口输出。
+pub fn parse_ollama_balance(
+    payload: &Value,
+    plan: Option<&str>,
+) -> Result<Option<Value>, ProviderError> {
+    let object = payload.as_object().ok_or_else(invalid_payload)?;
+    let included = match object.get("included") {
+        None | Some(Value::Null) => None,
+        Some(Value::Object(value)) => Some(value),
+        Some(_) => return Err(invalid_payload()),
+    };
+    let purchased = match object.get("purchased") {
+        None | Some(Value::Null) => None,
+        Some(Value::Object(value)) => Some(value),
+        Some(_) => return Err(invalid_payload()),
+    };
+    if included.is_none() && purchased.is_none() {
+        return Err(invalid_payload());
+    }
+    let purchased_balance = match purchased {
+        Some(value) => Some(number(value.get("balance_usd")).ok_or_else(invalid_payload)?),
+        None => None,
+    };
+    let plan = plan
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+        .map(|value| Value::String(value.to_owned()))
+        .unwrap_or(Value::Null);
+
+    let has_legacy_shape =
+        included.is_some_and(|map| map.contains_key("session") || map.contains_key("weekly"));
+    let (kind, windows, extra) = if has_legacy_shape {
+        let map = included.ok_or_else(invalid_payload)?;
+        let mut windows = Vec::new();
+        for (key, label, window_key, minutes) in [
+            ("session", "会话窗口", "five_hour", 300_u64),
+            ("weekly", "每周窗口", "weekly", 10_080),
+        ] {
+            match map.get(key) {
+                None | Some(Value::Null) => {}
+                Some(Value::Object(entry)) => {
+                    windows.push(ollama_legacy_window(entry, label, window_key, minutes)?);
+                }
+                Some(_) => return Err(invalid_payload()),
+            }
+        }
+        if windows.is_empty() {
+            return Err(invalid_payload());
+        }
+        let extra = ollama_remaining_extra(map);
+        ("windows", windows, extra)
+    } else {
+        let Some(map) = included else {
+            // 仅 purchased: 无 included 额度周期, 按余额型输出。
+            let mut result = service_result("balance", Some(plan), Vec::new());
+            if let Some(balance) = purchased_balance.filter(|value| *value > 0.0) {
+                result["balance"] = json!(balance);
+            }
+            result["currency"] = Value::String("USD".to_owned());
+            return Ok(Some(result));
+        };
+        let allowance = match map.get("allowance_usd") {
+            None | Some(Value::Null) => None,
+            Some(value) => Some(number(Some(value)).ok_or_else(invalid_payload)?),
+        };
+        let included_balance = match map.get("balance_usd") {
+            None | Some(Value::Null) => None,
+            Some(value) => Some(number(Some(value)).ok_or_else(invalid_payload)?),
+        };
+        let allowance = allowance.unwrap_or(0.0);
+        if allowance > 0.0 {
+            let balance = included_balance.ok_or_else(invalid_payload)?;
+            let used = clamp_percent((1.0 - balance / allowance).clamp(0.0, 1.0) * 100.0);
+            let resets_at = map
+                .get("period")
+                .and_then(Value::as_object)
+                .and_then(|period| reset_epoch(period.get("until")));
+            let extra = ollama_remaining_extra(map);
+            (
+                "windows",
+                vec![window(
+                    "每月窗口",
+                    "monthly",
+                    "block",
+                    used,
+                    Some(43_200),
+                    resets_at,
+                )],
+                extra,
+            )
+        } else {
+            ("balance", Vec::new(), None)
+        }
+    };
+
+    let mut result = service_result(kind, Some(plan), windows);
+    if let Some(balance) = purchased_balance.filter(|value| *value > 0.0) {
+        result["balance"] = json!(balance);
+    }
+    result["currency"] = Value::String("USD".to_owned());
+    if let Some(extra) = extra {
+        result["extra"] = Value::String(extra);
+    }
+    Ok(Some(result))
+}
+
 fn object_value<'a>(
     object: &'a serde_json::Map<String, Value>,
     names: &[&str],
