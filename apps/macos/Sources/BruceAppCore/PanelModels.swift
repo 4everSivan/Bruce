@@ -209,6 +209,20 @@ package enum PanelFormat {
         balanceText(NSDecimalNumber(decimal: amount).doubleValue, currency: currency)
     }
 
+    /// 行内金额文案 (符号与数字间无空格, 如 "$1.86"), 供进度条内消耗/剩余明细使用 (T41).
+    package static func compactBalanceText(_ amount: Double, currency: String?) -> String {
+        let symbol: String
+        switch (currency ?? "CNY").uppercased() {
+        case "CNY", "RMB":
+            symbol = "¥"
+        case "USD":
+            symbol = "$"
+        case let other:
+            symbol = other + " "
+        }
+        return "\(symbol)\(String(format: "%.2f", amount))"
+    }
+
     /// Credits 剩余余额文案: 千分位 + 两位小数纯数字 (如 "2,998.12"), 非货币不加符号;
     /// 分隔符固定为半角逗号, 不随 locale 漂移, 保证与 Windows 端 golden 对拍逐字符一致。
     package static func creditsText(_ amount: Double) -> String {
@@ -611,6 +625,19 @@ package struct UsageHeroViewModel: Equatable, Sendable {
 
 // MARK: - 订阅卡
 
+/// T41: 窗口金额明细 (Ollama 现行套餐): 触碰进度条时在条内展示消耗与剩余.
+package struct SubscriptionWindowAmountDetail: Equatable, Sendable {
+    package let usedAmount: Double
+    package let remainingAmount: Double
+    package let currency: String
+
+    package init(usedAmount: Double, remainingAmount: Double, currency: String) {
+        self.usedAmount = usedAmount
+        self.remainingAmount = remainingAmount
+        self.currency = currency
+    }
+}
+
 package struct SubscriptionWindowRow: Equatable, Sendable {
     /// 已映射措辞 (每 5 小时 / 每周 / 每月 / 赠送额度 ...).
     package let label: String
@@ -623,13 +650,16 @@ package struct SubscriptionWindowRow: Equatable, Sendable {
     package let ownRow: Bool
     /// 原始窗口周期 (分钟), 供折叠态排序; 无数据为 nil.
     package let windowMinutes: Int?
+    /// T41: 窗口金额明细 (有值时触碰进度条显示消耗/剩余).
+    package let amountDetail: SubscriptionWindowAmountDetail?
 
     package init(
         label: String,
         usedPercent: Double,
         resetText: String,
         ownRow: Bool,
-        windowMinutes: Int? = nil
+        windowMinutes: Int? = nil,
+        amountDetail: SubscriptionWindowAmountDetail? = nil
     ) {
         self.label = label
         self.usedPercent = usedPercent
@@ -637,6 +667,19 @@ package struct SubscriptionWindowRow: Equatable, Sendable {
         self.resetText = resetText
         self.ownRow = ownRow
         self.windowMinutes = windowMinutes
+        self.amountDetail = amountDetail
+    }
+
+    /// T41: 进度条内展示的「消耗 · 剩余」文案; 无金额明细时为 nil.
+    package var amountDetailText: String? {
+        guard let amountDetail else { return nil }
+        let used = PanelFormat.compactBalanceText(
+            amountDetail.usedAmount, currency: amountDetail.currency
+        )
+        let remaining = PanelFormat.compactBalanceText(
+            amountDetail.remainingAmount, currency: amountDetail.currency
+        )
+        return "消耗 \(used) · 剩余 \(remaining)"
     }
 }
 

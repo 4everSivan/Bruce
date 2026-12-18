@@ -667,7 +667,11 @@ private struct WindowRowView: View {
             // usedPercent 是已用比例, 量条从 0 向 100 填充已用量 (消耗式);
             // 百分比文字 percentText 同样是已用值 (如 "68%"), 与量条语义一致.
             let meterLevel = MeterLevel(usedPercent: row.usedPercent)
-            MeterBar(usedFraction: row.usedPercent / 100, level: meterLevel)
+            MeterBar(
+                usedFraction: row.usedPercent / 100,
+                level: meterLevel,
+                amountDetailText: row.amountDetailText
+            )
             percentText
                 .foregroundStyle(nothingThresholdColor(for: meterLevel))
             Text(row.resetText)
@@ -744,23 +748,67 @@ private enum MeterLevel: Hashable {
 }
 
 /// 量条: 20 段方角分段条 (C275 380pt 方案 A), 消耗式填充, 数值变化直接落定终值, 不挂任何动画 (C233).
+/// T41: 有金额明细的窗口 (如 Ollama 现行套餐) 触碰进度条时, 段条淡至 18% 并在条内淡入
+/// 「消耗 · 剩余」文案; 移出淡出. 高度保持 10pt 不变, 不推挤布局.
 private struct MeterBar: View {
     let usedFraction: Double
     let level: MeterLevel
+    var amountDetailText: String? = nil
 
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.motionSuppressed) private var motionSuppressed
+    @State private var hovering = false
+    @State private var pinned = false
 
     private var clampedFraction: CGFloat {
         CGFloat(min(max(usedFraction, 0), 1))
     }
 
+    /// 触碰或点击固定时展示条内金额明细.
+    private var showsDetail: Bool {
+        amountDetailText != nil && (hovering || pinned)
+    }
+
+    private func revealAnimation(revealing: Bool) -> Animation? {
+        motionSuppressed ? nil : .easeOut(duration: revealing ? 0.17 : 0.22)
+    }
+
     var body: some View {
-        NothingSegmentedMeter(
-            usedFraction: Double(clampedFraction),
-            level: level,
-            colorScheme: colorScheme
-        )
+        ZStack {
+            NothingSegmentedMeter(
+                usedFraction: Double(clampedFraction),
+                level: level,
+                colorScheme: colorScheme
+            )
+            .opacity(showsDetail ? 0.18 : 1)
+
+            if let amountDetailText {
+                Text(amountDetailText)
+                    .font(NothingFont.mono(8.5, weight: .bold))
+                    .monospacedDigit()
+                    .foregroundStyle(NothingTokens.display(colorScheme))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.82)
+                    .frame(maxWidth: .infinity)
+                    .opacity(showsDetail ? 1 : 0)
+                    .accessibilityHidden(!showsDetail)
+            }
+        }
         .frame(height: 10)
+        .contentShape(Rectangle())
+        .onHover { isHovering in
+            guard amountDetailText != nil else { return }
+            withAnimation(revealAnimation(revealing: isHovering)) {
+                hovering = isHovering
+            }
+        }
+        .onTapGesture {
+            guard amountDetailText != nil else { return }
+            let target = !pinned
+            withAnimation(revealAnimation(revealing: target)) {
+                pinned = target
+            }
+        }
     }
 }
 

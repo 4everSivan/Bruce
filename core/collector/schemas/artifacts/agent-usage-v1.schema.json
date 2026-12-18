@@ -252,6 +252,17 @@
               "resetsAt": {
                 "type": ["integer", "null"],
                 "description": "窗口重置时刻 (epoch 秒); 缺失/null/非正数视为无重置时刻"
+              },
+              "amountDetail": {
+                "type": "object",
+                "description": "T41: 窗口金额明细 (Ollama 现行套餐); 触碰进度条时在条内展示消耗与剩余金额。缺省不展示。",
+                "additionalProperties": false,
+                "required": ["usedAmount", "remainingAmount", "currency"],
+                "properties": {
+                  "usedAmount": {"type": "number"},
+                  "remainingAmount": {"type": "number"},
+                  "currency": {"type": "string"}
+                }
               }
             },
             "additionalProperties": true

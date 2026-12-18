@@ -69,7 +69,7 @@
       },
       {
         "item": "展示与回归",
-        "true_if": "Windows 仪表盘对 Ollama 复用通用展示（现行套餐每月窗口 + 充值胶囊 + 额度剩余小字；PAYG 余额型双槽）；多账号与定向刷新可用；apps/win 测试与 zsh scripts/verify-local.sh Exit 0，其他 Provider 无回归。",
+        "true_if": "Windows 仪表盘对 Ollama 复用通用展示（现行套餐每月窗口 + 充值胶囊 + 触碰进度条时条内原位淡入消耗与剩余；PAYG 余额型双槽）；多账号与定向刷新可用；apps/win 测试与 zsh scripts/verify-local.sh Exit 0，其他 Provider 无回归。",
         "false_if": "展示与规则 20 不一致、Windows 测试或 verify-local Exit 非 0、其他 Provider 被改动。",
         "evidence": "",
         "result": null

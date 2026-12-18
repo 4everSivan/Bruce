@@ -172,7 +172,8 @@ private func makeWindow(
     usedPercent: Double,
     windowMinutes: Int? = nil,
     resetsAt: JSONValue? = nil,
-    ownRow: Bool? = nil
+    ownRow: Bool? = nil,
+    amountDetail: JSONValue? = nil
 ) -> JSONValue {
     var object: [String: JSONValue] = [
         "label": .string(label),
@@ -186,6 +187,9 @@ private func makeWindow(
     object["resetsAt"] = resetsAt ?? .null
     if let ownRow {
         object["ownRow"] = .boolean(ownRow)
+    }
+    if let amountDetail {
+        object["amountDetail"] = amountDetail
     }
     return .object(object)
 }
@@ -498,14 +502,23 @@ struct PanelViewModelHarness {
         try expect(vm[1].extraText == "加量包余额 ¥12.00", "余额文案应保留: \(vm[1].extraText ?? "nil")")
     }
 
-    // T41: Ollama 现行套餐每月窗口 + 充值胶囊 + 额度剩余小字; PAYG 余额型双槽.
+    // T41: Ollama 现行套餐每月窗口 + 充值胶囊; 段头无额外小字, 金额明细挂在窗口上供触碰显示; PAYG 余额型双槽.
     private static func ollamaMonthlyAndPaygSections() throws {
         let monthly = makeService(
             id: "ollama",
             name: "Ollama",
             kind: "windows",
             windows: [
-                makeWindow(label: "每月窗口", usedPercent: 27.5, windowMinutes: 43200),
+                makeWindow(
+                    label: "每月窗口",
+                    usedPercent: 3.1,
+                    windowMinutes: 43200,
+                    amountDetail: .object([
+                        "usedAmount": .double(1.86),
+                        "remainingAmount": .double(58.14),
+                        "currency": .string("USD"),
+                    ])
+                ),
             ],
             plan: "pro",
             balance: 25,
@@ -519,7 +532,69 @@ struct PanelViewModelHarness {
         try expect(section.plan == "pro", "Ollama 套餐名应透传: \(section.plan ?? "nil")")
         try expect(section.windows.map(\.label) == ["每月"], "Ollama 月度窗口标签错误: \(section.windows.map(\.label))")
         try expect(section.balance?.amountText == "$ 25.00", "Ollama 充值胶囊错误: \(section.balance?.amountText ?? "nil")")
-        try expect(section.extraText == "额度剩余 $72.50 / $100", "Ollama 额度剩余小字错误: \(section.extraText ?? "nil")")
+        try expect(section.extraText == nil, "Ollama 段头不再输出额外小字: \(section.extraText ?? "nil")")
+        try expect(
+            section.windows[0].amountDetail == SubscriptionWindowAmountDetail(
+                usedAmount: 1.86, remainingAmount: 58.14, currency: "USD"
+            ),
+            "Ollama 窗口金额明细解析错误"
+        )
+        try expect(
+            section.windows[0].amountDetailText == "消耗 $1.86 · 剩余 $58.14",
+            "Ollama 进度条内明细文案错误: \(section.windows[0].amountDetailText ?? "nil")"
+        )
+
+        let multi = makeService(
+            id: "ollama_a",
+            name: "Ollama · 账号 1",
+            kind: "windows",
+            windows: [
+                makeWindow(
+                    label: "每月窗口",
+                    usedPercent: 3.1,
+                    windowMinutes: 43200,
+                    amountDetail: .object([
+                        "usedAmount": .double(1.86),
+                        "remainingAmount": .double(58.14),
+                        "currency": .string("USD"),
+                    ])
+                ),
+            ]
+        )
+        let multiSecond = makeService(
+            id: "ollama_b",
+            name: "Ollama · 账号 2",
+            kind: "windows",
+            windows: [
+                makeWindow(label: "每月窗口", usedPercent: 10, windowMinutes: 43200),
+            ]
+        )
+        let multiSections = try subscriptionSections(services: [multi, multiSecond])
+        try expect(multiSections.count == 1, "多账号 Ollama 应合并为一段")
+        try expect(
+            multiSections[0].accounts[0].windows[0].amountDetail == nil,
+            "多账号账号子卡沿用既定行为, 不展示金额明细"
+        )
+
+        let malformed = makeService(
+            id: "ollama_malformed",
+            name: "Ollama",
+            kind: "windows",
+            windows: [
+                makeWindow(
+                    label: "每月窗口",
+                    usedPercent: 3.1,
+                    windowMinutes: 43200,
+                    amountDetail: .object(["usedAmount": .double(1.86)])
+                ),
+            ]
+        )
+        let malformedSections = try subscriptionSections(services: [malformed])
+        try expect(
+            malformedSections[0].windows[0].amountDetail == nil
+                && malformedSections[0].windows[0].amountDetailText == nil,
+            "缺失字段的 amountDetail 应视为无明细 (fail-closed)"
+        )
 
         let payg = makeService(
             id: "ollama",
@@ -1440,6 +1515,9 @@ struct PanelViewModelHarness {
         try expect(PanelFormat.tokenCount(1_200_000) == "1.2M", "M 格式化错误")
         try expect(PanelFormat.balanceText(38.2, currency: "CNY") == "¥ 38.20", "CNY 格式化错误")
         try expect(PanelFormat.balanceText(5, currency: "USD") == "$ 5.00", "USD 格式化错误")
+        try expect(PanelFormat.compactBalanceText(1.86, currency: "USD") == "$1.86", "紧凑 USD 格式化错误")
+        try expect(PanelFormat.compactBalanceText(58.14, currency: "USD") == "$58.14", "紧凑 USD 小数错误")
+        try expect(PanelFormat.compactBalanceText(5, currency: "CNY") == "¥5.00", "紧凑 CNY 格式化错误")
         try expect(PanelFormat.costText(0.4) == "≈ ¥2.88", "成本两位下限错误")
         try expect(PanelFormat.costText(0.375) == "≈ ¥2.70", "成本小数裁剪错误")
     }

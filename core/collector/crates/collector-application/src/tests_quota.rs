@@ -522,8 +522,12 @@ fn application_queries_ollama_balance_and_plan_with_bearer_api_key() {
     assert_eq!(service["plan"], "pro");
     assert_eq!(service["balance"], 25.0);
     assert_eq!(service["currency"], "USD");
-    assert_eq!(service["extra"], "额度剩余 $72.50 / $100");
+    assert!(service.get("extra").is_none());
     assert_eq!(service["windows"][0]["label"], "每月窗口");
+    assert_eq!(
+        service["windows"][0]["amountDetail"],
+        json!({"usedAmount": 27.5, "remainingAmount": 72.5, "currency": "USD"})
+    );
     let requests = http.requests.lock().unwrap();
     assert_eq!(requests.len(), 2);
     assert_eq!(requests[0].url, "https://ollama.com/api/balance");

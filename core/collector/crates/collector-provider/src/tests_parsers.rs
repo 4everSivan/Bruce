@@ -1012,7 +1012,7 @@ fn ollama_balance_payload() -> Value {
 }
 
 #[test]
-fn ollama_parser_maps_current_plan_monthly_window_and_extra() {
+fn ollama_parser_maps_current_plan_monthly_window_and_amount_detail() {
     let result = parse_ollama_balance(&ollama_balance_payload(), Some("pro"))
         .unwrap()
         .unwrap();
@@ -1020,7 +1020,7 @@ fn ollama_parser_maps_current_plan_monthly_window_and_extra() {
     assert_eq!(result["plan"], "pro");
     assert_eq!(result["balance"], 25.0);
     assert_eq!(result["currency"], "USD");
-    assert_eq!(result["extra"], "额度剩余 $72.50 / $100");
+    assert!(result.get("extra").is_none());
     let windows = result["windows"].as_array().unwrap();
     assert_eq!(windows.len(), 1);
     assert_eq!(windows[0]["label"], "每月窗口");
@@ -1028,6 +1028,14 @@ fn ollama_parser_maps_current_plan_monthly_window_and_extra() {
     assert_eq!(windows[0]["windowMode"], "block");
     assert_eq!(windows[0]["windowMinutes"], 43_200);
     assert!((windows[0]["usedPercent"].as_f64().unwrap() - 27.5).abs() < 0.001);
+    assert_eq!(
+        windows[0]["amountDetail"],
+        json!({
+            "usedAmount": 27.5,
+            "remainingAmount": 72.5,
+            "currency": "USD"
+        })
+    );
     assert_eq!(windows[0]["resetsAt"], 1_792_056_600_i64);
 }
 
@@ -1042,7 +1050,9 @@ fn ollama_parser_clamps_usage_and_omits_zero_balance() {
     assert_eq!(result["windows"][0]["usedPercent"], 100.0);
     assert!(result.get("balance").is_none());
     assert_eq!(result["currency"], "USD");
-    assert_eq!(result["extra"], "额度剩余 $0 / $100");
+    assert!(result.get("extra").is_none());
+    assert_eq!(result["windows"][0]["amountDetail"]["usedAmount"], 100.0);
+    assert_eq!(result["windows"][0]["amountDetail"]["remainingAmount"], 0.0);
 }
 
 #[test]
@@ -1087,6 +1097,9 @@ fn ollama_parser_maps_legacy_session_and_weekly_windows() {
     assert_eq!(windows[1]["windowMinutes"], 10_080);
     assert_eq!(windows[1]["usedPercent"], 60.0);
     assert_eq!(windows[1]["resetsAt"], 1_791_158_400_i64);
+    assert!(windows[0].get("amountDetail").is_none());
+    assert!(windows[1].get("amountDetail").is_none());
+    assert!(result.get("extra").is_none());
 }
 
 #[test]

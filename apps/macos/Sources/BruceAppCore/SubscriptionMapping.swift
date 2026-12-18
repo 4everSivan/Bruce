@@ -114,7 +114,11 @@ extension PanelViewModelMapper {
                     plan: svc.service.plan,
                     status: svc.service.status,
                     note: svc.note,
-                    extraText: SubscriptionPresentationPolicy.extraText(normalizedNote(svc.service.extra)),
+                    // T41: Ollama 的金额信息改由窗口 amountDetail 在进度条内展示,
+                    // 旧快照残留的 extra 小字不再进入段头。
+                    extraText: providerID == "ollama"
+                        ? nil
+                        : SubscriptionPresentationPolicy.extraText(normalizedNote(svc.service.extra)),
                     windows: svc.windows,
                     accounts: [accountVM],
                     collapsedWindow: nil,
@@ -146,7 +150,17 @@ extension PanelViewModelMapper {
                         plan: item.service.plan,
                         status: item.service.status,
                         note: item.note,
-                        windows: item.windows,
+                        // T41: 多账号沿用既定行为 (账号子卡仅窗口行), 不展示金额明细。
+                        windows: item.windows.map { row in
+                            SubscriptionWindowRow(
+                                label: row.label,
+                                usedPercent: row.usedPercent,
+                                resetText: row.resetText,
+                                ownRow: row.ownRow,
+                                windowMinutes: row.windowMinutes,
+                                amountDetail: nil
+                            )
+                        },
                         lastSuccessText: lastSuccessText(for: item.service, now: now),
                         tag: SubscriptionPresentationPolicy.accountTag(
                             from: item.service.name,
@@ -272,7 +286,26 @@ extension PanelViewModelMapper {
                 calendar: calendar
             ),
             ownRow: object["ownRow"]?.boolValue ?? false,
-            windowMinutes: minutes
+            windowMinutes: minutes,
+            amountDetail: Self.parseWindowAmountDetail(object["amountDetail"])
+        )
+    }
+
+    /// T41: 解析窗口金额明细; 缺字段或字段类型不符按无明细处理 (fail-closed 不展示).
+    private static func parseWindowAmountDetail(
+        _ raw: JSONValue?
+    ) -> SubscriptionWindowAmountDetail? {
+        guard case .object(let object)? = raw,
+              let used = object["usedAmount"]?.doubleValue,
+              let remaining = object["remainingAmount"]?.doubleValue,
+              let currency = object["currency"]?.stringValue,
+              !currency.isEmpty else {
+            return nil
+        }
+        return SubscriptionWindowAmountDetail(
+            usedAmount: used,
+            remainingAmount: remaining,
+            currency: currency
         )
     }
 
@@ -293,7 +326,8 @@ extension PanelViewModelMapper {
                 usedPercent: row.usedPercent,
                 resetText: "已拦截",
                 ownRow: row.ownRow,
-                windowMinutes: row.windowMinutes
+                windowMinutes: row.windowMinutes,
+                amountDetail: row.amountDetail
             )
         }
     }

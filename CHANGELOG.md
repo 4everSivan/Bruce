@@ -6,7 +6,7 @@
 ## [Unreleased]
 
 ### Added
-- **Ollama 订阅额度接入（macOS + 共享采集层，[T41](docs/devel/task/T41.json)）**：新增 `ollama` Provider，API Key 直连 `GET https://ollama.com/api/balance` 与 `POST https://ollama.com/api/me`；现行套餐输出「每月窗口 + 充值胶囊 + 额度剩余小字」，Pay-as-you-go 走余额型双槽，旧套餐映射「会话窗口 / 每周窗口」；`/api/me` 失败时 `plan` 置空且不影响余额。macOS 设置中心新增 API Key 配置弹窗与在线试查（200 通过 / 401 无效 / 403 停用 / 其余 fail-closed），多账号裸 key 写入 `ollamaQuotaAccounts` 并注入采集端；品牌图形采用 Simple Icons `ollama`（CC0-1.0，品牌色 `#000000`，深色品牌兜底），官网订阅源增至 12 家。Windows 配置入口由 T42 后续补齐。
+- **Ollama 订阅额度接入（macOS + 共享采集层，[T41](docs/devel/task/T41.json)）**：新增 `ollama` Provider，API Key 直连 `GET https://ollama.com/api/balance` 与 `POST https://ollama.com/api/me`；现行套餐输出「每月窗口 + 充值胶囊」，触碰进度条时 20 段量条淡至 18% 并在条内原位淡入「消耗 $x · 剩余 $y」（移出淡出，10pt 高不变），Pay-as-you-go 走余额型双槽，旧套餐映射「会话窗口 / 每周窗口」；`/api/me` 失败时 `plan` 置空且不影响余额。macOS 设置中心新增 API Key 配置弹窗与在线试查（200 通过 / 401 无效 / 403 停用 / 其余 fail-closed），多账号裸 key 写入 `ollamaQuotaAccounts` 并注入采集端；品牌图形采用 Simple Icons `ollama`（CC0-1.0，品牌色 `#000000`，深色品牌兜底），官网订阅源增至 12 家。Windows 配置入口由 T42 后续补齐。
 
 ### Changed
 - **订阅额度配置交互统一与 StepFun 官方 API Key 迁移（[C278](docs/devel/change/C278.json)）**：macOS/Windows 订阅配置弹窗统一外包壳（API Key / 本机 CLI / OAuth 登录三类内容壳）、唯一账号区、当前弹窗内模态确认层与统一页脚状态机；移除服务/移除账号/CC Switch 导入/Codex 发现取消保留已填输入，保存并验证成功关闭、失败保留输入并就地报错，移除成功关闭/失败留窗重试，新添加未保存关闭回滚空条目，busy 禁用移除与账号操作；StepFun 切换官方 `GET https://api.stepfun.com/step_plan/v1/usage` 个人 API Key 在线校验与 `Credits`/`加油包 Credits` 窗口映射，旧 Oasis-Token 记录自动清理，并彻底删除网页登录视图/命令/权限/生成 schema 与 Oasis 刷新链路。

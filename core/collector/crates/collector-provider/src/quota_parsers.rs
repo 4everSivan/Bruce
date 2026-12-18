@@ -399,27 +399,14 @@ pub fn parse_stepfun_usage(payload: &Value) -> Result<Option<Value>, ProviderErr
     Ok(Some(service_result("windows", plan, windows)))
 }
 
-/// 金额文案: 整数美元不带小数 (如 "$100"), 其余保留两位 (如 "$72.50").
-fn ollama_usd_amount(value: f64) -> String {
-    let rounded = (value * 100.0).round() / 100.0;
-    if (rounded - rounded.round()).abs() < 0.005 {
-        format!("${:.0}", rounded.round())
-    } else {
-        format!("${rounded:.2}")
-    }
-}
-
-fn ollama_remaining_extra(included: &serde_json::Map<String, Value>) -> Option<String> {
-    let balance = number(included.get("balance_usd"))?;
-    let allowance = number(included.get("allowance_usd"))?;
-    if allowance <= 0.0 {
-        return None;
-    }
-    Some(format!(
-        "额度剩余 {} / {}",
-        ollama_usd_amount(balance),
-        ollama_usd_amount(allowance)
-    ))
+/// 现行套餐窗口的金额明细: 触碰进度条时展示消耗与剩余 (T41).
+fn ollama_amount_detail(allowance: f64, balance: f64) -> Value {
+    let used_amount = (allowance - balance).clamp(0.0, allowance);
+    json!({
+        "usedAmount": used_amount,
+        "remainingAmount": balance,
+        "currency": "USD",
+    })
 }
 
 fn ollama_legacy_window(
@@ -443,7 +430,7 @@ fn ollama_legacy_window(
 ///
 /// - 现行套餐且 `included.allowance_usd > 0`: 一条「每月窗口」,
 ///   `usedPercent = clamp(1 - balance/allowance, 0, 1) * 100`, `resetsAt = period.until`;
-///   `extra = "额度剩余 $x / $y"`.
+///   窗口附带 `amountDetail = {usedAmount, remainingAmount, currency}` (触碰进度条展示)。
 /// - 现行套餐且 `allowance_usd` 为 0 或缺失 (Pay as you go): `kind=balance`, 无窗口。
 /// - 旧套餐 (`included.session` / `included.weekly`): 两条窗口「会话窗口」「每周窗口」,
 ///   `usedPercent = 100 - remaining_percent`.
@@ -480,7 +467,7 @@ pub fn parse_ollama_balance(
 
     let has_legacy_shape =
         included.is_some_and(|map| map.contains_key("session") || map.contains_key("weekly"));
-    let (kind, windows, extra) = if has_legacy_shape {
+    let (kind, windows) = if has_legacy_shape {
         let map = included.ok_or_else(invalid_payload)?;
         let mut windows = Vec::new();
         for (key, label, window_key, minutes) in [
@@ -498,8 +485,7 @@ pub fn parse_ollama_balance(
         if windows.is_empty() {
             return Err(invalid_payload());
         }
-        let extra = ollama_remaining_extra(map);
-        ("windows", windows, extra)
+        ("windows", windows)
     } else {
         let Some(map) = included else {
             // 仅 purchased: 无 included 额度周期, 按余额型输出。
@@ -526,21 +512,23 @@ pub fn parse_ollama_balance(
                 .get("period")
                 .and_then(Value::as_object)
                 .and_then(|period| reset_epoch(period.get("until")));
-            let extra = ollama_remaining_extra(map);
-            (
-                "windows",
-                vec![window(
-                    "每月窗口",
-                    "monthly",
-                    "block",
-                    used,
-                    Some(43_200),
-                    resets_at,
-                )],
-                extra,
-            )
+            let mut monthly = window(
+                "每月窗口",
+                "monthly",
+                "block",
+                used,
+                Some(43_200),
+                resets_at,
+            );
+            if let Some(object) = monthly.as_object_mut() {
+                object.insert(
+                    "amountDetail".to_owned(),
+                    ollama_amount_detail(allowance, balance),
+                );
+            }
+            ("windows", vec![monthly])
         } else {
-            ("balance", Vec::new(), None)
+            ("balance", Vec::new())
         }
     };
 
@@ -549,9 +537,6 @@ pub fn parse_ollama_balance(
         result["balance"] = json!(balance);
     }
     result["currency"] = Value::String("USD".to_owned());
-    if let Some(extra) = extra {
-        result["extra"] = Value::String(extra);
-    }
     Ok(Some(result))
 }
 
