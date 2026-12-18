@@ -142,7 +142,8 @@ public enum ProviderAccountKeys {
         case .opencodeGo:
             return [SubscriptionCredentialAccount.opencodeGoOAuth]
         case .stepfun:
-            return [SubscriptionCredentialAccount.stepfunToken]
+            // C278: 旧单条网页登录令牌不迁移, 由启动清理自动删除.
+            return []
         case .jev:
             return [SubscriptionCredentialAccount.jevAPIKey]
         case .cline:
@@ -194,9 +195,9 @@ public enum ProviderAccountIDGenerator {
         ProviderAccountKeys.sha256Hex(apiKey)
     }
 
-    /// StepFun: token SHA-256 前 16 位.
-    public static func stepfunAccountID(token: String) -> String {
-        ProviderAccountKeys.sha256Hex(token)
+    /// StepFun: API Key SHA-256 前 16 位 (C278).
+    public static func stepfunAccountID(apiKey: String) -> String {
+        ProviderAccountKeys.sha256Hex(apiKey)
     }
 
     /// TypeSafe Jev: API key SHA-256 前 16 位.
@@ -399,8 +400,7 @@ public final class ProviderAccountStore: @unchecked Sendable {
     /// 新增或更新账号凭证 (upsert).
     /// - 账号不存在: 新增 record + index 条目.
     /// - 账号已存在: 更新 credentialJSON, **保留现有 displayName** (T18:
-    ///   重复粘贴同一凭证不得覆盖用户自定义名称); StepFun 例外, 换站点时
-    ///   保留标签、仅重建站点前缀.
+    ///   重复粘贴同一凭证不得覆盖用户自定义名称).
     /// 用于"更换凭证"场景 (重新粘贴 / 重新导入).
     public func upsertAccount(
         accountID: String,
@@ -411,15 +411,7 @@ public final class ProviderAccountStore: @unchecked Sendable {
         var index = try loadIndex()
         if let idx = index.accounts.firstIndex(where: { $0.accountID == accountID }) {
             // 已存在: 更新 record 与 index 元数据, 保留授权状态与用户名称.
-            let preservedName: String
-            if provider == .stepfun {
-                preservedName = ProviderAccountNaming.reconciledStepFunDisplayName(
-                    existingDisplayName: index.accounts[idx].displayName,
-                    newDisplayName: displayName
-                )
-            } else {
-                preservedName = index.accounts[idx].displayName
-            }
+            let preservedName = index.accounts[idx].displayName
             if var record = try loadRecord(for: accountID) {
                 record.credentialJSON = credentialJSON
                 record.displayName = preservedName
@@ -449,13 +441,46 @@ public final class ProviderAccountStore: @unchecked Sendable {
     }
 
     /// 生成该 Provider 新建账号的默认显示名 («账号 N», 最小未占用序号).
-    public func makeDefaultDisplayName(stepFunGlobal: Bool = false) throws -> String {
+    public func makeDefaultDisplayName() throws -> String {
         let index = try loadIndex()
         return ProviderAccountNaming.defaultDisplayName(
             for: provider,
-            existingDisplayNames: index.accounts.map(\.displayName),
-            stepFunGlobal: stepFunGlobal
+            existingDisplayNames: index.accounts.map(\.displayName)
         )
+    }
+
+    /// C278: 删除 StepFun 旧网页登录令牌账号 (非新 API Key 形状), 保留新形状与其他 Provider.
+    /// 返回删除的账号数. 只允许在 `.stepfun` store 上调用.
+    @discardableResult
+    public func purgeLegacyStepFunAccounts() throws -> Int {
+        guard provider == .stepfun else { return 0 }
+        var index = try loadIndex()
+        guard !index.accounts.isEmpty else { return 0 }
+        var kept: [ProviderAccountIndex.Entry] = []
+        var removed = 0
+        for entry in index.accounts {
+            let record: ProviderAccountRecord?
+            do {
+                record = try loadRecord(for: entry.accountID)
+            } catch {
+                // 损坏 record 不擅自删除, 留给上层按损坏语义处理.
+                kept.append(entry)
+                continue
+            }
+            if let record, StepFunCredential.apiKey(from: record.credentialJSON) != nil {
+                kept.append(entry)
+                continue
+            }
+            if record != nil {
+                try deleteRecord(for: entry.accountID)
+            }
+            removed += 1
+        }
+        if removed > 0 {
+            index.accounts = kept
+            try saveIndex(index)
+        }
+        return removed
     }
 
     /// 重命名账号 (T18): 只改显示名, 保留凭据、授权状态与 accountID.
@@ -568,11 +593,10 @@ public final class ProviderAccountStore: @unchecked Sendable {
 
         // 按 provider 格式组装 accountID / displayName / credentialJSON
         // T18: 迁移产生的新账号同样使用统一默认名「账号 N」.
-        func defaultName(_ global: Bool = false) -> String {
+        func defaultName() -> String {
             ProviderAccountNaming.defaultDisplayName(
                 for: provider,
-                existingDisplayNames: [],
-                stepFunGlobal: global
+                existingDisplayNames: []
             )
         }
         let (accountID, displayName, credentialJSON): (String, String, String)
@@ -630,10 +654,8 @@ public final class ProviderAccountStore: @unchecked Sendable {
             displayName = defaultName()
             credentialJSON = token
         case .stepfun:
-            let token = legacyValues[0]
-            accountID = ProviderAccountIDGenerator.stepfunAccountID(token: token)
-            displayName = defaultName(ProviderConnectionVerifier.isStepFunGlobalToken(token))
-            credentialJSON = token
+            // C278: 旧单条网页登录令牌不迁移 (legacyKeys 已为空, 上方提前返回).
+            return false
         case .jev:
             let key = legacyValues[0]
             accountID = ProviderAccountIDGenerator.jevAccountID(apiKey: key)

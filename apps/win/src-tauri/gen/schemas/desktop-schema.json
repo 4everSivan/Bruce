@@ -471,36 +471,6 @@
           "markdownDescription": "Enables the show_dashboard_from_alert command without any pre-configured scope."
         },
         {
-          "description": "Enables the stepfun_web_login_action command without any pre-configured scope.",
-          "type": "string",
-          "const": "allow-stepfun-web-login-action",
-          "markdownDescription": "Enables the stepfun_web_login_action command without any pre-configured scope."
-        },
-        {
-          "description": "Enables the stepfun_web_login_clear_session command without any pre-configured scope.",
-          "type": "string",
-          "const": "allow-stepfun-web-login-clear-session",
-          "markdownDescription": "Enables the stepfun_web_login_clear_session command without any pre-configured scope."
-        },
-        {
-          "description": "Enables the stepfun_web_login_close command without any pre-configured scope.",
-          "type": "string",
-          "const": "allow-stepfun-web-login-close",
-          "markdownDescription": "Enables the stepfun_web_login_close command without any pre-configured scope."
-        },
-        {
-          "description": "Enables the stepfun_web_login_open command without any pre-configured scope.",
-          "type": "string",
-          "const": "allow-stepfun-web-login-open",
-          "markdownDescription": "Enables the stepfun_web_login_open command without any pre-configured scope."
-        },
-        {
-          "description": "Enables the stepfun_web_login_poll command without any pre-configured scope.",
-          "type": "string",
-          "const": "allow-stepfun-web-login-poll",
-          "markdownDescription": "Enables the stepfun_web_login_poll command without any pre-configured scope."
-        },
-        {
           "description": "Enables the sync_pricing_catalog command without any pre-configured scope.",
           "type": "string",
           "const": "allow-sync-pricing-catalog",
@@ -859,36 +829,6 @@
           "type": "string",
           "const": "deny-show-dashboard-from-alert",
           "markdownDescription": "Denies the show_dashboard_from_alert command without any pre-configured scope."
-        },
-        {
-          "description": "Denies the stepfun_web_login_action command without any pre-configured scope.",
-          "type": "string",
-          "const": "deny-stepfun-web-login-action",
-          "markdownDescription": "Denies the stepfun_web_login_action command without any pre-configured scope."
-        },
-        {
-          "description": "Denies the stepfun_web_login_clear_session command without any pre-configured scope.",
-          "type": "string",
-          "const": "deny-stepfun-web-login-clear-session",
-          "markdownDescription": "Denies the stepfun_web_login_clear_session command without any pre-configured scope."
-        },
-        {
-          "description": "Denies the stepfun_web_login_close command without any pre-configured scope.",
-          "type": "string",
-          "const": "deny-stepfun-web-login-close",
-          "markdownDescription": "Denies the stepfun_web_login_close command without any pre-configured scope."
-        },
-        {
-          "description": "Denies the stepfun_web_login_open command without any pre-configured scope.",
-          "type": "string",
-          "const": "deny-stepfun-web-login-open",
-          "markdownDescription": "Denies the stepfun_web_login_open command without any pre-configured scope."
-        },
-        {
-          "description": "Denies the stepfun_web_login_poll command without any pre-configured scope.",
-          "type": "string",
-          "const": "deny-stepfun-web-login-poll",
-          "markdownDescription": "Denies the stepfun_web_login_poll command without any pre-configured scope."
         },
         {
           "description": "Denies the sync_pricing_catalog command without any pre-configured scope.",

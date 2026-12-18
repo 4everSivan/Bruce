@@ -1,15 +1,10 @@
-use crate::signing::{
-    extract_stepfun_app_id, extract_stepfun_device_id, is_stepfun_global, is_stepfun_token_expired,
-};
 use crate::{
     bounded_http_body, codex_service_id, parse_claude_usage, parse_codex_usage,
     parse_deepseek_balance, parse_grok_usage, parse_kimi_usage, parse_opencode_go_usage,
     parse_stepfun_usage, parse_volcengine_usage, parse_zhipu_usage, resolve_service_catalog,
     service_template, AccountDescriptor, CancellationToken, CatalogInput, CodexProvider,
     HttpClient, HttpRequest, HttpResponse, ProviderError, ProviderRequest, QuotaProvider,
-    StepFunProvider, UreqHttpClient, ZhipuProvider, STEPFUN_GLOBAL_REFRESH_TOKEN_URL,
-    STEPFUN_GLOBAL_STEP_PLAN_RATE_LIMIT_URL, STEPFUN_REFRESH_TOKEN_URL,
-    STEPFUN_STEP_PLAN_RATE_LIMIT_URL,
+    StepFunProvider, UreqHttpClient, ZhipuProvider, STEPFUN_USAGE_URL,
 };
 use collector_runtime::RuntimeLimits;
 use serde_json::{json, Value};
@@ -208,289 +203,6 @@ fn provider_registry_resolves_only_supported_stable_app_ids() {
     }
     assert_eq!(super::provider_for_app("codex").unwrap().app(), "codex");
     let _ = UreqHttpClient::default();
-}
-
-#[test]
-fn stepfun_parser_handles_credit_rate_limit_and_windows() {
-    let payload = json!({
-        "code": 0,
-        "message": "success",
-        "plan_name": "Plus",
-        "plan_credit_rate_limit": {
-            "subscription_credit_left_rate": 0.9641,
-            "topup_credit_left_rate": 0.8,
-            "credit_buckets": [
-                {
-                    "total_credit": 1600000000_i64,
-                    "left_credit": 1542560000_i64,
-                    "reset_time": 1789900000_i64
-                }
-            ]
-        },
-        "five_hour_usage_left_rate": 0.99,
-        "five_hour_usage_reset_time": 1789900000_i64,
-        "weekly_usage_left_rate": 0.95,
-        "weekly_usage_reset_time": 1789900000_i64
-    });
-    let result = parse_stepfun_usage(&payload).unwrap().unwrap();
-    assert_eq!(result["kind"], "windows");
-    assert_eq!(result["plan"], "Plus");
-    let windows = result["windows"].as_array().unwrap();
-    assert_eq!(windows.len(), 4);
-    assert_eq!(windows[0]["label"], "Credits");
-    assert!((windows[0]["usedPercent"].as_f64().unwrap() - 3.59).abs() < 0.01);
-    assert_eq!(windows[0]["resetsAt"], 1789900000);
-    assert_eq!(windows[1]["label"], "加油包 Credits");
-    assert!((windows[1]["usedPercent"].as_f64().unwrap() - 20.0).abs() < 0.01);
-    assert_eq!(windows[2]["label"], "5小时窗口");
-    assert_eq!(windows[3]["label"], "每周窗口");
-}
-
-#[test]
-fn stepfun_parser_handles_remote_rejected_error() {
-    let payload = json!({
-        "code": 401,
-        "message": "invalid token"
-    });
-    let error = parse_stepfun_usage(&payload).unwrap_err();
-    assert_eq!(error.diagnostic.code, "PROVIDER_REMOTE_REJECTED");
-    let _ = StepFunProvider;
-}
-
-#[test]
-fn stepfun_parser_handles_real_plan_family_credit_response() {
-    let payload = json!({
-        "status": 1,
-        "desc": "",
-        "five_hour_usage_left_rate": 0,
-        "five_hour_usage_reset_time": "0",
-        "weekly_usage_left_rate": 0,
-        "weekly_usage_reset_time": "0",
-        "plan_family": 2,
-        "plan_credit_rate_limit": {
-            "subscription_credit_left_rate": 0.96789026,
-            "subscription_credit_reset_time": "1792485144",
-            "topup_credit_left_rate": 0,
-            "credit_buckets": [
-                {
-                    "type": 1,
-                    "credit_total": "1600000000",
-                    "credit_residual": "1548624323",
-                    "expire_at": "1795059029",
-                    "next_reset_at": "1792485144"
-                }
-            ]
-        }
-    });
-    let result = parse_stepfun_usage(&payload).unwrap().unwrap();
-    assert_eq!(result["kind"], "windows");
-    let windows = result["windows"].as_array().unwrap();
-    assert_eq!(windows.len(), 1);
-    assert_eq!(windows[0]["label"], "Credits");
-    assert!((windows[0]["usedPercent"].as_f64().unwrap() - 3.21).abs() < 0.05);
-    assert_eq!(windows[0]["resetsAt"], 1792485144);
-}
-
-#[test]
-fn stepfun_device_id_extractor_handles_jwt_payload() {
-    // Base64Url-encoded payload: {"app_id":10300,"device_id":"test-device-uuid-1234"}
-    let dummy_jwt = "eyJhbGciOiJIUzI1NiJ9.eyJhcHBfaWQiOjEwMzAwLCJkZXZpY2VfaWQiOiJ0ZXN0LWRldmljZS11dWlkLTEyMzQifQ.signature";
-    assert_eq!(
-        extract_stepfun_device_id(dummy_jwt).as_deref(),
-        Some("test-device-uuid-1234")
-    );
-    let multi_part = format!("header.part1.sig...{dummy_jwt}");
-    assert_eq!(
-        extract_stepfun_device_id(&multi_part).as_deref(),
-        Some("test-device-uuid-1234")
-    );
-}
-
-#[test]
-fn stepfun_token_expiry_detector_handles_jwt_exp() {
-    let expired_jwt = "header.eyJleHAiOiAxNzAwMDAwMDAwfQ.sig...header.payload2.sig";
-    let fresh_jwt = "header.eyJleHAiOiAyMTAwMDAwMDAwfQ.sig...header.payload2.sig";
-    let now_epoch = 1780000000;
-    assert!(is_stepfun_token_expired(expired_jwt, now_epoch));
-    assert!(!is_stepfun_token_expired(fresh_jwt, now_epoch));
-    assert!(!is_stepfun_token_expired("not-a-jwt", now_epoch));
-}
-
-#[test]
-fn stepfun_provider_refreshes_token_on_401_and_retries() {
-    let old_token =
-        "header.part1.sig...header.eyJhcHBfaWQiOjEwMzAwLCJkZXZpY2VfaWQiOiJkZXYtMSJ9.sig";
-    let refresh_resp = json!({
-        "accessToken": {"raw": "header.new_part1.sig"},
-        "refreshToken": {"raw": "header.new_part2.sig"}
-    });
-    let quota_resp = json!({
-        "status": 1,
-        "desc": "",
-        "plan_credit_rate_limit": {
-            "subscription_credit_left_rate": 0.85,
-            "subscription_credit_reset_time": "1792485144",
-            "credit_buckets": []
-        }
-    });
-    let http = FixtureHttp::new(vec![
-        // 1. Initial query returns 401
-        Ok(HttpResponse {
-            status: 401,
-            body: b"unauthenticated".to_vec(),
-        }),
-        // 2. Refresh request returns 200 with new tokens
-        Ok(HttpResponse {
-            status: 200,
-            body: serde_json::to_vec(&refresh_resp).unwrap(),
-        }),
-        // 3. Retry query returns 200 with quota
-        Ok(HttpResponse {
-            status: 200,
-            body: serde_json::to_vec(&quota_resp).unwrap(),
-        }),
-    ]);
-    let request = ProviderRequest {
-        account_id: Some("test-acc".to_owned()),
-        captured_at: "2026-09-21T00:00:00Z".to_owned(),
-        timeout: Duration::from_secs(5),
-        max_response_body_bytes: 65536,
-        credential: Some(json!({ "token": old_token })),
-    };
-    let cancel = CancellationToken::default();
-    let result = StepFunProvider
-        .query(&request, &http, &cancel)
-        .unwrap()
-        .unwrap();
-    assert_eq!(result["kind"], "windows");
-    assert_eq!(
-        result["credential_update"]["access_token"],
-        "header.new_part1.sig...header.new_part2.sig"
-    );
-    let requests = http.requests();
-    assert_eq!(requests.len(), 3);
-    assert_eq!(requests[0].url, STEPFUN_STEP_PLAN_RATE_LIMIT_URL);
-    assert_eq!(requests[1].url, STEPFUN_REFRESH_TOKEN_URL);
-    assert_eq!(requests[2].url, STEPFUN_STEP_PLAN_RATE_LIMIT_URL);
-}
-
-#[test]
-fn stepfun_app_id_and_site_detector_identifies_domestic_and_global_tokens() {
-    // domestic: app_id 10300
-    let domestic_jwt =
-        "header.part1.sig...header.eyJhcHBfaWQiOjEwMzAwLCJkZXZpY2VfaWQiOiJkZXYtMSJ9.sig";
-    assert_eq!(extract_stepfun_app_id(domestic_jwt), Some(10300));
-    let req_domestic = ProviderRequest {
-        account_id: Some("test".to_owned()),
-        captured_at: "2026-09-21T00:00:00Z".to_owned(),
-        timeout: Duration::from_secs(5),
-        max_response_body_bytes: 65536,
-        credential: Some(json!({ "token": domestic_jwt })),
-    };
-    assert!(!is_stepfun_global(domestic_jwt, &req_domestic));
-
-    // global: app_id 20700
-    let global_jwt =
-        "header.part1.sig...header.eyJhcHBfaWQiOjIwNzAwLCJkZXZpY2VfaWQiOiJkZXYtMiJ9.sig";
-    assert_eq!(extract_stepfun_app_id(global_jwt), Some(20700));
-    let req_global = ProviderRequest {
-        account_id: Some("test".to_owned()),
-        captured_at: "2026-09-21T00:00:00Z".to_owned(),
-        timeout: Duration::from_secs(5),
-        max_response_body_bytes: 65536,
-        credential: Some(json!({ "token": global_jwt })),
-    };
-    assert!(is_stepfun_global(global_jwt, &req_global));
-
-    // override via credential.site = "global"
-    let req_override = ProviderRequest {
-        account_id: Some("test".to_owned()),
-        captured_at: "2026-09-21T00:00:00Z".to_owned(),
-        timeout: Duration::from_secs(5),
-        max_response_body_bytes: 65536,
-        credential: Some(json!({ "token": domestic_jwt, "site": "global" })),
-    };
-    assert!(is_stepfun_global(domestic_jwt, &req_override));
-
-    // C093 / 设计规则 28: 显式选择优先于令牌推导, 反向亦然 (国内站选择覆盖国际站令牌)。
-    let req_override_domestic = ProviderRequest {
-        account_id: Some("test".to_owned()),
-        captured_at: "2026-09-21T00:00:00Z".to_owned(),
-        timeout: Duration::from_secs(5),
-        max_response_body_bytes: 65536,
-        credential: Some(json!({ "token": global_jwt, "site": "domestic" })),
-    };
-    assert!(!is_stepfun_global(global_jwt, &req_override_domestic));
-
-    // 未写入 site (C093 起前端不再写默认站点) 时, 国际站令牌必须判为国际站 ——
-    // 这正是「国际站令牌被默认国内站查错站点」的回归锁。
-    let req_token_only = ProviderRequest {
-        account_id: Some("test".to_owned()),
-        captured_at: "2026-09-21T00:00:00Z".to_owned(),
-        timeout: Duration::from_secs(5),
-        max_response_body_bytes: 65536,
-        credential: Some(json!({ "token": global_jwt })),
-    };
-    assert!(is_stepfun_global(global_jwt, &req_token_only));
-}
-
-#[test]
-fn stepfun_provider_routes_to_global_endpoints_when_global_token() {
-    let global_token =
-        "header.part1.sig...header.eyJhcHBfaWQiOjIwNzAwLCJkZXZpY2VfaWQiOiJkZXYtZ2xvYmFsIn0.sig";
-    let refresh_resp = json!({
-        "accessToken": {"raw": "header.new_global1.sig"},
-        "refreshToken": {"raw": "header.new_global2.sig"}
-    });
-    let quota_resp = json!({
-        "status": 1,
-        "desc": "",
-        "plan_credit_rate_limit": {
-            "subscription_credit_left_rate": 0.9,
-            "subscription_credit_reset_time": "1792485144",
-            "credit_buckets": []
-        }
-    });
-    let http = FixtureHttp::new(vec![
-        Ok(HttpResponse {
-            status: 401,
-            body: b"unauthenticated".to_vec(),
-        }),
-        Ok(HttpResponse {
-            status: 200,
-            body: serde_json::to_vec(&refresh_resp).unwrap(),
-        }),
-        Ok(HttpResponse {
-            status: 200,
-            body: serde_json::to_vec(&quota_resp).unwrap(),
-        }),
-    ]);
-    let request = ProviderRequest {
-        account_id: Some("test-global-acc".to_owned()),
-        captured_at: "2026-09-21T00:00:00Z".to_owned(),
-        timeout: Duration::from_secs(5),
-        max_response_body_bytes: 65536,
-        credential: Some(json!({ "token": global_token })),
-    };
-    let cancel = CancellationToken::default();
-    let result = StepFunProvider
-        .query(&request, &http, &cancel)
-        .unwrap()
-        .unwrap();
-    assert_eq!(result["kind"], "windows");
-    assert_eq!(
-        result["credential_update"]["access_token"],
-        "header.new_global1.sig...header.new_global2.sig"
-    );
-    let requests = http.requests();
-    assert_eq!(requests.len(), 3);
-    assert_eq!(requests[0].url, STEPFUN_GLOBAL_STEP_PLAN_RATE_LIMIT_URL);
-    assert_eq!(requests[0].headers["Oasis-appID"], "20700");
-    assert_eq!(requests[1].url, STEPFUN_GLOBAL_REFRESH_TOKEN_URL);
-    assert_eq!(requests[1].headers["Oasis-appID"], "20700");
-    assert_eq!(requests[1].headers["Origin"], "https://platform.stepfun.ai");
-    assert_eq!(requests[2].url, STEPFUN_GLOBAL_STEP_PLAN_RATE_LIMIT_URL);
-    assert_eq!(requests[0].headers["Oasis-Webid"], "dev-global");
 }
 
 #[test]
@@ -1099,59 +811,6 @@ fn encode_varint(mut value: u64) -> Vec<u8> {
     }
 }
 
-#[test]
-fn stepfun_rotated_token_survives_retry_failure_after_401_refresh() {
-    // C171: 401 → 刷新成功 (两段令牌均已轮换) → 重试 429, 新令牌仍须随 outcome 带出
-    let old_token =
-        "header.part1.sig...header.eyJhcHBfaWQiOjEwMzAwLCJkZXZpY2VfaWQiOiJkZXYtMSJ9.sig";
-    let refresh_resp = json!({
-        "accessToken": {"raw": "header.new_part1.sig"},
-        "refreshToken": {"raw": "header.new_part2.sig"}
-    });
-    let http = FixtureHttp::new(vec![
-        Ok(HttpResponse {
-            status: 401,
-            body: b"unauthenticated".to_vec(),
-        }),
-        Ok(HttpResponse {
-            status: 200,
-            body: serde_json::to_vec(&refresh_resp).unwrap(),
-        }),
-        Ok(HttpResponse {
-            status: 429,
-            body: b"{}".to_vec(),
-        }),
-    ]);
-    let request = ProviderRequest {
-        account_id: Some("test-acc".to_owned()),
-        captured_at: "2026-09-21T00:00:00Z".to_owned(),
-        timeout: Duration::from_secs(5),
-        max_response_body_bytes: 65536,
-        credential: Some(json!({ "token": old_token })),
-    };
-    let result = StepFunProvider.query(&request, &http, &CancellationToken::default());
-    assert_eq!(
-        result.as_ref().unwrap_err().diagnostic.code,
-        "PROVIDER_RATE_LIMIT"
-    );
-    let template = crate::service_template(
-        &crate::ServiceDescriptor {
-            id: "stepfun_a".to_owned(),
-            name: "StepFun".to_owned(),
-            app: "stepfun".to_owned(),
-            is_current: false,
-        },
-        "2026-09-21T00:00:00Z",
-    );
-    let outcome = StepFunProvider.finalize_outcome(template, Some("test-acc"), result);
-    assert_eq!(outcome.service["status"], "error");
-    assert_eq!(outcome.credential_updates.len(), 1);
-    assert_eq!(
-        outcome.credential_updates[0]["credentials"]["access_token"],
-        "header.new_part1.sig...header.new_part2.sig"
-    );
-}
-
 /// C254: Kimi 负 `remaining` 不得产生 >100% 的进度条。
 #[test]
 fn kimi_negative_remaining_clamps_percent() {
@@ -1166,46 +825,172 @@ fn kimi_negative_remaining_clamps_percent() {
     assert_eq!(windows[1]["usedPercent"], 100.0);
 }
 
-/// C254: StepFun 0/负重置时间映射为 None，不得渲染 1970 年。
-#[test]
-fn stepfun_non_positive_reset_is_none() {
-    let parsed = parse_stepfun_usage(&json!({
-        "five_hour_usage_left_rate": 1.0,
-        "five_hour_usage_reset_time": 0,
-        "weekly_usage_left_rate": 1.0,
-        "weekly_usage_reset_time": -5
-    }))
-    .unwrap()
-    .unwrap();
-    let windows = parsed["windows"].as_array().unwrap();
-    assert!(windows[0]["resetsAt"].is_null());
-    assert!(windows[1]["resetsAt"].is_null());
+fn stepfun_official_payload() -> Value {
+    json!({
+        "schema_version": 1,
+        "observed_at_ms": 1_767_196_800_000_i64,
+        "scope": "personal_account",
+        "account": {"id": "123456789012345678"},
+        "plan": {
+            "state": "known",
+            "family": "token",
+            "name": "Token-Plus-月付-官方原价",
+            "subscription": {
+                "id": "123456",
+                "expires_at_ms": 1_769_875_200_000_i64
+            }
+        },
+        "quota": {
+            "state": "known",
+            "allowed": true,
+            "reason": null,
+            "windows": [],
+            "credit_buckets": [
+                {
+                    "type": "subscription",
+                    "total": "1600000000",
+                    "remaining": "983000000",
+                    "used_percent": 38.5625,
+                    "resets_at_ms": null,
+                    "expires_at_ms": 1_769_875_200_000_i64
+                },
+                {
+                    "type": "topup",
+                    "total": "100",
+                    "remaining": "80",
+                    "resets_at_ms": 1_770_000_000_000_i64,
+                    "expires_at_ms": null
+                }
+            ]
+        }
+    })
 }
 
-/// C254: 主动刷新遇 401/429 立即返回失败态，不得再用过期 token 查询或二次刷新。
 #[test]
-fn stepfun_proactive_refresh_failure_stops_after_one_request() {
+fn stepfun_parser_maps_official_schema_credit_buckets() {
+    let result = parse_stepfun_usage(&stepfun_official_payload())
+        .unwrap()
+        .unwrap();
+    assert_eq!(result["kind"], "windows");
+    assert_eq!(result["plan"], "Token-Plus-月付-官方原价");
+    let windows = result["windows"].as_array().unwrap();
+    assert_eq!(windows.len(), 2);
+    assert_eq!(windows[0]["label"], "Credits");
+    assert_eq!(windows[0]["windowKey"], "credits");
+    assert_eq!(windows[0]["windowMode"], "unknown");
+    assert!(windows[0]["windowMinutes"].is_null());
+    assert!((windows[0]["usedPercent"].as_f64().unwrap() - 38.5625).abs() < 0.001);
+    assert!(windows[0]["resetsAt"].is_null());
+    assert_eq!(windows[1]["label"], "加油包 Credits");
+    assert_eq!(windows[1]["windowKey"], "topup_credits");
+    assert!((windows[1]["usedPercent"].as_f64().unwrap() - 20.0).abs() < 0.001);
+    assert_eq!(windows[1]["resetsAt"], 1_770_000_000_i64);
+}
+
+#[test]
+fn stepfun_parser_fails_closed_on_unknown_schema_or_empty_buckets() {
+    let mut unknown = stepfun_official_payload();
+    unknown["schema_version"] = json!(2);
+    assert_eq!(
+        parse_stepfun_usage(&unknown).unwrap_err().diagnostic.code,
+        "PROVIDER_INVALID_PAYLOAD"
+    );
+    let mut missing_quota = stepfun_official_payload();
+    missing_quota.as_object_mut().unwrap().remove("quota");
+    assert_eq!(
+        parse_stepfun_usage(&missing_quota)
+            .unwrap_err()
+            .diagnostic
+            .code,
+        "PROVIDER_INVALID_PAYLOAD"
+    );
+    let mut empty = stepfun_official_payload();
+    empty["quota"]["credit_buckets"] = json!([]);
+    assert!(parse_stepfun_usage(&empty).unwrap().is_none());
+    // 旧 Oasis 响应不再被接受。
+    let legacy = json!({
+        "plan_name": "Plus",
+        "plan_credit_rate_limit": {
+            "subscription_credit_left_rate": 0.9,
+            "credit_buckets": []
+        }
+    });
+    assert_eq!(
+        parse_stepfun_usage(&legacy).unwrap_err().diagnostic.code,
+        "PROVIDER_INVALID_PAYLOAD"
+    );
+}
+
+#[test]
+fn stepfun_provider_queries_official_usage_with_bearer_api_key() {
+    let http = FixtureHttp::new(vec![Ok(HttpResponse {
+        status: 200,
+        body: serde_json::to_vec(&stepfun_official_payload()).unwrap(),
+    })]);
+    let request = ProviderRequest {
+        account_id: Some("step-acc".to_owned()),
+        captured_at: "2026-09-21T00:00:00Z".to_owned(),
+        timeout: Duration::from_secs(5),
+        max_response_body_bytes: 65536,
+        credential: Some(json!({ "api_key": "sk-stepfun-fixture" })),
+    };
+    let result = StepFunProvider
+        .query(&request, &http, &CancellationToken::default())
+        .unwrap()
+        .unwrap();
+    assert_eq!(result["kind"], "windows");
+    assert_eq!(result["plan"], "Token-Plus-月付-官方原价");
+    assert!(result.get("credential_update").is_none());
+    let requests = http.requests();
+    assert_eq!(requests.len(), 1);
+    assert_eq!(requests[0].method, "GET");
+    assert_eq!(requests[0].url, STEPFUN_USAGE_URL);
+    assert_eq!(
+        requests[0].headers["Authorization"],
+        "Bearer sk-stepfun-fixture"
+    );
+    assert_eq!(requests[0].headers["Accept"], "application/json");
+    assert!(requests[0].body.is_none());
+}
+
+#[test]
+fn stepfun_provider_maps_auth_failures_fail_closed() {
     for (status, expected) in [
         (401, "PROVIDER_AUTH_REJECTED"),
-        (429, "PROVIDER_RATE_LIMIT"),
+        (403, "PROVIDER_PERMISSION_DENIED"),
     ] {
-        let expired = "header.eyJleHAiOiAxNzAwMDAwMDAwfQ.sig...header.payload2.sig";
         let http = FixtureHttp::new(vec![Ok(HttpResponse {
             status,
-            body: Vec::new(),
+            body: b"{}".to_vec(),
         })]);
         let request = ProviderRequest {
-            account_id: Some("test-acc".to_owned()),
+            account_id: Some("step-acc".to_owned()),
             captured_at: "2026-09-21T00:00:00Z".to_owned(),
             timeout: Duration::from_secs(5),
             max_response_body_bytes: 65536,
-            credential: Some(json!({ "token": expired })),
+            credential: Some(json!({ "api_key": "sk-stepfun-fixture" })),
         };
         let error = StepFunProvider
             .query(&request, &http, &CancellationToken::default())
             .unwrap_err();
         assert_eq!(error.diagnostic.code, expected, "HTTP {status}");
         assert_eq!(http.requests().len(), 1);
-        assert_eq!(http.requests()[0].url, STEPFUN_REFRESH_TOKEN_URL);
     }
+}
+
+#[test]
+fn stepfun_provider_rejects_legacy_oasis_token_credential() {
+    let http = FixtureHttp::new(vec![]);
+    let request = ProviderRequest {
+        account_id: Some("step-acc".to_owned()),
+        captured_at: "2026-09-21T00:00:00Z".to_owned(),
+        timeout: Duration::from_secs(5),
+        max_response_body_bytes: 65536,
+        credential: Some(json!({ "token": "legacy-oasis-fixture" })),
+    };
+    let error = StepFunProvider
+        .query(&request, &http, &CancellationToken::default())
+        .unwrap_err();
+    assert_eq!(error.diagnostic.code, "PROVIDER_INVALID_CREDENTIAL");
+    assert!(http.requests().is_empty());
 }

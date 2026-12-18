@@ -184,6 +184,7 @@ final class SubscriptionService {
 
         do {
             try migrateLegacyCredentials(enabledProviders: enabledProviders)
+            purgeLegacyStepFunCredentials()
             try readProviderAccountSummaries(
                 enabledProviders: enabledProviders
             )
@@ -249,6 +250,7 @@ final class SubscriptionService {
             clearKeychainBackedState()
             return
         }
+        purgeLegacyStepFunCredentials()
         // 先发布全部非 Codex summaries (每个 provider 一次 loadIndex),
         // 再从已发布 summaries 推导 credentialConfigured, 避免逐个实时读 Keychain.
         let enabledProviders = enabledProviderIDs(from: config)
@@ -529,8 +531,10 @@ final class SubscriptionService {
             return false
         }
         var config = configStore.load() ?? OnboardingConfiguration()
-        var entry = config.subscriptionProviders[id.rawValue]
-        ?? SubscriptionProviderConfiguration()
+        guard var entry = config.subscriptionProviders[id.rawValue] else {
+            // C278: 配置条目已被移除 (如移除服务期间在途验证完成) — 不得复活配置.
+            return false
+        }
         mutate(&entry)
         config.subscriptionProviders[id.rawValue] = entry
         do {
@@ -554,14 +558,11 @@ final class SubscriptionService {
     func saveProviderAccountCredential(
         for provider: SubscriptionProviderID,
         accountID: String,
-        credentialJSON: String,
-        stepFunGlobal: Bool = false
+        credentialJSON: String
     ) -> Bool {
         let store = accountStore(for: provider)
         do {
-            let displayName = try store.makeDefaultDisplayName(
-                stepFunGlobal: stepFunGlobal
-            )
+            let displayName = try store.makeDefaultDisplayName()
             try store.upsertAccount(
                 accountID: accountID,
                 displayName: displayName,
@@ -577,6 +578,18 @@ final class SubscriptionService {
             )
             return false
         }
+    }
+
+    /// C278: 自动清理旧 StepFun 网页登录令牌 (旧单条键与旧账号记录), 不触碰其他 Provider.
+    /// 清理失败不阻断启动/保存; 采集组装层另按新 API Key 形状 fail-closed 过滤旧记录.
+    func purgeLegacyStepFunCredentials() {
+        guard keychainAccessConfigured else { return }
+        try? credentialStore.deleteCredential(
+            forAccount: SubscriptionCredentialAccount.stepfunToken,
+            intent: .automatic
+        )
+        let store = accountStore(for: .stepfun)
+        _ = try? store.purgeLegacyStepFunAccounts()
     }
 
     /// 验证完成后统一收尾: 写状态迁移, 失败原因进入设置错误提示.
@@ -635,13 +648,21 @@ final class SubscriptionService {
     /// 移除 provider: 删除其全部 Keychain 凭证并从配置中移除条目.
     /// Keychain 删除失败时报错且不重置配置 (fail-closed).
     /// Codex 经 token manager 断开: 取消任务、删除全部 v2 记录, 不写第三方文件.
-    func removeSubscriptionProvider(_ id: SubscriptionProviderID) {
+    /// C278: completion 回报真实结果, 配置弹窗仅在成功后关闭, busy 期间禁用重复移除.
+    func removeSubscriptionProvider(
+        _ id: SubscriptionProviderID,
+        completion: ((Bool) -> Void)? = nil
+    ) {
+        model.setBusySubscription(true, for: id)
         if id == .codex {
             Task { @MainActor in
-                await self.removeCodexProvider()
+                let ok = await self.removeCodexProvider()
+                self.model.setBusySubscription(false, for: id)
+                completion?(ok)
             }
             return
         }
+        defer { model.setBusySubscription(false, for: id) }
         do {
             for account in id.credentialAccounts {
                 try credentialStore.deleteCredential(
@@ -657,11 +678,16 @@ final class SubscriptionService {
             model.setSettingsError(
                 "\(id.displayName) 凭证删除失败, 请检查本机凭据文件 (~/Library/Application Support/Bruce/credentials.json)", for: id
             )
+            completion?(false)
             return
         }
         // Phase 4: 移除配置条目 (非重置), 使 provider 回到"未添加"状态
-        guard removeSubscriptionFromConfig(id) else { return }
+        guard removeSubscriptionFromConfig(id) else {
+            completion?(false)
+            return
+        }
         model.setSettingsError(nil)
+        completion?(true)
     }
 
     // MARK: - 多账号管理 (Phase 2)
@@ -675,14 +701,21 @@ final class SubscriptionService {
 
     /// 移除单个账号: 删除 per-account record + index 条目.
     /// 移除后若 provider 无任何账号, 保留 provider 配置条目 (用户可再添加).
-    func removeAccount(accountID: String, from id: SubscriptionProviderID) {
+    func removeAccount(
+        accountID: String,
+        from id: SubscriptionProviderID,
+        completion: ((Bool) -> Void)? = nil
+    ) {
+        model.setBusySubscription(true, for: id)
         if id == .codex {
-            model.setBusySubscription(true, for: .codex)
             Task { @MainActor in
-                await self.removeCodexAccount(accountID: accountID)
+                let ok = await self.removeCodexAccount(accountID: accountID)
+                self.model.setBusySubscription(false, for: id)
+                completion?(ok)
             }
             return
         }
+        defer { model.setBusySubscription(false, for: id) }
         let store = accountStore(for: id)
         do {
             try store.removeAccount(accountID: accountID)
@@ -695,10 +728,12 @@ final class SubscriptionService {
                 credentialConfigured(id), for: id
             )
             model.setSettingsError(nil)
+            completion?(true)
         } catch {
             model.setSettingsError(
                 "\(id.displayName) 账号移除失败, 请检查本机凭据文件 (~/Library/Application Support/Bruce/credentials.json)", for: id
             )
+            completion?(false)
         }
     }
 
@@ -722,26 +757,19 @@ final class SubscriptionService {
                 )
                 return
             }
-            let stepFunGlobal = id == .stepfun
-                && Self.isStepFunGlobal(
-                    displayName: entry.displayName,
-                    credentialJSON: (try? store.loadRecord(for: accountID))?.credentialJSON
-                )
             let newDisplayName: String
             let trimmed = rawLabel.trimmingCharacters(in: .whitespacesAndNewlines)
             if trimmed.isEmpty {
                 newDisplayName = ProviderAccountNaming.defaultDisplayName(
                     for: id,
                     existingDisplayNames: index.accounts.map(\.displayName),
-                    stepFunGlobal: stepFunGlobal,
                     excludingDisplayName: entry.displayName
                 )
             } else {
                 let label = try ProviderAccountNaming.validateLabel(trimmed)
                 let candidate = ProviderAccountNaming.compose(
                     provider: id,
-                    label: label,
-                    stepFunGlobal: stepFunGlobal
+                    label: label
                 )
                 guard ProviderAccountNaming.fitsCollectorLimit(candidate) else {
                     throw ProviderAccountNamingError.tooLong
@@ -830,40 +858,29 @@ final class SubscriptionService {
         }
     }
 
-    /// StepFun 站点判定: 优先精确站点前缀, 其次令牌推导.
-    /// 不使用 contains("国际"), 避免自定义标签把国内账号误判成国际站 (T18).
-    private static func isStepFunGlobal(
-        displayName: String,
-        credentialJSON: String?
-    ) -> Bool {
-        if ProviderAccountNaming.isStepFunGlobalDisplayName(displayName) {
-            return true
-        }
-        guard let credentialJSON else { return false }
-        return ProviderConnectionVerifier.isStepFunGlobalToken(credentialJSON)
-    }
 
     /// Codex 单账号移除: 通过 token manager 取消该账号的刷新与存储重试,
     /// 再删除对应 v2 record/index 条目, 不影响其他账号.
-    func removeCodexAccount(accountID: String) async {
-        defer { model.setBusySubscription(false, for: .codex) }
+    @discardableResult
+    func removeCodexAccount(accountID: String) async -> Bool {
         do {
             let index = try codexStore.loadIndex()
             guard index.entry(for: accountID) != nil else {
                 model.setSettingsError("Codex 账号不存在, 未执行移除", for: .codex)
-                return
+                return false
             }
             try await codexTokenManager.disconnect(accountID: accountID)
         } catch {
             model.setSettingsError(
                 "Codex 账号移除失败, 请检查本机凭据文件 (~/Library/Application Support/Bruce/credentials.json)", for: .codex
             )
-            return
+            return false
         }
         publishCodexSummaryFromIndex()
         publishCodexCredentialConfigured()
         await publishCodexAccountStatuses()
         model.setSettingsError(nil)
+        return true
     }
 
     /// 发布 token manager 的非敏感 Codex 账号状态, 与启动时保持同一映射.
@@ -900,6 +917,24 @@ final class SubscriptionService {
         }
     }
 
+    /// C278: 新添加但尚未保存凭据就关闭配置窗时回滚空条目 (不删除任何凭据).
+    @discardableResult
+    func rollbackAddedSubscriptionProviderIfUnconfigured(_ id: SubscriptionProviderID) -> Bool {
+        // 只要该 Provider 已落盘任何账号凭据就不回滚 (含验证失败的已存凭据);
+        // 本机 CLI 零配置跟随但未保存凭据属于空条目, 仍回滚.
+        if id == .codex {
+            guard let index = try? codexStore.loadIndex(), index.accounts.isEmpty else {
+                return false
+            }
+        } else {
+            let store = accountStore(for: id)
+            guard let index = try? store.loadIndex(), index.accounts.isEmpty else {
+                return false
+            }
+        }
+        return removeSubscriptionFromConfig(id)
+    }
+
     /// 从配置删除 provider 条目; 失败发布错误并返回 false.
     func removeSubscriptionFromConfig(_ id: SubscriptionProviderID) -> Bool {
         guard let configStore else {
@@ -925,7 +960,8 @@ final class SubscriptionService {
     }
 
     /// Codex 移除: 经 token manager 断开全部账号, 不写第三方文件.
-    func removeCodexProvider() async {
+    @discardableResult
+    func removeCodexProvider() async -> Bool {
         do {
             let index = try codexStore.loadIndex()
             for entry in index.accounts {
@@ -935,14 +971,15 @@ final class SubscriptionService {
             model.setSettingsError(
             "Codex 凭证删除失败, 请检查本机凭据文件 (~/Library/Application Support/Bruce/credentials.json)", for: .codex
             )
-            return
+            return false
         }
         publishCodexSummaryFromIndex()
         // C255: 真移除配置条目（而非写入空配置），并清空界面状态，回到「未添加」。
-        guard removeSubscriptionFromConfig(.codex) else { return }
+        guard removeSubscriptionFromConfig(.codex) else { return false }
         model.setCodexAccountStatuses([])
         model.setCodexAccountSummary(nil)
         model.setSettingsError(nil)
+        return true
     }
 
     /// enabled 开关: 只有凭证已配置才允许开启; 保存失败不变更 (fail-closed).

@@ -1443,6 +1443,7 @@ input[type="checkbox"]:checked::after {
 }
 .cfg-overlay.hidden { display: none; }
 .cfg-dialog {
+  position: relative;
   width: 430px; max-width: calc(100% - 48px); max-height: calc(100% - 48px);
   display: flex; flex-direction: column;
   background: var(--card); border: 1px solid var(--border); border-radius: 8px;
@@ -1485,6 +1486,15 @@ input[type="checkbox"]:checked::after {
   background: var(--bg); border: 1px solid var(--border);
 }
 .cfg-confirm .card-actions { padding: 4px 0 0; }
+.cfg-confirm-layer {
+  position: absolute; inset: 0; z-index: 2;
+  display: flex; align-items: center; justify-content: center;
+  background: rgba(0,0,0,.45); border-radius: 8px;
+}
+.cfg-confirm-layer .cfg-confirm {
+  min-width: 300px; max-width: 360px; background: var(--card);
+  box-shadow: 0 12px 32px rgba(0,0,0,.45);
+}
 .cfg-guide { display: flex; align-items: center; gap: 5px; font-size: 11.5px; color: var(--text-3); }
 .cfg-guide-icon { flex: none; }
 .cfg-link { color: var(--accent); text-decoration: none; }

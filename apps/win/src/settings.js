@@ -1,5 +1,5 @@
 // Settings window bootstrap (TD-011): wires navigation, composes the category panes from the
-// section scripts and owns the shared settings/dashboard/stepfun event listeners.
+// section scripts and owns the shared settings/dashboard event listeners.
 // Shared state and DOM helpers live in settings-state.js; section implementations in the
 // settings-subscription / settings-workbench / settings-pricing / settings-maintenance scripts.
 (() => {
@@ -42,18 +42,6 @@
         state.currentDashboard = event.payload;
         S.renderAgentUsageWorkbench();
         S.updateRequestLogDashboard(event.payload);
-      });
-      // StepFun 双轨捕获 (C086): WebView2 页面加载事件到达时同步更新当前 URL 并立即试捕一次。
-      await listen("stepfun-page-load", event => {
-        if (!state.stepfunWebSession) return;
-        const payload = event?.payload || {};
-        if (payload.url) {
-          state.stepfunWebSession.currentUrl = payload.url;
-          S.renderStepFunWebPanel();
-        }
-        if (payload.loading === false) {
-          S.pollStepFunWebLogin(false);
-        }
       });
     } catch {
       message(byId("settings-status"), "部分配置读取失败，请重新打开设置");

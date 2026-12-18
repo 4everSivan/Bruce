@@ -917,14 +917,8 @@ pub const GROK_BILLING_URL: &str =
     "https://grok.com/grok_api_v2.GrokBuildBilling/GetGrokCreditsConfig";
 /// C204: OpenCode 官方用量端点 (opencode 官方客户端同源, Bearer API Key).
 pub const OPENCODE_GO_USAGE_URL: &str = "https://opencode.ai/zen/go/v1/usage";
-pub const STEPFUN_STEP_PLAN_RATE_LIMIT_URL: &str =
-    "https://platform.stepfun.com/api/step.openapi.devcenter.Dashboard/QueryStepPlanRateLimit";
-pub const STEPFUN_REFRESH_TOKEN_URL: &str =
-    "https://platform.stepfun.com/passport/proto.api.passport.v1.PassportService/RefreshToken";
-pub const STEPFUN_GLOBAL_STEP_PLAN_RATE_LIMIT_URL: &str =
-    "https://platform.stepfun.ai/api/step.openapi.devcenter.Dashboard/QueryStepPlanRateLimit";
-pub const STEPFUN_GLOBAL_REFRESH_TOKEN_URL: &str =
-    "https://platform.stepfun.ai/passport/proto.api.passport.v1.PassportService/RefreshToken";
+/// C278: StepFun Step Plan 官方套餐用量端点 (个人 API Key, Bearer).
+pub const STEPFUN_USAGE_URL: &str = "https://api.stepfun.com/step_plan/v1/usage";
 pub const JEV_MODELS_URL: &str = "https://api.typesafe.ai/v1/models";
 
 pub(crate) fn invalid_payload() -> ProviderError {

@@ -224,34 +224,12 @@ fn apply_updates(
     // 不看 status: C171 起整轮失败的 error envelope 也会带回已轮换的令牌。
     for update in updates {
         match update["provider"].as_str() {
-            Some("stepfun") => apply_stepfun_update(root, expected, &update)?,
             Some("claude") => apply_claude_update(root, expected, &update)?,
             Some("grok-bot") => apply_grok_bot_update(root, expected, &update)?,
-            // Kimi API keys do not rotate (same rule as mac CredentialRotationMerge).
+            // Kimi / StepFun API keys do not rotate (same rule as mac CredentialRotationMerge).
             _ => diagnostic(response, "CREDENTIAL_UPDATE_UNSUPPORTED", false),
         }
     }
-    Ok(())
-}
-fn apply_stepfun_update(
-    root: &Path,
-    expected: &CredentialPayloads,
-    update: &Value,
-) -> Result<(), String> {
-    let id = update["accountId"].as_str().unwrap();
-    let Some(old) = expected.get("stepfunQuotaAccounts").and_then(|v| v.get(id)) else {
-        return Ok(());
-    };
-    let Some(token) = update["credentials"]
-        .get("access_token")
-        .or_else(|| update["credentials"].get("refresh_token"))
-        .filter(|v| nonempty_string(Some(v)))
-    else {
-        return Ok(());
-    };
-    let mut updated = old.clone();
-    updated["token"] = token.clone();
-    compare_and_replace(root, "stepfunQuotaAccounts", id, old, &updated)?;
     Ok(())
 }
 /// 零配置跟随账号: 采集闭包内由 `with_local_claude` 注入, 不在 `expected` 里。
@@ -518,18 +496,20 @@ mod tests {
         }
     }
     fn stored() -> CredentialPayloads {
-        serde_json::from_value(json!({"codexQuotaAccounts":{"a":{"display_name":"A","access_token":"old-fixture","refresh_token":"refresh-fixture"}},"stepfunQuotaAccounts":{"s":{"token":"old-step-fixture"}}})).unwrap()
+        serde_json::from_value(json!({
+            "codexQuotaAccounts":{"a":{"display_name":"A","access_token":"old-fixture","refresh_token":"refresh-fixture"}},
+            "claudeQuotaAccounts":{"c":{"display_name":"C","oauth":{"claudeAiOauth":{"accessToken":"old-access","refreshToken":"old-refresh"}}}}
+        })).unwrap()
     }
     #[test]
     fn rotation_is_persisted_without_deleting_other_accounts() {
         let root = root();
         let creds = stored();
         save_credentials(&root, &creds).unwrap();
-        let result=collect_with_recovery_using(&root,creds, |_| {let mut r=response();r.credential_updates.push(json!({"provider":"stepfun","accountId":"s","kind":"oauthTokens","operation":"replace","credentials":{"access_token":"new-step-fixture"}}));Ok(r)}, |_|panic!("no codex challenge")).unwrap();
-        assert_eq!(
-            load_credentials(&root)["stepfunQuotaAccounts"]["s"]["token"],
-            "new-step-fixture"
-        );
+        let result=collect_with_recovery_using(&root,creds, |_| {let mut r=response();r.credential_updates.push(json!({"provider":"claude","accountId":"c","kind":"oauthTokens","operation":"replace","credentials":{"access_token":"new-access","refresh_token":"new-refresh"}}));Ok(r)}, |_|panic!("no codex challenge")).unwrap();
+        let claude = &load_credentials(&root)["claudeQuotaAccounts"]["c"]["oauth"]["claudeAiOauth"];
+        assert_eq!(claude["accessToken"], "new-access");
+        assert_eq!(claude["refreshToken"], "new-refresh");
         assert!(load_credentials(&root).contains_key("codexQuotaAccounts"));
         assert!(result.credential_updates.is_empty());
     }

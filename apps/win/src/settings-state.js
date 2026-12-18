@@ -66,7 +66,6 @@
     // mac AgentUsageWorkbenchView @State timeRange 初值 .sevenDays
     selectedTimeRange: "7d",
     currentModelPrices: [],
-    stepfunWebSession: null,
     saveQueue: Promise.resolve(),
   };
   const coreState = state;

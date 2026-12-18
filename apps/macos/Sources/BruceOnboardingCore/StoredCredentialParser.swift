@@ -23,8 +23,11 @@ public enum StoredCredentialParser {
     ) -> Parsed? {
         let trimmed = credentialJSON.trimmingCharacters(in: .whitespacesAndNewlines)
         switch provider {
-        case .kimi, .deepseek, .stepfun, .cline:
+        case .kimi, .deepseek, .cline:
             return trimmed.isEmpty ? nil : .apiKey(trimmed)
+        case .stepfun:
+            // C278: 新凭据为 {"api_key":"..."}; 旧网页登录令牌记录返回 nil 待清理.
+            return StepFunCredential.apiKey(from: trimmed).map { .apiKey($0) }
         case .jev:
             if let dict = jsonObject(from: trimmed),
                let key = (dict["apiKey"] as? String) ?? (dict["api_key"] as? String) {

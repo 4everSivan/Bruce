@@ -8,7 +8,6 @@ mod codex_local;
 mod grok_bot_pkce;
 mod grok_local;
 mod lifecycle;
-mod stepfun_web;
 #[cfg(windows)]
 mod windows_security;
 pub use ccswitch::{
@@ -34,19 +33,6 @@ pub use grok_bot_pkce::{
 };
 pub use grok_local::{local_grok_status, with_local_grok, GrokLocalStatus};
 pub use lifecycle::{collect_with_recovery, collect_with_recovery_using, CodexRefreshError};
-pub use stepfun_web::{
-    build_verify_request as stepfun_build_verify_request,
-    cookie_matches_site as stepfun_cookie_matches_site,
-    cookies_to_clear as stepfun_cookies_to_clear,
-    evaluate_capture_with as stepfun_evaluate_capture_with,
-    extract_app_id as stepfun_extract_app_id, extract_device_id as stepfun_extract_device_id,
-    is_global_token as stepfun_is_global_token,
-    page_allows_auto_capture as stepfun_page_allows_auto_capture,
-    select_oasis_token as stepfun_select_oasis_token, stepfun_account_id, stepfun_account_payload,
-    verify_remote as stepfun_verify_remote, verify_remote_with as stepfun_verify_remote_with,
-    CookieCandidate as StepFunCookieCandidate, StepFunCaptureOutcome, StepFunRemoteTransport,
-    StepFunSite, StepFunVerifyRequest, UreqStepFunTransport, STEPFUN_DESKTOP_CHROME_UA,
-};
 
 use collector_bridge::ALLOWED_CREDENTIAL_FIELDS;
 use serde_json::{json, Value};
@@ -134,7 +120,8 @@ pub fn validate_credential_payload(field: &str, payload: &Value) -> Result<(), S
             "kimiQuotaAccounts"
             | "deepseekQuotaAccounts"
             | "jevQuotaAccounts"
-            | "clineQuotaAccounts" => (&["display_name", "api_key"], &["api_key"]),
+            | "clineQuotaAccounts"
+            | "stepfunQuotaAccounts" => (&["display_name", "api_key"], &["api_key"]),
             "zhipuQuotaAccounts" => (
                 &["display_name", "api_key", "base_url"],
                 &["api_key", "base_url"],
@@ -143,7 +130,6 @@ pub fn validate_credential_payload(field: &str, payload: &Value) -> Result<(), S
                 &["display_name", "accessKeyId", "secretAccessKey"],
                 &["accessKeyId", "secretAccessKey"],
             ),
-            "stepfunQuotaAccounts" => (&["display_name", "token", "site", "is_global"], &["token"]),
             "codexQuotaAccounts" => (
                 &[
                     "display_name",
@@ -229,15 +215,6 @@ pub fn validate_credential_payload(field: &str, payload: &Value) -> Result<(), S
                 return Err("令牌字段必须为字符串".to_owned());
             }
         }
-        if account
-            .get("site")
-            .is_some_and(|value| !matches!(value.as_str(), Some("domestic" | "global")))
-            || account
-                .get("is_global")
-                .is_some_and(|value| !value.is_boolean())
-        {
-            return Err("StepFun 站点字段无效".to_owned());
-        }
         validate_credential_format(field, account)?;
     }
     Ok(())
@@ -246,14 +223,14 @@ pub fn validate_credential_payload(field: &str, payload: &Value) -> Result<(), S
 ///
 /// 逐条对应 mac `ProviderConnectionVerifier` 的本地结构校验: Kimi / Jev 非空且无空白;
 /// 火山 AK/SK 非空、无空白且长度 ≥8; Z.ai 非空、无空白且含 `.`, base URL 主机为
-/// bigmodel.cn / api.z.ai; StepFun 非空且无空白; Cline 非空、无空白且长度 ≥16。
-/// 只拦「形状明显不合规」的密钥 —— 真实额度试查由采集端承担, 此处不发网络请求。
+/// bigmodel.cn / api.z.ai; StepFun API Key 非空且无空白; Cline 非空、无空白且长度 ≥16。
+/// 只拦「形状明显不合规」的密钥; StepFun 另做真实在线校验 (见 `StepFunProbe`)。
 fn validate_credential_format(
     field: &str,
     account: &serde_json::Map<String, Value>,
 ) -> Result<(), String> {
     let text = |key: &str| account.get(key).and_then(Value::as_str).unwrap_or("");
-    for key in ["api_key", "accessKeyId", "secretAccessKey", "token"] {
+    for key in ["api_key", "accessKeyId", "secretAccessKey"] {
         if text(key).chars().any(char::is_whitespace) {
             return Err(format!("{key} 含空白字符, 格式不合理"));
         }
@@ -275,8 +252,8 @@ fn validate_credential_format(
         "zhipuQuotaAccounts" if !zhipu_host_allowed(text("base_url")) => {
             return Err("Base URL 必须是 Z.ai 个人版站点".to_owned());
         }
-        "stepfunQuotaAccounts" if text("token").trim().is_empty() => {
-            return Err("Oasis-Token 为空".to_owned());
+        "stepfunQuotaAccounts" if text("api_key").trim().is_empty() => {
+            return Err("API Key 为空".to_owned());
         }
         "kimiQuotaAccounts" | "jevQuotaAccounts" if text("api_key").trim().is_empty() => {
             return Err("API key 为空".to_owned());
@@ -598,9 +575,57 @@ pub fn save_credential_account(
     }
     let _guard = STORE_LOCK.lock().map_err(|_| "凭证存储事务不可用")?;
     let mut latest = read_raw_credentials(root);
+    if field == "stepfunQuotaAccounts" {
+        // C278: 保存新 API Key 时顺带清理旧网页登录令牌账号, 不触碰其他 Provider.
+        purge_legacy_stepfun_in(&mut latest);
+    }
     upsert_account(&mut latest, field, account_id, payload)?;
     // C252: 目标账号已单独校验；其余字段（含历史畸形账号）只读保留，不做全量重校验。
     write_payloads_unchecked(root, &latest)
+}
+
+/// C278: 清理旧 StepFun 网页登录令牌账号 (缺少非空 `api_key` 的记录), 不触碰其他 Provider.
+fn purge_legacy_stepfun_in(latest: &mut CredentialPayloads) -> usize {
+    let (removed, empty) = {
+        let Some(accounts) = latest
+            .get_mut("stepfunQuotaAccounts")
+            .and_then(Value::as_object_mut)
+        else {
+            return 0;
+        };
+        let legacy: Vec<String> = accounts
+            .iter()
+            .filter(|(_, account)| {
+                !account
+                    .get("api_key")
+                    .and_then(Value::as_str)
+                    .is_some_and(|value| !value.trim().is_empty())
+            })
+            .map(|(id, _)| id.clone())
+            .collect();
+        for id in &legacy {
+            accounts.remove(id);
+        }
+        (legacy.len(), accounts.is_empty())
+    };
+    if empty {
+        latest.remove("stepfunQuotaAccounts");
+    }
+    removed
+}
+
+/// C278: 自动删除旧 StepFun 网页登录令牌记录 (启动/设置加载/保存/验证时调用).
+pub fn purge_legacy_stepfun_accounts(root: &Path) -> Result<usize, String> {
+    let _guard = STORE_LOCK.lock().map_err(|_| "凭证存储事务不可用")?;
+    if !credentials_path(root).exists() {
+        return Ok(0);
+    }
+    let mut latest = read_raw_credentials(root);
+    let removed = purge_legacy_stepfun_in(&mut latest);
+    if removed > 0 {
+        write_payloads_unchecked(root, &latest)?;
+    }
+    Ok(removed)
 }
 
 /// 在原始凭据集合中插入/替换单个账号 (T18 语义): 保留既有 display_name，新账号
@@ -897,6 +922,61 @@ pub trait DeepSeekProbe: Send + Sync {
     fn verify(&self, api_key: &str) -> SubscriptionVerification;
 }
 
+/// C278: StepFun 官方套餐用量在线校验边界 (可注入).
+pub trait StepFunProbe: Send + Sync {
+    fn verify_stepfun(&self, api_key: &str) -> SubscriptionVerification;
+}
+
+/// 默认实现: GET `https://api.stepfun.com/step_plan/v1/usage` (Bearer 个人 API Key).
+/// 200 且结构可解析 (schema_version=1 + quota.credit_buckets 数组) → ok;
+/// 401/403 → 凭据无效或未订阅; 其余状态码/网络错误/坏结构 fail-closed.
+pub struct HttpStepFunProbe;
+
+impl StepFunProbe for HttpStepFunProbe {
+    fn verify_stepfun(&self, api_key: &str) -> SubscriptionVerification {
+        let agent = ureq::AgentBuilder::new()
+            .timeout(std::time::Duration::from_secs(8))
+            .redirects(0)
+            .build();
+        match agent
+            .get("https://api.stepfun.com/step_plan/v1/usage")
+            .set("Authorization", &format!("Bearer {api_key}"))
+            .set("Accept", "application/json")
+            .call()
+        {
+            Ok(response) => {
+                let Ok(body) = response.into_string() else {
+                    return SubscriptionVerification::failed("服务响应格式无效");
+                };
+                let Ok(Value::Object(object)) = serde_json::from_str::<Value>(&body) else {
+                    return SubscriptionVerification::failed("服务响应格式无效");
+                };
+                let schema_ok = object.get("schema_version").and_then(Value::as_i64) == Some(1);
+                let buckets_ok = object
+                    .get("quota")
+                    .and_then(Value::as_object)
+                    .and_then(|quota| quota.get("credit_buckets"))
+                    .is_some_and(Value::is_array);
+                if schema_ok && buckets_ok {
+                    SubscriptionVerification {
+                        status: "ok",
+                        reason: None,
+                    }
+                } else {
+                    SubscriptionVerification::failed("服务响应格式无效")
+                }
+            }
+            Err(ureq::Error::Status(401 | 403, _)) => {
+                SubscriptionVerification::failed("API Key 无效或未订阅 Step Plan")
+            }
+            Err(ureq::Error::Status(code, _)) => {
+                SubscriptionVerification::failed(format!("服务返回 HTTP {code}"))
+            }
+            Err(_) => SubscriptionVerification::failed("网络不可达"),
+        }
+    }
+}
+
 /// 默认实现: GET `api.deepseek.com/user/balance` (对齐 mac `verifyDeepSeek`):
 /// 200 → ok; 401/403 → 凭据无效; 其余一律 fail-closed。响应正文不读入诊断。
 ///
@@ -939,9 +1019,9 @@ impl DeepSeekProbe for HttpDeepSeekProbe {
 /// 可诊断原因, 而不是静默消失成「未配置」。判定口径:
 /// 至少一条可用记录且无 `reauthRequired` → ok; 存在 `reauthRequired` → needsRelogin;
 /// 无任何可用记录 → failed(原因); 无该 Provider 凭据 → none。
-/// DeepSeek 在结构校验通过后追加一次真实试查 (对齐 mac 的保存即试查语义)。
+/// DeepSeek 与 StepFun 在结构校验通过后追加一次真实试查 (对齐 mac 保存即验证语义)。
 pub fn verify_subscription(root: &Path, provider: &str) -> SubscriptionVerification {
-    verify_subscription_with(root, provider, &HttpDeepSeekProbe)
+    verify_subscription_with_probes(root, provider, &HttpDeepSeekProbe, &HttpStepFunProbe)
 }
 
 pub fn verify_subscription_with(
@@ -949,6 +1029,19 @@ pub fn verify_subscription_with(
     provider: &str,
     probe: &dyn DeepSeekProbe,
 ) -> SubscriptionVerification {
+    verify_subscription_with_probes(root, provider, probe, &HttpStepFunProbe)
+}
+
+pub fn verify_subscription_with_probes(
+    root: &Path,
+    provider: &str,
+    probe: &dyn DeepSeekProbe,
+    stepfun_probe: &dyn StepFunProbe,
+) -> SubscriptionVerification {
+    if provider == "stepfun" {
+        // C278: 旧网页登录令牌记录自动删除 (失败不阻断后续结构校验).
+        let _ = purge_legacy_stepfun_accounts(root);
+    }
     let Some(field) = crate::collector::quota_credential_field(provider) else {
         return SubscriptionVerification::failed("未知服务");
     };
@@ -1017,6 +1110,12 @@ pub fn verify_subscription_with(
             return SubscriptionVerification::failed("DeepSeek 凭证缺少 api_key");
         };
         return probe.verify(&api_key);
+    }
+    if provider == "stepfun" {
+        let Some(api_key) = first_api_key else {
+            return SubscriptionVerification::failed("StepFun 凭证缺少 API Key");
+        };
+        return stepfun_probe.verify_stepfun(&api_key);
     }
     SubscriptionVerification {
         status: "ok",
@@ -1156,50 +1255,6 @@ pub fn import_volcengine_from_cc_switch(
     });
     save_credential_account(root, "volcengineQuotaAccounts", &account_id, &payload)?;
     Ok(verify_subscription(root, "volcengine"))
-}
-
-/// StepFun 网页登录 Cookie 捕获与持久化 (C086 / 设计规则 24)。
-///
-/// 只有当 `Oasis-Token` 通过远程 `QueryStepPlanRateLimit` (HTTP 200) 校验时才写入
-/// `stepfunQuotaAccounts`; 校验未通过或无匹配 Cookie 时绝不落盘半成品凭据。
-pub fn capture_stepfun_cookie_with(
-    root: &Path,
-    site: StepFunSite,
-    current_url: &str,
-    cookies: &[StepFunCookieCandidate],
-    is_manual: bool,
-    transport: &dyn StepFunRemoteTransport,
-) -> Result<StepFunCaptureOutcome, String> {
-    let outcome =
-        stepfun_web::evaluate_capture_with(site, current_url, cookies, is_manual, transport);
-    if let StepFunCaptureOutcome::Captured {
-        ref token,
-        site: captured_site,
-        ref account_id,
-        ..
-    } = outcome
-    {
-        let payload = stepfun_web::stepfun_account_payload(token, captured_site);
-        save_credential_account(root, "stepfunQuotaAccounts", account_id, &payload)?;
-    }
-    Ok(outcome)
-}
-
-pub fn capture_stepfun_cookie(
-    root: &Path,
-    site: StepFunSite,
-    current_url: &str,
-    cookies: &[StepFunCookieCandidate],
-    is_manual: bool,
-) -> Result<StepFunCaptureOutcome, String> {
-    capture_stepfun_cookie_with(
-        root,
-        site,
-        current_url,
-        cookies,
-        is_manual,
-        &UreqStepFunTransport,
-    )
 }
 
 /// 账号 ID: AK 的稳定散列 (同一 AK 重复导入即 upsert)。

@@ -669,6 +669,114 @@ extension BruceOnboardingCoreHarness {
         try coreExpect(reason == "API key 为空", "空 key 原因不符: \(reason)")
     }
 
+    /// C278: StepFun 官方套餐用量在线校验: 200 + 可解析结构 → ok, 请求带 Bearer API Key.
+    static func verifierStepFunOfficialUsageSuccess() async throws {
+        let body = """
+        {
+          "schema_version": 1,
+          "plan": {"state": "known", "family": "token", "name": "Token-Plus"},
+          "quota": {"state": "known", "allowed": true, "reason": null, "windows": [], "credit_buckets": []}
+        }
+        """
+        let session = MockURLSession { request in
+            (
+                Data(body.utf8),
+                HTTPURLResponse(
+                    url: request.url!, statusCode: 200,
+                    httpVersion: nil, headerFields: nil
+                )!
+            )
+        }
+        let verifier = ProviderConnectionVerifier()
+        let status = await verifier.verifyStepFun(
+            apiKey: "sk-stepfun-fixture", session: session
+        )
+        try coreExpect(status == .ok, "200 + 合法结构必须映射 ok, got \(status)")
+        let request = session.lastRequest
+        try coreExpect(
+            request?.value(forHTTPHeaderField: "Authorization") == "Bearer sk-stepfun-fixture",
+            "API Key 必须经 Bearer header 发送"
+        )
+        try coreExpect(
+            request?.url?.absoluteString == "https://api.stepfun.com/step_plan/v1/usage",
+            "必须请求官方 /step_plan/v1/usage, got \(String(describing: request?.url))"
+        )
+        try coreExpect(request?.httpMethod == "GET", "必须使用 GET")
+    }
+
+    /// C278: StepFun 在线校验 fail-closed: 401/403/5xx/坏结构/网络错误均 failed.
+    static func verifierStepFunFailClosed() async throws {
+        let verifier = ProviderConnectionVerifier()
+
+        for code in [401, 403] {
+            let session = MockURLSession { request in
+                (
+                    Data(#"{"error":{"type":"invalid_api_key","message":"Incorrect API key provided"}}"#.utf8),
+                    HTTPURLResponse(
+                        url: request.url!, statusCode: code,
+                        httpVersion: nil, headerFields: nil
+                    )!
+                )
+            }
+            let status = await verifier.verifyStepFun(
+                apiKey: "sk-expired", session: session
+            )
+            guard case .failed(let reason) = status else {
+                throw CoreTestFailure.expectation("\(code) 必须 failed, got \(status)")
+            }
+            try coreExpect(
+                reason == "API Key 无效或未订阅 Step Plan",
+                "\(code) 原因不符: \(reason)"
+            )
+        }
+
+        let serverError = MockURLSession { request in
+            (
+                Data(),
+                HTTPURLResponse(
+                    url: request.url!, statusCode: 500,
+                    httpVersion: nil, headerFields: nil
+                )!
+            )
+        }
+        guard case .failed = await verifier.verifyStepFun(
+            apiKey: "sk-any", session: serverError
+        ) else {
+            throw CoreTestFailure.expectation("5xx 必须 failed")
+        }
+
+        let badBody = MockURLSession { request in
+            (
+                Data(#"{"schema_version":1,"quota":{}}"#.utf8),
+                HTTPURLResponse(
+                    url: request.url!, statusCode: 200,
+                    httpVersion: nil, headerFields: nil
+                )!
+            )
+        }
+        guard case .failed(let reason) = await verifier.verifyStepFun(
+            apiKey: "sk-any", session: badBody
+        ) else {
+            throw CoreTestFailure.expectation("不可解析结构必须 failed")
+        }
+        try coreExpect(reason == "服务响应格式无效", "坏结构原因不符: \(reason)")
+
+        let networkFail = MockURLSession { _ in
+            throw URLError(.cannotFindHost)
+        }
+        guard case .failed(let reason) = await verifier.verifyStepFun(
+            apiKey: "sk-any", session: networkFail
+        ) else {
+            throw CoreTestFailure.expectation("网络错误必须 failed")
+        }
+        try coreExpect(reason == "网络不可达", "网络错误原因不符: \(reason)")
+
+        let emptyKey = await verifier.verifyStepFun(apiKey: "   ")
+        guard case .failed = emptyKey else {
+            throw CoreTestFailure.expectation("空 key 必须 failed, got \(emptyKey)")
+        }
+    }
+
     static func verifierVolcengineCredentialsMappings() throws {
         try coreExpect(
             ProviderConnectionVerifier.verifyVolcengineCredentials(

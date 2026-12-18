@@ -359,7 +359,7 @@ fn quota_retry_only_is_provider_agnostic() {
 }
 
 #[test]
-fn application_emits_credential_update_for_stepfun_refresh() {
+fn application_queries_stepfun_with_official_api_key_and_usage_endpoint() {
     let request: BridgeRequest = serde_json::from_value(json!({
         "schemaVersion": 1,
         "runId": "12345678-1234-4234-9234-123456789abc",
@@ -375,8 +375,8 @@ fn application_emits_credential_update_for_stepfun_refresh() {
         "credentials": {
             "stepfunQuotaAccounts": {
                 "step-1": {
-                    "display_name": "StepFun · user",
-                    "token": "header.part1.sig...header.eyJhcHBfaWQiOjEwMzAwLCJkZXZpY2VfaWQiOiJkZXYtMSJ9.sig"
+                    "display_name": "StepFun · 账号 1",
+                    "api_key": "sk-stepfun-fixture"
                 }
             }
         }
@@ -385,66 +385,67 @@ fn application_emits_credential_update_for_stepfun_refresh() {
 
     struct StepFunMockHttp {
         calls: AtomicUsize,
+        requests: std::sync::Mutex<Vec<HttpRequest>>,
     }
     impl HttpClient for StepFunMockHttp {
         fn send(
             &self,
-            _req: HttpRequest,
+            req: HttpRequest,
             _cancellation: &collector_runtime::CancellationToken,
         ) -> Result<HttpResponse, ProviderError> {
-            let call = self.calls.fetch_add(1, Ordering::SeqCst);
-            match call {
-                0 => Ok(HttpResponse {
-                    status: 401,
-                    body: b"unauthenticated".to_vec(),
-                }),
-                1 => Ok(HttpResponse {
-                    status: 200,
-                    body: serde_json::to_vec(&json!({
-                        "accessToken": {"raw": "header.refreshed_access.sig"},
-                        "refreshToken": {"raw": "header.refreshed_refresh.sig"}
-                    }))
-                    .unwrap(),
-                }),
-                2 => Ok(HttpResponse {
-                    status: 200,
-                    body: serde_json::to_vec(&json!({
-                        "status": 1,
-                        "desc": "",
-                        "plan_credit_rate_limit": {
-                            "subscription_credit_left_rate": 0.9,
-                            "subscription_credit_reset_time": "1792485144",
-                            "credit_buckets": []
-                        }
-                    }))
-                    .unwrap(),
-                }),
-                _ => panic!("unexpected call count"),
-            }
+            self.calls.fetch_add(1, Ordering::SeqCst);
+            self.requests.lock().unwrap().push(req);
+            Ok(HttpResponse {
+                status: 200,
+                body: serde_json::to_vec(&json!({
+                    "schema_version": 1,
+                    "plan": {"state": "known", "family": "token", "name": "Token-Plus-月付-官方原价"},
+                    "quota": {
+                        "state": "known",
+                        "allowed": true,
+                        "reason": null,
+                        "windows": [],
+                        "credit_buckets": [{
+                            "type": "subscription",
+                            "total": "1600000000",
+                            "remaining": "983000000",
+                            "used_percent": 38.5625,
+                            "resets_at_ms": null,
+                            "expires_at_ms": 1769875200000_i64
+                        }]
+                    }
+                }))
+                .unwrap(),
+            })
         }
     }
 
     let http = StepFunMockHttp {
         calls: AtomicUsize::new(0),
+        requests: std::sync::Mutex::new(Vec::new()),
     };
     let output = collect_agent_usage_with_dependencies(&request, &http).unwrap();
-    assert_eq!(
-        output.credential_updates,
-        vec![json!({
-            "provider": "stepfun",
-            "accountId": "step-1",
-            "kind": "oauthTokens",
-            "operation": "replace",
-            "credentials": {
-                "access_token": "header.refreshed_access.sig...header.refreshed_refresh.sig"
-            }
-        })]
+    assert!(
+        output.credential_updates.is_empty(),
+        "API Key 不产生轮换更新"
     );
     let service = &output.artifact["services"][0];
     assert_eq!(service["app"], "stepfun");
     assert_eq!(service["status"], "ok");
+    assert_eq!(service["plan"], "Token-Plus-月付-官方原价");
     assert!(service.get("credential_update").is_none());
-    assert_eq!(http.calls.load(Ordering::Acquire), 3);
+    assert_eq!(http.calls.load(Ordering::Acquire), 1);
+    let requests = http.requests.lock().unwrap();
+    assert_eq!(requests.len(), 1);
+    assert_eq!(requests[0].method, "GET");
+    assert_eq!(
+        requests[0].url,
+        "https://api.stepfun.com/step_plan/v1/usage"
+    );
+    assert_eq!(
+        requests[0].headers["Authorization"],
+        "Bearer sk-stepfun-fixture"
+    );
 }
 
 /// 出口放行后的额度请求经真实 ureq 传输走一个接受连接但不应答的回环「代理」(C239):

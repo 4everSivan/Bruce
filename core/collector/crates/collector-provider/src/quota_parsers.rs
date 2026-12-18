@@ -330,120 +330,57 @@ pub fn parse_zhipu_usage(payload: &Value) -> Result<Option<Value>, ProviderError
     )))
 }
 
-/// Parse the StepFun Step Plan quota/rate-limit response.
+/// Parse the StepFun Step Plan official usage response (C278).
+///
+/// 官方响应形状: `schema_version` / `plan.name` / `quota.credit_buckets[]`
+/// (`type`, `total`, `remaining`, `used_percent`, `resets_at_ms`, `expires_at_ms`).
+/// 只支持国内站个人 API Key 查询; 不再解析旧网页登录令牌的 five_hour/weekly/
+/// plan_credit_rate_limit 字段。
 pub fn parse_stepfun_usage(payload: &Value) -> Result<Option<Value>, ProviderError> {
     let object = payload.as_object().ok_or_else(invalid_payload)?;
-    if let Some(code) = object.get("code").and_then(Value::as_i64) {
-        if code != 0 && code != 200 {
-            let msg = object
-                .get("message")
-                .and_then(Value::as_str)
-                .unwrap_or("StepFun 服务端拒绝");
-            return Err(ProviderError::new(
-                "PROVIDER_REMOTE_REJECTED",
-                "parse",
-                msg,
-                false,
-            ));
-        }
+    if number(object.get("schema_version")) != Some(1.0) {
+        return Err(invalid_payload());
     }
+    let quota = object
+        .get("quota")
+        .and_then(Value::as_object)
+        .ok_or_else(invalid_payload)?;
+    let buckets = quota
+        .get("credit_buckets")
+        .and_then(Value::as_array)
+        .ok_or_else(invalid_payload)?;
 
     let mut windows = Vec::new();
-
-    // Credit-based plan rate limit
-    if let Some(credit_limit) = object
-        .get("plan_credit_rate_limit")
-        .and_then(Value::as_object)
-    {
-        if let Some(left_rate) = number(credit_limit.get("subscription_credit_left_rate")) {
-            let used_percent = clamp_percent((1.0 - left_rate) * 100.0);
-            let resets_at = credit_limit
-                .get("credit_buckets")
-                .and_then(Value::as_array)
-                .and_then(|arr| arr.first())
-                .and_then(Value::as_object)
-                .and_then(|b| {
-                    number(b.get("next_reset_at")).or_else(|| number(b.get("reset_time")))
-                })
-                .or_else(|| number(credit_limit.get("subscription_credit_reset_time")))
-                .map(|t| {
-                    if t > 1_000_000_000_000.0 {
-                        (t / 1000.0) as i64
-                    } else {
-                        t as i64
-                    }
-                });
-            windows.push(window(
-                "Credits",
-                "credits",
-                "unknown",
-                used_percent,
-                None,
-                resets_at,
-            ));
-        }
-        if let Some(topup_left_rate) = number(credit_limit.get("topup_credit_left_rate")) {
-            if topup_left_rate > 0.0 && topup_left_rate < 1.0 {
-                let used_percent = clamp_percent((1.0 - topup_left_rate) * 100.0);
-                windows.push(window(
-                    "加油包 Credits",
-                    "topup_credits",
-                    "unknown",
-                    used_percent,
-                    None,
-                    None,
-                ));
-            }
-        }
-    }
-
-    // 5-hour window
-    if let Some(left_rate) = number(object.get("five_hour_usage_left_rate")) {
-        // C254: 0/负重置时间不是有效时间戳，映射为 None（避免渲染 1970 年）。
-        let resets_at = number(object.get("five_hour_usage_reset_time"))
-            .filter(|t| *t > 0.0)
-            .map(|t| {
-                if t > 1_000_000_000_000.0 {
-                    (t / 1000.0) as i64
-                } else {
-                    t as i64
-                }
-            });
-        if left_rate > 0.0 || resets_at.unwrap_or(0) > 0 {
-            let used_percent = clamp_percent((1.0 - left_rate) * 100.0);
-            windows.push(window(
-                "5小时窗口",
-                "five_hour",
-                "block",
-                used_percent,
-                Some(300),
-                resets_at,
-            ));
-        }
-    }
-
-    // Weekly window
-    if let Some(left_rate) = number(object.get("weekly_usage_left_rate")) {
-        let resets_at = number(object.get("weekly_usage_reset_time"))
-            .filter(|t| *t > 0.0)
-            .map(|t| {
-                if t > 1_000_000_000_000.0 {
-                    (t / 1000.0) as i64
-                } else {
-                    t as i64
-                }
-            });
-        if left_rate > 0.0 || resets_at.unwrap_or(0) > 0 {
-            let used_percent = clamp_percent((1.0 - left_rate) * 100.0);
-            windows.push(window(
-                "每周窗口",
-                "weekly",
-                "block",
-                used_percent,
-                Some(10080),
-                resets_at,
-            ));
-        }
+    for bucket in buckets {
+        let Some(bucket) = bucket.as_object() else {
+            continue;
+        };
+        let bucket_type = bucket
+            .get("type")
+            .and_then(Value::as_str)
+            .unwrap_or("subscription");
+        let (label, window_key) = if bucket_type == "subscription" {
+            ("Credits", "credits")
+        } else {
+            ("加油包 Credits", "topup_credits")
+        };
+        let used_percent = number(bucket.get("used_percent"))
+            .or_else(|| {
+                let total = number(bucket.get("total"))?;
+                let remaining = number(bucket.get("remaining"))?;
+                (total > 0.0).then_some(((total - remaining).max(0.0) / total) * 100.0)
+            })
+            .map(clamp_percent)
+            .unwrap_or(0.0);
+        let resets_at = reset_epoch(bucket.get("resets_at_ms"));
+        windows.push(window(
+            label,
+            window_key,
+            "unknown",
+            used_percent,
+            None,
+            resets_at,
+        ));
     }
 
     if windows.is_empty() {
@@ -451,9 +388,13 @@ pub fn parse_stepfun_usage(payload: &Value) -> Result<Option<Value>, ProviderErr
     }
 
     let plan = object
-        .get("plan_name")
-        .or_else(|| object.get("plan"))
-        .cloned();
+        .get("plan")
+        .and_then(Value::as_object)
+        .and_then(|plan| plan.get("name"))
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .filter(|name| !name.is_empty())
+        .map(|name| Value::String(name.to_owned()));
 
     Ok(Some(service_result("windows", plan, windows)))
 }

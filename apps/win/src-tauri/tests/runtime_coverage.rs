@@ -263,7 +263,7 @@ fn panel_json_verified_gates_unverified_failed_and_relogin_providers_without_tou
                     enabled: true,
                     last_verified_at: Some("2026-10-08T08:00:00Z".into()),
                     verification_status: "failed".into(),
-                    failure_reason: Some("Oasis-Token 无效".into()),
+                    failure_reason: Some("API Key 无效".into()),
                 },
             ),
         ])),

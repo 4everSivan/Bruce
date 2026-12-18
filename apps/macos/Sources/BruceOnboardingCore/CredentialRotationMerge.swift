@@ -34,7 +34,7 @@ public enum CredentialRotationMerge {
     /// 多账号 provider 均返回 true; 未知 provider 返回 false.
     public static func supportsAccountScopedRotation(forProvider provider: String) -> Bool {
         switch provider {
-        case "deepseek", "volcengine", "claude", "grok", "stepfun", "grok-bot", "grokBot":
+        case "deepseek", "volcengine", "claude", "grok", "grok-bot", "grokBot":
             return true
         default:
             return false
@@ -56,8 +56,8 @@ public enum CredentialRotationMerge {
         guard !tokens.isEmpty else { return nil }
 
         switch providerID {
-        case .kimi, .zhipu, .jev, .cline:
-            // Kimi / 智谱 / Jev / Cline API key 不参与 OAuth 轮换, 无令牌写回.
+        case .kimi, .zhipu, .jev, .cline, .stepfun:
+            // Kimi / 智谱 / Jev / Cline / StepFun API key 不参与 OAuth 轮换, 无令牌写回.
             return nil
 
         case .grokBot:
@@ -82,11 +82,6 @@ public enum CredentialRotationMerge {
                 root["expiry"] = expiry
             }
             return Self.jsonString(from: root)
-
-        case .stepfun:
-            // StepFun Oasis-Token 轮换: 更新后的完整 Oasis-Token (纯字符串)
-            let token = tokens["access_token"] ?? tokens["refresh_token"]
-            return token
 
         case .claude:
             var root: [String: Any] = [:]

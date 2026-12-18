@@ -17,8 +17,8 @@ extension BruceOnboardingCoreHarness {
             "grok 必须支持按账号轮换"
         )
         try coreExpect(
-            CredentialRotationMerge.supportsAccountScopedRotation(forProvider: "stepfun"),
-            "stepfun 必须支持按账号轮换"
+            !CredentialRotationMerge.supportsAccountScopedRotation(forProvider: "stepfun"),
+            "stepfun 已切换 API Key, 不参与 OAuth 轮换"
         )
         try coreExpect(
             !CredentialRotationMerge.supportsAccountScopedRotation(forProvider: "kimi"),
@@ -30,10 +30,10 @@ extension BruceOnboardingCoreHarness {
         )
     }
 
-    /// stepfun: Oasis-Token 轮换写回更新后的完整 token 字符串.
+    /// C278: stepfun 已切换官方 API Key, 不再产生轮换写回.
     static func rotationMergeStepFunSupported() throws {
         let merged = CredentialRotationMerge.mergedAccountJSON(
-            existingCredentialJSON: "old-oasis-token",
+            existingCredentialJSON: StepFunCredential.encode(apiKey: "sk-old"),
             update: CredentialRotationUpdate(
                 provider: "stepfun",
                 accountId: "acc-1",
@@ -42,8 +42,8 @@ extension BruceOnboardingCoreHarness {
             providerID: .stepfun
         )
         try coreExpect(
-            merged == "new-refreshed-token",
-            "stepfun 轮换写回必须返回新 token, got \(merged ?? "nil")"
+            merged == nil,
+            "stepfun 不再参与轮换写回, got \(merged ?? "nil")"
         )
     }
 

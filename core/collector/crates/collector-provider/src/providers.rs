@@ -4,19 +4,16 @@ use crate::protobuf::parse_grok_usage;
 use crate::quota_parsers::{
     cline_pass_entitled, parse_claude_usage, parse_cline_usage_limits, parse_codex_usage,
     parse_deepseek_balance, parse_jev_models, parse_kimi_usage, parse_opencode_go_usage,
-    parse_volcengine_usage, parse_zhipu_usage,
+    parse_stepfun_usage, parse_volcengine_usage, parse_zhipu_usage,
 };
-use crate::signing::{
-    is_stepfun_token_expired, query_stepfun_rate_limit, refresh_stepfun_token,
-    volc_credential_field, volc_headers, volc_secret_candidates,
-};
+use crate::signing::{volc_credential_field, volc_headers, volc_secret_candidates};
 use crate::{
     captured_epoch, credential_string, finalize_codex_outcome, invalid_credential, invalid_payload,
     json_credential, optional_credential_string, provider_headers, send_body, send_json,
     HttpClient, ProviderError, ProviderOutcome, ProviderRequest, QuotaProvider, CLAUDE_BETA_HEADER,
     CLAUDE_CLIENT_ID, CLAUDE_OAUTH_TOKEN_URL, CLAUDE_USAGE_URL, CLAUDE_USER_AGENT, CLINE_API_BASE,
     CODEX_USAGE_URL, DEEPSEEK_BALANCE_URL, GROK_BILLING_URL, JEV_MODELS_URL, KIMI_USAGE_URL,
-    OPENCODE_GO_USAGE_URL, ZHIPU_QUOTA_PATH,
+    OPENCODE_GO_USAGE_URL, STEPFUN_USAGE_URL, ZHIPU_QUOTA_PATH,
 };
 use collector_runtime::CancellationToken;
 use serde_json::{json, Value};
@@ -751,63 +748,36 @@ impl QuotaProvider for StepFunProvider {
         "stepfun"
     }
 
+    /// C278: StepFun Step Plan 官方套餐用量端点 (个人 API Key, Bearer)。
+    /// 只支持国内站; 响应按 schema_version / plan / quota.credit_buckets 映射。
     fn query(
         &self,
         request: &ProviderRequest,
         http: &dyn HttpClient,
         cancellation: &CancellationToken,
     ) -> Result<Option<Value>, ProviderError> {
-        let Some(raw_token) =
-            optional_credential_string(request, &["token", "oasis_token", "apiKey", "api_key"])?
-        else {
+        let Some(raw_api_key) = optional_credential_string(request, &["api_key", "apiKey"])? else {
             return Ok(None);
         };
-        let token = raw_token.trim().trim_matches('"').trim();
-        let token = token.strip_prefix("Bearer ").unwrap_or(token).trim();
-        let can_refresh = token.contains("...");
-        let now_epoch = captured_epoch(&request.captured_at);
-        let mut active_token = token.to_owned();
-        let mut refreshed = false;
-
-        // 1. 若是两段式 Oasis-Token 且短期 access token 已过期 (或即将过期), 主动尝试刷新
-        if can_refresh && is_stepfun_token_expired(&active_token, now_epoch) {
-            // C254: 主动刷新失败立即返回对应失败态，不再用过期 token 查询并二次刷新。
-            let new_token = refresh_stepfun_token(request, &active_token, http, cancellation)?;
-            active_token = new_token;
-            refreshed = true;
+        let api_key = raw_api_key.trim().trim_matches('"').trim();
+        let api_key = api_key.strip_prefix("Bearer ").unwrap_or(api_key).trim();
+        if api_key.is_empty() {
+            return Ok(None);
         }
-
-        // 2. 执行配额查询
-        let mut query_result = query_stepfun_rate_limit(request, &active_token, http, cancellation);
-
-        // 3. 若尚未刷新且返回鉴权失败，尝试刷新并重试一次
-        if !refreshed && can_refresh {
-            let is_auth_failure = match &query_result {
-                Err(err) => {
-                    err.diagnostic.code == "PROVIDER_AUTH_REJECTED"
-                        || err.diagnostic.code == "PROVIDER_REMOTE_REJECTED"
-                }
-                _ => false,
-            };
-            if is_auth_failure {
-                // C254: 只允许一次重试；取消向上传播，其余失败保留原鉴权失败结果。
-                match refresh_stepfun_token(request, token, http, cancellation) {
-                    Ok(new_token) => {
-                        active_token = new_token;
-                        refreshed = true;
-                        query_result =
-                            query_stepfun_rate_limit(request, &active_token, http, cancellation);
-                    }
-                    Err(error) if error.diagnostic.code == "PROVIDER_CANCELLED" => {
-                        return Err(error);
-                    }
-                    Err(_) => {}
-                }
-            }
-        }
-
-        let update = refreshed.then(|| json!({ "access_token": active_token }));
-        attach_credential_update(query_result, update)
+        let payload = send_json(
+            request,
+            http,
+            cancellation,
+            "GET",
+            STEPFUN_USAGE_URL.to_owned(),
+            provider_headers(&[
+                ("Authorization", format!("Bearer {api_key}")),
+                ("Accept", "application/json".to_owned()),
+            ]),
+            None,
+            Some("StepFun API Key 无效或未订阅 Step Plan, 请重新配置"),
+        )?;
+        parse_stepfun_usage(&payload)
     }
 }
 

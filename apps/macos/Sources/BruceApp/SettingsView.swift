@@ -21,24 +21,12 @@ struct SettingsView: View {
     @State var category = SettingsCategory.general
     @State var diagnosticsPreview = ""
     @State var showsDiagnosticsPreview = false
-    // 订阅额度分区输入态 (编辑态由配置对话框内部管理)
-    @State var deepseekValues: [String: String] = [:]
-    @State var volcengineValues: [String: String] = [:]
-    @State var showsVolcengineCCImportConfirm = false
-    @State var zhipuValues: [String: String] = [:]
-    @State var zhipuSiteIsCN = true
-    @State var kimiValues: [String: String] = [:]
-    @State var stepfunValues: [String: String] = [:]
-    @State var showsStepFunWebLogin = false
-    @State var stepfunLoginSite: StepFunSite = .domestic
-    @State var jevValues: [String: String] = [:]
-    @State var clineValues: [String: String] = [:]
-    @State var claudePasteText = ""
-    @State var claudeEditing = false
-    @State var grokPasteText = ""
-    @State var grokEditing = false
-    @State var opencodeGoValues: [String: String] = [:]
-    @State var showsCodexCCImportConfirm = false
+    // 订阅额度配置弹窗编辑草稿与确认层状态 (C278: 关闭配置窗时整体复位)
+    @State var configDrafts: [SubscriptionProviderID: ProviderConfigDraft] = [:]
+    @State var configConfirmation: ProviderConfigConfirmation?
+    @State var configRenameRequest: AccountRenameRequest?
+    /// C278: 本次「添加…」新建、尚未落盘任何凭据的 provider; 未保存即关闭时回滚空条目.
+    @State var pendingNewSubscriptionProvider: SubscriptionProviderID?
     // 订阅额度标签式管理: 本次会话点击添加的 provider 与 P2 配置 sheet 目标
     @State var addedSubscriptionProviders: Set<SubscriptionProviderID> = []
     /// 当前在配置 sheet 中打开的 provider (P2 对话框).
@@ -55,17 +43,9 @@ struct SettingsView: View {
     // 数据管理: 清理确认与操作反馈
     @State var showsClearCacheConfirm = false
     @State var dataActionMessage: String?
-    @State var accountRemovalRequest: AccountRemovalRequest?
-    @State var accountRenameRequest: AccountRenameRequest?
     /// 统一悬浮错误胶囊状态 (C111: 零抖动、4s倒计时、手动✕关闭、Tab切换自动失效)
     @State private var activeToastMessage: String?
     @State var highlightEgressSettings = false
-
-    struct AccountRemovalRequest {
-        let provider: SubscriptionProviderID
-        let accountID: String
-        let displayName: String
-    }
 
     /// 侧边栏分类由 BruceAppCore.SettingsCategory 提供 (C157: 空态 CTA 深链复用).
 
@@ -124,7 +104,9 @@ struct SettingsView: View {
                     set: { isPresented in
                         if !isPresented { configuringProvider = nil }
                     }
-                )) {
+                ), onDismiss: {
+                    finalizeProviderConfigClose()
+                }) {
                     if let id = configuringProvider {
                         providerConfigSheet(id)
                     }
@@ -135,58 +117,6 @@ struct SettingsView: View {
         .environment(\.BruceResolvedTheme, coordinator.resolvedTheme)
         .sheet(isPresented: $showsDiagnosticsPreview) {
             diagnosticsPreviewSheet
-        }
-        // 订阅相关确认对话框提升到 body 级: 触发按钮在 P2 配置 sheet 内,
-        // 挂在被遮罩的面板视图下可能无法呈现.
-        .confirmationDialog(
-            "从 CC Switch 导入火山引擎凭证?",
-            isPresented: $showsVolcengineCCImportConfirm,
-            titleVisibility: .visible
-        ) {
-            Button("导入") {
-                coordinator.importVolcengineFromCCSwitch()
-            }
-            Button("取消", role: .cancel) {}
-        } message: {
-            Text("只读访问 CC Switch 数据库, 不会修改 CC Switch 的任何数据")
-        }
-        .confirmationDialog(
-            "从 CC Switch 发现 Codex 账号?",
-            isPresented: $showsCodexCCImportConfirm,
-            titleVisibility: .visible
-        ) {
-            Button("发现账号") {
-                coordinator.importCodexFromCCSwitch()
-            }
-            Button("取消", role: .cancel) {}
-        } message: {
-            Text("只读发现账号元数据. 不导入、不保存、不使用 CC Switch 持有的 Codex 登录令牌, 也不会回写 CC Switch")
-        }
-        .confirmationDialog(
-            accountRemovalRequest.map { "移除 \($0.displayName) 账号?" } ?? "移除账号?",
-            isPresented: Binding(
-                get: { accountRemovalRequest != nil },
-                set: { isPresented in
-                    if !isPresented {
-                        accountRemovalRequest = nil
-                    }
-                }
-            ),
-            titleVisibility: .visible
-        ) {
-            Button("移除账号", role: .destructive) {
-                guard let request = accountRemovalRequest else { return }
-                accountRemovalRequest = nil
-                coordinator.removeAccount(
-                    accountID: request.accountID,
-                    from: request.provider
-                )
-            }
-            Button("取消", role: .cancel) {
-                accountRemovalRequest = nil
-            }
-        } message: {
-            Text("只删除 Bruce 本地保存的该账号凭证, 不会修改 CC Switch、Codex CLI 或第三方服务上的账号")
         }
         .onChange(of: model.settingsErrorMessage) { _, message in
             if let message {

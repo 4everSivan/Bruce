@@ -6,6 +6,7 @@
 ## [Unreleased]
 
 ### Changed
+- **订阅额度配置交互统一与 StepFun 官方 API Key 迁移（[C278](docs/devel/change/C278.json)）**：macOS/Windows 订阅配置弹窗统一外包壳（API Key / 本机 CLI / OAuth 登录三类内容壳）、唯一账号区、当前弹窗内模态确认层与统一页脚状态机；移除服务/移除账号/CC Switch 导入/Codex 发现取消保留已填输入，保存并验证成功关闭、失败保留输入并就地报错，移除成功关闭/失败留窗重试，新添加未保存关闭回滚空条目，busy 禁用移除与账号操作；StepFun 切换官方 `GET https://api.stepfun.com/step_plan/v1/usage` 个人 API Key 在线校验与 `Credits`/`加油包 Credits` 窗口映射，旧 Oasis-Token 记录自动清理，并彻底删除网页登录视图/命令/权限/生成 schema 与 Oasis 刷新链路。
 - **官网看板样张对齐 380pt 收窄比例体系与极简顶栏（[C277](docs/devel/change/C277.json)）**：官网面板与首屏牌堆由 `440pt` 收敛至 `380pt`（牌堆自然宽 `716`，移动端缩略上限同步），卡片内距 `14/11`、卡片间距 `8`；Token 卡 Hero 数字 `44px / −0.88px`、单位 `10px`、费用 `15px`、四格细分 `9.5/12.5px` 与模型行 `112/28/56px`；订阅卡量条由 `24` 段改为 `20` 段、窗口行 `54/38/42px`；Agent 卡 14 日点阵由 `6px/2px` 改为 `5px/1.5px`、明细左缩进 `10px`；热力图改为全方角静态渲染并按 accent 透明度 `0.2–1.0` 取档（移除残留呼吸循环），移动端顶条标签改为卡片名 + Nothing；01 章文案、`website/spec` 两份规格、设计 13 与三张站点截图同步回写，`responsive-check` 顶条切换用例改用现有卡片标识。
 
 ## [0.20.0] - 2026-12-09

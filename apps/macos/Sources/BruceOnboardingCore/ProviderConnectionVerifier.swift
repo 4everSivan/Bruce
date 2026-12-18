@@ -170,46 +170,80 @@ public struct ProviderConnectionVerifier: Sendable {
         return .ok
     }
 
-    /// StepFun (Step Plan): 验证 Oasis-Token 格式.
-    public static func verifyStepFunTokenFormat(_ token: String) -> SubscriptionVerificationStatus {
-        let trimmed = token.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else {
-            return .failed(reason: "Oasis-Token 为空")
+    /// StepFun (Step Plan) 个人 API Key 本地格式校验: 非空且不含空白.
+    public static func verifyStepFunAPIKeyFormat(_ apiKey: String) -> SubscriptionVerificationStatus {
+        let key = apiKey.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !key.isEmpty else {
+            return .failed(reason: "API Key 为空")
         }
-        if trimmed.contains(where: { $0.isWhitespace }) {
-            return .failed(reason: "Oasis-Token 包含空格或换行")
+        guard !key.contains(where: { $0.isWhitespace }) else {
+            return .failed(reason: "API Key 格式不合理")
         }
         return .ok
     }
 
-    /// 从 StepFun Token 中提取 app_id (国内站 10300, 国际站 20700).
-    public static func extractStepFunAppID(from token: String) -> Int? {
-        let parts = token.components(separatedBy: "...")
-        guard let targetJWT = parts.last ?? parts.first else { return nil }
-        let jwtParts = targetJWT.components(separatedBy: ".")
-        guard jwtParts.count >= 2 else { return nil }
-        var payloadB64 = jwtParts[1]
-            .replacingOccurrences(of: "-", with: "+")
-            .replacingOccurrences(of: "_", with: "/")
-        while payloadB64.count % 4 != 0 {
-            payloadB64.append("=")
+    /// C278: StepFun 官方套餐用量在线校验:
+    /// GET https://api.stepfun.com/step_plan/v1/usage (Bearer 个人 API Key).
+    /// 200 且结构可解析 (schema_version=1 + quota.credit_buckets) 为通过;
+    /// 401/403 判凭据无效或未订阅; 其余状态码与网络错误一律 fail-closed.
+    public func verifyStepFun(
+        apiKey: String,
+        session: (any URLSessionProtocol)? = nil
+    ) async -> SubscriptionVerificationStatus {
+        let key = apiKey.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !key.isEmpty else {
+            return .failed(reason: "API Key 为空")
         }
-        guard let data = Data(base64Encoded: payloadB64),
-              let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
-            return nil
+        if key.contains(where: { $0.isWhitespace }) {
+            return .failed(reason: "API Key 格式不合理")
         }
-        if let appId = json["app_id"] as? Int {
-            return appId
+        guard let apiURL = URL(string: "https://api.stepfun.com/step_plan/v1/usage") else {
+            return .failed(reason: "服务地址无效")
         }
-        if let appIdStr = json["app_id"] as? String, let appId = Int(appIdStr) {
-            return appId
-        }
-        return nil
-    }
+        var request = URLRequest(url: apiURL, timeoutInterval: requestTimeout)
+        request.httpMethod = "GET"
+        request.setValue("Bearer \(key)", forHTTPHeaderField: "Authorization")
+        request.setValue("application/json", forHTTPHeaderField: "Accept")
 
-    /// 判断 StepFun Token 是否属于国际站 (app_id == 20700).
-    public static func isStepFunGlobalToken(_ token: String) -> Bool {
-        extractStepFunAppID(from: token) == 20700
+        let activeSession: any URLSessionProtocol
+        if let session {
+            activeSession = session
+        } else {
+            let configuration = URLSessionConfiguration.ephemeral
+            configuration.httpCookieStorage = nil
+            configuration.httpShouldSetCookies = false
+            configuration.urlCache = nil
+            let guardDelegate = SameHostRedirectGuard(trustedHost: "api.stepfun.com")
+            activeSession = URLSession(
+                configuration: configuration,
+                delegate: guardDelegate,
+                delegateQueue: nil
+            )
+        }
+
+        do {
+            let (data, response) = try await activeSession.data(for: request)
+            guard let http = response as? HTTPURLResponse else {
+                return .failed(reason: "服务响应无效")
+            }
+            switch http.statusCode {
+            case 200:
+                guard let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+                      let schemaVersion = object["schema_version"] as? NSNumber,
+                      schemaVersion.intValue == 1,
+                      let quota = object["quota"] as? [String: Any],
+                      quota["credit_buckets"] is [Any] else {
+                    return .failed(reason: "服务响应格式无效")
+                }
+                return .ok
+            case 401, 403:
+                return .failed(reason: "API Key 无效或未订阅 Step Plan")
+            default:
+                return .failed(reason: "服务返回 HTTP \(http.statusCode)")
+            }
+        } catch {
+            return .failed(reason: "网络不可达")
+        }
     }
 
     /// TypeSafe Jev API key 结构校验: 非空且不含空白.

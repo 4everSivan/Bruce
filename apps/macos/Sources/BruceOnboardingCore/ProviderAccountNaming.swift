@@ -39,24 +39,16 @@ public enum ProviderAccountNaming {
         "账号 \(number)"
     }
 
-    /// Provider 前缀. StepFun 国际站使用独立的站点前缀.
+    /// Provider 前缀 (C278 起 StepFun 只支持国内站, 不再有站点前缀).
     public static func displayPrefix(
-        for provider: SubscriptionProviderID,
-        stepFunGlobal: Bool = false
+        for provider: SubscriptionProviderID
     ) -> String {
-        if provider == .stepfun && stepFunGlobal {
-            return "StepFun (国际)"
-        }
-        return provider.displayName
+        provider.displayName
     }
 
     /// 该 Provider 可能出现在存量显示名里的前缀, 长前缀优先匹配.
     public static func knownPrefixes(for provider: SubscriptionProviderID) -> [String] {
-        if provider == .stepfun {
-            // 兼容历史写法: 国际站曾使用 "StepFun (国际)" 与 "StepFun 国际站".
-            return ["StepFun (国际)", "StepFun 国际站", "StepFun 国际", "StepFun"]
-        }
-        return [provider.displayName]
+        [provider.displayName]
     }
 
     /// 从完整显示名剥离已知 Provider 前缀, 返回标签.
@@ -82,10 +74,9 @@ public enum ProviderAccountNaming {
     /// 组合完整显示名. 调用方应先经 `validateLabel` 校验标签.
     public static func compose(
         provider: SubscriptionProviderID,
-        label: String,
-        stepFunGlobal: Bool = false
+        label: String
     ) -> String {
-        let prefix = displayPrefix(for: provider, stepFunGlobal: stepFunGlobal)
+        let prefix = displayPrefix(for: provider)
         let trimmed = label.trimmingCharacters(in: .whitespacesAndNewlines)
         return trimmed.isEmpty ? prefix : "\(prefix) · \(trimmed)"
     }
@@ -97,7 +88,6 @@ public enum ProviderAccountNaming {
     public static func defaultDisplayName(
         for provider: SubscriptionProviderID,
         existingDisplayNames: [String],
-        stepFunGlobal: Bool = false,
         excludingDisplayName: String? = nil
     ) -> String {
         let excluded = excludingDisplayName?
@@ -118,8 +108,7 @@ public enum ProviderAccountNaming {
         }
         return compose(
             provider: provider,
-            label: defaultLabel(number),
-            stepFunGlobal: stepFunGlobal
+            label: defaultLabel(number)
         )
     }
 
@@ -162,23 +151,10 @@ public enum ProviderAccountNaming {
         }
     }
 
-    /// StepFun 站点判定: 只认名称开头的站点前缀, 不用 contains.
-    /// 兼容历史写法 `StepFun (国际) · x` 与 `StepFun 国际站 · x`;
-    /// 自定义标签位于 `StepFun · <标签>`, 不会误命中.
+    /// StepFun 旧国际站账号显示名兼容判定 (仅展示层兼容, C278 起不再产生新国际站账号).
     public static func isStepFunGlobalDisplayName(_ displayName: String) -> Bool {
         let trimmed = displayName.trimmingCharacters(in: .whitespacesAndNewlines)
         return trimmed.hasPrefix("StepFun (国际)") || trimmed.hasPrefix("StepFun 国际")
-    }
-
-    /// StepFun 换站点重存时的名称协调: 站点前缀取新站点, 标签保留原标签.
-    /// 其他 Provider 不走此函数 (upsert 直接保留现有显示名).
-    public static func reconciledStepFunDisplayName(
-        existingDisplayName: String,
-        newDisplayName: String
-    ) -> String {
-        let label = label(from: existingDisplayName, provider: .stepfun)
-        let isGlobal = isStepFunGlobalDisplayName(newDisplayName)
-        return compose(provider: .stepfun, label: label, stepFunGlobal: isGlobal)
     }
 
     /// 校验完整显示名未超过 collector 的字节上限.

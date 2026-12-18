@@ -8,11 +8,12 @@ extension SubscriptionService {
     /// DeepSeek: API key 写 Keychain 后做真实网络试查 (用户点击触发).
     /// C020 移除月度账本后, 保存路径回归普通 API Key 写入
     /// (不再有 usageTrackingID 预写/回滚事务).
-    func saveAndVerifyDeepSeek(apiKey: String) {
+    func saveAndVerifyDeepSeek(apiKey: String, completion: @escaping (Bool) -> Void = { _ in }) {
         Task { @MainActor in
             let key = apiKey.trimmingCharacters(in: .whitespacesAndNewlines)
             guard !key.isEmpty else {
                 model.setSettingsError("请输入 DeepSeek API key", for: .deepseek)
+                completion(false)
                 return
             }
             model.setBusySubscription(true, for: .deepseek)
@@ -26,17 +27,23 @@ extension SubscriptionService {
             )
             if !saved {
                 model.setSettingsError("DeepSeek 凭证写入本机凭据文件失败", for: .deepseek)
+                completion(false)
                 return
             }
             model.setSubscriptionCredentialConfigured(true, for: .deepseek)
 
             let status = await verifier.verifyDeepSeek(apiKey: key, session: nil)
             finishVerification(.deepseek, status: status)
+            completion(status == .ok)
         }
     }
 
     /// 火山引擎手动录入: 仅结构校验, 完整额度试查由 Collector 运行时承担.
-    func saveAndVerifyVolcengine(accessKey: String, secretKey: String) {
+    func saveAndVerifyVolcengine(
+        accessKey: String,
+        secretKey: String,
+        completion: @escaping (Bool) -> Void = { _ in }
+    ) {
         let ak = accessKey.trimmingCharacters(in: .whitespacesAndNewlines)
         let sk = secretKey.trimmingCharacters(in: .whitespacesAndNewlines)
         let status = ProviderConnectionVerifier.verifyVolcengineCredentials(
@@ -44,6 +51,7 @@ extension SubscriptionService {
         )
         guard status == .ok else {
             finishVerification(.volcengine, status: status)
+            completion(false)
             return
         }
         // 多账号路径: AK/SK 合成 JSON 写入 ProviderAccountStore.
@@ -57,14 +65,22 @@ extension SubscriptionService {
             for: .volcengine,
             accountID: accountID,
             credentialJSON: credentialJSON
-        ) else { return }
+        ) else {
+            completion(false)
+            return
+        }
         model.setSubscriptionCredentialConfigured(true, for: .volcengine)
         finishVerification(.volcengine, status: status)
+        completion(true)
     }
 
     /// 智谱 Coding Plan 手动录入: 仅结构校验, 完整额度试查由 Collector 运行时承担.
     /// 凭证以 {"api_key":..., "base_url":...} JSON 写入 ProviderAccountStore.
-    func saveAndVerifyZhipu(apiKey: String, baseURL: String) {
+    func saveAndVerifyZhipu(
+        apiKey: String,
+        baseURL: String,
+        completion: @escaping (Bool) -> Void = { _ in }
+    ) {
         let key = apiKey.trimmingCharacters(in: .whitespacesAndNewlines)
         let base = baseURL.trimmingCharacters(in: .whitespacesAndNewlines)
         let status = ProviderConnectionVerifier.verifyZhipuCredentials(
@@ -72,6 +88,7 @@ extension SubscriptionService {
         )
         guard status == .ok else {
             finishVerification(.zhipu, status: status)
+            completion(false)
             return
         }
         // 多账号路径: api_key + base_url 合成 JSON 写入 ProviderAccountStore.
@@ -85,14 +102,18 @@ extension SubscriptionService {
             for: .zhipu,
             accountID: accountID,
             credentialJSON: credentialJSON
-        ) else { return }
+        ) else {
+            completion(false)
+            return
+        }
         model.setSubscriptionCredentialConfigured(true, for: .zhipu)
         finishVerification(.zhipu, status: status)
+        completion(true)
     }
 
     /// 火山引擎从 CC Switch 导入 (用户在确认对话框同意后调用).
     /// 只读 CC 数据库, 禁止任何写入.
-    func importVolcengineFromCCSwitch() {
+    func importVolcengineFromCCSwitch(completion: @escaping (Bool) -> Void = { _ in }) {
         Task { @MainActor in
             model.setBusySubscription(true, for: .volcengine)
             defer { model.setBusySubscription(false, for: .volcengine) }
@@ -107,10 +128,12 @@ extension SubscriptionService {
                     "从 CC Switch 导入火山引擎失败: \(error.description)",
                     for: .volcengine
                 )
+                completion(false)
                 case .success(let credentials):
                 saveAndVerifyVolcengine(
                 accessKey: credentials.accessKey,
-                secretKey: credentials.secretKey
+                secretKey: credentials.secretKey,
+                completion: completion
                 )
             }
         }
@@ -118,11 +141,12 @@ extension SubscriptionService {
 
     /// Kimi For Coding 手动录入: 仅结构校验, 完整额度试查由 Collector 运行时承担.
     /// 凭证为 API key 字符串 (走 api.kimi.com/coding/v1/usages, 与 CC Switch 一致).
-    func saveAndVerifyKimi(apiKey: String) {
+    func saveAndVerifyKimi(apiKey: String, completion: @escaping (Bool) -> Void = { _ in }) {
         let key = apiKey.trimmingCharacters(in: .whitespacesAndNewlines)
         let status = ProviderConnectionVerifier.verifyKimiAPIKey(key)
         guard status == .ok else {
             finishVerification(.kimi, status: status)
+            completion(false)
             return
         }
         let accountID = ProviderAccountIDGenerator.kimiAccountID(apiKey: key)
@@ -130,41 +154,60 @@ extension SubscriptionService {
             for: .kimi,
             accountID: accountID,
             credentialJSON: key
-        ) else { return }
-        model.setSubscriptionCredentialConfigured(true, for: .kimi)
-        finishVerification(.kimi, status: status)
-    }
-
-    /// StepFun (Step Plan): 录入 Oasis-Token (支持可选指定站点国内/国际).
-    func saveAndVerifyStepFun(token: String, site: StepFunSite? = nil) {
-        let trimmed = token.trimmingCharacters(in: .whitespacesAndNewlines)
-        let status = ProviderConnectionVerifier.verifyStepFunTokenFormat(trimmed)
-        guard status == .ok else {
-            finishVerification(.stepfun, status: status)
+        ) else {
+            completion(false)
             return
         }
-        let store = accountStore(for: .stepfun)
-        let accountID = ProviderAccountIDGenerator.stepfunAccountID(token: trimmed)
-        let isGlobal = (site == .global) || ProviderConnectionVerifier.isStepFunGlobalToken(trimmed)
-        guard saveProviderAccountCredential(
-            for: .stepfun,
-            accountID: accountID,
-            credentialJSON: trimmed,
-            stepFunGlobal: isGlobal
-        ) else { return }
-        model.setSubscriptionCredentialConfigured(true, for: .stepfun)
-        if let summaries = try? store.summaries() {
-            model.setProviderAccountSummaries(summaries, for: .stepfun)
+        model.setSubscriptionCredentialConfigured(true, for: .kimi)
+        finishVerification(.kimi, status: status)
+        completion(true)
+    }
+
+    /// C278: StepFun (Step Plan) 个人 API Key 录入 (只支持国内站).
+    /// 保存后执行官方在线校验 (GET /step_plan/v1/usage, Bearer API Key), 成功才回调 true.
+    func saveAndVerifyStepFun(apiKey: String, completion: @escaping (Bool) -> Void = { _ in }) {
+        let key = apiKey.trimmingCharacters(in: .whitespacesAndNewlines)
+        let status = ProviderConnectionVerifier.verifyStepFunAPIKeyFormat(key)
+        guard status == .ok else {
+            finishVerification(.stepfun, status: status)
+            completion(false)
+            return
         }
-        finishVerification(.stepfun, status: status)
+        Task { @MainActor in
+            model.setBusySubscription(true, for: .stepfun)
+            defer { model.setBusySubscription(false, for: .stepfun) }
+            purgeLegacyStepFunCredentials()
+            let store = accountStore(for: .stepfun)
+            let accountID = ProviderAccountIDGenerator.stepfunAccountID(apiKey: key)
+            guard saveProviderAccountCredential(
+                for: .stepfun,
+                accountID: accountID,
+                credentialJSON: StepFunCredential.encode(apiKey: key)
+            ) else {
+                completion(false)
+                return
+            }
+            model.setSubscriptionCredentialConfigured(true, for: .stepfun)
+            if let summaries = try? store.summaries() {
+                model.setProviderAccountSummaries(summaries, for: .stepfun)
+            }
+            let verifyStatus = await verifier.verifyStepFun(apiKey: key)
+            finishVerification(.stepfun, status: verifyStatus)
+            completion(verifyStatus == .ok)
+        }
     }
 
     /// TypeSafe Jev: 录入 API Key 与可选账户余额.
-    func saveAndVerifyJev(apiKey: String, balance: Double? = nil) {
+    func saveAndVerifyJev(
+        apiKey: String,
+        balance: Double? = nil,
+        completion: @escaping (Bool) -> Void = { _ in }
+    ) {
         let key = apiKey.trimmingCharacters(in: .whitespacesAndNewlines)
         let status = ProviderConnectionVerifier.verifyJevAPIKey(key)
         guard status == .ok else {
             finishVerification(.jev, status: status)
+            completion(false)
             return
         }
         let store = accountStore(for: .jev)
@@ -190,21 +233,26 @@ extension SubscriptionService {
             for: .jev,
             accountID: accountID,
             credentialJSON: credentialJSON
-        ) else { return }
+        ) else {
+            completion(false)
+            return
+        }
         model.setSubscriptionCredentialConfigured(true, for: .jev)
         if let summaries = try? store.summaries() {
             model.setProviderAccountSummaries(summaries, for: .jev)
         }
         finishVerification(.jev, status: status)
+        completion(true)
     }
 
     /// Cline / ClinePass: 录入 API Key (app.cline.bot Settings > API Keys 创建).
     /// 三窗口额度 (5h/7d/30d) 由 collector 出站读取 plan entitlements 与逐单台账.
-    func saveAndVerifyCline(apiKey: String) {
+    func saveAndVerifyCline(apiKey: String, completion: @escaping (Bool) -> Void = { _ in }) {
         let key = apiKey.trimmingCharacters(in: .whitespacesAndNewlines)
         let status = ProviderConnectionVerifier.verifyClineAPIKey(key)
         guard status == .ok else {
             finishVerification(.cline, status: status)
+            completion(false)
             return
         }
         let store = accountStore(for: .cline)
@@ -213,50 +261,59 @@ extension SubscriptionService {
             for: .cline,
             accountID: accountID,
             credentialJSON: key
-        ) else { return }
+        ) else {
+            completion(false)
+            return
+        }
         model.setSubscriptionCredentialConfigured(true, for: .cline)
         if let summaries = try? store.summaries() {
             model.setProviderAccountSummaries(summaries, for: .cline)
         }
         finishVerification(.cline, status: status)
+        completion(true)
     }
 
     // MARK: - Claude / Grok 手动导入 (Phase 2/3)
 
     /// Claude: 从本机 CLI 登录态只读导入 (C059: Keychain 静默优先 → 凭证文件回退,
     /// 与 cc-switch 读取序一致; 全程 UISkip 绝不弹窗).
-    func importClaudeFromLocal() {
+    func importClaudeFromLocal(completion: @escaping (Bool) -> Void = { _ in }) {
         switch localProbe.claudeLocalCredentialForImport() {
             case .failure(let error):
                 model.setSettingsError(
                     "Claude 本机凭证导入失败: \(error.description)", for: .claude
                 )
+                completion(false)
             case .success(let json):
-                saveClaudeOAuthJSON(json)
+                completion(saveClaudeOAuthJSON(json))
         }
     }
 
     /// Claude: 引导粘贴导入 (纯 token 或 claudeAiOauth 同构 JSON).
-    func importClaudeFromPaste(_ paste: String) {
+    func importClaudeFromPaste(_ paste: String, completion: @escaping (Bool) -> Void = { _ in }) {
         switch ClaudePasteParser.parse(paste) {
             case .failure(let error):
             model.setSettingsError(
                 "Claude 凭证解析失败: \(error.description)", for: .claude
             )
+            completion(false)
             case .success(let json):
-            saveClaudeOAuthJSON(json)
+            completion(saveClaudeOAuthJSON(json))
         }
     }
 
     /// Claude: 统一保存入口 (evaluator 判定 -> Keychain -> 状态迁移).
-    func saveClaudeOAuthJSON(_ json: String) {
+    @discardableResult
+    func saveClaudeOAuthJSON(_ json: String) -> Bool {
         let status = SubscriptionCredentialEvaluator.claudeStatus(
         of: json, now: Date()
         )
+        var saved = false
         switch status {
             case .missing, .malformed:
             model.setSettingsError("Claude 凭证无效, 请重新粘贴", for: .claude)
-            return
+            refreshOfficialLocalAvailability()
+            return false
             case .valid, .refreshPending:
                 // refreshPending (C059): 访问令牌过期但刷新令牌还活着 — 照常入库验证
                 // (与 cc-switch「过期也试一把」一致), 查询失败自然落到 needsRelogin,
@@ -268,51 +325,61 @@ extension SubscriptionService {
                     for: .claude,
                     accountID: accountID,
                     credentialJSON: json
-                ) else { return }
+                ) else {
+                    refreshOfficialLocalAvailability()
+                    return false
+                }
                 model.setSubscriptionCredentialConfigured(true, for: .claude)
                 finishVerification(.claude, status: .ok)
+                saved = true
             case .expired:
             // 过期凭证保留粘贴入口, 提示重新登录 (不写入 Keychain)
             model.setSettingsError("Claude 登录已过期, 请粘贴新凭证", for: .claude)
             finishVerification(.claude, status: .needsRelogin)
         }
         refreshOfficialLocalAvailability()
+        return saved
     }
 
     /// Grok: 从本机 CLI 凭证文件只读导入.
-    func importGrokFromLocal() {
+    func importGrokFromLocal(completion: @escaping (Bool) -> Void = { _ in }) {
         let fileURL = GrokCLICredentialImporter.defaultFileURL(homeURL)
         switch GrokCLICredentialImporter().importCredentials(fileURL: fileURL) {
             case .failure(let error):
             model.setSettingsError(
                 "Grok 本机凭证导入失败: \(error.description)", for: .grok
             )
+            completion(false)
             case .success(let json):
-            saveGrokOAuthJSON(json)
+            completion(saveGrokOAuthJSON(json))
         }
     }
 
     /// Grok: 引导粘贴导入 (纯 token 或 auth.json 同构 JSON).
-    func importGrokFromPaste(_ paste: String) {
+    func importGrokFromPaste(_ paste: String, completion: @escaping (Bool) -> Void = { _ in }) {
         switch GrokPasteParser.parse(paste) {
             case .failure(let error):
             model.setSettingsError(
                 "Grok 凭证解析失败: \(error.description)", for: .grok
             )
+            completion(false)
             case .success(let json):
-            saveGrokOAuthJSON(json)
+            completion(saveGrokOAuthJSON(json))
         }
     }
 
     /// Grok: 统一保存入口 (evaluator 判定 -> Keychain -> 状态迁移).
-    func saveGrokOAuthJSON(_ json: String) {
+    @discardableResult
+    func saveGrokOAuthJSON(_ json: String) -> Bool {
         let status = SubscriptionCredentialEvaluator.grokStatus(
         of: json, now: Date()
         )
+        var saved = false
         switch status {
             case .missing, .malformed:
             model.setSettingsError("Grok 凭证无效, 请重新粘贴", for: .grok)
-            return
+            refreshOfficialLocalAvailability()
+            return false
             // refreshPending 仅 Claude 评估器会产出; 此处防御性同 valid 收口.
             case .valid, .refreshPending:
             // 多账号路径: 写入 ProviderAccountStore (upsert).
@@ -322,22 +389,31 @@ extension SubscriptionService {
                 for: .grok,
                 accountID: accountID,
                 credentialJSON: json
-            ) else { return }
+            ) else {
+                refreshOfficialLocalAvailability()
+                return false
+            }
             model.setSubscriptionCredentialConfigured(true, for: .grok)
             finishVerification(.grok, status: .ok)
+            saved = true
             case .expired:
             // 过期凭证保留粘贴入口, 提示重新登录 (不写入 Keychain)
             model.setSettingsError("Grok 登录已过期, 请粘贴新凭证", for: .grok)
             finishVerification(.grok, status: .needsRelogin)
         }
         refreshOfficialLocalAvailability()
+        return saved
     }
 
     // MARK: - OpenCode 手动配置 (Console API Key 表单, C205)
 
     /// OpenCode: 表单保存入口 (C205). 结构化组装 {apiKey[, workspaceId]} 后
     /// 复用 C204 的统一保存流 (评估器判定 -> Keychain -> 状态迁移).
-    func saveAndVerifyOpenCodeGo(apiKey: String, workspaceId: String) {
+    func saveAndVerifyOpenCodeGo(
+        apiKey: String,
+        workspaceId: String,
+        completion: @escaping (Bool) -> Void = { _ in }
+    ) {
         let key = apiKey.trimmingCharacters(in: .whitespacesAndNewlines)
         let workspace = workspaceId.trimmingCharacters(in: .whitespacesAndNewlines)
         var payload: [String: String] = ["apiKey": key]
@@ -346,14 +422,16 @@ extension SubscriptionService {
         }
         if let data = try? JSONSerialization.data(withJSONObject: payload, options: [.sortedKeys]),
            let json = String(data: data, encoding: .utf8) {
-            saveOpenCodeGoOAuthJSON(json)
+            completion(saveOpenCodeGoOAuthJSON(json))
         } else {
             model.setSettingsError("OpenCode 凭证无效, 请填写 API Key (oc_sk_...)", for: .opencodeGo)
+            completion(false)
         }
     }
 
     /// OpenCode: 统一保存入口 (evaluator 判定 -> Keychain -> 状态迁移).
-    func saveOpenCodeGoOAuthJSON(_ json: String) {
+    @discardableResult
+    func saveOpenCodeGoOAuthJSON(_ json: String) -> Bool {
         let status = SubscriptionCredentialEvaluator.opencodeGoStatus(of: json)
         switch status {
             case .missing, .malformed:
@@ -361,7 +439,7 @@ extension SubscriptionService {
                 "OpenCode 凭证无效, 请粘贴 API Key (oc_sk_...)",
                 for: .opencodeGo
             )
-            return
+            return false
             // refreshPending 仅 Claude 评估器会产出; 此处防御性同 valid 收口.
             case .valid, .refreshPending:
             let apiKey = Self.opencodeGoAPIKey(from: json) ?? json
@@ -372,15 +450,17 @@ extension SubscriptionService {
                 for: .opencodeGo,
                 accountID: accountID,
                 credentialJSON: json
-            ) else { return }
+            ) else { return false }
             model.setSubscriptionCredentialConfigured(true, for: .opencodeGo)
             finishVerification(.opencodeGo, status: .ok)
+            return true
             case .expired:
             model.setSettingsError(
                 "OpenCode 配置方式已升级, 旧会话凭证不再支持, 请改用 API Key (oc_sk_...)",
                 for: .opencodeGo
             )
             finishVerification(.opencodeGo, status: .needsRelogin)
+            return false
         }
     }
 
@@ -488,9 +568,18 @@ extension SubscriptionService {
                 finishVerification(.opencodeGo, status: .needsRelogin)
             }
         case .stepfun:
+            // C278: 只接受新 API Key 形状; 旧网页登录令牌记录自动清理并按待重配提示.
+            guard let apiKey = StepFunCredential.apiKey(from: record.credentialJSON) else {
+                purgeLegacyStepFunCredentials()
+                model.setSettingsError(
+                    "StepFun 凭证已升级为官方 API Key, 请重新配置", for: .stepfun
+                )
+                finishVerification(.stepfun, status: .needsRelogin)
+                return
+            }
             finishVerification(
                 .stepfun,
-                status: ProviderConnectionVerifier.verifyStepFunTokenFormat(record.credentialJSON)
+                status: await verifier.verifyStepFun(apiKey: apiKey)
             )
         case .jev:
             let key: String

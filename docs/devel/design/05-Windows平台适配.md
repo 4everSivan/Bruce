@@ -163,7 +163,7 @@
 
 | 区域 | 规则 |
 |---|---|
-| 订阅额度行 | 每行 = 品牌图形徽章（26px，与看板同一套生成产物）+ 显示名 + 凭证形态副标题（`Web 令牌`/`API Key`/`OAuth 设备码`/`CLI 登录态`/`Step Plan Token`，多账号追加 `N 个账号`）+ 套餐标签（取自 artifact `service.plan`，C024 起只在设置页呈现）+ 状态尾件（`未配置`/`已配置`/`需要重新授权`）+ 行内启用开关 + 上移/下移 |
+| 订阅额度行 | 每行 = 品牌图形徽章（26px，与看板同一套生成产物）+ 显示名 + 凭证形态副标题（`Web 令牌`/`API Key`/`OAuth 设备码`/`CLI 登录态`/`OAuth 登录`，多账号追加 `N 个账号`）+ 套餐标签（取自 artifact `service.plan`，C024 起只在设置页呈现）+ 状态尾件（`未配置`/`已配置`/`需要重新授权`）+ 行内启用开关 + 上移/下移 |
 | Claude 本机登录态（C075） | 「Claude 本机登录态」卡：状态文案（已跟随 / 未发现 / 已过期，对齐 mac `ClaudeProviderSettingsSection`）+ `立即检测`（`claude_local_status`）+ `读取本机登录态`（`import_claude_from_local`，持久化为 `claude-cli` 账号）；启用 Claude 后自动只读跟随，粘贴入口保留作多账号兜底（见规则 17） |
 | 授权与隐私 | mac 语义：单一 `Agent 用量` 开关 + 四条动态说明（含刷新间隔与已启用 provider 名单）+ `当前授权有效` 状态 + `确认授权` / `撤销全部授权` 两个**即时生效**按钮（不走全局保存）；采集与云端额度查询同属一次授权 |
 | 通用 | 首卡行序对齐 mac（C153）：界面风格（经典 / Nothing）→ 界面动效 → 看板布局 → 刷新间隔（C160：预设 3 / 6 分钟 + 自定义 1–1440 分钟；历史遗留的非预设值回显为「自定义」，禁止静默改写）→ 托盘实时预览；配色模式 / 模糊风格 / 凭据存储 / 外部 CLI 来源为 mac 独占行，不参与对齐；C209 起「额度预警气泡」行整体退役（气泡恒开：自动刷新跨越即投递、手动刷新只观察不投递），mac 侧「锁屏暂停订阅刷新」同步退役；界面风格与刷新间隔为 mac `FluentSegmentedPicker` 等价分段按钮（隐藏的原生 `<select>` 仍是值载体）；全局快捷键分组卡为「唤出看板 → 卡片快捷键（只读，C211）」（C067）；版本展示在维护页「软件更新」卡（07 §4.2 R3），通用页不再有版本行 |
@@ -255,6 +255,7 @@ Windows Tauri 后端 (Rust)
 | C094 | 缺陷修复 | 授权摘要 Provider 口径 | 摘要只列「已启用且已配置」的 Provider，空集走兜底文案（见规则 29） |
 | C095 | 界面对齐 | 遗留凭证卡片清理 | 执行规则 20 已登记的移除：删通用表单 / 导入账号 / 高级字段维护与整页连接检查，前置依赖 C084–C086（见规则 20） |
 | C096 | 界面对齐 | 订阅页文案与交互细节对齐 | 底部提示逐字与位置、空态副标题、横幅「· 验证通过」、添加服务两步交互、保存按钮禁用态、账号移除二次确认（见规则 20） |
+| C278 | 缺陷修复 / 增强 | 订阅额度配置交互统一与 StepFun 官方 API Key 迁移 | 统一配置弹窗确认层/页脚/账号区/保存关闭状态机；StepFun 切换 `GET /step_plan/v1/usage` 官方 API Key 在线校验并移除网页登录/Oasis-Token 路径（见规则 24） |
 | C099 | 缺陷修复 | 全局热键唤出焦点保障、防抖状态机与物理键码录制 | 180ms 唤出焦点保护期、250ms 热键防抖、300ms 失焦竞态防重开；托盘多事件坐标缓存；托盘唤出贴托盘、热键唤出跟随光标所在屏；设置页录制器改基于 `event.code` 规范化（小键盘独立）并在录制期间真正注销已生效热键（见规则 30） |
 | C100 | 界面对齐 | 顶部状态牌改为四色状态灯 | 删除 `SYS.OK` 文字牌，改为绿/黄/红/中性灰四色灯 + 刷新中呼吸脉冲；聚合采集与订阅取最严重态、两端同口径；hover 显示态名与原因；品牌字统一为 `Bruce`（见规则 11 / design/03 FR-7） |
 | C101 | 界面对齐 | 看板滚动区隐藏滚动条 | 删除 `#scroll` 半透明 4px 细滚动条，与 mac 一样恒不显示；仅保留滚轮 / 触控板滚动（见规则 12） |
@@ -295,7 +296,7 @@ Windows Tauri 后端 (Rust)
 4. **调度纪律**（C007）：采集周期不随面板可见性门控（对齐 mac `RefreshScheduler` 常驻语义，配额告警依赖后台周期采集）；面板打开即时手动刷新，隐藏态开销控制由前端渲染层自然暂停承载；刷新间隔在设置加载侧钳制到 `[60, 86400]` 秒。**窗口边界唤醒（C037，双端同构）**：定时唤醒不得跨过未来的额度窗口重置时刻 —— 下次唤醒 = min(间隔剩余, 最近未来 `services[].windows[].resetsAt` + slack 20s)，只在采集成功时参与调度；防风暴三道防线（只认未来边界 / 同一边界单次消费 / 未命中回落间隔）见 design/02 规则 9。
 
 5. **刷新与发布**（C009）：`get_dashboard` 只读最近快照；所有采集经单一调度器执行。手动请求合并，失败后等待退避而不叠加正常周期；手动刷新不弹额度预警。失败和坏 artifact 保留上一有效快照，过期服务必须明确 stale，不得伪装成功。
-6. **凭据生命周期**（C009）：落盘前保证目录/临时文件仅当前 SID 可访问，收权失败拒绝写入；轮换结果先安全持久化再发布，Codex accessRejected 仅允许一次刷新令牌恢复和一次重试，失败保留诊断；开发版使用隔离目录，不覆盖 mac 凭据。Collector 轮换更新（含 C171 起 error envelope 携带的更新）由 `apply_updates` 不看 status 写回：StepFun 写 `token`；Claude（C172）经 `merge_claude_tokens` 与 mac `CredentialRotationMerge` 同口径写入嵌套 `claudeAiOauth`（已有 `claude.ai_oauth` 时沿用，`expiry` 秒 → `expiresAt` 毫秒，其余字段保留，不写顶层令牌键），用户账号须与本轮发出时一致（中途删除 / 替换则放弃），零配置 `claude-cli` 合并进已存记录、尚无记录时自动建立；Kimi 等不轮换的 provider 记 `CREDENTIAL_UPDATE_UNSUPPORTED`。合并口径由 `tests/fixtures/credential-rotation-parity` 双端对拍锁定。
+6. **凭据生命周期**（C009）：落盘前保证目录/临时文件仅当前 SID 可访问，收权失败拒绝写入；轮换结果先安全持久化再发布，Codex accessRejected 仅允许一次刷新令牌恢复和一次重试，失败保留诊断；开发版使用隔离目录，不覆盖 mac 凭据。Collector 轮换更新（含 C171 起 error envelope 携带的更新）由 `apply_updates` 不看 status 写回：Claude（C172）经 `merge_claude_tokens` 与 mac `CredentialRotationMerge` 同口径写入嵌套 `claudeAiOauth`（已有 `claude.ai_oauth` 时沿用，`expiry` 秒 → `expiresAt` 毫秒，其余字段保留，不写顶层令牌键），用户账号须与本轮发出时一致（中途删除 / 替换则放弃），零配置 `claude-cli` 合并进已存记录、尚无记录时自动建立；Grok Bot 令牌轮换同样写回；Kimi / StepFun 等 API Key 不轮换的 provider 记 `CREDENTIAL_UPDATE_UNSUPPORTED`。合并口径由 `tests/fixtures/credential-rotation-parity` 双端对拍锁定。
 7. **配置闭环**（C009）：主题、卡片顺序、价格覆盖、Provider 启用/排序与出站同意必须消费到渲染/采集；账户与 stale/extra 信息必须可见。热键保存失败不能宣称成功；设置窗口失焦不隐藏、关闭后可重开。
 8. **证据边界**（C009）：真实 JS 渲染/事件回归、Rust 纯逻辑测试和 mac fixture 对拍不能替代 Win10/11 WebView2、系统热键、Toast 与 SID ACL 的真机验收。C009 与 T02/T03 在人工确认前保持 in_progress。
 9. **界面与窗口形态对齐**（C014）：主面板（HUD 面板）恒为纯净看板，严禁在主面板内以 Tab 或折叠方式内嵌设置/凭证表单；主面板只加载 `app.js`，不挂载 `settings.js`；设置窗口恒为独立窗口（1040×680），内部采用 Fluent L2 侧边栏结构导航 6 大分类面板（通用、Agent 用量、模型计费、订阅额度、授权与隐私、维护），右侧展示面包屑与 FluentCard 卡片组，彻底解耦主面板与配置中心。
@@ -344,8 +345,8 @@ Windows Tauri 后端 (Rust)
     - **手动绕过**：手动刷新 `forceRefresh + bypassCooldown` 直接查询全部 provider，不受新鲜度与冷却约束；定向刷新属手动操作，只写回目标 provider 的时间戳。
     - **范围说明（C065 联动）**：mac 侧额度查询周期已由 C065 与用户配置刷新间隔联动，Windows 侧同步以 `refresh_interval_secs` 作新鲜度间隔；不再存在「本地采集与额度查询周期绑定的双端差异」。
 20. **订阅 Provider 配置形态 1:1 对齐**（C081–C087，mac `SettingsView.subscriptionPane` + `APIKeyProviderConfigDialog` + `OfficialLocalProviderSettingsSection` 同形态）：
-    - **页面骨架**：订阅额度页只有两张卡 —— 「订阅服务」（仅列出**已添加**的 Provider 行）与「添加服务」（下拉只列尚未添加的 Provider；**两步交互**：先在下拉中选中，再点「添加…」入列表并立即打开该 Provider 的配置对话框，选中本身不产生已添加行 —— 对齐 mac `ProviderPopUpPicker` 的「选择 → 添加…」流程，C096）。**行结构**（自左至右）：拖拽手柄（仅手柄可发起拖拽）→ 品牌图形徽章 26px → 显示名 + 凭证形态副标题（`Web 令牌` / `API Key` / `OAuth 设备码` / `CLI 登录态` / `Step Plan Token`，多账号追加 ` · N 个账号`）→ 套餐标签 → 状态尾件 → 「配置」按钮 → 启用开关（**未配置时禁用**）。排序为拖拽重排，不再使用上移/下移按钮；
-    - **配置入口**：点「配置」在设置窗口内打开该 Provider 的**专属模态对话框**（浮层，不新建系统窗口；mac 为 sheet）。对话框结构固定：标题（品牌徽章 + `配置 <显示名>`）→ 状态横幅 → 已配置账号列表（`已配置账号 (N)` + 逐账号移除）→ 字段组 → 固定说明 `只保存到本应用的本机凭据文件 (仅当前用户可读), 不会写入其他应用的数据库` → Provider 专属附加区 → 引导行（地球图标 + 文案 + 可选外链）→ 脚注 → 就地错误 → footer（`移除服务` 居左；`重新验证` 仅已配置时出现；`取消` + `保存并验证` 居右）；
+    - **页面骨架**：订阅额度页只有两张卡 —— 「订阅服务」（仅列出**已添加**的 Provider 行）与「添加服务」（下拉只列尚未添加的 Provider；**两步交互**：先在下拉中选中，再点「添加…」入列表并立即打开该 Provider 的配置对话框，选中本身不产生已添加行 —— 对齐 mac `ProviderPopUpPicker` 的「选择 → 添加…」流程，C096）。**行结构**（自左至右）：拖拽手柄（仅手柄可发起拖拽）→ 品牌图形徽章 26px → 显示名 + 凭证形态副标题（`Web 令牌` / `API Key` / `OAuth 设备码` / `CLI 登录态` / `OAuth 登录`，多账号追加 ` · N 个账号`；C278 起 StepFun 为 `API Key`）→ 套餐标签 → 状态尾件 → 「配置」按钮 → 启用开关（**未配置时禁用**）。排序为拖拽重排，不再使用上移/下移按钮；
+    - **配置入口**：点「配置」在设置窗口内打开该 Provider 的**专属模态对话框**（浮层，不新建系统窗口；mac 为 sheet）。C278 起统一外包壳：标题（品牌徽章 + `配置 <显示名>`）→ 状态横幅 → 唯一账号区（`已配置账号 (N)` + 逐账号重命名/移除，待授权账号提供重新授权/重新登录入口）→ 三类内容壳（API Key 表单 / 本机 CLI 粘贴导入 / OAuth 登录）→ 固定说明 `只保存到本应用的本机凭据文件 (仅当前用户可读), 不会写入其他应用的数据库` → Provider 专属附加区 → 引导行（地球图标 + 文案 + 可选外链）→ 脚注 → 就地错误 → footer（`移除服务` 居左；`重新验证` 仅已配置时出现；`取消/关闭` + 可表单类 `保存并验证` 居右，OAuth 登录壳不显示保存按钮）；
     - **移除门禁**：只要该 Provider 已在列表中即可移除（半添加状态必须有退出通道）；`重新验证` 仍要求已存在凭据记录；
     - **逐 Provider 契约**（字段标签 / 附加区 / 引导与外链，与 mac 逐字一致）：
 
@@ -355,7 +356,7 @@ Windows Tauri 后端 (Rust)
       | DeepSeek | `API Key` | — | 在 DeepSeek 平台获取 API key |
       | 火山引擎 | `Access Key` / `Secret Key` | 从 CC Switch 导入（库存在时显示） | 在火山引擎控制台获取 Access Key 与 Secret Key；脚注：此处仅做本地格式校验, 完整额度试查由 Collector 运行时承担 |
       | Z.ai | `API Key` | 站点单选：`国内站 (open.bigmodel.cn)` / `国外站 (api.z.ai)`，派生 `base_url` | 在 Z.ai（BigModel）控制台获取 API key |
-      | StepFun | `Oasis-Token` | 网页登录自动绑定（`登录国内站` / `登录国际站`） | 可点击上方一键登录自动绑定(支持国内/国际站)，或控制台按 F12 复制 Cookie；外链 `打开 StepFun 控制台` |
+      | StepFun | `API Key` | — | 在 StepFun 开放平台获取官方 API Key；外链 `打开 StepFun 控制台`；脚注：Step Plan 套餐用量通过官方 API Key 在线查询; 仅支持国内站 |
       | Cline | `API Key` | — | 在 Cline 控制台 Settings > API Keys 创建 API Key；外链 `打开 Cline 控制台`；脚注：ClinePass 三窗口额度 (5h / 7d / 30d) 由采集端读取账户计划与逐单台账自动计算 |
       | Codex | 设备码登录（无密钥字段） | 登录新账号 / 发现本机 CLI 账号 / 发现 CC Switch 账号 / 账号状态列表 | 通过 OpenAI 官方设备码登录获取额度; 也可只读导入本机 CLI 或 CC Switch 已登录账号的元数据.；外链 `打开 Codex 设备码登录页` |
       | Claude | 粘贴（收进高级次级入口） | 本机登录态跟随（状态行 + 重新检测） | 未检测到本机 Claude 登录态, 登录 Claude CLI 后自动跟随 |
@@ -363,21 +364,21 @@ Windows Tauri 后端 (Rust)
       | OpenCode GO | 粘贴（唯一入口） | — | 打开 opencode.ai → 登录 → 开发者工具 → Application → Cookies → 复制 auth 值 (Fe26.2**...) 与 workspace URL 中的 wrk_ ID, 粘贴 JSON |
 
     - **平台等价替换（登记项，非差异）**：mac 的 `Keychain` 字样统一改写为「本应用的本机凭据文件（仅当前用户可读）」；mac 的 `ProviderPopUpPicker`（NSPopUpButton + 品牌图形）在 Windows 以自定义 Fluent 下拉实现（原生 `<select>` 无法渲染 SVG）；Jev 两端均不在界面呈现，保持一致；
-    - **文案与交互细节纪律**（C096，逐项对拍所得，均以 mac 源码为准）：底部提示逐字为「配置并启用后, Agent 用量将在**统一**授权生效时查询对应云端额度; 拖拽行调整看板展示顺序」（`SettingsView.swift:1000`）且位于**两张卡下方**，不得置于卡内顶部或省略「统一」；空态为「尚未配置任何订阅 Provider」+ 副标题「从下方添加服务」（`SettingsView.swift:961`）；对话框状态横幅在验证通过时追加「 · 验证通过」（`APIKeyProviderConfigDialog.swift:24`）；「添加服务」为两步交互（见上）；必填字段未填齐时「保存并验证」置灰，填齐即启用（不得恒可点、点后才报错）；账号移除前弹「移除 <显示名> 账号?」二次确认（对齐 `SettingsView.swift:162` 的 `confirmationDialog`），不得直接删除；
+    - **文案与交互细节纪律**（C096，逐项对拍所得，均以 mac 源码为准）：底部提示逐字为「配置并启用后, Agent 用量将在**统一**授权生效时查询对应云端额度; 拖拽行调整看板展示顺序」（`SettingsView.swift:1000`）且位于**两张卡下方**，不得置于卡内顶部或省略「统一」；空态为「尚未配置任何订阅 Provider」+ 副标题「从下方添加服务」（`SettingsView.swift:961`）；对话框状态横幅在验证通过时追加「 · 验证通过」（`APIKeyProviderConfigDialog.swift:24`）；「添加服务」为两步交互（见上）；必填字段未填齐时「保存并验证」置灰，填齐即启用（不得恒可点、点后才报错）；账号移除前弹确认层「移除 <显示名> 账号?」（C278 起统一为弹窗内模态 `.cfg-confirm-layer`，取消保留输入），不得直接删除；
     - **删除 Windows 独有项**（执行卡 C095，已落地）：通用表单（「添加或更新账号凭证」）、全局「已配置账号」卡、「导入账号」文件卡、「高级：完整凭证字段维护」卡、整页「检查已保存账号连接」，在 C083–C086 落地后已在 `settings.js` `buildSubscription` 中全部移除（mac 无对应物，页面仅剩「订阅服务」与「添加服务」两张卡）。**移除顺序不得倒置**：先具备每 Provider 的专用录入与验证能力，再删逃生通道 —— Codex 依赖 C084、Claude / Grok / OpenCode GO 依赖 C085、StepFun 依赖 C086，对应能力未交付前保留其通道。**旁路禁令（硬约束）**：任何绕过「专属对话框 + 保存即验证 + 已添加步骤」的凭据落盘入口一律不得保留 —— 否则规则 25–27（移除语义 / 验证驱动启用 / 格式校验）在该路径上全部失效。
 21. **凭据载荷形状契约与 fail-closed「已配置」**（C081）：
     - **形状契约**（账号记录恒为 `{display_name, oauth: <Provider 原生形状>}`，`oauth` 内容与采集端解析器一致）：
       - Claude：`{"claudeAiOauth":{"accessToken":…,"refreshToken":…,"expiresAt":…}}`（对齐 `collector-provider` 的 `parse_claude_oauth_credentials`）；
       - Grok：`{"https://auth.x.ai::injected":{"key":…,"expires_at":…}}`（对齐 `grok_token` 的 scope 规则）；
       - OpenCode GO：`{"auth":"Fe26.2**…","workspaceId":"wrk_…"}`（对齐 `opencode_credential`）；
-      - Kimi / DeepSeek / Cline / Jev：`api_key`；火山引擎：`accessKeyId` + `secretAccessKey`；Z.ai：`api_key` + `base_url`（HTTPS）；StepFun：`token` + `site` + `is_global`；Codex：`access_token`（+ `refresh_token` / `id_token` / `expiry` / `authorization_state`）。
+      - Kimi / DeepSeek / Cline / Jev / StepFun：`api_key`；火山引擎：`accessKeyId` + `secretAccessKey`；Z.ai：`api_key` + `base_url`（HTTPS）；Codex：`access_token`（+ `refresh_token` / `id_token` / `expiry` / `authorization_state`）。
     - **校验**：`credentials::validate_credential_payload` 对 `claudeQuotaAccounts` / `grokQuotaAccounts` / `opencodeGoQuotaAccounts` 的 `oauth` 由「必须是对象」升级为**按 Provider 校验必需键**；不合法即拒绝保存并返回可诊断文案，不落盘半成品；
     - **fail-closed「已配置」**：Provider 行尾件只有在存在**完整可用凭据记录**时才显示 `已配置`；仅有账号元数据（发现导入）或形状不合法时不得显示 `已配置`；`authorization_state == "reauthRequired"` 显示 `需要重新授权`；
     - **双向测试锁**：Windows 侧断言「前端产出的载荷形状」被校验器接受、旧坏形状被拒绝；`collector-provider` 侧断言上述三种规范形状能被真实解析器解析出凭据（契约漂移即测试红）。
 22. **Provider 验证状态与看板门禁**（C082 / C083 / C087，mac `SubscriptionVerificationStatus` + `AppModel.verifiedProviderIDs` 同语义）：
     - **状态模型**：设置存储新增 `subscriptionProviders: {<provider>: {enabled, lastVerifiedAt, verificationStatus}}`（`verificationStatus ∈ none | ok | failed(reason) | needsRelogin`），兼容读入既有 `enabledProviders` 数组并迁移；`enabled` 为该 Provider 启用态的**唯一事实源**（C090），`enabledProviders` 迁移完成后降级为兼容读入，不再充当开关；
     - **验证结果驱动启用**（C090，mac `applyingVerification` 同语义）：验证 `ok` → `enabled = true`；`failed` / `needsRelogin` → `enabled = false`（fail-closed）；用户显式切换仍可覆盖。启用开关**恒取已保存的 `enabled`** 渲染，不得沿用重绘前的勾选（否则验证结果改写启用态后开关与真实启用态相反）。**全新安装订阅集合为空**（对齐 mac「未添加」），不得默认全量启用 —— 升级用户的既有配置按迁移规则保留，不做批量关闭；
-    - **验证语义**（对齐 mac）：Kimi / 火山 / Z.ai / Cline / StepFun 为**本地结构校验**；DeepSeek 额外做一次真实网络试查（`https://api.deepseek.com/user/balance`，只允许同 host 重定向）；Claude / Grok / OpenCode GO 由结构 + 过期判定（Claude 访问令牌过期但刷新令牌有效时判 `ok`）；Codex 不提供本地重新验证；
+    - **验证语义**（对齐 mac）：Kimi / 火山 / Z.ai / Cline 为**本地结构校验**；DeepSeek（`https://api.deepseek.com/user/balance`）与 StepFun（`GET https://api.stepfun.com/step_plan/v1/usage`，Bearer API Key，200 且结构可解析通过 / 401·403 判无效或未订阅 / 网络·5xx fail-closed，C278）额外做一次真实网络试查（只允许同 host 重定向）；Claude / Grok / OpenCode GO 由结构 + 过期判定（Claude 访问令牌过期但刷新令牌有效时判 `ok`）；Codex 不提供本地重新验证；
     - **保存即验证**：`保存并验证` 在写入成功后立即跑上述判定并落 `lastVerifiedAt`；`ok` 时触发该 Provider 定向刷新（复用 C068 `refresh_subscription`），`failed` / `needsRelogin` 只写就地错误、不触发刷新；
     - **看板门禁**（C087）：看板订阅段只保留 `verificationStatus == ok` 的 Provider 的 service（对齐 mac C020 `AppModel.verifiedProviderIDs` + `gatedAgentUsageArtifact`，Windows 侧由 `settings::verified_provider_ids` + `bruce_win_viewmodel::subscription::gate_verified_services` 在 `runtime_core::panel_json_verified` / `scheduler::cached_panel` 组装层过滤，不在前端做猜测）；未验证（`none`）/ 验证失败（`failed`）/ 需重新登录（`needsRelogin`）一律过滤，多账号 service 经 `provider_id_for_service` 归一化后按 Provider 判定，本地用量卡（`agents` / `totalCostUsd`）不受影响；双端逐 Provider 交互对拍与 Windows 真机验收清单登记于 `local/win-mac-parity/c087-checklists.md`。
 23. **Codex 设备码登录与本机账号发现**（C084，mac `CodexDeviceFlow` + `CodexDiscovery` 同契约）：
@@ -387,16 +388,14 @@ Windows Tauri 后端 (Rust)
     - **打开验证页**：经 `tauri-plugin-opener`（或 `windows-sys` 的 `Win32_UI_Shell`）打开 `https://auth.openai.com/codex/device`；
     - **账号发现（只读元数据）**：`%USERPROFILE%\.codex\auth.json` 取 `tokens.account_id` + email；`%USERPROFILE%\.cc-switch\codex_oauth_auth.json` 取 `accounts.*.email`；两者一律只写元数据（`authorization_state = "reauthRequired"`，**不导入任何令牌**），已存在记录不覆盖；因此 `codexQuotaAccounts` 的 `access_token` 必填放宽为「元数据记录可缺令牌」，并配套规则 21 的 fail-closed 已配置判据；
     - **红线**：仅只读外部文件，不回写；发现导入后不得标记 `已配置`。
-24. **StepFun 网页登录自动捕获与平台退路**（C086，mac `StepFunWebLoginView` + `StepFunRemoteVerifier` 同语义）：
-    - **站点**：国内站 `platform.stepfun.com`（订阅页 `/step-plan`）、国际站 `platform.stepfun.ai`（订阅页 `/plan-subscribe`）；域名关键字 `stepfun.com` / `stepfun.ai` 用于 cookie 过滤；
-    - **窗口**：独立 Tauri `WebviewWindow` + `WebviewUrl::External`（WebView2 无法嵌入设置窗口内）；导航栏（标题 + 站点切换 + 取消）+ 工具栏（后退 / 前进 / 刷新 / 订阅页 / 平台首页 / 当前 URL）+ 底部（清除登录缓存 / 我已登录，立即绑定）；UA 使用桌面 Chrome 串；
-    - **捕获**：cookie 变更通知 + 2s 轮询双轨；仅在当前页面 URL 属目标站点域名时自动捕获；取 `Oasis-Token` 且值长度 > 10、cookie 域含目标关键字；捕获后先经远程校验（`POST /api/step.openapi.devcenter.Dashboard/QueryStepPlanRateLimit`，带 `Oasis-Token` / `Oasis-appID`（国内 10300、国际 20700）/ `Oasis-Platform` / `Oasis-Language` / `Oasis-Webid`），200 才算成功并回填绑定；
-    - **实现约束**：Tauri 的 `cookies()` / `cookies_for_url()` 在 Windows 的同步 command 中会死锁（WebView2 已知问题），**必须经 async command 或独立线程读取**；
-    - **平台退路（须人工确认后生效）**：若真机实测无法稳定读取 cookie，则退化为「外部浏览器登录 + 手动粘贴 Oasis-Token」，并在本规则内登记为平台差异，不得以「未验证」状态宣称已对齐。
+24. **StepFun 官方 API Key 与统一配置弹窗交互（C278）**：
+    - **StepFun 查询**：只支持国内站 `GET https://api.stepfun.com/step_plan/v1/usage`（`Authorization: Bearer <个人 API Key>`）；凭据形状 `stepfunQuotaAccounts: {<accountID>: {display_name, api_key}}`，`accountID` 由 API Key 派生；保存/重新验证执行真实在线校验（200 且 `schema_version == 1` + `quota.credit_buckets` 可解析通过；401/403 判无效或未订阅；网络/5xx/坏结构 fail-closed）；响应按 `plan.name` / `quota.credit_buckets` 映射 `Credits`（`credits`）与 `加油包 Credits`（`topup_credits`），不再解析旧 `five_hour`/`weekly`/`plan_credit_rate_limit` 字段；旧网页登录/Oasis-Token 记录在启动、加载、保存或验证时自动删除且不触碰其他 Provider；网页登录命令、权限、capability 与生成 schema 全部移除；
+    - **统一弹窗外壳**：API Key 壳（Kimi/DeepSeek/Volcengine/Z.ai/StepFun/Cline/OpenCode）、本机 CLI 壳（Claude/Grok）、OAuth 登录壳（Codex/Grok Bot）共用标题/状态横幅/唯一账号区/确认层/页脚；Grok Bot 不再重复列表；Codex 隐藏保存并验证按钮；账号区统一提供重命名/移除与待授权账号的重新授权/重新登录入口，busy 时禁用移除/账号操作；
+    - **模态确认层**：移除服务、移除账号、CC Switch 导入、Codex CC Switch 发现统一使用配置弹窗内 `.cfg-confirm-layer`（居中覆盖在 `.cfg-dialog` 上，不再追加到滚动 body）；取消仅移除确认层并保留已填输入；重命名取消只关编辑器不重绘整窗；点击遮罩不关闭配置窗；
+    - **保存/移除状态机**：保存并验证成功（验证 ok）即关闭配置弹窗；失败保留窗口与全部输入并在横幅/就地错误显示原因；移除成功关闭、失败留窗重试；新添加未保存凭据关闭时回滚空条目；关闭复位草稿与确认状态；移除/验证回调与 busy 门禁统一。
 25. **移除服务语义**（C089，mac `SubscriptionService.removeSubscriptionProvider` 同语义）：`移除服务` = ① 删除该 Provider 全部凭据 → ② 移出已添加集合 → ③ 启用集合随之派生收敛（关闭）。① 由后端 `remove_provider_credentials` 在凭据存储锁内**一次原子写**完成：删除账号映射整字段（含读取侧已丢弃、界面不可见的不合规账号）及 Claude / Grok 的遗留整体 OAuth 字段；不得逐账号删除，以免中途失败留下半删状态。① 失败即中止、不动已添加集合（fail-closed）；② 失败时凭据已删、该行显示未配置（与 mac 先删凭据后改配置的顺序一致）。因此「移除」等价于 mac 的删除语义：重新添加得到**空账号列表**，不复活旧凭据。红线：移除后该 Provider 既不得再被采集装配（`build_configured_request` 只消费启用集合），也不得再出现在看板（订阅段按启用集合过滤）。
 26. **行状态尾件判据**（C091，mac `subscriptionStatusTail` 同语义）：订阅行状态尾件由「配置判据 × `verificationStatus`」两维决定，输出 未配置 / 已配置 / 验证失败 / 需重新登录；`failed` 不得显示为「已配置」。本机 CLI 只读跟随（规则 17 的 Claude、C085 的 Grok）计入「已配置」；未发现或已过期仍为未配置。该「已配置」判据（存在完整可用凭据记录 ∨ 本机 CLI 只读跟随中）由行尾件、启用开关禁用态、配置对话框横幅与「重新验证」入口、授权摘要（规则 29）**共用**，不得各自另算。Claude 无已存凭据时验证按本机登录态判定（跟随中 → ok，已过期 → needsRelogin，未发现 → none），否则跟随中的 Claude 无法经验证启用（规则 22）；已存凭据（含形状无效）优先，不被本机登录态掩盖。措辞分工：行级 `verificationStatus == needsRelogin` 用「需重新登录」；账号级 `authorization_state == reauthRequired` 的「需要重新授权」（规则 21 登记项）保持不变，两者不得互相顶替。
-27. **保存前格式校验**（C092，mac `ProviderConnectionVerifier` 同判据）：保存凭据前按 Provider 校验格式 —— 含空白字符一律拒绝；火山 AccessKey / SecretKey 长度 ≥8；Kimi 非空且无空白；Cline 长度 ≥16；Z.ai 必须 `id.secret` 形式且 base URL 主机为 `open.bigmodel.cn` / `api.z.ai`；StepFun token 非空。不通过即拒绝保存并返回可诊断文案（指出不合规字段），不落盘半成品；写入路径与验证路径**共用同一套判据**，避免「保存通过、验证失败」的错位。
-28. **StepFun 站点来源与优先序**（C093）：站点以用户**显式选择**为准；未选择时**不写入** `site`，由采集端从令牌推导（`extract_stepfun_app_id`，国际站 `app_id == 20700`）。采集端 `is_stepfun_global` 的优先序为「显式选择 > 令牌推导」，保存值等于自动推导结果时视同未指定。对话框引导文案不得承诺尚未交付的能力 —— 网页登录入口（规则 24）交付前不得写「点击上方一键登录」。
+27. **保存前格式校验**（C092，mac `ProviderConnectionVerifier` 同判据）：保存凭据前按 Provider 校验格式 —— 含空白字符一律拒绝；火山 AccessKey / SecretKey 长度 ≥8；Kimi 非空且无空白；Cline 长度 ≥16；Z.ai 必须 `id.secret` 形式且 base URL 主机为 `open.bigmodel.cn` / `api.z.ai`；StepFun API Key 非空且无空白（随后做在线校验）。不通过即拒绝保存并返回可诊断文案（指出不合规字段），不落盘半成品；写入路径与验证路径**共用同一套判据**，避免「保存通过、验证失败」的错位。
 29. **授权与隐私摘要口径**（C094，mac `enabledConfiguredSubscriptionProviders` 同语义）：摘要 Provider 列表取「已启用 ∧ 已配置」交集（「已配置」复用规则 21 的 fail-closed 判据），空集时显示兜底文案「未配置启用的订阅额度 Provider, 不会访问云端额度接口」；不得以启用集合直接充当摘要列表，否则摘要与实际出站范围不一致。启用态变化（验证结果、手动切换、`settings-updated`）后摘要须随订阅行一起重绘，不得停留在旧集合上。
 30. **全局热键唤出焦点保障、防抖状态机与物理键码录制规范**（C099）：
     - **面板活动状态机 (`DashboardActivityState`)**：统一管理面板显隐、焦点保护与热键节流 ——
@@ -436,7 +435,7 @@ Windows Tauri 后端 (Rust)
     - **判定、状态与投递（2026-11-06 架构修订）**：Windows 不再维护 `alerts.rs` 的本地状态机；调度器每轮以 artifact services + 持久状态调用共享 `collector-policy::alerts`（`alertDecide`），状态落 `%APPDATA%\Bruce\metadata\quota-alert-state-v1.json`（原子写、仅当前用户可读写，对齐 mac `0600` 语义），由单一投递出口合并 quota / egress 事件并只 show 一次。手动刷新只观察不投递；stale / 缺失轮次保留档位记忆，不得清空。与 mac 共用 `tests/fixtures/quota-alert-state-parity/cases.json` 对拍；规则细节见 design/02 规则 15。
 36. **前端安全基线：严格 CSP + 应用命令按窗口最小授权**（C178）：
     - **CSP**：`tauri.conf.json` 的 `app.security.csp` 为 `default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self' ipc: http://ipc.localhost; object-src 'none'; base-uri 'none'; form-action 'none'; frame-src 'none'`。脚本只能来自应用自身文件 —— 窗口页面不得写内联 `<script>`，页面与 innerHTML 模板不得使用 `onclick=` 等内联事件属性（`preview.html` / `quota-alert.html` 的脚本已移入 `preview.js` / `quota-alert.js`，关闭按钮改为事件委托）；样式保留 `'unsafe-inline'`（页面与模板大量使用 style 属性，样式注入只能改外观）；不放行任何远程源，`data:` 只用于图片（内联 SVG 背景）。
-    - **命令授权**：`build.rs` 以 `tauri_build::AppManifest::commands` 声明 `generate_handler!` 的全部应用命令，声明后每个命令只对 `capabilities/commands-<窗口>.json` 中显式授予 `allow-<command>` 的窗口开放、未授予即被 ACL 拒绝；各窗口只授予其页面及外链脚本实际调用的命令（dashboard 8、settings 51、preview 5、quota-alert 2）。未被任何窗口调用的已注册命令（`import_codex_auth`、`save_credentials_command`）不授予任何窗口，IPC 不可达。远程页面（StepFun 网页登录窗）本就无法调用应用命令（Tauri 2.11 对非本地源一律校验 ACL），不得为其配置 `remote` capability。
+    - **命令授权**：`build.rs` 以 `tauri_build::AppManifest::commands` 声明 `generate_handler!` 的全部应用命令，声明后每个命令只对 `capabilities/commands-<窗口>.json` 中显式授予 `allow-<command>` 的窗口开放、未授予即被 ACL 拒绝；各窗口只授予其页面及外链脚本实际调用的命令（dashboard 8、settings 46、preview 5、quota-alert 2）。未被任何窗口调用的已注册命令（`import_codex_auth`、`save_credentials_command`）不授予任何窗口，IPC 不可达。C278 移除 StepFun 网页登录窗及其 5 个 `stepfun_web_login_*` 命令后不再存在远程页面窗口，不得配置 `remote` capability。
     - **转义**：预警气泡把服务名 / 窗口标签 / 重置文案写入 innerHTML 前一律转义（CSP 之外的第二道防线）。
     - **门禁**：`scripts/check-win-frontend.mjs` 断言 CSP 满足上述基线、页面无内联脚本与事件属性、AppManifest 与 `generate_handler!` 逐一相同、每个窗口的授权恰为其调用集合（漏授 / 多授 / remote 均红灯）；构建期 tauri-build 校验 capability 引用的权限必须存在。CSP 下真实 WebView2 的表现仍须 Windows 实机确认。
 37. **看板配色与 14 日柱交互对齐 mac C219–C223**：    - **热力图完整块（C219/C223）**：模型按连续 7 天块输出（末格今天），每列 7 格均为有效 cell，不产生 nil/未来格；`.heatmap .cell` 的基础空槽底色供 level 0 使用，**禁止** `.cell.empty { background: transparent }`（`.empty` 仅作异常兜底）。首块可早于数据首日并渲染 level 0，网格恒为完整矩形、无缺口。

@@ -8,19 +8,17 @@ use std::path::PathBuf;
 
 use base64::Engine;
 use bruce_win_lib::credentials::{
-    app_data_root_with, capture_stepfun_cookie_with, credential_accounts, credential_rejections,
-    follow_local_claude, follow_local_grok, grok_bot_login_cancel, grok_bot_login_poll_once,
-    grok_bot_login_start, grok_bot_parse_poll_response, import_codex_discovered,
-    import_volcengine_from_cc_switch, load_credentials, local_claude_status, local_grok_status,
-    merge_credentials, read_credential_store_bytes, read_raw_credentials,
+    app_data_root_with, credential_accounts, credential_rejections, follow_local_claude,
+    follow_local_grok, grok_bot_login_cancel, grok_bot_login_poll_once, grok_bot_login_start,
+    grok_bot_parse_poll_response, import_codex_discovered, import_volcengine_from_cc_switch,
+    load_credentials, local_claude_status, local_grok_status, merge_credentials,
+    purge_legacy_stepfun_accounts, read_credential_store_bytes, read_raw_credentials,
     remove_provider_credentials, rename_credential_account, save_credential_account,
-    save_credentials, stepfun_account_id, validate_credential_payload, verify_subscription,
-    verify_subscription_following_local, verify_subscription_with, with_local_claude,
-    ClaudeLocalStatus, CredentialPayloads, DeepSeekProbe, GrokBotPollOutcome, GrokLocalStatus,
-    StepFunCaptureOutcome, StepFunCookieCandidate, StepFunRemoteTransport, StepFunSite,
-    StepFunVerifyRequest, SubscriptionVerification,
+    save_credentials, validate_credential_payload, verify_subscription,
+    verify_subscription_following_local, verify_subscription_with, verify_subscription_with_probes,
+    with_local_claude, ClaudeLocalStatus, CredentialPayloads, DeepSeekProbe, GrokBotPollOutcome,
+    GrokLocalStatus, StepFunProbe, SubscriptionVerification,
 };
-use bruce_win_lib::runtime_core::{window_action, WindowAction};
 use serde_json::json;
 
 fn temp_root() -> PathBuf {
@@ -186,7 +184,7 @@ fn unicode_and_large_payloads_round_trip() {
     let mut payloads = CredentialPayloads::new();
     payloads.insert(
         "stepfunQuotaAccounts".to_owned(),
-        json!({"国际站账号":{"display_name":"含中文/emoji 🎉/换行\n说明","token":"fixture-token","site":"global"}}),
+        json!({"国际站账号":{"display_name":"含中文/emoji 🎉/换行\n说明","api_key":"fixture-token"}}),
     );
     payloads.insert(
         "providerMeta".to_owned(),
@@ -352,18 +350,33 @@ fn provider_specific_key_format_is_enforced_before_saving() {
             json!({"a":{"api_key":"abc.def","base_url":"https://sub.bigmodel.cn/api/paas/v4"}}),
             true,
         ),
-        // StepFun: Oasis-Token 非空且无空白。
+        // C278: StepFun 只接受官方 API Key 形状 {api_key}。
         (
             "stepfunQuotaAccounts",
-            json!({"a":{"token":"Oasis-ok-token"}}),
+            json!({"a":{"api_key":"sk-stepfun-ok"}}),
             true,
         ),
         (
             "stepfunQuotaAccounts",
-            json!({"a":{"token":"Oasis token"}}),
+            json!({"a":{"api_key":"sk stepfun space"}}),
             false,
         ),
-        ("stepfunQuotaAccounts", json!({"a":{"token":"   "}}), false),
+        (
+            "stepfunQuotaAccounts",
+            json!({"a":{"api_key":"   "}}),
+            false,
+        ),
+        // 旧网页登录令牌形状被拒绝。
+        (
+            "stepfunQuotaAccounts",
+            json!({"a":{"token":"legacy-oasis-token"}}),
+            false,
+        ),
+        (
+            "stepfunQuotaAccounts",
+            json!({"a":{"token":"legacy","site":"domestic","is_global":false}}),
+            false,
+        ),
         // Cline: 非空、无空白且长度 ≥16。
         (
             "clineQuotaAccounts",
@@ -1312,122 +1325,142 @@ fn grok_local_follow_reads_file_without_writing_back() {
     let _ = fs::remove_dir_all(&clean);
 }
 
-// ── C086: StepFun 内嵌网页登录与自动抓 Cookie ─────────────────────────────────
+// ── C278: StepFun 官方 API Key 校验 / 在线试查 / 旧令牌清理 ─────────────────────
 
-struct StubStepFunTransport {
-    status: u16,
-    calls: std::sync::Mutex<Vec<StepFunVerifyRequest>>,
+struct StubStepFunProbe {
+    result: SubscriptionVerification,
+    seen: std::sync::Mutex<Vec<String>>,
 }
 
-impl StubStepFunTransport {
-    fn new(status: u16) -> Self {
+impl StubStepFunProbe {
+    fn new(status: &'static str, reason: Option<&str>) -> Self {
         Self {
-            status,
-            calls: std::sync::Mutex::new(Vec::new()),
+            result: SubscriptionVerification {
+                status,
+                reason: reason.map(str::to_owned),
+            },
+            seen: std::sync::Mutex::new(Vec::new()),
+        }
+    }
+    fn seen(&self) -> Vec<String> {
+        self.seen.lock().unwrap().clone()
+    }
+}
+
+impl StepFunProbe for StubStepFunProbe {
+    fn verify_stepfun(&self, api_key: &str) -> SubscriptionVerification {
+        self.seen.lock().unwrap().push(api_key.to_owned());
+        self.result.clone()
+    }
+}
+
+struct NeverDeepSeekProbe;
+impl DeepSeekProbe for NeverDeepSeekProbe {
+    fn verify(&self, _api_key: &str) -> SubscriptionVerification {
+        SubscriptionVerification {
+            status: "failed",
+            reason: Some("DeepSeek 试查不应被调用".to_owned()),
         }
     }
 }
 
-impl StepFunRemoteTransport for StubStepFunTransport {
-    fn post_status(&self, request: &StepFunVerifyRequest) -> Result<u16, String> {
-        self.calls.lock().unwrap().push(request.clone());
-        Ok(self.status)
-    }
+#[test]
+fn stepfun_verification_runs_official_probe_and_fails_closed() {
+    let root = temp_root();
+    save_credential_account(
+        &root,
+        "stepfunQuotaAccounts",
+        "s1",
+        &json!({"api_key":"sk-stepfun-fixture"}),
+    )
+    .unwrap();
+
+    let ok = StubStepFunProbe::new("ok", None);
+    let result = verify_subscription_with_probes(&root, "stepfun", &NeverDeepSeekProbe, &ok);
+    assert_eq!(result.status, "ok");
+    assert_eq!(ok.seen(), vec!["sk-stepfun-fixture".to_owned()]);
+
+    let rejected = StubStepFunProbe::new("failed", Some("API Key 无效或未订阅 Step Plan"));
+    let result = verify_subscription_with_probes(&root, "stepfun", &NeverDeepSeekProbe, &rejected);
+    assert_eq!(result.status, "failed");
+    assert_eq!(
+        result.reason.as_deref(),
+        Some("API Key 无效或未订阅 Step Plan")
+    );
+
+    // 结构不合法时不得触网 (api_key 含空白被结构校验拒绝).
+    let bad_root = temp_root();
+    fs::write(
+        bad_root.join("credentials.json"),
+        json!({"stepfunQuotaAccounts": {"broken": {"display_name": "坏", "api_key": "bad key"}}})
+            .to_string(),
+    )
+    .unwrap();
+    let probe = StubStepFunProbe::new("ok", None);
+    let result = verify_subscription_with_probes(&bad_root, "stepfun", &NeverDeepSeekProbe, &probe);
+    assert_eq!(result.status, "failed");
+    assert!(probe.seen().is_empty(), "形状不合法时不得触网");
+    let _ = fs::remove_dir_all(&root);
+    let _ = fs::remove_dir_all(&bad_root);
 }
 
-/// 网页登录自动抓 Cookie: 远程 `QueryStepPlanRateLimit` 校验通过后按 DJB2 派生账号 ID 落盘,
-/// 与手动粘贴同一 token 落在同一账号 (upsert 不重复), 且校验失败时不落盘。
 #[test]
-fn stepfun_cookie_capture_verifies_remotely_and_upserts_matching_manual_account_id() {
+fn stepfun_legacy_oasis_records_are_purged_without_touching_other_providers() {
     let root = temp_root();
-    let token = "eyJhbGciOiJIUzI1NiJ9.eyJhcHBfaWQiOiIxMDMwMCIsImRldmljZV9pZCI6ImRldi1hIn0.sig";
-    let cookies = vec![StepFunCookieCandidate {
-        name: "Oasis-Token".to_owned(),
-        value: token.to_owned(),
-        domain: ".stepfun.com".to_owned(),
-    }];
-
-    // 1. 远程返回 401 时拒绝落盘 (自动轮询返回 Waiting, 手动点击返回 Failed)
-    let rejected = StubStepFunTransport::new(401);
-    let outcome_rejected = capture_stepfun_cookie_with(
-        &root,
-        StepFunSite::Domestic,
-        "https://platform.stepfun.com/step-plan",
-        &cookies,
-        true,
-        &rejected,
+    fs::write(
+        root.join("credentials.json"),
+        json!({
+            "stepfunQuotaAccounts": {
+                "new": {"display_name":"StepFun · 账号 1","api_key":"sk-stepfun-new"},
+                "old-raw": {"display_name":"StepFun · 旧 1","token":"legacy-oasis"},
+                "old-site": {"display_name":"StepFun (国际) · 旧 2","token":"legacy","site":"global","is_global":true}
+            },
+            "kimiQuotaAccounts": {"k1": {"display_name":"Kimi · 账号 1","api_key":"sk-kimi"}}
+        })
+        .to_string(),
     )
     .unwrap();
-    assert!(matches!(
-        outcome_rejected,
-        StepFunCaptureOutcome::Failed { .. }
-    ));
-    assert!(
-        !load_credentials(&root).contains_key("stepfunQuotaAccounts"),
-        "远程校验失败不得落盘"
+
+    let removed = purge_legacy_stepfun_accounts(&root).unwrap();
+    assert_eq!(removed, 2, "应删除 2 个旧网页登录令牌账号");
+    let raw = read_raw_credentials(&root);
+    assert_eq!(raw["stepfunQuotaAccounts"].as_object().unwrap().len(), 1);
+    assert!(raw["stepfunQuotaAccounts"]["new"].is_object());
+    assert!(raw["stepfunQuotaAccounts"]["old-raw"].is_null());
+    assert!(raw["stepfunQuotaAccounts"]["old-site"].is_null());
+    assert_eq!(
+        raw["kimiQuotaAccounts"]["k1"]["api_key"], "sk-kimi",
+        "清理不得触碰其他 Provider"
+    );
+    assert_eq!(
+        purge_legacy_stepfun_accounts(&root).unwrap(),
+        0,
+        "重复清理应幂等"
     );
 
-    // 2. 远程返回 200 时落盘，且派生的 account_id 与 stepfun_account_id 完全一致
-    let ok = StubStepFunTransport::new(200);
-    let outcome_ok = capture_stepfun_cookie_with(
-        &root,
-        StepFunSite::Domestic,
-        "https://platform.stepfun.com/step-plan",
-        &cookies,
-        false,
-        &ok,
+    // 保存新 API Key 时也会顺手清理旧记录.
+    fs::write(
+        root.join("credentials.json"),
+        json!({"stepfunQuotaAccounts": {"legacy": {"display_name":"StepFun · 旧","token":"old-oasis"}}})
+            .to_string(),
     )
     .unwrap();
-    let account_id = match outcome_ok {
-        StepFunCaptureOutcome::Captured { account_id, .. } => account_id,
-        other => panic!("expected Captured, got {other:?}"),
-    };
-    assert_eq!(account_id, stepfun_account_id(token));
-
-    let stored = load_credentials(&root)["stepfunQuotaAccounts"].clone();
-    assert_eq!(
-        stored[&account_id]["token"],
-        json!(token),
-        "Oasis-Token 完整写入 token"
-    );
-    assert_eq!(stored[&account_id]["site"], json!("domestic"));
-    assert_eq!(stored[&account_id]["is_global"], json!(false));
-    assert_eq!(verify_subscription(&root, "stepfun").status, "ok");
-
-    // 3. 再次以国际站捕获同一 token: upsert 到同一 account_id 并更新站点
-    let global_cookies = vec![StepFunCookieCandidate {
-        name: "Oasis-Token".to_owned(),
-        value: token.to_owned(),
-        domain: ".stepfun.ai".to_owned(),
-    }];
-    let global_ok = StubStepFunTransport::new(200);
-    let outcome_global = capture_stepfun_cookie_with(
+    save_credential_account(
         &root,
-        StepFunSite::Global,
-        "https://platform.stepfun.ai/plan-subscribe",
-        &global_cookies,
-        false,
-        &global_ok,
+        "stepfunQuotaAccounts",
+        "s2",
+        &json!({"api_key":"sk-stepfun-2"}),
     )
     .unwrap();
-    let again_id = match outcome_global {
-        StepFunCaptureOutcome::Captured { account_id, .. } => account_id,
-        other => panic!("expected Captured, got {other:?}"),
-    };
-    assert_eq!(again_id, account_id, "同一 token 必须 upsert 到同一账号");
-    let updated = load_credentials(&root)["stepfunQuotaAccounts"].clone();
-    assert_eq!(updated.as_object().unwrap().len(), 1);
-    assert_eq!(updated[&account_id]["site"], json!("global"));
-    assert_eq!(updated[&account_id]["is_global"], json!(true));
-
-    // 4. 辅助窗口 `stepfun-login` 绝不被 runtime_core::window_action 拦截为隐藏常驻 (规则 10)
+    let raw = read_raw_credentials(&root);
+    assert_eq!(raw["stepfunQuotaAccounts"].as_object().unwrap().len(), 1);
     assert_eq!(
-        window_action("stepfun-login", false, true),
-        WindowAction::None
+        raw["stepfunQuotaAccounts"]["s2"]["api_key"],
+        json!("sk-stepfun-2")
     );
     assert_eq!(
-        window_action("stepfun-login", true, false),
-        WindowAction::None
+        raw["stepfunQuotaAccounts"]["s2"]["display_name"],
+        json!("StepFun · 账号 1")
     );
     let _ = fs::remove_dir_all(&root);
 }
@@ -1503,13 +1536,13 @@ fn rename_credential_account_only_updates_display_name() {
         "不存在账号必须报错"
     );
 
-    // StepFun 重命名不动 site/is_global (独立 root: 上面的人为坏账号会让整文件校验失败).
+    // StepFun 重命名不动 api_key (独立 root: 上面的人为坏账号会让整文件校验失败).
     let step_root = temp_root();
     save_credential_account(
         &step_root,
         "stepfunQuotaAccounts",
         "s",
-        &json!({"token":"tok","site":"global","is_global":true}),
+        &json!({"api_key":"sk-stepfixture"}),
     )
     .unwrap();
     assert_eq!(
@@ -1519,8 +1552,7 @@ fn rename_credential_account_only_updates_display_name() {
     rename_credential_account(&step_root, "stepfunQuotaAccounts", "s", "StepFun · 备用").unwrap();
     let step = load_credentials(&step_root)["stepfunQuotaAccounts"]["s"].clone();
     assert_eq!(step["display_name"], json!("StepFun · 备用"));
-    assert_eq!(step["site"], json!("global"));
-    assert_eq!(step["is_global"], json!(true));
+    assert_eq!(step["api_key"], json!("sk-stepfixture"));
     let _ = fs::remove_dir_all(&step_root);
     let _ = fs::remove_dir_all(&root);
 }

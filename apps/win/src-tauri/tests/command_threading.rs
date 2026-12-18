@@ -10,7 +10,6 @@ const SOURCES: &[&str] = &[
     include_str!("../src/desktop/commands/credentials.rs"),
     include_str!("../src/desktop/commands/dashboard.rs"),
     include_str!("../src/desktop/commands/settings.rs"),
-    include_str!("../src/desktop/commands/stepfun.rs"),
     include_str!("../src/desktop/commands/windows.rs"),
 ];
 
@@ -24,7 +23,6 @@ const NETWORK_ENTRY_POINTS: &[&str] = &[
     "grok_bot_login_poll_blocking",
     "verify_subscription_following_local",
     "credentials::verify_subscription(",
-    "credentials::capture_stepfun_cookie",
     "collect_with_recovery",
     "run_configured_collection",
     "run_scoped_collection",
@@ -135,7 +133,6 @@ fn known_network_commands_are_async() {
         "codex_device_poll",
         "grok_bot_login_poll",
         "verify_subscription",
-        "stepfun_web_login_poll",
     ] {
         let command = commands
             .iter()

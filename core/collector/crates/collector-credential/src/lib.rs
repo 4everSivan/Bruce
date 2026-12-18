@@ -61,7 +61,7 @@ pub fn validate_credential_updates(
                     "credentialUpdate provider 不受支持",
                 )
             })?;
-        if !matches!(provider, "kimi" | "stepfun" | "claude" | "grok-bot") {
+        if !matches!(provider, "kimi" | "claude" | "grok-bot") {
             return Err(error(
                 "BRIDGE_INVALID_CREDENTIAL_UPDATE",
                 "credentialUpdate provider 不受支持",
@@ -209,12 +209,6 @@ mod tests {
             "operation": "replace",
             "credentials": {"access_token": "redacted", "expiry": "2030-01-01T00:00:00Z"}
         }, {
-            "provider": "stepfun",
-            "accountId": "account-b",
-            "kind": "oauthTokens",
-            "operation": "replace",
-            "credentials": {"access_token": "redacted"}
-        }, {
             "provider": "grok-bot",
             "accountId": "f827599c055f9a8a",
             "kind": "oauthTokens",
@@ -248,6 +242,21 @@ mod tests {
             .diagnostic
             .message
             .contains("must-not-pass"));
+        // C278: StepFun 已切换官方 API Key, 不再参与 OAuth 令牌轮换写回。
+        let legacy_stepfun = json!([{
+            "provider": "stepfun",
+            "accountId": "account-b",
+            "kind": "oauthTokens",
+            "operation": "replace",
+            "credentials": {"access_token": "redacted"}
+        }]);
+        assert_eq!(
+            validate_credential_updates(&legacy_stepfun)
+                .unwrap_err()
+                .diagnostic
+                .code,
+            "BRIDGE_INVALID_CREDENTIAL_UPDATE"
+        );
     }
 
     #[test]

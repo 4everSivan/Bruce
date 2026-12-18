@@ -2,16 +2,16 @@ import BruceAppCore
 import BruceOnboardingCore
 import SwiftUI
 
-/// Claude 订阅管理区 (C059, 对照 cc-switch 零配置范式):
+/// Claude 订阅管理区内容壳 (C059, 对照 cc-switch 零配置范式):
 /// 启用后自动只读跟随本机 CLI 登录态 (钥匙串静默 + 凭证文件), 无需手动导入;
 /// 粘贴凭证收进「高级」次级入口, 仅作多账号/兜底路径。
+/// 移除服务 / 重新验证 / 保存并验证由 `ProviderConfigSheet` 统一页脚提供.
 struct ClaudeProviderSettingsSection: View {
     @EnvironmentObject private var model: AppModel
     @EnvironmentObject private var coordinator: OnboardingCoordinator
 
     @Binding var claudePasteText: String
     @Binding var claudeEditing: Bool
-    var onRemove: () -> Void
 
     private var busy: Bool {
         model.busySubscriptionProviders.contains(.claude)
@@ -53,52 +53,27 @@ struct ClaudeProviderSettingsSection: View {
     }
 
     private var statusColor: Color {
-        if needsRelogin {
-            return .orange
-        }
-        if available {
-            return .secondary
-        }
-        return .secondary
+        needsRelogin ? .orange : .secondary
     }
 
     var body: some View {
-        managementStack {
+        VStack(alignment: .leading, spacing: 10) {
             Label(statusText, systemImage: statusIcon)
                 .font(.caption)
                 .foregroundStyle(statusColor)
                 .accessibilityLabel("Claude 本机登录态: \(statusText)")
 
-            managementActionRow(
-                configured: model.subscriptionProviders[.claude] != nil,
-                removeHint: "从列表移除 Claude 订阅",
-                remove: {
-                    onRemove()
-                    claudeEditing = false
-                }
-            ) {
-                if !available {
-                    Button("立即检测") {
-                        coordinator.refreshOfficialLocalAvailability()
-                    }
-                    .disabled(busy)
-                    .accessibilityHint("重新探测本机 Claude CLI 登录态")
-                }
+            HStack(spacing: 8) {
                 Button("从本机导入") {
                     coordinator.importClaudeFromLocal()
                 }
                 .disabled(busy)
                 .accessibilityHint("读取本机 Claude CLI 登录态 (钥匙串静默优先) 并保存为账号凭证")
-                if storedAccountCount > 0 {
-                    Button("重新验证") {
-                        coordinator.reverify(.claude)
-                    }
-                    .disabled(busy)
-                    .accessibilityHint("用已保存凭证重新验证 Claude 订阅")
+                Button("重新检测") {
+                    coordinator.refreshOfficialLocalAvailability()
                 }
-                if busy {
-                    ProgressView().controlSize(.small)
-                }
+                .disabled(busy)
+                .accessibilityHint("重新探测本机 Claude CLI 登录态")
             }
 
             advancedPasteGroup
@@ -109,13 +84,10 @@ struct ClaudeProviderSettingsSection: View {
                 linkTitle: nil,
                 linkURL: nil
             ))
-
-            SubscriptionInlineErrorView(provider: .claude)
         }
     }
 
-    /// 高级入口: 粘贴凭证 (多账号 / 兜底路径)。needsRelogin 时强制展开,
-    /// 与旧表单的兜底语义一致 (C059 前的行为)。
+    /// 高级入口: 粘贴凭证 (多账号 / 兜底路径)。needsRelogin 时强制展开。
     private var advancedPasteGroup: some View {
         let expanded = Binding(
             get: { claudeEditing || needsRelogin },
@@ -129,23 +101,8 @@ struct ClaudeProviderSettingsSection: View {
                 TextEditor(text: $claudePasteText)
                     .font(.system(.caption, design: .monospaced))
                     .frame(minHeight: 48, maxHeight: 80)
+                    .disabled(busy)
                     .accessibilityLabel("Claude 凭证粘贴框")
-                HStack {
-                    Button("验证并保存") {
-                        coordinator.importClaudeFromPaste(claudePasteText)
-                        claudePasteText = ""
-                        claudeEditing = false
-                    }
-                    .disabled(
-                        claudePasteText
-                            .trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-                    )
-                    .accessibilityHint("校验后保存到本应用的凭证库")
-                    Button("取消") {
-                        claudePasteText = ""
-                        claudeEditing = false
-                    }
-                }
             }
             .padding(.top, 2)
         } label: {

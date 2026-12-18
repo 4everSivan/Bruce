@@ -15,7 +15,10 @@ pub(crate) fn credential_allowlist() -> Vec<String> {
 
 #[tauri::command]
 pub(crate) fn get_credential_accounts() -> Vec<serde_json::Value> {
-    credentials::credential_accounts(&paths::data_root())
+    let root = paths::data_root();
+    // C278: 加载凭据列表前清理旧 StepFun 网页登录令牌记录, 不触碰其他 Provider。
+    let _ = credentials::purge_legacy_stepfun_accounts(&root);
+    credentials::credential_accounts(&root)
 }
 
 /// 被读取侧丢弃的账号原因 (C092): 只回字段 / 账号 ID / 原因文案, 不含凭据值。

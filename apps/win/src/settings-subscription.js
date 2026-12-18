@@ -42,7 +42,7 @@
   // 凭证形态副标题 (mac subscriptionRowSubtitle)
   const CREDENTIAL_FORMS = {
     kimi: "Web 令牌", codex: "OAuth 设备码", claude: "CLI 登录态", grok: "CLI 登录态",
-    opencodeGo: "API Key", stepfun: "Step Plan Token", grokBot: "OAuth 登录",
+    opencodeGo: "API Key", stepfun: "API Key", grokBot: "OAuth 登录",
   };
   function providerDescriptor(id) { return providers.find(value => value[0] === id) || [id, id, "", ""]; }
   /// 该 Provider 的账号记录。形状不合规的账号在读取侧即被丢弃 (规则 21 fail-closed),
@@ -267,13 +267,10 @@
     },
     stepfun: {
       kind: "apiKey",
-      fields: [["token", "Oasis-Token", "•••••••• (输入后不回显)"]],
-      // C086 / 设计规则 20 & 24: 网页登录入口落地后恢复与 mac 逐字一致的引导文案。
-      guide: "可点击上方一键登录自动绑定(支持国内/国际站)，或控制台按 F12 复制 Cookie",
+      fields: [["apiKey", "API Key", "•••••••• (输入后不回显)"]],
+      guide: "在 StepFun 开放平台获取官方 API Key",
       link: { title: "打开 StepFun 控制台", url: "https://platform.stepfun.com" },
-      footnote: "凭据安全保存在本应用的本机凭据文件 (仅当前用户可读), 支持国内站与国际站多账号混合添加; 未选择站点时按令牌自动判定",
-      sitePicker: true,
-      webLogin: true,
+      footnote: "Step Plan 套餐用量通过官方 API Key 在线查询; 仅支持国内站",
     },
     cline: {
       kind: "apiKey",
@@ -358,9 +355,14 @@
       await applyVerification("volcengine", result?.status || "none", result?.reason || null);
       if (result?.status === "ok") {
         invoke("refresh_subscription", { sectionId: quotaFieldOf("volcengine") }).catch(() => {});
+        pendingAddedProviders.delete("volcengine");
+        await closeProviderDialog();
+        return;
       }
-      renderProviderDialog("volcengine");
-      message(byId("cfg-status"), result?.status === "ok" ? "已从 CC Switch 导入并验证通过" : "已从 CC Switch 导入");
+      if (byId("provider-dialog")?.dataset.provider === "volcengine") {
+        rerenderProviderDialogPreservingInputs("volcengine");
+      }
+      message(byId("cfg-status"), result?.reason ? `导入后验证失败：${result.reason}` : "已从 CC Switch 导入");
     } catch (error) {
       message(byId("cfg-status"), `导入失败：${error.message || error}`, "warn");
     }
@@ -435,14 +437,12 @@
   /// 国内站 → 修复后再存一次」会生成第二个账号, 旧账号还停在错误站点。以 token 为身份后,
   /// 重新保存即 upsert 到同一账号, 顺带改写或清除站点 (未选站点 → 由采集端按令牌推导)。
   function credentialAccountId(id, credential) {
-    // 身份字段: StepFun 以 token、OpenCode 以 apiKey 为身份 (C093 / C204) ——
+    // 身份字段: OpenCode 以 apiKey、StepFun 以 {api_key} 为身份 (C278) ——
     // 同一身份重新保存即 upsert, 不会因重新粘贴多出一条账号。
     const identity = credential && typeof credential === "object"
-      ? id === "stepfun"
-        ? { token: credential.token }
-        : id === "opencodeGo"
-          ? { apiKey: credential.oauth?.apiKey }
-          : credential
+      ? id === "opencodeGo"
+        ? { apiKey: credential.oauth?.apiKey }
+        : credential
       : credential;
     const text = `${id}:${JSON.stringify(identity)}`;
     let hash = 5381;
@@ -467,13 +467,8 @@
         };
       }
       if (id === "stepfun") {
-        if (!trimmed("token")) throw new Error("请填写 Oasis-Token");
-        // C093 / 设计规则 28: 未显式选择站点时不写入 site, 由采集端从令牌推导
-        // (国际站 app_id 20700)。写入默认「国内站」会把国际站令牌查错站点。
-        const site = values.site;
-        return site
-          ? { token: trimmed("token"), site, is_global: site === "global" }
-          : { token: trimmed("token") };
+        if (!trimmed("apiKey")) throw new Error("请填写 API Key");
+        return { api_key: trimmed("apiKey") };
       }
       if (!trimmed("apiKey")) throw new Error("请填写 API Key");
       if (id === "opencodeGo") {
@@ -498,10 +493,99 @@
     throw new Error("凭证必须是 JSON 对象");
   }
 
-  /// C259: 连点「移除」只保留一个确认框，避免确认框堆叠。
-  function replaceDangerConfirm(container, confirm) {
-    container.querySelectorAll(".cfg-confirm-danger").forEach((entry) => entry.remove());
-    container.append(confirm);
+  /// C278: 配置弹窗内的模态确认层 (挂在 .cfg-dialog 而非滚动 body 上).
+  /// 连点只保留一个确认层; 取消只移除确认层, 保留已填输入.
+  let providerDialogBusy = false;
+  let pendingAddedProviders = new Set();
+
+  function showDialogConfirm(dialog, options) {
+    dialog.querySelectorAll(".cfg-confirm-layer").forEach((entry) => entry.remove());
+    const layer = node("div", null, {
+      class: `cfg-confirm-layer${options.tone === "danger" ? " cfg-confirm-danger" : ""}`,
+      id: options.layerId || "cfg-confirm-layer",
+      role: "alertdialog",
+      "aria-modal": "true",
+    });
+    const card = node("div", null, { class: "cfg-confirm" });
+    card.append(node("p", options.title, { class: "cfg-label" }));
+    if (options.message) card.append(node("p", options.message, { class: "hint" }));
+    const act = actions(card);
+    const confirmBtn = button(act, options.confirmId, options.confirmLabel, options.onConfirm, options.tone === "danger" ? "btn danger" : "btn primary");
+    confirmBtn.disabled = providerDialogBusy;
+    button(act, options.cancelId, "取消", () => layer.remove(), "btn");
+    layer.append(card);
+    dialog.append(layer);
+    return layer;
+  }
+
+  /// 关闭当前弹窗内的确认层 (用于异步确认开始后/成功时).
+  function closeDialogConfirm() {
+    const host = byId("provider-dialog");
+    host?.querySelectorAll(".cfg-confirm-layer").forEach((entry) => entry.remove());
+  }
+
+  /// 当前弹窗是否已有用户输入 (决定「取消 / 关闭」文案).
+  function hasDialogDraft(id) {
+    const host = byId("provider-dialog");
+    if (!host) return false;
+    const prefix = `cfg-${id}-`;
+    for (const element of [...(host.querySelectorAll("input") || []), ...(host.querySelectorAll("textarea") || [])]) {
+      if (!element.id || !element.id.startsWith(prefix) || element.type === "radio") continue;
+      if ((element.value || "").trim()) return true;
+    }
+    return false;
+  }
+
+  function syncDialogCancelLabel(id) {
+    const cancel = byId(`cfg-cancel-${id}`);
+    if (cancel) cancel.textContent = hasDialogDraft(id) ? "取消" : "关闭";
+  }
+
+  /// 快照/恢复对话框输入 (重绘账号列表等后台更新时不清空已填字段).
+  function snapshotDialogInputs(id) {
+    const host = byId("provider-dialog");
+    const snapshot = {};
+    const prefix = `cfg-${id}-`;
+    for (const element of [...(host?.querySelectorAll("input") || []), ...(host?.querySelectorAll("textarea") || [])]) {
+      if (!element.id || !element.id.startsWith(prefix)) continue;
+      snapshot[element.id] = element.type === "radio" ? element.checked : element.value;
+    }
+    const advanced = host?.querySelector(".cfg-advanced");
+    if (advanced) snapshot.__advancedOpen = advanced.getAttribute("open") !== null;
+    return snapshot;
+  }
+
+  function restoreDialogInputs(id, snapshot) {
+    for (const [key, value] of Object.entries(snapshot)) {
+      if (key === "__advancedOpen") continue;
+      const element = byId(key);
+      if (!element) continue;
+      if (element.type === "radio") element.checked = Boolean(value);
+      else element.value = value;
+    }
+    const advanced = byId("provider-dialog")?.querySelector(".cfg-advanced");
+    if (advanced && snapshot.__advancedOpen) advanced.setAttribute("open", "");
+  }
+
+  function rerenderProviderDialogPreservingInputs(id) {
+    const snapshot = snapshotDialogInputs(id);
+    renderProviderDialog(id);
+    restoreDialogInputs(id, snapshot);
+    const saveButton = byId(`cfg-save-${id}`);
+    if (saveButton) saveButton.disabled = !providerFieldsFilled(id);
+    syncDialogCancelLabel(id);
+  }
+
+  function setDialogBusy(flag) {
+    providerDialogBusy = flag;
+    const host = byId("provider-dialog");
+    if (!host) return;
+    for (const entry of host.querySelectorAll(".cfg-foot button")) {
+      if (entry.id === "cfg-cancel-" + host.dataset.provider) continue;
+      entry.disabled = flag || (entry.id?.startsWith("cfg-save-") ? !providerFieldsFilled(host.dataset.provider) : entry.disabled);
+    }
+    for (const entry of host.querySelectorAll(".cfg-account button")) entry.disabled = flag;
+    for (const entry of host.querySelectorAll(".cfg-confirm-layer button")) entry.disabled = flag;
   }
 
   function quotaFieldOf(id) { return providerDescriptor(id)[2]; }
@@ -510,6 +594,7 @@
   function openProviderDialog(id) {
     const host = byId("provider-dialog");
     if (!host) return;
+    providerDialogBusy = false;
     host.dataset.provider = id;
     host.classList.remove("hidden");
     renderProviderDialog(id);
@@ -517,17 +602,32 @@
     focus?.focus();
   }
 
-  function closeProviderDialog() {
-    stopStepFunWebLogin(true);
+  /// 关闭配置对话框: 停掉轮询、复位忙碌态; 新添加但未保存凭据的空条目回滚 (C278).
+  async function closeProviderDialog() {
     // C259: 关闭弹窗必须停掉 Codex 设备码与 Grok Bot PKCE 轮询，避免后台 HTTP 轮询泄漏。
     stopCodexPoll();
     codexDeviceLogin = null;
     cancelGrokBotLogin(true);
+    providerDialogBusy = false;
     const host = byId("provider-dialog");
-    if (!host) return;
-    host.classList.add("hidden");
-    host.replaceChildren();
-    delete host.dataset.provider;
+    const id = host?.dataset.provider;
+    if (host) {
+      host.classList.add("hidden");
+      host.replaceChildren();
+      delete host.dataset.provider;
+    }
+    if (id && pendingAddedProviders.has(id)) {
+      pendingAddedProviders.delete(id);
+      const hasSaved = accountsFor(id).some(account => account.usable !== false);
+      if (!hasSaved) {
+        const map = subscriptionProviderMap();
+        if (id in map) {
+          delete map[id];
+          await persist({ subscriptionProviders: map });
+          renderSubscriptionViews();
+        }
+      }
+    }
   }
 
   /// 对话框内容: 标题 + 状态横幅 + 已配置账号 + 字段组 + 固定说明 + 附加区 +
@@ -567,10 +667,19 @@
       body.append(node("div", `已配置账号 (${accounts.length})`, { class: "cfg-section" }));
       for (const account of accounts) {
         const line = node("div", null, { class: "cfg-account" });
+        body.append(line);
         line.append(node("span", account.displayName || account.accountId, { class: "cfg-account-name" }));
         if (account.authorizationState === "reauthRequired") line.append(node("span", "需要重新授权", { class: "auth-state warn" }));
+        if (account.authorizationState === "reauthRequired" && id === "codex") {
+          const reauth = button(line, `cfg-reauth-${account.accountId}`, "重新授权", () => { if (!providerDialogBusy) startCodexLogin(); }, "btn link");
+          reauth.disabled = providerDialogBusy;
+        }
+        if (account.authorizationState === "reauthRequired" && id === "grokBot") {
+          const reauth = button(line, `cfg-reauth-${account.accountId}`, "重新登录", () => { if (!providerDialogBusy) startGrokBotLogin(); }, "btn link");
+          reauth.disabled = providerDialogBusy;
+        }
         // T18: 行内重命名. 只编辑标签, 前缀「<Provider> ·」由系统维护.
-        button(line, `cfg-rename-${account.accountId}`, "重命名", () => {
+        const renameBtn = button(line, `cfg-rename-${account.accountId}`, "重命名", () => {
           byId(`cfg-rename-editor-${account.accountId}`)?.remove();
           const editor = node("div", null, { class: "cfg-confirm", id: `cfg-rename-editor-${account.accountId}` });
           editor.append(node("p", `重命名 ${account.displayName || account.accountId}`, { class: "cfg-label" }));
@@ -587,6 +696,7 @@
           editor.append(error);
           const act = actions(editor);
           button(act, `cfg-rename-save-${account.accountId}`, "保存", async () => {
+            if (providerDialogBusy) return;
             const raw = input.value.trim();
             if (raw) {
               const problem = validateAccountLabel(id, raw, account.accountId);
@@ -598,6 +708,7 @@
             const displayName = raw
               ? `${accountPrefix(id)} · ${raw}`
               : defaultAccountDisplayName(id, account.accountId);
+            providerDialogBusy = true;
             try {
               await invoke("rename_credential_account", {
                 field: account.field,
@@ -605,31 +716,46 @@
                 displayName,
               });
               await loadCredentials();
-              renderProviderDialog(id);
+              providerDialogBusy = false;
+              rerenderProviderDialogPreservingInputs(id);
             } catch (err) {
+              providerDialogBusy = false;
               error.textContent = `重命名失败：${err.message || err}`;
             }
           }, "btn primary");
-          button(act, `cfg-rename-cancel-${account.accountId}`, "取消", () => renderProviderDialog(id), "btn");
+          button(act, `cfg-rename-cancel-${account.accountId}`, "取消", () => {
+            byId(`cfg-rename-editor-${account.accountId}`)?.remove();
+          }, "btn");
           insertAfter(line, editor);
         }, "btn link");
-        button(line, `cfg-remove-${account.accountId}`, "移除", () => {
-          // C096: 账号移除前二次确认 (对齐 mac SettingsView.swift:162 的 confirmationDialog),
-          // 不再直接删除 —— 误点即丢凭据。
-          const confirm = node("div", null, { class: "cfg-confirm cfg-confirm-danger" });
-          confirm.append(node("p", `移除 ${account.displayName || account.accountId} 账号?`, { class: "cfg-label" }));
-          const act = actions(confirm);
-          button(act, `cfg-remove-confirm-${account.accountId}`, "移除账号", async () => {
-            try {
-              await invoke("remove_credential_account", { field: account.field, accountId: account.accountId });
-              await loadCredentials();
-              renderProviderDialog(id);
-            } catch (error) { message(byId("cfg-status"), `移除失败：${error.message || error}`, "warn"); }
-          }, "btn danger");
-          button(act, `cfg-remove-cancel-${account.accountId}`, "取消", () => renderProviderDialog(id), "btn");
-          replaceDangerConfirm(body, confirm);
+        renameBtn.disabled = providerDialogBusy;
+        const removeAccountBtn = button(line, `cfg-remove-${account.accountId}`, "移除", () => {
+          // C096 / C278: 账号移除走配置弹窗内模态确认层; 取消只关确认层保留已填输入。
+          showDialogConfirm(dialog, {
+            layerId: `cfg-remove-account-layer-${account.accountId}`,
+            title: `移除 ${account.displayName || account.accountId} 账号?`,
+            message: "只删除 Bruce 本地保存的该账号凭证, 不会修改 CC Switch、Codex CLI 或第三方服务上的账号",
+            confirmId: `cfg-remove-confirm-${account.accountId}`,
+            confirmLabel: "移除账号",
+            cancelId: `cfg-remove-cancel-${account.accountId}`,
+            tone: "danger",
+            onConfirm: async () => {
+              if (providerDialogBusy) return;
+              providerDialogBusy = true;
+              closeDialogConfirm();
+              try {
+                await invoke("remove_credential_account", { field: account.field, accountId: account.accountId });
+                await loadCredentials();
+                providerDialogBusy = false;
+                rerenderProviderDialogPreservingInputs(id);
+              } catch (error) {
+                providerDialogBusy = false;
+                message(byId("cfg-status"), `移除失败：${error.message || error}`, "warn");
+              }
+            },
+          });
         }, "btn link");
-        body.append(line);
+        removeAccountBtn.disabled = providerDialogBusy;
       }
     }
     // C092: 被读取侧丢弃的旧账号原因。它们不计入「已配置」(规则 21 fail-closed) 且不进
@@ -647,8 +773,8 @@
       line.append(node("span", "检测中…", { id: "claude-local-state", class: "auth-state" }));
       body.append(line);
       const act = actions(body);
-      button(act, "claude-local-detect", "立即检测", loadClaudeLocalStatus);
-      button(act, "claude-local-import", "读取本机登录态", importClaudeFromLocal, "btn primary");
+      button(act, "claude-local-detect", "重新检测", loadClaudeLocalStatus);
+      button(act, "claude-local-import", "从本机导入", importClaudeFromLocal, "btn primary");
       act.append(node("span", null, { id: "claude-local-status", role: "status", class: "status-msg" }));
       // 打开对话框即重新探测 (与 mac 打开配置窗口时的实时只读探测同语义)。
       renderClaudeLocalState();
@@ -681,12 +807,6 @@
       if (config.sitePicker && id === "zhipu") {
         body.append(sitePickerRow(id, [["domestic", "国内站 (open.bigmodel.cn)"], ["global", "国外站 (api.z.ai)"]]));
       }
-      if (config.sitePicker && id === "stepfun") {
-        // C093 / 设计规则 28: StepFun 站点**不预选** —— 未显式选择时不写入 site,
-        // 由采集端从令牌推导 (国际站 app_id 20700)。预选「国内站」会把国际站令牌
-        // 查错站点 (采集端优先信任已保存的 site)。
-        body.append(sitePickerRow(id, [["domestic", "国内站 (stepfun.com)"], ["global", "国际站 (stepfun.ai)"]], null));
-      }
     } else if (config.kind === "paste" || config.kind === "localFollow") {
       // C085: Claude 的粘贴入口收进「高级」折叠区并默认折叠 —— 零配置跟随才是主路径,
       // 手粘令牌是兜底 (对齐 mac ClaudeProviderSettingsSection 的高级入口)。
@@ -706,29 +826,32 @@
       if (advanced) body.append(advanced);
     } else if (config.kind === "codex") {
       // C084 / 设计规则 23: 设备码登录 + 只读账号发现 (对齐 mac CodexProviderConfigDialog)。
-      renderCodexSections(body);
+      renderCodexSections(body, dialog);
     } else if (config.kind === "grokBot") {
       // T40 / 设计规则 18: 独立 PKCE 浏览器 OAuth 登录 (对齐 mac GrokBotProviderSettingsSection)。
       renderGrokBotSections(body);
     }
 
     body.append(node("p", "只保存到本应用的本机凭据文件 (仅当前用户可读), 不会写入其他应用的数据库", { class: "hint" }));
-    // StepFun: 网页登录自动绑定区与控制面板 (C086 / 设计规则 24, 对齐 mac StepFunWebLoginView)
-    if (id === "stepfun" && config.webLogin) {
-      renderStepFunWebLoginSection(body);
-    }
-    // 火山引擎: 从 CC Switch 只读导入 (C083, 对齐 mac 的确认对话框)
+    // 火山引擎: 从 CC Switch 只读导入 (C083, 对齐 mac; C278 使用弹窗内模态确认层)
     if (id === "volcengine" && ccSwitchAvailable) {
       const block = node("div", null, { class: "cfg-extra" });
       button(block, "cfg-volcengine-ccswitch", "从 CC Switch 导入", () => {
-        block.replaceChildren();
-        const confirm = node("div", null, { class: "cfg-confirm" });
-        confirm.append(node("p", "从 CC Switch 导入火山引擎凭证?", { class: "cfg-label" }));
-        confirm.append(node("p", "只读访问 CC Switch 数据库, 不会修改 CC Switch 的任何数据", { class: "hint" }));
-        const act = actions(confirm);
-        button(act, "cfg-ccswitch-confirm", "导入", importVolcengineFromCCSwitch, "btn primary");
-        button(act, "cfg-ccswitch-cancel", "取消", () => renderProviderDialog(id));
-        block.append(confirm);
+        showDialogConfirm(dialog, {
+          layerId: "cfg-ccswitch-layer",
+          title: "从 CC Switch 导入火山引擎凭证?",
+          message: "只读访问 CC Switch 数据库, 不会修改 CC Switch 的任何数据",
+          confirmId: "cfg-ccswitch-confirm",
+          confirmLabel: "导入",
+          cancelId: "cfg-ccswitch-cancel",
+          onConfirm: async () => {
+            if (providerDialogBusy) return;
+            providerDialogBusy = true;
+            closeDialogConfirm();
+            await importVolcengineFromCCSwitch();
+            providerDialogBusy = false;
+          },
+        });
       });
       body.append(block);
     }
@@ -748,29 +871,41 @@
 
     // footer
     const foot = node("div", null, { class: "cfg-foot" });
-    button(foot, `cfg-remove-provider-${id}`, "移除服务", () => {
-      // C089 / 设计规则 25: 移除前二次确认 (对齐 mac removeSubscriptionProvider 的破坏性语义)。
-      const confirm = node("div", null, { class: "cfg-confirm cfg-confirm-danger" });
-      confirm.append(node("p", `移除 ${descriptor[1]} 服务?`, { class: "cfg-label" }));
-      confirm.append(node("p", "将删除该服务的全部账号凭证并停止查询; 重新添加需再次配置", { class: "hint" }));
-      const act = actions(confirm);
-      button(act, `cfg-remove-confirm-${id}`, "移除", () => removeProvider(id), "btn danger");
-      button(act, `cfg-remove-cancel-${id}`, "取消", () => renderProviderDialog(id), "btn");
-      replaceDangerConfirm(body, confirm);
+    const removeServiceBtn = button(foot, `cfg-remove-provider-${id}`, "移除服务", () => {
+      // C089 / 设计规则 25 / C278: 移除前二次确认挂在当前弹窗内的模态确认层。
+      showDialogConfirm(dialog, {
+        layerId: `cfg-remove-service-layer-${id}`,
+        title: `移除 ${descriptor[1]} 服务?`,
+        message: "将删除该服务的全部账号凭证并停止查询; 重新添加需再次配置",
+        confirmId: `cfg-remove-confirm-${id}`,
+        confirmLabel: "移除服务",
+        cancelId: `cfg-remove-cancel-${id}`,
+        tone: "danger",
+        onConfirm: () => removeProvider(id),
+      });
     }, "btn link danger");
+    removeServiceBtn.disabled = providerDialogBusy;
     if (configured) {
-      button(foot, `cfg-reverify-${id}`, "重新验证", () => reverifyProvider(id), "btn link");
+      const reverifyBtn = button(foot, `cfg-reverify-${id}`, "重新验证", () => reverifyProvider(id), "btn link");
+      reverifyBtn.disabled = providerDialogBusy;
     }
     foot.append(node("div", null, { class: "cfg-spacer" }));
-    button(foot, `cfg-cancel-${id}`, "取消", closeProviderDialog);
-    // T40: Grok Bot 由「登录新账号」PKCE OAuth 完成保存与验证, 不提供密钥表单的保存按钮。
-    if (config.kind !== "grokBot") {
+    button(foot, `cfg-cancel-${id}`, hasDialogDraft(id) ? "取消" : "关闭", closeProviderDialog);
+    // T40 / C278: OAuth 登录类 (Codex / Grok Bot) 由登录流程自身完成保存与验证, 无密钥表单。
+    if (config.kind !== "grokBot" && config.kind !== "codex") {
       const saveButton = button(foot, `cfg-save-${id}`, "保存并验证", () => saveProviderCredential(id), "btn primary");
       // C096: 必填字段未填齐时「保存并验证」置灰 (对齐 mac), 填齐即启用 —— 不再点后才报错。
-      const syncSaveDisabled = () => { saveButton.disabled = !providerFieldsFilled(id); };
-      syncSaveDisabled();
-      for (const field of dialog.querySelectorAll("input") || []) field.addEventListener("input", syncSaveDisabled);
-      for (const field of dialog.querySelectorAll("textarea") || []) field.addEventListener("input", syncSaveDisabled);
+      const syncDialogState = () => {
+        saveButton.disabled = providerDialogBusy || !providerFieldsFilled(id);
+        syncDialogCancelLabel(id);
+      };
+      syncDialogState();
+      for (const field of dialog.querySelectorAll("input") || []) field.addEventListener("input", syncDialogState);
+      for (const field of dialog.querySelectorAll("textarea") || []) field.addEventListener("input", syncDialogState);
+    } else {
+      for (const field of [...(dialog.querySelectorAll("input") || []), ...(dialog.querySelectorAll("textarea") || [])]) {
+        field.addEventListener("input", () => syncDialogCancelLabel(id));
+      }
     }
     dialog.append(foot);
     host.append(dialog);
@@ -800,7 +935,7 @@
 
   /// Codex 对话框专属区: 登录新账号 (验证码 + 重新打开验证页 + 取消 + 阶段态) 与两条
   /// 只读发现入口 (按来源文件存在与否显隐)。
-  function renderCodexSections(body) {
+  function renderCodexSections(body, dialog) {
     const login = node("div", null, { class: "cfg-extra" });
     login.append(node("p", "登录新账号：点击后在浏览器打开的官方验证页输入下方验证码。", { class: "hint" }));
     const loginAct = actions(login);
@@ -816,7 +951,20 @@
       button(discoverAct, "cfg-codex-discover-cli", "发现本机 CLI 账号", () => importCodexDiscovered("本机 CLI"));
     }
     if (codexSources.ccSwitch) {
-      button(discoverAct, "cfg-codex-discover-ccswitch", "发现 CC Switch 账号", () => importCodexDiscovered("CC Switch"));
+      button(discoverAct, "cfg-codex-discover-ccswitch", "发现 CC Switch 账号", () => {
+        showDialogConfirm(dialog, {
+          layerId: "cfg-codex-discover-layer",
+          title: "从 CC Switch 发现 Codex 账号?",
+          message: "只读发现账号元数据. 不导入、不保存、不使用 CC Switch 持有的 Codex 登录令牌, 也不会回写 CC Switch",
+          confirmId: "cfg-codex-discover-confirm",
+          confirmLabel: "发现账号",
+          cancelId: "cfg-codex-discover-cancel",
+          onConfirm: () => {
+            closeDialogConfirm();
+            importCodexDiscovered("CC Switch");
+          },
+        });
+      });
     }
     if (!codexSources.cliAuth && !codexSources.ccSwitch) {
       discover.append(node("p", "未发现本机 Codex CLI (%USERPROFILE%\\.codex\\auth.json) 或 CC Switch (%USERPROFILE%\\.cc-switch\\codex_oauth_auth.json) 账号文件", { class: "hint" }));
@@ -942,232 +1090,6 @@
     if (id) renderProviderDialog(id);
   }
 
-  // ── StepFun 网页登录自动捕获 (C086 / 设计规则 24, 对齐 mac StepFunWebLoginView) ──
-
-  const STEPFUN_SITE_NAMES = {
-    domestic: "🇨🇳 国内站",
-    global: "🌐 国际站",
-  };
-  let stepfunPollTimer = null;
-  // C252: 定时轮询与手动「立即绑定」可能同时触发；同一时刻只允许一个在途请求。
-  let stepfunPollInFlight = false;
-
-  function stepfunSiteDisplayName(site) {
-    return STEPFUN_SITE_NAMES[site] || STEPFUN_SITE_NAMES.domestic;
-  }
-
-  function renderStepFunWebLoginSection(body) {
-    const block = node("div", null, { class: "cfg-extra", id: "cfg-stepfun-web-extra" });
-    block.append(node("div", "网页登录自动绑定", { class: "cfg-label" }));
-    const act = actions(block);
-    button(act, "cfg-stepfun-login-domestic", "🇨🇳 登录国内站", () => startStepFunWebLogin("domestic"), "btn primary");
-    button(act, "cfg-stepfun-login-global", "🌐 登录国际站", () => startStepFunWebLogin("global"), "btn primary");
-    block.append(node("p", "在内置窗口登录对应站点，完成后自动提取 Oasis-Token 绑定", { class: "hint" }));
-    block.append(node("div", null, { id: "cfg-stepfun-web-panel", class: "cfg-device hidden" }));
-    body.append(block);
-    renderStepFunWebPanel();
-  }
-
-  function renderStepFunWebPanel() {
-    const panel = byId("cfg-stepfun-web-panel");
-    if (!panel) return;
-    panel.replaceChildren();
-    if (!coreState.stepfunWebSession) {
-      panel.classList.add("hidden");
-      return;
-    }
-    panel.classList.remove("hidden");
-    const site = coreState.stepfunWebSession.site;
-    const siteName = stepfunSiteDisplayName(site);
-
-    // 1. 顶部导航栏: 标题 + 状态行 + 站点切换 + 取消 (对齐 StepFunWebLoginView 顶部栏)
-    const nav = node("div", null, { class: "cfg-web-nav" });
-    nav.append(node("div", `登录阶跃星辰开放平台 · ${siteName}`, { class: "cfg-label", id: "cfg-stepfun-web-title" }));
-    nav.append(node("p", coreState.stepfunWebSession.statusText || `正在加载 ${siteName} 登录页面...`, {
-      id: "cfg-stepfun-web-status",
-      role: "status",
-      class: "status-msg",
-    }));
-    const navAct = actions(nav);
-    button(
-      navAct,
-      "cfg-stepfun-web-site-domestic",
-      "🇨🇳 国内站",
-      () => switchStepFunWebSite("domestic"),
-      site === "domestic" ? "btn primary" : "btn",
-    );
-    button(
-      navAct,
-      "cfg-stepfun-web-site-global",
-      "🌐 国际站",
-      () => switchStepFunWebSite("global"),
-      site === "global" ? "btn primary" : "btn",
-    );
-    button(navAct, "cfg-stepfun-web-cancel", "取消", () => cancelStepFunWebLogin(), "btn");
-    panel.append(nav);
-
-    // 2. 网页操作快捷工具栏: 后退 / 前进 / 刷新 / 订阅页 / 平台首页 / 当前 URL
-    const toolbar = node("div", null, { class: "cfg-web-toolbar" });
-    const toolAct = actions(toolbar);
-    button(toolAct, "cfg-stepfun-web-back", "后退", () => runStepFunWebAction("back"), "btn");
-    button(toolAct, "cfg-stepfun-web-forward", "前进", () => runStepFunWebAction("forward"), "btn");
-    button(toolAct, "cfg-stepfun-web-reload", "刷新", () => runStepFunWebAction("reload"), "btn");
-    button(
-      toolAct,
-      "cfg-stepfun-web-plan",
-      site === "global" ? "订阅页 (/plan-subscribe)" : "订阅页 (/step-plan)",
-      () => runStepFunWebAction("plan"),
-      "btn",
-    );
-    button(
-      toolAct,
-      "cfg-stepfun-web-home",
-      site === "global" ? "平台首页 (stepfun.ai)" : "平台首页 (stepfun.com)",
-      () => runStepFunWebAction("home"),
-      "btn",
-    );
-    toolbar.append(node("p", coreState.stepfunWebSession.currentUrl || "", {
-      id: "cfg-stepfun-web-url",
-      class: "hint wb-mono",
-    }));
-    panel.append(toolbar);
-
-    // 3. 底部操作栏: 清除登录缓存 / 我已登录，立即绑定
-    const foot = actions(panel);
-    button(foot, "cfg-stepfun-web-clear", "清除登录缓存", clearStepFunWebSession, "btn danger");
-    button(foot, "cfg-stepfun-web-bind", "我已登录，立即绑定", () => pollStepFunWebLogin(true), "btn primary");
-  }
-
-  async function startStepFunWebLogin(site) {
-    stopStepFunWebPoll();
-    const siteName = stepfunSiteDisplayName(site);
-    coreState.stepfunWebSession = {
-      site,
-      intervalMs: 2000,
-      currentUrl: site === "global" ? "https://platform.stepfun.ai/plan-subscribe" : "https://platform.stepfun.com/step-plan",
-      statusText: `正在加载 ${siteName} 登录页面...`,
-    };
-    renderStepFunWebPanel();
-    try {
-      const opened = await invoke("stepfun_web_login_open", { site });
-      if (!coreState.stepfunWebSession || coreState.stepfunWebSession.site !== site) return;
-      if (opened?.url) coreState.stepfunWebSession.currentUrl = opened.url;
-      if (Number.isFinite(Number(opened?.intervalMs))) {
-        coreState.stepfunWebSession.intervalMs = Number(opened.intervalMs);
-      }
-      coreState.stepfunWebSession.statusText = `等待 ${siteName} 登录完成中...`;
-      renderStepFunWebPanel();
-      scheduleStepFunWebPoll();
-    } catch (error) {
-      coreState.stepfunWebSession = null;
-      renderStepFunWebPanel();
-      message(byId("cfg-status"), `网页登录窗口打开失败：${error.message || error}`, "warn");
-    }
-  }
-
-  async function switchStepFunWebSite(site) {
-    if (coreState.stepfunWebSession?.site === site) return;
-    await startStepFunWebLogin(site);
-  }
-
-  async function runStepFunWebAction(action) {
-    if (!coreState.stepfunWebSession) return;
-    try {
-      const res = await invoke("stepfun_web_login_action", { action, site: coreState.stepfunWebSession.site });
-      if (coreState.stepfunWebSession && res?.url) {
-        coreState.stepfunWebSession.currentUrl = res.url;
-        renderStepFunWebPanel();
-      }
-    } catch (error) {
-      if (byId("cfg-stepfun-web-status")) {
-        message(byId("cfg-stepfun-web-status"), `操作失败：${error.message || error}`, "warn");
-      }
-    }
-  }
-
-  async function clearStepFunWebSession() {
-    if (!coreState.stepfunWebSession) return;
-    try {
-      const res = await invoke("stepfun_web_login_clear_session", { site: coreState.stepfunWebSession.site });
-      if (!coreState.stepfunWebSession) return;
-      if (res?.url) coreState.stepfunWebSession.currentUrl = res.url;
-      coreState.stepfunWebSession.statusText = res?.message || `已清空 ${stepfunSiteDisplayName(coreState.stepfunWebSession.site)} 登录缓存，正在刷新...`;
-      renderStepFunWebPanel();
-    } catch (error) {
-      if (byId("cfg-stepfun-web-status")) {
-        message(byId("cfg-stepfun-web-status"), `清除缓存失败：${error.message || error}`, "warn");
-      }
-    }
-  }
-
-  function scheduleStepFunWebPoll() {
-    stopStepFunWebPoll();
-    if (!coreState.stepfunWebSession) return;
-    stepfunPollTimer = setTimeout(() => pollStepFunWebLogin(false), coreState.stepfunWebSession.intervalMs);
-  }
-
-  function stopStepFunWebPoll() {
-    if (stepfunPollTimer) {
-      clearTimeout(stepfunPollTimer);
-      stepfunPollTimer = null;
-    }
-  }
-
-  function stopStepFunWebLogin(closeRemote = false) {
-    stopStepFunWebPoll();
-    const hadSession = Boolean(coreState.stepfunWebSession);
-    coreState.stepfunWebSession = null;
-    if (closeRemote && hadSession) {
-      invoke("stepfun_web_login_close").catch(() => {});
-    }
-  }
-
-  function cancelStepFunWebLogin() {
-    stopStepFunWebLogin(true);
-    renderStepFunWebPanel();
-    message(byId("cfg-status"), "已取消网页登录");
-  }
-
-  async function pollStepFunWebLogin(manual = false) {
-    if (stepfunPollInFlight) return;
-    const session = coreState.stepfunWebSession;
-    if (!session) return;
-    stepfunPollInFlight = true;
-    try {
-      const result = await invoke("stepfun_web_login_poll", {
-        site: session.site,
-        manual: Boolean(manual),
-      });
-      if (!coreState.stepfunWebSession || coreState.stepfunWebSession.site !== session.site) return;
-      if (result?.currentUrl) coreState.stepfunWebSession.currentUrl = result.currentUrl;
-      if (result?.status === "closed") {
-        stopStepFunWebLogin(false);
-        renderStepFunWebPanel();
-        return;
-      }
-      if (result?.status === "captured") {
-        stopStepFunWebLogin(false);
-        await loadCredentials();
-        await reverifyProvider("stepfun");
-        rerenderOpenDialog();
-        message(byId("cfg-status"), result.message || "已通过网页登录自动绑定 StepFun");
-        return;
-      }
-      if (result?.message) {
-        coreState.stepfunWebSession.statusText = result.message;
-        renderStepFunWebPanel();
-      }
-      scheduleStepFunWebPoll();
-    } catch (error) {
-      if (!coreState.stepfunWebSession) return;
-      coreState.stepfunWebSession.statusText = `校验失败：${error.message || error}`;
-      renderStepFunWebPanel();
-      if (!manual) scheduleStepFunWebPoll();
-    } finally {
-      stepfunPollInFlight = false;
-    }
-  }
-
   /// 移除服务 (C089 / 设计规则 25)。
   ///
   /// 对齐 mac `SubscriptionService.removeSubscriptionProvider`: ① 删除该 Provider 全部凭据
@@ -1177,9 +1099,13 @@
   /// 遗留整体 OAuth 字段一并删除, 失败时一个都不删 —— 不再逐账号调用, 避免「删了一半」。
   /// ① 失败即中止, 不动已添加集合 (fail-closed)。
   async function removeProvider(id) {
+    if (providerDialogBusy) return;
+    providerDialogBusy = true;
+    closeDialogConfirm();
     try {
       await invoke("remove_provider_credentials", { provider: id });
     } catch (error) {
+      providerDialogBusy = false;
       message(byId("cfg-status"), `移除失败：${error.message || error}`, "warn");
       return;
     }
@@ -1187,9 +1113,11 @@
     delete map[id];
     const saved = await persist({ subscriptionProviders: map });
     await loadCredentials();
+    providerDialogBusy = false;
     if (!saved) return;
+    pendingAddedProviders.delete(id);
     renderOrders();
-    closeProviderDialog();
+    await closeProviderDialog();
   }
 
   /// 站点单选行。`defaultIndex` 为 null 表示**不预选** (C093: StepFun 未选择时
@@ -1231,36 +1159,51 @@
     return values;
   }
 
-  /// 保存并验证 (C082): 写入凭据 → 立即结构校验 → 落验证状态 → ok 时触发定向刷新。
+  /// 保存并验证 (C082 / C278): 写入凭据 → 在线/结构校验 → ok 关闭弹窗, 失败留窗保留输入.
   async function saveProviderCredential(id) {
-    const saveButton = byId(`cfg-save-${id}`);
-    if (saveButton) saveButton.disabled = true;
+    if (providerDialogBusy) return;
+    providerDialogBusy = true;
+    setDialogBusy(true);
     try {
       const credential = providerCredential(id, dialogValues(id));
       const accountId = credentialAccountId(id, credential);
       const payload = { ...credential };
       await invoke("save_credential_account", { field: quotaFieldOf(id), accountId, payload });
+      // 保存成功后不再属于「新添加未保存」空条目.
+      pendingAddedProviders.delete(id);
       await loadCredentials();
-      await reverifyProvider(id);
-      renderProviderDialog(id);
+      const result = await reverifyProvider(id);
+      providerDialogBusy = false;
+      if (result?.status === "ok") {
+        await closeProviderDialog();
+      } else if (byId("provider-dialog")?.dataset.provider === id) {
+        setDialogBusy(false);
+      }
     } catch (error) {
+      providerDialogBusy = false;
+      if (byId("provider-dialog")?.dataset.provider === id) setDialogBusy(false);
       message(byId("cfg-status"), `保存失败：${error.message || error}`, "warn");
-    } finally {
-      if (saveButton) saveButton.disabled = false;
     }
   }
 
   /// 重新验证 (C082): 后端按写入路径同一套结构校验判定, 通过则触发定向刷新。
+  /// 失败时保留弹窗与已填输入并就地展示失败原因.
   async function reverifyProvider(id) {
+    let result;
     try {
-      const result = await invoke("verify_subscription", { provider: id });
-      await applyVerification(id, result.status || "none", result.reason || null);
-      if (result.status === "ok") invoke("refresh_subscription", { sectionId: providerDescriptor(id)[2] }).catch(() => {});
-      return result;
+      const raw = await invoke("verify_subscription", { provider: id });
+      result = { status: raw?.status || "none", reason: raw?.reason || null };
     } catch (error) {
-      message(byId("cfg-status"), `验证失败：${error.message || error}`, "warn");
-      return { status: "failed", reason: String(error.message || error) };
+      result = { status: "failed", reason: String(error.message || error) };
     }
+    await applyVerification(id, result.status, result.reason);
+    if (result.status === "ok") {
+      invoke("refresh_subscription", { sectionId: providerDescriptor(id)[2] }).catch(() => {});
+    }
+    if (byId("provider-dialog")?.dataset.provider === id) {
+      rerenderProviderDialogPreservingInputs(id);
+    }
+    return result;
   }
 
   function localTime(iso) {
@@ -1311,8 +1254,10 @@
   /// 新添加的 Provider 一律**关闭** (对齐 mac: 验证通过才启用, C090)。
   async function addProvider(id) {
     const map = subscriptionProviderMap();
-    if (!map[id]) map[id] = { enabled: false, lastVerifiedAt: null, verificationStatus: "none", failureReason: null };
+    const isNew = !map[id];
+    if (isNew) map[id] = { enabled: false, lastVerifiedAt: null, verificationStatus: "none", failureReason: null };
     await persist({ subscriptionProviders: map });
+    if (isNew) pendingAddedProviders.add(id);
     renderOrders();
     openProviderDialog(id);
   }
@@ -1344,7 +1289,6 @@
 
     // 配置对话框浮层: 设置窗口内模态 (mac 为 sheet), 不新建系统窗口。
     const dialogHost = node("div", null, { id: "provider-dialog", class: "cfg-overlay hidden", role: "dialog", "aria-modal": "true" });
-    dialogHost.addEventListener("click", event => { if (event.target === dialogHost) closeProviderDialog(); });
     host.append(dialogHost);
 
     // 本机登录态探测 (C075/C082): 面板构建即探测一次, 结果缓存供对话框渲染。
@@ -1410,6 +1354,7 @@
       message(byId("claude-local-status"), result?.status === "notFound"
         ? "未发现本机 Claude 登录态，请先登录 Claude CLI 或改用粘贴导入"
         : "已读取本机 Claude 登录态并保存");
+      if (result?.status !== "notFound") pendingAddedProviders.delete("claude");
       await loadCredentials();
       await loadClaudeLocalStatus();
     } catch (error) { message(byId("claude-local-status"), `读取失败：${error.message || error}`); }
@@ -1576,6 +1521,7 @@
       message(byId("grok-local-status"), result?.status === "notFound"
         ? "未发现本机 Grok 登录态，请先通过 Grok CLI 登录或改用粘贴导入"
         : "已读取本机 Grok 登录态并保存");
+      if (result?.status !== "notFound") pendingAddedProviders.delete("grok");
       await loadCredentials();
       await loadGrokLocalStatus();
     } catch (error) { message(byId("grok-local-status"), `读取失败：${error.message || error}`); }
@@ -1590,9 +1536,7 @@
     applyVerification, providerSubtitle, credentialAccountId, providerCredential, quotaFieldOf,
     openProviderDialog, closeProviderDialog, renderProviderDialog, providerFieldsFilled, renderCodexSections,
     startCodexLogin, renderCodexDevicePanel, scheduleCodexPoll, stopCodexPoll, cancelCodexLogin,
-    pollCodexLogin, importCodexDiscovered, rerenderOpenDialog, stepfunSiteDisplayName, renderStepFunWebLoginSection,
-    renderStepFunWebPanel, startStepFunWebLogin, switchStepFunWebSite, runStepFunWebAction, clearStepFunWebSession,
-    scheduleStepFunWebPoll, stopStepFunWebPoll, stopStepFunWebLogin, cancelStepFunWebLogin, pollStepFunWebLogin,
+    pollCodexLogin, importCodexDiscovered, rerenderOpenDialog,
     removeProvider, sitePickerRow, siteValue, dialogValues, saveProviderCredential,
     reverifyProvider, localTime, renderProviderAddRow, addProvider, reorderProviders,
     buildSubscription, renderClaudeLocalState, loadClaudeLocalStatus, importClaudeFromLocal, renderGrokLocalState,

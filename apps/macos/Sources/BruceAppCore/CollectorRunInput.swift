@@ -724,14 +724,13 @@ package final class OnboardingRunInputProvider: CollectorRunInputProviding {
                 var accounts: [String: JSONValue] = [:]
                 for entry in index.accounts {
                     guard let record = try? store.loadRecord(for: entry.accountID),
-                          !record.credentialJSON.isEmpty else { continue }
-                    let isGlobal = ProviderAccountNaming.isStepFunGlobalDisplayName(entry.displayName)
-                        || ProviderConnectionVerifier.isStepFunGlobalToken(record.credentialJSON)
+                          let apiKey = StepFunCredential.apiKey(from: record.credentialJSON) else {
+                        // C278: 旧网页登录令牌记录不注入 (fail-closed), 等清理删除.
+                        continue
+                    }
                     accounts[entry.accountID] = .object([
                         "display_name": .string(entry.displayName),
-                        "token": .string(record.credentialJSON),
-                        "is_global": .boolean(isGlobal),
-                        "site": .string(isGlobal ? "global" : "domestic"),
+                        "api_key": .string(apiKey),
                     ])
                 }
                 if !accounts.isEmpty {

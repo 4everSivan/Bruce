@@ -258,52 +258,68 @@ final class OnboardingCoordinator: ObservableObject {
 
     // MARK: - 订阅额度 (SubscriptionService façade)
 
-    func saveAndVerifyDeepSeek(apiKey: String) {
-        subscriptions.saveAndVerifyDeepSeek(apiKey: apiKey)
+    func saveAndVerifyDeepSeek(apiKey: String, completion: @escaping (Bool) -> Void = { _ in }) {
+        subscriptions.saveAndVerifyDeepSeek(apiKey: apiKey, completion: completion)
     }
 
-    func saveAndVerifyVolcengine(accessKey: String, secretKey: String) {
-        subscriptions.saveAndVerifyVolcengine(accessKey: accessKey, secretKey: secretKey)
+    func saveAndVerifyVolcengine(
+        accessKey: String,
+        secretKey: String,
+        completion: @escaping (Bool) -> Void = { _ in }
+    ) {
+        subscriptions.saveAndVerifyVolcengine(
+            accessKey: accessKey,
+            secretKey: secretKey,
+            completion: completion
+        )
     }
 
-    func saveAndVerifyZhipu(apiKey: String, baseURL: String) {
-        subscriptions.saveAndVerifyZhipu(apiKey: apiKey, baseURL: baseURL)
+    func saveAndVerifyZhipu(
+        apiKey: String,
+        baseURL: String,
+        completion: @escaping (Bool) -> Void = { _ in }
+    ) {
+        subscriptions.saveAndVerifyZhipu(apiKey: apiKey, baseURL: baseURL, completion: completion)
     }
 
-    func importVolcengineFromCCSwitch() {
-        subscriptions.importVolcengineFromCCSwitch()
+    func importVolcengineFromCCSwitch(completion: @escaping (Bool) -> Void = { _ in }) {
+        subscriptions.importVolcengineFromCCSwitch(completion: completion)
     }
 
-    func saveAndVerifyKimi(apiKey: String) {
-        subscriptions.saveAndVerifyKimi(apiKey: apiKey)
+    func saveAndVerifyKimi(apiKey: String, completion: @escaping (Bool) -> Void = { _ in }) {
+        subscriptions.saveAndVerifyKimi(apiKey: apiKey, completion: completion)
     }
 
-    func saveAndVerifyStepFun(token: String, site: StepFunSite? = nil) {
-        subscriptions.saveAndVerifyStepFun(token: token, site: site)
+    func saveAndVerifyStepFun(apiKey: String, completion: @escaping (Bool) -> Void = { _ in }) {
+        subscriptions.saveAndVerifyStepFun(apiKey: apiKey, completion: completion)
     }
 
-    func saveAndVerifyJev(apiKey: String, balance: Double? = nil) {
-        subscriptions.saveAndVerifyJev(apiKey: apiKey, balance: balance)
+    func saveAndVerifyJev(
+        apiKey: String,
+        balance: Double? = nil,
+        completion: @escaping (Bool) -> Void = { _ in }
+    ) {
+        subscriptions.saveAndVerifyJev(apiKey: apiKey, balance: balance, completion: completion)
     }
 
-    func saveAndVerifyCline(apiKey: String) {
-        subscriptions.saveAndVerifyCline(apiKey: apiKey)
+    func saveAndVerifyCline(apiKey: String, completion: @escaping (Bool) -> Void = { _ in }) {
+        subscriptions.saveAndVerifyCline(apiKey: apiKey, completion: completion)
     }
 
-    func importClaudeFromLocal() {
-        subscriptions.importClaudeFromLocal()
+    func importClaudeFromLocal(completion: @escaping (Bool) -> Void = { _ in }) {
+        subscriptions.importClaudeFromLocal(completion: completion)
     }
 
-    func importClaudeFromPaste(_ paste: String) {
-        subscriptions.importClaudeFromPaste(paste)
+    func importClaudeFromPaste(_ paste: String, completion: @escaping (Bool) -> Void = { _ in }) {
+        subscriptions.importClaudeFromPaste(paste, completion: completion)
     }
 
-    func importGrokFromLocal() {
-        subscriptions.importGrokFromLocal()
+    func importGrokFromLocal(completion: @escaping (Bool) -> Void = { _ in }) {
+        subscriptions.importGrokFromLocal(completion: completion)
     }
 
-    func importGrokFromPaste(_ paste: String) {
-        subscriptions.importGrokFromPaste(paste)
+    func importGrokFromPaste(_ paste: String, completion: @escaping (Bool) -> Void = { _ in }) {
+        subscriptions.importGrokFromPaste(paste, completion: completion)
     }
 
     /// Grok Bot (T40): 独立 PKCE 浏览器登录新账号.
@@ -320,8 +336,16 @@ final class OnboardingCoordinator: ObservableObject {
     }
 
     /// OpenCode: 表单录入 API Key 与可选 Workspace ID (C205).
-    func saveAndVerifyOpenCodeGo(apiKey: String, workspaceId: String) {
-        subscriptions.saveAndVerifyOpenCodeGo(apiKey: apiKey, workspaceId: workspaceId)
+    func saveAndVerifyOpenCodeGo(
+        apiKey: String,
+        workspaceId: String,
+        completion: @escaping (Bool) -> Void = { _ in }
+    ) {
+        subscriptions.saveAndVerifyOpenCodeGo(
+            apiKey: apiKey,
+            workspaceId: workspaceId,
+            completion: completion
+        )
     }
 
     /// 用已存凭证重跑验证 (设置页"重新验证"统一入口).
@@ -353,8 +377,17 @@ final class OnboardingCoordinator: ObservableObject {
         subscriptions.addSubscriptionProvider(id)
     }
 
-    func removeSubscriptionProvider(_ id: SubscriptionProviderID) {
-        subscriptions.removeSubscriptionProvider(id)
+    func removeSubscriptionProvider(
+        _ id: SubscriptionProviderID,
+        completion: ((Bool) -> Void)? = nil
+    ) {
+        subscriptions.removeSubscriptionProvider(id, completion: completion)
+    }
+
+    /// C278: 新添加但未保存凭据就关闭配置窗时回滚空配置条目.
+    @discardableResult
+    func rollbackAddedSubscriptionProviderIfUnconfigured(_ id: SubscriptionProviderID) -> Bool {
+        subscriptions.rollbackAddedSubscriptionProviderIfUnconfigured(id)
     }
 
     func setSubscriptionProviderEnabled(_ id: SubscriptionProviderID, _ enabled: Bool) {
@@ -371,8 +404,12 @@ final class OnboardingCoordinator: ObservableObject {
         subscriptions.accountSummaries(for: id)
     }
 
-    func removeAccount(accountID: String, from id: SubscriptionProviderID) {
-        subscriptions.removeAccount(accountID: accountID, from: id)
+    func removeAccount(
+        accountID: String,
+        from id: SubscriptionProviderID,
+        completion: ((Bool) -> Void)? = nil
+    ) {
+        subscriptions.removeAccount(accountID: accountID, from: id, completion: completion)
     }
 
     /// 重命名账号 (T18). label 为空表示恢复默认名.

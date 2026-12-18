@@ -64,6 +64,7 @@ struct SubscriptionCredentialsHarness {
         try await zhipuNotInjectedWithoutCredential()
         try await clineInjectedWhenCredentialPresent()
         try await clineNotInjectedWithoutCredential()
+        try await stepfunInjectsAPIKeyAndSkipsLegacy()
         try await grokBotInjectsOAuthTokensAndSkipsLegacyT39()
         try await grokBotNotInjectedWhenDisabledOrInvalid()
         try coordinatorRotationGrokBot()
@@ -73,6 +74,49 @@ struct SubscriptionCredentialsHarness {
         try await scopedInputCarriesOnlyLiveContractFields()
         try await scopedRunInputForGrokBotCarriesOAuthCredentials()
         print("Subscription credentials tests passed: 42")
+    }
+
+    /// C278: StepFun 注入新 API Key 形状, 跳过旧网页登录令牌记录 (fail-closed).
+    private static func stepfunInjectsAPIKeyAndSkipsLegacy() async throws {
+        let (provider, store, _) = try makeProvider(
+            enabled: [.stepfun],
+            credentials: [:]
+        )
+        let accounts = ProviderAccountStore(provider: .stepfun, credentialStore: store)
+        _ = try accounts.addAccount(
+            accountID: "step-new",
+            displayName: "StepFun · 账号 1",
+            credentialJSON: StepFunCredential.encode(apiKey: "sk-stepfun-fixture")
+        )
+        _ = try accounts.addAccount(
+            accountID: "step-old",
+            displayName: "StepFun · 旧 1",
+            credentialJSON: "old-oasis-token"
+        )
+        _ = try accounts.addAccount(
+            accountID: "step-old-json",
+            displayName: "StepFun (国际) · 旧 2",
+            credentialJSON: #"{"token":"old","site":"global","is_global":true}"#
+        )
+        let input = try await provider.runInput(for: .agentUsage)
+        guard case .object(let injected)? = input.credentials["stepfunQuotaAccounts"],
+              case .object(let payload)? = injected["step-new"] else {
+            throw CredentialsTestFailure.expectation(
+                "StepFun 新 API Key 账号应注入 stepfunQuotaAccounts: \(input.credentials.keys.sorted())"
+            )
+        }
+        try credentialsExpect(
+            payload["api_key"] == .string("sk-stepfun-fixture")
+                && payload["display_name"] == .string("StepFun · 账号 1")
+                && payload["token"] == nil
+                && payload["site"] == nil
+                && payload["is_global"] == nil,
+            "StepFun 注入形状应为 {display_name, api_key}: \(payload)"
+        )
+        try credentialsExpect(
+            injected["step-old"] == nil && injected["step-old-json"] == nil,
+            "旧网页登录令牌记录不得注入: \(injected.keys.sorted())"
+        )
     }
 
     /// C123 / T39: 定向刷新输入携带 capabilities (= externalQuotas) 与 home (供本地客户端

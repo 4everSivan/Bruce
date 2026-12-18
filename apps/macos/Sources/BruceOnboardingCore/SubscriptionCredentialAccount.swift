@@ -27,7 +27,7 @@ public enum SubscriptionCredentialAccount {
     public static let grokOAuth = "grok:oauth"
     /// OpenCode 手动导入凭证: {"access_token", "refresh_token", "expiry"} JSON
     public static let opencodeGoOAuth = "opencode-go:oauth"
-    /// StepFun (Step Plan) 控制台 Oasis-Token 字符串
+    /// StepFun (Step Plan) 旧版单条网页登录令牌槽 (C278 起仅用于清理, 不再写入)
     public static let stepfunToken = "stepfun:token"
     /// TypeSafe Jev API key 字符串
     public static let jevAPIKey = "jev:api-key"

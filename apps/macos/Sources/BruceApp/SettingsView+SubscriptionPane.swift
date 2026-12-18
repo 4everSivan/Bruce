@@ -50,6 +50,7 @@ extension SettingsView {
                         // Phase 4: 持久化"已添加"状态, 跨会话保持
                         coordinator.addSubscriptionProvider(id)
                         addedSubscriptionProviders.insert(id)
+                        pendingNewSubscriptionProvider = id
                         configuringProvider = id
                         providerToAdd = nil
                     }
@@ -145,6 +146,7 @@ extension SettingsView {
             }
             subscriptionStatusTail(id)
             Button("配置") {
+                pendingNewSubscriptionProvider = nil
                 configuringProvider = id
             }
             .fluentButton()
@@ -174,11 +176,9 @@ extension SettingsView {
         let kind: String
         switch id {
         case .kimi: kind = "Web 令牌"
-        case .deepseek, .volcengine, .zhipu, .jev, .cline: kind = "API Key"
-        case .stepfun: kind = "Step Plan Token"
+        case .deepseek, .volcengine, .zhipu, .jev, .cline, .stepfun, .opencodeGo: kind = "API Key"
         case .codex: kind = "OAuth 设备码"
         case .claude, .grok: kind = "CLI 登录态"
-        case .opencodeGo: kind = "API Key"
         case .grokBot: kind = "OAuth 登录"
         }
         let count = model.providerAccountSummaries[id]?.count ?? 0
@@ -231,373 +231,367 @@ extension SettingsView {
             .accessibilityLabel("\(id.displayName) 启用开关")
     }
 
-    /// demo 对话框路由器 (S3): API key 类走通用弹窗, CLI/OAuth 类走骨架外壳.
-    @ViewBuilder
-    func providerConfigSheet(
-        _ id: SubscriptionProviderID
-    ) -> some View {
+    // MARK: - 统一配置弹窗 (C278)
+
+    /// 三类内容壳: API Key / 本机 CLI / OAuth 登录.
+    func providerConfigKind(_ id: SubscriptionProviderID) -> ProviderConfigKind {
         switch id {
         case .kimi, .deepseek, .volcengine, .zhipu, .stepfun, .jev, .cline, .opencodeGo:
-            apiKeyProviderDialog(id)
-        case .codex, .claude, .grok, .grokBot:
-            genericProviderConfigSheet(id)
+            return .apiKey
+        case .claude, .grok:
+            return .localCLI
+        case .codex, .grokBot:
+            return .oauthLogin
         }
     }
 
-    /// 通用配置外壳: demo 对话框骨架 + 各 provider 既有管理 section;
-    /// 这些 section 自带保存/移除操作, footer 只留关闭按钮.
-    func genericProviderConfigSheet(
-        _ id: SubscriptionProviderID
-    ) -> some View {
-        VStack(alignment: .leading, spacing: 0) {
-            // dg-head
-            Text("配置 \(id.displayName)")
-                .font(.system(size: 15, weight: .semibold))
-                .padding(.horizontal, 20)
-                .padding(.top, 16)
-            // dg-body
-            ScrollView {
-                VStack(alignment: .leading, spacing: 12) {
-                    ProviderStatusBanner(
-                        configured: model.subscriptionCredentialConfigured[id] ?? false,
-                        status: model.subscriptionProviders[id]?.verificationStatus ?? .none,
-                        lastVerifiedAt: model.subscriptionProviders[id]?.lastVerifiedAt
-                    )
-                    providerAccountList(id)
-                    subscriptionProviderManagement(id)
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.horizontal, 20)
-                .padding(.top, 14)
-                .padding(.bottom, 4)
+    /// 统一配置弹窗: 共用标题 / 状态横幅 / 账号区 / 确认层 / 页脚.
+    func providerConfigSheet(_ id: SubscriptionProviderID) -> some View {
+        let draft = draftBinding(for: id)
+        let kind = providerConfigKind(id)
+        return ProviderConfigSheet(
+            id: id,
+            kind: kind,
+            draft: draft,
+            confirmation: $configConfirmation,
+            renameRequest: $configRenameRequest,
+            showsSave: kind != .oauthLogin,
+            canSave: canSaveProviderConfig(id),
+            onSave: { completion in
+                saveProviderConfig(id, completion: completion)
+            },
+            onReverify: {
+                coordinator.reverify(id)
+            },
+            onRemoveService: { completion in
+                coordinator.removeSubscriptionProvider(id, completion: completion)
+            },
+            onRemoveAccount: { accountID, completion in
+                coordinator.removeAccount(
+                    accountID: accountID,
+                    from: id,
+                    completion: completion
+                )
+            },
+            onImportVolcengine: { completion in
+                coordinator.importVolcengineFromCCSwitch(completion: completion)
+            },
+            onDiscoverCodex: {
+                coordinator.importCodexFromCCSwitch()
+            },
+            onClose: {
+                configuringProvider = nil
+            },
+            content: {
+                providerConfigContent(id, draft: draft)
             }
-            // dg-foot
-            HStack {
-                Spacer()
-                Button("完成") { configuringProvider = nil }
-                    .keyboardShortcut(.defaultAction)
-                    .buttonStyle(.borderedProminent)
-            }
-            .padding(.horizontal, 20)
-            .padding(.vertical, 14)
-        }
-        .frame(width: 460, height: 420)
-        .sheet(item: $accountRenameRequest) { request in
-            AccountRenameSheet(request: request)
-        }
+        )
     }
 
-    /// API key 类 provider 的 demo 版配置对话框; 保存闭包与原内联 section 一致.
+    /// Provider 专属内容 (字段/引导/附加区), 由统一配置壳包裹.
     @ViewBuilder
-    func apiKeyProviderDialog(
-        _ id: SubscriptionProviderID
+    func providerConfigContent(
+        _ id: SubscriptionProviderID,
+        draft: Binding<ProviderConfigDraft>
     ) -> some View {
-        let dismiss = { configuringProvider = nil }
         switch id {
         case .kimi:
-            APIKeyProviderConfigDialog(
+            ProviderAPIKeyFormContent(
                 id: .kimi,
-                fields: [
-                    APIKeyFieldDescriptor(
-                        id: "apiKey",
-                        label: "API Key",
-                        placeholder: "sk-•••••••••••••••• (输入后不回显)",
-                        accessibilityLabel: "Kimi For Coding API key"
-                    )
-                ],
-                values: $kimiValues,
+                fields: apiKeyFields(for: .kimi),
+                draft: draft,
                 guide: ProviderCredentialGuide(
                     summary: "在 kimi.com/code 申请 Kimi For Coding API key",
                     linkTitle: nil,
                     linkURL: nil
                 ),
                 footnote: nil,
-                extra: .none,
-                onRemove: { removeSubscriptionProvider(.kimi) },
-                onSave: { coordinator.saveAndVerifyKimi(apiKey: $0["apiKey"] ?? "") },
-                onDismiss: dismiss
+                extra: .none
             )
         case .deepseek:
-            APIKeyProviderConfigDialog(
+            ProviderAPIKeyFormContent(
                 id: .deepseek,
-                fields: [
-                    APIKeyFieldDescriptor(
-                        id: "apiKey",
-                        label: "API Key",
-                        placeholder: "sk-•••••••••••••••• (输入后不回显)",
-                        accessibilityLabel: "DeepSeek API key"
-                    )
-                ],
-                values: $deepseekValues,
+                fields: apiKeyFields(for: .deepseek),
+                draft: draft,
                 guide: ProviderCredentialGuide(
                     summary: "在 DeepSeek 平台获取 API key",
                     linkTitle: nil,
                     linkURL: nil
                 ),
                 footnote: nil,
-                extra: .none,
-                onRemove: { removeSubscriptionProvider(.deepseek) },
-                onSave: { coordinator.saveAndVerifyDeepSeek(apiKey: $0["apiKey"] ?? "") },
-                onDismiss: dismiss
+                extra: .none
             )
         case .volcengine:
-            APIKeyProviderConfigDialog(
+            ProviderAPIKeyFormContent(
                 id: .volcengine,
-                fields: [
-                    APIKeyFieldDescriptor(
-                        id: "accessKey",
-                        label: "Access Key",
-                        placeholder: "AK•••••••• (输入后不回显)",
-                        accessibilityLabel: "火山引擎 Access Key"
-                    ),
-                    APIKeyFieldDescriptor(
-                        id: "secretKey",
-                        label: "Secret Key",
-                        placeholder: "SK•••••••• (输入后不回显)",
-                        accessibilityLabel: "火山引擎 Secret Key"
-                    )
-                ],
-                values: $volcengineValues,
+                fields: apiKeyFields(for: .volcengine),
+                draft: draft,
                 guide: ProviderCredentialGuide(
                     summary: "在火山引擎控制台获取 Access Key 与 Secret Key",
                     linkTitle: nil,
                     linkURL: nil
                 ),
                 footnote: "此处仅做本地格式校验, 完整额度试查由 Collector 运行时承担",
-                extra: .ccSwitchImport($showsVolcengineCCImportConfirm),
-                onRemove: { removeSubscriptionProvider(.volcengine) },
-                onSave: {
-                    coordinator.saveAndVerifyVolcengine(
-                        accessKey: $0["accessKey"] ?? "",
-                        secretKey: $0["secretKey"] ?? ""
-                    )
-                },
-                onDismiss: dismiss
+                extra: .ccSwitchImport {
+                    configConfirmation = .importVolcengineFromCCSwitch
+                }
             )
         case .zhipu:
-            APIKeyProviderConfigDialog(
+            ProviderAPIKeyFormContent(
                 id: .zhipu,
-                fields: [
-                    APIKeyFieldDescriptor(
-                        id: "apiKey",
-                        label: "API Key",
-                        placeholder: "•••••••• (输入后不回显)",
-                        accessibilityLabel: "Z.ai API key"
-                    )
-                ],
-                values: $zhipuValues,
+                fields: apiKeyFields(for: .zhipu),
+                draft: draft,
                 guide: ProviderCredentialGuide(
                     summary: "在 Z.ai（BigModel）控制台获取 API key",
                     linkTitle: nil,
                     linkURL: nil
                 ),
                 footnote: "此处仅做本地格式校验, 完整额度试查由 Collector 运行时承担",
-                extra: .sitePicker($zhipuSiteIsCN),
-                onRemove: { removeSubscriptionProvider(.zhipu) },
-                onSave: {
-                    coordinator.saveAndVerifyZhipu(
-                        apiKey: $0["apiKey"] ?? "",
-                        baseURL: zhipuSiteIsCN
-                            ? "https://open.bigmodel.cn/api/paas/v4"
-                            : "https://api.z.ai/api/paas/v4"
-                    )
-                },
-                onDismiss: dismiss
+                extra: .sitePicker(draft.zhipuSiteIsCN)
             )
         case .stepfun:
-            APIKeyProviderConfigDialog(
+            ProviderAPIKeyFormContent(
                 id: .stepfun,
-                fields: [
-                    APIKeyFieldDescriptor(
-                        id: "token",
-                        label: "Oasis-Token",
-                        placeholder: "•••••••• (输入后不回显)",
-                        accessibilityLabel: "StepFun Step Plan Oasis-Token"
-                    )
-                ],
-                values: $stepfunValues,
+                fields: apiKeyFields(for: .stepfun),
+                draft: draft,
                 guide: ProviderCredentialGuide(
-                    summary: "可点击上方一键登录自动绑定(支持国内/国际站)，或控制台按 F12 复制 Cookie",
+                    summary: "在 StepFun 开放平台获取官方 API Key",
                     linkTitle: "打开 StepFun 控制台",
                     linkURL: URL(string: "https://platform.stepfun.com")
                 ),
-                footnote: "凭据安全保存在本应用的本机凭据文件 (仅当前用户可读), 支持国内站与国际站多账号混合添加",
-                extra: .stepfunWebLogin(
-                    onLoginDomestic: {
-                        stepfunLoginSite = .domestic
-                        showsStepFunWebLogin = true
-                    },
-                    onLoginGlobal: {
-                        stepfunLoginSite = .global
-                        showsStepFunWebLogin = true
-                    }
-                ),
-                onRemove: { removeSubscriptionProvider(.stepfun) },
-                onSave: {
-                    coordinator.saveAndVerifyStepFun(
-                        token: $0["token"] ?? ""
-                    )
-                },
-                onDismiss: dismiss
+                footnote: "Step Plan 套餐用量通过官方 API Key 在线查询; 仅支持国内站",
+                extra: .none
             )
-            .sheet(isPresented: $showsStepFunWebLogin) {
-                StepFunWebLoginView(initialSite: stepfunLoginSite) { token, site in
-                    coordinator.saveAndVerifyStepFun(token: token, site: site)
-                    stepfunValues["token"] = token
-                    configuringProvider = nil
-                }
-            }
         case .jev:
-            APIKeyProviderConfigDialog(
+            ProviderAPIKeyFormContent(
                 id: .jev,
-                fields: [
-                    APIKeyFieldDescriptor(
-                        id: "apiKey",
-                        label: "API Key",
-                        placeholder: "•••••••• (输入后不回显)",
-                        accessibilityLabel: "TypeSafe Jev API Key"
-                    ),
-                    APIKeyFieldDescriptor(
-                        id: "balance",
-                        label: "账户余额 (USD，选填)",
-                        placeholder: "输入在控制台充值的当前余额 (如 10.00)",
-                        accessibilityLabel: "TypeSafe Jev 账户余额",
-                        isOptional: true
-                    ),
-                ],
-                values: $jevValues,
+                fields: apiKeyFields(for: .jev),
+                draft: draft,
                 guide: ProviderCredentialGuide(
                     summary: "在 TypeSafe 控制台获取 Jev API Key 与充值余额",
                     linkTitle: "打开 TypeSafe 控制台",
                     linkURL: URL(string: "https://console.typesafe.ai/keys")
                 ),
                 footnote: "由于 TypeSafe 暂未开放余额查询接口, 填写充值余额可在看板统一展示余额胶囊",
-                extra: .none,
-                onRemove: { removeSubscriptionProvider(.jev) },
-                onSave: {
-                    let key = $0["apiKey"] ?? ""
-                    let balanceStr = ($0["balance"] ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-                    let balance = Double(balanceStr)
-                    coordinator.saveAndVerifyJev(
-                        apiKey: key,
-                        balance: balance
-                    )
-                },
-                onDismiss: dismiss
+                extra: .none
             )
         case .cline:
-            APIKeyProviderConfigDialog(
+            ProviderAPIKeyFormContent(
                 id: .cline,
-                fields: [
-                    APIKeyFieldDescriptor(
-                        id: "apiKey",
-                        label: "API Key",
-                        placeholder: "•••••••• (输入后不回显)",
-                        accessibilityLabel: "Cline API Key"
-                    ),
-                ],
-                values: $clineValues,
+                fields: apiKeyFields(for: .cline),
+                draft: draft,
                 guide: ProviderCredentialGuide(
                     summary: "在 Cline 控制台 Settings > API Keys 创建 API Key",
                     linkTitle: "打开 Cline 控制台",
                     linkURL: URL(string: "https://app.cline.bot")
                 ),
                 footnote: "ClinePass 三窗口额度 (5h / 7d / 30d) 由采集端读取账户计划与逐单台账自动计算",
-                extra: .none,
-                onRemove: { removeSubscriptionProvider(.cline) },
-                onSave: {
-                    coordinator.saveAndVerifyCline(apiKey: $0["apiKey"] ?? "")
-                },
-                onDismiss: dismiss
+                extra: .none
             )
         case .opencodeGo:
-            APIKeyProviderConfigDialog(
+            ProviderAPIKeyFormContent(
                 id: .opencodeGo,
-                fields: [
-                    APIKeyFieldDescriptor(
-                        id: "apiKey",
-                        label: "API Key",
-                        placeholder: "oc_sk-•••••••• (输入后不回显)",
-                        accessibilityLabel: "OpenCode Console API Key"
-                    ),
-                    APIKeyFieldDescriptor(
-                        id: "workspaceId",
-                        label: "Workspace ID (选填)",
-                        placeholder: "wrk_... (多工作区账号填写, 留空按 Key 推断)",
-                        accessibilityLabel: "OpenCode Workspace ID",
-                        isOptional: true
-                    ),
-                ],
-                values: $opencodeGoValues,
+                fields: apiKeyFields(for: .opencodeGo),
+                draft: draft,
                 guide: ProviderCredentialGuide(
                     summary: "在 OpenCode Console 获取 API Key",
                     linkTitle: "打开 OpenCode Console",
                     linkURL: URL(string: "https://opencode.ai/console")
                 ),
                 footnote: "Workspace ID 仅多工作区账号需要; 留空时由服务端按 Key 推断",
-                extra: .none,
-                onRemove: { removeSubscriptionProvider(.opencodeGo) },
-                onSave: {
-                    let apiKey = ($0["apiKey"] ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-                    let workspaceId = ($0["workspaceId"] ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-                    coordinator.saveAndVerifyOpenCodeGo(apiKey: apiKey, workspaceId: workspaceId)
-                },
-                onDismiss: dismiss
+                extra: .none
             )
-        default:
-            EmptyView()
+        case .claude:
+            ClaudeProviderSettingsSection(
+                claudePasteText: draft.pasteText,
+                claudeEditing: draft.editing
+            )
+        case .grok:
+            GrokProviderSettingsSection(
+                grokPasteText: draft.pasteText,
+                grokEditing: draft.editing
+            )
+        case .codex:
+            CodexProviderSettingsSection(
+                onRequestCCSwitchDiscovery: {
+                    configConfirmation = .discoverCodexFromCCSwitch
+                }
+            )
+        case .grokBot:
+            GrokBotProviderSettingsSection()
         }
     }
 
-    /// 多账号列表: 显示该 provider 的全部账号 (名称 + 状态 + 移除按钮).
-    /// 单账号 (0 或 1 个) 不显示列表, 保持现有管理 UI.
-    /// Codex 走专用 codexGroup (已有账号状态列表).
-    func providerAccountList(_ id: SubscriptionProviderID) -> some View {
-        let summaries = model.providerAccountSummaries[id] ?? []
-        guard id != .codex, summaries.count >= 1 else {
-            return AnyView(EmptyView())
+    func apiKeyFields(for id: SubscriptionProviderID) -> [APIKeyFieldDescriptor] {
+        switch id {
+        case .kimi:
+            return [APIKeyFieldDescriptor(
+                id: "apiKey", label: "API Key",
+                placeholder: "sk-•••••••••••••••• (输入后不回显)",
+                accessibilityLabel: "Kimi For Coding API key"
+            )]
+        case .deepseek:
+            return [APIKeyFieldDescriptor(
+                id: "apiKey", label: "API Key",
+                placeholder: "sk-•••••••••••••••• (输入后不回显)",
+                accessibilityLabel: "DeepSeek API key"
+            )]
+        case .volcengine:
+            return [
+                APIKeyFieldDescriptor(
+                    id: "accessKey", label: "Access Key",
+                    placeholder: "AK•••••••• (输入后不回显)",
+                    accessibilityLabel: "火山引擎 Access Key"
+                ),
+                APIKeyFieldDescriptor(
+                    id: "secretKey", label: "Secret Key",
+                    placeholder: "SK•••••••• (输入后不回显)",
+                    accessibilityLabel: "火山引擎 Secret Key"
+                ),
+            ]
+        case .zhipu:
+            return [APIKeyFieldDescriptor(
+                id: "apiKey", label: "API Key",
+                placeholder: "•••••••• (输入后不回显)",
+                accessibilityLabel: "Z.ai API key"
+            )]
+        case .stepfun:
+            return [APIKeyFieldDescriptor(
+                id: "apiKey", label: "API Key",
+                placeholder: "•••••••• (输入后不回显)",
+                accessibilityLabel: "StepFun API Key"
+            )]
+        case .jev:
+            return [
+                APIKeyFieldDescriptor(
+                    id: "apiKey", label: "API Key",
+                    placeholder: "•••••••• (输入后不回显)",
+                    accessibilityLabel: "TypeSafe Jev API Key"
+                ),
+                APIKeyFieldDescriptor(
+                    id: "balance", label: "账户余额 (USD，选填)",
+                    placeholder: "输入在控制台充值的当前余额 (如 10.00)",
+                    accessibilityLabel: "TypeSafe Jev 账户余额",
+                    isOptional: true
+                ),
+            ]
+        case .cline:
+            return [APIKeyFieldDescriptor(
+                id: "apiKey", label: "API Key",
+                placeholder: "•••••••• (输入后不回显)",
+                accessibilityLabel: "Cline API Key"
+            )]
+        case .opencodeGo:
+            return [
+                APIKeyFieldDescriptor(
+                    id: "apiKey", label: "API Key",
+                    placeholder: "oc_sk-•••••••• (输入后不回显)",
+                    accessibilityLabel: "OpenCode Console API Key"
+                ),
+                APIKeyFieldDescriptor(
+                    id: "workspaceId", label: "Workspace ID (选填)",
+                    placeholder: "wrk_... (多工作区账号填写, 留空按 Key 推断)",
+                    accessibilityLabel: "OpenCode Workspace ID",
+                    isOptional: true
+                ),
+            ]
+        case .claude, .grok, .codex, .grokBot:
+            return []
         }
-        return AnyView(
-            VStack(alignment: .leading, spacing: 4) {
-                ForEach(Array(summaries.enumerated()), id: \.element.accountID) {
-                    _, summary in
-                    HStack(spacing: 6) {
-                        Text(summary.displayName)
-                            .font(.caption)
-                            .lineLimit(1)
-                        Spacer()
-                        accountStateLabel(summary)
-                        Button {
-                            accountRenameRequest = AccountRenameRequest(
-                                provider: id,
-                                accountID: summary.accountID,
-                                displayName: summary.displayName,
-                                existingDisplayNames: summaries.map(\.displayName)
-                            )
-                        } label: {
-                            Image(systemName: "pencil")
-                                .foregroundStyle(.secondary)
-                        }
-                        .buttonStyle(.borderless)
-                        .accessibilityLabel("重命名账号 \(summary.displayName)")
-                        Button {
-                            accountRemovalRequest = AccountRemovalRequest(
-                                provider: id,
-                                accountID: summary.accountID,
-                                displayName: summary.displayName
-                            )
-                        } label: {
-                            Image(systemName: "xmark.circle")
-                                .foregroundStyle(.secondary)
-                        }
-                        .buttonStyle(.borderless)
-                        .accessibilityLabel("移除账号 \(summary.displayName)")
-                    }
-                    .padding(.vertical, 2)
-                }
+    }
+
+    func canSaveProviderConfig(_ id: SubscriptionProviderID) -> Bool {
+        let draft = configDrafts[id] ?? ProviderConfigDraft()
+        switch providerConfigKind(id) {
+        case .apiKey:
+            return apiKeyFields(for: id).allSatisfy { field in
+                if field.isOptional { return true }
+                return !(draft.values[field.id] ?? "")
+                    .trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
             }
-            .padding(.vertical, 2)
+        case .localCLI:
+            return !draft.pasteText
+                .trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        case .oauthLogin:
+            return false
+        }
+    }
+
+    func saveProviderConfig(
+        _ id: SubscriptionProviderID,
+        completion: @escaping (Bool) -> Void
+    ) {
+        let draft = configDrafts[id] ?? ProviderConfigDraft()
+        let values = draft.values
+        switch id {
+        case .kimi:
+            coordinator.saveAndVerifyKimi(apiKey: values["apiKey"] ?? "", completion: completion)
+        case .deepseek:
+            coordinator.saveAndVerifyDeepSeek(apiKey: values["apiKey"] ?? "", completion: completion)
+        case .volcengine:
+            coordinator.saveAndVerifyVolcengine(
+                accessKey: values["accessKey"] ?? "",
+                secretKey: values["secretKey"] ?? "",
+                completion: completion
+            )
+        case .zhipu:
+            coordinator.saveAndVerifyZhipu(
+                apiKey: values["apiKey"] ?? "",
+                baseURL: draft.zhipuSiteIsCN
+                    ? "https://open.bigmodel.cn/api/paas/v4"
+                    : "https://api.z.ai/api/paas/v4",
+                completion: completion
+            )
+        case .stepfun:
+            coordinator.saveAndVerifyStepFun(
+                apiKey: values["apiKey"] ?? "",
+                completion: completion
+            )
+        case .jev:
+            let balanceText = (values["balance"] ?? "")
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+            coordinator.saveAndVerifyJev(
+                apiKey: values["apiKey"] ?? "",
+                balance: Double(balanceText),
+                completion: completion
+            )
+        case .cline:
+            coordinator.saveAndVerifyCline(apiKey: values["apiKey"] ?? "", completion: completion)
+        case .opencodeGo:
+            coordinator.saveAndVerifyOpenCodeGo(
+                apiKey: (values["apiKey"] ?? "").trimmingCharacters(in: .whitespacesAndNewlines),
+                workspaceId: (values["workspaceId"] ?? "").trimmingCharacters(in: .whitespacesAndNewlines),
+                completion: completion
+            )
+        case .claude:
+            coordinator.importClaudeFromPaste(draft.pasteText, completion: completion)
+        case .grok:
+            coordinator.importGrokFromPaste(draft.pasteText, completion: completion)
+        case .codex, .grokBot:
+            completion(false)
+        }
+    }
+
+    func draftBinding(for id: SubscriptionProviderID) -> Binding<ProviderConfigDraft> {
+        Binding(
+            get: { configDrafts[id] ?? ProviderConfigDraft() },
+            set: { newValue in
+                var copy = configDrafts
+                copy[id] = newValue
+                configDrafts = copy
+            }
         )
+    }
+
+    /// 配置窗关闭后的统一收尾: 复位草稿/确认层, 并对未保存凭据的新添加项回滚空条目.
+    func finalizeProviderConfigClose() {
+        configDrafts.removeAll()
+        configConfirmation = nil
+        configRenameRequest = nil
+        if let pending = pendingNewSubscriptionProvider {
+            _ = coordinator.rollbackAddedSubscriptionProviderIfUnconfigured(pending)
+            pendingNewSubscriptionProvider = nil
+        }
     }
 
     /// 订阅套餐标签 (C024): 套餐名从仪表盘移入设置中心后的小型描边标签.
@@ -623,101 +617,6 @@ extension SettingsView {
         }
     }
 
-    /// 账号状态文案 (非敏感).
-    func accountStateLabel(
-        _ summary: ProviderAccountSummary
-    ) -> some View {
-        let (text, icon): (String, String)
-        switch summary.authorizationState {
-        case .connected:
-            text = "已连接"
-            icon = "checkmark.circle.fill"
-        case .needsReauthorization:
-            text = "需要重新登录"
-            icon = "exclamationmark.triangle.fill"
-        case .revoked:
-            text = "已撤销"
-            icon = "xmark.circle.fill"
-        }
-        return Label(text, systemImage: icon)
-            .font(.caption)
-            .foregroundStyle(summary.authorizationState == .connected
-                ? Color.secondary : Color.orange)
-            .accessibilityLabel("\(summary.displayName) 状态: \(text)")
-    }
-
-    /// 非 API key 类 provider 的管理 section, 仅用于通用配置外壳;
-    /// API key 类 (Kimi/DeepSeek/火山/智谱) 已由 APIKeyProviderConfigDialog 接管.
-    @ViewBuilder
-    func subscriptionProviderManagement(
-        _ id: SubscriptionProviderID
-    ) -> some View {
-        switch id {
-        case .kimi, .deepseek, .volcengine, .zhipu, .stepfun, .jev, .cline, .opencodeGo:
-            // 对话框版表单已接管, 通用外壳不会走到这里.
-            EmptyView()
-        case .codex:
-            CodexProviderSettingsSection(
-                showsCodexCCImportConfirm: $showsCodexCCImportConfirm,
-                onRemove: { removeSubscriptionProvider(.codex) },
-                onRemoveAccount: { accountID, displayName in
-                    accountRemovalRequest = AccountRemovalRequest(
-                        provider: .codex,
-                        accountID: accountID,
-                        displayName: displayName
-                    )
-                },
-                onRenameAccount: { accountID, displayName in
-                    accountRenameRequest = AccountRenameRequest(
-                        provider: .codex,
-                        accountID: accountID,
-                        displayName: displayName,
-                        existingDisplayNames: model.codexAccountStatuses.map(\.displayName)
-                    )
-                }
-            )
-        case .claude:
-            ClaudeProviderSettingsSection(
-                claudePasteText: $claudePasteText,
-                claudeEditing: $claudeEditing,
-                onRemove: { removeSubscriptionProvider(.claude) }
-            )
-        case .grok:
-            GrokProviderSettingsSection(
-                grokPasteText: $grokPasteText,
-                grokEditing: $grokEditing,
-                onRemove: { removeSubscriptionProvider(.grok) }
-            )
-        case .grokBot:
-            GrokBotProviderSettingsSection(
-                onRemove: { removeSubscriptionProvider(.grokBot) },
-                onRemoveAccount: { accountID, displayName in
-                    accountRemovalRequest = AccountRemovalRequest(
-                        provider: .grokBot,
-                        accountID: accountID,
-                        displayName: displayName
-                    )
-                },
-                onRenameAccount: { accountID, displayName in
-                    accountRenameRequest = AccountRenameRequest(
-                        provider: .grokBot,
-                        accountID: accountID,
-                        displayName: displayName,
-                        existingDisplayNames: (model.providerAccountSummaries[.grokBot] ?? [])
-                            .map(\.displayName)
-                    )
-                }
-            )
-        }
-    }
-
-    /// 移除 provider: 凭证与配置由 coordinator 处理 (fail-closed),
-    /// 成功后该行从列表消失并回到添加 Picker.
-    func removeSubscriptionProvider(_ id: SubscriptionProviderID) {
-        coordinator.removeSubscriptionProvider(id)
-        addedSubscriptionProviders.remove(id)
-    }
-
     /// 调整订阅 provider 在列表中的顺序; 顺序同时作用于面板用量卡展示.
     func moveSubscriptionProvider(
         _ dragged: SubscriptionProviderID,
@@ -732,5 +631,4 @@ extension SettingsView {
         guard updated != current else { return }
         coordinator.setSubscriptionProviderOrder(updated)
     }
-
 }

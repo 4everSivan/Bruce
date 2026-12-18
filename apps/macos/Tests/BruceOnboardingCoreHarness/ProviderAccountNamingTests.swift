@@ -20,16 +20,20 @@ extension BruceOnboardingCoreHarness {
         )
         try coreExpect(restored == "Kimi · 账号 1", "恢复默认应保留原序号: \(restored)")
 
-        // StepFun 国际站使用独立站点前缀.
-        let global = ProviderAccountNaming.defaultDisplayName(
+        // StepFun 已只支持国内站, 使用统一前缀 "StepFun".
+        let step = ProviderAccountNaming.defaultDisplayName(
             for: .stepfun,
-            existingDisplayNames: ["StepFun (国际) · 账号 1"],
-            stepFunGlobal: true
+            existingDisplayNames: ["StepFun · 账号 1"]
         )
         try coreExpect(
-            global == "StepFun (国际) · 账号 2",
-            "StepFun 国际站默认名错误: \(global)"
+            step == "StepFun · 账号 2",
+            "StepFun 默认名错误: \(step)"
         )
+        let stepComposed = ProviderAccountNaming.compose(
+            provider: .stepfun,
+            label: "工作"
+        )
+        try coreExpect(stepComposed == "StepFun · 工作", "StepFun 名称组合错误: \(stepComposed)")
 
         // 标签内部的 " · " 不得被当作 Provider 分隔符.
         let label = ProviderAccountNaming.label(
@@ -75,20 +79,10 @@ extension BruceOnboardingCoreHarness {
             "排除自身后不应判为重复"
         )
 
-        // StepFun 换站点保留标签, 只重建前缀.
-        let reconciled = ProviderAccountNaming.reconciledStepFunDisplayName(
-            existingDisplayName: "StepFun · 工作",
-            newDisplayName: "StepFun (国际) · 账号 9"
-        )
-        try coreExpect(
-            reconciled == "StepFun (国际) · 工作",
-            "StepFun 站点前缀重建错误: \(reconciled)"
-        )
-
-        // 站点判定只认名称开头的站点前缀, 自定义标签里的「国际」不得误判.
+        // StepFun 旧国际站显示名仅作展示兼容判定; 新账号使用统一前缀.
         try coreExpect(
             ProviderAccountNaming.isStepFunGlobalDisplayName("StepFun (国际) · 工作"),
-            "国际站前缀应命中"
+            "历史国际站前缀应命中"
         )
         try coreExpect(
             ProviderAccountNaming.isStepFunGlobalDisplayName("StepFun 国际站 · 工作"),
@@ -139,7 +133,7 @@ extension BruceOnboardingCoreHarness {
         try coreExpect(record?.displayName == "Kimi · 工作", "record 自定义名被覆盖")
         try coreExpect(record?.credentialJSON == "key-2", "重复保存应更新凭证")
 
-        // StepFun: 换站点只换前缀, 标签保留.
+        // StepFun: 重复保存同样保留自定义名 (C278 起无站点前缀重建).
         let stepFun = ProviderAccountStore(
             provider: .stepfun,
             credentialStore: InMemoryCredentialStore()
@@ -147,19 +141,80 @@ extension BruceOnboardingCoreHarness {
         _ = try stepFun.addAccount(
             accountID: "step-a",
             displayName: "StepFun · 账号 1",
-            credentialJSON: "token-a"
+            credentialJSON: StepFunCredential.encode(apiKey: "sk-step-a")
         )
         try stepFun.renameAccount(accountID: "step-a", displayName: "StepFun · 工作")
         try stepFun.upsertAccount(
             accountID: "step-a",
-            displayName: "StepFun (国际) · 账号 2",
-            credentialJSON: "token-a"
+            displayName: "StepFun · 账号 2",
+            credentialJSON: StepFunCredential.encode(apiKey: "sk-step-a")
         )
         let stepIndex = try stepFun.loadIndex()
         try coreExpect(
-            stepIndex.entry(for: "step-a")?.displayName == "StepFun (国际) · 工作",
-            "StepFun 换站点未保留标签: \(stepIndex.entry(for: "step-a")?.displayName ?? "nil")"
+            stepIndex.entry(for: "step-a")?.displayName == "StepFun · 工作",
+            "StepFun 重复保存未保留标签: \(stepIndex.entry(for: "step-a")?.displayName ?? "nil")"
         )
+    }
+
+    /// C278: StepFun 新 API Key 形状编码/解析 + 旧网页登录令牌账号清理不触碰其他 Provider.
+    static func stepfunCredentialShapeAndLegacyPurge() throws {
+        let encoded = StepFunCredential.encode(apiKey: "  sk-stepfun-123  ")
+        try coreExpect(
+            StepFunCredential.apiKey(from: encoded) == "sk-stepfun-123",
+            "StepFun API Key 编码解析往返失败: \(encoded)"
+        )
+        try coreExpect(!StepFunCredential.isLegacy(encoded), "新形状不应判为 legacy")
+        try coreExpect(StepFunCredential.isLegacy("old-oasis-token"), "裸旧令牌应判为 legacy")
+        try coreExpect(
+            StepFunCredential.isLegacy(#"{"token":"old","site":"domestic","is_global":false}"#),
+            "旧 token 对象应判为 legacy"
+        )
+        try coreExpect(
+            StepFunCredential.apiKey(from: "old-oasis-token") == nil,
+            "裸旧令牌不得被当作 API Key"
+        )
+
+        let store = InMemoryCredentialStore()
+        let stepFun = ProviderAccountStore(provider: .stepfun, credentialStore: store)
+        _ = try stepFun.addAccount(
+            accountID: "new",
+            displayName: "StepFun · 账号 1",
+            credentialJSON: StepFunCredential.encode(apiKey: "sk-new")
+        )
+        _ = try stepFun.addAccount(
+            accountID: "legacy-raw",
+            displayName: "StepFun · 旧 1",
+            credentialJSON: "old-oasis-token"
+        )
+        _ = try stepFun.addAccount(
+            accountID: "legacy-json",
+            displayName: "StepFun (国际) · 旧 2",
+            credentialJSON: #"{"token":"old","site":"global","is_global":true}"#
+        )
+        // 其他 Provider 的账号不得被清理.
+        let kimi = ProviderAccountStore(provider: .kimi, credentialStore: store)
+        _ = try kimi.addAccount(
+            accountID: "kimi-1",
+            displayName: "Kimi · 账号 1",
+            credentialJSON: "sk-kimi"
+        )
+
+        let removed = try stepFun.purgeLegacyStepFunAccounts()
+        try coreExpect(removed == 2, "应清理 2 个旧 StepFun 账号, got \(removed)")
+        let remaining = try stepFun.loadIndex().accounts.map(\.accountID)
+        try coreExpect(remaining == ["new"], "新 API Key 账号须保留: \(remaining)")
+        try coreExpect(
+            (try? stepFun.loadRecord(for: "legacy-raw")) == nil,
+            "旧账号 record 应删除"
+        )
+        let kimiAccounts = try kimi.loadIndex().accounts.map(\.accountID)
+        try coreExpect(kimiAccounts == ["kimi-1"], "清理不得触碰其他 Provider: \(kimiAccounts)")
+        let secondPurge = try stepFun.purgeLegacyStepFunAccounts()
+        try coreExpect(secondPurge == 0, "重复清理应幂等")
+
+        // 非 stepfun store 调用不得清理任何账号.
+        let kimiPurge = try kimi.purgeLegacyStepFunAccounts()
+        try coreExpect(kimiPurge == 0, "非 StepFun store 不得执行清理")
     }
 
     /// Codex customName 优先级、index 透传与旧 v2 记录兼容.

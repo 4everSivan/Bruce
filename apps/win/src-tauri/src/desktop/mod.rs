@@ -35,6 +35,8 @@ pub fn run() {
         .setup(move |app| {
             // C252: 旧版明文凭据在启动时原地迁移为 DPAPI 密文 (非 Windows 为 no-op)。
             let _ = crate::credentials::migrate_plaintext_credentials(&paths::data_root());
+            // C278: 旧 StepFun 网页登录令牌记录自动删除, 不触碰其他 Provider。
+            let _ = crate::credentials::purge_legacy_stepfun_accounts(&paths::data_root());
             // 调度控制状态 (托盘菜单/命令/热键共享)。
             let control = SchedulerControl::new();
             if let Ok(mut state) = control.snapshot.lock() {
@@ -112,11 +114,6 @@ pub fn run() {
             commands::credentials::remove_provider_credentials,
             commands::credentials::ccswitch_status,
             commands::credentials::import_volcengine_from_ccswitch,
-            commands::stepfun::stepfun_web_login_open,
-            commands::stepfun::stepfun_web_login_action,
-            commands::stepfun::stepfun_web_login_poll,
-            commands::stepfun::stepfun_web_login_clear_session,
-            commands::stepfun::stepfun_web_login_close,
             commands::dashboard::refresh_now,
             commands::dashboard::refresh_subscription,
             commands::dashboard::refresh_agent_usage_local,

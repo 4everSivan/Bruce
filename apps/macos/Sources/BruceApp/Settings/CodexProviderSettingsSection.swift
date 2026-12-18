@@ -2,32 +2,21 @@ import BruceAppCore
 import BruceOnboardingCore
 import SwiftUI
 
-/// Codex 订阅管理区: 设备码登录 / 本机与 CC Switch 发现 / 账号状态 (layout-identical extract).
+/// Codex 订阅管理区内容壳: 设备码登录 / 本机与 CC Switch 发现.
+/// 账号列表与重新授权入口由 `ProviderConfigSheet` 统一账号区承载 (C278).
 struct CodexProviderSettingsSection: View {
     @EnvironmentObject private var model: AppModel
     @EnvironmentObject private var coordinator: OnboardingCoordinator
 
-    @Binding var showsCodexCCImportConfirm: Bool
-    var onRemove: () -> Void
-    var onRemoveAccount: (String, String) -> Void
-    var onRenameAccount: (String, String) -> Void
+    var onRequestCCSwitchDiscovery: () -> Void
+
+    private var busy: Bool {
+        model.busySubscriptionProviders.contains(.codex)
+    }
 
     var body: some View {
-        let busy = model.busySubscriptionProviders.contains(.codex)
-
-        return managementStack {
-            if let summary = model.codexAccountSummary, summary.count > 0 {
-                let shown = summary.emailPrefixes.prefix(5).joined(separator: ", ")
-                let suffix = summary.emailPrefixes.count > 5 ? " 等" : ""
-                Text("已发现 \(summary.count) 个账号: \(shown)\(suffix)")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            }
-            managementActionRow(
-                configured: model.subscriptionProviders[.codex] != nil,
-                removeHint: "从列表移除 Codex 订阅",
-                remove: onRemove
-            ) {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 8) {
                 Button("登录新账号") {
                     coordinator.loginCodexNewAccount()
                 }
@@ -43,7 +32,7 @@ struct CodexProviderSettingsSection: View {
             }
             if coordinator.codexCCAccountsFileExists() {
                 Button("发现 CC Switch 账号") {
-                    showsCodexCCImportConfirm = true
+                    onRequestCCSwitchDiscovery()
                 }
                 .disabled(busy)
                 .accessibilityHint("只读发现 CC Switch 管理的 Codex 账号元数据, 不导入登录令牌")
@@ -54,7 +43,6 @@ struct CodexProviderSettingsSection: View {
                 linkTitle: "打开 Codex 设备码登录页",
                 linkURL: URL(string: "https://auth.openai.com/codex/device")
             ))
-            codexAccountStatusesList
             // 迁移结果提示 (任务 7): 阻断性错误显示可操作提示, 不泄露
             // 账号 ID/邮箱/token 或 Keychain 名称.
             if let message = model.codexMigrationStatus.userMessage {
@@ -74,82 +62,7 @@ struct CodexProviderSettingsSection: View {
                     cancel: { coordinator.cancelCodexLogin() }
                 )
             }
-            // 就地错误: 登录 / 导入 / 写入失败均按 provider 归因, 不回显 token.
-            SubscriptionInlineErrorView(provider: .codex)
         }
-    }
-
-    /// Codex 账号级状态列表: 区分 connected / needsReauthorization /
-    /// storageBlocked; needsReauthorization 提供"在 Bruce 中重新授权"操作
-    /// (复用设备码登录流程). 只展示脱敏账号名与状态, 不显示 token 或完整账号 ID.
-    @ViewBuilder
-    private var codexAccountStatusesList: some View {
-        let statuses = model.codexAccountStatuses
-        let busy = model.busySubscriptionProviders.contains(.codex)
-        if !statuses.isEmpty {
-            ForEach(Array(statuses.enumerated()), id: \.element.accountID) {
-                _, status in
-                HStack(spacing: 6) {
-                    Text(status.displayName)
-                        .font(.caption)
-                        .lineLimit(1)
-                    Spacer()
-                    accountStatusLabel(status)
-                    if status.authorizationState == .needsReauthorization {
-                        Button("重新授权") {
-                            coordinator.loginCodexNewAccount()
-                        }
-                        .font(.caption)
-                        .accessibilityHint("在浏览器中重新完成该账号的 Codex 官方设备码登录")
-                    }
-                    Button {
-                        onRenameAccount(status.accountID, status.displayName)
-                    } label: {
-                        Image(systemName: "pencil")
-                            .foregroundStyle(.secondary)
-                    }
-                    .buttonStyle(.borderless)
-                    .accessibilityLabel("重命名账号 \(status.displayName)")
-                    Button {
-                        onRemoveAccount(status.accountID, status.displayName)
-                    } label: {
-                        Image(systemName: "xmark.circle")
-                            .foregroundStyle(.secondary)
-                    }
-                    .buttonStyle(.borderless)
-                    .disabled(busy)
-                    .accessibilityLabel("移除账号 \(status.displayName)")
-                }
-                .padding(.vertical, 2)
-            }
-        }
-    }
-
-    /// 账号授权状态文案 (非敏感, 不含 token/完整账号 ID).
-    private func accountStatusLabel(_ status: CodexAccountStatus) -> some View {
-        let (text, icon): (String, String)
-        switch status.authorizationState {
-        case .connected:
-            if status.storageBlocked {
-                text = "存储异常, 正在重试"
-                icon = "exclamationmark.triangle.fill"
-            } else {
-                text = "已连接"
-                icon = "checkmark.circle.fill"
-            }
-        case .needsReauthorization:
-            text = "需要重新授权"
-            icon = "exclamationmark.triangle.fill"
-        case .revoked:
-            text = "已撤销"
-            icon = "xmark.circle.fill"
-        }
-        let isHealthy = status.authorizationState == .connected
-            && !status.storageBlocked
-        return Label(text, systemImage: icon)
-            .font(.caption)
-            .foregroundStyle(isHealthy ? Color.secondary : Color.orange)
-            .accessibilityLabel("\(status.displayName) 状态: \(text)")
     }
 
     /// 设备码登录展示: 一次性验证码大字 + 打开登录页 + 轮询状态.

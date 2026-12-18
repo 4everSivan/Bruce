@@ -527,7 +527,7 @@ extension BruceOnboardingCoreHarness {
         )
     }
 
-    // MARK: - StepFun (Step Plan Token)
+    // MARK: - StepFun (官方 API Key, C278)
 
     static func stepfunCredentialAccountsAndRegistry() throws {
         try coreExpect(
@@ -548,14 +548,14 @@ extension BruceOnboardingCoreHarness {
 
     static func stepfunEvaluatorValidAndMalformed() throws {
         try coreExpect(
-            ProviderConnectionVerifier.verifyStepFunTokenFormat("oasis-test-token-123") == .ok,
-            "正常 token 应为 ok"
+            ProviderConnectionVerifier.verifyStepFunAPIKeyFormat("sk-stepfun-test-123") == .ok,
+            "正常 API Key 应为 ok"
         )
-        guard case .failed = ProviderConnectionVerifier.verifyStepFunTokenFormat("") else {
-            throw CoreTestFailure.expectation("空 token 应 failed")
+        guard case .failed = ProviderConnectionVerifier.verifyStepFunAPIKeyFormat("") else {
+            throw CoreTestFailure.expectation("空 API Key 应 failed")
         }
-        guard case .failed = ProviderConnectionVerifier.verifyStepFunTokenFormat("token with spaces") else {
-            throw CoreTestFailure.expectation("带空格 token 应 failed")
+        guard case .failed = ProviderConnectionVerifier.verifyStepFunAPIKeyFormat("key with spaces") else {
+            throw CoreTestFailure.expectation("带空格 API Key 应 failed")
         }
     }
 

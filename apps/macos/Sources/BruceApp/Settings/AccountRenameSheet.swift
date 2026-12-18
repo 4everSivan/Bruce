@@ -13,12 +13,7 @@ struct AccountRenameRequest: Identifiable {
     /// 同 Provider 其他账号的完整显示名 (含当前账号自身, 校验时按 displayName 排除).
     let existingDisplayNames: [String]
 
-    var id: String { "\(provider.rawValue):\(accountID)" }
-
-    /// StepFun 站点前缀从现有名称判定; 其他 Provider 忽略.
-    var stepFunGlobal: Bool {
-        provider == .stepfun
-            && ProviderAccountNaming.isStepFunGlobalDisplayName(displayName)
+    var id: String { "\(provider.rawValue):\(accountID)"
     }
 }
 
@@ -46,10 +41,7 @@ struct AccountRenameSheet: View {
     }
 
     private var prefix: String {
-        ProviderAccountNaming.displayPrefix(
-            for: request.provider,
-            stepFunGlobal: request.stepFunGlobal
-        )
+        ProviderAccountNaming.displayPrefix(for: request.provider)
     }
 
     var body: some View {
@@ -102,8 +94,7 @@ struct AccountRenameSheet: View {
             let normalized = try ProviderAccountNaming.validateLabel(trimmed)
             let candidate = ProviderAccountNaming.compose(
                 provider: request.provider,
-                label: normalized,
-                stepFunGlobal: request.stepFunGlobal
+                label: normalized
             )
             guard ProviderAccountNaming.fitsCollectorLimit(candidate) else {
                 throw ProviderAccountNamingError.tooLong

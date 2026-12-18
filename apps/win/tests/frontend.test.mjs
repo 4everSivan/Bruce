@@ -1005,7 +1005,9 @@ test("credential accounts are keyed objects and save clears secret inputs", asyn
   assert.equal(call.args.field, "kimiQuotaAccounts");
   assert.match(call.args.accountId, /^kimi-[0-9a-f]{8}$/);
   assert.equal(call.args.payload.api_key, "fixture-secret");
-  assert.equal(app.node("cfg-kimi-apiKey").value, "");
+  // C278: 保存并验证成功即关闭配置弹窗, 输入随弹窗销毁.
+  assert.equal(app.node("provider-dialog").classList.contains("hidden"), true, "保存成功关闭弹窗");
+  assert.equal(app.node("cfg-kimi-apiKey"), null, "关闭后不残留输入节点");
   assert.doesNotMatch(app.document.body.textContent, /fixture-secret/);
 });
 
@@ -1820,6 +1822,9 @@ test("verification ok enables and failed / needsRelogin disables, and the switch
   assert.deepEqual(app.state.settings.enabledProviders, ["kimi"]);
   assert.equal(app.node("provider-kimi").checked, true, "开关随验证结果打开");
 
+  // C278: 保存成功关闭弹窗; 重新证实需再开配置窗.
+  assert.equal(app.node("provider-dialog").classList.contains("hidden"), true);
+  await app.node("provider-configure-kimi").click();
   next = { status: "failed", reason: "API key 无效或已过期" };
   await app.node("cfg-reverify-kimi").click();
   assert.equal(app.state.settings.subscriptionProviders.kimi.enabled, false, "验证 failed → 禁用");
@@ -1915,33 +1920,34 @@ test("local CLI follow counts as configured for the switch, dialog and verificat
   assert.equal(absent.node("cfg-reverify-claude"), null);
 });
 
-test("StepFun site is written only when explicitly chosen (C093)", async () => {
-  const unselected = await boot({
+test("StepFun official API Key form replaces Oasis token and web login (C278)", async () => {
+  const app = await boot({
     html: "settings.html",
     settings: { ...defaults, enabledProviders: ["stepfun"] },
   });
-  await unselected.node("provider-configure-stepfun").click();
-  assert.equal(unselected.node("cfg-stepfun-site-domestic").checked, false, "站点默认不预选");
-  assert.equal(unselected.node("cfg-stepfun-site-global").checked, false, "站点默认不预选");
-  unselected.node("cfg-stepfun-token").value = "fixture-oasis-token";
-  await unselected.node("cfg-stepfun-token").dispatch("input");
-  await unselected.node("cfg-save-stepfun").click();
-  const saved = unselected.calls.filter(call => call.command === "save_credential_account").pop();
-  assert.equal("site" in saved.args.payload, false, "未选择站点时不写入 site, 交由采集端按令牌推导");
-  assert.equal("is_global" in saved.args.payload, false);
+  const row = [...app.node("setting-providers").querySelectorAll(".provider-row")][0];
+  assert.equal(row.querySelector(".provider-sub").textContent, "API Key", "StepFun 凭证形态为 API Key");
+  await app.node("provider-configure-stepfun").click();
+  assert.ok(app.node("cfg-stepfun-apiKey"), "API Key 输入框存在");
+  assert.equal(app.node("cfg-stepfun-token"), null, "旧 Oasis-Token 输入框已移除");
+  assert.equal(app.node("cfg-stepfun-login-domestic"), null, "网页登录入口已移除");
+  assert.equal(app.node("cfg-stepfun-login-global"), null, "国际站入口已移除");
+  assert.equal(app.node("cfg-stepfun-site-domestic"), null, "站点选择器已移除");
+  assert.match(app.node("provider-dialog").textContent, /在 StepFun 开放平台获取官方 API Key/);
+  assert.match(app.node("provider-dialog").textContent, /仅支持国内站/);
 
-  const chosen = await boot({
-    html: "settings.html",
-    settings: { ...defaults, enabledProviders: ["stepfun"] },
-  });
-  await chosen.node("provider-configure-stepfun").click();
-  chosen.node("cfg-stepfun-token").value = "fixture-oasis-token";
-  await chosen.node("cfg-stepfun-token").dispatch("input");
-  chosen.node("cfg-stepfun-site-global").checked = true;
-  await chosen.node("cfg-save-stepfun").click();
-  const explicit = chosen.calls.filter(call => call.command === "save_credential_account").pop();
-  assert.equal(explicit.args.payload.site, "global", "显式选择写入 site");
-  assert.equal(explicit.args.payload.is_global, true);
+  app.node("cfg-stepfun-apiKey").value = "sk-stepfun-fixture";
+  await app.node("cfg-stepfun-apiKey").dispatch("input");
+  await app.node("cfg-save-stepfun").click();
+  const saved = app.calls.filter(call => call.command === "save_credential_account").pop();
+  assert.equal(saved.args.field, "stepfunQuotaAccounts");
+  assert.equal(saved.args.payload.api_key, "sk-stepfun-fixture");
+  assert.equal("token" in saved.args.payload, false);
+  assert.equal("site" in saved.args.payload, false);
+  assert.equal("is_global" in saved.args.payload, false);
+  assert.ok(app.calls.some(call => call.command === "verify_subscription" && call.args.provider === "stepfun"));
+  assert.equal(app.state.settings.subscriptionProviders.stepfun.enabled, true);
+  assert.equal(app.node("provider-dialog").classList.contains("hidden"), true, "验证通过后关闭配置窗");
 });
 
 test("consent summary lists only enabled and configured providers (C094)", async () => {
@@ -2051,26 +2057,21 @@ test("rejected legacy accounts are explained in the dialog and stay out of the a
   );
 });
 
-test("re-saving the same StepFun token upserts one account and clears a stale site (C093)", async () => {
+test("re-saving the same StepFun API Key upserts one account (C278)", async () => {
   const app = await boot({ html: "settings.html", settings: { ...defaults, enabledProviders: ["stepfun"] } });
-  // 旧版行为: 站点单选默认选中并写入国内站
-  await app.node("provider-configure-stepfun").click();
-  app.node("cfg-stepfun-token").value = "fixture-oasis-token";
-  await app.node("cfg-stepfun-token").dispatch("input");
-  app.node("cfg-stepfun-site-domestic").checked = true;
-  await app.node("cfg-save-stepfun").click();
-  const first = app.calls.filter(call => call.command === "save_credential_account").pop();
-  assert.equal(first.args.payload.site, "domestic");
-
-  // 修复后再存同一 token 且不选站点: 必须 upsert 到同一账号并清除旧站点
-  await app.node("provider-configure-stepfun").click();
-  app.node("cfg-stepfun-token").value = "fixture-oasis-token";
-  await app.node("cfg-stepfun-token").dispatch("input");
-  await app.node("cfg-save-stepfun").click();
-  const second = app.calls.filter(call => call.command === "save_credential_account").pop();
-  assert.equal(second.args.accountId, first.args.accountId, "同一 token 必须落在同一账号 (不产生重复)");
-  assert.equal("site" in second.args.payload, false, "未选站点时清除旧站点, 由采集端按令牌推导");
-  assert.equal("is_global" in second.args.payload, false);
+  const save = async apiKey => {
+    await app.node("provider-configure-stepfun").click();
+    app.node("cfg-stepfun-apiKey").value = apiKey;
+    await app.node("cfg-stepfun-apiKey").dispatch("input");
+    await app.node("cfg-save-stepfun").click();
+    return app.calls.filter(call => call.command === "save_credential_account").pop();
+  };
+  const first = await save("sk-stepfun-same");
+  assert.deepEqual(JSON.parse(JSON.stringify(first.args.payload)), { api_key: "sk-stepfun-same" });
+  const second = await save("sk-stepfun-same");
+  assert.equal(second.args.accountId, first.args.accountId, "同一 API Key 必须落在同一账号 (upsert)");
+  const other = await save("sk-stepfun-other");
+  assert.notEqual(other.args.accountId, first.args.accountId, "不同 API Key 视为不同账号");
 });
 
 test("add button follows the picker and the banner uses the mac relogin wording (C096)", async () => {
@@ -2524,52 +2525,20 @@ test("opencode GO account id derives from apiKey so form re-saves upsert (C205)"
   assert.notEqual(first, other, "不同 apiKey 视为不同账号");
 });
 
-test("stepfun dialog supports embedded web login auto-capture, site switch, session clear and manual fallback (C086)", async () => {
+test("StepFun online verification failure keeps the dialog open with input and reason (C278)", async () => {
   const app = await boot({
     html: "settings.html",
-    settings: {
-      ...defaults,
-      enabledProviders: [],
-      subscriptionProviders: {
-        stepfun: { enabled: false, lastVerifiedAt: null, verificationStatus: "none", failureReason: null },
-      },
-    },
-    stepfunPoll: [
-      { status: "captured", site: "global", currentUrl: "https://platform.stepfun.ai/plan-subscribe", accountId: "stepfun-web1", message: "🎉 检测到 🌐 国际站 登录完成，已提取 Oasis-Token" },
-    ],
+    settings: { ...defaults, enabledProviders: ["stepfun"] },
+    verify: () => ({ status: "failed", reason: "API Key 无效或未订阅 Step Plan" }),
   });
   await app.node("provider-configure-stepfun").click();
-
-  // 1. 网页登录自动绑定入口与手动粘贴并存，引导与 mac 逐字对齐
-  assert.ok(app.node("cfg-stepfun-login-domestic"), "包含国内站网页登录按钮");
-  assert.ok(app.node("cfg-stepfun-login-global"), "包含国际站网页登录按钮");
-  assert.match(app.node("provider-dialog").textContent, /可点击上方一键登录自动绑定\(支持国内\/国际站\)，或控制台按 F12 复制 Cookie/);
-  assert.equal(app.node("cfg-stepfun-web-panel").classList.contains("hidden"), true, "初始隐藏网页登录控制面板");
-
-  // 2. 点击「登录国内站」打开网页窗口并展开控制面板
-  await app.node("cfg-stepfun-login-domestic").click();
-  assert.ok(app.calls.some(c => c.command === "stepfun_web_login_open" && c.args.site === "domestic"));
-  assert.equal(app.node("cfg-stepfun-web-panel").classList.contains("hidden"), false, "打开网页窗口后显示控制面板");
-  assert.equal(app.node("cfg-stepfun-web-title").textContent, "登录阶跃星辰开放平台 · 🇨🇳 国内站");
-  assert.equal(app.node("cfg-stepfun-web-url").textContent, "https://platform.stepfun.com/step-plan");
-
-  // 3. 工具栏导航与清理缓存可正常调用
-  await app.node("cfg-stepfun-web-home").click();
-  assert.ok(app.calls.some(c => c.command === "stepfun_web_login_action" && c.args.action === "home"));
-  assert.equal(app.node("cfg-stepfun-web-url").textContent, "https://platform.stepfun.com");
-  await app.node("cfg-stepfun-web-clear").click();
-  assert.ok(app.calls.some(c => c.command === "stepfun_web_login_clear_session"));
-  assert.match(app.node("cfg-stepfun-web-status").textContent, /已清空 .* 登录缓存/);
-
-  // 4. 切换到国际站，再由页面加载事件触发轮询完成自动捕获
-  await app.node("cfg-stepfun-web-site-global").click();
-  assert.ok(app.calls.some(c => c.command === "stepfun_web_login_open" && c.args.site === "global"));
-  assert.equal(app.node("cfg-stepfun-web-title").textContent, "登录阶跃星辰开放平台 · 🌐 国际站");
-
-  await app.emit("stepfun-page-load", { url: "https://platform.stepfun.ai/plan-subscribe", loading: false });
-  assert.ok(app.calls.some(c => c.command === "verify_subscription" && c.args.provider === "stepfun"), "捕获后触发订阅验证");
-  assert.equal(app.state.settings.subscriptionProviders.stepfun.enabled, true, "验证通过后启用 StepFun");
-  assert.match(app.node("provider-dialog").textContent, /StepFun · web1/, "捕获的账号进入已配置列表");
+  app.node("cfg-stepfun-apiKey").value = "sk-stepfun-bad";
+  await app.node("cfg-stepfun-apiKey").dispatch("input");
+  await app.node("cfg-save-stepfun").click();
+  assert.equal(app.node("provider-dialog").classList.contains("hidden"), false, "验证失败保留弹窗");
+  assert.equal(app.node("cfg-stepfun-apiKey").value, "sk-stepfun-bad", "验证失败保留已填输入");
+  assert.match(app.node("cfg-status").textContent, /API Key 无效或未订阅 Step Plan/, "就地展示失败原因");
+  assert.match(app.node("cfg-save-stepfun").textContent, /保存并验证/);
 });
 
 test("tray hover preview toggle persists in settings and preview.html has 420px ring flyout structure (T12)", async () => {

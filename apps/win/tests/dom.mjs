@@ -199,7 +199,7 @@ export function memoryStorage(initial = {}) {
   };
 }
 export async function settle() { await new Promise(resolve => setImmediate(resolve)); }
-export async function boot({ html = "index.html", panel = fixture, settings = defaults, reject = {}, accounts = [], rejections = [], dialogPath = "C:\\\\Users\\\\demo\\\\导出.csv", workbench = analytics, claudeLocal = { status: "followed", storedAccountCount: 0 }, verify = { status: "ok", reason: null }, grokLocal = { status: "followed", storedAccountCount: 0 }, grokBotStart = { loginId: "gb-1", loginUrl: "https://cursor.com/loginDeepControl?challenge=test&uuid=u1&mode=login&redirectTarget=cli", intervalSeconds: 0, expiresInSeconds: 600, browserOpened: true }, grokBotPoll = [{ status: "pending" }, { status: "authorized", accountId: "f827599c055f9a8a" }], codexSources = { cliAuth: true, ccSwitch: true }, codexStart = { deviceAuthId: "dev-1", userCode: "ABCD-1234", verificationUrl: "https://auth.openai.com/codex/device", intervalSeconds: 0, expiresInSeconds: 900, browserOpened: true }, codexPoll = [{ status: "pending" }, { status: "authorized", accountId: "acct-1", email: "a@b.c" }], codexImport = { added: 1 }, stepfunOpen = { site: "domestic", url: "https://platform.stepfun.com/step-plan", intervalMs: 2000 }, stepfunPoll = [{ status: "waiting", currentUrl: "https://platform.stepfun.com/step-plan", message: "等待 🇨🇳 国内站 登录完成中..." }, { status: "captured", site: "domestic", currentUrl: "https://platform.stepfun.com/step-plan", accountId: "stepfun-web1", message: "🎉 检测到 🇨🇳 国内站 登录完成，已提取 Oasis-Token" }], stepfunClear = { url: "https://platform.stepfun.com/step-plan", message: "已清空 🇨🇳 国内站 登录缓存，正在刷新..." }, pricingCatalogState = null, storage = null, pendingPane = null, requestLog = requestLogFixture } = {}) {
+export async function boot({ html = "index.html", panel = fixture, settings = defaults, reject = {}, accounts = [], rejections = [], dialogPath = "C:\\\\Users\\\\demo\\\\导出.csv", workbench = analytics, claudeLocal = { status: "followed", storedAccountCount: 0 }, verify = { status: "ok", reason: null }, grokLocal = { status: "followed", storedAccountCount: 0 }, grokBotStart = { loginId: "gb-1", loginUrl: "https://cursor.com/loginDeepControl?challenge=test&uuid=u1&mode=login&redirectTarget=cli", intervalSeconds: 0, expiresInSeconds: 600, browserOpened: true }, grokBotPoll = [{ status: "pending" }, { status: "authorized", accountId: "f827599c055f9a8a" }], codexSources = { cliAuth: true, ccSwitch: true }, codexStart = { deviceAuthId: "dev-1", userCode: "ABCD-1234", verificationUrl: "https://auth.openai.com/codex/device", intervalSeconds: 0, expiresInSeconds: 900, browserOpened: true }, codexPoll = [{ status: "pending" }, { status: "authorized", accountId: "acct-1", email: "a@b.c" }], codexImport = { added: 1 }, pricingCatalogState = null, storage = null, pendingPane = null, requestLog = requestLogFixture } = {}) {
   const htmlSource = readFileSync(resolve("apps/win/src", html), "utf8");
   const document = parseHTML(htmlSource);
   const calls = [], errors = [], events = new Map();
@@ -244,6 +244,25 @@ export async function boot({ html = "index.html", panel = fixture, settings = de
     if (command === "get_credential_rejections") return structuredClone(rejections);
     if (command === "remove_provider_credentials") {
       state.accounts = state.accounts.filter(account => account.field !== `${args.provider}QuotaAccounts`);
+      return null;
+    }
+    if (command === "save_credential_account") {
+      const { field, accountId, payload } = args;
+      const existing = state.accounts.find(account => account.field === field && account.accountId === accountId);
+      state.accounts = [
+        ...state.accounts.filter(account => !(account.field === field && account.accountId === accountId)),
+        {
+          field,
+          accountId,
+          displayName: payload?.display_name || existing?.displayName || accountId,
+          authorizationState: "connected",
+          usable: true,
+        },
+      ];
+      return null;
+    }
+    if (command === "remove_credential_account") {
+      state.accounts = state.accounts.filter(account => !(account.field === args.field && account.accountId === args.accountId));
       return null;
     }
     if (command === "plugin:dialog|save") return dialogPath;
@@ -297,29 +316,6 @@ export async function boot({ html = "index.html", panel = fixture, settings = de
       state.accounts = [...state.accounts, { field: "codexQuotaAccounts", accountId: "discovered-1", displayName: "discovered-1", authorizationState: "reauthRequired", usable: false }];
       return structuredClone(codexImport);
     }
-    // C086: StepFun 内嵌网页登录与自动抓 Cookie。
-    if (command === "stepfun_web_login_open") {
-      const site = args?.site === "global" ? "global" : "domestic";
-      const url = site === "global" ? "https://platform.stepfun.ai/plan-subscribe" : "https://platform.stepfun.com/step-plan";
-      return structuredClone({ ...stepfunOpen, site, url });
-    }
-    if (command === "stepfun_web_login_action") {
-      const url = args?.action === "home" ? "https://platform.stepfun.com" : "https://platform.stepfun.com/step-plan";
-      return { url };
-    }
-    if (command === "stepfun_web_login_poll") {
-      const next = stepfunPoll.shift() ?? { status: "waiting", currentUrl: "https://platform.stepfun.com/step-plan", message: "等待 🇨🇳 国内站 登录完成中..." };
-      if (next.status === "captured") {
-        const id = next.accountId || "stepfun-web1";
-        state.accounts = [
-          ...state.accounts.filter(a => !(a.field === "stepfunQuotaAccounts" && a.accountId === id)),
-          { field: "stepfunQuotaAccounts", accountId: id, displayName: `StepFun · ${id.split("-").pop()}`, authorizationState: "ok", usable: true },
-        ];
-      }
-      return structuredClone(next);
-    }
-    if (command === "stepfun_web_login_clear_session") return structuredClone(stepfunClear);
-    if (command === "stepfun_web_login_close") return null;
     if (command === "get_pricing_catalog_state") return structuredClone(pricingCatalogState || { source: "builtin", updatedAt: "2026-10-31", modelCount: 87, lastSyncAt: null, autoSyncEnabled: true, stage: { kind: "idle" } });
     if (command === "sync_pricing_catalog") return null;
     if (command === "restore_builtin_pricing_catalog") return null;
