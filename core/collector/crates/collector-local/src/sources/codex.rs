@@ -1,6 +1,7 @@
+use super::timing::{parse_iso_millis, scan_head_fields, LINE_HEAD_BYTES};
 use super::{
-    finish, line_may_match, number_u64, parse_json_line, scan_jsonl_file, SourceScan,
-    SourceScanError,
+    finish, line_may_match, number_u64, parse_json_line, scan_jsonl_file_with_truncated,
+    SourceScan, SourceScanError,
 };
 use crate::cache_util::{
     file_identity, fingerprint_head_tail, load_json_cache, source_roots_digest, write_json_atomic,
@@ -13,11 +14,19 @@ use crate::jsonl_cache::{
 
 /// Codex rollout 中参与聚合的行类型 (C110 解析前预筛; C190 起含单次响应记录)。
 const CODEX_NEEDLES: &[&[u8]] = &[b"turn_context", b"token_count", b"token_usage_record"];
+/// Timing lines consumed by the lightweight head scanner (no DOM).
+const CODEX_TIMING_NEEDLES: &[&[u8]] = &[
+    b"\"response_item\"",
+    b"\"event_msg\"",
+    b"\"turn_context\"",
+    b"\"token_usage_record\"",
+];
+const CODEX_SAME_FLUSH_SLACK_MS: i64 = 100;
 
 /// 头尾指纹只读的定长块 (C117): 与 jsonl 缓存的头部/尾部段大小一致。
 const CODEX_FINGERPRINT_CHUNK_BYTES: u64 = 64 * 1024;
 use crate::{ScanStats, MAX_DIRECTORY_SCAN_DEPTH};
-use collector_domain::{CollectionWindow, RequestRecord, UsageContributionBuilder};
+use collector_domain::{CollectionWindow, RequestRecord, RequestTiming, UsageContributionBuilder};
 use collector_runtime::CancellationToken;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -405,8 +414,7 @@ fn codex_request(observation: &CachedUsageObservation) -> Option<RequestRecord> 
         cache_creation: observation.cache_creation,
         cache_creation_1h: observation.cache_creation_1h,
         fidelity: "exact".to_owned(),
-        latency_ms: None,
-        first_token_ms: None,
+        timing: observation.timing,
     })
 }
 
@@ -421,32 +429,34 @@ fn merge_codex_copies<'a>(
     if let [only] = copies {
         return (only.iter().collect(), false);
     }
-    let mut chosen: HashMap<Cow<'a, str>, (usize, u64)> = HashMap::new();
+    let mut chosen: HashMap<Cow<'a, str>, (usize, u64, bool)> = HashMap::new();
     let mut disagreement = false;
     for (index, copy) in copies.iter().enumerate() {
-        let mut totals: HashMap<Cow<'a, str>, u64> = HashMap::new();
+        let mut totals: HashMap<Cow<'a, str>, (u64, bool)> = HashMap::new();
         for observation in copy.iter() {
-            let total = totals
+            let entry = totals
                 .entry(observation_dedupe_key(observation))
-                .or_default();
-            *total = total.saturating_add(observation_total(observation));
+                .or_insert((0, false));
+            entry.0 = entry.0.saturating_add(observation_total(observation));
+            entry.1 |= observation.timing.is_some();
         }
-        for (key, total) in totals {
+        for (key, (total, has_timing)) in totals {
             match chosen.entry(key) {
                 Entry::Vacant(entry) => {
-                    entry.insert((index, total));
+                    entry.insert((index, total, has_timing));
                 }
                 Entry::Occupied(mut entry) => {
-                    let best = entry.get().1;
-                    disagreement |= best != total;
-                    if total > best {
-                        entry.insert((index, total));
+                    let best_total = entry.get().1;
+                    disagreement |= best_total != total;
+                    let best_timing = entry.get().2;
+                    if total > best_total || (total == best_total && has_timing && !best_timing) {
+                        entry.insert((index, total, has_timing));
                     }
                 }
             }
         }
     }
-    let diverged = disagreement || chosen.values().any(|(index, _)| *index != 0);
+    let diverged = disagreement || chosen.values().any(|(index, _, _)| *index != 0);
     let merged = copies
         .iter()
         .enumerate()
@@ -455,7 +465,7 @@ fn merge_codex_copies<'a>(
             copy.iter().filter(move |observation| {
                 chosen
                     .get(&observation_dedupe_key(observation))
-                    .is_some_and(|(owner, _)| *owner == index)
+                    .is_some_and(|(owner, _, _)| *owner == index)
             })
         })
         .collect();
@@ -569,7 +579,7 @@ pub(crate) fn scan_codex_with_cancellation(
 /// 供同会话副本取并集 —— 升版同时让 C197 前被写成空观测的条目整体重解析一次;
 /// v3 (C191): 仅含累计计数的事件在计数回退时按新基线计量, 条目记录回退次数;
 /// v4 (C193): 计入 `cache_write_input_tokens` (单列 cache_creation, 从 input 扣除), 条目带口径哨兵。
-const CODEX_FILE_CACHE_SCHEMA: u32 = 4;
+const CODEX_FILE_CACHE_SCHEMA: u32 = 5;
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 struct CodexFileCache {
@@ -649,6 +659,132 @@ fn codex_path_key(path: &Path) -> String {
     format!("{:x}", hasher.finalize())
 }
 
+#[derive(Default)]
+struct CodexRequestTimer {
+    last_boundary_ms: Option<i64>,
+    last_token_count_ms: Option<i64>,
+    request_start_ms: Option<i64>,
+    last_model_output_ms: Option<i64>,
+    tool_output_after_model_output_ms: Option<i64>,
+    usage_record_ms: Option<i64>,
+    first_output_ms: Option<i64>,
+}
+
+impl CodexRequestTimer {
+    fn observe_line(&mut self, line: &[u8], window: &CollectionWindow) {
+        let prefix_len = line.len().min(LINE_HEAD_BYTES);
+        if !line_may_match(&line[..prefix_len], CODEX_TIMING_NEEDLES) {
+            return;
+        }
+        let fields = scan_head_fields(line);
+        let timestamp_ms = parse_iso_millis(window, fields.timestamp.as_deref());
+        let Some(timestamp_ms) = timestamp_ms else {
+            return;
+        };
+        match fields.top_type.as_deref() {
+            Some("turn_context") => self.on_boundary(timestamp_ms),
+            Some("token_usage_record") => self.usage_record_ms = Some(timestamp_ms),
+            Some("response_item") => match fields.payload_type.as_deref() {
+                Some("message") => {
+                    if fields.payload_role.as_deref() == Some("assistant") {
+                        self.on_model_output(timestamp_ms);
+                    } else {
+                        self.on_boundary(timestamp_ms);
+                    }
+                }
+                Some("reasoning") => self.on_model_output(timestamp_ms),
+                Some(kind) if kind.ends_with("_output") => self.on_tool_output(timestamp_ms),
+                Some(kind) if kind.ends_with("_call") => self.on_model_output(timestamp_ms),
+                _ => {}
+            },
+            Some("event_msg") => match fields.payload_type.as_deref() {
+                Some("task_started" | "turn_aborted") => self.on_turn_reset(timestamp_ms),
+                Some("item_completed") => {
+                    if matches!(
+                        fields.item_type.as_deref(),
+                        Some("Reasoning" | "AgentMessage")
+                    ) {
+                        if let Some(started) = fields.started_at_ms {
+                            self.first_output_ms = Some(
+                                self.first_output_ms
+                                    .map_or(started, |previous| previous.min(started)),
+                            );
+                        }
+                    }
+                }
+                _ => {}
+            },
+            _ => {}
+        }
+    }
+
+    fn on_boundary(&mut self, timestamp_ms: i64) {
+        self.last_boundary_ms = Some(
+            self.last_boundary_ms
+                .map_or(timestamp_ms, |previous| previous.max(timestamp_ms)),
+        );
+    }
+
+    fn on_tool_output(&mut self, timestamp_ms: i64) {
+        self.on_boundary(timestamp_ms);
+        if self.last_model_output_ms.is_some() {
+            self.tool_output_after_model_output_ms = Some(timestamp_ms);
+        }
+    }
+
+    fn on_model_output(&mut self, timestamp_ms: i64) {
+        let trails_token_count = self.request_start_ms.is_none()
+            && self
+                .last_token_count_ms
+                .is_some_and(|at| timestamp_ms.saturating_sub(at) <= CODEX_SAME_FLUSH_SLACK_MS);
+        if trails_token_count {
+            return;
+        }
+        if self.request_start_ms.is_none() {
+            self.request_start_ms = self.last_boundary_ms;
+        }
+        self.last_model_output_ms = Some(timestamp_ms);
+        self.tool_output_after_model_output_ms = None;
+    }
+
+    fn on_turn_reset(&mut self, timestamp_ms: i64) {
+        self.on_boundary(timestamp_ms);
+        self.request_start_ms = None;
+        self.last_model_output_ms = None;
+        self.tool_output_after_model_output_ms = None;
+        self.usage_record_ms = None;
+        self.first_output_ms = None;
+    }
+
+    fn finish_request(&mut self, token_count_ms: i64) -> Option<RequestTiming> {
+        let start_ms = self.request_start_ms.or(self.last_boundary_ms);
+        let waited_for_tools = self
+            .tool_output_after_model_output_ms
+            .is_some_and(|tool_ms| {
+                token_count_ms.saturating_sub(tool_ms) <= CODEX_SAME_FLUSH_SLACK_MS
+            });
+        let end_ms = self.usage_record_ms.take().or({
+            if waited_for_tools {
+                self.last_model_output_ms
+            } else {
+                Some(token_count_ms)
+            }
+        });
+        let first_output_ms = self.first_output_ms;
+        self.last_boundary_ms = Some(
+            self.last_boundary_ms
+                .map_or(token_count_ms, |previous| previous.max(token_count_ms)),
+        );
+        self.last_token_count_ms = Some(token_count_ms);
+        self.request_start_ms = None;
+        self.last_model_output_ms = None;
+        self.tool_output_after_model_output_ms = None;
+        self.usage_record_ms = None;
+        self.first_output_ms = None;
+        RequestTiming::estimated_between(start_ms?, end_ms?, first_output_ms)
+    }
+}
+
 /// 解析一个 Codex rollout 文件为与窗口无关的用量观测 (C117: 供按文件缓存复用)。
 ///
 /// 解析状态 (当前模型、累计高水位、重放快照去重) 只在单个文件内有效, 故文件一旦变化
@@ -670,13 +806,15 @@ fn parse_codex_file(
     let mut previous_token_signature: Option<CodexTokenSignature> = None;
     // C190: 最近一条单次响应记录 (response_id + 用量), 由下一条用量相同的 token_count 认领。
     let mut pending_record: Option<(String, CodexTokenCounters)> = None;
+    let timing_timer = std::cell::RefCell::new(CodexRequestTimer::default());
     let mut observations = Vec::new();
     // C195: 超长行前缀含结构化的 "token_count" 即为疑似用量行 (裸字面量会命中转义文本)。
-    probe.truncated_usage = scan_jsonl_file(
+    probe.truncated_usage = scan_jsonl_file_with_truncated(
         &candidate.path,
         candidate.modified,
         cancellation,
         &mut |_, _, line, stats| {
+            timing_timer.borrow_mut().observe_line(line, window);
             // C110: 只有 turn_context (模型) 与 token_count (用量) 行参与聚合
             if !line_may_match(line, CODEX_NEEDLES) {
                 stats.ignored_lines = stats.ignored_lines.saturating_add(1);
@@ -729,6 +867,11 @@ fn parse_codex_file(
             else {
                 return;
             };
+            let timing_ms = {
+                let head = scan_head_fields(&line[..line.len().min(LINE_HEAD_BYTES)]);
+                parse_iso_millis(window, head.timestamp.as_deref()).unwrap_or(timestamp)
+            };
+            let timing = timing_timer.borrow_mut().finish_request(timing_ms);
             let payload = value.get("payload").unwrap_or(&Value::Null);
             let info = payload.get("info").unwrap_or(&Value::Null);
             let model = info
@@ -825,8 +968,14 @@ fn parse_codex_file(
                 cache_creation: usage.cache_write,
                 cache_creation_1h: 0,
                 project: None,
+                timing,
             });
             stats.usage_records = stats.usage_records.saturating_add(1);
+        },
+        &mut |truncated_prefix: &[u8]| {
+            timing_timer
+                .borrow_mut()
+                .observe_line(truncated_prefix, window);
         },
         stats,
         &[b"\"token_count\""],
@@ -1123,6 +1272,7 @@ mod tests {
             cache_creation: 20,
             cache_creation_1h: 0,
             project: None,
+            timing: None,
         };
         assert_eq!(
             observation_dedupe_key(&observation).as_ref(),

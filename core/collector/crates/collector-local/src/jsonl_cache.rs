@@ -19,7 +19,7 @@ use crate::cache_util::{
     ends_with_newline, file_identity, fingerprint_range, load_json_cache, write_json_atomic,
     CacheLoad,
 };
-use collector_domain::{CollectionWindow, UsageContribution};
+use collector_domain::{CollectionWindow, RequestTiming, UsageContribution};
 use collector_runtime::CancellationToken;
 use serde::de::Error as _;
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
@@ -84,6 +84,8 @@ pub(crate) struct CachedUsageObservation {
     pub(crate) cache_creation_1h: u64,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) project: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) timing: Option<RequestTiming>,
 }
 
 fn is_zero(value: &u64) -> bool {
@@ -122,6 +124,7 @@ pub(crate) struct JsonlObservation {
     pub(crate) cache_creation: u64,
     /// cache_creation 中按 1 小时 TTL 写入的部分 (C107)。
     pub(crate) cache_creation_1h: u64,
+    pub(crate) timing: Option<RequestTiming>,
 }
 
 impl JsonlObservation {
@@ -233,6 +236,9 @@ pub(crate) struct CachedFilePayload {
     pub(crate) project: Option<String>,
     pub(crate) observations: Vec<JsonlObservation>,
     pub(crate) probe: UsageProbe,
+    /// Adapter-private incremental state (e.g. Claude tail timing context). The
+    /// generic layer only persists it; it never interprets or merges drafts.
+    pub(crate) adapter_state: Option<serde_json::Value>,
 }
 
 #[derive(Serialize)]
@@ -244,6 +250,36 @@ struct PayloadWireOut<'a> {
     observations: Vec<ObservationWireOut>,
     #[serde(rename = "u", skip_serializing_if = "UsageProbe::is_empty")]
     probe: UsageProbe,
+    #[serde(rename = "s", skip_serializing_if = "Option::is_none")]
+    adapter_state: Option<&'a serde_json::Value>,
+}
+
+#[derive(Serialize, Deserialize, Clone, Copy)]
+struct TimingWire {
+    latency_ms: i64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    first_token_ms: Option<i64>,
+    source: collector_domain::TimingSource,
+}
+
+impl From<RequestTiming> for TimingWire {
+    fn from(value: RequestTiming) -> Self {
+        Self {
+            latency_ms: value.latency_ms,
+            first_token_ms: value.first_token_ms,
+            source: value.source,
+        }
+    }
+}
+
+impl From<TimingWire> for RequestTiming {
+    fn from(value: TimingWire) -> Self {
+        Self {
+            latency_ms: value.latency_ms,
+            first_token_ms: value.first_token_ms,
+            source: value.source,
+        }
+    }
 }
 
 #[derive(Serialize)]
@@ -264,6 +300,8 @@ struct ObservationWireOut {
     cache_creation: u64,
     #[serde(rename = "h", skip_serializing_if = "is_zero")]
     cache_creation_1h: u64,
+    #[serde(rename = "q", skip_serializing_if = "Option::is_none")]
+    timing: Option<TimingWire>,
 }
 
 /// 读取侧全部字段可缺省、未知字段忽略: 旧版本条目 (字段名不同) 也能解析出来,
@@ -278,6 +316,8 @@ struct PayloadWireIn {
     observations: Vec<ObservationWireIn>,
     #[serde(rename = "u", default)]
     probe: UsageProbe,
+    #[serde(rename = "s", default)]
+    adapter_state: Option<serde_json::Value>,
 }
 
 #[derive(Deserialize)]
@@ -298,6 +338,8 @@ struct ObservationWireIn {
     cache_creation: u64,
     #[serde(rename = "h", default)]
     cache_creation_1h: u64,
+    #[serde(rename = "q", default)]
+    timing: Option<TimingWire>,
 }
 
 impl Serialize for CachedFilePayload {
@@ -321,6 +363,7 @@ impl Serialize for CachedFilePayload {
                 cache_read: observation.cache_read,
                 cache_creation: observation.cache_creation,
                 cache_creation_1h: observation.cache_creation_1h,
+                timing: observation.timing.map(TimingWire::from),
             });
         }
         PayloadWireOut {
@@ -328,6 +371,7 @@ impl Serialize for CachedFilePayload {
             models,
             observations,
             probe: self.probe,
+            adapter_state: self.adapter_state.as_ref(),
         }
         .serialize(serializer)
     }
@@ -364,12 +408,14 @@ impl<'de> Deserialize<'de> for CachedFilePayload {
                 cache_read: observation.cache_read,
                 cache_creation: observation.cache_creation,
                 cache_creation_1h: observation.cache_creation_1h,
+                timing: observation.timing.map(RequestTiming::from),
             });
         }
         Ok(Self {
             project: wire.project,
             observations,
             probe: wire.probe,
+            adapter_state: wire.adapter_state,
         })
     }
 }
@@ -407,6 +453,7 @@ pub(crate) trait JsonlCacheAdapter {
 
     fn source_id(&self) -> &'static str;
 
+    #[allow(clippy::too_many_arguments)]
     fn parse_file(
         &self,
         path: &Path,
@@ -415,6 +462,7 @@ pub(crate) trait JsonlCacheAdapter {
         window: &CollectionWindow,
         cancellation: &CancellationToken,
         stats: &mut ScanStats,
+        previous: Option<&CachedFilePayload>,
     ) -> Result<CachedFilePayload, SourceScanError>;
 
     /// 合并追加段的观测值 (默认直接拼接; Grok 以文件 mtime 为时间戳, 需整体重打)。
@@ -424,11 +472,13 @@ pub(crate) trait JsonlCacheAdapter {
         appended: CachedFilePayload,
         _modified: f64,
     ) -> CachedFilePayload {
+        let previous_state = previous.adapter_state;
         let mut observations = previous.observations;
         observations.extend(appended.observations);
         CachedFilePayload {
             project: appended.project,
             observations,
+            adapter_state: appended.adapter_state.or(previous_state),
             ..CachedFilePayload::default()
         }
     }
@@ -756,6 +806,7 @@ fn process_file<A: JsonlCacheAdapter>(
                 &state.config.window,
                 state.cancellation,
                 &mut state.stats,
+                Some(&entry.payload),
             ) {
                 Ok(appended) => {
                     let previous = std::mem::take(&mut entry.payload);
@@ -806,6 +857,7 @@ fn process_file<A: JsonlCacheAdapter>(
         &state.config.window,
         state.cancellation,
         &mut state.stats,
+        None,
     ) {
         Ok(payload) => payload,
         Err(SourceScanError::Runtime(error)) => return Err(error.into()),
@@ -1053,6 +1105,34 @@ pub(crate) fn scan_jsonl_file_from_offset<F>(
 where
     F: FnMut(&Path, &[u8], &mut ScanStats),
 {
+    let mut no_truncated = |_: &[u8]| {};
+    scan_jsonl_file_from_offset_with_truncated(
+        path,
+        start_offset,
+        cancellation,
+        stats,
+        usage_needles,
+        &mut callback,
+        &mut no_truncated,
+    )
+}
+
+/// Same as [`scan_jsonl_file_from_offset`] but also feeds the bounded prefix of
+/// an over-limit truncated line to a timing observer.
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn scan_jsonl_file_from_offset_with_truncated<F, T>(
+    path: &Path,
+    start_offset: u64,
+    cancellation: &CancellationToken,
+    stats: &mut ScanStats,
+    usage_needles: &[&[u8]],
+    callback: &mut F,
+    truncated_callback: &mut T,
+) -> Result<u32, SourceScanError>
+where
+    F: FnMut(&Path, &[u8], &mut ScanStats),
+    T: FnMut(&[u8]),
+{
     let mut truncated_usage = 0_u32;
     cancellation.check()?;
     let mut file = File::open(path)?;
@@ -1072,6 +1152,7 @@ where
             if line_may_match(&line_buffer, usage_needles) {
                 truncated_usage = truncated_usage.saturating_add(1);
             }
+            truncated_callback(&line_buffer);
             continue;
         }
         let line = trim_line_end(&line_buffer);

@@ -12,9 +12,10 @@ use crate::sqlite_cache::{
 use crate::ScanStats;
 use collector_domain::{
     request_log_cutoff_millis, CollectionWindow, RequestRecord, RequestRowCollector, RequestRows,
-    UsageContribution, UsageContributionBuilder,
+    RequestTiming, UsageContribution, UsageContributionBuilder,
 };
 use collector_runtime::CancellationToken;
+use rusqlite::types::ValueRef;
 use rusqlite::Connection;
 use rusqlite::OpenFlags;
 use serde::{Deserialize, Serialize};
@@ -402,6 +403,11 @@ struct ZCodeRow {
     cache_read: Option<i64>,
     directory: Option<String>,
     task_type: Option<String>,
+    /// Optional native timing columns (request-log path only; aggregate keeps
+    /// reading the shared ten-column projection).
+    duration_ms: Option<i64>,
+    time_to_first_token_ms: Option<i64>,
+    status: Option<String>,
 }
 
 /// Normalized token quadrants of one ZCode row.
@@ -410,6 +416,37 @@ struct ZCodeTokens {
     output: u64,
     cache_read: u64,
     cache_creation: u64,
+}
+
+fn zcode_millis_column(row: &rusqlite::Row<'_>, index: usize) -> Option<i64> {
+    match row.get_ref(index).ok()? {
+        ValueRef::Integer(value) => Some(value),
+        ValueRef::Real(value) if value.is_finite() && value >= 0.0 => Some(value.round() as i64),
+        _ => None,
+    }
+}
+
+fn zcode_optional_timing_projection(
+    connection: &Connection,
+) -> Result<(String, String, String), SourceScanError> {
+    let columns = sqlite_table_columns(connection, "model_usage")?;
+    let has = |name: &str| columns.iter().any(|(column, _)| column == name);
+    let duration = if has("duration_ms") {
+        "m.duration_ms"
+    } else {
+        "NULL"
+    };
+    let first_token = if has("time_to_first_token_ms") {
+        "m.time_to_first_token_ms"
+    } else {
+        "NULL"
+    };
+    let status = if has("status") { "m.status" } else { "NULL" };
+    Ok((
+        duration.to_owned(),
+        first_token.to_owned(),
+        status.to_owned(),
+    ))
 }
 
 impl ZCodeRow {
@@ -428,7 +465,31 @@ impl ZCodeRow {
             cache_read: row.get(7)?,
             directory: row.get(8)?,
             task_type: row.get(9)?,
+            duration_ms: None,
+            time_to_first_token_ms: None,
+            status: None,
         })
+    }
+
+    /// Request-row projection with optional timing columns. Numeric columns are
+    /// read via `ValueRef` so a REAL/odd value cannot fail the whole scan.
+    fn read_request(row: &rusqlite::Row<'_>) -> rusqlite::Result<Self> {
+        let mut parsed = Self::read(row)?;
+        parsed.duration_ms = zcode_millis_column(row, 10);
+        parsed.time_to_first_token_ms = zcode_millis_column(row, 11);
+        parsed.status = match row.get_ref(12) {
+            Ok(ValueRef::Text(bytes)) => Some(String::from_utf8_lossy(bytes).into_owned()),
+            _ => None,
+        };
+        Ok(parsed)
+    }
+
+    fn timing(&self) -> Option<RequestTiming> {
+        if self.status.as_deref() == Some("running") {
+            return None;
+        }
+        let latency_ms = self.duration_ms.filter(|value| *value > 0)?;
+        RequestTiming::native(latency_ms, self.time_to_first_token_ms)
     }
 
     /// ZCode's `input_tokens` includes cache reads and writes, and reasoning is
@@ -555,6 +616,9 @@ impl ZCodeSqliteAdapter {
                         cache_read: row.get(6)?,
                         directory: row.get(7)?,
                         task_type: row.get(8)?,
+                        duration_ms: None,
+                        time_to_first_token_ms: None,
+                        status: None,
                     })
                 })
                 .map_err(|_| sqlite_query_error("zcode model_usage query failed"))?;
@@ -750,7 +814,7 @@ pub fn scan_zcode_cached(
 /// C260: ZCode 请求行侧缓存 —— 库签名不变时直接复用上次的全表扫描结果,
 /// 避免每轮刷新都重开外部库扫 30 天明细。签名与聚合缓存共用
 /// `SqliteSignature` (大小 / 时间戳 / WAL / change counter), 两者新鲜度一致。
-const ZCODE_REQUEST_CACHE_SCHEMA_VERSION: u32 = 1;
+const ZCODE_REQUEST_CACHE_SCHEMA_VERSION: u32 = 2;
 
 #[derive(Debug, Serialize, Deserialize)]
 struct ZCodeRequestCache {
@@ -824,17 +888,21 @@ fn scan_zcode_requests(
     // C257: 外部应用正在写库时短暂等待，避免瞬时锁冲突被误报为读取失败。
     let _ = connection.busy_timeout(std::time::Duration::from_millis(250));
     let cutoff = request_log_cutoff_millis(window.now.timestamp_millis());
-    let mut statement = connection
-        .prepare(
-            "SELECT m.rowid, m.started_at, m.model_id, m.input_tokens, m.output_tokens, \
-         m.reasoning_tokens, m.cache_creation_input_tokens, m.cache_read_input_tokens, \
-         s.directory, s.task_type \
+    let (duration_expr, first_token_expr, status_expr) =
+        zcode_optional_timing_projection(&connection)?;
+    let query = format!(
+        "SELECT m.rowid, m.started_at, m.model_id, m.input_tokens, \
+         m.output_tokens, m.reasoning_tokens, m.cache_creation_input_tokens, \
+         m.cache_read_input_tokens, s.directory, s.task_type, \
+         {duration_expr}, {first_token_expr}, {status_expr} \
          FROM model_usage m LEFT JOIN session s ON s.id = m.session_id \
-         WHERE m.started_at >= ?1",
-        )
+         WHERE m.started_at >= ?1"
+    );
+    let mut statement = connection
+        .prepare(&query)
         .map_err(|_| sqlite_schema_error("zcode request log schema is incompatible"))?;
     let rows = statement
-        .query_map([cutoff], ZCodeRow::read)
+        .query_map([cutoff], ZCodeRow::read_request)
         .map_err(|_| sqlite_query_error("zcode request log query failed"))?;
     // Same bounded, newest-first collector (and truncation count) as every
     // other source.
@@ -857,8 +925,7 @@ fn scan_zcode_requests(
             cache_creation: tokens.cache_creation,
             cache_creation_1h: 0,
             fidelity: "exact".to_owned(),
-            latency_ms: None,
-            first_token_ms: None,
+            timing: row.timing(),
         });
     }
     Ok(requests.finish())

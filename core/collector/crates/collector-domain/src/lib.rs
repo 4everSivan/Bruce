@@ -16,10 +16,12 @@ pub const AGENT_USAGE_SCHEMA_VERSION: u8 = 1;
 pub const AGENT_USAGE_MODULE: &str = "agent-usage";
 
 pub mod pricing;
+pub mod timing;
 pub use pricing::{
     builtin_catalog, builtin_updated_at, CatalogFile, CatalogModel, CatalogValidationError,
     ModelPricing, ModelPricingOverride, PricingTable,
 };
+pub use timing::{RequestTiming, TimingSource};
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -227,6 +229,13 @@ impl CollectionWindow {
 
     pub fn epoch_from_iso(&self, value: &str) -> Option<i64> {
         parse_timestamp(value, self.timezone).map(|timestamp| timestamp.timestamp())
+    }
+
+    /// Millisecond-precision RFC3339 parsing dedicated to request-timing
+    /// derivation (design/14 §4.2.11.2). Existing observation timestamps and
+    /// legacy Codex request keys intentionally keep [`Self::epoch_from_iso`].
+    pub fn epoch_millis_from_iso(&self, value: &str) -> Option<i64> {
+        parse_timestamp(value, self.timezone).map(|timestamp| timestamp.timestamp_millis())
     }
 
     pub fn generated_at(&self) -> String {
@@ -449,10 +458,8 @@ pub struct RequestRecord {
     pub cache_creation: u64,
     pub cache_creation_1h: u64,
     pub fidelity: String,
-    /// Total request latency when the source records it; `None` otherwise.
-    pub latency_ms: Option<i64>,
-    /// Time to first token when the source records it; `None` otherwise.
-    pub first_token_ms: Option<i64>,
+    /// Request timing with provenance; `None` when the source records none.
+    pub timing: Option<RequestTiming>,
 }
 
 /// Request rows from one source scan, newest first, plus how many rows the
@@ -1002,6 +1009,20 @@ mod tests {
         assert_eq!(window.hour_of_millis(1_785_198_600_000), Some(8));
     }
 
+    #[test]
+    fn iso_millis_parser_keeps_subsecond_precision_while_epoch_from_iso_stays_seconds() {
+        let context: Map<String, Value> = serde_json::from_value(json!({
+            "now": "2026-07-28T00:30:00Z",
+            "timezone": "UTC",
+            "days": 1
+        }))
+        .unwrap();
+        let window = CollectionWindow::from_context(&context).unwrap();
+        let value = "2026-07-28T00:30:00.987Z";
+        assert_eq!(window.epoch_from_iso(value), Some(1_785_198_600));
+        assert_eq!(window.epoch_millis_from_iso(value), Some(1_785_198_600_987));
+    }
+
     /// C227: 夏令时在午夜跳变的时区 (智利 2026-09-06、黎巴嫩 2026-03-29 的 00:00 直接跳到
     /// 01:00) 本地午夜不存在, 此前 `expect("timezone has a day boundary")` 让整轮采集
     /// 以 BRIDGE_INTERNAL_PANIC 收尾且窗口覆盖该日的两周内持续复现。现取空档结束后的
@@ -1070,8 +1091,7 @@ mod tests {
             cache_creation: 0,
             cache_creation_1h: 0,
             fidelity: "exact".to_owned(),
-            latency_ms: None,
-            first_token_ms: None,
+            timing: None,
         }
     }
 

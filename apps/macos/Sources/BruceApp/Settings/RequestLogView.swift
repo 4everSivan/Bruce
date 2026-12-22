@@ -5,8 +5,10 @@ import SwiftUI
 /// 设置中心「请求日志」页 (design/14): 摘要条 + 全宽表格 + 居中详情 Sheet。
 struct RequestLogView: View {
     @EnvironmentObject private var appModel: AppModel
+    @EnvironmentObject private var coordinator: OnboardingCoordinator
     @StateObject private var model: RequestLogViewModel
     @State private var showsAgentFilter = false
+    @State private var refreshCoordinator: RequestLogRefreshCoordinator?
 
     init(collectorURL: URL?) {
         _model = StateObject(wrappedValue: RequestLogViewModel(collectorURL: collectorURL))
@@ -20,27 +22,44 @@ struct RequestLogView: View {
             tableCard
         }
         .task {
+            if refreshCoordinator == nil {
+                let viewModel = model
+                let refresh = RequestLogRefreshCoordinator(
+                    observe: { [weak coordinator] in
+                        guard let coordinator else { return .skipped }
+                        return await coordinator.observeLocalUsageForRequestLog()
+                    },
+                    onReload: { manual in
+                        if manual {
+                            await viewModel.refresh(highlightNew: false)
+                        } else {
+                            await viewModel.refreshInPlace()
+                        }
+                    }
+                )
+                refreshCoordinator = refresh
+            }
+            if let refresh = refreshCoordinator {
+                coordinator.setRequestLogCycleObserver { [weak refresh] _, outcome in
+                    refresh?.schedulerCycleAdvanced(outcome: outcome)
+                }
+            }
             model.applyDefaultAgents(activeAgentIDs)
             await model.loadIfNeeded()
-            while !Task.isCancelled {
-                try? await Task.sleep(for: .seconds(30))
-                guard !Task.isCancelled else { break }
-                await model.refreshInPlace()
-            }
+            refreshCoordinator?.pageAppeared()
+        }
+        .onDisappear {
+            refreshCoordinator?.pageDisappeared()
+            coordinator.setRequestLogCycleObserver(nil)
         }
         .onChange(of: model.range) { _, _ in
             Task { await model.reloadForFilterChange() }
         }
-        // Collector 在刷新末尾写入请求库；artifact 更新即代表本轮明细已落盘。
+        // 自动默认勾选变化只原地更新当前页，不重置用户页码/Sheet；完整刷新周期
+        // 通过 scheduler.onLocalRefreshCycle 驱动协调器统一刷新。
         .onChange(of: appModel.moduleArtifacts[.agentUsage]) { _, _ in
-            let agentsChanged = model.applyDefaultAgents(activeAgentIDs)
-            Task {
-                try? await Task.sleep(for: .milliseconds(250))
-                if agentsChanged {
-                    await model.reloadForFilterChange()
-                } else {
-                    await model.refreshInPlace()
-                }
+            if model.applyDefaultAgents(activeAgentIDs) {
+                Task { await model.refresh(silent: true, highlightNew: true) }
             }
         }
         .sheet(item: $model.selectedEntry) { entry in
@@ -89,7 +108,13 @@ struct RequestLogView: View {
             Spacer(minLength: 8)
 
             Button {
-                Task { await model.refresh() }
+                Task {
+                    if let refreshCoordinator {
+                        await refreshCoordinator.manualRefresh()
+                    } else {
+                        await model.refresh()
+                    }
+                }
             } label: {
                 Image(systemName: "arrow.clockwise")
                     .font(.system(size: 12, weight: .medium))
@@ -488,7 +513,7 @@ private struct RequestLogDetailSheet: View {
                             ("速度", entry.speedText, false),
                             ("总耗时", RequestLogFormat.duration(entry.latencyMs), false),
                             ("首字", RequestLogFormat.duration(entry.firstTokenMs), false),
-                            ("来源", entry.latencyMs == nil ? "会话日志未记录" : "原生计时", false),
+                            ("来源", entry.timingSourceText, false),
                         ])
                     }
                     section("费用") {

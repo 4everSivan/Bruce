@@ -6,6 +6,7 @@
 //! paths, session ids or credentials. The database is independent from the
 //! non-regenerable usage-history ledger and can be rebuilt from session caches.
 
+use collector_domain::TimingSource;
 use rusqlite::{params, params_from_iter, types::Value, Connection};
 use serde::{Deserialize, Serialize};
 use std::fmt;
@@ -13,7 +14,8 @@ use std::io;
 use std::path::Path;
 use std::time::Duration;
 
-const SCHEMA_VERSION: i64 = 1;
+const SCHEMA_VERSION: i64 = 2;
+const LEGACY_SCHEMA_VERSION: i64 = 1;
 const BUSY_TIMEOUT: Duration = Duration::from_secs(3);
 
 const SCHEMA_SQL: &str = r#"
@@ -35,6 +37,7 @@ CREATE TABLE IF NOT EXISTS request_log (
     fidelity            TEXT NOT NULL DEFAULT 'exact',
     latency_ms          INTEGER,
     first_token_ms      INTEGER,
+    timing_source       TEXT,
     PRIMARY KEY (agent_id, request_key)
 );
 CREATE INDEX IF NOT EXISTS idx_request_log_time ON request_log(occurred_at DESC);
@@ -62,6 +65,9 @@ pub struct RequestLogEntry {
     pub fidelity: String,
     pub latency_ms: Option<i64>,
     pub first_token_ms: Option<i64>,
+    /// `native` / `estimated`; `None` for no timing or legacy v1 rows.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub timing_source: Option<TimingSource>,
 }
 
 impl RequestLogEntry {
@@ -88,6 +94,7 @@ impl RequestLogEntry {
             fidelity: "exact".to_owned(),
             latency_ms: None,
             first_token_ms: None,
+            timing_source: None,
         }
     }
 }
@@ -163,6 +170,8 @@ impl From<io::Error> for RequestLogError {
 
 pub struct RequestLogStore {
     connection: Connection,
+    schema_version: i64,
+    migrated_from_v1: bool,
 }
 
 impl RequestLogStore {
@@ -177,49 +186,49 @@ impl RequestLogStore {
         connection.busy_timeout(BUSY_TIMEOUT)?;
         connection.pragma_update(None, "journal_mode", "WAL")?;
         restrict_database_files(path);
-        let store = Self { connection };
-        store.ensure_schema()?;
+        let (schema_version, migrated_from_v1) = ensure_schema(&connection)?;
+        let store = Self {
+            connection,
+            schema_version,
+            migrated_from_v1,
+        };
         restrict_database_files(path);
         Ok(store)
     }
 
     /// Read-only open for the Bridge query path: never creates the database,
-    /// never changes WAL state, and rejects unknown schemas.
+    /// never changes WAL state, and rejects unknown schemas. v1 is supported
+    /// for reads with `timing_source` projected as NULL.
     pub fn open_read_only(path: &Path) -> Result<Self, RequestLogError> {
         let connection = Connection::open_with_flags(
             path,
             rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY | rusqlite::OpenFlags::SQLITE_OPEN_NO_MUTEX,
         )?;
         connection.busy_timeout(BUSY_TIMEOUT)?;
-        let store = Self { connection };
-        let version = schema_version(&store.connection)?;
-        if version != SCHEMA_VERSION {
+        let version = schema_version(&connection)?;
+        if version != SCHEMA_VERSION && version != LEGACY_SCHEMA_VERSION {
             return Err(RequestLogError::UnsupportedSchema(version));
         }
-        Ok(store)
+        Ok(Self {
+            connection,
+            schema_version: version,
+            migrated_from_v1: false,
+        })
     }
 
     pub fn open_in_memory() -> Result<Self, RequestLogError> {
         let connection = Connection::open_in_memory()?;
         connection.busy_timeout(BUSY_TIMEOUT)?;
-        let store = Self { connection };
-        store.ensure_schema()?;
-        Ok(store)
+        let (schema_version, migrated_from_v1) = ensure_schema(&connection)?;
+        Ok(Self {
+            connection,
+            schema_version,
+            migrated_from_v1,
+        })
     }
 
-    fn ensure_schema(&self) -> Result<(), RequestLogError> {
-        let version = schema_version(&self.connection)?;
-        if version == 0 {
-            // C257: 建表与 user_version 必须原子，避免半初始化 schema 被并发打开看到。
-            self.connection.execute_batch(&format!(
-                "BEGIN IMMEDIATE;\n{SCHEMA_SQL}\nPRAGMA user_version = {SCHEMA_VERSION};\nCOMMIT;"
-            ))?;
-            return Ok(());
-        }
-        if version != SCHEMA_VERSION {
-            return Err(RequestLogError::UnsupportedSchema(version));
-        }
-        Ok(())
+    pub fn migrated_from_v1(&self) -> bool {
+        self.migrated_from_v1
     }
 
     /// Merge one scan's entries, then prune detail older than `cutoff`.
@@ -262,6 +271,7 @@ impl RequestLogStore {
                     entry.fidelity,
                     entry.latency_ms,
                     entry.first_token_ms,
+                    entry.timing_source.map(TimingSource::as_str),
                 ])?;
             }
         }
@@ -293,10 +303,16 @@ impl RequestLogStore {
         let mut page_values = values;
         page_values.push(Value::Integer(page_size));
         page_values.push(Value::Integer(page * page_size));
+        let timing_source_select = if self.schema_version == LEGACY_SCHEMA_VERSION {
+            "NULL AS timing_source"
+        } else {
+            "timing_source"
+        };
         let mut statement = transaction.prepare(&format!(
             "SELECT agent_id, request_key, occurred_at, model, raw_model, project,
                     input, output, cache_read, cache_creation, cache_creation_1h,
-                    cost_usd, pricing_model, status_code, fidelity, latency_ms, first_token_ms
+                    cost_usd, pricing_model, status_code, fidelity, latency_ms, first_token_ms,
+                    {timing_source_select}
              FROM request_log WHERE {where_clause}
              ORDER BY occurred_at DESC, request_key ASC
              LIMIT ? OFFSET ?"
@@ -360,12 +376,16 @@ fn merge_sql() -> String {
         AND excluded.cache_read >= request_log.cache_read
         AND excluded.cache_creation >= request_log.cache_creation
         AND excluded.cache_creation_1h >= request_log.cache_creation_1h";
+    const NEW_TIMING: &str =
+        "excluded.latency_ms IS NOT NULL AND excluded.timing_source IS NOT NULL";
+    const TIMING_ALLOWED: &str =
+        "NOT (request_log.timing_source IS 'native' AND excluded.timing_source IS 'estimated')";
     format!(
         "INSERT INTO request_log (
             agent_id, request_key, occurred_at, model, raw_model, project,
             input, output, cache_read, cache_creation, cache_creation_1h,
-            cost_usd, pricing_model, status_code, fidelity, latency_ms, first_token_ms
-        ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17)
+            cost_usd, pricing_model, status_code, fidelity, latency_ms, first_token_ms, timing_source
+        ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18)
         ON CONFLICT(agent_id, request_key) DO UPDATE SET
             input = MAX(request_log.input, excluded.input),
             output = MAX(request_log.output, excluded.output),
@@ -390,8 +410,27 @@ fn merge_sql() -> String {
                 ELSE request_log.status_code
             END,
             fidelity = excluded.fidelity,
-            latency_ms = COALESCE(request_log.latency_ms, excluded.latency_ms),
-            first_token_ms = COALESCE(request_log.first_token_ms, excluded.first_token_ms)
+            latency_ms = CASE
+                WHEN {NEW_TIMING} AND request_log.latency_ms IS NULL THEN excluded.latency_ms
+                WHEN {NEW_TIMING} AND {COVERS} AND {TIMING_ALLOWED} THEN excluded.latency_ms
+                ELSE request_log.latency_ms
+            END,
+            first_token_ms = CASE
+                WHEN {NEW_TIMING} AND request_log.latency_ms IS NULL THEN excluded.first_token_ms
+                WHEN {NEW_TIMING} AND {COVERS} AND {TIMING_ALLOWED} THEN
+                    CASE
+                        WHEN request_log.timing_source IS NULL
+                            OR request_log.timing_source IS NOT excluded.timing_source
+                        THEN excluded.first_token_ms
+                        ELSE COALESCE(excluded.first_token_ms, request_log.first_token_ms)
+                    END
+                ELSE request_log.first_token_ms
+            END,
+            timing_source = CASE
+                WHEN {NEW_TIMING} AND request_log.latency_ms IS NULL THEN excluded.timing_source
+                WHEN {NEW_TIMING} AND {COVERS} AND {TIMING_ALLOWED} THEN excluded.timing_source
+                ELSE request_log.timing_source
+            END
         WHERE excluded.input > request_log.input
             OR excluded.output > request_log.output
             OR excluded.cache_read > request_log.cache_read
@@ -406,8 +445,36 @@ fn merge_sql() -> String {
             OR (excluded.project IS NOT NULL AND excluded.project IS NOT request_log.project)
             OR (excluded.status_code = 200 AND request_log.status_code <> 200)
             OR excluded.fidelity IS NOT request_log.fidelity
-            OR (request_log.latency_ms IS NULL AND excluded.latency_ms IS NOT NULL)
-            OR (request_log.first_token_ms IS NULL AND excluded.first_token_ms IS NOT NULL)"
+            OR (
+                {NEW_TIMING}
+                AND (
+                    (
+                        request_log.latency_ms IS NULL
+                        AND (
+                            excluded.latency_ms IS NOT request_log.latency_ms
+                            OR excluded.first_token_ms IS NOT request_log.first_token_ms
+                            OR excluded.timing_source IS NOT request_log.timing_source
+                        )
+                    )
+                    OR (
+                        {COVERS}
+                        AND {TIMING_ALLOWED}
+                        AND (
+                            excluded.latency_ms IS NOT request_log.latency_ms
+                            OR excluded.timing_source IS NOT request_log.timing_source
+                            OR (
+                                request_log.timing_source IS NULL
+                                OR request_log.timing_source IS NOT excluded.timing_source
+                            )
+                            OR (
+                                request_log.timing_source IS NOT NULL
+                                AND excluded.first_token_ms IS NOT NULL
+                                AND excluded.first_token_ms IS NOT request_log.first_token_ms
+                            )
+                        )
+                    )
+                )
+            )"
     )
 }
 
@@ -438,6 +505,36 @@ fn schema_version(connection: &Connection) -> Result<i64, RequestLogError> {
     Ok(connection.query_row("PRAGMA user_version", [], |row| row.get(0))?)
 }
 
+/// Create or migrate the schema inside a single `BEGIN IMMEDIATE` transaction.
+/// Version is re-read after taking the write lock so concurrent openers cannot
+/// run the non-idempotent `ALTER TABLE` twice.
+fn ensure_schema(connection: &Connection) -> Result<(i64, bool), RequestLogError> {
+    let transaction =
+        rusqlite::Transaction::new_unchecked(connection, rusqlite::TransactionBehavior::Immediate)?;
+    let version: i64 = transaction.query_row("PRAGMA user_version", [], |row| row.get(0))?;
+    let (next, migrated_from_v1) = match version {
+        0 => {
+            transaction.execute_batch(SCHEMA_SQL)?;
+            (SCHEMA_VERSION, false)
+        }
+        LEGACY_SCHEMA_VERSION => {
+            transaction.execute_batch("ALTER TABLE request_log ADD COLUMN timing_source TEXT")?;
+            (SCHEMA_VERSION, true)
+        }
+        SCHEMA_VERSION => (SCHEMA_VERSION, false),
+        other => return Err(RequestLogError::UnsupportedSchema(other)),
+    };
+    if next != version {
+        transaction.pragma_update(None, "user_version", next)?;
+    }
+    transaction.commit()?;
+    Ok((next, migrated_from_v1))
+}
+
+fn parse_timing_source(value: Option<String>) -> Option<TimingSource> {
+    value.as_deref().and_then(TimingSource::parse)
+}
+
 fn row_to_entry(row: &rusqlite::Row<'_>) -> rusqlite::Result<RequestLogEntry> {
     Ok(RequestLogEntry {
         agent_id: row.get(0)?,
@@ -457,6 +554,7 @@ fn row_to_entry(row: &rusqlite::Row<'_>) -> rusqlite::Result<RequestLogEntry> {
         fidelity: row.get(14)?,
         latency_ms: row.get(15)?,
         first_token_ms: row.get(16)?,
+        timing_source: parse_timing_source(row.get(17)?),
     })
 }
 
@@ -635,6 +733,7 @@ mod tests {
 
         let mut timed = priced.clone();
         timed.latency_ms = Some(2_500);
+        timed.timing_source = Some(TimingSource::Native);
         assert_eq!(
             store
                 .merge(std::slice::from_ref(&timed), 0)
@@ -643,12 +742,23 @@ mod tests {
             1,
             "first timing is kept"
         );
+        let mut partial_retime = timed.clone();
+        partial_retime.input = 4;
+        partial_retime.latency_ms = Some(9_000);
+        assert_eq!(
+            store
+                .merge(std::slice::from_ref(&partial_retime), 0)
+                .unwrap()
+                .written,
+            0,
+            "a partial replay must not overwrite timing"
+        );
         let mut retimed = timed.clone();
         retimed.latency_ms = Some(9_000);
         assert_eq!(
             store.merge(&[retimed], 0).unwrap().written,
-            0,
-            "timing is never replaced"
+            1,
+            "a covering same-source replay may correct timing"
         );
 
         let mut grown = timed.clone();
@@ -659,8 +769,9 @@ mod tests {
             "growth is written"
         );
 
-        let mut relabeled = timed;
+        let mut relabeled = timed.clone();
         relabeled.output = 50;
+        relabeled.latency_ms = Some(9_000);
         relabeled.raw_model = Some("Claude Opus 5.5".to_owned());
         assert_eq!(
             store.merge(&[relabeled], 0).unwrap().written,
@@ -681,8 +792,164 @@ mod tests {
         assert_eq!(row.input, 10);
         assert_eq!(row.output, 50);
         assert_eq!(row.cost_usd, Some(0.2));
-        assert_eq!(row.latency_ms, Some(2_500));
+        assert_eq!(row.latency_ms, Some(9_000));
         assert_eq!(row.raw_model.as_deref(), Some("Claude Opus 5.5"));
+    }
+
+    fn timed_entry(
+        key: &str,
+        input: u64,
+        source: TimingSource,
+        latency_ms: i64,
+        first_token_ms: Option<i64>,
+    ) -> RequestLogEntry {
+        let mut row = entry(key, 1000, input, None);
+        row.input = input;
+        row.latency_ms = Some(latency_ms);
+        row.first_token_ms = first_token_ms;
+        row.timing_source = Some(source);
+        row
+    }
+
+    fn only_row(store: &RequestLogStore) -> RequestLogEntry {
+        store
+            .query(&RequestLogFilter {
+                start: 0,
+                end: 10_000,
+                page_size: 50,
+                ..RequestLogFilter::default()
+            })
+            .unwrap()
+            .entries
+            .remove(0)
+    }
+
+    #[test]
+    fn timing_merge_upgrades_estimate_to_native_and_never_downgrades() {
+        let mut store = RequestLogStore::open_in_memory().unwrap();
+        let estimated = timed_entry("a", 10, TimingSource::Estimated, 1_200, Some(300));
+        assert_eq!(
+            store
+                .merge(std::slice::from_ref(&estimated), 0)
+                .unwrap()
+                .written,
+            1
+        );
+        let native = timed_entry("a", 10, TimingSource::Native, 1_300, None);
+        assert_eq!(store.merge(&[native], 0).unwrap().written, 1);
+        let row = only_row(&store);
+        assert_eq!(row.timing_source, Some(TimingSource::Native));
+        assert_eq!(row.latency_ms, Some(1_300));
+        assert_eq!(
+            row.first_token_ms, None,
+            "cross-source upgrade replaces whole timing"
+        );
+
+        let downgrade = timed_entry("a", 10, TimingSource::Estimated, 5_000, Some(100));
+        assert_eq!(
+            store.merge(&[downgrade], 0).unwrap().written,
+            0,
+            "estimated timing must never overwrite native"
+        );
+        let row = only_row(&store);
+        assert_eq!(row.timing_source, Some(TimingSource::Native));
+        assert_eq!(row.latency_ms, Some(1_300));
+    }
+
+    #[test]
+    fn partial_replay_does_not_erase_valid_first_token() {
+        let mut store = RequestLogStore::open_in_memory().unwrap();
+        let base = timed_entry("a", 10, TimingSource::Estimated, 1_200, Some(300));
+        assert_eq!(
+            store.merge(std::slice::from_ref(&base), 0).unwrap().written,
+            1
+        );
+        let mut partial = timed_entry("a", 4, TimingSource::Estimated, 9_999, Some(50));
+        partial.input = 4;
+        assert_eq!(store.merge(&[partial], 0).unwrap().written, 0);
+        let covering = timed_entry("a", 10, TimingSource::Estimated, 1_250, None);
+        assert_eq!(store.merge(&[covering], 0).unwrap().written, 1);
+        let row = only_row(&store);
+        assert_eq!(row.latency_ms, Some(1_250));
+        assert_eq!(
+            row.first_token_ms,
+            Some(300),
+            "missing new first token keeps old value"
+        );
+    }
+
+    #[test]
+    fn legacy_native_zero_first_token_keeps_latency() {
+        let timing = collector_domain::RequestTiming::native(2_000, Some(0)).unwrap();
+        assert_eq!(timing.latency_ms, 2_000);
+        assert_eq!(timing.first_token_ms, None);
+    }
+
+    #[test]
+    fn schema_v1_migrates_in_transaction_and_reads_with_null_source() {
+        let dir = std::env::temp_dir().join(format!(
+            "bruce-request-log-migrate-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("request-log.sqlite");
+        {
+            let connection = Connection::open(&path).unwrap();
+            connection
+                .execute_batch(
+                    "CREATE TABLE request_log (
+                        agent_id TEXT NOT NULL, request_key TEXT NOT NULL,
+                        occurred_at INTEGER NOT NULL, model TEXT, raw_model TEXT, project TEXT,
+                        input INTEGER NOT NULL DEFAULT 0, output INTEGER NOT NULL DEFAULT 0,
+                        cache_read INTEGER NOT NULL DEFAULT 0,
+                        cache_creation INTEGER NOT NULL DEFAULT 0,
+                        cache_creation_1h INTEGER NOT NULL DEFAULT 0,
+                        cost_usd REAL, pricing_model TEXT,
+                        status_code INTEGER NOT NULL DEFAULT 200,
+                        fidelity TEXT NOT NULL DEFAULT 'exact',
+                        latency_ms INTEGER, first_token_ms INTEGER,
+                        PRIMARY KEY (agent_id, request_key)
+                    );
+                    PRAGMA user_version = 1;
+                    INSERT INTO request_log (agent_id, request_key, occurred_at, input, output, latency_ms, first_token_ms)
+                    VALUES ('antigravity', 'legacy', 1000, 1, 2, 5000, 200);",
+                )
+                .unwrap();
+        }
+
+        let read_only = RequestLogStore::open_read_only(&path).unwrap();
+        let row = only_row(&read_only);
+        assert_eq!(row.latency_ms, Some(5_000));
+        assert_eq!(row.timing_source, None);
+        drop(read_only);
+
+        // Concurrent openers must serialize the non-idempotent ALTER TABLE.
+        let p1 = path.clone();
+        let p2 = path.clone();
+        let one = std::thread::spawn(move || RequestLogStore::open(&p1).unwrap());
+        let two = std::thread::spawn(move || RequestLogStore::open(&p2).unwrap());
+        let mut first = one.join().unwrap();
+        let second = two.join().unwrap();
+        assert!(first.migrated_from_v1() || second.migrated_from_v1());
+        assert_eq!(first.schema_version().unwrap(), SCHEMA_VERSION);
+        assert_eq!(second.schema_version().unwrap(), SCHEMA_VERSION);
+
+        let native = timed_entry("legacy", 1, TimingSource::Native, 5_100, Some(250));
+        let mut native = native;
+        native.agent_id = "antigravity".to_owned();
+        native.request_key = "legacy".to_owned();
+        native.occurred_at = 1000;
+        native.model = None;
+        native.output = 2;
+        first.merge(&[native], 0).unwrap();
+        let row = only_row(&first);
+        assert_eq!(row.timing_source, Some(TimingSource::Native));
+        assert_eq!(row.latency_ms, Some(5_100));
+        std::fs::remove_dir_all(&dir).ok();
     }
 
     /// C249: a replay that covers the stored tokens reprices the row with the
@@ -782,9 +1049,8 @@ mod tests {
     fn unknown_schema_version_is_rejected() {
         let connection = Connection::open_in_memory().unwrap();
         connection.pragma_update(None, "user_version", 99).unwrap();
-        let store = RequestLogStore { connection };
         assert!(matches!(
-            store.ensure_schema(),
+            ensure_schema(&connection),
             Err(RequestLogError::UnsupportedSchema(99))
         ));
     }

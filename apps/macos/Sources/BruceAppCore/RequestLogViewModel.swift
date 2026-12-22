@@ -153,9 +153,9 @@ package final class RequestLogViewModel: ObservableObject {
     /// 首次进入/artifact 更新时，默认勾选“今日有使用量”的受支持 Agent。
     @discardableResult
     package func applyDefaultAgents(_ ids: Set<String>) -> Bool {
-        guard agentFilter.applyDefault(activeIDs: ids) else { return false }
-        page = 0
-        return true
+        // Preserve the user's current page and open detail sheet; only refresh
+        // the current page in place (fallback clamps if the total shrinks).
+        agentFilter.applyDefault(activeIDs: ids)
     }
 
     package func selectAllAgents() {

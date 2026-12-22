@@ -1,6 +1,6 @@
 # 系统设计中心 (design/)
 
-> **created**: 2026-09-23 ｜ **last-change**: 2026-12-16 ｜ **status**: active
+> **created**: 2026-09-23 ｜ **last-change**: 2026-12-22 ｜ **status**: active
 
 ## 1. 简介
 
@@ -36,7 +36,7 @@
 | [11-网络出口国家校验.md](11-网络出口国家校验.md) | `NetworkEgressCountry` | `DESIGN-EGRESS-COUNTRY` | 订阅额度查询前本机网络出口校验：设置页双卡分立、Cloudflare Trace 两级检测（含国内 IP 快速熔断）、仪表盘 30pt 单行出口问题卡片与快照保护 | 现行基线 | 2026-11-03 |
 | [12-开机自启动.md](12-开机自启动.md) | `LaunchAtLogin` | `DESIGN-LAUNCH-AT-LOGIN` | macOS 原生开机自启动（SMAppService API）、设置中心「通用」面板开关、首次启动向导可选联动与系统权限拦截引导 | 现行基线 | 2026-11-03 |
 | [13-官方网站.md](13-官方网站.md) | `OfficialWebsite` | `DESIGN-WEBSITE` | 官网单页落地主仓：宋体 + Times 的时装画册版式、三主题面板牌堆与设置窗口高保真重建、VERSION 注入构建、站点同步门禁与 Pages 独立发布 | 现行基线 | 2026-11-05 |
-| [14-Agent请求日志.md](14-Agent请求日志.md) | `RequestLog` | `DESIGN-REQUESTLOG` | 请求粒度用量台账：独立 SQLite、复用观测去重键、30 天明细、Bridge 查询模块；前端为侧栏分类 + 摘要条 + 表格 + 居中 Sheet | 现行基线 | 2026-11-19 |
+| [14-Agent请求日志.md](14-Agent请求日志.md) | `RequestLog` | `DESIGN-REQUESTLOG` | 请求粒度用量台账：独立 SQLite、复用观测去重键、30 天明细、Bridge 查询模块；前端为侧栏分类 + 摘要条 + 表格 + 居中 Sheet；2026-12-22 补充多源计时/速度与 mac 页面刷新架构（不新增入口、仅 mac，Windows 落 future） | 现行基线 | 2026-12-22 |
 | [15-Antigravity接入.md](15-Antigravity接入.md) | `AntigravityUsage` | `DESIGN-ANTIGRAVITY` | 第 11 个本机源：Antigravity CLI/IDE 双根、step 合并、Token 口径、模型继承与请求日志联动（额度 P3 另议） | 现行基线 | 2026-11-19 |
 
 ### 待评审草稿

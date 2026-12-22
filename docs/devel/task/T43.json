@@ -1,0 +1,147 @@
+{
+  "$schema": "adflow-task-card-v1",
+  "id": "T43",
+  "title": "请求日志多源计时、速度与 mac 前台刷新",
+  "version": "0.21.0",
+  "milestone": "M22-请求日志多源计时与刷新",
+  "status": "completed",
+  "branch": "feat/T43-request-log-timing-refresh",
+  "depends_on": [],
+  "handoff": {
+    "tested": {
+      "snapshot": "b86a3f37afb21f7058b49476e799cb17bffeb8bb855ec1d01d3b1cb1bf355e68",
+      "run_id": "local-20261222-123032",
+      "checks": "5cdc9bd552524ee3cf4bc5d4ac0a427bbe509c892cc6f8429f3c9208b38fd497",
+      "head": "13a48f8b9b26c5bb771324f33d9c09e4a3bf580f"
+    },
+    "next_action": "获合并授权：提交实现并完成 T43 收口预检/同步，随后合入本地 main 并清理分支、构建缓存与本次临时文件",
+    "blockers": [],
+    "unverified": [
+      "未启动安装版 App 做实机界面目视与真实本地会话目录端到端刷新体验验收；本轮以 Rust/Swift fixture 与 Harness 自动化验证",
+      "Windows 端速度上限/来源文案/刷新节奏/schema 迁移对齐按 TD-014 留待后续，不在本轮范围"
+    ],
+    "ruled_out": [
+      "observe 推进主排程、触发告警/状态闪烁或绕过门禁 — RefreshSchedulerObserverHarnessTests 成功/失败/跳过与在途附着用例通过",
+      "旧版 Claude 日志多碎片误估 — 仅单条完整 assistant 行估算，多碎片用例明确返回无计时",
+      "自动默认 Agent 变化重置页码或关闭详情 — ViewModel 保留页码/选中项，RequestLogHarness 用例覆盖"
+    ],
+    "pending_decisions": [],
+    "checkpoint": {
+      "branch": "feat/T43-request-log-timing-refresh",
+      "head": "13a48f8b9b26c5bb771324f33d9c09e4a3bf580f",
+      "snapshot": "b86a3f37afb21f7058b49476e799cb17bffeb8bb855ec1d01d3b1cb1bf355e68"
+    }
+  },
+  "target": {
+    "module": "collector-domain / collector-local / collector-request-log / collector-application / collector-bridge / macOS 请求日志页与 RefreshScheduler",
+    "design_doc": "docs/devel/design/14-Agent请求日志.md",
+    "design_topic": "RequestLog"
+  },
+  "goal": "按设计 14 §4.2.11 实现：四源（Claude Code / Codex / Antigravity / ZCode）统一计时模型与请求日志落库、速度策略与来源展示；macOS 请求日志页通过正交前台观测意图与可测试协调器完善刷新。遵循不新增外部入口、仅 macOS 实施、Windows 连带影响登记 TD-014。",
+  "precheck": {
+    "description": "确认请求计时多源架构与前台观测刷新尚未实现（无 RequestTiming / timing_source / observeLocalUsage / RequestLogRefreshCoordinator）",
+    "command": "rg -n \"RequestTiming|timing_source|observeLocalUsage|RequestLogRefreshCoordinator|epoch_millis_from_iso\" core/collector/crates apps/macos/Sources",
+    "expected": "仅命中设计文档或为空（Exit 1）；若已存在实现则按实测收口",
+    "is_completed": false,
+    "evidence": "2026-12-22 建卡前代码核对：collector-domain/local 无 RequestTiming / epoch_millis_from_iso，request_log 无 timing_source，RefreshScheduler 无 observeLocalUsage，mac 无 RequestLogRefreshCoordinator；仅 Antigravity 有原生计时映射。"
+  },
+  "callback": {
+    "before": [
+      "git checkout -b feat/T43-request-log-timing-refresh",
+      "scripts/adflow-verify --card T43 --claim sivan",
+      "scripts/adflow-verify --json --compact"
+    ],
+    "after": [
+      "cargo fmt --manifest-path core/collector/Cargo.toml --all -- --check",
+      "cargo test --manifest-path core/collector/Cargo.toml --workspace",
+      "cargo clippy --manifest-path core/collector/Cargo.toml --workspace --all-targets -- -D warnings",
+      "zsh scripts/verify-local.sh",
+      "scripts/adflow-verify --card T43 --to completed --record --actor sivan",
+      "scripts/adflow-verify --card T43 --to completed --sync --actor sivan",
+      "scripts/adflow-verify --card T43 --receipt"
+    ]
+  },
+  "tasks": [
+    {
+      "id": "T43-1",
+      "title": "领域计时模型、请求库 schema v2 与 Bridge 契约",
+      "capability": "collector-domain 增加 RequestTiming/TimingSource 与统一校验/合并函数、CollectionWindow::epoch_millis_from_iso（保持旧 epoch_from_iso 与旧版 Codex 请求键不变）；collector-request-log schema v2 增加 timing_source、BEGIN IMMEDIATE 内复检迁移、只读 v1/v2 兼容、来源感知合并且同源改写受 COVERS 约束、NULL-safe WHERE 守卫；collector-application 迁移强制重放与重放版本递增；collector-bridge 输出 timingSource 并保持旧字段兼容；单测覆盖。",
+      "done": true
+    },
+    {
+      "id": "T43-2",
+      "title": "四源计时推导、共享行头提取器与缓存",
+      "capability": "collector-local 增加共享计时/行头提取模块（兼容超 1 MiB 截断前缀，不改 usage 哨兵），ZCode 原生计时（列探测/status/ValueRef 宽容/请求缓存版本）、Antigravity 原生计时缓存（native 签名与按 step 缓存）、Codex RequestTimer（毫秒精度、首字仅 Reasoning/AgentMessage、大行边界、副本等量偏好计时、文件缓存版本）、Claude 计时（修正首字公式、旧日志首块规则、私有尾部恢复上下文取代向后 seek、独立 parser version、merge_timing 交换/结合）；各源缓存版本递增与单测。",
+      "done": true
+    },
+    {
+      "id": "T43-3",
+      "title": "mac 速度/来源展示与前台观测刷新架构",
+      "capability": "BruceAppCore 增加 RequestLogSpeedPolicy 与共享速度契约夹具、timingSource 来源文案；RefreshScheduler 增加正交 observeLocalUsage（不推进主排程/不激活告警/不闪状态/遵守门禁/在途附着/全量优先/单调 localRefreshCycleID 与 completion）；RequestLogRefreshCoordinator 单一节拍源（可见聚焦 60 s、可见失焦 120 s、隐藏/切离暂停、回焦 ≥10 s 补扫、真防抖、手动失败仍查询）；RequestLogView/ViewModel 接入并移除 30 s 盲轮询与自动默认集重置页码；RequestLogHarness 全量覆盖。",
+      "done": true
+    },
+    {
+      "id": "T43-4",
+      "title": "验证、文档回写与 Windows future 登记",
+      "capability": "运行 Rust 全量测试/clippy/verify-local 与 mac Harness；回写必要设计 14 细节、确认 future.md TD-014 的 Windows 连带影响与缺口记录，更新 CHANGELOG [Unreleased]；不修改 Windows 代码，不新增外部入口。",
+      "done": true
+    }
+  ],
+  "acceptance": {
+    "result": true,
+    "run_id": "local-20261222-123032",
+    "user_quote": "合并到本地主分支，清理所有分支以及产生的缓存、临时文件",
+    "signoff": "sivan (AI代签)",
+    "signoff_run_id": "local-20261222-123032",
+    "checks": [
+      {
+        "item": "架构纯度与边界",
+        "true_if": "计时以 RequestTiming/TimingSource 为单一领域模型贯穿解析、缓存、存储与 Bridge；Claude 状态使用适配器私有 sidecar；前台刷新是 RefreshScheduler 正交 observe 意图且不新增 Collector 模块/Bridge 命令/页面入口；不改 Windows 代码",
+        "false_if": "出现裸字段旁路漂移、Claude 草稿污染共享聚合器、复用 manualLocalUsage 造成排程/告警/门禁副作用或新增外部入口",
+        "evidence": "2026-12-22 核对实现：collector-domain 新增 RequestTiming/TimingSource/merge_preferred 并贯穿 RequestRecord.timing、JSONL 缓存 TimingWire 与请求库 schema v2 的 timing_source；ClaudeTimingState 仅作为 CachedFilePayload.adapter_state 私有 sidecar；RefreshScheduler 新增 observeLocalUsage/LocalObservationOutcome，无新 Collector 模块、Bridge 命令或页面入口；git status 确认 apps/win 仅共享依赖 Cargo.lock 变动，未修改 Windows 源码。",
+        "result": true
+      },
+      {
+        "item": "规则覆盖度",
+        "true_if": "设计 14 §4.2.11 的计时不变量、来源优先级、COVERS 守卫、事务迁移与强制重放、毫秒精度与旧键锁定、大行截断边界、尾部上下文、Antigravity 缓存、速度策略及观察调度规则均有对应实现与自动化测试",
+        "false_if": "遗漏任一核心分支、边界、迁移兼容或错误处理",
+        "evidence": "2026-12-22 实测 zsh scripts/verify-local.sh Exit 0（run_id local-20261222-123032）。cargo test --workspace：collector-domain 39 项（RequestTiming 校验、交换/结合/幂等合并、毫秒换算）、collector-local 109 项（ZCode 原生列探测/REAL 容错/缓存命中，Antigravity 原生计时缓存与不可读库保留，Codex 毫秒事件/截断大行边界/副本等量偏好，Claude 首字公式/旧日志仅单行完整才估/多碎片放弃/追加缓存 sidecar，共享行头提取）、collector-request-log 14 项（v1 只读、schema v2 事务迁移、COVERS/IS NOT 守卫、来源感知合并与部分重放）、collector-application 61 项（迁移强制重放与来源签名）、collector-bridge 27+3 项（timingSource 输出契约）全部通过；verify-local 同时通过 fmt 与 clippy -D warnings。",
+        "result": true
+      },
+      {
+        "item": "刷新调度隔离与体验",
+        "true_if": "observe 不推进 30 min 主排程、不触发手动出口/额度告警与状态闪烁、遵守断网/锁屏/认证/退避门禁；在途附着不背靠背双跑；localRefreshCycleID 成败跳过单调递增；协调器两级可见性、真防抖、手动失败仍查询、默认 Agent 变化不重置页码/Sheet 均有测试",
+        "false_if": "存在排程被推迟、告警/状态被 observe 触发、绕过门禁、双跑、无完成信号或自动刷新重置用户页码/Sheet 的行为",
+        "evidence": "RefreshSchedulerObserverHarnessTests 3 项覆盖 observe 不推进主排程、不触发状态/告警、断网与锁屏门禁跳过、成功/失败/跳过均单调递增周期号、在途附着不双跑与全量手动 pending 优先；BruceRequestLogHarness 覆盖速度与来源共享夹具、旧行来源显示未记录、可见聚焦 60s/可见失焦 120s/隐藏暂停/回焦 10s、可取消真防抖、手动 skipped 与 failed 均重查、默认 Agent 变更保留页码与详情选中项；swift test 全部通过且 verify-local Exit 0。",
+        "result": true
+      },
+      {
+        "item": "兼容与隐私",
+        "true_if": "旧版 Codex 签名请求键与既有观测时间戳语义不变；v1 请求库可只读查询并可无损迁移 v2，迁移后强制重放补齐来源；缓存不新增原始行/正文/路径/session id；v1 历史行来源显示未记录且不误标原生",
+        "false_if": "请求键或旧库读取失败、迁移竞态导致失败、跳过重放留下空来源、隐私数据进入缓存或历史行被误标",
+        "evidence": "collector-domain iso_millis_parser 用例锁定新毫秒解析（1_785_198_600_987）而 epoch_from_iso 仍为整秒（1_785_198_600）；collector-request-log 14 项覆盖 schema v1 只读与 NULL 来源、BEGIN IMMEDIATE 内迁移、COVERS 当前价卡与部分重放不擦除首字；collector-local 109 项覆盖缓存命中/追加与 Codex 旧键/时间戳语义；Claude sidecar 只存派生计时与哈希锚点，无原始行/正文/会话 id；BruceRequestLogHarness 验证空 timingSource 显示「未记录」且不误标原生，速度夹具覆盖非 2xx/少 output/短耗时/10,000 上限。",
+        "result": true
+      },
+      {
+        "item": "全量验证与范围",
+        "true_if": "Rust 全量测试/clippy、macOS Harness、verify-local 与 adflow-verify 收口预检通过；仅 macOS 与共享 collector 变更，Windows 代码未改且 TD-014 已如实记录连带影响",
+        "false_if": "任一验证失败、存在未覆盖测试、修改 Windows 代码或文档遗漏 TD-014",
+        "evidence": "2026-12-22 实测 zsh scripts/verify-local.sh Exit 0（run_id local-20261222-123032，日志输出「Bruce 本地验证全部通过」），包含 Rust fmt/test/clippy -D warnings、JSON fixture 与敏感扫描、Swift build 与全量 XCTest、顶层 Node 契约 33 项及 Windows 前端结构冒烟；git status 确认 apps/win 仅 Cargo.lock 共享依赖更新、无 Windows 源码修改；docs/devel/todo/future.md TD-014 与 CHANGELOG [Unreleased] 已记录 Windows 连带影响。",
+        "result": true
+      }
+    ]
+  },
+  "sync": {
+    "commit": "8136eee79eea5fe87baf79a4494cf34bbcaa6543"
+  },
+  "gate": {
+    "tool": "adflow-verify",
+    "version": "1.10.1",
+    "ran_at": "2026-12-22",
+    "exit_code": 0,
+    "from_status": "in_progress",
+    "target_status": "completed",
+    "input_digest": "5dcf15844d0717ec70dea483df0380624bbe60854b475a0887eb0ddc4cbfde83",
+    "snapshot": "b86a3f37afb21f7058b49476e799cb17bffeb8bb855ec1d01d3b1cb1bf355e68"
+  }
+}

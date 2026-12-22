@@ -27,8 +27,8 @@ use collector_aggregate::UsageAccumulator;
 use collector_credential::{validate_credential_challenges, validate_credential_updates};
 use collector_domain::{
     AgentUsage, AgentUsageArtifact, BridgeRequest, CollectionWindow, Diagnostic,
-    ModelPricingOverride, PricingTable, RequestRecord, TokenBucket, UsageSample, WindowError,
-    AGENT_USAGE_MODULE, AGENT_USAGE_SCHEMA_VERSION, LOCAL_HISTORY_STORE_UNAVAILABLE,
+    ModelPricingOverride, PricingTable, RequestRecord, TimingSource, TokenBucket, UsageSample,
+    WindowError, AGENT_USAGE_MODULE, AGENT_USAGE_SCHEMA_VERSION, LOCAL_HISTORY_STORE_UNAVAILABLE,
     LOCAL_REQUEST_LOG_UNAVAILABLE, LOCAL_SOURCE_NOTICE, REQUEST_LOG_AGENT_IDS,
     REQUEST_LOG_MAX_PER_SOURCE,
 };
@@ -397,16 +397,35 @@ fn persist_request_logs(
         .iter()
         .map(|(_, result)| result.requests.rows.len())
         .sum();
-    if rows_total == 0 && !path.is_file() {
+    let existed = path.is_file();
+    if rows_total == 0 && !existed {
         return;
     }
 
     // C260/C273: 请求行内容与价卡指纹均与上次落盘一致时, 近 30 天明细无需重新计价
     // 重放 (每轮 20 万行的定价 + clone + upsert); 仍打开库执行一次保留期清理。
+    // 2026-12-22: open 可能把 v1 库迁移到 v2; 迁移必须强制重放补齐 timing_source,
+    // 即使 .replay.json 仍然匹配 (例如用户恢复旧 v1 库备份但保留了标记)。
     let source_signature = request_log_source_signature(&in_scope);
     let pricing_fingerprint = request_log_pricing_fingerprint(pricing);
-    let skip_replay =
-        path.is_file() && replay_marker_matches(&path, source_signature, pricing_fingerprint);
+    let started = Instant::now();
+    let mut store = match RequestLogStore::open(&path) {
+        Ok(store) => store,
+        Err(error) => {
+            diagnostics.push(Diagnostic::new(
+                LOCAL_REQUEST_LOG_UNAVAILABLE,
+                "local",
+                "request-log",
+                format!("请求日志写入失败, 已跳过本轮明细: {error}"),
+                true,
+            ));
+            return;
+        }
+    };
+    let migrated_from_v1 = store.migrated_from_v1();
+    let skip_replay = existed
+        && !migrated_from_v1
+        && replay_marker_matches(&path, source_signature, pricing_fingerprint);
     context
         .metrics
         .request_log_replay_skipped
@@ -433,14 +452,14 @@ fn persist_request_logs(
                     pricing_model,
                     status_code: 200,
                     fidelity: request.fidelity.clone(),
-                    latency_ms: request.latency_ms,
-                    first_token_ms: request.first_token_ms,
+                    latency_ms: request.timing.map(|timing| timing.latency_ms),
+                    first_token_ms: request.timing.and_then(|timing| timing.first_token_ms),
+                    timing_source: request.timing.map(|timing| timing.source),
                 });
             }
         }
     }
-    let started = Instant::now();
-    let result = RequestLogStore::open(&path).and_then(|mut store| store.merge(&entries, cutoff));
+    let result = store.merge(&entries, cutoff);
     let elapsed_ms = usize::try_from(started.elapsed().as_millis()).unwrap_or(usize::MAX);
     context
         .metrics
@@ -456,7 +475,7 @@ fn persist_request_logs(
                 .metrics
                 .request_log_rows_pruned
                 .store(outcome.pruned, Ordering::Release);
-            if !skip_replay {
+            if !skip_replay && !(migrated_from_v1 && entries.is_empty()) {
                 write_replay_marker(&path, source_signature, pricing_fingerprint);
             }
         }
@@ -477,7 +496,8 @@ fn persist_request_logs(
 /// 延迟口径) 而计价结果不变时, 才需要手动递增本常量强制重放一次。
 ///
 /// C273: 2 = 来源签名改为请求行内容签名 (旧形状标记自动失效, 升级后重放一次)。
-const REQUEST_LOG_REPLAY_SCHEMA_VERSION: u64 = 2;
+/// 2026-12-22: 3 = 计时来源 timing_source 纳入映射与签名。
+const REQUEST_LOG_REPLAY_SCHEMA_VERSION: u64 = 3;
 
 /// C272: 重放标记读写的尝试次数与退避。Windows 上 Defender / 索引器会短暂占用
 /// 刚写入的文件, 单次失败不应让标记丢失或让本轮误判为需要重放。
@@ -528,8 +548,7 @@ fn request_log_pricing_fingerprint(pricing: &PricingTable) -> u64 {
             cache_creation: 1_000,
             cache_creation_1h,
             fidelity: String::new(),
-            latency_ms: None,
-            first_token_ms: None,
+            timing: None,
         };
         let (cost, pricing_model) = request_cost(pricing, &probe);
         fnv1a(
@@ -579,14 +598,20 @@ fn request_log_source_signature(in_scope: &[(&str, &LocalAgentResult)]) -> u64 {
                 fnv1a(&mut hash, &value.to_le_bytes());
             }
             fnv1a_text(&mut hash, &row.fidelity);
-            for value in [row.latency_ms, row.first_token_ms] {
-                match value {
-                    Some(value) => {
-                        fnv1a(&mut hash, &[1]);
-                        fnv1a(&mut hash, &value.to_le_bytes());
+            match row.timing {
+                Some(timing) => {
+                    fnv1a(&mut hash, &[1]);
+                    fnv1a_text(&mut hash, timing.source.as_str());
+                    fnv1a(&mut hash, &timing.latency_ms.to_le_bytes());
+                    match timing.first_token_ms {
+                        Some(value) => {
+                            fnv1a(&mut hash, &[1]);
+                            fnv1a(&mut hash, &value.to_le_bytes());
+                        }
+                        None => fnv1a(&mut hash, &[0]),
                     }
-                    None => fnv1a(&mut hash, &[0]),
                 }
+                None => fnv1a(&mut hash, &[0]),
             }
         }
     }
@@ -830,7 +855,8 @@ pub fn query_request_log_artifact(
                 "project": entry.project,
                 "fidelity": entry.fidelity,
                 "latencyMs": entry.latency_ms,
-                "firstTokenMs": entry.first_token_ms
+                "firstTokenMs": entry.first_token_ms,
+                "timingSource": entry.timing_source.map(TimingSource::as_str)
             })
         })
         .collect::<Vec<_>>();

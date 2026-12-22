@@ -1,7 +1,7 @@
 {
   "$schema": "adflow-task-index-v1",
   "phase": "Phase 4 - Agent 请求日志与 Antigravity 接入",
-  "updated_at": "2026-12-18",
+  "updated_at": "2026-12-22",
   "milestones": {
     "M1-Windows适配": {
       "title": "Windows 托盘常驻看板与采集链路全量对齐（Tauri 2 / 首版全量 / Rust 视图模型+fixture 对拍）",
@@ -170,6 +170,12 @@
         "T41",
         "T42"
       ]
+    },
+    "M22-请求日志多源计时与刷新": {
+      "status": "pending",
+      "tasks": [
+        "T43"
+      ]
     }
   },
   "topics": {
@@ -227,7 +233,9 @@
     },
     "RequestLog": {
       "design_doc": "docs/devel/design/14-Agent请求日志.md",
-      "tasks": []
+      "tasks": [
+        "T43"
+      ]
     }
   },
   "tasks": {
@@ -306,6 +314,16 @@
       "depends_on": [
         "T41"
       ]
+    },
+    "T43": {
+      "status": "completed",
+      "title": "请求日志多源计时、速度与 mac 前台刷新",
+      "version": "0.21.0",
+      "branch": "feat/T43-request-log-timing-refresh",
+      "file": "docs/devel/task/T43.json",
+      "topic": "RequestLog",
+      "milestone": "M22-请求日志多源计时与刷新",
+      "depends_on": []
     }
   }
 }

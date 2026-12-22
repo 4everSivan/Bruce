@@ -1747,3 +1747,358 @@ fn external_sqlite_path_with_query_characters_is_not_parsed_as_uri() {
     assert!(scan.found, "含 ?/# 的普通文件路径不得被当作 URI 解析");
     fs::remove_dir_all(root).ok();
 }
+
+/// 2026-12-22: ZCode 原生计时映射、running 禁计、REAL 容错与请求缓存版本重建。
+#[test]
+fn zcode_request_rows_map_native_timing_tolerantly() {
+    use rusqlite::Connection;
+
+    let root = temp_root("zcode-timing");
+    let db_path = root.join("zcode.db");
+    let cache_root = root.join("cache");
+    let base = 1_785_211_200_000_i64;
+    let connection = Connection::open(&db_path).unwrap();
+    connection
+        .execute_batch(
+            "CREATE TABLE session (id text primary key, directory text, task_type text);
+             CREATE TABLE model_usage (
+                started_at integer not null, model_id text,
+                input_tokens integer, output_tokens integer, reasoning_tokens integer,
+                cache_creation_input_tokens integer, cache_read_input_tokens integer,
+                session_id text, duration_ms integer, time_to_first_token_ms integer,
+                status text
+             );",
+        )
+        .unwrap();
+    connection
+        .execute(
+            "INSERT INTO session (id, directory, task_type) VALUES ('s1', '/work/Bruce', NULL)",
+            [],
+        )
+        .unwrap();
+    for (started, output, duration, first_token, status) in [
+        (base - 60_000, 500, Some(2_500), Some(700), "completed"),
+        (base - 30_000, 500, Some(1_000), Some(100), "running"),
+    ] {
+        connection
+            .execute(
+                "INSERT INTO model_usage (started_at, model_id, input_tokens, output_tokens, \
+                 cache_creation_input_tokens, cache_read_input_tokens, session_id, \
+                 duration_ms, time_to_first_token_ms, status) \
+                 VALUES (?1, 'glm-5.3', 100, ?2, 0, 0, 's1', ?3, ?4, ?5)",
+                rusqlite::params![started, output, duration, first_token, status],
+            )
+            .unwrap();
+    }
+    drop(connection);
+
+    let scan =
+        scan_zcode_cached(&db_path, &window(), &cache_root, &CancellationToken::new()).unwrap();
+    assert_eq!(scan.requests.rows.len(), 2);
+    let completed = scan
+        .requests
+        .rows
+        .iter()
+        .find(|row| row.timestamp_millis == base - 60_000)
+        .unwrap();
+    let timing = completed.timing.expect("completed native timing");
+    assert_eq!(timing.source, collector_domain::TimingSource::Native);
+    assert_eq!(timing.latency_ms, 2_500);
+    assert_eq!(timing.first_token_ms, Some(700));
+    let running = scan
+        .requests
+        .rows
+        .iter()
+        .find(|row| row.timestamp_millis == base - 30_000)
+        .unwrap();
+    assert_eq!(running.timing, None, "running rows must not report timing");
+
+    let warm =
+        scan_zcode_cached(&db_path, &window(), &cache_root, &CancellationToken::new()).unwrap();
+    let warm_completed = warm
+        .requests
+        .rows
+        .iter()
+        .find(|row| row.timestamp_millis == base - 60_000)
+        .unwrap();
+    assert_eq!(
+        warm_completed.timing,
+        Some(timing),
+        "cache hit preserves timing"
+    );
+
+    // REAL-typed timing columns are tolerated and rounded; no scan failure.
+    let real_db = root.join("zcode-real.db");
+    let connection = Connection::open(&real_db).unwrap();
+    connection
+        .execute_batch(
+            "CREATE TABLE session (id text primary key, directory text, task_type text);
+             CREATE TABLE model_usage (
+                started_at integer not null, model_id text,
+                input_tokens integer, output_tokens integer, reasoning_tokens integer,
+                cache_creation_input_tokens integer, cache_read_input_tokens integer,
+                session_id text, duration_ms real, time_to_first_token_ms real,
+                status text
+             );",
+        )
+        .unwrap();
+    connection
+        .execute(
+            "INSERT INTO session (id, directory, task_type) VALUES ('s1', '/work/Bruce', NULL)",
+            [],
+        )
+        .unwrap();
+    connection
+        .execute(
+            "INSERT INTO model_usage (started_at, model_id, input_tokens, output_tokens, \
+             session_id, duration_ms, time_to_first_token_ms, status) \
+             VALUES (?1, 'glm-5.3', 100, 50, 's1', 2500.4, 700.2, 'completed')",
+            [base - 20_000],
+        )
+        .unwrap();
+    drop(connection);
+    let real_scan =
+        scan_zcode_cached(&real_db, &window(), &cache_root, &CancellationToken::new()).unwrap();
+    let timing = real_scan.requests.rows[0]
+        .timing
+        .expect("REAL timing tolerated");
+    assert_eq!(timing.latency_ms, 2_500);
+    assert_eq!(timing.first_token_ms, Some(700));
+    fs::remove_dir_all(root).ok();
+}
+
+/// 2026-12-22: Claude 计时重建、跨块合并、缓存命中/追加延续（私有尾部上下文）与
+/// 毫秒首字公式。
+#[test]
+fn claude_request_rows_estimate_timing_and_preserve_across_append_cache() {
+    let root = temp_root("claude-request-timing");
+    let cache_root = root.join("cache");
+    let project = root.join("-Users-demo-project");
+    fs::create_dir_all(&project).unwrap();
+    let session = project.join("session.jsonl");
+    let lines = [
+        json!({
+            "type": "api-request",
+            "sessionId": "s",
+            "id": "r1",
+            "timestamp": "2026-07-28T04:00:00.000Z"
+        })
+        .to_string(),
+        json!({
+            "type": "user",
+            "parentUuid": null,
+            "uuid": "p1",
+            "timestamp": "2026-07-28T03:59:59.900Z",
+            "message": { "role": "user", "content": "hi" }
+        })
+        .to_string(),
+        json!({
+            "type": "assistant",
+            "parentUuid": "p1",
+            "apiBlockIndex": 0,
+            "requestRef": "r1",
+            "thinkingDurationMs": 300,
+            "timestamp": "2026-07-28T04:00:00.500Z",
+            "message": {
+                "id": "m1",
+                "model": "claude-opus-5-5",
+                "content": [{ "type": "thinking" }],
+                "stop_reason": null,
+                "usage": { "input_tokens": 100, "output_tokens": 10 }
+            }
+        })
+        .to_string(),
+        json!({
+            "type": "assistant",
+            "parentUuid": "p1",
+            "apiBlockIndex": 1,
+            "requestRef": "r1",
+            "timestamp": "2026-07-28T04:00:00.800Z",
+            "message": {
+                "id": "m1",
+                "model": "claude-opus-5-5",
+                "content": [{ "type": "text" }],
+                "stop_reason": "end_turn",
+                "usage": { "input_tokens": 100, "output_tokens": 50 }
+            }
+        })
+        .to_string(),
+    ];
+    fs::write(&session, format!("{}\n", lines.join("\n"))).unwrap();
+    let token = CancellationToken::new();
+    let scan = scan_claude_cached(&root, &window(), &cache_root, &token).unwrap();
+    assert_eq!(
+        scan.requests.rows.len(),
+        1,
+        "one message id -> one request row"
+    );
+    let timing = scan.requests.rows[0]
+        .timing
+        .expect("claude estimated timing");
+    assert_eq!(timing.source, collector_domain::TimingSource::Estimated);
+    assert_eq!(timing.latency_ms, 800);
+    assert_eq!(
+        timing.first_token_ms,
+        Some(200),
+        "thinking start relative to request start"
+    );
+
+    let warm = scan_claude_cached(&root, &window(), &cache_root, &token).unwrap();
+    assert_eq!(
+        warm.requests.rows[0].timing,
+        Some(timing),
+        "cache hit preserves timing"
+    );
+
+    // Append a second request; incremental parse continues from adapter-private state.
+    let appended = [
+        json!({
+            "type": "api-request",
+            "sessionId": "s",
+            "id": "r2",
+            "timestamp": "2026-07-28T04:00:01.000Z"
+        })
+        .to_string(),
+        json!({
+            "type": "assistant",
+            "parentUuid": null,
+            "apiBlockIndex": 0,
+            "requestRef": "r2",
+            "thinkingDurationMs": 100,
+            "timestamp": "2026-07-28T04:00:01.300Z",
+            "message": {
+                "id": "m2",
+                "model": "claude-opus-5-5",
+                "content": [{ "type": "thinking" }],
+                "stop_reason": "end_turn",
+                "usage": { "input_tokens": 100, "output_tokens": 20 }
+            }
+        })
+        .to_string(),
+    ];
+    let mut content = fs::read_to_string(&session).unwrap();
+    content.push_str(&format!("{}\n", appended.join("\n")));
+    fs::write(&session, content).unwrap();
+    let after_append = scan_claude_cached(&root, &window(), &cache_root, &token).unwrap();
+    assert_eq!(after_append.requests.rows.len(), 2);
+    let m2 = after_append
+        .requests
+        .rows
+        .iter()
+        .find(|row| row.timestamp_millis == 1_785_211_201_000)
+        .expect("m2 row");
+    let timing = m2.timing.expect("m2 timing via appended api-request");
+    assert_eq!(timing.latency_ms, 300);
+    assert_eq!(timing.first_token_ms, Some(200));
+    let m1 = after_append
+        .requests
+        .rows
+        .iter()
+        .find(|row| row.timestamp_millis == 1_785_211_200_000)
+        .expect("m1 row");
+    assert!(
+        m1.timing.is_some(),
+        "previous message timing remains intact"
+    );
+    fs::remove_dir_all(root).ok();
+}
+
+/// 2026-12-22: 旧版 Claude 日志没有 apiBlockIndex；单条完整 assistant 行可估，
+/// 同 message.id 出现多条碎片时放弃估算，避免猜错首块/首字。
+#[test]
+fn claude_legacy_logs_require_a_single_complete_assistant_line() {
+    let token = CancellationToken::new();
+
+    // Single complete legacy line: first block is the only line, keep thinking first-token.
+    let root = temp_root("claude-legacy-single");
+    let cache_root = root.join("cache");
+    let project = root.join("-Users-demo-project");
+    fs::create_dir_all(&project).unwrap();
+    let session = project.join("legacy-single.jsonl");
+    let lines = [
+        json!({
+            "type": "user",
+            "parentUuid": null,
+            "uuid": "legacy-user",
+            "timestamp": "2026-07-28T03:59:59.500Z",
+            "message": { "role": "user", "content": "hi" }
+        })
+        .to_string(),
+        json!({
+            "type": "assistant",
+            "parentUuid": "legacy-user",
+            "thinkingDurationMs": 200,
+            "timestamp": "2026-07-28T04:00:00.500Z",
+            "message": {
+                "id": "m-legacy-single",
+                "model": "claude-opus-5-5",
+                "content": [{ "type": "thinking" }],
+                "stop_reason": "end_turn",
+                "usage": { "input_tokens": 10, "output_tokens": 20 }
+            }
+        })
+        .to_string(),
+    ];
+    fs::write(&session, format!("{}\n", lines.join("\n"))).unwrap();
+    let single = scan_claude_cached(&root, &window(), &cache_root, &token).unwrap();
+    assert_eq!(single.requests.rows.len(), 1);
+    let timing = single.requests.rows[0]
+        .timing
+        .expect("single complete legacy line estimates timing");
+    assert_eq!(timing.source, collector_domain::TimingSource::Estimated);
+    assert_eq!(timing.latency_ms, 1_000);
+    assert_eq!(timing.first_token_ms, Some(800));
+    fs::remove_dir_all(&root).ok();
+
+    // Multiple legacy fragments for the same message id: ambiguous, no estimate.
+    let root = temp_root("claude-legacy-fragments");
+    let cache_root = root.join("cache");
+    let project = root.join("-Users-demo-project");
+    fs::create_dir_all(&project).unwrap();
+    let session = project.join("legacy-fragments.jsonl");
+    let lines = [
+        json!({
+            "type": "user",
+            "parentUuid": null,
+            "uuid": "legacy-user",
+            "timestamp": "2026-07-28T03:59:59.500Z",
+            "message": { "role": "user", "content": "hi" }
+        })
+        .to_string(),
+        json!({
+            "type": "assistant",
+            "parentUuid": "legacy-user",
+            "thinkingDurationMs": 200,
+            "timestamp": "2026-07-28T04:00:00.000Z",
+            "message": {
+                "id": "m-legacy-fragment",
+                "model": "claude-opus-5-5",
+                "content": [{ "type": "thinking" }],
+                "stop_reason": null,
+                "usage": { "input_tokens": 10, "output_tokens": 5 }
+            }
+        })
+        .to_string(),
+        json!({
+            "type": "assistant",
+            "parentUuid": "legacy-user",
+            "timestamp": "2026-07-28T04:00:00.600Z",
+            "message": {
+                "id": "m-legacy-fragment",
+                "model": "claude-opus-5-5",
+                "content": [{ "type": "text" }],
+                "stop_reason": "end_turn",
+                "usage": { "input_tokens": 10, "output_tokens": 20 }
+            }
+        })
+        .to_string(),
+    ];
+    fs::write(&session, format!("{}\n", lines.join("\n"))).unwrap();
+    let fragments = scan_claude_cached(&root, &window(), &cache_root, &token).unwrap();
+    assert_eq!(fragments.requests.rows.len(), 1);
+    assert!(
+        fragments.requests.rows[0].timing.is_none(),
+        "fragmented legacy message must not guess first block"
+    );
+    fs::remove_dir_all(&root).ok();
+}

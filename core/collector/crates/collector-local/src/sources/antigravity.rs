@@ -11,7 +11,10 @@ use super::super::{
 };
 use super::{finish, SourceScan, SourceScanError};
 use crate::cache_util::{file_identity, load_json_cache, write_json_atomic, CacheLoad};
-use collector_domain::{CollectionWindow, RequestRecord, UsageContributionBuilder, UsageSample};
+use crate::sqlite_cache::SqliteSignature;
+use collector_domain::{
+    CollectionWindow, RequestRecord, RequestTiming, UsageContributionBuilder, UsageSample,
+};
 use collector_runtime::CancellationToken;
 use rusqlite::{params_from_iter, types::Value as SqlValue, Connection, OpenFlags};
 use serde::{Deserialize, Serialize};
@@ -97,10 +100,105 @@ struct SessionData {
     conflict: bool,
 }
 
-#[derive(Debug, Clone, Copy)]
+fn antigravity_timing(value: Option<&NativeTiming>) -> Option<RequestTiming> {
+    let value = value?;
+    RequestTiming::native(value.latency_ms, Some(value.first_token_ms))
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 struct NativeTiming {
     first_token_ms: i64,
     latency_ms: i64,
+}
+
+const NATIVE_TIMING_CACHE_VERSION: u32 = 1;
+
+#[derive(Debug, Serialize, Deserialize)]
+struct NativeTimingCache {
+    version: u32,
+    signature: SqliteSignature,
+    /// Positive results and known-negative (`None`) per step for this signature.
+    timings: BTreeMap<u64, Option<NativeTiming>>,
+}
+
+fn native_timing_cache_path(cache_dir: &Path, native_db: &Path) -> PathBuf {
+    let mut hasher = Sha256::new();
+    hasher.update(b"bruce-antigravity-timing-v1\0");
+    hasher.update(native_db.to_string_lossy().as_bytes());
+    cache_dir.join(format!("timing-{:x}.json", hasher.finalize()))
+}
+
+/// 2026-12-22: 原生计时随 transcript 缓存一起持久化, 避免每次前台观测
+/// 重开所有 DONE 会话的 native 库。签名未变时直接复用正/负结果; 签名变化时
+/// 保留已有正计时, 只重查缺失或此前为负的 step; native 库不可读时保留旧缓存。
+fn read_native_timing_cached(
+    path: &Path,
+    wanted_steps: &[u64],
+    cache_dir: &Path,
+    cancellation: &CancellationToken,
+) -> Result<BTreeMap<u64, Option<NativeTiming>>, SourceScanError> {
+    let mut result = BTreeMap::new();
+    if wanted_steps.is_empty() {
+        return Ok(result);
+    }
+    let cache_path = native_timing_cache_path(cache_dir, path);
+    let signature = SqliteSignature::from_path(path).ok();
+    let cached = match load_json_cache::<NativeTimingCache>(&cache_path) {
+        CacheLoad::Entry(entry) if entry.version == NATIVE_TIMING_CACHE_VERSION => Some(*entry),
+        _ => None,
+    };
+    let Some(signature) = signature else {
+        // Unreadable native DB: keep whatever positive timing was cached.
+        if let Some(cache) = cached {
+            for step in wanted_steps {
+                if let Some(Some(timing)) = cache.timings.get(step) {
+                    result.insert(*step, Some(*timing));
+                }
+            }
+        }
+        return Ok(result);
+    };
+    let cache_matches = cached
+        .as_ref()
+        .is_some_and(|cache| cache.signature == signature);
+    let mut merged: BTreeMap<u64, Option<NativeTiming>> = BTreeMap::new();
+    if let Some(cache) = cached {
+        for (step, timing) in cache.timings {
+            if cache_matches || timing.is_some() {
+                merged.insert(step, timing);
+            }
+        }
+    }
+    let missing: Vec<u64> = wanted_steps
+        .iter()
+        .copied()
+        .filter(|step| !merged.contains_key(step))
+        .collect();
+    if !missing.is_empty() {
+        let fetched = read_native_timing(path, &missing, cancellation)?;
+        for step in missing {
+            merged.insert(step, fetched.get(&step).copied());
+        }
+    }
+    for step in wanted_steps {
+        if let Some(timing) = merged.get(step) {
+            result.insert(*step, *timing);
+        }
+    }
+    if !cache_matches {
+        let cache = NativeTimingCache {
+            version: NATIVE_TIMING_CACHE_VERSION,
+            signature,
+            timings: merged,
+        };
+        if let Err(error) = write_json_atomic(&cache_path, &cache, cancellation) {
+            match error {
+                SourceScanError::Runtime(error) => return Err(error.into()),
+                SourceScanError::Io(_) => {}
+            }
+        }
+    }
+    Ok(result)
 }
 
 /// Scan Antigravity CLI and IDE brain roots as one agent.
@@ -294,9 +392,9 @@ pub fn scan_antigravity_cached(
             collector_domain::request_log_cutoff_millis(window.now.timestamp_millis());
         let timings = match session.native_db.as_deref() {
             Some(path) if newest_wanted_ts.is_some_and(|ts| ts >= native_cutoff) => {
-                read_native_timing(path, &wanted_steps, cancellation)?
+                read_native_timing_cached(path, &wanted_steps, &cache_dir, cancellation)?
             }
-            _ => HashMap::new(),
+            _ => BTreeMap::new(),
         };
         let mut current_model: Option<String> = None;
         let mut current_raw_model: Option<String> = None;
@@ -348,7 +446,8 @@ pub fn scan_antigravity_cached(
                     if builder.record(sample) {
                         stats.usage_records = stats.usage_records.saturating_add(1);
                     }
-                    let timing = timings.get(&step.step);
+                    let timing =
+                        antigravity_timing(timings.get(&step.step).and_then(Option::as_ref));
                     builder.record_request(RequestRecord {
                         key: antigravity_request_key(session_id, step.step),
                         timestamp_millis: timestamp,
@@ -361,8 +460,7 @@ pub fn scan_antigravity_cached(
                         cache_creation: step.cache_creation,
                         cache_creation_1h: 0,
                         fidelity: "exact".to_owned(),
-                        latency_ms: timing.map(|value| value.latency_ms),
-                        first_token_ms: timing.map(|value| value.first_token_ms),
+                        timing,
                     });
                 }
                 _ => {}
@@ -1295,6 +1393,62 @@ mod tests {
         assert_eq!(timing.first_token_ms, 800);
         assert_eq!(timing.latency_ms, 2_000);
         let _ = fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn native_timing_cache_survives_unreadable_database() {
+        let dir = temp_dir("native-timing-cache");
+        let cache = temp_dir("native-timing-cache-dir");
+        let path = dir.join("session.db");
+        let connection = Connection::open(&path).unwrap();
+        connection
+            .execute_batch(
+                "CREATE TABLE steps (idx INTEGER PRIMARY KEY, metadata BLOB);
+                 CREATE TABLE gen_metadata (idx INTEGER PRIMARY KEY, data BLOB);",
+            )
+            .unwrap();
+        let metadata = encode_bytes_field(20, &encode_varint_field(3, 7));
+        let mut response = encode_bytes_field(11, &duration(0, 800_000_000));
+        response.extend(encode_bytes_field(12, &duration(1, 200_000_000)));
+        let data = encode_bytes_field(1, &response);
+        connection
+            .execute(
+                "INSERT INTO steps (idx, metadata) VALUES (5, ?1)",
+                rusqlite::params![metadata],
+            )
+            .unwrap();
+        connection
+            .execute(
+                "INSERT INTO gen_metadata (idx, data) VALUES (7, ?1)",
+                rusqlite::params![data],
+            )
+            .unwrap();
+        drop(connection);
+        let token = CancellationToken::new();
+        let first = read_native_timing_cached(&path, &[5], &cache, &token).unwrap();
+        assert_eq!(first.get(&5).copied().flatten().unwrap().latency_ms, 2_000);
+        assert_eq!(
+            fs::read_dir(&cache)
+                .unwrap()
+                .filter_map(Result::ok)
+                .filter(|entry| entry.file_name().to_string_lossy().starts_with("timing-"))
+                .count(),
+            1,
+            "timing sidecar cache must be persisted"
+        );
+        fs::remove_file(&path).unwrap();
+        let cached = read_native_timing_cached(&path, &[5], &cache, &token).unwrap();
+        assert_eq!(
+            cached
+                .get(&5)
+                .copied()
+                .flatten()
+                .map(|t| (t.latency_ms, t.first_token_ms)),
+            Some((2_000, 800)),
+            "unreadable native database keeps cached timing"
+        );
+        let _ = fs::remove_dir_all(dir);
+        let _ = fs::remove_dir_all(cache);
     }
 
     #[test]

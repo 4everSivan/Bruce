@@ -123,24 +123,28 @@ package struct RequestLogEntryModel: Codable, Identifiable, Equatable, Sendable 
     package let fidelity: String
     package let latencyMs: Int64?
     package let firstTokenMs: Int64?
+    /// `native` / `estimated` / nil (no timing or legacy v1 row).
+    package let timingSource: String?
 
     package var id: String { requestId }
 
-    /// Estimated output speed for session-log rows (cc-switch 同口径):
-    /// output ÷ total latency (first-token wait included), only when output ≥ 200
-    /// and latency ≥ 1s. The UI prefixes it with `≈`.
+    /// Estimated output speed for session-log rows (design/14 §4.2.11.4):
+    /// output ÷ total latency (first-token wait included), gated by the shared
+    /// speed policy (2xx, output ≥ 200, latency ≥ 1s, ≤ 10,000 tok/s).
     package var speedTokensPerSecond: Double? {
-        guard output >= 200, let latencyMs, latencyMs >= 1_000 else { return nil }
-        let speed = Double(output) / (Double(latencyMs) / 1000)
-        return speed.isFinite && speed > 0 ? speed : nil
+        RequestLogSpeedPolicy.tokensPerSecond(
+            output: output,
+            latencyMs: latencyMs,
+            statusCode: statusCode
+        )
     }
 
     package var speedText: String {
-        guard let speedTokensPerSecond else { return "—" }
-        let value = speedTokensPerSecond >= 1
-            ? String(Int(speedTokensPerSecond.rounded()))
-            : String(format: "%.1f", speedTokensPerSecond)
-        return "≈\(value)/s"
+        RequestLogSpeedPolicy.speedText(speedTokensPerSecond)
+    }
+
+    package var timingSourceText: String {
+        RequestLogSpeedPolicy.timingSourceLabel(timingSource)
     }
 
     /// 表格/详情展示用模型名：优先归一化模型；归一化失败（如 Antigravity

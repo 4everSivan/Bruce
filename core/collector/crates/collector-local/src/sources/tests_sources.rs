@@ -1431,3 +1431,135 @@ fn codex_file_cache_left_empty_or_truncated_is_rebuilt() {
     fs::remove_dir_all(root).ok();
     fs::remove_dir_all(cache_dir).ok();
 }
+
+/// 2026-12-22: Codex 计时使用真实毫秒 ISO 与 item_completed.started_at_ms；
+/// >1 MiB 工具输出被截断时仍从保留前缀取得边界时间戳，不会被算进模型耗时。
+#[test]
+fn codex_request_timing_uses_millisecond_events_and_keeps_truncated_tool_boundary() {
+    let root = temp_root("codex-timing");
+    let base = 1_785_211_200_000_i64; // 2026-07-28T04:00:00Z
+    let first_lines = vec![
+        json!({
+            "timestamp": "2026-07-28T04:00:05.000Z",
+            "type": "turn_context",
+            "payload": { "model": "gpt-6.2" }
+        }),
+        json!({
+            "timestamp": "2026-07-28T04:00:05.020Z",
+            "type": "response_item",
+            "payload": { "type": "message", "role": "assistant", "content": [] }
+        }),
+        json!({
+            "timestamp": "2026-07-28T04:00:05.200Z",
+            "type": "event_msg",
+            "payload": {
+                "type": "item_completed",
+                "item": { "type": "AgentMessage", "id": "i1" },
+                "started_at_ms": base + 5_150_i64
+            }
+        }),
+        json!({
+            "timestamp": "2026-07-28T04:00:05.800Z",
+            "type": "token_usage_record",
+            "payload": {
+                "response_id": "r1",
+                "usage": { "input_tokens": 100, "cached_input_tokens": 0, "output_tokens": 50 }
+            }
+        }),
+        json!({
+            "timestamp": "2026-07-28T04:00:05.900Z",
+            "type": "event_msg",
+            "payload": {
+                "type": "token_count",
+                "info": { "last_token_usage": {
+                    "input_tokens": 100, "cached_input_tokens": 0, "output_tokens": 50
+                } }
+            }
+        }),
+    ];
+    write_codex_lines(
+        &root,
+        "rollout-2026-07-28T04-00-00-timing.jsonl",
+        &first_lines,
+    );
+    let scan = scan_codex(std::slice::from_ref(&root), &window());
+    assert_eq!(scan.requests.rows.len(), 1);
+    let timing = scan.requests.rows[0]
+        .timing
+        .expect("codex estimated timing");
+    assert_eq!(timing.source, collector_domain::TimingSource::Estimated);
+    assert_eq!(timing.latency_ms, 800);
+    assert_eq!(timing.first_token_ms, Some(150));
+    fs::remove_dir_all(&root).ok();
+
+    let huge_root = temp_root("codex-timing-huge");
+    let path = huge_root
+        .join("2026")
+        .join("07")
+        .join("28")
+        .join("rollout-2026-07-28T04-00-00-huge.jsonl");
+    fs::create_dir_all(path.parent().unwrap()).unwrap();
+    let small = |value: Value| serde_json::to_string(&value).unwrap();
+    let mut content = Vec::new();
+    content.push(small(json!({
+        "timestamp": "2026-07-28T04:00:10.000Z",
+        "type": "turn_context",
+        "payload": { "model": "gpt-6.2" }
+    })));
+    content.push(small(json!({
+        "timestamp": "2026-07-28T04:00:10.010Z",
+        "type": "response_item",
+        "payload": { "type": "message", "role": "assistant", "content": [] }
+    })));
+    content.push(small(json!({
+        "timestamp": "2026-07-28T04:00:10.400Z",
+        "type": "event_msg",
+        "payload": { "type": "token_count", "info": { "last_token_usage": {
+            "input_tokens": 100, "cached_input_tokens": 0, "output_tokens": 50
+        } } }
+    })));
+    // 真实字段顺序: timestamp 在 payload 前; 超长工具输出行仍保留可解析前缀。
+    content.push(format!(
+        r#"{{"timestamp":"2026-07-28T04:00:20.000Z","ordinal":9,"type":"response_item","payload":{{"type":"function_call_output","content":"{}"}}}}"#,
+        "x".repeat(crate::MAX_JSONL_RECORD_BYTES + 1024)
+    ));
+    content.push(small(json!({
+        "timestamp": "2026-07-28T04:00:20.100Z",
+        "type": "response_item",
+        "payload": { "type": "message", "role": "assistant", "content": [] }
+    })));
+    content.push(small(json!({
+        "timestamp": "2026-07-28T04:00:20.600Z",
+        "type": "token_usage_record",
+        "payload": {
+            "response_id": "r2",
+            "usage": { "input_tokens": 100, "cached_input_tokens": 0, "output_tokens": 60 }
+        }
+    })));
+    content.push(small(json!({
+        "timestamp": "2026-07-28T04:00:20.700Z",
+        "type": "event_msg",
+        "payload": { "type": "token_count", "info": { "last_token_usage": {
+            "input_tokens": 100, "cached_input_tokens": 0, "output_tokens": 60
+        } } }
+    })));
+    fs::write(&path, content.join("\n") + "\n").unwrap();
+    let scan = scan_codex(std::slice::from_ref(&huge_root), &window());
+    assert_eq!(scan.requests.rows.len(), 2);
+    let second = scan
+        .requests
+        .rows
+        .iter()
+        .find(|row| row.timestamp_millis >= base + 20_000)
+        .expect("second request row");
+    let timing = second.timing.expect("second timing");
+    assert_eq!(
+        timing.latency_ms, 600,
+        "huge tool output must remain a request boundary (not 20s in latency)"
+    );
+    assert_eq!(
+        timing.first_token_ms, None,
+        "tool-first response has no first token"
+    );
+    fs::remove_dir_all(&huge_root).ok();
+}

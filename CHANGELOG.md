@@ -6,6 +6,7 @@
 ## [Unreleased]
 
 ### Added
+- **请求日志四源计时/速度与 mac 前台刷新（[T43](docs/devel/task/T43.json)）**：按 design/14 §4.2.11 将请求计时升格为 `RequestTiming`（区分 `Native` / `Estimated`），`CollectionWindow::epoch_millis_from_iso` 专供计时推导并保持旧整秒时间戳与旧版 Codex 请求键不变；请求库 schema 升至 v2，事务内迁移 `timing_source`、只读兼容 v1、迁移强制重放、`COVERS` 守卫来源感知合并与 NULL-safe 守卫，Bridge 查询新增 `timingSource`。共享采集层为 ZCode（原生 `duration_ms`/`time_to_first_token_ms` 列探测与容错）、Antigravity（原生计时入缓存，签名未变不重开 native 库）、Codex（毫秒事件 RequestTimer、大行截断边界、等量副本优先保留计时）、Claude Code（`api-request`/对话链起点、修正首字公式、适配器私有尾部恢复上下文取代向后 seek、独立 parser version）补齐计时推导与缓存升级。mac 请求日志页新增 `RequestLogSpeedPolicy`（2xx / 200 token / 1000ms / 10,000 tok/s 上限）与 `timingSource` 来源文案，`RefreshScheduler` 新增正交 `observeLocalUsage`（不推进主排程、不触发告警/状态、遵守门禁、在途附着、单调周期号）及 `RequestLogRefreshCoordinator`（可见聚焦 60s / 可见失焦 120s、隐藏暂停、真防抖、手动失败仍查询），移除 30s 盲轮询与独立滚动定时器；Windows 对齐与速度护栏缺口登记 future TD-014。
 - **Ollama 订阅额度接入（macOS + 共享采集层，[T41](docs/devel/task/T41.json)）**：新增 `ollama` Provider，API Key 直连 `GET https://ollama.com/api/balance` 与 `POST https://ollama.com/api/me`；现行套餐输出「每月窗口 + 充值胶囊」，触碰进度条时 20 段量条淡至 18% 并在条内原位淡入「消耗 $x · 剩余 $y」（移出淡出，10pt 高不变），Pay-as-you-go 走余额型双槽，旧套餐映射「会话窗口 / 每周窗口」；`/api/me` 失败时 `plan` 置空且不影响余额。macOS 设置中心新增 API Key 配置弹窗与在线试查（200 通过 / 401 无效 / 403 停用 / 其余 fail-closed），多账号裸 key 写入 `ollamaQuotaAccounts` 并注入采集端；品牌图形采用 Simple Icons `ollama`（CC0-1.0，品牌色 `#000000`，深色品牌兜底），官网订阅源增至 12 家。Windows 配置入口由 T42 后续补齐。
 
 ### Changed

@@ -1,4 +1,5 @@
 use super::codebuddy::{codebuddy_message_id, codebuddy_model, codebuddy_scope, codebuddy_usage};
+use super::timing::{parse_iso_millis, scan_head_fields};
 use super::{
     claude_cache_creation_1h, grok_content, grok_message_timestamp, line_may_match, number_u64,
     parse_json_line, project_from_parent, timestamp_number, SourceScan, SourceScanError,
@@ -10,15 +11,17 @@ const ASSISTANT_NEEDLES: &[&[u8]] = &[b"\"assistant\""];
 const CODEBUDDY_NEEDLES: &[&[u8]] = &[b"\"assistant\"", b"\"function_call\""];
 const GROK_NEEDLES: &[&[u8]] = &[b"\"user\"", b"\"assistant\""];
 use crate::jsonl_cache::{
-    scan_cached_jsonl_tree, scan_jsonl_file_from_offset, CachedFilePayload, DedupeKey,
-    JsonlAggregator, JsonlCacheAdapter, JsonlCacheConfig, JsonlObservation, UsageProbe,
+    scan_cached_jsonl_tree, scan_jsonl_file_from_offset,
+    scan_jsonl_file_from_offset_with_truncated, CachedFilePayload, DedupeKey, JsonlAggregator,
+    JsonlCacheAdapter, JsonlCacheConfig, JsonlObservation, UsageProbe,
 };
 use crate::ScanStats;
 use collector_domain::{
-    CollectionWindow, RequestRecord, RequestRows, UsageContribution, UsageContributionBuilder,
-    UsageSample,
+    CollectionWindow, RequestRecord, RequestRows, RequestTiming, UsageContribution,
+    UsageContributionBuilder, UsageSample,
 };
 use collector_runtime::CancellationToken;
+use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use sha2::{Digest, Sha256};
 use std::collections::{BTreeMap, HashMap};
@@ -42,6 +45,8 @@ pub(super) fn jsonl_cache_config(
         source_id: source_id.to_owned(),
         parser_version: if source_id == "grok" {
             GROK_PARSER_VERSION
+        } else if source_id == "claude-code" {
+            CLAUDE_PARSER_VERSION
         } else {
             JSONL_CACHE_PARSER_VERSION
         },
@@ -49,6 +54,10 @@ pub(super) fn jsonl_cache_config(
         window: window.clone(),
     }
 }
+
+/// Claude timing/context parser version, independent from the shared JSONL
+/// parser version so timing changes rebuild only Claude entries.
+const CLAUDE_PARSER_VERSION: u32 = 3;
 
 /// 无去重的来源: 观测值按当前窗口逐条聚合 (C116: 缓存条目与窗口无关, 每次运行按当前窗口重建),
 /// 逐文件并入后即丢弃载荷 (C176)。
@@ -124,6 +133,7 @@ struct CompactUsage {
     timestamp_millis: i64,
     model: Option<u32>,
     project: Option<u32>,
+    timing: Option<collector_domain::RequestTiming>,
 }
 
 impl CompactUsage {
@@ -188,6 +198,7 @@ impl JsonlAggregator for DedupedAggregator {
                     .as_deref()
                     .map(|model| self.names.intern(model)),
                 project,
+                timing: observation.timing,
             };
             let Some(key) = observation.dedupe_key else {
                 self.direct.push(usage);
@@ -204,6 +215,7 @@ impl JsonlAggregator for DedupedAggregator {
                     entry.timestamp_millis = usage.timestamp_millis;
                     entry.model = usage.model;
                     entry.project = usage.project;
+                    entry.timing = super::timing::merge_optional_timing(entry.timing, usage.timing);
                 }
                 DedupeRule::LargestTotal => {
                     let replace = match self.best.get(&key) {
@@ -215,7 +227,14 @@ impl JsonlAggregator for DedupedAggregator {
                         }
                     };
                     if replace {
-                        self.best.insert(key, usage);
+                        let existing_timing = self.best.get(&key).and_then(|entry| entry.timing);
+                        let mut chosen = usage;
+                        chosen.timing =
+                            super::timing::merge_optional_timing(existing_timing, chosen.timing);
+                        self.best.insert(key, chosen);
+                    } else if let Some(previous) = self.best.get_mut(&key) {
+                        previous.timing =
+                            super::timing::merge_optional_timing(previous.timing, usage.timing);
                     }
                 }
             }
@@ -252,8 +271,7 @@ impl JsonlAggregator for DedupedAggregator {
                 cache_creation: usage.cache_creation,
                 cache_creation_1h: usage.cache_creation_1h,
                 fidelity: "exact".to_owned(),
-                latency_ms: None,
-                first_token_ms: None,
+                timing: usage.timing,
             });
         }
         for usage in self.direct {
@@ -339,6 +357,7 @@ where
         project,
         observations,
         probe,
+        adapter_state: None,
     })
 }
 
@@ -363,6 +382,7 @@ impl JsonlCacheAdapter for KimiUsageJsonlAdapter {
         _window: &CollectionWindow,
         cancellation: &CancellationToken,
         stats: &mut ScanStats,
+        _previous: Option<&CachedFilePayload>,
     ) -> Result<CachedFilePayload, SourceScanError> {
         parse_cached_file(
             path,
@@ -397,6 +417,7 @@ impl JsonlCacheAdapter for KimiUsageJsonlAdapter {
                         usage.and_then(|value| value.get("inputCacheCreation")),
                     ),
                     cache_creation_1h: 0,
+                    timing: None,
                 })
             },
         )
@@ -441,6 +462,228 @@ pub fn scan_kimi_cli_cached(
 }
 
 struct ClaudeJsonlAdapter;
+
+const CLAUDE_ANCHOR_LIMIT: usize = 256;
+const CLAUDE_API_LIMIT: usize = 128;
+const CLAUDE_DRAFT_LIMIT: usize = 64;
+const CLAUDE_LEGACY_TIMING_NEEDLES: &[&[u8]] = &[b"\"api-request\"", b"\"parentUuid\""];
+
+fn claude_ref_key(namespace: &str, value: &str) -> String {
+    format!("{:032x}", dedupe_key(namespace, value))
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+struct ClaudeAnchor {
+    parent: Option<String>,
+    timestamp_ms: Option<i64>,
+    is_attachment: bool,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+struct ClaudeTimingDraft {
+    first_parent: Option<String>,
+    request_ref: Option<String>,
+    first_block_seen: bool,
+    first_output_ms: Option<i64>,
+    end_ms: Option<i64>,
+    stop_reason_present: bool,
+    /// Legacy rows have no apiBlockIndex; only a single complete assistant
+    /// line for a message id is treated as a complete first block.
+    #[serde(default)]
+    legacy_observations: usize,
+}
+
+/// Adapter-private incremental timing context for Claude (design/14 §4.2.11.2):
+/// hashed chain/api-request anchors plus unfinished message drafts. Persisted
+/// only as the cache entry's opaque adapter sidecar; never enters shared
+/// observations or generic aggregators.
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+struct ClaudeTimingState {
+    anchors: BTreeMap<String, ClaudeAnchor>,
+    api_requests: BTreeMap<String, i64>,
+    drafts: BTreeMap<String, ClaudeTimingDraft>,
+}
+
+fn insert_bounded<V>(map: &mut BTreeMap<String, V>, key: String, value: V, limit: usize) {
+    if !map.contains_key(&key) && map.len() >= limit {
+        if let Some(oldest) = map.keys().next().cloned() {
+            map.remove(&oldest);
+        }
+    }
+    map.insert(key, value);
+}
+
+impl ClaudeTimingState {
+    fn observe_head(&mut self, window: &CollectionWindow, fields: &super::timing::HeadFields) {
+        match fields.top_type.as_deref() {
+            Some("api-request") => {
+                if let (Some(id), Some(timestamp_ms)) = (
+                    fields.top_id.as_deref(),
+                    parse_iso_millis(window, fields.timestamp.as_deref()),
+                ) {
+                    insert_bounded(
+                        &mut self.api_requests,
+                        claude_ref_key("claude-api-request", id),
+                        timestamp_ms,
+                        CLAUDE_API_LIMIT,
+                    );
+                }
+            }
+            Some(type_name @ ("user" | "attachment" | "system")) => {
+                let Some(uuid) = fields.uuid.as_deref() else {
+                    return;
+                };
+                let key = claude_ref_key("claude-node", uuid);
+                let parent = fields
+                    .parent_uuid
+                    .as_deref()
+                    .map(|value| claude_ref_key("claude-node", value));
+                let timestamp_ms = parse_iso_millis(window, fields.timestamp.as_deref());
+                if timestamp_ms.is_some() || parent.is_some() {
+                    insert_bounded(
+                        &mut self.anchors,
+                        key,
+                        ClaudeAnchor {
+                            parent,
+                            timestamp_ms,
+                            is_attachment: type_name == "attachment",
+                        },
+                        CLAUDE_ANCHOR_LIMIT,
+                    );
+                }
+            }
+            _ => {}
+        }
+    }
+
+    fn observe_assistant_value(
+        &mut self,
+        window: &CollectionWindow,
+        value: &Value,
+    ) -> Option<RequestTiming> {
+        let message = value.get("message")?;
+        let message_id = message.get("id")?.as_str()?;
+        let key = format!("{:032x}", dedupe_key("claude-message", message_id));
+        let mut draft = self.drafts.remove(&key).unwrap_or_default();
+        let timestamp_ms = value
+            .get("timestamp")
+            .and_then(Value::as_str)
+            .and_then(|raw| window.epoch_millis_from_iso(raw));
+        let thinking_ms = value
+            .get("thinkingDurationMs")
+            .and_then(Value::as_i64)
+            .filter(|duration| *duration > 0);
+        let block_index = value.get("apiBlockIndex").and_then(Value::as_i64);
+        let request_ref = value
+            .get("requestRef")
+            .and_then(Value::as_str)
+            .map(|id| claude_ref_key("claude-api-request", id));
+        let parent = value
+            .get("parentUuid")
+            .and_then(Value::as_str)
+            .map(|id| claude_ref_key("claude-node", id));
+        let first_type = value
+            .pointer("/message/content/0/type")
+            .and_then(Value::as_str);
+        let first_output = if first_type == Some("thinking") {
+            thinking_ms.and_then(|duration| timestamp_ms.and_then(|end| end.checked_sub(duration)))
+        } else {
+            None
+        };
+        let stop_present = message.get("stop_reason").and_then(Value::as_str).is_some();
+
+        let legacy_observation = if block_index.is_none() {
+            draft.legacy_observations = draft.legacy_observations.saturating_add(1);
+            Some(draft.legacy_observations)
+        } else {
+            None
+        };
+        let is_first_block = match block_index {
+            Some(0) => true,
+            Some(_) => false,
+            // Legacy logs without apiBlockIndex are estimable only when the
+            // complete reply is a single assistant line. Multiple fragments
+            // are ambiguous: do not guess a first block or first token.
+            None => legacy_observation == Some(1),
+        };
+        if matches!(legacy_observation, Some(count) if count > 1) {
+            draft.first_block_seen = false;
+            draft.first_parent = None;
+            draft.request_ref = None;
+            draft.first_output_ms = None;
+            if let Some(timestamp_ms) = timestamp_ms {
+                draft.end_ms = Some(
+                    draft
+                        .end_ms
+                        .map_or(timestamp_ms, |previous| previous.max(timestamp_ms)),
+                );
+            }
+            if stop_present {
+                draft.stop_reason_present = true;
+            }
+            insert_bounded(&mut self.drafts, key, draft, CLAUDE_DRAFT_LIMIT);
+            return None;
+        }
+        if is_first_block {
+            draft.first_block_seen = true;
+            draft.first_parent = parent;
+            draft.request_ref = request_ref.clone();
+            draft.first_output_ms = first_output;
+        } else {
+            if draft.first_parent.is_none() {
+                draft.first_parent = parent;
+            }
+            if draft.request_ref.is_none() {
+                draft.request_ref = request_ref;
+            }
+        }
+        if let Some(timestamp_ms) = timestamp_ms {
+            draft.end_ms = Some(
+                draft
+                    .end_ms
+                    .map_or(timestamp_ms, |previous| previous.max(timestamp_ms)),
+            );
+        }
+        if stop_present {
+            draft.stop_reason_present = true;
+        }
+        let timing = self.resolve_draft_timing(&draft);
+        insert_bounded(&mut self.drafts, key, draft, CLAUDE_DRAFT_LIMIT);
+        timing
+    }
+
+    fn resolve_draft_timing(&self, draft: &ClaudeTimingDraft) -> Option<RequestTiming> {
+        if !draft.first_block_seen || !draft.stop_reason_present {
+            return None;
+        }
+        let end_ms = draft.end_ms?;
+        let chain_start = draft
+            .first_parent
+            .as_deref()
+            .and_then(|parent| self.resolve_chain_start(parent));
+        let api_start = draft
+            .request_ref
+            .as_deref()
+            .and_then(|reference| self.api_requests.get(reference).copied());
+        let start_ms = match (chain_start, api_start) {
+            (Some(chain), Some(api)) => Some(chain.max(api)),
+            (chain, api) => chain.or(api),
+        }?;
+        RequestTiming::estimated_between(start_ms, end_ms, draft.first_output_ms)
+    }
+
+    fn resolve_chain_start(&self, start_key: &str) -> Option<i64> {
+        let mut current = start_key.to_owned();
+        for _ in 0..32 {
+            let anchor = self.anchors.get(&current)?;
+            if !anchor.is_attachment {
+                return anchor.timestamp_ms;
+            }
+            current = anchor.parent.clone()?;
+        }
+        None
+    }
+}
 
 fn source_digest(source_id: &str, value: &str) -> [u8; 32] {
     let mut hasher = Sha256::new();
@@ -507,6 +750,7 @@ fn claude_observation(window: &CollectionWindow, value: &Value) -> Option<JsonlO
         cache_read: number_u64(usage.get("cache_read_input_tokens")),
         cache_creation: number_u64(usage.get("cache_creation_input_tokens")),
         cache_creation_1h: claude_cache_creation_1h(usage),
+        timing: None,
     })
 }
 
@@ -525,23 +769,73 @@ impl JsonlCacheAdapter for ClaudeJsonlAdapter {
         window: &CollectionWindow,
         cancellation: &CancellationToken,
         stats: &mut ScanStats,
+        previous: Option<&CachedFilePayload>,
     ) -> Result<CachedFilePayload, SourceScanError> {
-        parse_cached_file(
+        let _ = modified;
+        let timing_state = std::cell::RefCell::new(if start_offset == 0 {
+            ClaudeTimingState::default()
+        } else {
+            previous
+                .and_then(|previous| previous.adapter_state.as_ref())
+                .and_then(|state| serde_json::from_value::<ClaudeTimingState>(state.clone()).ok())
+                .unwrap_or_default()
+        });
+        let mut observations = Vec::new();
+        let mut probe = UsageProbe::default();
+        let truncated_usage = scan_jsonl_file_from_offset_with_truncated(
             path,
-            modified,
             start_offset,
             cancellation,
             stats,
             ASSISTANT_NEEDLES,
-            claude_project(path),
-            |_, _, value, stats| {
-                let observation = claude_observation(window, &value);
-                if observation.is_some() {
-                    stats.usage_records = stats.usage_records.saturating_add(1);
+            &mut |_, line, stats| {
+                if line_may_match(line, ASSISTANT_NEEDLES) {
+                    let Some(value) = parse_json_line(line, stats) else {
+                        return;
+                    };
+                    if value.get("type").and_then(Value::as_str) == Some("assistant") {
+                        let timing = timing_state
+                            .borrow_mut()
+                            .observe_assistant_value(window, &value);
+                        let observation =
+                            claude_observation(window, &value).map(|mut observation| {
+                                observation.timing = timing;
+                                observation
+                            });
+                        if observation.is_some() {
+                            stats.usage_records = stats.usage_records.saturating_add(1);
+                        }
+                        if let Some(observation) = observation {
+                            probe.observe(observation_has_usage(&observation));
+                            observations.push(observation);
+                        }
+                        return;
+                    }
+                    let fields = scan_head_fields(line);
+                    timing_state.borrow_mut().observe_head(window, &fields);
+                    return;
                 }
-                observation.into()
+                if line_may_match(line, CLAUDE_LEGACY_TIMING_NEEDLES) {
+                    let fields = scan_head_fields(line);
+                    timing_state.borrow_mut().observe_head(window, &fields);
+                    return;
+                }
+                stats.ignored_lines = stats.ignored_lines.saturating_add(1);
             },
-        )
+            &mut |prefix: &[u8]| {
+                let fields = scan_head_fields(prefix);
+                timing_state.borrow_mut().observe_head(window, &fields);
+            },
+        )?;
+        probe.truncated_usage = truncated_usage;
+        let state_snapshot = timing_state.borrow().clone();
+        let adapter_state = serde_json::to_value(&state_snapshot).ok();
+        Ok(CachedFilePayload {
+            project: claude_project(path),
+            observations,
+            probe,
+            adapter_state,
+        })
     }
 
     fn aggregator(&self, window: &CollectionWindow) -> Self::Aggregator {
@@ -629,6 +923,7 @@ fn codebuddy_observation(path: &Path, value: &Value, stats: &mut ScanStats) -> L
         cache_read,
         cache_creation,
         cache_creation_1h: 0,
+        timing: None,
     })
 }
 
@@ -647,6 +942,7 @@ impl JsonlCacheAdapter for CodeBuddyJsonlAdapter {
         _window: &CollectionWindow,
         cancellation: &CancellationToken,
         stats: &mut ScanStats,
+        _previous: Option<&CachedFilePayload>,
     ) -> Result<CachedFilePayload, SourceScanError> {
         parse_cached_file(
             path,
@@ -717,6 +1013,7 @@ fn grok_observation(
         cache_read: 0,
         cache_creation: 0,
         cache_creation_1h: 0,
+        timing: None,
     })
 }
 
@@ -735,6 +1032,7 @@ impl JsonlCacheAdapter for GrokJsonlAdapter {
         window: &CollectionWindow,
         cancellation: &CancellationToken,
         stats: &mut ScanStats,
+        _previous: Option<&CachedFilePayload>,
     ) -> Result<CachedFilePayload, SourceScanError> {
         parse_cached_file(
             path,
@@ -849,6 +1147,7 @@ fn pi_observation(window: &CollectionWindow, value: &Value) -> LineUsage {
         cache_read: number_u64(usage.get("cacheRead")),
         cache_creation: number_u64(usage.get("cacheWrite")),
         cache_creation_1h: 0,
+        timing: None,
     })
 }
 
@@ -867,6 +1166,7 @@ impl JsonlCacheAdapter for PiJsonlAdapter {
         window: &CollectionWindow,
         cancellation: &CancellationToken,
         stats: &mut ScanStats,
+        _previous: Option<&CachedFilePayload>,
     ) -> Result<CachedFilePayload, SourceScanError> {
         parse_cached_file(
             path,
