@@ -548,6 +548,7 @@ fn dsh_event_observation(value: &Value) -> DshLineOutcome {
             .and_then(|source| source.get("model"))
             .and_then(Value::as_str)
             .map(str::to_owned),
+        provider_id: None,
         input: number_u64(usage.get("inputTokens")),
         output: number_u64(usage.get("outputTokens")),
         cache_read: number_u64(usage.get("cacheReadTokens")),

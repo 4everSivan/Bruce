@@ -1139,6 +1139,10 @@ mod tests {
         assert_eq!(scan.requests.rows.len(), 1);
         let request = &scan.requests.rows[0];
         assert_eq!(request.key.len(), 32);
+        assert_eq!(
+            request.provider_id, None,
+            "Antigravity has no provider metadata and must not invent one"
+        );
         assert_eq!(request.model.as_deref(), Some("gemini-3.6-flash"));
         assert_eq!(
             request.raw_model.as_deref(),

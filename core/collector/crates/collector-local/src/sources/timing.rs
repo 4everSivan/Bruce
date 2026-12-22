@@ -24,6 +24,10 @@ pub(super) struct HeadFields {
     pub(super) api_block_index: Option<i64>,
     pub(super) request_ref: Option<String>,
     pub(super) top_id: Option<String>,
+    /// Top-level `provider` scalar on Claude `api-request-route` lines.
+    pub(super) provider: Option<String>,
+    /// `payload.model_provider` scalar on Codex `session_meta` lines.
+    pub(super) model_provider: Option<String>,
 }
 
 struct Scanner<'a> {
@@ -243,6 +247,7 @@ fn parse_payload_fields(scanner: &mut Scanner<'_>, fields: &mut HeadFields) {
             "type" => fields.payload_type = scanner.string_value(),
             "role" => fields.payload_role = scanner.string_value(),
             "started_at_ms" => fields.started_at_ms = scanner.number_value(),
+            "model_provider" => fields.model_provider = scanner.string_value(),
             "item" => parse_item_fields(scanner, fields),
             _ => scanner.skip_value(),
         }
@@ -384,6 +389,10 @@ pub(super) fn scan_head_fields(bytes: &[u8]) -> HeadFields {
             "thinkingDurationMs" => fields.thinking_duration_ms = scanner.number_value(),
             "apiBlockIndex" => fields.api_block_index = scanner.number_value(),
             "requestRef" => fields.request_ref = scanner.string_value(),
+            "provider" => fields.provider = scanner.string_value(),
+            // Privacy boundary (design/17 §4.2.2): never materialize route
+            // credentials; skip the value without building any DOM node.
+            "credential" => scanner.skip_value(),
             "payload" => parse_payload_fields(&mut scanner, &mut fields),
             "message" => parse_message_fields(&mut scanner, &mut fields),
             _ => scanner.skip_value(),
@@ -438,6 +447,22 @@ mod tests {
             fields.timestamp.as_deref(),
             Some("2026-12-22T01:02:03.456Z")
         );
+    }
+
+    #[test]
+    fn head_scanner_extracts_provider_and_skips_credential() {
+        let line = br#"{"type":"api-request-route","provider":"anthropic","credential":"fixture-secret-value","sessionId":"s"}"#;
+        let fields = scan_head_fields(line);
+        assert_eq!(fields.top_type.as_deref(), Some("api-request-route"));
+        assert_eq!(fields.provider.as_deref(), Some("anthropic"));
+    }
+
+    #[test]
+    fn head_scanner_extracts_codex_session_meta_provider() {
+        let line = br#"{"timestamp":"2026-07-28T04:00:00.000Z","type":"session_meta","payload":{"model_provider":"openai","base_instructions":"huge"}}"#;
+        let fields = scan_head_fields(line);
+        assert_eq!(fields.top_type.as_deref(), Some("session_meta"));
+        assert_eq!(fields.model_provider.as_deref(), Some("openai"));
     }
 
     #[test]

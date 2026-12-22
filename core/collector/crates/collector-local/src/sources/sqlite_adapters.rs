@@ -11,8 +11,8 @@ use crate::sqlite_cache::{
 };
 use crate::ScanStats;
 use collector_domain::{
-    request_log_cutoff_millis, CollectionWindow, RequestRecord, RequestRowCollector, RequestRows,
-    RequestTiming, UsageContribution, UsageContributionBuilder,
+    normalize_provider_id, request_log_cutoff_millis, CollectionWindow, RequestRecord,
+    RequestRowCollector, RequestRows, RequestTiming, UsageContribution, UsageContributionBuilder,
 };
 use collector_runtime::CancellationToken;
 use rusqlite::types::ValueRef;
@@ -408,6 +408,8 @@ struct ZCodeRow {
     duration_ms: Option<i64>,
     time_to_first_token_ms: Option<i64>,
     status: Option<String>,
+    /// Optional `model_usage.provider_id` column (request-log path only).
+    provider_id: Option<String>,
 }
 
 /// Normalized token quadrants of one ZCode row.
@@ -426,27 +428,47 @@ fn zcode_millis_column(row: &rusqlite::Row<'_>, index: usize) -> Option<i64> {
     }
 }
 
-fn zcode_optional_timing_projection(
-    connection: &Connection,
-) -> Result<(String, String, String), SourceScanError> {
-    let columns = sqlite_table_columns(connection, "model_usage")?;
-    let has = |name: &str| columns.iter().any(|(column, _)| column == name);
-    let duration = if has("duration_ms") {
-        "m.duration_ms"
-    } else {
-        "NULL"
-    };
-    let first_token = if has("time_to_first_token_ms") {
-        "m.time_to_first_token_ms"
-    } else {
-        "NULL"
-    };
-    let status = if has("status") { "m.status" } else { "NULL" };
-    Ok((
-        duration.to_owned(),
-        first_token.to_owned(),
-        status.to_owned(),
-    ))
+/// Optional request-log columns of `model_usage` (design/17 §4.2.2), probed via
+/// `PRAGMA table_info` without being added to the aggregate schema fingerprint.
+#[derive(Debug, Clone, Copy, Default)]
+struct ZCodeOptionalColumns {
+    duration_ms: bool,
+    time_to_first_token_ms: bool,
+    status: bool,
+    provider_id: bool,
+}
+
+impl ZCodeOptionalColumns {
+    fn detect(connection: &Connection) -> Result<Self, SourceScanError> {
+        let columns = sqlite_table_columns(connection, "model_usage")?;
+        let has = |name: &str| columns.iter().any(|(column, _)| column == name);
+        Ok(Self {
+            duration_ms: has("duration_ms"),
+            time_to_first_token_ms: has("time_to_first_token_ms"),
+            status: has("status"),
+            provider_id: has("provider_id"),
+        })
+    }
+
+    fn projection(&self) -> String {
+        let duration = if self.duration_ms {
+            "m.duration_ms"
+        } else {
+            "NULL"
+        };
+        let first_token = if self.time_to_first_token_ms {
+            "m.time_to_first_token_ms"
+        } else {
+            "NULL"
+        };
+        let status = if self.status { "m.status" } else { "NULL" };
+        let provider = if self.provider_id {
+            "m.provider_id"
+        } else {
+            "NULL"
+        };
+        format!("{duration}, {first_token}, {status}, {provider}")
+    }
 }
 
 impl ZCodeRow {
@@ -468,17 +490,22 @@ impl ZCodeRow {
             duration_ms: None,
             time_to_first_token_ms: None,
             status: None,
+            provider_id: None,
         })
     }
 
-    /// Request-row projection with optional timing columns. Numeric columns are
-    /// read via `ValueRef` so a REAL/odd value cannot fail the whole scan.
+    /// Request-row projection with optional timing/provider columns. Numeric
+    /// columns are read via `ValueRef` so a REAL/odd value cannot fail the scan.
     fn read_request(row: &rusqlite::Row<'_>) -> rusqlite::Result<Self> {
         let mut parsed = Self::read(row)?;
         parsed.duration_ms = zcode_millis_column(row, 10);
         parsed.time_to_first_token_ms = zcode_millis_column(row, 11);
         parsed.status = match row.get_ref(12) {
             Ok(ValueRef::Text(bytes)) => Some(String::from_utf8_lossy(bytes).into_owned()),
+            _ => None,
+        };
+        parsed.provider_id = match row.get_ref(13) {
+            Ok(ValueRef::Text(bytes)) => normalize_provider_id(&String::from_utf8_lossy(bytes)),
             _ => None,
         };
         Ok(parsed)
@@ -619,6 +646,7 @@ impl ZCodeSqliteAdapter {
                         duration_ms: None,
                         time_to_first_token_ms: None,
                         status: None,
+                        provider_id: None,
                     })
                 })
                 .map_err(|_| sqlite_query_error("zcode model_usage query failed"))?;
@@ -814,7 +842,7 @@ pub fn scan_zcode_cached(
 /// C260: ZCode 请求行侧缓存 —— 库签名不变时直接复用上次的全表扫描结果,
 /// 避免每轮刷新都重开外部库扫 30 天明细。签名与聚合缓存共用
 /// `SqliteSignature` (大小 / 时间戳 / WAL / change counter), 两者新鲜度一致。
-const ZCODE_REQUEST_CACHE_SCHEMA_VERSION: u32 = 2;
+const ZCODE_REQUEST_CACHE_SCHEMA_VERSION: u32 = 3;
 
 #[derive(Debug, Serialize, Deserialize)]
 struct ZCodeRequestCache {
@@ -888,13 +916,13 @@ fn scan_zcode_requests(
     // C257: 外部应用正在写库时短暂等待，避免瞬时锁冲突被误报为读取失败。
     let _ = connection.busy_timeout(std::time::Duration::from_millis(250));
     let cutoff = request_log_cutoff_millis(window.now.timestamp_millis());
-    let (duration_expr, first_token_expr, status_expr) =
-        zcode_optional_timing_projection(&connection)?;
+    let optional_columns = ZCodeOptionalColumns::detect(&connection)?;
+    let optional_projection = optional_columns.projection();
     let query = format!(
         "SELECT m.rowid, m.started_at, m.model_id, m.input_tokens, \
          m.output_tokens, m.reasoning_tokens, m.cache_creation_input_tokens, \
          m.cache_read_input_tokens, s.directory, s.task_type, \
-         {duration_expr}, {first_token_expr}, {status_expr} \
+         {optional_projection} \
          FROM model_usage m LEFT JOIN session s ON s.id = m.session_id \
          WHERE m.started_at >= ?1"
     );
@@ -918,7 +946,7 @@ fn scan_zcode_requests(
             timestamp_millis: row.started_at,
             model: row.model.clone(),
             raw_model: row.model.clone(),
-            provider_id: None,
+            provider_id: row.provider_id.clone(),
             project: project_from_zcode(row.directory.clone(), row.task_type.clone()),
             input: tokens.input,
             output: tokens.output,

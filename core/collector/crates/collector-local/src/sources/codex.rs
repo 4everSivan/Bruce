@@ -26,9 +26,12 @@ const CODEX_SAME_FLUSH_SLACK_MS: i64 = 100;
 /// 头尾指纹只读的定长块 (C117): 与 jsonl 缓存的头部/尾部段大小一致。
 const CODEX_FINGERPRINT_CHUNK_BYTES: u64 = 64 * 1024;
 use crate::{ScanStats, MAX_DIRECTORY_SCAN_DEPTH};
-use collector_domain::{CollectionWindow, RequestRecord, RequestTiming, UsageContributionBuilder};
+use collector_domain::{
+    normalize_provider_id, CollectionWindow, RequestRecord, RequestTiming, UsageContributionBuilder,
+};
 use collector_runtime::CancellationToken;
-use serde::{Deserialize, Serialize};
+use serde::de::Error as _;
+use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use serde_json::Value;
 use sha2::{Digest, Sha256};
 use std::borrow::Cow;
@@ -107,6 +110,21 @@ struct CodexUsageRecordLine {
     #[serde(rename = "type")]
     kind: Option<String>,
     payload: Option<CodexUsageRecord>,
+}
+
+/// design/17 §4.2.2: lightweight streaming deserialization for the
+/// `session_meta` line. Only `type` and `payload.model_provider` are kept;
+/// large fields such as `base_instructions` are skipped by serde without a DOM.
+#[derive(Deserialize)]
+struct CodexSessionMetaLine {
+    #[serde(rename = "type")]
+    kind: Option<String>,
+    payload: Option<CodexSessionMetaPayload>,
+}
+
+#[derive(Deserialize)]
+struct CodexSessionMetaPayload {
+    model_provider: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -400,14 +418,17 @@ fn observation_dedupe_key(observation: &CachedUsageObservation) -> Cow<'_, str> 
     }
 }
 
-fn codex_request(observation: &CachedUsageObservation) -> Option<RequestRecord> {
+fn codex_request(
+    observation: &CachedUsageObservation,
+    provider_id: Option<&str>,
+) -> Option<RequestRecord> {
     let key = observation.dedupe_key.as_deref()?;
     Some(RequestRecord {
         key: super::request_key("codex-request", key),
         timestamp_millis: observation.timestamp_millis,
         model: observation.model.clone(),
         raw_model: observation.model.clone(),
-        provider_id: None,
+        provider_id: provider_id.map(str::to_owned),
         project: observation.project.clone(),
         input: observation.input,
         output: observation.output,
@@ -422,22 +443,31 @@ fn codex_request(observation: &CachedUsageObservation) -> Option<RequestRecord> 
 /// 同一会话各副本的观测按单次响应去重键取并集 (C190)。副本的共享前缀逐字节相同, 同一次
 /// 响应在各副本中得到同一个键; 每个键保留该键下总量最大的那份副本的观测 —— 值一致时取
 /// 偏好靠前的副本, 同一 response_id 取值不一致时取大, 不会把同一次响应计两次。
-/// 返回合并后的观测 (按副本偏好、文件内原顺序) 与是否分叉: 只要有键来自首份以外的副本,
-/// 或同一键在副本间取值不一致, 即为分叉; 短副本是长副本前缀时不算分叉。
+/// 返回合并后的 (观测, provider_id) (按副本偏好、文件内原顺序) 与是否分叉: 只要有键来自
+/// 首份以外的副本, 或同一键在副本间取值不一致, 即为分叉; 短副本是长副本前缀时不算分叉。
+/// 主副本缺 provider 时, 按已确定性排序的副本偏好序取同去重键的首个非空 provider。
 fn merge_codex_copies<'a>(
     copies: &[&'a [CachedUsageObservation]],
-) -> (Vec<&'a CachedUsageObservation>, bool) {
+) -> (Vec<(&'a CachedUsageObservation, Option<&'a str>)>, bool) {
     if let [only] = copies {
-        return (only.iter().collect(), false);
+        return (
+            only.iter()
+                .map(|observation| (observation, observation.provider_id.as_deref()))
+                .collect(),
+            false,
+        );
     }
     let mut chosen: HashMap<Cow<'a, str>, (usize, u64, bool)> = HashMap::new();
+    let mut selected_provider: HashMap<Cow<'a, str>, &'a str> = HashMap::new();
     let mut disagreement = false;
     for (index, copy) in copies.iter().enumerate() {
         let mut totals: HashMap<Cow<'a, str>, (u64, bool)> = HashMap::new();
         for observation in copy.iter() {
-            let entry = totals
-                .entry(observation_dedupe_key(observation))
-                .or_insert((0, false));
+            let key = observation_dedupe_key(observation);
+            if let Some(provider_id) = observation.provider_id.as_deref() {
+                selected_provider.entry(key.clone()).or_insert(provider_id);
+            }
+            let entry = totals.entry(key).or_insert((0, false));
             entry.0 = entry.0.saturating_add(observation_total(observation));
             entry.1 |= observation.timing.is_some();
         }
@@ -463,10 +493,18 @@ fn merge_codex_copies<'a>(
         .enumerate()
         .flat_map(|(index, copy)| {
             let chosen = &chosen;
-            copy.iter().filter(move |observation| {
-                chosen
-                    .get(&observation_dedupe_key(observation))
-                    .is_some_and(|(owner, _, _)| *owner == index)
+            let selected_provider = &selected_provider;
+            copy.iter().filter_map(move |observation| {
+                let key = observation_dedupe_key(observation);
+                let (owner, _, _) = chosen.get(&key)?;
+                if *owner != index {
+                    return None;
+                }
+                let provider_id = observation
+                    .provider_id
+                    .as_deref()
+                    .or_else(|| selected_provider.get(&key).copied());
+                Some((observation, provider_id))
             })
         })
         .collect();
@@ -580,7 +618,8 @@ pub(crate) fn scan_codex_with_cancellation(
 /// 供同会话副本取并集 —— 升版同时让 C197 前被写成空观测的条目整体重解析一次;
 /// v3 (C191): 仅含累计计数的事件在计数回退时按新基线计量, 条目记录回退次数;
 /// v4 (C193): 计入 `cache_write_input_tokens` (单列 cache_creation, 从 input 扣除), 条目带口径哨兵。
-const CODEX_FILE_CACHE_SCHEMA: u32 = 5;
+/// v6 (design/17 §4.2.2): 每条观测携带 `provider_id` (文件级 providers 驻留表).
+const CODEX_FILE_CACHE_SCHEMA: u32 = 6;
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 struct CodexFileCache {
@@ -590,7 +629,7 @@ struct CodexFileCache {
     files: BTreeMap<String, CodexFileEntry>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[derive(Debug, Clone, PartialEq)]
 struct CodexFileEntry {
     size: u64,
     /// 整数纳秒: serde_json 默认浮点解析不保证往返精确, f64 秒约 1/8 的 mtime
@@ -601,15 +640,143 @@ struct CodexFileEntry {
     observations: Vec<CachedUsageObservation>,
     /// C191: 仅含累计计数的事件中累计值回退 (按新基线重置) 的次数; 随条目持久化,
     /// 命中缓存的轮次说明同样可见。
-    #[serde(default, skip_serializing_if = "is_zero_u32")]
     counter_resets: u32,
     /// C193: usage 口径哨兵, 命中缓存的轮次同样可见。
+    usage_probe: UsageProbe,
+}
+
+#[derive(Serialize, Deserialize)]
+struct CodexFileEntryWire {
+    size: u64,
+    modified_ns: u64,
+    device: u64,
+    inode: u64,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    providers: Vec<String>,
+    observations: Vec<CodexObservationWire>,
+    #[serde(default, skip_serializing_if = "is_zero_u32")]
+    counter_resets: u32,
     #[serde(default)]
     usage_probe: UsageProbe,
 }
 
+#[derive(Serialize, Deserialize)]
+struct CodexObservationWire {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    dedupe_key: Option<String>,
+    timestamp_millis: i64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    model: Option<String>,
+    #[serde(rename = "p", default, skip_serializing_if = "Option::is_none")]
+    provider: Option<u32>,
+    #[serde(default, skip_serializing_if = "is_zero_u64")]
+    input: u64,
+    #[serde(default, skip_serializing_if = "is_zero_u64")]
+    output: u64,
+    #[serde(default, skip_serializing_if = "is_zero_u64")]
+    cache_read: u64,
+    #[serde(default, skip_serializing_if = "is_zero_u64")]
+    cache_creation: u64,
+    #[serde(default, skip_serializing_if = "is_zero_u64")]
+    cache_creation_1h: u64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    project: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    timing: Option<RequestTiming>,
+}
+
+fn is_zero_u64(value: &u64) -> bool {
+    *value == 0
+}
+
 fn is_zero_u32(value: &u32) -> bool {
     *value == 0
+}
+
+impl Serialize for CodexFileEntry {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        let mut providers = Vec::<String>::new();
+        let mut provider_index = HashMap::<String, u32>::new();
+        let observations = self
+            .observations
+            .iter()
+            .map(|observation| {
+                let provider = observation.provider_id.as_deref().map(|provider| {
+                    let index = *provider_index
+                        .entry(provider.to_owned())
+                        .or_insert_with(|| {
+                            providers.push(provider.to_owned());
+                            (providers.len() - 1) as u32
+                        });
+                    index
+                });
+                CodexObservationWire {
+                    dedupe_key: observation.dedupe_key.clone(),
+                    timestamp_millis: observation.timestamp_millis,
+                    model: observation.model.clone(),
+                    provider,
+                    input: observation.input,
+                    output: observation.output,
+                    cache_read: observation.cache_read,
+                    cache_creation: observation.cache_creation,
+                    cache_creation_1h: observation.cache_creation_1h,
+                    project: observation.project.clone(),
+                    timing: observation.timing,
+                }
+            })
+            .collect();
+        CodexFileEntryWire {
+            size: self.size,
+            modified_ns: self.modified_ns,
+            device: self.device,
+            inode: self.inode,
+            providers,
+            observations,
+            counter_resets: self.counter_resets,
+            usage_probe: self.usage_probe,
+        }
+        .serialize(serializer)
+    }
+}
+
+impl<'de> Deserialize<'de> for CodexFileEntry {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let wire = CodexFileEntryWire::deserialize(deserializer)?;
+        let mut observations = Vec::with_capacity(wire.observations.len());
+        for observation in wire.observations {
+            let provider_id = match observation.provider {
+                Some(index) => Some(
+                    wire.providers
+                        .get(index as usize)
+                        .cloned()
+                        .ok_or_else(|| D::Error::custom("codex provider index out of range"))?,
+                ),
+                None => None,
+            };
+            observations.push(CachedUsageObservation {
+                dedupe_key: observation.dedupe_key,
+                timestamp_millis: observation.timestamp_millis,
+                model: observation.model,
+                provider_id,
+                input: observation.input,
+                output: observation.output,
+                cache_read: observation.cache_read,
+                cache_creation: observation.cache_creation,
+                cache_creation_1h: observation.cache_creation_1h,
+                project: observation.project,
+                timing: observation.timing,
+            });
+        }
+        Ok(Self {
+            size: wire.size,
+            modified_ns: wire.modified_ns,
+            device: wire.device,
+            inode: wire.inode,
+            observations,
+            counter_resets: wire.counter_resets,
+            usage_probe: wire.usage_probe,
+        })
+    }
 }
 
 /// 一个 rollout 的解析结果。
@@ -808,6 +975,7 @@ fn parse_codex_file(
     // C190: 最近一条单次响应记录 (response_id + 用量), 由下一条用量相同的 token_count 认领。
     let mut pending_record: Option<(String, CodexTokenCounters)> = None;
     let timing_timer = std::cell::RefCell::new(CodexRequestTimer::default());
+    let current_provider = std::cell::RefCell::new(None::<String>);
     let mut observations = Vec::new();
     // C195: 超长行前缀含结构化的 "token_count" 即为疑似用量行 (裸字面量会命中转义文本)。
     probe.truncated_usage = scan_jsonl_file_with_truncated(
@@ -816,6 +984,22 @@ fn parse_codex_file(
         cancellation,
         &mut |_, _, line, stats| {
             timing_timer.borrow_mut().observe_line(line, window);
+            if line_may_match(line, &[b"\"session_meta\""]) {
+                if let Ok(meta) = serde_json::from_slice::<CodexSessionMetaLine>(line) {
+                    if meta.kind.as_deref() == Some("session_meta") {
+                        stats.json_lines_parsed = stats.json_lines_parsed.saturating_add(1);
+                        if let Some(provider) =
+                            meta.payload.and_then(|payload| payload.model_provider)
+                        {
+                            if let Some(provider) = normalize_provider_id(&provider) {
+                                *current_provider.borrow_mut() = Some(provider);
+                            }
+                        }
+                        stats.ignored_lines = stats.ignored_lines.saturating_add(1);
+                        return;
+                    }
+                }
+            }
             // C110: 只有 turn_context (模型) 与 token_count (用量) 行参与聚合
             if !line_may_match(line, CODEX_NEEDLES) {
                 stats.ignored_lines = stats.ignored_lines.saturating_add(1);
@@ -959,6 +1143,7 @@ fn parse_codex_file(
                 dedupe_key: Some(dedupe_key),
                 timestamp_millis: timestamp,
                 model: current_model.clone(),
+                provider_id: current_provider.borrow().clone(),
                 input: usage
                     .input
                     .saturating_sub(usage.cache_read)
@@ -977,6 +1162,16 @@ fn parse_codex_file(
             timing_timer
                 .borrow_mut()
                 .observe_line(truncated_prefix, window);
+            let fields = scan_head_fields(truncated_prefix);
+            if fields.top_type.as_deref() == Some("session_meta") {
+                if let Some(provider) = fields
+                    .model_provider
+                    .as_deref()
+                    .and_then(normalize_provider_id)
+                {
+                    *current_provider.borrow_mut() = Some(provider);
+                }
+            }
         },
         stats,
         &[b"\"token_count\""],
@@ -1014,9 +1209,9 @@ fn scan_selected_codex(
         if diverged {
             stats.conflict_session_groups = stats.conflict_session_groups.saturating_add(1);
         }
-        for observation in merged {
+        for (observation, provider_id) in merged {
             let _ = builder.record(observation.sample());
-            if let Some(request) = codex_request(observation) {
+            if let Some(request) = codex_request(observation, provider_id) {
                 builder.record_request(request);
             }
         }
@@ -1162,9 +1357,9 @@ pub fn scan_codex_cached_with_cancellation(
         if diverged {
             stats.conflict_session_groups = stats.conflict_session_groups.saturating_add(1);
         }
-        for observation in merged {
+        for (observation, provider_id) in merged {
             let _ = builder.record(observation.sample());
-            if let Some(request) = codex_request(observation) {
+            if let Some(request) = codex_request(observation, provider_id) {
                 builder.record_request(request);
             }
         }
@@ -1256,28 +1451,4 @@ pub(super) fn test_parse(
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    /// C253: 旧版 rollout 的回退去重键必须把 cache_creation 也加回原始输入，
-    /// 否则带缓存写入的记录会与解析期生成的键分叉。
-    #[test]
-    fn legacy_dedupe_fallback_restores_cache_creation() {
-        let observation = CachedUsageObservation {
-            dedupe_key: None,
-            timestamp_millis: 1_000,
-            model: None,
-            input: 100,
-            output: 10,
-            cache_read: 30,
-            cache_creation: 20,
-            cache_creation_1h: 0,
-            project: None,
-            timing: None,
-        };
-        assert_eq!(
-            observation_dedupe_key(&observation).as_ref(),
-            "t:1000:150:30:10"
-        );
-    }
-}
+mod tests;
