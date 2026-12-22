@@ -13,7 +13,9 @@
     },
     "PricingEngine": {
       "design_doc": "docs/devel/design/04-设置中心与价格校准交互.md",
-      "changes": []
+      "changes": [
+        "C280"
+      ]
     },
     "WindowsCompat": {
       "design_doc": "docs/devel/design/05-Windows平台适配.md",
@@ -98,6 +100,14 @@
       "branch": "fix/C279-website-ollama-content",
       "file": "docs/devel/change/C279.json",
       "topic": "OfficialWebsite"
+    },
+    "C280": {
+      "status": "closed",
+      "title": "更新模型价格表至 2026-12-22（Claude 5.6 / Fable 5.2 与到期调价）",
+      "version": "0.21.0",
+      "branch": "fix/C280-pricing-catalog-20261222",
+      "file": "docs/devel/change/C280.json",
+      "topic": "PricingEngine"
     }
   }
 }
