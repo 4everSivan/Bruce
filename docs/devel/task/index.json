@@ -316,7 +316,7 @@
       ]
     },
     "T43": {
-      "status": "in_progress",
+      "status": "completed",
       "title": "请求日志多源计时、速度与 mac 前台刷新",
       "version": "0.21.0",
       "branch": "feat/T43-request-log-timing-refresh",

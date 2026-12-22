@@ -4,7 +4,7 @@
   "title": "请求日志多源计时、速度与 mac 前台刷新",
   "version": "0.21.0",
   "milestone": "M22-请求日志多源计时与刷新",
-  "status": "in_progress",
+  "status": "completed",
   "branch": "feat/T43-request-log-timing-refresh",
   "depends_on": [],
   "handoff": {
@@ -132,13 +132,16 @@
     ]
   },
   "sync": {
-    "commit": ""
+    "commit": "8136eee79eea5fe87baf79a4494cf34bbcaa6543"
   },
   "gate": {
     "tool": "adflow-verify",
     "version": "1.10.1",
-    "ran_at": "",
-    "exit_code": null
-  },
-  "owner": "sivan"
+    "ran_at": "2026-12-22",
+    "exit_code": 0,
+    "from_status": "in_progress",
+    "target_status": "completed",
+    "input_digest": "5dcf15844d0717ec70dea483df0380624bbe60854b475a0887eb0ddc4cbfde83",
+    "snapshot": "b86a3f37afb21f7058b49476e799cb17bffeb8bb855ec1d01d3b1cb1bf355e68"
+  }
 }
