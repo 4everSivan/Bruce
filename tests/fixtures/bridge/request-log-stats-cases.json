@@ -1,0 +1,357 @@
+{
+  "description": "Request-log provider/model stats contract cases shared by Rust unit tests and mac RequestLogHarness (design/17 §4.2.7; Windows TD-015 reuses the same fixture).",
+  "normalizeProviderIds": [
+    { "input": "anthropic", "expected": "anthropic" },
+    { "input": "  openai  ", "expected": "openai" },
+    { "input": "ANTHROPIC", "expected": "ANTHROPIC" },
+    { "input": "opencode-go-messages", "expected": "opencode-go-messages" },
+    { "input": "provider_1", "expected": "provider_1" },
+    { "input": "", "expected": null },
+    { "input": "   ", "expected": null },
+    { "input": "a b", "expected": null },
+    { "input": "tab\there", "expected": null },
+    { "input": "line\nbreak", "expected": null },
+    { "input": "https://api.example.com", "expected": null },
+    { "input": "http://x", "expected": null },
+    { "input": "/opt/private/key", "expected": null },
+    { "input": "~/secret", "expected": null },
+    { "input": "C:\\secret", "expected": null },
+    { "input": "a..b", "expected": null },
+    { "input": "..", "expected": null },
+    { "input": "token@host", "expected": null },
+    { "input": "key?x=1", "expected": null },
+    { "input": "key#frag", "expected": null },
+    {
+      "input": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+      "expected": null
+    }
+  ],
+  "providerLabels": [
+    { "providerId": "anthropic", "agentId": "claude-code", "agentName": "Claude Code", "expected": "Anthropic" },
+    { "providerId": "ANTHROPIC", "agentId": "claude-code", "agentName": "Claude Code", "expected": "Anthropic" },
+    { "providerId": "openai", "agentId": "codex", "agentName": "Codex", "expected": "OpenAI" },
+    { "providerId": "google", "agentId": "antigravity", "agentName": "Antigravity", "expected": "Google" },
+    { "providerId": "xai", "agentId": "codex", "agentName": "Codex", "expected": "xAI" },
+    { "providerId": "opencode-go-messages", "agentId": "zcode", "agentName": "ZCode", "expected": "opencode-go-messages" },
+    { "providerId": null, "agentId": "claude-code", "agentName": "Claude Code", "expected": "Claude Code · 会话日志" },
+    { "providerId": "", "agentId": "zcode", "agentName": "ZCode", "expected": "ZCode · 会话日志" }
+  ],
+  "modelKeys": [
+    { "pricingModel": "Claude-Opus-5-6", "model": "claude-opus-5-6-raw", "rawModel": "Claude Opus 5.6", "expected": "claude-opus-5-6" },
+    { "pricingModel": "  My-Custom-Model ", "model": null, "rawModel": null, "expected": "my-custom-model" },
+    { "pricingModel": null, "model": " GPT-6.2 ", "rawModel": "GPT-6.2 raw", "expected": "gpt-6.2" },
+    { "pricingModel": "   ", "model": "  ", "rawModel": "Gemini-4-Neon-High", "expected": "gemini-4-neon-high" },
+    { "pricingModel": null, "model": null, "rawModel": null, "expected": null }
+  ],
+  "providerMergeCases": [
+    {
+      "name": "empty-never-overwrites",
+      "left": null,
+      "right": "anthropic",
+      "leftTimestampMillis": 100,
+      "rightTimestampMillis": 50,
+      "leftTotalTokens": 0,
+      "rightTotalTokens": 10,
+      "expected": "anthropic"
+    },
+    {
+      "name": "non-empty-kept-over-empty",
+      "left": "anthropic",
+      "right": null,
+      "leftTimestampMillis": 50,
+      "rightTimestampMillis": 100,
+      "leftTotalTokens": 0,
+      "rightTotalTokens": 0,
+      "expected": "anthropic"
+    },
+    {
+      "name": "same-is-idempotent",
+      "left": "anthropic",
+      "right": "anthropic",
+      "leftTimestampMillis": 100,
+      "rightTimestampMillis": 100,
+      "leftTotalTokens": 10,
+      "rightTotalTokens": 10,
+      "expected": "anthropic"
+    },
+    {
+      "name": "newer-timestamp-wins",
+      "left": "anthropic",
+      "right": "openai",
+      "leftTimestampMillis": 200,
+      "rightTimestampMillis": 100,
+      "leftTotalTokens": 10,
+      "rightTotalTokens": 999,
+      "expected": "anthropic"
+    },
+    {
+      "name": "larger-tokens-wins-on-same-timestamp",
+      "left": "anthropic",
+      "right": "openai",
+      "leftTimestampMillis": 100,
+      "rightTimestampMillis": 100,
+      "leftTotalTokens": 10,
+      "rightTotalTokens": 11,
+      "expected": "openai"
+    },
+    {
+      "name": "lexicographically-smaller-wins-on-tie",
+      "left": "openai",
+      "right": "anthropic",
+      "leftTimestampMillis": 100,
+      "rightTimestampMillis": 100,
+      "leftTotalTokens": 10,
+      "rightTotalTokens": 10,
+      "expected": "anthropic"
+    },
+    {
+      "name": "invalid-url-normalized-out",
+      "left": "https://api.example.com",
+      "right": "openai",
+      "leftTimestampMillis": 200,
+      "rightTimestampMillis": 100,
+      "leftTotalTokens": 10,
+      "rightTotalTokens": 10,
+      "expected": "openai"
+    },
+    {
+      "name": "whitespace-normalized",
+      "left": "  ",
+      "right": "  anthropic  ",
+      "leftTimestampMillis": 100,
+      "rightTimestampMillis": 100,
+      "leftTotalTokens": 10,
+      "rightTotalTokens": 10,
+      "expected": "anthropic"
+    }
+  ],
+  "medianCases": [
+    { "name": "odd-native", "source": "native", "samples": [300, 100, 200], "expectedMedianMs": 200, "expectedSampleCount": 3 },
+    { "name": "even-round-down", "source": "native", "samples": [100, 501], "expectedMedianMs": 300, "expectedSampleCount": 2 },
+    { "name": "even-exact", "source": "native", "samples": [100, 300, 200, 400], "expectedMedianMs": 250, "expectedSampleCount": 4 },
+    { "name": "single-sample", "source": "native", "samples": [42], "expectedMedianMs": 42, "expectedSampleCount": 1 },
+    { "name": "estimated-even", "source": "estimated", "samples": [1200, 2000, 1600, 1400], "expectedMedianMs": 1500, "expectedSampleCount": 4 },
+    { "name": "empty", "source": "native", "samples": [], "expectedMedianMs": null, "expectedSampleCount": 0 }
+  ],
+  "statsCases": [
+    {
+      "name": "mixed-provider-model-stats",
+      "rows": [
+        {
+          "agentId": "claude-code",
+          "providerId": "anthropic",
+          "pricingModel": "Claude-Opus-5-6",
+          "model": "claude-opus-5-6",
+          "rawModel": "Claude Opus 5.6",
+          "input": 100,
+          "output": 600,
+          "cacheRead": 50,
+          "cacheCreation": 25,
+          "costUsd": 0.5,
+          "statusCode": 200,
+          "latencyMs": 2000,
+          "firstTokenMs": 300,
+          "timingSource": "native"
+        },
+        {
+          "agentId": "claude-code",
+          "providerId": "anthropic",
+          "pricingModel": "Claude-Opus-5-6",
+          "model": "claude-opus-5-6",
+          "rawModel": "Claude Opus 5.6",
+          "input": 100,
+          "output": 400,
+          "cacheRead": 50,
+          "cacheCreation": 25,
+          "costUsd": 0.25,
+          "statusCode": 200,
+          "latencyMs": 1200,
+          "firstTokenMs": 500,
+          "timingSource": "native"
+        },
+        {
+          "agentId": "claude-code",
+          "providerId": "anthropic",
+          "pricingModel": "Claude-Opus-5-6",
+          "model": "claude-opus-5-6",
+          "rawModel": "Claude Opus 5.6",
+          "input": 100,
+          "output": 300,
+          "cacheRead": 0,
+          "cacheCreation": 0,
+          "costUsd": 0.125,
+          "statusCode": 200,
+          "latencyMs": 1000,
+          "firstTokenMs": 200,
+          "timingSource": "estimated"
+        },
+        {
+          "agentId": "codex",
+          "providerId": "openai",
+          "pricingModel": null,
+          "model": " GPT-6.2 ",
+          "rawModel": "GPT-6.2 raw",
+          "input": 40,
+          "output": 250,
+          "cacheRead": 10,
+          "cacheCreation": 0,
+          "costUsd": null,
+          "statusCode": 200,
+          "latencyMs": 5000,
+          "firstTokenMs": 1000,
+          "timingSource": "estimated"
+        },
+        {
+          "agentId": "zcode",
+          "providerId": null,
+          "pricingModel": null,
+          "model": null,
+          "rawModel": null,
+          "input": 5,
+          "output": 0,
+          "cacheRead": 0,
+          "cacheCreation": 0,
+          "costUsd": null,
+          "statusCode": 500,
+          "latencyMs": 100,
+          "firstTokenMs": 10,
+          "timingSource": "native"
+        }
+      ],
+      "expectedSummary": {
+        "total": 5,
+        "tokens": 2055,
+        "costUsd": 0.875,
+        "avgTokens": 411,
+        "pricedRequestCount": 3,
+        "unpricedRequestCount": 2
+      },
+      "expectedProviders": [
+        {
+          "agentId": "claude-code",
+          "providerId": "anthropic",
+          "requestCount": 3,
+          "tokens": 1750,
+          "costUsd": 0.875,
+          "pricedRequestCount": 3,
+          "unpricedRequestCount": 0,
+          "cacheReadTokens": 100,
+          "cacheableInputTokens": 450,
+          "speedOutputTokens": 1300,
+          "speedLatencyMs": 4200,
+          "nativeFirstTokenMedianMs": 400,
+          "nativeFirstTokenSampleCount": 2,
+          "estimatedFirstTokenMedianMs": 200,
+          "estimatedFirstTokenSampleCount": 1
+        },
+        {
+          "agentId": "codex",
+          "providerId": "openai",
+          "requestCount": 1,
+          "tokens": 300,
+          "costUsd": 0.0,
+          "pricedRequestCount": 0,
+          "unpricedRequestCount": 1,
+          "cacheReadTokens": 10,
+          "cacheableInputTokens": 50,
+          "speedOutputTokens": 250,
+          "speedLatencyMs": 5000,
+          "nativeFirstTokenMedianMs": null,
+          "nativeFirstTokenSampleCount": 0,
+          "estimatedFirstTokenMedianMs": 1000,
+          "estimatedFirstTokenSampleCount": 1
+        },
+        {
+          "agentId": "zcode",
+          "providerId": null,
+          "requestCount": 1,
+          "tokens": 5,
+          "costUsd": 0.0,
+          "pricedRequestCount": 0,
+          "unpricedRequestCount": 1,
+          "cacheReadTokens": 0,
+          "cacheableInputTokens": 5,
+          "speedOutputTokens": 0,
+          "speedLatencyMs": 0,
+          "nativeFirstTokenMedianMs": null,
+          "nativeFirstTokenSampleCount": 0,
+          "estimatedFirstTokenMedianMs": null,
+          "estimatedFirstTokenSampleCount": 0
+        }
+      ],
+      "expectedModels": [
+        {
+          "model": "claude-opus-5-6",
+          "requestCount": 3,
+          "tokens": 1750,
+          "costUsd": 0.875,
+          "pricedRequestCount": 3,
+          "unpricedRequestCount": 0,
+          "cacheReadTokens": 100,
+          "cacheableInputTokens": 450,
+          "speedOutputTokens": 1300,
+          "speedLatencyMs": 4200,
+          "nativeFirstTokenMedianMs": 400,
+          "nativeFirstTokenSampleCount": 2,
+          "estimatedFirstTokenMedianMs": 200,
+          "estimatedFirstTokenSampleCount": 1
+        },
+        {
+          "model": null,
+          "requestCount": 1,
+          "tokens": 5,
+          "costUsd": 0.0,
+          "pricedRequestCount": 0,
+          "unpricedRequestCount": 1,
+          "cacheReadTokens": 0,
+          "cacheableInputTokens": 5,
+          "speedOutputTokens": 0,
+          "speedLatencyMs": 0,
+          "nativeFirstTokenMedianMs": null,
+          "nativeFirstTokenSampleCount": 0,
+          "estimatedFirstTokenMedianMs": null,
+          "estimatedFirstTokenSampleCount": 0
+        },
+        {
+          "model": "gpt-6.2",
+          "requestCount": 1,
+          "tokens": 300,
+          "costUsd": 0.0,
+          "pricedRequestCount": 0,
+          "unpricedRequestCount": 1,
+          "cacheReadTokens": 10,
+          "cacheableInputTokens": 50,
+          "speedOutputTokens": 250,
+          "speedLatencyMs": 5000,
+          "nativeFirstTokenMedianMs": null,
+          "nativeFirstTokenSampleCount": 0,
+          "estimatedFirstTokenMedianMs": 1000,
+          "estimatedFirstTokenSampleCount": 1
+        }
+      ]
+    }
+  ],
+  "sortCases": {
+    "providerRows": [
+      { "agentId": "codex", "providerId": null, "requestCount": 2 },
+      { "agentId": "claude-code", "providerId": "openai", "requestCount": 5 },
+      { "agentId": "claude-code", "providerId": "anthropic", "requestCount": 5 },
+      { "agentId": "antigravity", "providerId": null, "requestCount": 5 },
+      { "agentId": "zcode", "providerId": "xai", "requestCount": 1 }
+    ],
+    "expectedProviderOrder": [
+      { "agentId": "antigravity", "providerId": null },
+      { "agentId": "claude-code", "providerId": "anthropic" },
+      { "agentId": "claude-code", "providerId": "openai" },
+      { "agentId": "codex", "providerId": null },
+      { "agentId": "zcode", "providerId": "xai" }
+    ],
+    "modelRows": [
+      { "model": "z-model", "requestCount": 2 },
+      { "model": null, "requestCount": 3 },
+      { "model": "a-model", "requestCount": 3 },
+      { "model": "b-model", "requestCount": 1 }
+    ],
+    "expectedModelOrder": [null, "a-model", "z-model", "b-model"]
+  }
+}

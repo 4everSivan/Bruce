@@ -1,0 +1,398 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://bruce.local/schemas/artifacts/request-log-v1.schema.json",
+  "title": "Bruce request-log artifact v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schemaVersion",
+    "module",
+    "generatedAt",
+    "total",
+    "page",
+    "pageSize",
+    "summary",
+    "models",
+    "entries"
+  ],
+  "properties": {
+    "schemaVersion": {
+      "const": 1
+    },
+    "module": {
+      "const": "request-log"
+    },
+    "generatedAt": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "total": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "page": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "pageSize": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 200
+    },
+    "summary": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "tokens",
+        "costUsd",
+        "avgTokens"
+      ],
+      "properties": {
+        "tokens": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "costUsd": {
+          "type": "number",
+          "minimum": 0
+        },
+        "avgTokens": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "pricedRequestCount": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "unpricedRequestCount": {
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    },
+    "stats": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "providers",
+        "models"
+      ],
+      "properties": {
+        "providers": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/providerStatRow"
+          }
+        },
+        "models": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/modelStatRow"
+          }
+        }
+      }
+    },
+    "models": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "entries": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/entry"
+      }
+    },
+    "notice": {
+      "type": "string"
+    }
+  },
+  "$defs": {
+    "entry": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "requestId",
+        "agentId",
+        "occurredAt",
+        "input",
+        "output",
+        "cacheRead",
+        "cacheCreation",
+        "statusCode",
+        "fidelity"
+      ],
+      "properties": {
+        "requestId": {
+          "type": "string"
+        },
+        "agentId": {
+          "type": "string"
+        },
+        "model": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "rawModel": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "providerId": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "occurredAt": {
+          "type": "integer"
+        },
+        "input": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "output": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "cacheRead": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "cacheCreation": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "cacheCreation1h": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "costUsd": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "pricingModel": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "statusCode": {
+          "type": "integer",
+          "minimum": 100,
+          "maximum": 599
+        },
+        "project": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "fidelity": {
+          "type": "string"
+        },
+        "latencyMs": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "firstTokenMs": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "timingSource": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "enum": [
+            "native",
+            "estimated",
+            null
+          ]
+        }
+      }
+    },
+    "providerStatRow": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "agentId",
+        "providerId",
+        "requestCount",
+        "tokens",
+        "costUsd",
+        "pricedRequestCount",
+        "unpricedRequestCount",
+        "cacheReadTokens",
+        "cacheableInputTokens",
+        "speedOutputTokens",
+        "speedLatencyMs",
+        "nativeFirstTokenMedianMs",
+        "nativeFirstTokenSampleCount",
+        "estimatedFirstTokenMedianMs",
+        "estimatedFirstTokenSampleCount"
+      ],
+      "properties": {
+        "agentId": {
+          "type": "string"
+        },
+        "providerId": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "requestCount": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "tokens": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "costUsd": {
+          "type": "number",
+          "minimum": 0
+        },
+        "pricedRequestCount": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "unpricedRequestCount": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "cacheReadTokens": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "cacheableInputTokens": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "speedOutputTokens": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "speedLatencyMs": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "nativeFirstTokenMedianMs": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "nativeFirstTokenSampleCount": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "estimatedFirstTokenMedianMs": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "estimatedFirstTokenSampleCount": {
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    },
+    "modelStatRow": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "model",
+        "requestCount",
+        "tokens",
+        "costUsd",
+        "pricedRequestCount",
+        "unpricedRequestCount",
+        "cacheReadTokens",
+        "cacheableInputTokens",
+        "speedOutputTokens",
+        "speedLatencyMs",
+        "nativeFirstTokenMedianMs",
+        "nativeFirstTokenSampleCount",
+        "estimatedFirstTokenMedianMs",
+        "estimatedFirstTokenSampleCount"
+      ],
+      "properties": {
+        "model": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "requestCount": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "tokens": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "costUsd": {
+          "type": "number",
+          "minimum": 0
+        },
+        "pricedRequestCount": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "unpricedRequestCount": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "cacheReadTokens": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "cacheableInputTokens": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "speedOutputTokens": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "speedLatencyMs": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "nativeFirstTokenMedianMs": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "nativeFirstTokenSampleCount": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "estimatedFirstTokenMedianMs": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "estimatedFirstTokenSampleCount": {
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    }
+  }
+}

@@ -264,6 +264,7 @@ impl JsonlAggregator for DedupedAggregator {
                 timestamp_millis: usage.timestamp_millis,
                 model: model.map(str::to_owned),
                 raw_model: model.map(str::to_owned),
+                provider_id: None,
                 project: project.map(str::to_owned),
                 input: usage.input,
                 output: usage.output,

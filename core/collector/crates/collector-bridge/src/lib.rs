@@ -685,6 +685,12 @@ mod tests {
         assert_eq!(artifact["entries"], serde_json::json!([]));
         // C249: 空库响应与正常页同形, 宿主不必按缺字段兜底。
         assert_eq!(artifact["summary"]["tokens"], 0);
+        assert_eq!(artifact["summary"]["pricedRequestCount"], 0);
+        assert_eq!(artifact["summary"]["unpricedRequestCount"], 0);
+        assert_eq!(
+            artifact["stats"],
+            serde_json::json!({"providers": [], "models": []})
+        );
         assert_eq!(artifact["models"], serde_json::json!([]));
     }
 
@@ -703,6 +709,8 @@ mod tests {
         let db = home.join("request-log.sqlite");
         let mut store = RequestLogStore::open(&db).unwrap();
         let mut row = RequestLogEntry::exact("claude-code", "override-row", 500);
+        row.model = Some("claude-opus-5-6".to_owned());
+        row.provider_id = Some("anthropic".to_owned());
         row.latency_ms = Some(2_000);
         row.first_token_ms = Some(300);
         row.timing_source = Some(collector_domain::TimingSource::Native);
@@ -733,6 +741,16 @@ mod tests {
         assert_eq!(artifact["entries"][0]["latencyMs"], 2_000);
         assert_eq!(artifact["entries"][0]["firstTokenMs"], 300);
         assert_eq!(artifact["entries"][0]["timingSource"], "native");
+        assert_eq!(artifact["entries"][0]["providerId"], "anthropic");
+        assert_eq!(artifact["summary"]["pricedRequestCount"], 0);
+        assert_eq!(artifact["summary"]["unpricedRequestCount"], 1);
+        assert_eq!(artifact["stats"]["providers"][0]["providerId"], "anthropic");
+        assert_eq!(artifact["stats"]["providers"][0]["requestCount"], 1);
+        assert_eq!(
+            artifact["stats"]["providers"][0]["nativeFirstTokenMedianMs"],
+            300
+        );
+        assert_eq!(artifact["stats"]["models"][0]["model"], "claude-opus-5-6");
         std::fs::remove_dir_all(&home).ok();
     }
 

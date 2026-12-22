@@ -407,6 +407,7 @@ fn codex_request(observation: &CachedUsageObservation) -> Option<RequestRecord> 
         timestamp_millis: observation.timestamp_millis,
         model: observation.model.clone(),
         raw_model: observation.model.clone(),
+        provider_id: None,
         project: observation.project.clone(),
         input: observation.input,
         output: observation.output,

@@ -453,6 +453,7 @@ pub fn scan_antigravity_cached(
                         timestamp_millis: timestamp,
                         model,
                         raw_model,
+                        provider_id: None,
                         project: session.project.clone(),
                         input: step.input,
                         output: step.output,
