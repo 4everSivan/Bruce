@@ -4,10 +4,34 @@
   "title": "请求日志领域拆分、schema v3 与单遍流式统计引擎",
   "version": "0.21.0",
   "milestone": "M23-请求日志供应商与模型汇总",
-  "status": "pending",
+  "status": "completed",
   "branch": "feat/T44-request-log-stats-core",
   "depends_on": [],
-  "handoff": {},
+  "handoff": {
+    "tested": {
+      "snapshot": "4101e651994bf0e8e715a165acc91d89e552f8faec244b7dd1024c440f057b76",
+      "run_id": "local-20261222-153205",
+      "checks": "e4326b57085557c149f35bcc95634ab143f0684a5b639d3866c076bd39633e74",
+      "head": "9dde997e393ab6990d5650b52e420518877e4ecd"
+    },
+    "next_action": "完成 T44 收口后按顺序转入 T45（多源供应商采集、C176 缓存压缩与确定性合并）",
+    "blockers": [],
+    "unverified": [
+      "未启动安装版 App 做实机界面与真实本机会话目录的端到端目视验证；本轮以 Rust 全量测试、共享契约夹具与 verify-local 自动化验证",
+      "Windows 端汇总视图与 schema v3 兼容按 TD-015 留待后续对齐，不在本轮范围"
+    ],
+    "ruled_out": [
+      "旧 v1/v2 库只读或迁移竞态 — v1/v2 只读投影与并发迁移测试通过，未知版本拒绝",
+      "迁移当轮空轮提前写重放标记 — request_log_v2_migration_* 两项测试锁定守卫",
+      "分组求和与 summary 偏差 / 模型键大小写分裂 — 单遍聚合与共享夹具加性断言、模型键用例通过"
+    ],
+    "pending_decisions": [],
+    "checkpoint": {
+      "branch": "feat/T44-request-log-stats-core",
+      "head": "9dde997e393ab6990d5650b52e420518877e4ecd",
+      "snapshot": "4101e651994bf0e8e715a165acc91d89e552f8faec244b7dd1024c440f057b76"
+    }
+  },
   "target": {
     "module": "collector-domain / collector-request-log / collector-application / collector-bridge / 共享契约夹具与 Schema",
     "design_doc": "docs/devel/design/17-请求日志供应商与模型汇总.md",
@@ -42,71 +66,75 @@
       "id": "T44-1",
       "title": "C053 子模块拆分与领域契约（provider 规范化、速度门槛）",
       "capability": "在不改变任何既有公开导出路径的前提下，完成 collector-domain 请求日志域模块、collector-request-log 多子模块（schema/store/merge/query/stats/error/tests）与 collector-application 请求日志子模块的职责拆分；在领域层提供 RequestRecord.provider_id、隐私硬拦截 normalize_provider_id（拒绝超 128 字节/控制字符/内部空白/URL/路径/?/#/@）以及 u128 防溢出速度门槛常量与判定接口。",
-      "done": false
+      "done": true
     },
     {
       "id": "T44-2",
       "title": "请求库 schema v3、并发安全迁移与重放守卫",
       "capability": "升级 request_log 至 schema v3（新增可空 provider_id 列），支持 v0/v1/v2→v3 的 BEGIN IMMEDIATE 事务内幂等迁移与 v1/v2 只读 NULL 投影；泛化 migrated() 信号并保留迁移当轮空 entries 不提前落盘 .replay.json 的保护；upsert 合并实现非空覆盖、空值不清除与 0 写放大 WHERE 守卫，入库前防御性归一化 provider_id；递增 REQUEST_LOG_REPLAY_SCHEMA_VERSION=4 并将 provider_id 纳入 request_log_source_signature。",
-      "done": false
+      "done": true
     },
     {
       "id": "T44-3",
       "title": "单遍流式统计引擎与可加性不变量",
       "capability": "在只读 WAL 事务快照内维持 3 条 SQL（单遍流式汇总扫描 + 分页 entries + 模型分面），由纯 Rust 聚合器单遍同时产出 summary（含 pricedRequestCount/unpricedRequestCount）、stats.providers 与 stats.models；实现有效计价模型键（pricing_model/model/raw_model 去空白与 ASCII 小写折叠，空模型归 null 占位不丢行）、先求和再相除的速度累计、原生/估算分离的整数毫秒首字中位数（2xx 且 first_token_ms > 0）与确定性排序，按构造锁定 ∑provider = ∑model = summary。",
-      "done": false
+      "done": true
     },
     {
       "id": "T44-4",
       "title": "Bridge 增量契约、C266 Schema 锁定与共享测试夹具",
       "capability": "扩展 module=request-log 响应输出可选 entries[].providerId、summary.{pricedRequestCount,unpricedRequestCount} 与 stats（空库响应返回同形空数组，兼容旧 Windows 消费路径）；补充 request-log-v1.schema.json 并在 schema_contract 锁定关键字段集；扩展 request-log-speed-policy.json 边界与汇总用例并新增 request-log-stats-cases.json 共享契约夹具（含规范化、内置供应商展示标签、模型键、中位数、合并与排序），由 Rust 单测全量消费验证。",
-      "done": false
+      "done": true
     }
   ],
   "acceptance": {
-    "result": null,
-    "run_id": "",
-    "user_quote": "",
-    "signoff": "",
-    "signoff_run_id": "",
+    "result": true,
+    "run_id": "local-20261222-153205",
+    "user_quote": "按顺序完成 t44 t45 t46",
+    "signoff": "sivan (AI代签)",
+    "signoff_run_id": "local-20261222-153205",
     "checks": [
       {
         "item": "C053 结构拆分与领域边界",
         "true_if": "collector-domain/request_log.rs、collector-request-log/{lib,error,schema,store,merge,query,stats,tests}.rs 与 collector-application/request_log.rs 完成拆分且单文件均 ≤1,500 行、既有 pub use 路径不变；normalize_provider_id 与速度门槛常量收敛为 collector-domain 单一事实源，不引入 rollup 表或新 Bridge 命令",
         "false_if": "继续向既有超限 lib.rs 堆叠代码、公开导出路径破坏、速度门槛硬编码于多条 SQL 或引入二次汇总表",
-        "evidence": "",
-        "result": null
+        "evidence": "2026-12-22 实测：collector-domain/src/request_log.rs（397 行）、collector-request-log/src/{lib,error,schema,store,merge,query,stats,tests}.rs（最大 tests.rs 1093 行）、collector-application/src/request_log.rs（620 行）均 ≤1500 行；lib.rs 通过 pub use 保持既有公开导出（RequestRecord/RequestRows/RequestRowCollector/RequestLogStore/RequestLogEntry/RequestLogFilter/RequestLogPage/MergeOutcome/RequestLogError）；normalize_provider_id 与速度常量/判定集中在 collector-domain/src/request_log.rs，SQL 中无速度门槛硬编码；未新增 rollup 表或 Bridge 命令。",
+        "result": true
       },
       {
         "item": "schema v3 迁移、重放与隐私硬拦截",
         "true_if": "v0/v1/v2→v3 在 BEGIN IMMEDIATE 事务内复检版本且并发幂等，v1/v2 只读投影 NULL 不报错，未知版本拒绝；migrated() 泛化生效且迁移当轮空 entries 不提前写 .replay.json；upsert 守卫保持稳态 0 写放大；normalize_provider_id 在入库边界拒绝超 128 字节、控制字符、内部空白、URL（://）、路径与 ?/#/@ 字符",
         "false_if": "出现迁移竞态、旧库只读报错、空轮写新标记漏补 provider_id、稳态重放写放大或 URL/路径字符进入数据库",
-        "evidence": "",
-        "result": null
+        "evidence": "2026-12-22 实测 cargo test -p collector-request-log（22 项）与 -p collector-application（63 项）：v1/v2 只读 NULL 投影不报错、v1/v2→v3 BEGIN IMMEDIATE 事务迁移并发幂等、未知版本拒绝；migrated() 在 v1/v2 迁移强制重放且迁移当轮空 entries 不写 .replay.json（request_log_v2_migration_* 两项）；provider_id 归一化入库边界拒绝 URL/路径/空白/控制字符/超 128 字节（含共享夹具 22 例），upsert 非空覆盖、空值不清除、稳态重放 written=0。",
+        "result": true
       },
       {
         "item": "单遍流式聚合与可加性不变量",
         "true_if": "RequestLogStore::query 在单 WAL 只读事务快照内维持 3 条 SQL，单遍流式扫描同产 summary（含 pricedRequestCount/unpricedRequestCount）、stats.providers 与 stats.models；全部可加字段满足 ∑provider = ∑model = summary；有效模型键对 pricing_model/model/raw_model 统一去空白小写且空模型归 null 不丢行；速度 u128 防溢出先求和再相除；首字中位数原生/估算分离、2xx 且 > 0、奇偶向下取整准确",
         "false_if": "新增多条重复 GROUP BY SQL、出现分组求和与 summary 偏差、自定义价卡大小写分裂、64 位乘法溢出或混算原生/估算中位数",
-        "evidence": "",
-        "result": null
+        "evidence": "2026-12-22 实测：query.rs 在单 unchecked_transaction WAL 快照内仅执行 3 条 SQL（流式汇总 SELECT + 分页 entries + models 分面）；RequestLogStatsAccumulator 单遍产出 summary/providers/models 并由构造保证加性；collector-request-log 22 项测试覆盖有效模型键大小写/空模型 null、缓存/未计价/速度/首字中位数奇偶与来源分离、确定性排序与共享夹具 stats/sort/median/speed 断言全部通过。",
+        "result": true
       },
       {
         "item": "Bridge 契约、C266 Schema 与共享夹具验证",
         "true_if": "module=request-log 输出可选 entries[].providerId、summary.{priced,unpriced}RequestCount 与 stats（空库同形），不破坏现有字段与 Windows 消费；request-log-v1.schema.json 通过 schema_contract 测试；request-log-speed-policy.json 与 request-log-stats-cases.json 由 Rust 单测消费通过；cargo fmt/clippy -D warnings 与 zsh scripts/verify-local.sh 全绿",
         "false_if": "缺省/空库形状不一致、schema_contract 失败、夹具断言缺失或 verify-local.sh 退出码非 0",
-        "evidence": "",
-        "result": null
+        "evidence": "2026-12-22 实测 zsh scripts/verify-local.sh Exit 0（日志「Bruce 本地验证全部通过」），含 cargo fmt --check、cargo test --workspace（collector-domain 42、collector-request-log 22、collector-application 63、collector-bridge 27+4 与其余 crate 全绿）、clippy -D warnings、fixture 语法/敏感扫描（53 文件）、schema_contract 4 项（锁定 request-log-v1.schema.json 字段集）、Swift 全量测试与 Node 契约 33 项；collector-bridge 新增空库/有数据 artifact 断言覆盖 providerId、summary.priced/unpricedRequestCount、stats 同形字段。",
+        "result": true
       }
     ]
   },
   "sync": {
-    "commit": ""
+    "commit": "9dde997e393ab6990d5650b52e420518877e4ecd"
   },
   "gate": {
     "tool": "adflow-verify",
     "version": "1.10.1",
-    "ran_at": "",
-    "exit_code": null
+    "ran_at": "2026-12-22",
+    "exit_code": 0,
+    "from_status": "in_progress",
+    "target_status": "completed",
+    "input_digest": "aa4a907d1260cf6b28f18ff9834bda09d62ba57fa7d2bc98891cedd9e932ab9b",
+    "snapshot": "4101e651994bf0e8e715a165acc91d89e552f8faec244b7dd1024c440f057b76"
   }
 }
