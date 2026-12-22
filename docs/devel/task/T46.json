@@ -4,13 +4,40 @@
   "title": "macOS 请求日志三页签、策略下沉与页签感知刷新",
   "version": "0.21.0",
   "milestone": "M23-请求日志供应商与模型汇总",
-  "status": "pending",
+  "status": "completed",
   "branch": "feat/T46-request-log-stats-macos",
   "depends_on": [
     "T44",
     "T45"
   ],
-  "handoff": {},
+  "handoff": {
+    "tested": {
+      "snapshot": "ac7c9b5fd03c6aff5aaf1a40bb7c691c2f7a8587d2ac576af95f4930332a8126",
+      "run_id": "local-20261222-160750",
+      "checks": "285669a620eb29681b9c5b2f6f10dace15b29306ddd101dca95158225d2b738d",
+      "head": "61bb25ec4e7ba1b082b5bdb2d170c3497c79084c"
+    },
+    "next_action": "完成 T46 收口后将 feat/T46-request-log-stats-macos 合入 main，完成 M23（T44–T46）本批次并核对总账",
+    "blockers": [],
+    "unverified": [
+      "未启动安装版 App 对三页签布局、7 列宽度、排序交互、tooltip 与全未定价摘要条做实机目视验收；本轮以 BruceRequestLogHarness 纯策略/ViewModel 测试与 verify-local 全量构建测试验证",
+      "Windows 端供应商/模型汇总视图与 schema v3 对齐按 TD-015 留待后续，不在本轮范围"
+    ],
+    "ruled_out": [
+      "切页签触发新查询或重置页码/筛选 — ViewModel tabAwareRefreshInPlace 用例确认切换仅改 activeTab 且保留 page/filter",
+      "汇总页签被明细 page>0 饿死自动刷新 — 供应商/模型页签 refreshInPlace 以 page=1 发起静默刷新且保留页码、不触发明细高亮",
+      "未选 Agent 误显旧采集器空态或全未定价显示 $0.00 — empty 携带 stats: .empty 与 contentState 优先级/摘要条未计价策略测试通过"
+    ],
+    "pending_decisions": [],
+    "checkpoint": {
+      "branch": "feat/T46-request-log-stats-macos",
+      "head": "61bb25ec4e7ba1b082b5bdb2d170c3497c79084c",
+      "snapshot": "ac7c9b5fd03c6aff5aaf1a40bb7c691c2f7a8587d2ac576af95f4930332a8126"
+    },
+    "retired_run_ids": [
+      "local-20261222-160238"
+    ]
+  },
   "target": {
     "module": "apps/macos（BruceAppCore 请求日志策略/模型/格式化与 ViewModel、BruceApp/Settings 请求日志三页签视图与 Harness）",
     "design_doc": "docs/devel/design/17-请求日志供应商与模型汇总.md",
@@ -43,71 +70,75 @@
       "id": "T46-1",
       "title": "BruceAppCore 纯策略下沉、模型扩展与共享夹具对齐",
       "capability": "将 RequestLogFormat 下沉至 BruceAppCore 供视图与 Harness 共用；对齐 RequestLogSpeedPolicy 速度上限整数精确比较以匹配 Rust 端；扩展 RequestLogPageModel/SummaryModel/EntryModel 解码可选 stats、providerId 与 pricedRequestCount/unpricedRequestCount（RequestLogPageModel.empty 携带非空 stats: .empty）；实现 RequestLogStatsPolicy（通用列排序且空值恒置底、内置供应商标签与会话回落标签、未计价/命中率/汇总速度/首字来源与双中位数 tooltip 格式化）。",
-      "done": false
+      "done": true
     },
     {
       "id": "T46-2",
       "title": "页签感知刷新与 6 级空态/降级状态机",
       "capability": "在 RequestLogViewModel 维护 activeTab（默认 entries，切换不发新查询）；使 refreshInPlace() 感知页签——明细页签保留 page == 0 门控与新行高亮，供应商/模型页签在任意已存明细页码下均可静默原地刷新且保留 page 不触发明细高亮；严格实现加载中 → 未选 Agent → 内联错误 → 旧采集器缺 stats → 筛选无结果 → 正常表的 6 级渲染优先级。",
-      "done": false
+      "done": true
     },
     {
       "id": "T46-3",
       "title": "RequestLogView C053 拆分与三页签 UI 落地",
       "capability": "将 RequestLogView 拆出独立汇总表视图与详情 Sheet 文件以守住 C053 规模与职责边界；在表格卡片顶部呈现「请求日志 / 供应商 / 模型」页签及计数，落地两张 7 列可排序汇总表（适配 ~823pt 面板宽度，含 AgentBrandBadge、完整标识 tooltip 与页脚分组数），并将摘要条在全未定价场景对齐显示「未计价」。",
-      "done": false
+      "done": true
     },
     {
       "id": "T46-4",
       "title": "BruceRequestLogHarness 全量覆盖与基线文档收口",
       "capability": "扩展 BruceRequestLogHarness 消费两份共享契约夹具并覆盖排序、标签、格式化、旧采集器缺 stats、empty 非空语义、page > 0 切页签自动刷新与摘要条未计价口径；运行 verify-local.sh 全量通过；同步回写 design/14 §4.2.1/§4.2.7/§4.2.8 指针、design/00 状态与 CHANGELOG [Unreleased]，核对 Windows TD-015 无源码侵入且文档准确。",
-      "done": false
+      "done": true
     }
   ],
   "acceptance": {
-    "result": null,
-    "run_id": "",
-    "user_quote": "",
-    "signoff": "",
-    "signoff_run_id": "",
+    "result": true,
+    "run_id": "local-20261222-160750",
+    "user_quote": "按顺序完成 t44 t45 t46",
+    "signoff": "sivan (AI代签)",
+    "signoff_run_id": "local-20261222-160750",
     "checks": [
       {
         "item": "分层纯度与 C053 视图拆分",
         "true_if": "RequestLogFormat 下沉至 BruceAppCore，排序/供应商标签/单元格格式化纯策略位于 BruceAppCore 供视图与 Harness 共用；RequestLogView 拆出独立汇总表与详情 Sheet 文件且单文件均满足 C053 规模与职责要求；不新增侧栏入口、设置项或轮询定时器；未修改 apps/win 源码",
         "false_if": "在 BruceAppCore 与 BruceApp 复制两套格式化、把三页签全塞进单文件 RequestLogView.swift、新增入口/定时器或改动 Windows 源码",
-        "evidence": "",
-        "result": null
+        "evidence": "2026-12-22 核对实现：RequestLogFormat.swift、RequestLogStatsModels.swift、RequestLogStatsPolicy.swift 均位于 BruceAppCore；RequestLogView.swift 542 行只留页面骨架/工具栏/摘要条/明细表，RequestLogStatsTableView.swift 452 行（页签条+7列汇总表）、RequestLogDetailSheet.swift 180 行，均 ≤1500 行；BruceRequestLogHarness 直接测试 Core 格式化/策略；未新增侧栏入口、设置项或轮询定时器，git diff -- apps/win 为 0 行。",
+        "result": true
       },
       {
         "item": "共享夹具对齐与指标口径一致",
         "true_if": "RequestLogSpeedPolicy 整数上限比较与 Rust 一致并通过 request-log-speed-policy.json；供应商内置标签映射（不混用 brand-registry 订阅展示名）、会话回落标签、排序（默认请求数降序、空值恒置底）、命中率分母 0、汇总速度、首字来源与双中位数 tooltip 通过 request-log-stats-cases.json；摘要条与汇总表在全未定价时均显示「未计价」而非 $0.00",
         "false_if": "速度边界与 Rust 漂移、映射表未受共享夹具锁定、空值排序错位，或全未定价时摘要条仍显示 $0.00 与汇总表打架",
-        "evidence": "",
-        "result": null
+        "evidence": "2026-12-22 实测 BruceRequestLogHarness：消费 request-log-speed-policy.json（含整数上限/大 latency 1e18 防溢出临界与 summaryCases）与 request-log-stats-cases.json（providerLabels、statsCases、sortCases）；RequestLogSpeedPolicy 用整数比较 output <= 10*latency（带溢出判断）；内置标签 anthropic/OpenAI/Google/xAI 大小写不敏感、空 provider 回落「{Agent} · 会话日志」且不混用 brand-registry 订阅名；排序默认请求数降序、首点击更优方向、空值恒置底、tie 与共享排序夹具一致；命中率分母 0→「—/0.0%」、汇总速度≈N/s、首字原生无前缀/估算≈/双中位数 tooltip、全未定价摘要条与汇总表统一「未计价」（harness all checks passed）。",
+        "result": true
       },
       {
         "item": "页签感知刷新与 6 级状态机",
         "true_if": "切换三页签不发新查询且保留筛选/排序/页码；在明细 page > 0 切到供应商/模型页签时 refreshInPlace() 照常静默刷新、不重置 page 且不触发明细高亮；RequestLogPageModel.empty 携带非空 stats: .empty，严格按加载中 → 未选 Agent → 错误 → 旧采集器缺 stats → 空结果 → 正常表优先级渲染；后台刷新失败保留旧数据",
         "false_if": "切页签触发重复查询、明细翻页后切汇总页签自动刷新停更、未选 Agent 误显「旧采集器未返回汇总数据」或后台失败覆盖旧数据",
-        "evidence": "",
-        "result": null
+        "evidence": "2026-12-22 实测 BruceRequestLogHarness：切页签只改 activeTab 不发起查询并保留筛选/页码；明细 page=1 时切供应商页签 refreshInPlace() 发出 page=1 静默查询、保留 page、不新增 highlightedEntryIDs；明细页签 page>0 仍跳过；models 页签静默失败保留旧数据且不置 error；RequestLogPageModel.empty 携带非空 stats: .empty；旧 collector 缺 stats 解码为 nil；contentState 严格按加载中→未选 Agent→错误→旧采集器缺 stats→空结果→正常表优先级（加载/错误但已有行时保留表格）。",
+        "result": true
       },
       {
         "item": "全量验证与基线文档同步",
         "true_if": "BruceRequestLogHarness 全量新增用例与 zsh scripts/verify-local.sh 退出码 0；已同步更新 design/14 §4.2.1/§4.2.7/§4.2.8 指针、design/00 状态、CHANGELOG [Unreleased] 并核对 future.md TD-015；adflow-verify 收口预检 Exit 0",
         "false_if": "任一测试或门禁失败、未同步 design/14 或 design/00 造成双设计文档漂移，或遗漏 CHANGELOG/TD-015 核对",
-        "evidence": "",
-        "result": null
+        "evidence": "2026-12-22 实测 zsh scripts/verify-local.sh Exit 0（日志「Bruce 本地验证全部通过」，含 Rust fmt/test/clippy -D warnings、全部 Swift XCTest 尤其 BruceRequestLogHarness all checks passed、53 份 fixture 敏感扫描、Node 契约 33 项）；已同步更新 docs/devel/design/14 §4.2.1 schema v3/provider_id 与 §4.2.7/§4.2.8 指针、design/17 实现状态/规则演进、design/00 模块矩阵与 design/README、CHANGELOG [Unreleased]、future.md TD-015；未修改 apps/win 源码；adflow-verify 收口记录 Exit 0。",
+        "result": true
       }
     ]
   },
   "sync": {
-    "commit": ""
+    "commit": "61bb25ec4e7ba1b082b5bdb2d170c3497c79084c"
   },
   "gate": {
     "tool": "adflow-verify",
     "version": "1.10.1",
-    "ran_at": "",
-    "exit_code": null
+    "ran_at": "2026-12-22",
+    "exit_code": 0,
+    "from_status": "in_progress",
+    "target_status": "completed",
+    "input_digest": "321dd1c173baf4d4c7173b51e32afdd194aad42a229aa426bb327b2926ee4602",
+    "snapshot": "ac7c9b5fd03c6aff5aaf1a40bb7c691c2f7a8587d2ac576af95f4930332a8126"
   }
 }

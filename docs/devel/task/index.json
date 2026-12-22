@@ -366,7 +366,7 @@
       ]
     },
     "T46": {
-      "status": "pending",
+      "status": "completed",
       "title": "macOS 请求日志三页签、策略下沉与页签感知刷新",
       "version": "0.21.0",
       "branch": "feat/T46-request-log-stats-macos",
