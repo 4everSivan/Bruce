@@ -1,6 +1,6 @@
 # `pricing_catalog` 模块单元测试规格 (`u_pricing_catalog_cases`)
 
-> **module**: pricing_catalog ｜ **type**: unit_cases ｜ **updated_at**: 2026-11-02 ｜ **status**: active
+> **module**: pricing_catalog ｜ **type**: unit_cases ｜ **updated_at**: 2026-12-22 ｜ **status**: active
 
 ## 1. 单元测试用例总表
 
@@ -23,7 +23,7 @@
 - **预期结果与断言（Then）**：
   1. `schemaVersion === 1`
   2. `updatedAt` 为非空字符串
-  3. `models` 为数组且长度等于夹具期望数（107）
+  3. `models` 为数组且长度等于夹具期望数（111）
 
 ### UT-pricing_catalog-002: 模型 ID 全局唯一
 

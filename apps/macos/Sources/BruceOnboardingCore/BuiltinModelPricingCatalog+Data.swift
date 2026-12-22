@@ -4,7 +4,7 @@
 
 extension BuiltinModelPricingCatalog {
     public static let builtinSchemaVersion: Int = 1
-    public static let builtinUpdatedAt: String = "2026-11-19.2"
+    public static let builtinUpdatedAt: String = "2026-12-22.1"
     public static let builtinModels: [BuiltinModelPricing] = [
         BuiltinModelPricing(
             modelName: "k3-agent",
@@ -295,6 +295,15 @@ extension BuiltinModelPricingCatalog {
             defaultNote: "经典通用对话"
         ),
         BuiltinModelPricing(
+            modelName: "claude-fable-5-2",
+            displayName: "Claude Fable 5.2",
+            vendor: "Anthropic",
+            inputPricePerMillion: 8.0,
+            outputPricePerMillion: 40.0,
+            cacheReadPricePerMillion: 0.2,
+            defaultNote: "2026-11 发布 · 最高能力档长程推理"
+        ),
+        BuiltinModelPricing(
             modelName: "claude-fable-5-1",
             displayName: "Claude Fable 5.1",
             vendor: "Anthropic",
@@ -313,13 +322,22 @@ extension BuiltinModelPricingCatalog {
             defaultNote: "上一代最高能力档"
         ),
         BuiltinModelPricing(
+            modelName: "claude-opus-5-6",
+            displayName: "Claude Opus 5.6",
+            vendor: "Anthropic",
+            inputPricePerMillion: 4.0,
+            outputPricePerMillion: 20.0,
+            cacheReadPricePerMillion: 0.2,
+            defaultNote: "2026-12 发布 · 新一代高算力旗舰"
+        ),
+        BuiltinModelPricing(
             modelName: "claude-opus-5-5",
             displayName: "Claude Opus 5.5",
             vendor: "Anthropic",
             inputPricePerMillion: 4.0,
             outputPricePerMillion: 20.0,
             cacheReadPricePerMillion: 0.2,
-            defaultNote: "新一代高算力旗舰"
+            defaultNote: "上一代高算力旗舰"
         ),
         BuiltinModelPricing(
             modelName: "claude-opus-5",
@@ -358,13 +376,22 @@ extension BuiltinModelPricingCatalog {
             defaultNote: "Opus 4 系列"
         ),
         BuiltinModelPricing(
+            modelName: "claude-sonnet-5-6",
+            displayName: "Claude Sonnet 5.6",
+            vendor: "Anthropic",
+            inputPricePerMillion: 2.0,
+            outputPricePerMillion: 10.0,
+            cacheReadPricePerMillion: 0.1,
+            defaultNote: "2026-12 发布 · 现行 Sonnet 主力"
+        ),
+        BuiltinModelPricing(
             modelName: "claude-sonnet-5-5",
             displayName: "Claude Sonnet 5.5",
             vendor: "Anthropic",
             inputPricePerMillion: 2.0,
             outputPricePerMillion: 10.0,
-            cacheReadPricePerMillion: 0.2,
-            defaultNote: "现行 Sonnet 主力"
+            cacheReadPricePerMillion: 0.1,
+            defaultNote: "上一代 Sonnet 主力"
         ),
         BuiltinModelPricing(
             modelName: "claude-sonnet-5",
@@ -442,19 +469,19 @@ extension BuiltinModelPricingCatalog {
             modelName: "gemini-4-argon",
             displayName: "Gemini 4 Argon",
             vendor: "Google",
-            inputPricePerMillion: 2.0,
-            outputPricePerMillion: 10.0,
-            cacheReadPricePerMillion: 0.1,
-            defaultNote: "介绍价，2026-11-30 到期后恢复 4/20/0.2"
+            inputPricePerMillion: 4.0,
+            outputPricePerMillion: 20.0,
+            cacheReadPricePerMillion: 0.2,
+            defaultNote: "介绍价已到期 · 标准档"
         ),
         BuiltinModelPricing(
             modelName: "gemini-4-carbon",
             displayName: "Gemini 4 Carbon",
             vendor: "Google",
-            inputPricePerMillion: 2.0,
-            outputPricePerMillion: 10.0,
-            cacheReadPricePerMillion: 0.1,
-            defaultNote: "介绍价，2026-11-30 到期后恢复 4/20/0.2"
+            inputPricePerMillion: 4.0,
+            outputPricePerMillion: 20.0,
+            cacheReadPricePerMillion: 0.2,
+            defaultNote: "介绍价已到期 · 标准档"
         ),
         BuiltinModelPricing(
             modelName: "gemini-4-hydrogen",

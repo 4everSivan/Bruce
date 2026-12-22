@@ -23,6 +23,30 @@ func pricingCatalogMatchesCollectorRows() throws {
     try coreExpect(rows["claude-sonnet-5-5"] != nil, "现行 Claude 型号须在设置页列出")
     try coreExpect(rows["deepseek-flash"] == nil && rows["jev"] == nil, "listed=false 的别名不单列")
 
+    // C280: 2026-12-22 价卡基准锁死断言（新发布 Claude 与到期价格修正）
+    try coreExpect(
+        BuiltinModelPricingCatalog.builtinUpdatedAt == "2026-12-22.1",
+        "内置价卡 updatedAt 须为 2026-12-22.1"
+    )
+    let claudeCases: [(String, Double, Double, Double?)] = [
+        ("claude-fable-5-2", 8.0, 40.0, 0.20),
+        ("claude-opus-5-6", 4.0, 20.0, 0.20),
+        ("claude-sonnet-5-6", 2.0, 10.0, 0.10),
+        ("claude-sonnet-5-5", 2.0, 10.0, 0.10),
+        ("gemini-4-argon", 4.0, 20.0, 0.20),
+        ("gemini-4-carbon", 4.0, 20.0, 0.20),
+    ]
+    for (name, input, output, cacheRead) in claudeCases {
+        let row = rows[name]
+        let cacheText = cacheRead.map { String($0) } ?? "nil"
+        try coreExpect(
+            row?.inputPricePerMillion == input && row?.outputPricePerMillion == output
+                && row?.cacheReadPricePerMillion == cacheRead,
+            "\(name) 展示单价须为 ($\(input)/$\(output)/$\(cacheText))"
+        )
+    }
+    try coreExpect(rows["claude-mythos-5-2"] == nil, "listed=false 的受限型号不单列")
+
     // C169: GPT-6.1 系列模型价格锁死断言
     let sol = rows["gpt-6.1-sol"]
     try coreExpect(

@@ -46,7 +46,7 @@ bench("BM-pricing_catalog-001: 目录解析与结构校验", () => {
   return {
     id: "BM-pricing_catalog-001",
     module: "pricing_catalog",
-    workload: "107 models / 25 KB catalog",
+    workload: "111 models / 26 KB catalog",
     iterations,
     total_ms: Number(totalMs.toFixed(3)),
     avg_us: Number(((totalMs * 1000) / iterations).toFixed(3)),

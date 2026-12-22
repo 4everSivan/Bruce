@@ -1,7 +1,7 @@
 {
   "$comment": "Bruce 模型基准价格表唯一事实源: 支持编译期内置与运行期从 GitHub 在线同步更新。单位: 美元 / 百万 token。",
   "schemaVersion": 1,
-  "updatedAt": "2026-11-19.2",
+  "updatedAt": "2026-12-22.1",
   "models": [
     {
       "model": "k3-agent",
@@ -321,6 +321,33 @@
       "note": "经典通用对话"
     },
     {
+      "model": "claude-fable-5-2",
+      "displayName": "Claude Fable 5.2",
+      "vendor": "Anthropic",
+      "input": 8,
+      "output": 40,
+      "cacheRead": 0.2,
+      "cacheWrite": [
+        1.25,
+        2
+      ],
+      "note": "2026-11 发布 · 最高能力档长程推理"
+    },
+    {
+      "model": "claude-mythos-5-2",
+      "displayName": "Claude Mythos 5.2",
+      "vendor": "Anthropic",
+      "input": 8,
+      "output": 40,
+      "cacheRead": 0.2,
+      "cacheWrite": [
+        1.25,
+        2
+      ],
+      "note": "Project Glasswing 专属 (同 Fable 5.2 价)",
+      "listed": false
+    },
+    {
       "model": "claude-fable-5-1",
       "displayName": "Claude Fable 5.1",
       "vendor": "Anthropic",
@@ -375,6 +402,19 @@
       "listed": false
     },
     {
+      "model": "claude-opus-5-6",
+      "displayName": "Claude Opus 5.6",
+      "vendor": "Anthropic",
+      "input": 4,
+      "output": 20,
+      "cacheRead": 0.2,
+      "cacheWrite": [
+        1.25,
+        2
+      ],
+      "note": "2026-12 发布 · 新一代高算力旗舰"
+    },
+    {
       "model": "claude-opus-5-5",
       "displayName": "Claude Opus 5.5",
       "vendor": "Anthropic",
@@ -385,7 +425,7 @@
         1.25,
         2
       ],
-      "note": "新一代高算力旗舰"
+      "note": "上一代高算力旗舰"
     },
     {
       "model": "claude-opus-5",
@@ -440,17 +480,30 @@
       "note": "Opus 4 系列"
     },
     {
+      "model": "claude-sonnet-5-6",
+      "displayName": "Claude Sonnet 5.6",
+      "vendor": "Anthropic",
+      "input": 2,
+      "output": 10,
+      "cacheRead": 0.1,
+      "cacheWrite": [
+        1.25,
+        2
+      ],
+      "note": "2026-12 发布 · 现行 Sonnet 主力"
+    },
+    {
       "model": "claude-sonnet-5-5",
       "displayName": "Claude Sonnet 5.5",
       "vendor": "Anthropic",
       "input": 2,
       "output": 10,
-      "cacheRead": 0.2,
+      "cacheRead": 0.1,
       "cacheWrite": [
         1.25,
         2
       ],
-      "note": "现行 Sonnet 主力"
+      "note": "上一代 Sonnet 主力"
     },
     {
       "model": "claude-sonnet-5",
@@ -560,19 +613,19 @@
       "model": "gemini-4-argon",
       "displayName": "Gemini 4 Argon",
       "vendor": "Google",
-      "input": 2,
-      "output": 10,
-      "cacheRead": 0.1,
-      "note": "介绍价，2026-11-30 到期后恢复 4/20/0.2"
+      "input": 4,
+      "output": 20,
+      "cacheRead": 0.2,
+      "note": "介绍价已到期 · 标准档"
     },
     {
       "model": "gemini-4-carbon",
       "displayName": "Gemini 4 Carbon",
       "vendor": "Google",
-      "input": 2,
-      "output": 10,
-      "cacheRead": 0.1,
-      "note": "介绍价，2026-11-30 到期后恢复 4/20/0.2"
+      "input": 4,
+      "output": 20,
+      "cacheRead": 0.2,
+      "note": "介绍价已到期 · 标准档"
     },
     {
       "model": "gemini-4-hydrogen",

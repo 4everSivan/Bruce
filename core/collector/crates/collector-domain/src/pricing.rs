@@ -880,15 +880,17 @@ mod tests {
         assert!((cost - 4.65).abs() < 1e-6);
     }
 
-    /// C248: 2026-11 新增 Gemini 3.5–4 / GPT-6.2 必须随内置价卡可解析并按新价计费。
+    /// C248 / C280: 2026-11 新增 Gemini 3.5–4 / GPT-6.2 与 2026-12 到期后恢复标准价的
+    /// Gemini 4 Argon / Carbon 必须随内置价卡可解析并按现行价计费。
     #[test]
     fn builtin_pricing_includes_2026_11_models() {
         let table = PricingTable::default();
         let cases = [
             ("gpt-6.2-sol", 2.0, 10.0, 0.10),
             ("gpt-6.2-astra", 8.0, 40.0, 0.40),
-            ("gemini-4-argon", 2.0, 10.0, 0.10),
-            ("gemini-4-carbon", 2.0, 10.0, 0.10),
+            // C280: 介绍价 2026-11-30 到期，恢复标准价 4/20/0.2
+            ("gemini-4-argon", 4.0, 20.0, 0.20),
+            ("gemini-4-carbon", 4.0, 20.0, 0.20),
             ("gemini-4-hydrogen", 1.5, 7.5, 0.075),
             ("gemini-4-neon", 3.0, 15.0, 0.15),
             ("gemini-3.8-flash", 0.75, 3.75, 0.075),
@@ -911,8 +913,8 @@ mod tests {
         let rule = table.resolve("gemini-4-argon").unwrap();
         let mut bucket = TokenBucket::default();
         bucket.add(1_000_000, 1_000_000, 0, 0);
-        // input 1M * 2.0 + output 1M * 10.0
-        assert!((table.calculate_cost(&bucket, &rule) - 12.0).abs() < 1e-9);
+        // input 1M * 4.0 + output 1M * 20.0
+        assert!((table.calculate_cost(&bucket, &rule) - 24.0).abs() < 1e-9);
 
         let gpt = table.resolve("gpt-6.2-sol").unwrap();
         assert_eq!(gpt.cache_write_multiplier, Some(1.25));
@@ -1051,7 +1053,7 @@ mod tests {
         assert!((cost - 0.723_936).abs() < 1e-4, "cost = {cost}");
     }
 
-    /// C107: Claude 单价按 Anthropic 官方校正; Opus 5 不得被 Opus 5.5 行反向前缀劫持。
+    /// C107 / C280: Claude 单价按 Anthropic 官方校正; 新代型号不得被旧行反向前缀劫持。
     #[test]
     fn claude_rows_match_anthropic_list_prices() {
         let table = PricingTable::default();
@@ -1075,7 +1077,48 @@ mod tests {
             dated.input_price_per_million, 4.0,
             "带日期后缀取最具体基础型号"
         );
-        for model in ["claude-opus-5-5", "claude-sonnet-5", "claude-haiku-4-5"] {
+
+        // C280: 2026-11-09 与 2026-12-21 发布的新代 Claude 及 Sonnet 5.5 缓存读调价。
+        for (model, input, output, cache_read) in [
+            ("claude-fable-5-2", 8.0, 40.0, 0.20),
+            ("claude-mythos-5-2", 8.0, 40.0, 0.20),
+            ("claude-opus-5-6", 4.0, 20.0, 0.20),
+            ("claude-sonnet-5-6", 2.0, 10.0, 0.10),
+            ("claude-sonnet-5-5", 2.0, 10.0, 0.10),
+        ] {
+            let rule = table
+                .resolve(model)
+                .unwrap_or_else(|| panic!("{model} 应存在于内置价卡"));
+            assert_eq!(rule.input_price_per_million, input, "{model} input");
+            assert_eq!(rule.output_price_per_million, output, "{model} output");
+            assert_eq!(
+                rule.cache_read_price_per_million,
+                Some(cache_read),
+                "{model} cache read"
+            );
+        }
+        let opus56_dated = table.resolve("claude-opus-5-6-20261221").unwrap();
+        assert_eq!(
+            (
+                opus56_dated.input_price_per_million,
+                opus56_dated.output_price_per_million
+            ),
+            (4.0, 20.0),
+            "Opus 5.6 带日期后缀不得落到 Opus 5 / 5.5"
+        );
+        let sonnet56_dated = table
+            .resolve("anthropic/claude-sonnet-5-6-20261221")
+            .unwrap();
+        assert_eq!(sonnet56_dated.cache_read_price_per_million, Some(0.10));
+
+        for model in [
+            "claude-fable-5-2",
+            "claude-opus-5-6",
+            "claude-opus-5-5",
+            "claude-sonnet-5-6",
+            "claude-sonnet-5",
+            "claude-haiku-4-5",
+        ] {
             let rule = table.resolve(model).unwrap();
             assert_eq!(rule.cache_write_multiplier, Some(1.25), "{model}");
             assert_eq!(rule.cache_write_1h_multiplier, Some(2.0), "{model}");
