@@ -9,6 +9,7 @@
       "UT-website_contract-004",
       "UT-website_contract-005",
       "UT-website_contract-006",
+      "UT-website_contract-007",
       "BM-website_contract-001"
     ]
   },
@@ -43,5 +44,12 @@
   "panel_width_px": 380,
   "deck_width_px": 716,
   "heatmap_weeks": 26,
-  "dot_grid_px": 5
+  "dot_grid_px": 5,
+  "page_count_tokens": ["十一类本地会话", "十二家云端订阅", "11 类客户端", "12 家服务商"],
+  "stale_page_counts": ["十类本地会话", "十一家云端订阅", "10 类客户端", "10 家服务商"],
+  "section_02_ollama_description": "Ollama 还会同时查询每月额度与充值余额",
+  "ollama_provider_source": {
+    "icon": "ollama",
+    "tag": "每月额度 · 充值余额"
+  }
 }

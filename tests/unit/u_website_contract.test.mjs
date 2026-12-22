@@ -191,3 +191,40 @@ test("UT-website_contract-006: 官网看板样张对齐 380pt 收窄比例体系
   assert.ok(html.includes(`${panelWidth}pt`), `页面元信息应写 ${panelWidth}pt`);
   assert.ok(!html.includes("440pt"), "页面不得残留 440pt 文案");
 });
+
+// @case: UT-website_contract-007
+// @feature: FP-website_contract-07
+// @scenario: normal
+test("UT-website_contract-007: 官网 02 数据源计数口径为 11/12 且来源说明含 Ollama（C279）", () => {
+  // Arrange
+  const html = readFileSync(join(siteRoot, "index.html"), "utf8");
+  const sourcesStart = html.indexOf('<section class="section" id="sources"');
+  const sourcesEnd = html.indexOf("</section>", sourcesStart);
+  assert.ok(
+    sourcesStart >= 0 && sourcesEnd > sourcesStart,
+    "index.html 应包含 02 数据源与隐私边界章节"
+  );
+  const sourcesHtml = html.slice(sourcesStart, sourcesEnd);
+
+  // Act + Assert
+  for (const token of local.page_count_tokens) {
+    assert.ok(sourcesHtml.includes(token), `02 章应同步数据源计数口径: ${token}`);
+  }
+  for (const stale of local.stale_page_counts) {
+    assert.ok(!sourcesHtml.includes(stale), `02 章不应残留旧计数: ${stale}`);
+  }
+  assert.ok(
+    sourcesHtml.includes(local.section_02_ollama_description),
+    "02 章云端订阅栏说明应补充 Ollama 每月额度与充值余额"
+  );
+
+  const ollama = data.sources.providers.find((row) => row.name === "Ollama");
+  assert.ok(ollama, "数据源名录应包含 Ollama");
+  assert.equal(ollama.icon, local.ollama_provider_source.icon);
+  assert.equal(ollama.tag, local.ollama_provider_source.tag);
+  assert.equal(
+    data.subscriptions.sections.some((section) => section.id === "ollama"),
+    false,
+    "本次仅补充 02 章，不应改动订阅用量样例数据"
+  );
+});
