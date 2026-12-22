@@ -47,6 +47,8 @@ package final class RequestLogViewModel: ObservableObject {
     @Published package private(set) var agentFilter = RequestLogAgentFilter()
     package var selectedAgentIDs: Set<String> { agentFilter.selectedIDs }
     @Published package private(set) var selectedModel: String?
+    /// Active in-page tab; switching only changes this property (no new query).
+    @Published package var activeTab: RequestLogTab = .entries
     @Published package var pageSize: Int = 50
     @Published package private(set) var page: Int = 0
     @Published package private(set) var data: RequestLogPageModel = .empty
@@ -144,10 +146,16 @@ package final class RequestLogViewModel: ObservableObject {
         }
     }
 
-    /// 自动刷新入口：只刷新第 1 页，避免翻页时行位移动；保留筛选，不整表重载。
+    /// 自动刷新入口：明细页签只刷新第 1 页，避免翻页时行位移动；供应商/模型页签
+    /// 不分页，不受 `page == 0` 限制，静默刷新并保留已存页码与明细高亮状态。
     package func refreshInPlace() async {
-        guard page == 0 else { return }
-        await refresh(silent: true, highlightNew: true)
+        switch activeTab {
+        case .entries:
+            guard page == 0 else { return }
+            await refresh(silent: true, highlightNew: true)
+        case .providers, .models:
+            await refresh(silent: true, highlightNew: false)
+        }
     }
 
     /// 首次进入/artifact 更新时，默认勾选“今日有使用量”的受支持 Agent。

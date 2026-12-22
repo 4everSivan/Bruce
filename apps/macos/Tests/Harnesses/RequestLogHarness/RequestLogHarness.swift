@@ -91,6 +91,10 @@ private final class DeferredLauncher: CollectorProcessLaunching {
             CollectorProcessOutput(stdout: Data(body.utf8), stderr: Data(), exitCode: 0)
         ))
     }
+
+    func fail(_ index: Int, error: Error) {
+        pending[index].complete(.failure(error))
+    }
 }
 
 @MainActor
@@ -175,6 +179,11 @@ struct RequestLogHarness {
         try supportedAgentsMatchCollectorScope(repository: repository)
         try displayModelFallsBackToRawLabel()
         try speedPolicyAndTimingSourceMatchSharedFixture(repository: repository)
+        try statsPolicyMatchesSharedFixture(repository: repository)
+        try statsContentStatePriorityAndLegacyCollector()
+        try statsSortingPolicy()
+        try summaryBarUnpricedPolicy(repository: repository)
+        try formattingPolicy()
         try timingSourceDecodesForEntryAndLegacyRows()
         try await userQuerySupersedesInFlightBackgroundQuery()
         try await backgroundRefreshSkipsWhileQueryInFlight()
@@ -182,6 +191,7 @@ struct RequestLogHarness {
         try await refreshPolicyAndCoordinatorBehavior()
         try await refreshCoordinatorManualSkippedOrFailedStillReloads()
         try await defaultAgentChangePreservesPageAndSelectedEntry()
+        try await tabAwareRefreshInPlace()
         print("BruceRequestLogHarness: all checks passed")
     }
 
@@ -190,7 +200,7 @@ struct RequestLogHarness {
         struct Thresholds: Decodable {
             let minOutputTokens: UInt64
             let minLatencyMs: Int64
-            let maxTokensPerSecond: Double
+            let maxTokensPerSecond: UInt64
         }
         struct Case: Decodable {
             let name: String
@@ -202,9 +212,17 @@ struct RequestLogHarness {
             let timingSource: String?
             let expectedSourceLabel: String
         }
+        struct SummaryCase: Decodable {
+            let name: String
+            let speedOutputTokens: UInt64
+            let speedLatencyMs: UInt64
+            let expectedSpeed: Double?
+            let expectedText: String
+        }
         struct Fixture: Decodable {
             let thresholds: Thresholds
             let cases: [Case]
+            let summaryCases: [SummaryCase]
         }
         let fixture = try JSONDecoder().decode(
             Fixture.self,
@@ -252,6 +270,726 @@ struct RequestLogHarness {
                 "timing source label case \(item.name)"
             )
         }
+        for item in fixture.summaryCases {
+            let speed = RequestLogStatsPolicy.summarySpeed(
+                speedOutputTokens: item.speedOutputTokens,
+                speedLatencyMs: item.speedLatencyMs
+            )
+            switch (speed, item.expectedSpeed) {
+            case (nil, nil):
+                break
+            case let (actual?, expected?):
+                try expect(
+                    abs(actual - expected) < 0.0001,
+                    "summary speed case \(item.name): got \(actual), expected \(expected)"
+                )
+            default:
+                throw RequestLogHarnessFailure.expectation(
+                    "summary speed case \(item.name): got \(String(describing: speed)), expected \(String(describing: item.expectedSpeed))"
+                )
+            }
+            try expect(
+                RequestLogStatsPolicy.summarySpeedText(
+                    speedOutputTokens: item.speedOutputTokens,
+                    speedLatencyMs: item.speedLatencyMs
+                ) == item.expectedText,
+                "summary speed text case \(item.name)"
+            )
+        }
+    }
+
+    /// design/17 §4.2.7: 统计/标签/排序共享夹具与 mac 纯策略一致。
+    private static func statsPolicyMatchesSharedFixture(repository: URL) throws {
+        struct LabelCase: Decodable {
+            let providerId: String?
+            let agentId: String
+            let agentName: String
+            let expected: String
+        }
+        struct StatsCase: Decodable {
+            let name: String
+            let expectedProviders: [RequestLogProviderStatRow]
+            let expectedModels: [RequestLogModelStatRow]
+        }
+        struct SortProviderRow: Decodable {
+            let agentId: String
+            let providerId: String?
+            let requestCount: UInt64
+        }
+        struct SortProviderKey: Decodable {
+            let agentId: String
+            let providerId: String?
+        }
+        struct SortModelRow: Decodable {
+            let model: String?
+            let requestCount: UInt64
+        }
+        struct SortCases: Decodable {
+            let providerRows: [SortProviderRow]
+            let expectedProviderOrder: [SortProviderKey]
+            let modelRows: [SortModelRow]
+            let expectedModelOrder: [String?]
+        }
+        struct Fixture: Decodable {
+            let providerLabels: [LabelCase]
+            let statsCases: [StatsCase]
+            let sortCases: SortCases
+        }
+        let fixture = try JSONDecoder().decode(
+            Fixture.self,
+            from: Data(contentsOf: repository.appendingPathComponent(
+                "tests/fixtures/bridge/request-log-stats-cases.json"
+            ))
+        )
+        for item in fixture.providerLabels {
+            try expect(
+                RequestLogViewModel.agentName(item.agentId) == item.agentName,
+                "label fixture agent name mismatch for \(item.agentId)"
+            )
+            try expect(
+                RequestLogStatsPolicy.providerLabel(
+                    agentId: item.agentId,
+                    providerId: item.providerId
+                ) == item.expected,
+                "provider label fixture mismatch for \(item.providerId ?? "nil")"
+            )
+        }
+        let stats = try expectUnwrap(fixture.statsCases.first, "stats fixture case")
+        try expect(
+            !stats.expectedProviders.isEmpty && !stats.expectedModels.isEmpty,
+            "stats fixture rows"
+        )
+        let providerOrder = RequestLogStatsPolicy.sortedProviders(
+            stats.expectedProviders,
+            by: RequestLogStatsSort()
+        )
+        try expect(
+            providerOrder.map(\.id) == stats.expectedProviders.map(\.id),
+            "default provider sort must match fixture order"
+        )
+        let modelOrder = RequestLogStatsPolicy.sortedModels(
+            stats.expectedModels,
+            by: RequestLogStatsSort()
+        )
+        try expect(
+            modelOrder.map(\.id) == stats.expectedModels.map(\.id),
+            "default model sort must match fixture order"
+        )
+
+        let paid = stats.expectedProviders[0]
+        try expect(
+            RequestLogStatsPolicy.providerLabel(
+                agentId: paid.agentId,
+                providerId: paid.providerId
+            ) == "Anthropic",
+            "built-in Anthropic label"
+        )
+        try expect(
+            RequestLogStatsPolicy.costText(
+                costUsd: paid.costUsd,
+                pricedRequestCount: paid.pricedRequestCount
+            ) == "$0.88",
+            "priced cost formatting"
+        )
+        try expect(
+            RequestLogStatsPolicy.cacheHitRateText(
+                cacheReadTokens: paid.cacheReadTokens,
+                cacheableInputTokens: paid.cacheableInputTokens
+            ) == "22.2%",
+            "hit rate formatting"
+        )
+        try expect(
+            RequestLogStatsPolicy.summarySpeedText(
+                speedOutputTokens: paid.speedOutputTokens,
+                speedLatencyMs: paid.speedLatencyMs
+            ) == "≈310/s",
+            "weighted summary speed"
+        )
+        try expect(
+            RequestLogStatsPolicy.firstTokenText(
+                nativeMedianMs: paid.nativeFirstTokenMedianMs,
+                nativeSampleCount: paid.nativeFirstTokenSampleCount,
+                estimatedMedianMs: paid.estimatedFirstTokenMedianMs,
+                estimatedSampleCount: paid.estimatedFirstTokenSampleCount
+            ) == "400ms",
+            "native first token median wins"
+        )
+        let paidTooltip = RequestLogStatsPolicy.firstTokenTooltip(
+            nativeMedianMs: paid.nativeFirstTokenMedianMs,
+            nativeSampleCount: paid.nativeFirstTokenSampleCount,
+            estimatedMedianMs: paid.estimatedFirstTokenMedianMs,
+            estimatedSampleCount: paid.estimatedFirstTokenSampleCount
+        )
+        try expect(
+            paidTooltip.contains("原生计时") && paidTooltip.contains("≈200ms")
+                && paidTooltip.contains("2") && paidTooltip.contains("1"),
+            "dual first-token tooltip must list both medians and sample counts"
+        )
+
+        let unpriced = stats.expectedProviders[1]
+        try expect(
+            RequestLogStatsPolicy.costText(
+                costUsd: unpriced.costUsd,
+                pricedRequestCount: unpriced.pricedRequestCount
+            ) == "未计价",
+            "unpriced group shows 未计价"
+        )
+        try expect(
+            RequestLogStatsPolicy.cacheHitRateText(
+                cacheReadTokens: unpriced.cacheReadTokens,
+                cacheableInputTokens: unpriced.cacheableInputTokens
+            ) == "20.0%",
+            "hit rate case"
+        )
+        try expect(
+            RequestLogStatsPolicy.summarySpeedText(
+                speedOutputTokens: unpriced.speedOutputTokens,
+                speedLatencyMs: unpriced.speedLatencyMs
+            ) == "≈50/s",
+            "unpriced provider speed"
+        )
+        try expect(
+            RequestLogStatsPolicy.firstTokenText(
+                nativeMedianMs: unpriced.nativeFirstTokenMedianMs,
+                nativeSampleCount: unpriced.nativeFirstTokenSampleCount,
+                estimatedMedianMs: unpriced.estimatedFirstTokenMedianMs,
+                estimatedSampleCount: unpriced.estimatedFirstTokenSampleCount
+            ) == "≈1.00s",
+            "estimated first token gets ≈ prefix"
+        )
+
+        let sessionFallback = stats.expectedProviders[2]
+        try expect(sessionFallback.providerId == nil, "fixture session fallback row")
+        try expect(
+            RequestLogStatsPolicy.providerLabel(
+                agentId: sessionFallback.agentId,
+                providerId: sessionFallback.providerId
+            ) == "ZCode · 会话日志",
+            "session fallback label"
+        )
+        try expect(
+            RequestLogStatsPolicy.costText(
+                costUsd: sessionFallback.costUsd,
+                pricedRequestCount: sessionFallback.pricedRequestCount
+            ) == "未计价",
+            "all unpriced group"
+        )
+        try expect(
+            RequestLogStatsPolicy.cacheHitRateText(
+                cacheReadTokens: sessionFallback.cacheReadTokens,
+                cacheableInputTokens: sessionFallback.cacheableInputTokens
+            ) == "0.0%",
+            "hit rate with zero numerator"
+        )
+        try expect(
+            RequestLogStatsPolicy.summarySpeedText(
+                speedOutputTokens: sessionFallback.speedOutputTokens,
+                speedLatencyMs: sessionFallback.speedLatencyMs
+            ) == "—",
+            "zero speed denominator shows —"
+        )
+        try expect(
+            RequestLogStatsPolicy.firstTokenText(
+                nativeMedianMs: sessionFallback.nativeFirstTokenMedianMs,
+                nativeSampleCount: sessionFallback.nativeFirstTokenSampleCount,
+                estimatedMedianMs: sessionFallback.estimatedFirstTokenMedianMs,
+                estimatedSampleCount: sessionFallback.estimatedFirstTokenSampleCount
+            ) == "—",
+            "zero first-token samples shows —"
+        )
+        let nilModel = try expectUnwrap(
+            stats.expectedModels.first(where: { $0.model == nil }),
+            "null model group fixture"
+        )
+        try expect(
+            RequestLogStatsPolicy.modelLabel(nilModel.model) == "未标注模型",
+            "empty model label"
+        )
+
+        let providerRows = fixture.sortCases.providerRows.map { row in
+            RequestLogProviderStatRow(
+                agentId: row.agentId,
+                providerId: row.providerId,
+                requestCount: row.requestCount,
+                tokens: 0,
+                costUsd: 0,
+                pricedRequestCount: 0,
+                unpricedRequestCount: 0,
+                cacheReadTokens: 0,
+                cacheableInputTokens: 0,
+                speedOutputTokens: 0,
+                speedLatencyMs: 0,
+                nativeFirstTokenMedianMs: nil,
+                nativeFirstTokenSampleCount: 0,
+                estimatedFirstTokenMedianMs: nil,
+                estimatedFirstTokenSampleCount: 0
+            )
+        }
+        let sortedProviders = RequestLogStatsPolicy.sortedProviders(
+            providerRows,
+            by: RequestLogStatsSort()
+        )
+        try expect(
+            sortedProviders.map(\.agentId) == fixture.sortCases.expectedProviderOrder.map(\.agentId)
+                && sortedProviders.map(\.providerId)
+                    == fixture.sortCases.expectedProviderOrder.map(\.providerId),
+            "provider sort fixture order"
+        )
+        let modelRows = fixture.sortCases.modelRows.map { row in
+            RequestLogModelStatRow(
+                model: row.model,
+                requestCount: row.requestCount,
+                tokens: 0,
+                costUsd: 0,
+                pricedRequestCount: 0,
+                unpricedRequestCount: 0,
+                cacheReadTokens: 0,
+                cacheableInputTokens: 0,
+                speedOutputTokens: 0,
+                speedLatencyMs: 0,
+                nativeFirstTokenMedianMs: nil,
+                nativeFirstTokenSampleCount: 0,
+                estimatedFirstTokenMedianMs: nil,
+                estimatedFirstTokenSampleCount: 0
+            )
+        }
+        let sortedModels = RequestLogStatsPolicy.sortedModels(
+            modelRows,
+            by: RequestLogStatsSort()
+        )
+        try expect(
+            sortedModels.map(\.model) == fixture.sortCases.expectedModelOrder,
+            "model sort fixture order"
+        )
+    }
+
+    /// design/17 §4.2.6: 6 级内容状态优先级、empty 非空 stats 与旧采集器缺 stats。
+    private static func statsContentStatePriorityAndLegacyCollector() throws {
+        try expect(
+            RequestLogPageModel.empty.stats == RequestLogStatsModel.empty,
+            "local empty page carries non-nil stats: .empty"
+        )
+
+        let legacyJSON = Data(
+            """
+            {
+              "total": 0,
+              "page": 0,
+              "pageSize": 50,
+              "summary": {"tokens": 0, "costUsd": 0, "avgTokens": 0},
+              "models": [],
+              "entries": []
+            }
+            """.utf8
+        )
+        let legacy = try JSONDecoder().decode(RequestLogPageModel.self, from: legacyJSON)
+        try expect(legacy.stats == nil, "legacy payload keeps stats nil")
+        try expect(
+            legacy.effectiveSummary.pricedRequestCount == nil,
+            "legacy payload summary counts stay nil"
+        )
+
+        try expect(
+            RequestLogStatsPolicy.contentState(
+                isLoading: true,
+                hasSelectedAgents: false,
+                errorMessage: "boom",
+                hasStats: false,
+                hasRows: false
+            ) == .loading,
+            "loading wins first"
+        )
+        try expect(
+            RequestLogStatsPolicy.contentState(
+                isLoading: false,
+                hasSelectedAgents: false,
+                errorMessage: "boom",
+                hasStats: false,
+                hasRows: false
+            ) == .noAgentSelected,
+            "no-agent wins over error/legacy"
+        )
+        try expect(
+            RequestLogStatsPolicy.contentState(
+                isLoading: false,
+                hasSelectedAgents: true,
+                errorMessage: "boom",
+                hasStats: false,
+                hasRows: false
+            ) == .error("boom"),
+            "error with no data"
+        )
+        try expect(
+            RequestLogStatsPolicy.contentState(
+                isLoading: false,
+                hasSelectedAgents: true,
+                errorMessage: nil,
+                hasStats: false,
+                hasRows: false
+            ) == .missingStats,
+            "legacy collector missing stats"
+        )
+        try expect(
+            RequestLogStatsPolicy.contentState(
+                isLoading: false,
+                hasSelectedAgents: true,
+                errorMessage: nil,
+                hasStats: true,
+                hasRows: false
+            ) == .empty,
+            "empty filtered result"
+        )
+        try expect(
+            RequestLogStatsPolicy.contentState(
+                isLoading: false,
+                hasSelectedAgents: true,
+                errorMessage: nil,
+                hasStats: true,
+                hasRows: true
+            ) == .content,
+            "normal table"
+        )
+        try expect(
+            RequestLogStatsPolicy.contentState(
+                isLoading: true,
+                hasSelectedAgents: true,
+                errorMessage: nil,
+                hasStats: true,
+                hasRows: true
+            ) == .content,
+            "background refresh keeps existing table"
+        )
+        try expect(
+            RequestLogStatsPolicy.contentState(
+                isLoading: false,
+                hasSelectedAgents: true,
+                errorMessage: "boom",
+                hasStats: true,
+                hasRows: true
+            ) == .content,
+            "failed manual refresh keeps existing table"
+        )
+        try expect(
+            RequestLogStatsPolicy.contentState(
+                isLoading: false,
+                hasSelectedAgents: false,
+                errorMessage: nil,
+                hasStats: RequestLogPageModel.empty.stats != nil,
+                hasRows: false
+            ) == .noAgentSelected,
+            "empty local state never looks like missing stats"
+        )
+
+        // New collector payload decodes optional providerId, summary counts and stats.
+        let payload = Data(
+            """
+            {
+              "total": 1,
+              "page": 0,
+              "pageSize": 50,
+              "summary": {
+                "tokens": 10, "costUsd": 0.1, "avgTokens": 10,
+                "pricedRequestCount": 1, "unpricedRequestCount": 0
+              },
+              "stats": {
+                "providers": [{
+                  "agentId": "claude-code", "providerId": "anthropic",
+                  "requestCount": 1, "tokens": 10, "costUsd": 0.1,
+                  "pricedRequestCount": 1, "unpricedRequestCount": 0,
+                  "cacheReadTokens": 2, "cacheableInputTokens": 10,
+                  "speedOutputTokens": 300, "speedLatencyMs": 2000,
+                  "nativeFirstTokenMedianMs": 300, "nativeFirstTokenSampleCount": 1,
+                  "estimatedFirstTokenMedianMs": null, "estimatedFirstTokenSampleCount": 0
+                }],
+                "models": [{
+                  "model": "claude-opus-5-6",
+                  "requestCount": 1, "tokens": 10, "costUsd": 0.1,
+                  "pricedRequestCount": 1, "unpricedRequestCount": 0,
+                  "cacheReadTokens": 2, "cacheableInputTokens": 10,
+                  "speedOutputTokens": 300, "speedLatencyMs": 2000,
+                  "nativeFirstTokenMedianMs": 300, "nativeFirstTokenSampleCount": 1,
+                  "estimatedFirstTokenMedianMs": null, "estimatedFirstTokenSampleCount": 0
+                }]
+              },
+              "models": ["claude-opus-5-6"],
+              "entries": []
+            }
+            """.utf8
+        )
+        let decoded = try JSONDecoder().decode(RequestLogPageModel.self, from: payload)
+        try expect(decoded.stats?.providers.count == 1, "stats providers decode")
+        try expect(decoded.stats?.providers[0].providerId == "anthropic", "providerId decode")
+        try expect(decoded.effectiveSummary.pricedRequestCount == 1, "summary count decode")
+        try expect(decoded.stats?.models[0].model == "claude-opus-5-6", "stats models decode")
+    }
+
+    /// design/17 §4.2.6: 排序默认请求数降序、首次点击更优方向、空值恒置底与稳定 tie-break。
+    private static func statsSortingPolicy() throws {
+        func provider(
+            _ id: String,
+            requests: UInt64,
+            tokens: UInt64 = 0,
+            cost: Double = 0,
+            priced: UInt64 = 0,
+            cacheRead: UInt64 = 0,
+            cacheable: UInt64 = 0,
+            speedOut: UInt64 = 0,
+            speedMs: UInt64 = 0,
+            native: Int64? = nil,
+            nativeCount: UInt64 = 0,
+            estimated: Int64? = nil,
+            estimatedCount: UInt64 = 0
+        ) -> RequestLogProviderStatRow {
+            RequestLogProviderStatRow(
+                agentId: id,
+                providerId: "anthropic",
+                requestCount: requests,
+                tokens: tokens,
+                costUsd: cost,
+                pricedRequestCount: priced,
+                unpricedRequestCount: 0,
+                cacheReadTokens: cacheRead,
+                cacheableInputTokens: cacheable,
+                speedOutputTokens: speedOut,
+                speedLatencyMs: speedMs,
+                nativeFirstTokenMedianMs: native,
+                nativeFirstTokenSampleCount: nativeCount,
+                estimatedFirstTokenMedianMs: estimated,
+                estimatedFirstTokenSampleCount: estimatedCount
+            )
+        }
+
+        var sort = RequestLogStatsSort()
+        try expect(sort.column == .requests && !sort.ascending, "default requests desc")
+        sort.toggle(.name)
+        try expect(sort.column == .name && sort.ascending, "first name click sorts A→Z")
+        sort.toggle(.name)
+        try expect(sort.column == .name && !sort.ascending, "second name click reverses")
+        sort.toggle(.cost)
+        try expect(sort.column == .cost && !sort.ascending, "first cost click sorts high→low")
+        sort.toggle(.firstToken)
+        try expect(sort.column == .firstToken && sort.ascending, "first first-token click sorts low→high")
+
+        let rows = [
+            provider(
+                "alpha",
+                requests: 2,
+                tokens: 100,
+                cost: 0.5,
+                priced: 1,
+                cacheRead: 10,
+                cacheable: 20,
+                speedOut: 1000,
+                speedMs: 1000,
+                native: 200,
+                nativeCount: 1,
+                estimated: 300,
+                estimatedCount: 1
+            ),
+            provider(
+                "beta",
+                requests: 2,
+                tokens: 100,
+                cost: 0,
+                priced: 0,
+                cacheRead: 0,
+                cacheable: 0,
+                speedOut: 0,
+                speedMs: 0
+            ),
+            provider(
+                "gamma",
+                requests: 5,
+                tokens: 50,
+                cost: 2.0,
+                priced: 2,
+                cacheRead: 10,
+                cacheable: 10,
+                speedOut: 2000,
+                speedMs: 1000,
+                native: nil,
+                nativeCount: 0,
+                estimated: 100,
+                estimatedCount: 2
+            ),
+        ]
+        // Default requests desc, tie by request count then name asc.
+        let byRequests = RequestLogStatsPolicy.sortedProviders(rows, by: RequestLogStatsSort())
+        try expect(byRequests.map(\.agentId) == ["gamma", "alpha", "beta"], "requests desc + name tie")
+        // Empty cost/hit-rate/speed/first-token rows stay last in both directions.
+        for column in [RequestLogStatsColumn.cost, .cacheHitRate, .speed, .firstToken] {
+            for ascending in [true, false] {
+                let ordered = RequestLogStatsPolicy.sortedProviders(
+                    rows,
+                    by: RequestLogStatsSort(column: column, ascending: ascending)
+                )
+                try expect(
+                    ordered.last?.agentId == "beta",
+                    "empty row last for \(column) ascending=\(ascending)"
+                )
+            }
+        }
+        // Cost desc first click: gamma 2.0 before alpha 0.5.
+        let byCost = RequestLogStatsPolicy.sortedProviders(rows, by: RequestLogStatsSort(column: .cost))
+        try expect(byCost.prefix(2).map(\.agentId) == ["gamma", "alpha"], "cost desc")
+        // First token asc: gamma estimated 100 before alpha native 200.
+        let byFirst = RequestLogStatsPolicy.sortedProviders(
+            rows,
+            by: RequestLogStatsSort(column: .firstToken, ascending: true)
+        )
+        try expect(byFirst.prefix(2).map(\.agentId) == ["gamma", "alpha"], "first token asc")
+        // Models: nil model always last regardless of direction.
+        func model(_ id: String?, requests: UInt64) -> RequestLogModelStatRow {
+            RequestLogModelStatRow(
+                model: id,
+                requestCount: requests,
+                tokens: 0,
+                costUsd: 0,
+                pricedRequestCount: 0,
+                unpricedRequestCount: 0,
+                cacheReadTokens: 0,
+                cacheableInputTokens: 0,
+                speedOutputTokens: 0,
+                speedLatencyMs: 0,
+                nativeFirstTokenMedianMs: nil,
+                nativeFirstTokenSampleCount: 0,
+                estimatedFirstTokenMedianMs: nil,
+                estimatedFirstTokenSampleCount: 0
+            )
+        }
+        let models = [model(nil, requests: 9), model("a-model", requests: 1), model("B-Model", requests: 1)]
+        for ascending in [true, false] {
+            let ordered = RequestLogStatsPolicy.sortedModels(
+                models,
+                by: RequestLogStatsSort(column: .name, ascending: ascending)
+            )
+            try expect(ordered.last?.model == nil, "nil model last regardless of direction")
+        }
+        let nameAsc = RequestLogStatsPolicy.sortedModels(
+            models,
+            by: RequestLogStatsSort(column: .name, ascending: true)
+        )
+        try expect(nameAsc.prefix(2).map(\.model) == ["a-model", "B-Model"], "model name asc")
+    }
+
+    /// design/17 §4.2.6: 摘要条与汇总表在全未定价场景统一显示「未计价」。
+    private static func summaryBarUnpricedPolicy(repository: URL) throws {
+        let allUnpriced = RequestLogSummaryModel(
+            tokens: 10,
+            costUsd: 0,
+            avgTokens: 5,
+            pricedRequestCount: 0,
+            unpricedRequestCount: 2
+        )
+        try expect(
+            RequestLogStatsPolicy.summaryIsUnpriced(total: 2, summary: allUnpriced),
+            "all-unpriced non-empty summary"
+        )
+        try expect(
+            RequestLogStatsPolicy.summaryCostText(total: 2, summary: allUnpriced) == "未计价",
+            "all-unpriced summary text"
+        )
+        try expect(
+            RequestLogStatsPolicy.summaryCostTooltip(total: 2, summary: allUnpriced)?
+                .contains("2") == true,
+            "all-unpriced summary tooltip"
+        )
+
+        let empty = RequestLogSummaryModel(
+            tokens: 0,
+            costUsd: 0,
+            avgTokens: 0,
+            pricedRequestCount: 0,
+            unpricedRequestCount: 0
+        )
+        try expect(
+            !RequestLogStatsPolicy.summaryIsUnpriced(total: 0, summary: empty),
+            "empty total keeps legacy cost format"
+        )
+        try expect(
+            RequestLogStatsPolicy.summaryCostText(total: 0, summary: empty) == "$0.00",
+            "empty summary keeps $0.00"
+        )
+
+        let legacy = RequestLogSummaryModel(tokens: 1, costUsd: 1.5, avgTokens: 1)
+        try expect(
+            RequestLogStatsPolicy.summaryCostText(total: 1, summary: legacy) == "$1.50",
+            "legacy collector summary uses $%.2f"
+        )
+        try expect(
+            RequestLogStatsPolicy.summaryCostTooltip(total: 1, summary: legacy) == nil,
+            "legacy collector has no unpriced tooltip"
+        )
+
+        let mixed = RequestLogSummaryModel(
+            tokens: 10,
+            costUsd: 0.875,
+            avgTokens: 5,
+            pricedRequestCount: 2,
+            unpricedRequestCount: 1
+        )
+        try expect(
+            RequestLogStatsPolicy.summaryCostText(total: 3, summary: mixed) == "$0.88",
+            "mixed summary formats cost"
+        )
+        try expect(
+            RequestLogStatsPolicy.summaryCostTooltip(total: 3, summary: mixed)
+                == "另有 1 条未计价请求未计入",
+            "mixed summary tooltip notes unpriced count"
+        )
+
+        // Shared fixture summaryCases also verifies no-eligible speed text.
+        struct SummaryCase: Decodable {
+            let name: String
+            let speedOutputTokens: UInt64
+            let speedLatencyMs: UInt64
+            let expectedText: String
+        }
+        struct Fixture: Decodable { let summaryCases: [SummaryCase] }
+        let fixture = try JSONDecoder().decode(
+            Fixture.self,
+            from: Data(contentsOf: repository.appendingPathComponent(
+                "tests/fixtures/bridge/request-log-speed-policy.json"
+            ))
+        )
+        for item in fixture.summaryCases {
+            try expect(
+                RequestLogStatsPolicy.summarySpeedText(
+                    speedOutputTokens: item.speedOutputTokens,
+                    speedLatencyMs: item.speedLatencyMs
+                ) == item.expectedText,
+                "summary speed fixture case \(item.name)"
+            )
+        }
+    }
+
+    /// RequestLogFormat 下沉 BruceAppCore 后直接可测；汇总格式化口径与摘要/明细分工明确。
+    private static func formattingPolicy() throws {
+        try expect(RequestLogFormat.tokens(1_500_000) == "1.5M", "tokens formatting in core")
+        try expect(RequestLogFormat.count(1_234) == "1,234", "count formatting in core")
+        try expect(RequestLogFormat.duration(1_500) == "1.50s", "duration formatting in core")
+        try expect(
+            RequestLogStatsPolicy.costTooltip(
+                costUsd: 0.875,
+                pricedRequestCount: 2,
+                unpricedRequestCount: 3
+            ).contains("3"),
+            "cost tooltip mentions unpriced rows"
+        )
+        try expect(
+            RequestLogStatsPolicy.cacheHitRateTooltip(
+                cacheReadTokens: 100,
+                cacheableInputTokens: 450
+            ).contains("100") == true,
+            "hit rate tooltip shows numerator/denominator"
+        )
+        try expect(
+            RequestLogStatsPolicy.summarySpeedTooltip(
+                speedOutputTokens: 1300,
+                speedLatencyMs: 4200
+            ).contains("1,300"),
+            "speed tooltip explains weighted sum"
+        )
     }
 
     /// timingSource 解码与新来源文案；旧 payload 缺字段时显示「未记录」而非猜测。
@@ -719,6 +1457,68 @@ struct RequestLogHarness {
             )
         )
         try expect(bare.displayModel == "未标注模型", "both missing uses unlabeled placeholder")
+    }
+
+    /// design/17 §4.2.6: 切页签不查询；明细 page > 0 切到汇总页签时 refreshInPlace
+    /// 照常静默刷新、保留页码且不触发明细高亮；后台失败保留旧数据。
+    @MainActor
+    private static func tabAwareRefreshInPlace() async throws {
+        let (model, launcher) = makeViewModel()
+        try expect(model.activeTab == .entries, "default tab is entries")
+        Task { await model.loadIfNeeded() }
+        try await settle { launcher.pending.count == 1 }
+        launcher.finish(0, ids: ["p0"], total: 120)
+        try await settle { model.pageCount == 3 }
+
+        Task { await model.nextPage() }
+        try await settle { launcher.pending.count == 2 }
+        launcher.finish(1, ids: ["p1"], total: 120)
+        try await settle { model.page == 1 && !model.isLoading }
+
+        // Tab switching is local state only: no query, page/filter preserved.
+        model.activeTab = .providers
+        for _ in 0..<20 { await Task.yield() }
+        try expect(launcher.pending.count == 2, "switching tabs must not issue a query")
+        try expect(model.page == 1, "switching tabs keeps current page")
+        try expect(model.selectedAgentIDs == ["claude-code"], "switching tabs keeps filters")
+
+        // Entries tab still guards page > 0.
+        model.activeTab = .entries
+        await model.refreshInPlace()
+        try expect(launcher.pending.count == 2, "entries tab page > 0 still skips refreshInPlace")
+
+        // Providers tab refreshes at page 1, keeps page, no detail highlight.
+        let highlightedBefore = model.highlightedEntryIDs
+        model.activeTab = .providers
+        Task { await model.refreshInPlace() }
+        try await settle { launcher.pending.count == 3 }
+        try expect(
+            launcher.pending[2].context["page"] as? Int == 1,
+            "stats tab refreshInPlace must not force page 0"
+        )
+        launcher.finish(2, ids: ["p1", "new-row"], total: 120)
+        try await settle {
+            model.data.entries.map(\.id) == ["p1", "new-row"] && !model.isLoading
+        }
+        try expect(model.page == 1, "stats refresh preserves detail page")
+        try expect(
+            model.highlightedEntryIDs == highlightedBefore
+                && !model.highlightedEntryIDs.contains("new-row"),
+            "stats refresh must not add detail row highlights"
+        )
+        try expect(model.activeTab == .providers, "stats refresh preserves active tab")
+
+        // Models tab also refreshes; silent failure keeps previous data.
+        model.activeTab = .models
+        Task { await model.refreshInPlace() }
+        try await settle { launcher.pending.count == 4 }
+        launcher.fail(3, error: NSError(domain: "bruce.test", code: 1))
+        try await settle { !model.isLoading }
+        try expect(
+            model.data.entries.map(\.id) == ["p1", "new-row"],
+            "silent failure keeps previous page data"
+        )
+        try expect(model.errorMessage == nil, "silent failure does not replace data with error")
     }
 
     private static func expectUnwrap<T>(_ value: T?, _ message: String) throws -> T {

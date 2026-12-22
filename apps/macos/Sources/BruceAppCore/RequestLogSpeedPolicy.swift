@@ -6,7 +6,7 @@ import Foundation
 package enum RequestLogSpeedPolicy {
     package static let minOutputTokens: UInt64 = 200
     package static let minLatencyMs: Int64 = 1_000
-    package static let maxTokensPerSecond: Double = 10_000
+    package static let maxTokensPerSecond: UInt64 = 10_000
 
     package static func tokensPerSecond(
         output: UInt64,
@@ -19,10 +19,14 @@ package enum RequestLogSpeedPolicy {
               latencyMs >= minLatencyMs else {
             return nil
         }
+        // Equivalent integer comparison `output * 1000 <= max * latency_ms`.
+        // Both multipliers share a factor of 1000, so compare `output <= 10 * latency_ms`
+        // with an overflow check; huge latency values must not wrap or overflow 64-bit ints.
+        let latency = UInt64(latencyMs)
+        let (limit, overflow) = latency.multipliedReportingOverflow(by: maxTokensPerSecond / 1_000)
+        guard overflow || output <= limit else { return nil }
         let speed = Double(output) / (Double(latencyMs) / 1_000)
-        guard speed.isFinite, speed > 0, speed <= maxTokensPerSecond else {
-            return nil
-        }
+        guard speed.isFinite, speed > 0 else { return nil }
         return speed
     }
 

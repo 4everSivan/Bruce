@@ -159,7 +159,7 @@ App 工作台「请求日志」──► Bruce-collector(module=request-log) ─
 
 #### 4.2.1 数据模型
 
-目标 schema（`request-log-v1.sqlite`，`PRAGMA user_version = 2`；2026-12-22 补充设计新增 `timing_source` 列，T43 已实现事务迁移与只读 v1 兼容，见 §4.3）：
+目标 schema（`request-log-v1.sqlite`，`PRAGMA user_version = 3`；2026-12-22 补充设计新增 `timing_source`（T43），并由 design/17 T44 升至 v3 新增可空 `provider_id` 列，事务迁移与 v1/v2 只读兼容见 §4.3 与 [17-请求日志供应商与模型汇总.md](17-请求日志供应商与模型汇总.md) §4.2.1）：
 
 ```sql
 CREATE TABLE request_log (
@@ -168,6 +168,7 @@ CREATE TABLE request_log (
     occurred_at         INTEGER NOT NULL, -- epoch millis
     model               TEXT,             -- 归一化模型；计价与聚合使用
     raw_model           TEXT,             -- 原始显示名，如 Gemini 3.6 Flash (High)
+    provider_id         TEXT,             -- 来源日志记录的供应商路由/配置标识；NULL = 未记录或隐私过滤
     project             TEXT,             -- 仅工程名，不存完整路径
     input               INTEGER NOT NULL DEFAULT 0,
     output              INTEGER NOT NULL DEFAULT 0,
@@ -198,13 +199,14 @@ CREATE INDEX idx_request_log_status_time ON request_log(status_code, occurred_at
 - `fidelity`：`exact` 表示来源给出精确 Token 计数；`estimated` 留给 Grok 等估算源；
 - `latency_ms` / `first_token_ms`：一次请求的总耗时与首字耗时（毫秒）；`latency_ms` 含首字等待；无计时为 `NULL`；两者出现时必须满足 §4.2.11.1 不变量；
 - `timing_source`：`native` 表示来源原生记录的计时；`estimated` 表示按会话日志时间戳重建的估算计时；`NULL` 表示无计时或 v1 历史行（下次重放按新来源补齐）；
+- `provider_id`：来源会话日志记录的供应商路由/配置标识（Claude `api-request-route.provider`、Codex `session_meta.payload.model_provider`、ZCode `model_usage.provider_id`；Antigravity 恒为 `NULL`）；采集与入库双边界经 `collector_domain::normalize_provider_id` 拦截 URL/路径/空白/控制字符/超 128 字节，非法或缺失为 `NULL`；v1/v2 只读投影为 `NULL`，合并时新非空覆盖、空值不清除；
 - `model` 与 `raw_model` 分离，既支持模型归并/计价，也保留原始显示名。
 
 **schema 迁移**：
 
-- 写入打开时在 `BEGIN IMMEDIATE` 事务内重新读取 `PRAGMA user_version` 再分派：v0 建表；v1 执行 `ALTER TABLE request_log ADD COLUMN timing_source TEXT` 并升级 `PRAGMA user_version = 2`；不得在事务外读取版本后直接 `ALTER TABLE`（并发写进程会撞 `duplicate column name`）。`RequestLogStore` 记录打开时的 schema 版本，并把本次是否发生 v1→v2 迁移返回给调用方。
-- 只读查询兼容 v1/v2：v1 的查询投影补 `NULL AS timing_source`，不因版本旧而报错；未知版本或损坏仍按 §3.6 失败条件处理。
-- 迁移发生（或库被替换回 v1 而 `.replay.json` 仍存在）时必须强制本轮不跳过重放，确保历史行补齐 `timing_source` 与计时（见 §4.2.11.3）。
+- 写入打开时在 `BEGIN IMMEDIATE` 事务内重新读取 `PRAGMA user_version` 再分派：v0 直接建 v3 表；v1 执行 `ALTER TABLE request_log ADD COLUMN timing_source TEXT` 与 `ADD COLUMN provider_id TEXT` 后置 `user_version = 3`；v2 仅补 `provider_id` 后置 3；v3 幂等无操作；不得在事务外读取版本后直接 `ALTER TABLE`（并发写进程会撞 `duplicate column name`）。`RequestLogStore::migrated()` 报告本次是否由 v1/v2 迁移而来。
+- 只读查询兼容 v1/v2/v3：v1 的查询投影补 `NULL AS timing_source` 与 `NULL AS provider_id`，v2 补 `NULL AS provider_id`，不因版本旧而报错；未知版本或损坏仍按 §3.6 失败条件处理。
+- 迁移发生（或库被替换回 v1/v2 而 `.replay.json` 仍存在）时必须强制本轮不跳过重放，确保历史行补齐 `timing_source`/`provider_id` 与计时；迁移当轮 `entries` 为空时不提前写新 `.replay.json`，由后续可读轮次补齐历史 `provider_id`（见 §4.2.11.3 与 design/17 §4.2.1）。
 
 #### 4.2.2 请求键与来源覆盖
 
@@ -327,6 +329,8 @@ Bridge 增加 `module = "request-log"`，与 `agent-usage` 并列；`context` �
 }
 ```
 
+2026-12-22 design/17 增量字段（均可选、向后兼容旧消费方）：`entries[].providerId`、`summary.pricedRequestCount` / `summary.unpricedRequestCount`，以及同一快照单遍聚合返回的 `stats.providers[]` / `stats.models[]`；空库响应返回同形零值与空数组。字段口径、单遍流式扫描与三页签契约见 [17-请求日志供应商与模型汇总.md](17-请求日志供应商与模型汇总.md) §4.2.4–§4.2.7。
+
 校验规则：
 
 - `page` 0–1000，`pageSize` 1–200；
@@ -361,7 +365,9 @@ Bridge 增加 `module = "request-log"`，与 `agent-usage` 并列；`context` �
 - **深链**：概览页后续可从模型 / Agent 行跳到已筛选的请求日志分类（二期）。
 - **文案边界**：「基于本机会话日志，不包含未落盘的失败请求」必须常驻或出现在页脚。
 
-首版范围：不做列设置与导出；Windows 前端与计时/刷新对齐项登记 `docs/devel/todo/future.md`（TD-014），不在本阶段实施；状态列等二期错误状态出现后再显示。
+**design/17 增量（2026-12-22，T46 落地）**：表格卡片顶部新增「请求日志 / 供应商 / 模型」三页签（计数为当前筛选请求数/分组数，默认请求日志；切换页签只改 `activeTab`、不发起新查询）；供应商与模型为 7 列可排序汇总表，排序（空值恒置底）/内置供应商标签/未计价/命中率/汇总速度/首字来源与双中位数 tooltip 统一由 `BruceAppCore.RequestLogStatsPolicy` 提供，`RequestLogFormat` 下沉 `BruceAppCore`，视图拆为 `RequestLogView` / `RequestLogStatsTableView` / `RequestLogDetailSheet`。摘要条与汇总表在全未定价时统一显示「未计价」；供应商/模型页签按加载中 → 未选 Agent → 错误 → 旧采集器缺 `stats` → 空结果 → 正常表降级；`refreshInPlace()` 对汇总页签不受明细 `page == 0` 限制、保留明细页码且不触发明细行高亮。完整口径见 [17-请求日志供应商与模型汇总.md](17-请求日志供应商与模型汇总.md) §4.2.6。
+
+首版范围：不做列设置与导出；Windows 前端与计时/刷新/汇总对齐项登记 `docs/devel/todo/future.md`（TD-014、TD-015），不在本阶段实施；状态列等二期错误状态出现后再显示。
 
 **高保真 demo 先行**：已产出 `local/designs/request-log-demo/index.html`（`local/` 未跟踪，不进入仓库），支持 `?theme=dark`、`?state=empty|loading|error`、`?sheet=1`、`?agent=antigravity`、`?menu=agent` 直接预览各状态；Agent 列已按 `AgentBrandBadge` 口径接入 Claude / Codex / Antigravity / ZCode / OpenCode 图标。页面已由 T35–T38 实施；C248 按实机验收补齐速度列、筛选图标、自动刷新、ZCode 请求行与默认勾选。
 

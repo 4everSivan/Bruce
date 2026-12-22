@@ -96,10 +96,44 @@ package struct RequestLogAgentFilter: Equatable, Sendable {
     }
 }
 
+/// 请求日志页内三个页签 (design/17 §4.2.6)；切换只改 ViewModel 状态，不发起查询。
+package enum RequestLogTab: String, CaseIterable, Identifiable, Hashable, Sendable {
+    case entries
+    case providers
+    case models
+
+    package var id: String { rawValue }
+
+    package var title: String {
+        switch self {
+        case .entries: return "请求日志"
+        case .providers: return "供应商"
+        case .models: return "模型"
+        }
+    }
+}
+
 package struct RequestLogSummaryModel: Codable, Equatable, Sendable {
     package let tokens: UInt64
     package let costUsd: Double
     package let avgTokens: UInt64
+    /// Optional for compatibility with older collectors (design/17 §3.6).
+    package let pricedRequestCount: UInt64?
+    package let unpricedRequestCount: UInt64?
+
+    package init(
+        tokens: UInt64,
+        costUsd: Double,
+        avgTokens: UInt64,
+        pricedRequestCount: UInt64? = nil,
+        unpricedRequestCount: UInt64? = nil
+    ) {
+        self.tokens = tokens
+        self.costUsd = costUsd
+        self.avgTokens = avgTokens
+        self.pricedRequestCount = pricedRequestCount
+        self.unpricedRequestCount = unpricedRequestCount
+    }
 
     package static let empty = RequestLogSummaryModel(tokens: 0, costUsd: 0, avgTokens: 0)
 }
@@ -109,6 +143,9 @@ package struct RequestLogEntryModel: Codable, Identifiable, Equatable, Sendable 
     package let agentId: String
     package let model: String?
     package let rawModel: String?
+    /// Source-recorded provider identifier (design/17 §4.2.2); nil when absent
+    /// or rejected at collection.
+    package let providerId: String?
     package let occurredAt: Int64
     package let input: UInt64
     package let output: UInt64
@@ -174,6 +211,9 @@ package struct RequestLogPageModel: Codable, Equatable, Sendable {
     package let models: [String]?
     package let entries: [RequestLogEntryModel]
     package let notice: String?
+    /// Optional for compatibility with older collectors; `empty` carries a
+    /// non-nil `.empty` so local empty states never look like a legacy payload.
+    package let stats: RequestLogStatsModel?
 
     /// collector 自 C249 起空库响应也返回零值 summary; 缺字段的旧响应按零值处理,
     /// 不再用当前页条目拼凑 (那只是一页而非筛选全集)。
@@ -188,7 +228,8 @@ package struct RequestLogPageModel: Codable, Equatable, Sendable {
         summary: .empty,
         models: [],
         entries: [],
-        notice: nil
+        notice: nil,
+        stats: .empty
     )
 }
 
