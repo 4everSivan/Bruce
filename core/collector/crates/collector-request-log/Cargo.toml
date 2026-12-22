@@ -9,3 +9,6 @@ collector-domain = { path = "../collector-domain" }
 collector-secure-fs = { path = "../collector-secure-fs" }
 rusqlite = { workspace = true }
 serde = { workspace = true }
+
+[dev-dependencies]
+serde_json.workspace = true

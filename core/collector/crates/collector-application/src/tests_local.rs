@@ -1149,6 +1149,7 @@ fn request_log_reports_truncation_and_stores_the_matched_price_key() {
         timestamp_millis: 1_785_207_600_000,
         model: Some("claude-opus-5-5-20261001".to_owned()),
         raw_model: Some("claude-opus-5-5-20261001".to_owned()),
+        provider_id: None,
         project: None,
         input: 1_000,
         output: 200,
@@ -1229,6 +1230,7 @@ fn request_log_pricing_fingerprint_folds_real_cost_probes() {
                 timestamp_millis: *timestamp_millis,
                 model: Some((*model).to_owned()),
                 raw_model: None,
+                provider_id: None,
                 project: None,
                 input: *input,
                 output: 0,
@@ -1266,4 +1268,143 @@ fn request_log_pricing_fingerprint_folds_real_cost_probes() {
         crate::request_log_pricing_fingerprint(&PricingTable::new(overrides)),
         "价卡变化仍须使指纹变化"
     );
+}
+
+/// 构造一个 schema v2 请求库 (无 provider_id 列) 供迁移用例使用。
+fn create_request_log_v2_database(path: &std::path::Path) {
+    let connection = rusqlite::Connection::open(path).unwrap();
+    connection
+        .execute_batch(
+            "CREATE TABLE request_log (
+                agent_id TEXT NOT NULL, request_key TEXT NOT NULL,
+                occurred_at INTEGER NOT NULL, model TEXT, raw_model TEXT, project TEXT,
+                input INTEGER NOT NULL DEFAULT 0, output INTEGER NOT NULL DEFAULT 0,
+                cache_read INTEGER NOT NULL DEFAULT 0,
+                cache_creation INTEGER NOT NULL DEFAULT 0,
+                cache_creation_1h INTEGER NOT NULL DEFAULT 0,
+                cost_usd REAL, pricing_model TEXT,
+                status_code INTEGER NOT NULL DEFAULT 200,
+                fidelity TEXT NOT NULL DEFAULT 'exact',
+                latency_ms INTEGER, first_token_ms INTEGER, timing_source TEXT,
+                PRIMARY KEY (agent_id, request_key)
+            );
+            PRAGMA user_version = 2;
+            INSERT INTO request_log (agent_id, request_key, occurred_at, input, output)
+            VALUES ('claude-code', 'legacy-v2', 1785207600000, 1, 2);",
+        )
+        .unwrap();
+}
+
+fn empty_source_signature() -> u64 {
+    0xcbf2_9ce4_8422_2325_u64
+}
+
+/// design/17 §4.2.1: v2→v3 迁移必须强制重放, 即使 .replay.json 与为空来源匹配;
+/// 而且迁移当轮空 entries 不得重写标记 (保留原标记内容作为哨兵)。
+#[test]
+fn request_log_v2_migration_forces_replay_despite_matching_marker() {
+    use collector_domain::{CollectionWindow, PricingTable};
+    use collector_request_log::RequestLogStore;
+    use std::collections::BTreeMap;
+
+    let home = history_test_home("request-log-v2-migration-replay");
+    let history_db = home.join("usage-history.sqlite");
+    let request = history_request(&home, &history_db);
+    let window = CollectionWindow::from_context(&request.context).unwrap();
+    let http = empty_http();
+    let context =
+        crate::RunContext::new(&request, window, &http, crate::RuntimeLimits::default()).unwrap();
+    let db = home.join("request-log.sqlite");
+    create_request_log_v2_database(&db);
+    let fingerprint = crate::request_log_pricing_fingerprint(&PricingTable::default());
+    let marker_path = home.join("request-log.sqlite.replay.json");
+    let marker = json!({
+        "schema_version": 4,
+        "source_signature": empty_source_signature(),
+        "pricing_fingerprint": fingerprint,
+        "sentinel": "migration-guard"
+    });
+    std::fs::write(&marker_path, marker.to_string()).unwrap();
+
+    let agents = BTreeMap::new();
+    let mut diagnostics = Vec::new();
+    crate::persist_request_logs(
+        &context,
+        &agents,
+        &PricingTable::default(),
+        &mut diagnostics,
+    );
+    assert!(diagnostics.is_empty(), "{diagnostics:?}");
+    assert_eq!(
+        context.metrics.snapshot().request_log_replay_skipped,
+        0,
+        "v2→v3 迁移必须跳过跳过判定而强制重放"
+    );
+    let store = RequestLogStore::open(&db).unwrap();
+    assert_eq!(store.schema_version().unwrap(), 3);
+    let marker_after = std::fs::read_to_string(&marker_path).unwrap();
+    assert!(
+        marker_after.contains("migration-guard"),
+        "迁移当轮空 entries 不得提前写新标记: {marker_after}"
+    );
+    let page = store
+        .query(&collector_request_log::RequestLogFilter {
+            start: 0,
+            end: i64::MAX,
+            page_size: 50,
+            ..collector_request_log::RequestLogFilter::default()
+        })
+        .unwrap();
+    assert_eq!(page.total, 1);
+    assert_eq!(page.entries[0].provider_id, None);
+
+    std::fs::remove_dir_all(&home).ok();
+}
+
+/// design/17 §4.2.1: 迁移当轮无请求行时不提前落盘 .replay.json, 下一轮才写;
+/// 迁移完成后的稳态空轮按普通跳过判定工作。
+#[test]
+fn request_log_v2_migration_empty_round_does_not_write_marker() {
+    use collector_domain::{CollectionWindow, PricingTable};
+    use collector_request_log::RequestLogStore;
+    use std::collections::BTreeMap;
+
+    let home = history_test_home("request-log-v2-migration-empty");
+    let history_db = home.join("usage-history.sqlite");
+    let request = history_request(&home, &history_db);
+    let window = CollectionWindow::from_context(&request.context).unwrap();
+    let http = empty_http();
+    let context =
+        crate::RunContext::new(&request, window, &http, crate::RuntimeLimits::default()).unwrap();
+    let db = home.join("request-log.sqlite");
+    create_request_log_v2_database(&db);
+    let marker_path = home.join("request-log.sqlite.replay.json");
+    assert!(!marker_path.exists());
+
+    let agents = BTreeMap::new();
+    let mut diagnostics = Vec::new();
+    crate::persist_request_logs(
+        &context,
+        &agents,
+        &PricingTable::default(),
+        &mut diagnostics,
+    );
+    assert!(
+        !marker_path.exists(),
+        "迁移当轮空 entries 不得写 .replay.json"
+    );
+    assert_eq!(context.metrics.snapshot().request_log_replay_skipped, 0);
+    let store = RequestLogStore::open(&db).unwrap();
+    assert_eq!(store.schema_version().unwrap(), 3);
+    drop(store);
+
+    crate::persist_request_logs(
+        &context,
+        &agents,
+        &PricingTable::default(),
+        &mut diagnostics,
+    );
+    assert!(marker_path.is_file(), "迁移完成后下一轮正常写重放标记");
+
+    std::fs::remove_dir_all(&home).ok();
 }

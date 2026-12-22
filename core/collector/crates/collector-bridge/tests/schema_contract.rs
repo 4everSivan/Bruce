@@ -83,6 +83,76 @@ fn request_schema_covers_bridge_modules_context_and_credentials() {
 }
 
 #[test]
+fn request_log_artifact_schema_locks_stats_and_provider_fields() {
+    let artifact = schema("artifacts/request-log-v1.schema.json");
+    assert_eq!(artifact["properties"]["module"]["const"], "request-log");
+    let summary = artifact["properties"]["summary"]["properties"]
+        .as_object()
+        .expect("request-log summary properties");
+    for field in [
+        "tokens",
+        "costUsd",
+        "avgTokens",
+        "pricedRequestCount",
+        "unpricedRequestCount",
+    ] {
+        assert!(
+            summary.contains_key(field),
+            "request-log summary schema 缺字段 {field}"
+        );
+    }
+    let stats = artifact["properties"]["stats"]["properties"]
+        .as_object()
+        .expect("request-log stats properties");
+    assert!(stats.contains_key("providers") && stats.contains_key("models"));
+    let entry = artifact["$defs"]["entry"]["properties"]
+        .as_object()
+        .expect("request-log entry properties");
+    assert!(
+        entry.contains_key("providerId"),
+        "request-log entries schema 缺 providerId"
+    );
+    let provider = artifact["$defs"]["providerStatRow"]["properties"]
+        .as_object()
+        .expect("providerStatRow properties");
+    for field in [
+        "agentId",
+        "providerId",
+        "requestCount",
+        "tokens",
+        "costUsd",
+        "pricedRequestCount",
+        "unpricedRequestCount",
+        "cacheReadTokens",
+        "cacheableInputTokens",
+        "speedOutputTokens",
+        "speedLatencyMs",
+        "nativeFirstTokenMedianMs",
+        "nativeFirstTokenSampleCount",
+        "estimatedFirstTokenMedianMs",
+        "estimatedFirstTokenSampleCount",
+    ] {
+        assert!(
+            provider.contains_key(field),
+            "providerStatRow schema 缺字段 {field}"
+        );
+    }
+    let model = artifact["$defs"]["modelStatRow"]["properties"]
+        .as_object()
+        .expect("modelStatRow properties");
+    assert!(model.contains_key("model"));
+    for field in provider
+        .keys()
+        .filter(|field| *field != "agentId" && *field != "providerId")
+    {
+        assert!(
+            model.contains_key(field),
+            "modelStatRow schema 缺字段 {field}"
+        );
+    }
+}
+
+#[test]
 fn response_schema_includes_runtime_diagnostics() {
     let response = schema("response-v1.schema.json");
     let categories = strings(&response["$defs"]["diagnostic"]["properties"]["category"]["enum"]);

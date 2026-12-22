@@ -918,6 +918,7 @@ fn scan_zcode_requests(
             timestamp_millis: row.started_at,
             model: row.model.clone(),
             raw_model: row.model.clone(),
+            provider_id: None,
             project: project_from_zcode(row.directory.clone(), row.task_type.clone()),
             input: tokens.input,
             output: tokens.output,

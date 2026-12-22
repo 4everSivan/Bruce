@@ -85,6 +85,52 @@
       "expectedText": "—",
       "timingSource": null,
       "expectedSourceLabel": "未记录"
+    },
+    {
+      "name": "boundary-max-speed",
+      "output": 20000,
+      "latencyMs": 2000,
+      "statusCode": 200,
+      "expectedSpeed": 10000,
+      "expectedText": "≈10000/s",
+      "timingSource": "native",
+      "expectedSourceLabel": "原生计时"
+    },
+    {
+      "name": "boundary-just-over-max",
+      "output": 20001,
+      "latencyMs": 2000,
+      "statusCode": 200,
+      "expectedSpeed": null,
+      "expectedText": "—",
+      "timingSource": "native",
+      "expectedSourceLabel": "原生计时"
+    },
+    {
+      "name": "large-latency-overflow-safe",
+      "output": 200,
+      "latencyMs": 1000000000000000000,
+      "statusCode": 200,
+      "expectedSpeed": 2e-13,
+      "expectedText": "≈0.0/s",
+      "timingSource": "estimated",
+      "expectedSourceLabel": "按会话日志时间戳估算"
+    }
+  ],
+  "summaryCases": [
+    {
+      "name": "weighted-sum",
+      "speedOutputTokens": 1300,
+      "speedLatencyMs": 4200,
+      "expectedSpeed": 309.5238095238095,
+      "expectedText": "≈310/s"
+    },
+    {
+      "name": "no-eligible-rows",
+      "speedOutputTokens": 0,
+      "speedLatencyMs": 0,
+      "expectedSpeed": null,
+      "expectedText": "—"
     }
   ]
 }

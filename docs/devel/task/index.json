@@ -344,7 +344,7 @@
       "depends_on": []
     },
     "T44": {
-      "status": "pending",
+      "status": "completed",
       "title": "请求日志领域拆分、schema v3 与单遍流式统计引擎",
       "version": "0.21.0",
       "branch": "feat/T44-request-log-stats-core",
