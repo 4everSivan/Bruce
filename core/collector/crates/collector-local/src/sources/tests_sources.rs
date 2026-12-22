@@ -1563,3 +1563,106 @@ fn codex_request_timing_uses_millisecond_events_and_keeps_truncated_tool_boundar
     );
     fs::remove_dir_all(&huge_root).ok();
 }
+
+/// design/17 §4.2.2: Codex session_meta 的 model_provider 无 DOM 提取，
+/// 不受 64 KiB 行头/1 MiB 单行上限影响；非法值拒绝；缓存命中保持。
+#[test]
+fn codex_provider_extracts_from_session_meta_and_survives_cache() {
+    let root = temp_root("codex-provider");
+    let path = root
+        .join("2026")
+        .join("07")
+        .join("28")
+        .join("rollout-2026-07-28T04-00-00-provider.jsonl");
+    fs::create_dir_all(path.parent().unwrap()).unwrap();
+    // base_instructions > 64 KiB 且排在 model_provider 前：整行 < 1 MiB，走轻量反序列化。
+    let huge = "x".repeat(80 * 1024);
+    let session_meta = format!(
+        r#"{{"timestamp":"2026-07-28T04:00:00.000Z","type":"session_meta","payload":{{"base_instructions":"{huge}","model_provider":"openai","cwd":"/work"}}}}"#
+    );
+    let turn =
+        serde_json::to_string(&codex_turn_context("2026-07-28T04:00:01.000Z", "gpt-6.2")).unwrap();
+    let token =
+        serde_json::to_string(&codex_token_count("2026-07-28T04:00:02.000Z", 100, 0, 50)).unwrap();
+    fs::write(&path, format!("{session_meta}\n{turn}\n{token}\n")).unwrap();
+
+    let scan = scan_codex(std::slice::from_ref(&root), &window());
+    assert_eq!(scan.requests.rows.len(), 1);
+    assert_eq!(scan.requests.rows[0].provider_id.as_deref(), Some("openai"));
+
+    let cache_dir = root.join("cache");
+    let cold = scan_codex_cached(std::slice::from_ref(&root), &window(), &cache_dir);
+    assert_eq!(cold.requests.rows[0].provider_id.as_deref(), Some("openai"));
+    let warm = scan_codex_cached(std::slice::from_ref(&root), &window(), &cache_dir);
+    assert_eq!(
+        warm.requests.rows[0].provider_id.as_deref(),
+        Some("openai"),
+        "cache hit preserves provider"
+    );
+    let cache_body = fs::read_dir(&cache_dir)
+        .unwrap()
+        .filter_map(|entry| entry.ok())
+        .filter(|entry| {
+            entry
+                .file_name()
+                .to_string_lossy()
+                .starts_with("codex-files-")
+        })
+        .map(|entry| fs::read_to_string(entry.path()).unwrap())
+        .collect::<Vec<_>>()
+        .join("\n");
+    assert!(
+        cache_body.contains("\"providers\":[\"openai\"]"),
+        "codex cache wire must intern providers at file level"
+    );
+    assert!(
+        !cache_body.contains("base_instructions") && !cache_body.contains(&huge),
+        "codex cache must not persist base_instructions"
+    );
+    fs::remove_dir_all(&root).ok();
+
+    // 单行 > 1 MiB：截断前缀（model_provider 在前）用 HeadFields 兜底。
+    let root = temp_root("codex-provider-truncated");
+    let path = root
+        .join("2026")
+        .join("07")
+        .join("28")
+        .join("rollout-2026-07-28T04-10-00-truncated.jsonl");
+    fs::create_dir_all(path.parent().unwrap()).unwrap();
+    let huge = "y".repeat(crate::MAX_JSONL_RECORD_BYTES + 1024);
+    let session_meta = format!(
+        r#"{{"timestamp":"2026-07-28T04:10:00.000Z","type":"session_meta","payload":{{"model_provider":"anthropic","base_instructions":"{huge}"}}}}"#
+    );
+    let turn =
+        serde_json::to_string(&codex_turn_context("2026-07-28T04:10:01.000Z", "gpt-6.2")).unwrap();
+    let token =
+        serde_json::to_string(&codex_token_count("2026-07-28T04:10:02.000Z", 100, 0, 50)).unwrap();
+    fs::write(&path, format!("{session_meta}\n{turn}\n{token}\n")).unwrap();
+    let truncated = scan_codex(std::slice::from_ref(&root), &window());
+    assert_eq!(truncated.requests.rows.len(), 1);
+    assert_eq!(
+        truncated.requests.rows[0].provider_id.as_deref(),
+        Some("anthropic")
+    );
+    fs::remove_dir_all(&root).ok();
+
+    // URL 形态 provider 在采集边界被拒绝。
+    let root = temp_root("codex-provider-invalid");
+    write_codex_lines(
+        &root,
+        "rollout-2026-07-28T04-20-00-invalid.jsonl",
+        &[
+            json!({
+                "timestamp": "2026-07-28T04:20:00.000Z",
+                "type": "session_meta",
+                "payload": { "model_provider": "https://bad.example.com" }
+            }),
+            codex_turn_context("2026-07-28T04:20:01.000Z", "gpt-6.2"),
+            codex_token_count("2026-07-28T04:20:02.000Z", 100, 0, 50),
+        ],
+    );
+    let invalid = scan_codex(std::slice::from_ref(&root), &window());
+    assert_eq!(invalid.requests.rows.len(), 1);
+    assert_eq!(invalid.requests.rows[0].provider_id, None);
+    fs::remove_dir_all(&root).ok();
+}

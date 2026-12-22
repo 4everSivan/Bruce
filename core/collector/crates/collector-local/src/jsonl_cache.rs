@@ -71,6 +71,8 @@ pub(crate) struct CachedUsageObservation {
     pub(crate) timestamp_millis: i64,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) model: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) provider_id: Option<String>,
     #[serde(default, skip_serializing_if = "is_zero")]
     pub(crate) input: u64,
     #[serde(default, skip_serializing_if = "is_zero")]
@@ -118,6 +120,9 @@ pub(crate) struct JsonlObservation {
     pub(crate) dedupe_key: Option<DedupeKey>,
     pub(crate) timestamp_millis: i64,
     pub(crate) model: Option<String>,
+    /// Provider routing/config identifier; `None` when the source records none
+    /// or the value failed `normalize_provider_id`.
+    pub(crate) provider_id: Option<String>,
     pub(crate) input: u64,
     pub(crate) output: u64,
     pub(crate) cache_read: u64,
@@ -247,6 +252,8 @@ struct PayloadWireOut<'a> {
     project: Option<&'a str>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     models: Vec<&'a str>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    providers: Vec<&'a str>,
     observations: Vec<ObservationWireOut>,
     #[serde(rename = "u", skip_serializing_if = "UsageProbe::is_empty")]
     probe: UsageProbe,
@@ -290,6 +297,8 @@ struct ObservationWireOut {
     timestamp_millis: i64,
     #[serde(rename = "m", skip_serializing_if = "Option::is_none")]
     model: Option<u32>,
+    #[serde(rename = "p", skip_serializing_if = "Option::is_none")]
+    provider: Option<u32>,
     #[serde(rename = "i", skip_serializing_if = "is_zero")]
     input: u64,
     #[serde(rename = "o", skip_serializing_if = "is_zero")]
@@ -313,6 +322,8 @@ struct PayloadWireIn {
     #[serde(default)]
     models: Vec<String>,
     #[serde(default)]
+    providers: Vec<String>,
+    #[serde(default)]
     observations: Vec<ObservationWireIn>,
     #[serde(rename = "u", default)]
     probe: UsageProbe,
@@ -328,6 +339,8 @@ struct ObservationWireIn {
     timestamp_millis: i64,
     #[serde(rename = "m", default)]
     model: Option<u32>,
+    #[serde(rename = "p", default)]
+    provider: Option<u32>,
     #[serde(rename = "i", default)]
     input: u64,
     #[serde(rename = "o", default)]
@@ -346,6 +359,8 @@ impl Serialize for CachedFilePayload {
     fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
         let mut models = Vec::<&str>::new();
         let mut model_index = HashMap::<&str, u32>::new();
+        let mut providers = Vec::<&str>::new();
+        let mut provider_index = HashMap::<&str, u32>::new();
         let mut observations = Vec::with_capacity(self.observations.len());
         for observation in &self.observations {
             let model = observation.model.as_deref().map(|model| {
@@ -354,10 +369,17 @@ impl Serialize for CachedFilePayload {
                     (models.len() - 1) as u32
                 })
             });
+            let provider = observation.provider_id.as_deref().map(|provider| {
+                *provider_index.entry(provider).or_insert_with(|| {
+                    providers.push(provider);
+                    (providers.len() - 1) as u32
+                })
+            });
             observations.push(ObservationWireOut {
                 dedupe_key: observation.dedupe_key.map(|key| format!("{key:032x}")),
                 timestamp_millis: observation.timestamp_millis,
                 model,
+                provider,
                 input: observation.input,
                 output: observation.output,
                 cache_read: observation.cache_read,
@@ -369,6 +391,7 @@ impl Serialize for CachedFilePayload {
         PayloadWireOut {
             project: self.project.as_deref(),
             models,
+            providers,
             observations,
             probe: self.probe,
             adapter_state: self.adapter_state.as_ref(),
@@ -399,10 +422,20 @@ impl<'de> Deserialize<'de> for CachedFilePayload {
                 ),
                 None => None,
             };
+            let provider_id = match observation.provider {
+                Some(index) => Some(
+                    wire.providers
+                        .get(index as usize)
+                        .cloned()
+                        .ok_or_else(|| D::Error::custom("jsonl provider index out of range"))?,
+                ),
+                None => None,
+            };
             observations.push(JsonlObservation {
                 dedupe_key,
                 timestamp_millis: observation.timestamp_millis,
                 model,
+                provider_id,
                 input: observation.input,
                 output: observation.output,
                 cache_read: observation.cache_read,

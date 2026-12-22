@@ -1408,3 +1408,138 @@ fn request_log_v2_migration_empty_round_does_not_write_marker() {
 
     std::fs::remove_dir_all(&home).ok();
 }
+
+/// design/17 §4.2.2/§4.2.8: 真实会话链路 (Claude JSONL → 解析缓存 → 请求库重放)
+/// 传递 provider_id，且 credential 不进入请求库/重放标记/解析缓存。
+#[test]
+fn request_log_replay_persists_claude_provider_id_end_to_end() {
+    use collector_request_log::{RequestLogFilter, RequestLogStore};
+
+    let home = history_test_home("request-log-provider-e2e");
+    let project = home.join("claude").join("project");
+    std::fs::create_dir_all(&project).unwrap();
+    let session = project.join("session.jsonl");
+    let lines = [
+        json!({
+            "type": "api-request-route",
+            "provider": "anthropic",
+            "credential": "fixture-secret-value-e2e",
+            "sessionId": "s"
+        })
+        .to_string(),
+        json!({
+            "type": "api-request",
+            "sessionId": "s",
+            "id": "r1",
+            "timestamp": "2026-07-28T04:00:00.000Z"
+        })
+        .to_string(),
+        json!({
+            "type": "assistant",
+            "parentUuid": "p1",
+            "apiBlockIndex": 0,
+            "requestRef": "r1",
+            "timestamp": "2026-07-28T04:00:00.500Z",
+            "message": {
+                "id": "m-provider-e2e",
+                "model": "claude-opus-5-5",
+                "content": [{ "type": "text" }],
+                "stop_reason": "end_turn",
+                "usage": { "input_tokens": 100, "output_tokens": 20 }
+            }
+        })
+        .to_string(),
+    ];
+    std::fs::write(&session, format!("{}\n", lines.join("\n"))).unwrap();
+    let history_db = home.join("usage-history.sqlite");
+    let request = history_request(&home, &history_db);
+
+    let first = collect_agent_usage_with_dependencies(&request, &empty_http()).unwrap();
+    assert_eq!(first.metrics.request_log_replay_skipped, 0);
+    let store = RequestLogStore::open(&home.join("request-log.sqlite")).unwrap();
+    let page = store
+        .query(&RequestLogFilter {
+            start: 0,
+            end: i64::MAX,
+            page_size: 50,
+            ..RequestLogFilter::default()
+        })
+        .unwrap();
+    assert_eq!(page.total, 1);
+    assert_eq!(page.entries[0].provider_id.as_deref(), Some("anthropic"));
+    assert_eq!(page.stats.providers.len(), 1);
+    assert_eq!(
+        page.stats.providers[0].provider_id.as_deref(),
+        Some("anthropic")
+    );
+    drop(store);
+
+    let second = collect_agent_usage_with_dependencies(&request, &empty_http()).unwrap();
+    assert_eq!(
+        second.metrics.request_log_replay_skipped, 1,
+        "provider stable so replay can be skipped"
+    );
+    let store = RequestLogStore::open(&home.join("request-log.sqlite")).unwrap();
+    let page = store
+        .query(&RequestLogFilter {
+            start: 0,
+            end: i64::MAX,
+            page_size: 50,
+            ..RequestLogFilter::default()
+        })
+        .unwrap();
+    assert_eq!(page.entries[0].provider_id.as_deref(), Some("anthropic"));
+    drop(store);
+
+    // Changing the routed provider must invalidate the replay signature and update the row.
+    let rewritten = std::fs::read_to_string(&session)
+        .unwrap()
+        .replace("\"provider\": \"anthropic\"", "\"provider\": \"openai\"")
+        .replace("\"provider\":\"anthropic\"", "\"provider\":\"openai\"");
+    assert!(rewritten.contains("openai"));
+    std::fs::write(&session, rewritten).unwrap();
+    let third = collect_agent_usage_with_dependencies(&request, &empty_http()).unwrap();
+    assert_eq!(
+        third.metrics.request_log_replay_skipped, 0,
+        "provider_id change must alter the source signature and force replay"
+    );
+    let store = RequestLogStore::open(&home.join("request-log.sqlite")).unwrap();
+    let page = store
+        .query(&RequestLogFilter {
+            start: 0,
+            end: i64::MAX,
+            page_size: 50,
+            ..RequestLogFilter::default()
+        })
+        .unwrap();
+    assert_eq!(page.entries[0].provider_id.as_deref(), Some("openai"));
+    drop(store);
+
+    // Credential must not leak into request log, replay marker or parse caches.
+    fn walk_files(root: &std::path::Path, out: &mut Vec<std::path::PathBuf>) {
+        if let Ok(entries) = std::fs::read_dir(root) {
+            for entry in entries.flatten() {
+                let path = entry.path();
+                if path.is_dir() {
+                    walk_files(&path, out);
+                } else if path.is_file() {
+                    out.push(path);
+                }
+            }
+        }
+    }
+    let mut files = Vec::new();
+    walk_files(&home, &mut files);
+    for path in files {
+        if path == session {
+            continue;
+        }
+        let body = std::fs::read(&path).unwrap_or_default();
+        assert!(
+            !String::from_utf8_lossy(&body).contains("fixture-secret-value-e2e"),
+            "credential leaked into {}",
+            path.display()
+        );
+    }
+    std::fs::remove_dir_all(&home).ok();
+}

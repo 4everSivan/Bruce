@@ -354,7 +354,7 @@
       "depends_on": []
     },
     "T45": {
-      "status": "pending",
+      "status": "completed",
       "title": "多源供应商标识采集、C176 缓存压缩与确定性合并",
       "version": "0.21.0",
       "branch": "feat/T45-request-log-provider-collect",

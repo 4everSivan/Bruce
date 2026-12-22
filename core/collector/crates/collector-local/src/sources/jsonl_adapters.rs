@@ -17,8 +17,8 @@ use crate::jsonl_cache::{
 };
 use crate::ScanStats;
 use collector_domain::{
-    CollectionWindow, RequestRecord, RequestRows, RequestTiming, UsageContribution,
-    UsageContributionBuilder, UsageSample,
+    normalize_provider_id, CollectionWindow, RequestRecord, RequestRows, RequestTiming,
+    UsageContribution, UsageContributionBuilder, UsageSample,
 };
 use collector_runtime::CancellationToken;
 use serde::{Deserialize, Serialize};
@@ -56,8 +56,9 @@ pub(super) fn jsonl_cache_config(
 }
 
 /// Claude timing/context parser version, independent from the shared JSONL
-/// parser version so timing changes rebuild only Claude entries.
-const CLAUDE_PARSER_VERSION: u32 = 3;
+/// parser version so timing/provider changes rebuild only Claude entries.
+/// v4 (design/17 §4.2.2): extract `api-request-route.provider`.
+const CLAUDE_PARSER_VERSION: u32 = 4;
 
 /// 无去重的来源: 观测值按当前窗口逐条聚合 (C116: 缓存条目与窗口无关, 每次运行按当前窗口重建),
 /// 逐文件并入后即丢弃载荷 (C176)。
@@ -122,7 +123,7 @@ impl NameTable {
     }
 }
 
-/// 去重期间保留的一条用量; 模型与项目为 `NameTable` 下标。
+/// 去重期间保留的一条用量; 模型、项目与供应商为 `NameTable` 下标。
 #[derive(Debug, Clone, Copy, Default)]
 struct CompactUsage {
     input: u64,
@@ -133,6 +134,11 @@ struct CompactUsage {
     timestamp_millis: i64,
     model: Option<u32>,
     project: Option<u32>,
+    provider: Option<u32>,
+    /// Key of the observation that supplied the selected provider
+    /// `(timestamp_millis, total_tokens)` for deterministic conflict resolution.
+    provider_timestamp_millis: i64,
+    provider_total_tokens: u64,
     timing: Option<collector_domain::RequestTiming>,
 }
 
@@ -186,6 +192,11 @@ impl JsonlAggregator for DedupedAggregator {
             .as_deref()
             .map(|project| self.names.intern(project));
         for observation in &payload.observations {
+            let total_tokens = observation
+                .input
+                .saturating_add(observation.output)
+                .saturating_add(observation.cache_read)
+                .saturating_add(observation.cache_creation);
             let usage = CompactUsage {
                 input: observation.input,
                 output: observation.output,
@@ -198,6 +209,12 @@ impl JsonlAggregator for DedupedAggregator {
                     .as_deref()
                     .map(|model| self.names.intern(model)),
                 project,
+                provider: observation
+                    .provider_id
+                    .as_deref()
+                    .map(|provider| self.names.intern(provider)),
+                provider_timestamp_millis: observation.timestamp_millis,
+                provider_total_tokens: total_tokens,
                 timing: observation.timing,
             };
             let Some(key) = observation.dedupe_key else {
@@ -216,6 +233,13 @@ impl JsonlAggregator for DedupedAggregator {
                     entry.model = usage.model;
                     entry.project = usage.project;
                     entry.timing = super::timing::merge_optional_timing(entry.timing, usage.timing);
+                    merge_provider_candidate(
+                        entry,
+                        usage.provider,
+                        usage.provider_timestamp_millis,
+                        usage.provider_total_tokens,
+                        &self.names,
+                    );
                 }
                 DedupeRule::LargestTotal => {
                     let replace = match self.best.get(&key) {
@@ -227,14 +251,41 @@ impl JsonlAggregator for DedupedAggregator {
                         }
                     };
                     if replace {
+                        let previous_provider = self.best.get(&key).map(|entry| {
+                            (
+                                entry.provider,
+                                entry.provider_timestamp_millis,
+                                entry.provider_total_tokens,
+                            )
+                        });
                         let existing_timing = self.best.get(&key).and_then(|entry| entry.timing);
                         let mut chosen = usage;
                         chosen.timing =
                             super::timing::merge_optional_timing(existing_timing, chosen.timing);
+                        chosen.provider = previous_provider.and_then(|entry| entry.0);
+                        chosen.provider_timestamp_millis =
+                            previous_provider.map_or(0, |entry| entry.1);
+                        chosen.provider_total_tokens = previous_provider.map_or(0, |entry| entry.2);
                         self.best.insert(key, chosen);
+                        if let Some(entry) = self.best.get_mut(&key) {
+                            merge_provider_candidate(
+                                entry,
+                                usage.provider,
+                                usage.provider_timestamp_millis,
+                                usage.provider_total_tokens,
+                                &self.names,
+                            );
+                        }
                     } else if let Some(previous) = self.best.get_mut(&key) {
                         previous.timing =
                             super::timing::merge_optional_timing(previous.timing, usage.timing);
+                        merge_provider_candidate(
+                            previous,
+                            usage.provider,
+                            usage.provider_timestamp_millis,
+                            usage.provider_total_tokens,
+                            &self.names,
+                        );
                     }
                 }
             }
@@ -248,6 +299,7 @@ impl JsonlAggregator for DedupedAggregator {
         for (key, usage) in self.best {
             let model = self.names.name(usage.model);
             let project = self.names.name(usage.project);
+            let provider = self.names.name(usage.provider);
             let sample = UsageSample {
                 timestamp_millis: usage.timestamp_millis,
                 model,
@@ -264,7 +316,7 @@ impl JsonlAggregator for DedupedAggregator {
                 timestamp_millis: usage.timestamp_millis,
                 model: model.map(str::to_owned),
                 raw_model: model.map(str::to_owned),
-                provider_id: None,
+                provider_id: provider.map(str::to_owned),
                 project: project.map(str::to_owned),
                 input: usage.input,
                 output: usage.output,
@@ -290,6 +342,55 @@ impl JsonlAggregator for DedupedAggregator {
         let contribution = builder.contribution();
         let requests = builder.take_requests();
         Ok((contribution, requests, self.absorbed, None))
+    }
+}
+
+/// Deterministic, commutative, associative and idempotent provider merge for
+/// cross-file dedupe (design/17 §4.2.2). Empty never overwrites; conflicting
+/// values pick the larger `(timestamp_millis, total_tokens)` observation, then
+/// the lexicographically smaller provider id. The comparison mirrors
+/// `collector_domain::merge_provider_id` while keeping `CompactUsage` Copy.
+fn merge_provider_candidate(
+    entry: &mut CompactUsage,
+    candidate: Option<u32>,
+    candidate_timestamp_millis: i64,
+    candidate_total_tokens: u64,
+    names: &NameTable,
+) {
+    let Some(candidate) = candidate else {
+        return;
+    };
+    let candidate_key = (candidate_timestamp_millis, candidate_total_tokens);
+    match entry.provider {
+        None => {
+            entry.provider = Some(candidate);
+            entry.provider_timestamp_millis = candidate_timestamp_millis;
+            entry.provider_total_tokens = candidate_total_tokens;
+        }
+        Some(existing) if existing == candidate => {
+            let existing_key = (entry.provider_timestamp_millis, entry.provider_total_tokens);
+            if candidate_key > existing_key {
+                entry.provider_timestamp_millis = candidate_timestamp_millis;
+                entry.provider_total_tokens = candidate_total_tokens;
+            }
+        }
+        Some(existing) => {
+            let existing_key = (entry.provider_timestamp_millis, entry.provider_total_tokens);
+            let choose_candidate = match candidate_key.cmp(&existing_key) {
+                std::cmp::Ordering::Greater => true,
+                std::cmp::Ordering::Less => false,
+                std::cmp::Ordering::Equal => {
+                    let existing_name = names.name(Some(existing)).unwrap_or("");
+                    let candidate_name = names.name(Some(candidate)).unwrap_or("");
+                    candidate_name < existing_name
+                }
+            };
+            if choose_candidate {
+                entry.provider = Some(candidate);
+                entry.provider_timestamp_millis = candidate_timestamp_millis;
+                entry.provider_total_tokens = candidate_total_tokens;
+            }
+        }
     }
 }
 
@@ -411,6 +512,7 @@ impl JsonlCacheAdapter for KimiUsageJsonlAdapter {
                         .get("model")
                         .and_then(Value::as_str)
                         .map(str::to_owned),
+                    provider_id: None,
                     input: number_u64(usage.and_then(|value| value.get("inputOther"))),
                     output: number_u64(usage.and_then(|value| value.get("output"))),
                     cache_read: number_u64(usage.and_then(|value| value.get("inputCacheRead"))),
@@ -467,7 +569,11 @@ struct ClaudeJsonlAdapter;
 const CLAUDE_ANCHOR_LIMIT: usize = 256;
 const CLAUDE_API_LIMIT: usize = 128;
 const CLAUDE_DRAFT_LIMIT: usize = 64;
-const CLAUDE_LEGACY_TIMING_NEEDLES: &[&[u8]] = &[b"\"api-request\"", b"\"parentUuid\""];
+const CLAUDE_LEGACY_TIMING_NEEDLES: &[&[u8]] = &[
+    b"\"api-request\"",
+    b"\"api-request-route\"",
+    b"\"parentUuid\"",
+];
 
 fn claude_ref_key(namespace: &str, value: &str) -> String {
     format!("{:032x}", dedupe_key(namespace, value))
@@ -494,14 +600,25 @@ struct ClaudeTimingDraft {
     legacy_observations: usize,
 }
 
-/// Adapter-private incremental timing context for Claude (design/14 §4.2.11.2):
-/// hashed chain/api-request anchors plus unfinished message drafts. Persisted
-/// only as the cache entry's opaque adapter sidecar; never enters shared
-/// observations or generic aggregators.
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+struct ClaudeApiAnchor {
+    timestamp_ms: Option<i64>,
+    provider_id: Option<String>,
+}
+
+/// Adapter-private incremental timing/provider context for Claude
+/// (design/14 §4.2.11.2, design/17 §4.2.2): hashed chain/api-request anchors,
+/// the latest route provider and unfinished message drafts. Persisted only as
+/// the cache entry's opaque adapter sidecar; never enters shared observations
+/// or generic aggregators.
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 struct ClaudeTimingState {
     anchors: BTreeMap<String, ClaudeAnchor>,
-    api_requests: BTreeMap<String, i64>,
+    api_requests: BTreeMap<String, ClaudeApiAnchor>,
+    #[serde(default)]
+    route_providers: BTreeMap<String, String>,
+    #[serde(default)]
+    last_route_provider: Option<String>,
     drafts: BTreeMap<String, ClaudeTimingDraft>,
 }
 
@@ -517,17 +634,56 @@ fn insert_bounded<V>(map: &mut BTreeMap<String, V>, key: String, value: V, limit
 impl ClaudeTimingState {
     fn observe_head(&mut self, window: &CollectionWindow, fields: &super::timing::HeadFields) {
         match fields.top_type.as_deref() {
-            Some("api-request") => {
-                if let (Some(id), Some(timestamp_ms)) = (
-                    fields.top_id.as_deref(),
-                    parse_iso_millis(window, fields.timestamp.as_deref()),
+            Some("api-request-route") => {
+                let provider = fields.provider.as_deref().and_then(normalize_provider_id);
+                // An explicit route line with an invalid/missing provider clears
+                // the previous route so later rows fall back to the session
+                // placeholder instead of being misattributed to an old route.
+                self.last_route_provider = provider.clone();
+                // Real Claude samples carry only sessionId, but bind by request
+                // association id when a future/fixture route line provides one
+                // (supports route before/after api-request).
+                if let (Some(provider), Some(id)) = (
+                    provider,
+                    fields.top_id.as_deref().or(fields.request_ref.as_deref()),
                 ) {
                     insert_bounded(
-                        &mut self.api_requests,
+                        &mut self.route_providers,
                         claude_ref_key("claude-api-request", id),
-                        timestamp_ms,
+                        provider,
                         CLAUDE_API_LIMIT,
                     );
+                }
+            }
+            Some("api-request") => {
+                let Some(id) = fields.top_id.as_deref() else {
+                    return;
+                };
+                let key = claude_ref_key("claude-api-request", id);
+                let timestamp_ms = parse_iso_millis(window, fields.timestamp.as_deref());
+                let provider_id = self.route_providers.get(&key).cloned();
+                match self.api_requests.get_mut(&key) {
+                    Some(anchor) => {
+                        if timestamp_ms.is_some() {
+                            anchor.timestamp_ms = timestamp_ms;
+                        }
+                        if anchor.provider_id.is_none() {
+                            anchor.provider_id = provider_id;
+                        }
+                    }
+                    None => {
+                        if timestamp_ms.is_some() || provider_id.is_some() {
+                            insert_bounded(
+                                &mut self.api_requests,
+                                key,
+                                ClaudeApiAnchor {
+                                    timestamp_ms,
+                                    provider_id,
+                                },
+                                CLAUDE_API_LIMIT,
+                            );
+                        }
+                    }
                 }
             }
             Some(type_name @ ("user" | "attachment" | "system")) => {
@@ -557,15 +713,48 @@ impl ClaudeTimingState {
         }
     }
 
+    fn resolve_assistant_provider(
+        &self,
+        request_ref: Option<&str>,
+        draft_ref: Option<&str>,
+    ) -> Option<String> {
+        let reference = request_ref.or(draft_ref);
+        reference
+            .and_then(|reference| {
+                self.route_providers.get(reference).cloned().or_else(|| {
+                    self.api_requests
+                        .get(reference)
+                        .and_then(|anchor| anchor.provider_id.clone())
+                })
+            })
+            .or_else(|| self.last_route_provider.clone())
+    }
+
     fn observe_assistant_value(
         &mut self,
         window: &CollectionWindow,
         value: &Value,
-    ) -> Option<RequestTiming> {
-        let message = value.get("message")?;
-        let message_id = message.get("id")?.as_str()?;
+    ) -> (Option<RequestTiming>, Option<String>) {
+        let request_ref = value
+            .get("requestRef")
+            .and_then(Value::as_str)
+            .map(|id| claude_ref_key("claude-api-request", id));
+        let Some(message) = value.get("message") else {
+            return (
+                None,
+                self.resolve_assistant_provider(request_ref.as_deref(), None),
+            );
+        };
+        let Some(message_id) = message.get("id").and_then(Value::as_str) else {
+            return (
+                None,
+                self.resolve_assistant_provider(request_ref.as_deref(), None),
+            );
+        };
         let key = format!("{:032x}", dedupe_key("claude-message", message_id));
         let mut draft = self.drafts.remove(&key).unwrap_or_default();
+        let provider_id =
+            self.resolve_assistant_provider(request_ref.as_deref(), draft.request_ref.as_deref());
         let timestamp_ms = value
             .get("timestamp")
             .and_then(Value::as_str)
@@ -575,10 +764,6 @@ impl ClaudeTimingState {
             .and_then(Value::as_i64)
             .filter(|duration| *duration > 0);
         let block_index = value.get("apiBlockIndex").and_then(Value::as_i64);
-        let request_ref = value
-            .get("requestRef")
-            .and_then(Value::as_str)
-            .map(|id| claude_ref_key("claude-api-request", id));
         let parent = value
             .get("parentUuid")
             .and_then(Value::as_str)
@@ -623,7 +808,7 @@ impl ClaudeTimingState {
                 draft.stop_reason_present = true;
             }
             insert_bounded(&mut self.drafts, key, draft, CLAUDE_DRAFT_LIMIT);
-            return None;
+            return (None, provider_id);
         }
         if is_first_block {
             draft.first_block_seen = true;
@@ -650,7 +835,7 @@ impl ClaudeTimingState {
         }
         let timing = self.resolve_draft_timing(&draft);
         insert_bounded(&mut self.drafts, key, draft, CLAUDE_DRAFT_LIMIT);
-        timing
+        (timing, provider_id)
     }
 
     fn resolve_draft_timing(&self, draft: &ClaudeTimingDraft) -> Option<RequestTiming> {
@@ -665,7 +850,8 @@ impl ClaudeTimingState {
         let api_start = draft
             .request_ref
             .as_deref()
-            .and_then(|reference| self.api_requests.get(reference).copied());
+            .and_then(|reference| self.api_requests.get(reference))
+            .and_then(|anchor| anchor.timestamp_ms);
         let start_ms = match (chain_start, api_start) {
             (Some(chain), Some(api)) => Some(chain.max(api)),
             (chain, api) => chain.or(api),
@@ -746,6 +932,7 @@ fn claude_observation(window: &CollectionWindow, value: &Value) -> Option<JsonlO
             .get("model")
             .and_then(Value::as_str)
             .map(str::to_owned),
+        provider_id: None,
         input: number_u64(usage.get("input_tokens")),
         output: number_u64(usage.get("output_tokens")),
         cache_read: number_u64(usage.get("cache_read_input_tokens")),
@@ -795,12 +982,13 @@ impl JsonlCacheAdapter for ClaudeJsonlAdapter {
                         return;
                     };
                     if value.get("type").and_then(Value::as_str) == Some("assistant") {
-                        let timing = timing_state
+                        let (timing, provider_id) = timing_state
                             .borrow_mut()
                             .observe_assistant_value(window, &value);
                         let observation =
                             claude_observation(window, &value).map(|mut observation| {
                                 observation.timing = timing;
+                                observation.provider_id = provider_id;
                                 observation
                             });
                         if observation.is_some() {
@@ -919,6 +1107,7 @@ fn codebuddy_observation(path: &Path, value: &Value, stats: &mut ScanStats) -> L
             .map(|key| dedupe_key("codebuddy-message", key)),
         timestamp_millis: timestamp,
         model: codebuddy_model(value),
+        provider_id: None,
         input,
         output,
         cache_read,
@@ -1009,6 +1198,7 @@ fn grok_observation(
         timestamp_millis: grok_message_timestamp(value, window)
             .unwrap_or((modified * 1000.0) as i64),
         model: Some("grok".to_owned()),
+        provider_id: None,
         input: if kind == Some("user") { tokens } else { 0 },
         output: if kind == Some("assistant") { tokens } else { 0 },
         cache_read: 0,
@@ -1143,6 +1333,7 @@ fn pi_observation(window: &CollectionWindow, value: &Value) -> LineUsage {
             .get("model")
             .and_then(Value::as_str)
             .map(str::to_owned),
+        provider_id: None,
         input: number_u64(usage.get("input")),
         output: number_u64(usage.get("output")).saturating_add(number_u64(usage.get("reasoning"))),
         cache_read: number_u64(usage.get("cacheRead")),
@@ -1205,3 +1396,6 @@ pub fn scan_pi_cached(
         cancellation,
     )
 }
+
+#[cfg(test)]
+mod provider_tests;

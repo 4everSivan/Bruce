@@ -4,12 +4,36 @@
   "title": "多源供应商标识采集、C176 缓存压缩与确定性合并",
   "version": "0.21.0",
   "milestone": "M23-请求日志供应商与模型汇总",
-  "status": "pending",
+  "status": "completed",
   "branch": "feat/T45-request-log-provider-collect",
   "depends_on": [
     "T44"
   ],
-  "handoff": {},
+  "handoff": {
+    "tested": {
+      "snapshot": "5ac79e0a3107b42fd6166e40ac7061efbce189c01cd324744b5d117c6f611363",
+      "run_id": "local-20261222-154741",
+      "checks": "63e61937cb66ef9315291f33efd8ae7fcf51db65c6519b34c017dd78239443ec",
+      "head": "fd029f8d04129070b9fd5d750119f822350ae0d3"
+    },
+    "next_action": "完成 T45 收口后按顺序转入 T46（macOS 请求日志三页签、策略下沉与页签感知刷新）",
+    "blockers": [],
+    "unverified": [
+      "未启动安装版 App 做实机界面与真实本机会话文件端到端目视验证；本轮以 Rust 全量测试、夹具与 verify-local 自动化验证",
+      "Windows 端供应商采集消费与 schema v3/TD-015 对齐留待后续，不在本轮范围"
+    ],
+    "ruled_out": [
+      "Claude route 与 api-request 关联方式猜测 — P1 核实 route 无请求 ID/时间戳，按 last_route_provider + api-request 锚点绑定并通过前后顺序测试",
+      "Codex base_instructions 截断丢 model_provider — 80 KiB 前置与 >1 MiB 截断前缀用例均提取成功，且缓存不落 base_instructions",
+      "目录遍历乱序导致 provider 抖动 — DedupedAggregator 两种规则 6 排列结果一致，Codex 副本偏好序补齐 provider 用例通过"
+    ],
+    "pending_decisions": [],
+    "checkpoint": {
+      "branch": "feat/T45-request-log-provider-collect",
+      "head": "fd029f8d04129070b9fd5d750119f822350ae0d3",
+      "snapshot": "5ac79e0a3107b42fd6166e40ac7061efbce189c01cd324744b5d117c6f611363"
+    }
+  },
   "target": {
     "module": "collector-local（Claude / Codex / ZCode / Antigravity 适配器、JSONL/Codex/ZCode 缓存与跨文件去重）",
     "design_doc": "docs/devel/design/17-请求日志供应商与模型汇总.md",
@@ -44,71 +68,75 @@
       "id": "T45-1",
       "title": "实施前结构预检 P1 与 Claude Code 路由供应商提取",
       "capability": "开工前先对本机 Claude JSONL 结构做脱敏元数据预检 P1（不落内容/凭据），确认 api-request-route 与 api-request 的顺序及关联键；扩展 HeadFields 仅提取顶层 provider 并显式跳过 credential，预筛补充 api-request-route；扩展 ClaudeTimingState 锚点携带 provider_id 并与计时有效门控彻底解耦（无 timing/缺 stop_reason/旧多碎片仍保留 provider）；递增 CLAUDE_PARSER_VERSION（3→4）且不连带重建非 Claude JSONL 缓存。",
-      "done": false
+      "done": true
     },
     {
       "id": "T45-2",
       "title": "Codex 无截断 session_meta 提取与副本偏好补齐",
       "capability": "对 Codex session_meta 行采用无 DOM 轻量反序列化仅提取 payload.model_provider（自动跳过 base_instructions，避免 64 KiB LINE_HEAD_BYTES 截断丢失），超 1 MiB 截断前缀以 HeadFields 兜底，同文件后续观测继承；递增 CODEX_FILE_CACHE_SCHEMA（5→6）并控制缓存体积；调整 merge_codex_copies 返回形态，使主副本 provider 为空时按确定性副本偏好序从同键其他副本补齐首个非空值。",
-      "done": false
+      "done": true
     },
     {
       "id": "T45-3",
       "title": "ZCode 可选列探测与 Antigravity 边界保持",
       "capability": "将 ZCode 请求投影可选列探测收拢为具名结构 ZCodeOptionalColumns（增 provider_id），继续通过 PRAGMA table_info 探测且不进入聚合 schema_fingerprint；以 ValueRef::Text 宽容读取并经 normalize_provider_id 归一化，递增 ZCODE_REQUEST_CACHE_SCHEMA_VERSION（2→3）；保持 Antigravity provider_id 恒为 None 且不递增其缓存版本。",
-      "done": false
+      "done": true
     },
     {
       "id": "T45-4",
       "title": "C176 驻留表压缩、顺序无关跨文件合并与端到端回归",
       "capability": "在 JSONL 缓存线格式新增可选文件级 providers 驻留表与观测下标（旧缓存零破坏），在 DedupedAggregator 维持 CompactUsage 为 Copy（provider 经 NameTable 驻留）；实现满足交换律/结合律/幂等性的跨文件 provider 合并偏序（空值不覆非空，冲突按 timestamp_millis/total_tokens/字典序确定裁决），补齐乱序目录遍历、缓存升级/追加、隐私拦截与 collector-application 端到端重放回归测试。",
-      "done": false
+      "done": true
     }
   ],
   "acceptance": {
-    "result": null,
-    "run_id": "",
-    "user_quote": "",
-    "signoff": "",
-    "signoff_run_id": "",
+    "result": true,
+    "run_id": "local-20261222-154741",
+    "user_quote": "按顺序完成 t44 t45 t46",
+    "signoff": "sivan (AI代签)",
+    "signoff_run_id": "local-20261222-154741",
     "checks": [
       {
         "item": "预检 P1 与只读隐私边界",
         "true_if": "已按 P1 核实 Claude api-request-route 与 api-request 顺序/关联键并落实；全程只读本机会话，不读配置/凭据/base URL；Claude 显式跳过 api-request-route.credential，Codex 不落盘 base_instructions；所有采集出口经 collector_domain::normalize_provider_id 拦截 URL/路径/超限/空白，非法值不进入缓存与 sidecar",
         "false_if": "未核实 Claude 路由顺序即猜测绑定、读取或落盘 credential/base_instructions，或脏字符串进入本地缓存",
-        "evidence": "",
-        "result": null
+        "evidence": "2026-12-22 P1 脱敏只读核对近 5 个 Claude JSONL：api-request-route 436 次均为 type/provider/credential/sessionId 四字段、无请求关联 ID/时间戳，api-request 携带 id/timestamp；实现按 last_route_provider + api-request 锚点（并兼容未来携带关联 ID 的 route 直绑）绑定，route 在 api-request 前/后均通过测试；HeadFields 顶层 provider 提取且显式 skip credential，Codex 轻量结构体只保留 payload.model_provider 不落盘 base_instructions；Claude/Codex/ZCode 采集边界均调用 collector_domain::normalize_provider_id，URL/路径/空白/控制字符/超限过滤后 None，端到端凭证泄漏测试通过。",
+        "result": true
       },
       {
         "item": "四源采集正确性与门控解耦",
         "true_if": "Claude provider 提取与 RequestTiming 有效门控彻底解耦（缺 stop_reason/缺首块/旧多碎片/超耗时区间仍保留 provider）；Codex session_meta 无 DOM 轻量反序列化在 base_instructions > 64 KiB 排在前面时仍准确提取 model_provider，超 1 MiB 截断有前缀兜底；ZCode ZCodeOptionalColumns 探测 provider_id 且 ValueRef::Text 宽容读取不破坏聚合 schema_fingerprint；Antigravity 保持 None 且不升缓存版本",
         "false_if": "Claude 因无计时丢失 provider、Codex 遇 >64 KiB base_instructions 截断返回 None、ZCode 旧库缺列或异常列类型报错，或 Antigravity 伪造供应商",
-        "evidence": "",
-        "result": null
+        "evidence": "2026-12-22 实测 collector-local 121 项：Claude 无 stop_reason/旧多碎片/route 前后顺序均保留 provider；Codex session_meta 在 base_instructions 80 KiB 排在 model_provider 前仍准确提取，单行 >1 MiB 截断前缀由 HeadFields 兜底，非法 URL 归 None；ZCode ZCodeOptionalColumns 探测 provider_id，旧库缺列 NULL、文本归一化（保留大小写去空白）、非文本与 URL 归 None，聚合 schema_fingerprint 逻辑未加入 provider_id；Antigravity 断言 provider_id 恒 None 且未升缓存版本。",
+        "result": true
       },
       {
         "item": "C176 缓存压缩与顺序无关确定性合并",
         "true_if": "CompactUsage 保持 Copy（provider 经 NameTable 驻留），CachedFilePayload 用可选文件级 providers 驻留表压缩落盘且不连带重建非 Claude JSONL 缓存；CLAUDE_PARSER_VERSION(4)/CODEX_FILE_CACHE_SCHEMA(6)/ZCODE_REQUEST_CACHE_SCHEMA_VERSION(3) 精准递增；跨文件去重与 Codex merge_codex_copies 按可交换/结合偏序与副本偏好序补齐非空 provider，目录遍历乱序下合并结果与 request_log_source_signature 完全一致",
         "false_if": "CompactUsage 失去 Copy、缓存重复膨胀或误重建非 Claude 源、目录顺序不同导致 provider 抖动或 Codex 副本丢 provider",
-        "evidence": "",
-        "result": null
+        "evidence": "2026-12-22 实测：CompactUsage 保持 Copy（provider 经 NameTable 驻留，编译期 assert）；CachedFilePayload 以可选文件级 providers 驻留表 + p 下标落盘并兼容旧形状；CLAUDE_PARSER_VERSION 4 / CODEX_FILE_CACHE_SCHEMA 6 / ZCODE_REQUEST_CACHE_SCHEMA_VERSION 3 精准递增，JSONL_CACHE_PARSER_VERSION 2 与 GROK 3 不变（测试断言 non-Claude 不连带重建）；DedupedAggregator 在 FieldMaxLastSeen 与 LargestTotal 下对 6 种吸收排列结果一致（空不覆盖/新时间戳优先/同键字典序），Codex merge_codex_copies 主副本缺 provider 时按副本偏好序补齐；Claude 3→4 缓存升级与追加继承 provider 测试通过。",
+        "result": true
       },
       {
         "item": "全量验证与无跨端侵入",
         "true_if": "collector-local / collector-application 端到端重放测试覆盖四源采集、缓存升级/追加、乱序合并与隐私拒绝；cargo fmt/clippy -D warnings 与 zsh scripts/verify-local.sh 全绿；未修改 apps/win 源码",
         "false_if": "任一单测或 verify-local.sh 失败、存在编译/clippy 告警或侵入修改 Windows 前端代码",
-        "evidence": "",
-        "result": null
+        "evidence": "2026-12-22 实测 zsh scripts/verify-local.sh Exit 0（日志「Bruce 本地验证全部通过」）：cargo fmt --check、cargo test --workspace（collector-local 121、collector-application 64、collector-request-log 22、collector-bridge 27+4 等全绿）、clippy -D warnings、53 份 fixture 敏感扫描、Swift 全量测试与 Node 契约 33 项通过；collector-application 新增 Claude JSONL→缓存→请求库端到端重放用例（provider anthropic 落库、provider 改变触发签名失配重放、凭证不落盘）；未修改 apps/win 源码。",
+        "result": true
       }
     ]
   },
   "sync": {
-    "commit": ""
+    "commit": "fd029f8d04129070b9fd5d750119f822350ae0d3"
   },
   "gate": {
     "tool": "adflow-verify",
     "version": "1.10.1",
-    "ran_at": "",
-    "exit_code": null
+    "ran_at": "2026-12-22",
+    "exit_code": 0,
+    "from_status": "in_progress",
+    "target_status": "completed",
+    "input_digest": "3b692c551766924bab7345fbb454bce3e0148827446791a5ce2c9a7bad129119",
+    "snapshot": "5ac79e0a3107b42fd6166e40ac7061efbce189c01cd324744b5d117c6f611363"
   }
 }
