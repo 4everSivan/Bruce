@@ -38,7 +38,7 @@
 | [13-官方网站.md](13-官方网站.md) | `OfficialWebsite` | `DESIGN-WEBSITE` | 官网单页落地主仓：宋体 + Times 的时装画册版式、三主题面板牌堆与设置窗口高保真重建、VERSION 注入构建、站点同步门禁与 Pages 独立发布 | 现行基线 | 2026-11-05 |
 | [14-Agent请求日志.md](14-Agent请求日志.md) | `RequestLog` | `DESIGN-REQUESTLOG` | 请求粒度用量台账：独立 SQLite、复用观测去重键、30 天明细、Bridge 查询模块；前端为侧栏分类 + 摘要条 + 表格 + 居中 Sheet；2026-12-22 补充多源计时/速度与 mac 页面刷新架构（不新增入口、仅 mac，Windows 落 future） | 现行基线 | 2026-12-22 |
 | [15-Antigravity接入.md](15-Antigravity接入.md) | `AntigravityUsage` | `DESIGN-ANTIGRAVITY` | 第 11 个本机源：Antigravity CLI/IDE 双根、step 合并、Token 口径、模型继承与请求日志联动（额度 P3 另议） | 现行基线 | 2026-11-19 |
-| [17-请求日志供应商与模型汇总.md](17-请求日志供应商与模型汇总.md) | `RequestLogStats` | `DESIGN-REQUESTLOG-STATS` | 请求日志页供应商/模型汇总增量基线：C053 模块拆分、schema v3 `provider_id`、单遍流式统计引擎、多源供应商提取与 mac 三页签（M23：T44–T46 待实施；Windows 落 TD-015） | 现行基线 | 2026-12-22 |
+| [17-请求日志供应商与模型汇总.md](17-请求日志供应商与模型汇总.md) | `RequestLogStats` | `DESIGN-REQUESTLOG-STATS` | 请求日志页供应商/模型汇总增量基线：C053 模块拆分、schema v3 `provider_id`、单遍流式统计引擎、多源供应商提取与 mac 三页签（M23：T44–T46 已实现；Windows 落 TD-015） | 现行基线 | 2026-12-22 |
 
 ### 待评审草稿
 

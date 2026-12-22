@@ -1,14 +1,16 @@
-import AppKit
 import BruceAppCore
 import SwiftUI
 
-/// 设置中心「请求日志」页 (design/14): 摘要条 + 全宽表格 + 居中详情 Sheet。
+/// 设置中心「请求日志」页 (design/14, design/17): 工具栏 + 摘要条 +
+/// 三页签表格卡片（请求日志明细 / 供应商汇总 / 模型汇总）+ 居中详情 Sheet。
 struct RequestLogView: View {
     @EnvironmentObject private var appModel: AppModel
     @EnvironmentObject private var coordinator: OnboardingCoordinator
     @StateObject private var model: RequestLogViewModel
     @State private var showsAgentFilter = false
     @State private var refreshCoordinator: RequestLogRefreshCoordinator?
+    @State private var providerSort = RequestLogStatsSort()
+    @State private var modelSort = RequestLogStatsSort()
 
     init(collectorURL: URL?) {
         _model = StateObject(wrappedValue: RequestLogViewModel(collectorURL: collectorURL))
@@ -209,12 +211,24 @@ struct RequestLogView: View {
 
     private var summary: some View {
         let data = model.data.effectiveSummary
+        let unpriced = RequestLogStatsPolicy.summaryIsUnpriced(
+            total: model.data.total,
+            summary: data
+        )
         return HStack(spacing: 0) {
             summaryMetric("请求数", RequestLogFormat.count(model.data.total))
             summaryDivider
             summaryMetric("Token 合计", RequestLogFormat.tokens(data.tokens))
             summaryDivider
-            summaryMetric("已计价费用", RequestLogFormat.costSummary(data.costUsd))
+            summaryMetric(
+                "已计价费用",
+                RequestLogStatsPolicy.summaryCostText(total: model.data.total, summary: data),
+                muted: unpriced,
+                help: RequestLogStatsPolicy.summaryCostTooltip(
+                    total: model.data.total,
+                    summary: data
+                )
+            )
             summaryDivider
             summaryMetric("平均每请求", RequestLogFormat.tokens(data.avgTokens))
         }
@@ -226,18 +240,29 @@ struct RequestLogView: View {
         )
     }
 
-    private func summaryMetric(_ title: String, _ value: String) -> some View {
-        VStack(alignment: .leading, spacing: 2) {
+    @ViewBuilder
+    private func summaryMetric(
+        _ title: String,
+        _ value: String,
+        muted: Bool = false,
+        help: String? = nil
+    ) -> some View {
+        let metric = VStack(alignment: .leading, spacing: 2) {
             Text(title)
                 .font(.system(size: 10))
                 .foregroundStyle(SettingsDemoTokens.text3)
             Text(value)
                 .font(.system(size: 15, weight: .semibold))
                 .monospacedDigit()
-                .foregroundStyle(SettingsDemoTokens.text)
+                .foregroundStyle(muted ? SettingsDemoTokens.text3 : SettingsDemoTokens.text)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.horizontal, 14)
+        if let help {
+            metric.help(help)
+        } else {
+            metric
+        }
     }
 
     private var summaryDivider: some View {
@@ -259,27 +284,43 @@ struct RequestLogView: View {
 
     private var tableCard: some View {
         VStack(spacing: 0) {
-            tableHeader
+            RequestLogTabBar(model: model)
             Divider().overlay(SettingsDemoTokens.separator)
-            if model.isLoading && model.data.entries.isEmpty {
-                ProgressView("正在加载…")
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-            } else if let error = model.errorMessage, model.data.entries.isEmpty {
-                tableError(error)
-            } else if model.data.entries.isEmpty {
-                tableEmpty
-            } else {
-                ScrollView {
-                    LazyVStack(spacing: 0) {
-                        ForEach(model.data.entries) { entry in
-                            tableRow(entry)
-                            Divider().overlay(SettingsDemoTokens.separator.opacity(0.6))
+            if model.activeTab == .entries {
+                tableHeader
+                Divider().overlay(SettingsDemoTokens.separator)
+                if model.isLoading && model.data.entries.isEmpty {
+                    ProgressView("正在加载…")
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                } else if let error = model.errorMessage, model.data.entries.isEmpty {
+                    tableError(error)
+                } else if model.data.entries.isEmpty {
+                    tableEmpty
+                } else {
+                    ScrollView {
+                        LazyVStack(spacing: 0) {
+                            ForEach(model.data.entries) { entry in
+                                tableRow(entry)
+                                Divider().overlay(SettingsDemoTokens.separator.opacity(0.6))
+                            }
                         }
                     }
                 }
+                Divider().overlay(SettingsDemoTokens.separator)
+                tableFooter
+            } else if model.activeTab == .providers {
+                RequestLogStatsTableView(
+                    model: model,
+                    tab: .providers,
+                    sort: $providerSort
+                )
+            } else {
+                RequestLogStatsTableView(
+                    model: model,
+                    tab: .models,
+                    sort: $modelSort
+                )
             }
-            Divider().overlay(SettingsDemoTokens.separator)
-            tableFooter
         }
         .frame(maxWidth: .infinity)
         .frame(height: 430)
@@ -464,246 +505,6 @@ struct RequestLogView: View {
         }
         .padding(.horizontal, 14)
         .frame(height: 38)
-    }
-}
-
-// MARK: - Detail Sheet
-
-private struct RequestLogDetailSheet: View {
-    let entry: RequestLogEntryModel
-    @Environment(\.dismiss) private var dismiss
-    @State private var copied = false
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            header
-            Divider().overlay(SettingsDemoTokens.separator)
-            ScrollView {
-                VStack(alignment: .leading, spacing: 0) {
-                    section("身份") {
-                        detailGrid([
-                            ("时间", RequestLogFormat.dateTime(entry.occurredAt), true),
-                            ("Agent", RequestLogViewModel.agentName(entry.agentId), false),
-                            ("工程", entry.project ?? "—", false),
-                            ("数据来源", "本机会话日志", false),
-                        ])
-                    }
-                    section("模型") {
-                        detailGrid([
-                            ("模型", entry.displayModel, true),
-                            ("原始模型名", entry.rawModel ?? entry.model ?? "—", true),
-                            ("计价模型", entry.pricingModelText, true),
-                            ("保真度", entry.fidelity == "exact" ? "精确（来源给出 Token 计数）" : "估算", false),
-                        ])
-                    }
-                    section("Token") {
-                        HStack(spacing: 8) {
-                            tokenCell("新鲜输入", entry.input)
-                            tokenCell("输出", entry.output)
-                            tokenCell("缓存读", entry.cacheRead)
-                            tokenCell("缓存写", entry.cacheCreation)
-                        }
-                        Text(tokenNote)
-                            .font(.system(size: 10))
-                            .foregroundStyle(SettingsDemoTokens.text3)
-                            .padding(.top, 8)
-                    }
-                    section("性能") {
-                        detailGrid([
-                            ("速度", entry.speedText, false),
-                            ("总耗时", RequestLogFormat.duration(entry.latencyMs), false),
-                            ("首字", RequestLogFormat.duration(entry.firstTokenMs), false),
-                            ("来源", entry.timingSourceText, false),
-                        ])
-                    }
-                    section("费用") {
-                        detailGrid([
-                            ("合计", RequestLogFormat.rowCost(entry.costUsd), true),
-                            ("状态", "\(entry.statusCode) · 已完成", false),
-                        ])
-                    }
-                    section("请求 ID") {
-                        HStack(spacing: 8) {
-                            Text(entry.requestId)
-                                .font(.system(size: 10.5, design: .monospaced))
-                                .foregroundStyle(SettingsDemoTokens.text2)
-                                .lineLimit(1)
-                                .truncationMode(.middle)
-                            Spacer()
-                            Button(copied ? "已复制" : "复制") {
-                                NSPasteboard.general.clearContents()
-                                NSPasteboard.general.setString(entry.requestId, forType: .string)
-                                copied = true
-                            }
-                            .buttonStyle(.bordered)
-                        }
-                        .padding(9)
-                        .background(SettingsDemoTokens.bg, in: RoundedRectangle(cornerRadius: 7))
-                        .overlay(
-                            RoundedRectangle(cornerRadius: 7)
-                                .strokeBorder(SettingsDemoTokens.separator, lineWidth: 1)
-                        )
-                    }
-                }
-                .padding(.horizontal, 18)
-            }
-        }
-        .frame(width: 480)
-        .frame(maxHeight: 560)
-        .background(SettingsDemoTokens.surface)
-    }
-
-    private var header: some View {
-        HStack(spacing: 10) {
-            Image(systemName: "list.bullet.rectangle")
-                .font(.system(size: 14))
-                .foregroundStyle(SettingsDemoTokens.accent)
-                .frame(width: 28, height: 28)
-                .background(
-                    SettingsDemoTokens.accent.opacity(0.12),
-                    in: RoundedRectangle(cornerRadius: 8)
-                )
-            VStack(alignment: .leading, spacing: 2) {
-                Text("请求详情")
-                    .font(.system(size: 14, weight: .semibold))
-                Text("\(RequestLogFormat.dateTime(entry.occurredAt)) · \(RequestLogViewModel.agentName(entry.agentId))")
-                    .font(.system(size: 10.5, design: .monospaced))
-                    .foregroundStyle(SettingsDemoTokens.text3)
-            }
-            Spacer()
-            Button {
-                dismiss()
-            } label: {
-                Image(systemName: "xmark")
-                    .font(.system(size: 11, weight: .semibold))
-                    .frame(width: 24, height: 24)
-            }
-            .buttonStyle(.plain)
-        }
-        .padding(.horizontal, 18)
-        .padding(.vertical, 14)
-    }
-
-    private func section<Content: View>(
-        _ title: String,
-        @ViewBuilder content: () -> Content
-    ) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text(title.uppercased())
-                .font(.system(size: 10, weight: .semibold))
-                .tracking(0.6)
-                .foregroundStyle(SettingsDemoTokens.text3)
-            content()
-        }
-        .padding(.vertical, 11)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .overlay(alignment: .bottom) {
-            Rectangle()
-                .fill(SettingsDemoTokens.separator.opacity(0.7))
-                .frame(height: 1)
-        }
-    }
-
-    private func detailGrid(_ rows: [(String, String, Bool)]) -> some View {
-        LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], alignment: .leading, spacing: 8) {
-            ForEach(Array(rows.enumerated()), id: \.offset) { _, row in
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(row.0)
-                        .font(.system(size: 10))
-                        .foregroundStyle(SettingsDemoTokens.text3)
-                    Text(row.1)
-                        .font(.system(size: row.2 ? 10.8 : 12, design: row.2 ? .monospaced : .default))
-                        .lineLimit(1)
-                }
-            }
-        }
-    }
-
-    private func tokenCell(_ title: String, _ value: UInt64) -> some View {
-        VStack(alignment: .leading, spacing: 3) {
-            Text(title)
-                .font(.system(size: 9.5))
-                .foregroundStyle(SettingsDemoTokens.text3)
-            Text(RequestLogFormat.count(value))
-                .font(.system(size: 12, weight: .semibold, design: .monospaced))
-                .monospacedDigit()
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.vertical, 8)
-        .padding(.horizontal, 9)
-        .background(SettingsDemoTokens.bg, in: RoundedRectangle(cornerRadius: 7))
-        .overlay(
-            RoundedRectangle(cornerRadius: 7)
-                .strokeBorder(SettingsDemoTokens.separator, lineWidth: 1)
-        )
-    }
-
-    private var tokenNote: String {
-        entry.agentId == "antigravity"
-            ? "Antigravity Token 口径：输入不含缓存，输出已包含思考；不再二次扣减或累加。"
-            : "Token 口径与聚合一致：输入为已排除缓存的新鲜输入，输出为模型返回的完成量。"
-    }
-}
-
-// MARK: - Formatting
-
-enum RequestLogFormat {
-    private static let timeFormatter: DateFormatter = {
-        let formatter = DateFormatter()
-        formatter.locale = Locale(identifier: "en_US_POSIX")
-        formatter.dateFormat = "MM-dd HH:mm"
-        return formatter
-    }()
-
-    private static let dateTimeFormatter: DateFormatter = {
-        let formatter = DateFormatter()
-        formatter.locale = Locale(identifier: "en_US_POSIX")
-        formatter.dateFormat = "yyyy-MM-dd HH:mm:ss"
-        return formatter
-    }()
-
-    static func time(_ millis: Int64) -> String {
-        timeFormatter.string(from: Date(timeIntervalSince1970: Double(millis) / 1000))
-    }
-
-    static func dateTime(_ millis: Int64) -> String {
-        dateTimeFormatter.string(from: Date(timeIntervalSince1970: Double(millis) / 1000))
-    }
-
-    static func count(_ value: UInt64) -> String {
-        value.formatted(.number.grouping(.automatic))
-    }
-
-    static func tokens(_ value: UInt64) -> String {
-        if value >= 1_000_000_000 {
-            return String(format: "%.2fB", Double(value) / 1_000_000_000)
-        }
-        if value >= 1_000_000 {
-            return String(format: "%.1fM", Double(value) / 1_000_000)
-        }
-        if value >= 1_000 {
-            return String(format: "%.1fK", Double(value) / 1_000)
-        }
-        return String(value)
-    }
-
-    static func rowCost(_ value: Double?) -> String {
-        guard let value else { return "—" }
-        return value >= 0.1
-            ? String(format: "$%.2f", value)
-            : String(format: "$%.4f", value)
-    }
-
-    static func costSummary(_ value: Double) -> String {
-        String(format: "$%.2f", value)
-    }
-
-    static func duration(_ millis: Int64?) -> String {
-        guard let millis, millis > 0 else { return "—" }
-        if millis >= 1000 {
-            return String(format: "%.2fs", Double(millis) / 1000)
-        }
-        return "\(millis)ms"
     }
 }
 
