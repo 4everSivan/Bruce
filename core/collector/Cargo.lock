@@ -253,6 +253,7 @@ dependencies = [
 name = "collector-request-log"
 version = "0.1.0"
 dependencies = [
+ "collector-domain",
  "collector-secure-fs",
  "rusqlite",
  "serde",

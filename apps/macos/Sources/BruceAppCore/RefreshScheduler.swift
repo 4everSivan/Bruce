@@ -17,6 +17,12 @@ final class SystemRefreshClock: RefreshClock {
 
 // MARK: - Scheduler configuration
 
+package enum LocalObservationOutcome: Equatable, Sendable {
+    case completed
+    case failed
+    case skipped
+}
+
 struct SchedulerConfiguration: Sendable {
     var refreshInterval: TimeInterval
     let staleAfter: TimeInterval
@@ -131,6 +137,12 @@ package final class RefreshScheduler {
     package var onStatusAlerts: ((CollectorModule, [StatusBubbleAlertItem]) -> Void)?
     /// 每个运行周期完成 (无论成败) 后触发, 供宿主刷新非敏感状态.
     package var onRunCycleCompleted: (() -> Void)?
+    /// 前台请求日志观测周期号 (成功/失败/跳过严格递增), 不依赖 artifact 是否变化.
+    package private(set) var localRefreshCycleID: UInt64 = 0
+    package var onLocalRefreshCycle: ((UInt64, LocalObservationOutcome) -> Void)?
+    private var localObservationWaiters: [
+        CheckedContinuation<LocalObservationOutcome, Never>
+    ] = []
     /// 最近一次成功发布的响应诊断 (去重后, 任务 7): 供诊断展示/记录
     /// 边界读取; 合并期诊断 (merger) 与首轮/重试诊断统一经过 finalizer 去重.
     /// 含 credential 写回失败时追加的 CREDENTIAL_PERSIST_FAILED (无令牌明文).
@@ -417,6 +429,114 @@ package final class RefreshScheduler {
         triggerRefresh(for: module, intent: .manualLocalUsage())
     }
 
+    // MARK: - Frontend local observation (design/14 §4.2.11.5)
+
+    /// 请求日志页前台轻观测: 只跑本机采集, 不推进主排程/不触发告警或状态回调/
+    /// 不绕过门禁/不写 pendingIntent; 在途时附着等待当前周期。每个真实周期完成
+    /// 与无周期可跑的跳过均严格递增 `localRefreshCycleID` 并通知宿主。
+    @discardableResult
+    package func observeLocalUsage(
+        _ module: CollectorModule = .agentUsage
+    ) async -> LocalObservationOutcome {
+        guard module == .agentUsage,
+              let state = states[module],
+              state.enabled else {
+            completeLocalCycle(for: module, outcome: .skipped)
+            return .skipped
+        }
+        if state.phase == .running {
+            return await withCheckedContinuation { continuation in
+                localObservationWaiters.append(continuation)
+            }
+        }
+        let runningCount = states.values.filter { $0.phase == .running }.count
+        let blocked = stopped
+            || !isNetworkAvailable
+            || isScreenLocked
+            || state.phase == .authRequired
+            || state.phase == .backoff
+            || state.pendingIntent != nil
+            || runningCount >= configuration.capacityLimit
+        if blocked {
+            completeLocalCycle(for: module, outcome: .skipped)
+            return .skipped
+        }
+        return await withCheckedContinuation { continuation in
+            localObservationWaiters.append(continuation)
+            startObservation(for: module)
+        }
+    }
+
+    private func startObservation(for module: CollectorModule) {
+        guard var state = states[module], state.enabled, state.phase == .idle else {
+            completeLocalCycle(for: module, outcome: .skipped)
+            return
+        }
+        // Do NOT touch timers/lastAttemptAt/lastTriggerWasManual/status/alert state:
+        // observe is orthogonal to the main schedule state machine.
+        state.phase = .running
+        states[module] = state
+        runningTasks[module] = Task { [weak self] in
+            await self?.executeRefresh(for: module, intent: .observeLocal())
+        }
+    }
+
+    private func completeLocalCycle(
+        for module: CollectorModule,
+        outcome: LocalObservationOutcome
+    ) {
+        guard module == .agentUsage else { return }
+        localRefreshCycleID &+= 1
+        let waiters = localObservationWaiters
+        localObservationWaiters.removeAll()
+        for waiter in waiters {
+            waiter.resume(returning: outcome)
+        }
+        onLocalRefreshCycle?(localRefreshCycleID, outcome)
+    }
+
+    private func applyObservationResult(
+        _ result: RefreshPipelineResult,
+        for module: CollectorModule
+    ) async {
+        var outcome: LocalObservationOutcome = .failed
+        var publishedArtifact: JSONValue?
+        var publishedDecoded: DecodedArtifact?
+        var diagnostics: [BridgeDiagnostic]?
+        if case .completed(let run) = result {
+            if let artifact = run.publishedArtifact {
+                publishedArtifact = artifact
+                publishedDecoded = run.publishedDecoded
+                diagnostics = run.output.response.diagnostics
+                outcome = .completed
+            }
+        }
+        guard var latest = states[module] else {
+            completeLocalCycle(for: module, outcome: outcome)
+            return
+        }
+        let pendingIntent = latest.pendingIntent
+        latest.pendingIntent = nil
+        latest.phase = latest.enabled ? .idle : .disabled
+        states[module] = latest
+        runningTasks[module] = nil
+
+        if let artifact = publishedArtifact {
+            if module == .agentUsage, let diagnostics {
+                lastPublishedDiagnostics = diagnostics
+            }
+            if let decoded = publishedDecoded {
+                onArtifactValidationHint?(module, decoded)
+            }
+            onArtifactChange?(module, artifact)
+        }
+        completeLocalCycle(for: module, outcome: outcome)
+        if let pendingIntent, latest.enabled, !stopped {
+            startRefresh(for: module, intent: pendingIntent)
+        }
+        startQueuedModulesIfCapacityAvailable()
+    }
+
     // MARK: - Sleep / wake
 
     package func handleWakeOrReactivation() {
@@ -637,6 +757,10 @@ package final class RefreshScheduler {
             quotaRefreshInterval: configuration.quotaRefreshInterval,
             suppressSubscriptionRefresh: suppressQuotas
         ))
+        if intent.reason == .observe {
+            await applyObservationResult(result, for: module)
+            return
+        }
         // 定向刷新: 在模块级结果映射之外, 单独向目标 Provider 发状态回调.
         emitSubscriptionState(for: intent.scope, result: result)
         await apply(result, for: module)
@@ -723,6 +847,7 @@ package final class RefreshScheduler {
         state.pendingIntent = nil
         states[module] = state
         runningTasks[module] = nil
+        completeLocalCycle(for: module, outcome: .failed)
 
         if shouldScheduleNext && state.autoRefreshEnabled && !stopped {
             scheduleNextRefresh(for: module)
@@ -756,7 +881,8 @@ package final class RefreshScheduler {
         finishCycle(
             state: state,
             module: module,
-            shouldScheduleNext: shouldScheduleNext
+            shouldScheduleNext: shouldScheduleNext,
+            outcome: .failed
         )
     }
 
@@ -775,7 +901,8 @@ package final class RefreshScheduler {
         finishCycle(
             state: state,
             module: module,
-            shouldScheduleNext: scheduleNext
+            shouldScheduleNext: scheduleNext,
+            outcome: .failed
         )
     }
 
@@ -942,7 +1069,8 @@ package final class RefreshScheduler {
     private func finishCycle(
         state: ModuleScheduleState,
         module: CollectorModule,
-        shouldScheduleNext: Bool
+        shouldScheduleNext: Bool,
+        outcome: LocalObservationOutcome = .completed
     ) {
         var state = state
 
@@ -951,6 +1079,7 @@ package final class RefreshScheduler {
             state.pendingIntent = nil
             states[module] = state
             runningTasks[module] = nil
+            completeLocalCycle(for: module, outcome: outcome)
             if !stopped {
                 startRefresh(for: module, intent: pending)
             }
@@ -965,6 +1094,7 @@ package final class RefreshScheduler {
 
         states[module] = state
         runningTasks[module] = nil
+        completeLocalCycle(for: module, outcome: outcome)
 
         if shouldScheduleNext && state.autoRefreshEnabled && !stopped {
             scheduleNextRefresh(for: module)
@@ -982,6 +1112,7 @@ package final class RefreshScheduler {
         state.pendingIntent = nil
         states[module] = state
         runningTasks[module] = nil
+        completeLocalCycle(for: module, outcome: .failed)
 
         let hasCache = state.lastSuccessAt != nil
         onStatusChange?(

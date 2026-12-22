@@ -25,6 +25,7 @@ mod tests_limits;
 mod tests_race;
 #[cfg(test)]
 mod tests_sources;
+mod timing;
 
 pub use antigravity::scan_antigravity_cached;
 pub use codex::scan_codex_cached_with_cancellation;
@@ -432,6 +433,7 @@ where
     Ok(())
 }
 
+#[cfg(test)]
 pub(super) fn scan_jsonl_file<F>(
     path: &Path,
     modified: f64,
@@ -443,6 +445,38 @@ pub(super) fn scan_jsonl_file<F>(
 ) -> Result<u32, SourceScanError>
 where
     F: FnMut(&Path, f64, &[u8], &mut ScanStats),
+{
+    let mut no_truncated = |_: &[u8]| {};
+    scan_jsonl_file_with_truncated(
+        path,
+        modified,
+        cancellation,
+        callback,
+        &mut no_truncated,
+        stats,
+        usage_needles,
+        #[cfg(test)]
+        line_probe,
+    )
+}
+
+/// Same as [`scan_jsonl_file`] but also feeds the bounded prefix of an
+/// over-limit truncated line to a timing observer (design/14 §4.2.11.2). Usage
+/// probe/sentinel accounting remains tied to `usage_needles` only.
+#[allow(clippy::too_many_arguments)]
+pub(super) fn scan_jsonl_file_with_truncated<F, T>(
+    path: &Path,
+    modified: f64,
+    cancellation: &CancellationToken,
+    callback: &mut F,
+    truncated_callback: &mut T,
+    stats: &mut ScanStats,
+    usage_needles: &[&[u8]],
+    #[cfg(test)] line_probe: &mut Option<&mut dyn FnMut()>,
+) -> Result<u32, SourceScanError>
+where
+    F: FnMut(&Path, f64, &[u8], &mut ScanStats),
+    T: FnMut(&[u8]),
 {
     cancellation.check()?;
     stats.files_scanned = stats.files_scanned.saturating_add(1);
@@ -467,6 +501,7 @@ where
             if line_may_match(&line_buffer, usage_needles) {
                 truncated_usage = truncated_usage.saturating_add(1);
             }
+            truncated_callback(&line_buffer);
             continue;
         }
         let line = trim_line_end(&line_buffer);

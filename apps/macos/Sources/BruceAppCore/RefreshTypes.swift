@@ -9,6 +9,8 @@ package enum RefreshTriggerReason: Equatable, Sendable {
     /// 失败后的自动退避重试. 与 `.timer` / `.manual` 区分, 断网闸门据此
     /// 判断是否属于直接用户动作; `includesManual` 只负责额度预警抑制, 不再混用.
     case backoff
+    /// 请求日志页前台轻观测: 只跑本机采集, 不参与主排程/告警/状态回调 (design/14 §4.2.11.5).
+    case observe
 }
 
 /// 刷新范围: 全量 (`all`) 或定向到一组订阅 Provider (`subscriptionProviders`).
@@ -96,6 +98,17 @@ package struct RefreshIntent: Equatable, Sendable {
         )
     }
 
+    /// 前台请求日志页的轻观测意图 (design/14 §4.2.11.5): 非手动、仅本机采集、
+    /// 不推进主排程/告警/状态；由 RefreshScheduler.observeLocalUsage 使用.
+    package static func observeLocal() -> RefreshIntent {
+        RefreshIntent(
+            reason: .observe,
+            includesManual: false,
+            forceQuotaRefresh: false,
+            localUsageOnly: true
+        )
+    }
+
     package static func timer(forceQuotaRefresh: Bool = false) -> RefreshIntent {
         RefreshIntent(
             reason: .timer,
@@ -140,6 +153,9 @@ package struct RefreshIntent: Equatable, Sendable {
 package enum RefreshIntentMerge {
     package static func merge(existing: RefreshIntent?, incoming: RefreshIntent) -> RefreshIntent {
         guard let existing else { return incoming }
+        // observe 不进入 pending 队列；若调用方误合并，保留非 observe 意图。
+        if existing.reason == .observe { return incoming }
+        if incoming.reason == .observe { return existing }
         let includesManual = existing.includesManual
             || incoming.includesManual
             || existing.reason == .manual

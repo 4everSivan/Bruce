@@ -507,6 +507,7 @@ fn parse_dsh_file(
             project,
             observations,
             probe,
+            adapter_state: None,
         },
         health.get(),
     ))
@@ -552,6 +553,7 @@ fn dsh_event_observation(value: &Value) -> DshLineOutcome {
         cache_read: number_u64(usage.get("cacheReadTokens")),
         cache_creation: number_u64(usage.get("cacheWriteTokens")),
         cache_creation_1h: 0,
+        timing: None,
     })
 }
 

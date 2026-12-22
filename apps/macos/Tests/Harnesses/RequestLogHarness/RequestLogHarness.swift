@@ -101,6 +101,61 @@ private func settle(until condition: () -> Bool) async throws {
     try expect(condition(), "async work did not settle")
 }
 
+@MainActor
+private final class FakeRefreshTimerToken: RunnerTimerToken {
+    let delay: TimeInterval
+    let action: @MainActor () -> Void
+    var cancelled = false
+    var fired = false
+
+    init(delay: TimeInterval, action: @escaping @MainActor () -> Void) {
+        self.delay = delay
+        self.action = action
+    }
+
+    func cancel() {
+        cancelled = true
+    }
+
+    func fire() {
+        guard !cancelled, !fired else { return }
+        fired = true
+        action()
+    }
+}
+
+@MainActor
+private final class FakeRefreshTimerScheduler: RunnerTimerScheduling {
+    private(set) var jobs: [FakeRefreshTimerToken] = []
+
+    func schedule(
+        after seconds: Double,
+        action: @escaping @MainActor () -> Void
+    ) -> RunnerTimerToken {
+        let job = FakeRefreshTimerToken(delay: seconds, action: action)
+        jobs.append(job)
+        return job
+    }
+
+    func pending(after delay: TimeInterval? = nil) -> [FakeRefreshTimerToken] {
+        jobs.filter { job in
+            guard !job.cancelled, !job.fired else { return false }
+            if let delay {
+                return abs(job.delay - delay) < 0.0001
+            }
+            return true
+        }
+    }
+}
+
+@MainActor
+private final class CoordinatorTestState {
+    var now = Date(timeIntervalSince1970: 1_000)
+    var outcomes: [LocalObservationOutcome] = []
+    var observeCount = 0
+    var reloads: [Bool] = []
+}
+
 struct RequestLogHarness {
     static func main() async throws {
         guard CommandLine.arguments.count == 2 else {
@@ -119,10 +174,253 @@ struct RequestLogHarness {
         try agentFilterDefaultsAndSelectAllAreIdempotent()
         try supportedAgentsMatchCollectorScope(repository: repository)
         try displayModelFallsBackToRawLabel()
+        try speedPolicyAndTimingSourceMatchSharedFixture(repository: repository)
+        try timingSourceDecodesForEntryAndLegacyRows()
         try await userQuerySupersedesInFlightBackgroundQuery()
         try await backgroundRefreshSkipsWhileQueryInFlight()
         try await shrunkTotalFallsBackToLastPage()
+        try await refreshPolicyAndCoordinatorBehavior()
+        try await refreshCoordinatorManualSkippedOrFailedStillReloads()
+        try await defaultAgentChangePreservesPageAndSelectedEntry()
         print("BruceRequestLogHarness: all checks passed")
+    }
+
+    /// 2026-12-22: 速度策略契约 fixture 与 mac 实现一致 (Windows TD-014 复用同一夹具)。
+    private static func speedPolicyAndTimingSourceMatchSharedFixture(repository: URL) throws {
+        struct Thresholds: Decodable {
+            let minOutputTokens: UInt64
+            let minLatencyMs: Int64
+            let maxTokensPerSecond: Double
+        }
+        struct Case: Decodable {
+            let name: String
+            let output: UInt64
+            let latencyMs: Int64?
+            let statusCode: Int
+            let expectedSpeed: Double?
+            let expectedText: String
+            let timingSource: String?
+            let expectedSourceLabel: String
+        }
+        struct Fixture: Decodable {
+            let thresholds: Thresholds
+            let cases: [Case]
+        }
+        let fixture = try JSONDecoder().decode(
+            Fixture.self,
+            from: Data(contentsOf: repository.appendingPathComponent(
+                "tests/fixtures/bridge/request-log-speed-policy.json"
+            ))
+        )
+        try expect(
+            fixture.thresholds.minOutputTokens == RequestLogSpeedPolicy.minOutputTokens,
+            "minOutputTokens fixture mismatch"
+        )
+        try expect(
+            fixture.thresholds.minLatencyMs == RequestLogSpeedPolicy.minLatencyMs,
+            "minLatencyMs fixture mismatch"
+        )
+        try expect(
+            fixture.thresholds.maxTokensPerSecond == RequestLogSpeedPolicy.maxTokensPerSecond,
+            "maxTokensPerSecond fixture mismatch"
+        )
+        for item in fixture.cases {
+            let speed = RequestLogSpeedPolicy.tokensPerSecond(
+                output: item.output,
+                latencyMs: item.latencyMs,
+                statusCode: item.statusCode
+            )
+            switch (speed, item.expectedSpeed) {
+            case (nil, nil):
+                break
+            case let (actual?, expected?):
+                try expect(
+                    abs(actual - expected) < 0.0001,
+                    "speed case \(item.name): got \(actual), expected \(expected)"
+                )
+            default:
+                throw RequestLogHarnessFailure.expectation(
+                    "speed case \(item.name): got \(String(describing: speed)), expected \(String(describing: item.expectedSpeed))"
+                )
+            }
+            try expect(
+                RequestLogSpeedPolicy.speedText(speed) == item.expectedText,
+                "speed text case \(item.name)"
+            )
+            try expect(
+                RequestLogSpeedPolicy.timingSourceLabel(item.timingSource) == item.expectedSourceLabel,
+                "timing source label case \(item.name)"
+            )
+        }
+    }
+
+    /// timingSource 解码与新来源文案；旧 payload 缺字段时显示「未记录」而非猜测。
+    private static func timingSourceDecodesForEntryAndLegacyRows() throws {
+        func decode(_ source: String?) throws -> RequestLogEntryModel {
+            let sourceField = source.map { ",\"timingSource\":\"\($0)\"" } ?? ""
+            return try JSONDecoder().decode(
+                RequestLogEntryModel.self,
+                from: Data(
+                    """
+                    {
+                      "requestId": "r1",
+                      "agentId": "claude-code",
+                      "model": "claude-opus-5-5",
+                      "rawModel": "claude-opus-5-5",
+                      "occurredAt": 1795057200000,
+                      "input": 10,
+                      "output": 600,
+                      "cacheRead": 0,
+                      "cacheCreation": 0,
+                      "statusCode": 200,
+                      "fidelity": "exact",
+                      "latencyMs": 2000,
+                      "firstTokenMs": 300\(sourceField)
+                    }
+                    """.utf8
+                )
+            )
+        }
+        let estimated = try decode("estimated")
+        try expect(estimated.timingSourceText == "按会话日志时间戳估算", "estimated label")
+        try expect(estimated.speedTokensPerSecond == 300, "estimated speed")
+        let native = try decode("native")
+        try expect(native.timingSourceText == "原生计时", "native label")
+        let legacy = try decode(nil)
+        try expect(legacy.timingSourceText == "未记录", "legacy row source must not guess native")
+    }
+
+    /// 2026-12-22: 可见聚焦 60s / 失焦 120s / 隐藏暂停、真防抖重查、失焦暂停策略。
+    @MainActor
+    private static func refreshPolicyAndCoordinatorBehavior() async throws {
+        let policy = RequestLogRefreshPolicy()
+        try expect(policy.observeInterval(visible: false, focused: true) == nil, "hidden pauses")
+        try expect(policy.observeInterval(visible: true, focused: true) == 60, "focused 60s")
+        try expect(policy.observeInterval(visible: true, focused: false) == 120, "unfocused 120s")
+        let base = Date(timeIntervalSince1970: 1_000)
+        try expect(
+            !policy.shouldObserveOnFocus(visible: true, lastCycleCompletedAt: base, now: base.addingTimeInterval(5)),
+            "refocus within 10s does not force another observe"
+        )
+        try expect(
+            policy.shouldObserveOnFocus(visible: true, lastCycleCompletedAt: base, now: base.addingTimeInterval(10)),
+            "refocus after 10s catches up"
+        )
+
+        let timer = FakeRefreshTimerScheduler()
+        let state = CoordinatorTestState()
+        state.outcomes = [.completed, .completed, .completed]
+        let coordinator = RequestLogRefreshCoordinator(
+            policy: policy,
+            clock: { state.now },
+            timerScheduler: timer,
+            observe: {
+                state.observeCount += 1
+                return state.outcomes.isEmpty ? .completed : state.outcomes.removeFirst()
+            },
+            onReload: { manual in
+                state.reloads.append(manual)
+            }
+        )
+        coordinator.pageAppeared()
+        coordinator.setFocused(true)
+        try await settle { state.observeCount == 1 }
+        try await settle { !timer.pending(after: 0.25).isEmpty && !timer.pending(after: 60).isEmpty }
+        let reloadA = try expectUnwrap(timer.pending(after: 0.25).first, "debounced reload")
+        reloadA.fire()
+        try await settle { state.reloads == [false] }
+
+        // Repeated scheduler cycle notifications must cancel the previous reload task
+        // and leave a single pending debounce (true debounce, not parallel queries).
+        coordinator.schedulerCycleAdvanced()
+        let reloadB = try expectUnwrap(timer.pending(after: 0.25).first, "second debounce")
+        coordinator.schedulerCycleAdvanced()
+        let reloadC = try expectUnwrap(timer.pending(after: 0.25).first, "third debounce")
+        try expect(reloadC !== reloadB, "debounce replaced previously queued job")
+        try expect(reloadB.cancelled, "previous debounce was cancelled")
+        reloadC.fire()
+        try await settle { state.reloads == [false, false] }
+
+        let nextObserve = try expectUnwrap(timer.pending(after: 60).first, "focused cadence timer")
+        nextObserve.fire()
+        try await settle { state.observeCount == 2 }
+
+        coordinator.setFocused(false)
+        try await settle { !timer.pending(after: 120).isEmpty }
+        coordinator.pageDisappeared()
+        try await settle { timer.pending().isEmpty }
+    }
+
+    @MainActor
+    private static func refreshCoordinatorManualSkippedOrFailedStillReloads() async throws {
+        for outcome in [LocalObservationOutcome.skipped, .failed] {
+            let timer = FakeRefreshTimerScheduler()
+            let state = CoordinatorTestState()
+            state.outcomes = [.completed, outcome]
+            let coordinator = RequestLogRefreshCoordinator(
+                policy: RequestLogRefreshPolicy(),
+                clock: { state.now },
+                timerScheduler: timer,
+                observe: {
+                    state.observeCount += 1
+                    return state.outcomes.isEmpty ? .completed : state.outcomes.removeFirst()
+                },
+                onReload: { manual in
+                    state.reloads.append(manual)
+                }
+            )
+            coordinator.pageAppeared()
+            try await settle { state.observeCount == 1 }
+            await coordinator.manualRefresh()
+            try expect(state.observeCount == 2, "manual refresh triggers observation (\(outcome))")
+            try expect(
+                state.reloads.contains(true),
+                "manual refresh reloads current DB even when observation is \(outcome)"
+            )
+            coordinator.pageDisappeared()
+        }
+    }
+
+    /// 自动默认 Agent 集合变化时不重置页码，且已打开的详情选中项保持不变。
+    @MainActor
+    private static func defaultAgentChangePreservesPageAndSelectedEntry() async throws {
+        let (model, launcher) = makeViewModel()
+        Task { await model.loadIfNeeded() }
+        try await settle { launcher.pending.count == 1 }
+        launcher.finish(0, ids: ["p0"], total: 120)
+        try await settle { model.pageCount == 3 }
+        Task { await model.nextPage() }
+        try await settle { launcher.pending.count == 2 }
+        launcher.finish(1, ids: ["p1"], total: 120)
+        try await settle { model.page == 1 && !model.isLoading }
+
+        let entry = try JSONDecoder().decode(
+            RequestLogEntryModel.self,
+            from: Data(
+                """
+                {
+                  "requestId": "selected-1",
+                  "agentId": "antigravity",
+                  "model": "gemini-3",
+                  "rawModel": "gemini-3",
+                  "occurredAt": 1795057200000,
+                  "input": 10,
+                  "output": 900,
+                  "cacheRead": 0,
+                  "cacheCreation": 0,
+                  "statusCode": 200,
+                  "fidelity": "exact",
+                  "latencyMs": 2000
+                }
+                """.utf8
+            )
+        )
+        model.selectedEntry = entry
+        let changed = model.applyDefaultAgents(["antigravity"])
+        try expect(changed, "new default agent set should update auto selection")
+        try expect(model.selectedAgentIDs == ["antigravity"], "selection follows new defaults")
+        try expect(model.page == 1, "auto defaults must not reset the current page")
+        try expect(model.selectedEntry == entry, "open detail selection must remain unchanged")
     }
 
     /// C249: mac 支持集与 collector REQUEST_LOG_AGENT_IDS 由同一 fixture 锁定。

@@ -702,12 +702,11 @@ mod tests {
         std::fs::create_dir_all(&home).unwrap();
         let db = home.join("request-log.sqlite");
         let mut store = RequestLogStore::open(&db).unwrap();
-        store
-            .merge(
-                &[RequestLogEntry::exact("claude-code", "override-row", 500)],
-                0,
-            )
-            .unwrap();
+        let mut row = RequestLogEntry::exact("claude-code", "override-row", 500);
+        row.latency_ms = Some(2_000);
+        row.first_token_ms = Some(300);
+        row.timing_source = Some(collector_domain::TimingSource::Native);
+        store.merge(&[row], 0).unwrap();
 
         let input = serde_json::json!({
             "schemaVersion": 1,
@@ -731,6 +730,9 @@ mod tests {
         let artifact = response.artifact.expect("request-log artifact");
         assert_eq!(artifact["total"], 1);
         assert_eq!(artifact["entries"][0]["requestId"], "override-row");
+        assert_eq!(artifact["entries"][0]["latencyMs"], 2_000);
+        assert_eq!(artifact["entries"][0]["firstTokenMs"], 300);
+        assert_eq!(artifact["entries"][0]["timingSource"], "native");
         std::fs::remove_dir_all(&home).ok();
     }
 

@@ -1,0 +1,90 @@
+{
+  "description": "Request-log speed eligibility contract (design/14 §4.2.11.4). Max thresholds and cases are shared with Windows tests when TD-014 is implemented.",
+  "thresholds": {
+    "minOutputTokens": 200,
+    "minLatencyMs": 1000,
+    "maxTokensPerSecond": 10000
+  },
+  "cases": [
+    {
+      "name": "eligible-native",
+      "output": 600,
+      "latencyMs": 2000,
+      "statusCode": 200,
+      "expectedSpeed": 300,
+      "expectedText": "≈300/s",
+      "timingSource": "native",
+      "expectedSourceLabel": "原生计时"
+    },
+    {
+      "name": "eligible-estimated-edge",
+      "output": 200,
+      "latencyMs": 1000,
+      "statusCode": 200,
+      "expectedSpeed": 200,
+      "expectedText": "≈200/s",
+      "timingSource": "estimated",
+      "expectedSourceLabel": "按会话日志时间戳估算"
+    },
+    {
+      "name": "too-few-output-tokens",
+      "output": 199,
+      "latencyMs": 2000,
+      "statusCode": 200,
+      "expectedSpeed": null,
+      "expectedText": "—",
+      "timingSource": "native",
+      "expectedSourceLabel": "原生计时"
+    },
+    {
+      "name": "too-short-latency",
+      "output": 500,
+      "latencyMs": 999,
+      "statusCode": 200,
+      "expectedSpeed": null,
+      "expectedText": "—",
+      "timingSource": "estimated",
+      "expectedSourceLabel": "按会话日志时间戳估算"
+    },
+    {
+      "name": "non-2xx-status",
+      "output": 500,
+      "latencyMs": 2000,
+      "statusCode": 500,
+      "expectedSpeed": null,
+      "expectedText": "—",
+      "timingSource": "native",
+      "expectedSourceLabel": "原生计时"
+    },
+    {
+      "name": "burst-cap",
+      "output": 30000,
+      "latencyMs": 2000,
+      "statusCode": 200,
+      "expectedSpeed": null,
+      "expectedText": "—",
+      "timingSource": "estimated",
+      "expectedSourceLabel": "按会话日志时间戳估算"
+    },
+    {
+      "name": "missing-source-label",
+      "output": 400,
+      "latencyMs": 2000,
+      "statusCode": 200,
+      "expectedSpeed": 200,
+      "expectedText": "≈200/s",
+      "timingSource": null,
+      "expectedSourceLabel": "未记录"
+    },
+    {
+      "name": "no-latency",
+      "output": 600,
+      "latencyMs": null,
+      "statusCode": 200,
+      "expectedSpeed": null,
+      "expectedText": "—",
+      "timingSource": null,
+      "expectedSourceLabel": "未记录"
+    }
+  ]
+}

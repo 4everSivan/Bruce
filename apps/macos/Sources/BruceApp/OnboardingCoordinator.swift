@@ -498,6 +498,17 @@ final class OnboardingCoordinator: ObservableObject {
         scheduler.refreshLocalUsage(.agentUsage)
     }
 
+    /// 请求日志页前台轻观测 (design/14 §4.2.11.5): 不推进主排程/不触发告警/
+    /// 遵守既有门禁; 在途时附着等待当前周期.
+    func observeLocalUsageForRequestLog() async -> LocalObservationOutcome {
+        await scheduler.observeLocalUsage(.agentUsage)
+    }
+
+    /// 请求日志页注册调度器周期号回调; 离开页面时传 nil 清理.
+    func setRequestLogCycleObserver(_ handler: ((UInt64, LocalObservationOutcome) -> Void)?) {
+        scheduler.onLocalRefreshCycle = handler
+    }
+
     /// 定向刷新单个订阅 Provider (Stage 3 核心链路入口:
     /// SubscriptionCard -> OnboardingCoordinator -> RefreshScheduler).
     /// Scheduler 按显式 scope 合并/排队; 全量刷新优先于定向集合.

@@ -1156,8 +1156,7 @@ fn request_log_reports_truncation_and_stores_the_matched_price_key() {
         cache_creation: 0,
         cache_creation_1h: 0,
         fidelity: "exact".to_owned(),
-        latency_ms: None,
-        first_token_ms: None,
+        timing: None,
     };
     let mut agents = BTreeMap::new();
     agents.insert("claude-code".to_owned(), agent(vec![row], 3));
@@ -1237,8 +1236,7 @@ fn request_log_pricing_fingerprint_folds_real_cost_probes() {
                 cache_creation: 0,
                 cache_creation_1h: 0,
                 fidelity: String::new(),
-                latency_ms: None,
-                first_token_ms: None,
+                timing: None,
             };
             crate::request_cost(&builtin, &probe).0.is_some()
         })

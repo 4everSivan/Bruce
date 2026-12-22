@@ -16,3 +16,4 @@
 | 债务编号 | 模块 | 债务风险说明 | 发现日期 | 建议处置方案 |
 |---|---|---|---|---|
 | TD-013 | docs/official、docs/assets/km | 文档生成工具的产物入库：`docs/official/.staging/`、`docs/official/.cards/` 与 `docs/assets/km/.staging/` 被 Git 跟踪；其中 `.cards/` 是 `km` 知识库的确认清单、卡片与图定义（状态库），`.staging/` 是候选稿；未发布候选（网络出口校验、价格表远端同步）只存在于暂存目录 | 2026-10-31 | **已决 (2026-11-24)**：维护者确认 km 生成物需同步进仓库，**不移出索引、不 ignore**；由维护者后续重新生成并更新内容。不再按“212 个中间产物”口径清理。 |
+| TD-014 | apps/win、core/collector、docs/devel/design/14-Agent请求日志.md | Windows 端请求日志设计未对齐 2026-12-22 修订版（design/14 §4.2.11）：① 共享 collector 新增 Claude/Codex/ZCode 计时与 `timing_source` 后，Windows 现有 `speedText` 会直接显示这些来源的速度但缺少 10,000 tok/s 异常上限且无 `timingSource` 来源文案，可能裸露荒诞数值；② 页面刷新仍为手动/初始化查询，无前台本机观测节奏；③ 旧库兼容与 v1/v2 schema 迁移需在 Windows 统一验证 | 2026-12-22 | 待 mac 侧实施验收后评审立项：复用共享 collector/Bridge `RequestTiming` 与 `timing_source` 契约及 `request-log-speed-policy` 契约夹具，补齐 Windows 速度上限、来源文案、刷新对齐与 schema/迁移测试 |
