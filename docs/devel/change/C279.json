@@ -1,0 +1,145 @@
+{
+  "$schema": "adflow-change-card-v1",
+  "id": "C279",
+  "title": "官网补充 Ollama 订阅内容与数据源口径",
+  "version": "0.21.0",
+  "type": "Enhancement",
+  "status": "closed",
+  "branch": "fix/C279-website-ollama-content",
+  "is_hotfix": false,
+  "handoff": {
+    "tested": {
+      "snapshot": "4c9347d5e9c57ca912229491f4ccd6fa52efa5abb91d3d6822977f68db489b22",
+      "run_id": "local-20261221-141536",
+      "checks": "27e35052cd3f7a16c9b327b8e207b43db21fcbd22db15dd4e9591be5a4b4b80d",
+      "head": "4ab1bfd15fa44b624f02b1a42006caedfc5bb154"
+    },
+    "next_action": "C279 已 verified（人工签收 2026-12-21），等待授权提交/合入后 closed",
+    "blockers": [],
+    "unverified": [
+      "WebKit 响应式检查因本机缺少 ms-playwright webkit 二进制被工具 SKIP"
+    ],
+    "ruled_out": [
+      "02 章旧计数残留 — 构建产物 DOM 实测 02 章标题、栏头均为 11/12，02 章内旧计数 0 命中",
+      "范围扩散 — 已撤销首屏/meta/01 章/订阅样例/面板脚本/spec/截图改动，website 下仅 index.html 的 02 章文案变更",
+      "响应式溢出 — 1440×1000 与 390×844 实测 docW=vw 且 02 章无横向溢出，响应式检查 320–1440 通过"
+    ],
+    "pending_decisions": [],
+    "checkpoint": {
+      "branch": "fix/C279-website-ollama-content",
+      "head": "4ab1bfd15fa44b624f02b1a42006caedfc5bb154",
+      "snapshot": "4c9347d5e9c57ca912229491f4ccd6fa52efa5abb91d3d6822977f68db489b22"
+    },
+    "retired_run_ids": [
+      "local-20261218-152714"
+    ],
+    "accepted": "3ca6f821c896ef1d3a9ded2d0122fd42a6e39cecf1239180c675447e47a39060"
+  },
+  "target": {
+    "module": "官方网站",
+    "component": "02 数据源与隐私边界（数据源计数、云端订阅栏 Ollama 说明）及官网契约测试",
+    "design_doc": "docs/devel/design/13-官方网站.md",
+    "design_topic": "OfficialWebsite"
+  },
+  "why": "T41 已在 website/js/data.js 的 providerSources 写入 Ollama 订阅源并同步图标与设计 13 的「11 类本地会话 / 12 家云端订阅」数据口径，但官网 02 章「数据源与隐私边界」标题仍写「十类本地会话与十一家云端订阅」，两栏名录栏头仍写「10 类客户端 / 10 家服务商」，且云端订阅栏说明未提及 Ollama 每月额度与充值余额，与页面实际渲染的 11 类客户端 / 12 家服务商矛盾。按维护者要求本次只在 02 章补充 Ollama 相关口径，首屏、meta、01 章看板/订阅样张、其他章节与脚本均不改动。",
+  "precheck": {
+    "description": "确认官网 02 章数据源计数文案仍为旧口径，且云端订阅栏说明未提及 Ollama",
+    "command": "rg -n \"十类本地会话|十一家云端订阅|10 类客户端|10 家服务商\" website/index.html && ! rg -n \"Ollama\" website/index.html",
+    "expected": "index.html 命中旧计数（十类/十一家/10 类客户端/10 家服务商）；index.html 无 Ollama 说明文字",
+    "is_completed": true,
+    "evidence": "2026-12-18 建卡前实测：rg 命中 website/index.html 的 02 章标题「十类本地会话与十一家云端订阅」、栏头「10 类客户端」「10 家服务商」；index.html 全文无 Ollama 说明文字（仅 data.js providerSources 已含 Ollama 行，来自 T41）。"
+  },
+  "callback": {
+    "before": [
+      "git checkout fix/C279-website-ollama-content 或确认已在卡片分支",
+      "scripts/adflow-verify --card C279 --claim sivan",
+      "scripts/adflow-verify --json --compact"
+    ],
+    "after": [
+      "node scripts/check-site-sync.mjs",
+      "node scripts/build-site.mjs --strict",
+      "node --test tests/unit/u_website_contract.test.mjs",
+      "node website/tools/responsive-check.mjs",
+      "zsh scripts/verify-local.sh",
+      "scripts/adflow-verify --card C279 --to verified --record --actor sivan"
+    ]
+  },
+  "changes": [
+    {
+      "scope": "02 章数据源计数口径",
+      "before": "02 数据源与隐私边界标题写「十类本地会话与十一家云端订阅」，本机会话栏头写「10 类客户端」，云端订阅栏头写「10 家服务商」，与页面实际渲染的 11 类客户端 / 12 家服务商不一致。",
+      "after": "02 章标题改为「十一类本地会话与十二家云端订阅」，两栏名录栏头改为「11 类客户端」「12 家服务商」，与 data.js、设计 13 的数据口径及契约夹具一致；其余章节保持原样。",
+      "impact": "website/index.html 仅 02 章标题与双栏名录计数。"
+    },
+    {
+      "scope": "02 章云端订阅栏 Ollama 说明",
+      "before": "云端订阅栏说明只写「按需启用；仅在统一授权生效后直连各厂商官方配额端点，读取滑动窗口百分比或账户余额。」，未体现 Ollama 订阅额度口径。",
+      "after": "说明补充为「…读取滑动窗口百分比或账户余额；Ollama 还会同时查询每月额度与充值余额。」；配合 T41 已登记在 data.js providerSources 的 Ollama 行（图标 ollama、说明「每月额度 · 充值余额」），02 章名录与说明均覆盖 Ollama；订阅样张数据、首屏、meta、01 章与其他脚本不变。",
+      "impact": "website/index.html 仅 02 章云端订阅栏说明文字；data.js 未改动。"
+    },
+    {
+      "scope": "设计、契约测试与 CHANGELOG",
+      "before": "设计 13 已登记 11/12 数据口径但未约束 02 章页面计数与 Ollama 来源说明；契约测试未断言 02 章计数与 Ollama 说明；无对应 CHANGELOG 条目。",
+      "after": "设计 13 的 6.6 明确 02 章标题与双栏名录栏头计数必须与 11 类/12 家口径一致、云端订阅栏说明注明 Ollama 每月额度与充值余额，并注明仅补充 02 章；u_website_contract.test.mjs 新增 UT-website_contract-007（02 章计数、说明含 Ollama、名录含 Ollama、订阅样例未改动）；CHANGELOG Unreleased 补记；规格、截图与其他章节文件未改动。",
+      "impact": "docs/devel/design/13-官方网站.md、tests/unit/u_website_contract.test.mjs、tests/fixtures/website_contract_fixtures.json、tests/docs/cases/u_website_contract_cases.md 与 CHANGELOG。"
+    }
+  ],
+  "design": {
+    "doc": "docs/devel/design/13-官方网站.md",
+    "topic": "OfficialWebsite",
+    "modified": true,
+    "rule_diff": {
+      "before": "6.6 只登记官网 11 类本机会话 / 12 家云端订阅数据口径，未约束 02 章页面计数与云端订阅栏 Ollama 说明。",
+      "after": "6.6 明确 02 章标题与双栏名录栏头计数必须与 11 类 / 12 家口径一致，云端订阅栏说明注明 Ollama 每月额度与充值余额（C279 仅补充 02 章，其他章节不改动）。"
+    }
+  },
+  "verification": {
+    "result": true,
+    "run_id": "local-20261221-141536",
+    "user_quote": "确认，然后停掉服务以及产生的相关临时文件",
+    "signoff": "sivan (AI代签)",
+    "signoff_run_id": "local-20261221-141536",
+    "checks": [
+      {
+        "item": "自动化测试",
+        "true_if": "node scripts/check-site-sync.mjs、node scripts/build-site.mjs --strict、node --test tests/unit/u_website_contract.test.mjs（含新增 02 章计数与 Ollama 说明回归）与 node website/tools/responsive-check.mjs 均 Exit 0；zsh scripts/verify-local.sh Exit 0",
+        "false_if": "任一脚本报错或退出码非 0，或缺少 02 章计数/Ollama 说明的回归断言",
+        "evidence": "2026-12-21 执行（run local-20261221-141536）：node scripts/check-site-sync.mjs Exit 0（版本 0.20.0，厂商图标 11 个）；node scripts/build-site.mjs --strict Exit 0（31 files / 540 KB，31 placeholders）；node --test tests/unit/u_website_contract.test.mjs 7/7 通过（含 UT-website_contract-007：02 章 11/12 计数、无旧计数、Ollama 说明、名录含 Ollama、订阅样例未改动）；node website/tools/responsive-check.mjs --playwright /tmp/bruce-pw/node_modules/playwright-core/index.mjs Exit 0（chromium 320/390/768/1024/1100/1101/1440 全 PASS，390px 顶条切换 token→quota PASS；WebKit 因本机缺 ms-playwright webkit 二进制被工具 SKIP）；zsh scripts/verify-local.sh Exit 0（日志 local/C279-verify-local.log：Rust fmt/clippy/workspace 测试、全部 Swift testTarget、Windows 前端与顶层 Node 契约 33/33 全通过）。",
+        "result": true
+      },
+      {
+        "item": "行为实测",
+        "true_if": "本地构建页面 02 章显示「十一类本地会话与十二家云端订阅」「11 类客户端」「12 家服务商」，云端订阅栏说明含 Ollama 每月额度与充值余额，订阅名录 12 行含 Ollama 且 tag 为「每月额度 · 充值余额」；桌面与移动宽度 02 章无横向溢出；首屏、meta、01 章、订阅样张及其他章节与改动前一致",
+        "false_if": "02 章仍残留旧计数或缺少 Ollama 说明/名录行、出现横向溢出，或改动了 02 章以外的内容",
+        "evidence": "2026-12-21 以构建产物 local/dist/site 在 Chrome 1440×1000 与 390×844 实测：02 章标题「十一类本地会话与十二家云端订阅」，栏头「11 类客户端」「12 家服务商」，云端订阅说明含「Ollama 还会同时查询每月额度与充值余额」；名录 11 agents / 12 providers，Ollama 行文本「Ollama | 每月额度 · 充值余额」；docW=vw=1440/390，02 章 sourcesOverflow=false，无 console/page error；对照确认 meta 与首屏仍保留原「十一家云端订阅」文案、01 章订阅卡说明未变、#panel-quota 不含 Ollama 样张（本次未改动）；git diff 仅 website/index.html 与设计/测试/CHANGELOG 变化。",
+        "result": true
+      },
+      {
+        "item": "反向影响排查",
+        "true_if": "除 02 章文案与设计/测试/CHANGELOG 外无源码改动；既有 7 家订阅样例与 11 类 Agent 名录、其他章节布局、版本占位符与品牌图标同步不受影响；设计 13 与 CHANGELOG 按实回写",
+        "false_if": "改动了 02 章以外的页面内容/脚本，破坏版本注入或图标同步，或设计文档/CHANGELOG 未更新",
+        "evidence": "2026-12-21 复核（run local-20261221-141536）：website/ 下仅 website/index.html 变更（8 行以内，均为 02 章标题、栏头计数与云端订阅说明）；panel.js / panel.css / settings.js / data.js / spec / 截图均与基线一致；既有 7 家订阅样例与 11 类 Agent 名录保留；responsive-check 320–1440 无横向溢出、无 JS 错误、无 zoom 回退；check-site-sync 版本与 11 个厂商图标逐字节比对通过；设计 13 与 CHANGELOG Unreleased 已按实回写。",
+        "result": true
+      }
+    ]
+  },
+  "rejections": [],
+  "sync": {
+    "design_pinned": true,
+    "changelog": true,
+    "commit": "da2f7041",
+    "tag": ""
+  },
+  "gate": {
+    "tool": "adflow-verify",
+    "version": "1.10.1",
+    "ran_at": "2026-12-22",
+    "exit_code": 0,
+    "from_status": "verified",
+    "target_status": "closed",
+    "signed_quote": "确认，然后停掉服务以及产生的相关临时文件",
+    "signed_rejection_count": 0,
+    "input_digest": "24d67ca8d8ed323a16ed6d1e014c9f805ff3c9d39a858c8e800adcc2e5e1b7d0",
+    "snapshot": "4c9347d5e9c57ca912229491f4ccd6fa52efa5abb91d3d6822977f68db489b22"
+  }
+}

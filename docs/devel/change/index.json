@@ -1,7 +1,7 @@
 {
   "$schema": "adflow-change-index-v1",
   "version": "1.0",
-  "updated_at": "2026-12-18",
+  "updated_at": "2026-12-22",
   "topics": {
     "SystemOverview": {
       "design_doc": "docs/devel/design/00-系统总体设计.md",
@@ -60,7 +60,8 @@
     "OfficialWebsite": {
       "design_doc": "docs/devel/design/13-官方网站.md",
       "changes": [
-        "C277"
+        "C277",
+        "C279"
       ]
     },
     "RequestLog": {
@@ -89,6 +90,14 @@
       "branch": "fix/C278-subscription-config-interaction",
       "file": "docs/devel/change/C278.json",
       "topic": "SubscriptionQuota"
+    },
+    "C279": {
+      "status": "closed",
+      "title": "官网补充 Ollama 订阅内容与数据源口径",
+      "version": "0.21.0",
+      "branch": "fix/C279-website-ollama-content",
+      "file": "docs/devel/change/C279.json",
+      "topic": "OfficialWebsite"
     }
   }
 }
