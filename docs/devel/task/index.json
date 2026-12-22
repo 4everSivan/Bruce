@@ -176,6 +176,16 @@
       "tasks": [
         "T43"
       ]
+    },
+    "M23-请求日志供应商与模型汇总": {
+      "title": "请求日志页新增供应商与模型汇总视图（macOS 先行）：C053 模块拆分、schema v3 provider_id、单遍流式统计引擎、多源供应商提取与 mac 三页签",
+      "design_doc": "docs/devel/design/17-请求日志供应商与模型汇总.md",
+      "status": "pending",
+      "tasks": [
+        "T44",
+        "T45",
+        "T46"
+      ]
     }
   },
   "topics": {
@@ -235,6 +245,14 @@
       "design_doc": "docs/devel/design/14-Agent请求日志.md",
       "tasks": [
         "T43"
+      ]
+    },
+    "RequestLogStats": {
+      "design_doc": "docs/devel/design/17-请求日志供应商与模型汇总.md",
+      "tasks": [
+        "T44",
+        "T45",
+        "T46"
       ]
     }
   },
@@ -324,6 +342,41 @@
       "topic": "RequestLog",
       "milestone": "M22-请求日志多源计时与刷新",
       "depends_on": []
+    },
+    "T44": {
+      "status": "pending",
+      "title": "请求日志领域拆分、schema v3 与单遍流式统计引擎",
+      "version": "0.21.0",
+      "branch": "feat/T44-request-log-stats-core",
+      "file": "docs/devel/task/T44.json",
+      "topic": "RequestLogStats",
+      "milestone": "M23-请求日志供应商与模型汇总",
+      "depends_on": []
+    },
+    "T45": {
+      "status": "pending",
+      "title": "多源供应商标识采集、C176 缓存压缩与确定性合并",
+      "version": "0.21.0",
+      "branch": "feat/T45-request-log-provider-collect",
+      "file": "docs/devel/task/T45.json",
+      "topic": "RequestLogStats",
+      "milestone": "M23-请求日志供应商与模型汇总",
+      "depends_on": [
+        "T44"
+      ]
+    },
+    "T46": {
+      "status": "pending",
+      "title": "macOS 请求日志三页签、策略下沉与页签感知刷新",
+      "version": "0.21.0",
+      "branch": "feat/T46-request-log-stats-macos",
+      "file": "docs/devel/task/T46.json",
+      "topic": "RequestLogStats",
+      "milestone": "M23-请求日志供应商与模型汇总",
+      "depends_on": [
+        "T44",
+        "T45"
+      ]
     }
   }
 }
