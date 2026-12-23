@@ -65,13 +65,6 @@ extension SettingsView {
         .background(SettingsDemoTokens.nav)
     }
 
-    /// demo crumb: 面板标题上方的灰色小字分类名.
-    func crumb(_ title: String) -> some View {
-        Text(title)
-            .font(.system(size: 11))
-            .foregroundStyle(SettingsDemoTokens.text3)
-    }
-
     /// demo .pane-title: 19px semibold 大标题.
     func paneTitle(_ title: String) -> some View {
         Text(title)

@@ -18,13 +18,13 @@
 
     // 1. 会话来源与采集探针 (对齐 mac AgentUsageWorkbenchView.sessionProbeFooterCard)
     const cSources = card(host, "会话来源与采集探针");
-    row(cSources, "Rust Collector", node("span", "可用", { class: "status-tag ok" }), "扫描本机会话目录并计算 Token 增量缓存与指纹");
+    row(cSources, "Rust Collector", node("span", "可用", { class: "status-tag ok" }));
 
     const probeList = node("div", null, { id: "session-probes" });
     cSources.append(probeList);
 
     const act = actions(cSources);
-    act.append(node("span", "所有会话仅在本机分析，绝不上报远程服务器", { class: "card-actions-note" }));
+    act.append(node("span", "仅本机分析", { class: "card-actions-note" }));
     button(act, "session-rescan", "重新检查", async () => {
       try {
         message(byId("settings-status"), "正在重新扫描本机会话…");
@@ -43,15 +43,7 @@
     usageToggle.addEventListener("change", () => persist({ usageEnabled: usageToggle.checked }, {
       revert: () => { usageToggle.checked = !usageToggle.checked; },
     }));
-    row(cUsage, "读取本机 Agent 会话用量", usageToggle, "开启后在本机读取会话记录，计算 Token 用量与费用。");
-    const summary = node("div", null, { class: "hint-box" });
-    summary.append(node("p", "授权后应用将：", { class: "hint-title" }));
-    const ul = node("ul", null, { class: "hint-list" });
-    ul.append(node("li", "只读扫描本机 Agent 会话目录（如 Claude Code, Codex, Kimi, OpenCode 等）与 CC Switch 数据库；"));
-    ul.append(node("li", "在用户本机闭环计算 Token 总量与估算费用，无自有云端服务端；"));
-    ul.append(node("li", "严格执行只读模式（mode=ro），绝不修改、删除或上传任何外部会话日志。"));
-    summary.append(ul);
-    cUsage.append(summary);
+    row(cUsage, "读取本机 Agent 会话用量", usageToggle);
 
     renderAgentUsageWorkbench();
     renderSessionProbes();
@@ -152,7 +144,8 @@
     const line = node("div", null, { class: "wb-title-line" });
     line.append(node("span", title, { class: "wb-title" }));
     if (badge) line.append(chip(badge, badgeColor, "wb-chip wb-chip-lg"));
-    meta.append(line, node("span", sub, { class: "wb-sub" }));
+    meta.append(line);
+    if (sub) meta.append(node("span", sub, { class: "wb-sub" }));
     head.append(meta, node("span", null, { class: "wb-spacer" }), ...trailing);
     return head;
   }
@@ -295,7 +288,7 @@
       workbench.viewKey = viewKey;
     }
     const card = node("section", null, { class: "fluent-card wb-card workbench-chart-card" });
-    card.append(cardHeader("时序趋势", null, null, "多维度用量走势与峰值下钻分析", [
+    card.append(cardHeader("时序趋势", null, null, null, [
       zoomToolbar(timeline.points.length),
       segButtons([["line", "折线"], ["area", "面积"]], workbench.chartType, type => { workbench.chartType = type; drawTimeline(); }, "chart-type-picker"),
       segButtons(CHART_MODES, workbench.chartMode, mode => { workbench.chartMode = mode; workbench.selectedIndex = null; drawTimeline(); }, "chart-dim-tabs"),
@@ -711,7 +704,7 @@
     const models = workbench.snapshot.models;
     const sourceCount = models.reduce((sum, model) => sum + Math.max(1, model.sources.length), 0);
     const card = node("section", null, { class: "fluent-card wb-card canonical-card" });
-    card.append(cardHeader("模型分布", `${models.length} 款主模型 · ${sourceCount} 个渠道`, "var(--ok)", "自动归并同类模型，支持展开查看各渠道细分贡献", [
+    card.append(cardHeader("模型分布", `${models.length} 款主模型 · ${sourceCount} 个渠道`, "var(--ok)", null, [
       segButtons([["merged", "合并视图"], ["raw", "原始渠道"]], workbench.mergedModels ? "merged" : "raw", view => { workbench.mergedModels = view === "merged"; drawModels(); }),
     ]));
     const list = node("div", null, { class: "wb-list" });
@@ -815,7 +808,7 @@
   function drawAgents() {
     const agents = workbench.snapshot.agents;
     const card = node("section", null, { class: "fluent-card wb-card agent-matrix-card" });
-    card.append(cardHeader("Agent 表现", `${agents.length} 个活跃`, "var(--settings-accent)", "透视各 Agent 用量占比、Token 结构与关联工程"));
+    card.append(cardHeader("Agent 表现", `${agents.length} 个活跃`, "var(--settings-accent)", null));
     const list = node("div", null, { class: "wb-list" });
     if (!agents.length) list.append(node("div", "暂无活跃 Agent 消耗数据", { class: "wb-empty" }));
     for (const agent of agents) list.append(agentRow(agent));
@@ -898,7 +891,7 @@
   function drawComposition() {
     const { kpi, todayHourlyTokens: hours } = workbench.snapshot;
     const card = node("section", null, { class: "fluent-card wb-card composition-card" });
-    card.append(cardHeader("Token 构成与时段", "Prompt Cache 专项分析", "var(--ok)", "所选范围的输入、输出与缓存读写结构，以及今日 24 小时活跃分布"));
+    card.append(cardHeader("Token 构成与时段", "Prompt Cache 专项分析", "var(--ok)", null));
     const grid = node("div", null, { class: "composition-grid" });
     const quadrants = [
       ["Prompt Input", "用户提示词与工程上下文", kpi.inputTokensText, "输入基础", "#4C9CFF"],
@@ -923,7 +916,7 @@
     const cells = node("div", null, { class: "wb-hour-cells" });
     const showProbe = () => {
       const hour = workbench.hoveredHour;
-      probe.textContent = hour == null ? "鼠标悬停查看单时段用量" : `📍 ${String(hour).padStart(2, "0")}:00 : ${tokenCount(hours[hour] || 0)} Tokens`;
+      probe.textContent = hour == null ? "" : `📍 ${String(hour).padStart(2, "0")}:00 : ${tokenCount(hours[hour] || 0)} Tokens`;
       probe.className = hour == null ? "wb-hours-probe" : "wb-hours-probe on";
     };
     hours.forEach((value, hour) => {
@@ -958,7 +951,6 @@
       const line = node("div", null, { class: "probe-row" });
       const meta = node("div", null, { class: "probe-meta" });
       meta.append(node("span", probe.name, { class: "probe-name" }));
-      meta.append(node("span", probe.sub, { class: "probe-sub" }));
       line.append(meta);
 
       const diag = diagnostics.find(d => d.agentId === probe.id || d.module === probe.id);

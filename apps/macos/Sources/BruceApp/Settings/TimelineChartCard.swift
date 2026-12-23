@@ -40,16 +40,10 @@ struct TimelineChartCard: View {
             // 顶部标题与控制栏
             VStack(alignment: .leading, spacing: 12) {
                 HStack(alignment: .center, spacing: 10) {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("时序趋势")
-                            .font(.system(size: 13.5, weight: .semibold))
-                            .foregroundStyle(SettingsDemoTokens.text)
-                            .lineLimit(1)
-                        Text("多维度用量走势与峰值下钻分析")
-                            .font(.system(size: 11))
-                            .foregroundStyle(SettingsDemoTokens.text2)
-                            .lineLimit(1)
-                    }
+                    Text("时序趋势")
+                        .font(.system(size: 13.5, weight: .semibold))
+                        .foregroundStyle(SettingsDemoTokens.text)
+                        .lineLimit(1)
 
                     Spacer(minLength: 8)
 

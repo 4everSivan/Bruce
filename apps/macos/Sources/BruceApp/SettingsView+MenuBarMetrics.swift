@@ -109,17 +109,11 @@ extension SettingsView {
     /// 模拟 macOS 菜单栏条带预览.
     var menuBarPreviewStrip: some View {
         VStack(alignment: .leading, spacing: 8) {
-            HStack {
-                Text("菜单栏实时预览")
-                    .font(.system(size: 11.5, weight: .semibold))
-                    .foregroundStyle(SettingsDemoTokens.text2)
-                Spacer()
-                Text("所见即所得 · 联动外观与排版")
-                    .font(.system(size: 10.5))
-                    .foregroundStyle(SettingsDemoTokens.text3)
-            }
-            .padding(.horizontal, 14)
-            .padding(.top, 12)
+            Text("菜单栏实时预览")
+                .font(.system(size: 11.5, weight: .semibold))
+                .foregroundStyle(SettingsDemoTokens.text2)
+                .padding(.horizontal, 14)
+                .padding(.top, 12)
 
             ZStack(alignment: .top) {
                 LinearGradient(
@@ -201,10 +195,6 @@ extension SettingsView {
                     .font(.system(size: 11, weight: .medium, design: .monospaced))
                     .foregroundStyle(SettingsDemoTokens.text3)
             }
-
-            Text("菜单栏将按下列序号在左至右紧凑展示; 拖动点阵手柄调整顺序")
-                .font(.system(size: 11.5))
-                .foregroundStyle(SettingsDemoTokens.text2)
 
             VStack(spacing: 8) {
                 ForEach(model.menuBarMetrics) { metric in

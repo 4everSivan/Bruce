@@ -12,7 +12,6 @@ extension SettingsView {
     /// 失败经 model.settingsErrorMessage 提示 (fail-closed).
     var subscriptionPane: some View {
         VStack(alignment: .leading, spacing: 14) {
-            paneCaption("云端额度凭证")
             FluentCard {
                 VStack(alignment: .leading, spacing: 0) {
                     ForEach(Array(visibleSubscriptionProviders.enumerated()), id: \.element) { index, id in
@@ -27,14 +26,9 @@ extension SettingsView {
                     value: visibleSubscriptionProviders
                 )
                 HStack(spacing: 10) {
-                    VStack(alignment: .leading, spacing: 1) {
-                        Text("添加服务")
-                            .font(.system(size: 13))
-                            .foregroundStyle(SettingsDemoTokens.text)
-                        Text("只列出尚未配置的 Provider, 添加后打开配置窗口")
-                            .font(.system(size: 11.5))
-                            .foregroundStyle(SettingsDemoTokens.text2)
-                    }
+                    Text("添加服务")
+                        .font(.system(size: 13))
+                        .foregroundStyle(SettingsDemoTokens.text)
                     Spacer()
                     // C026: 同一原生 NSPopUpButton 控件, 每个选项前带该 provider 的品牌图形。
                     ProviderPopUpPicker(
@@ -62,9 +56,6 @@ extension SettingsView {
                 .padding(.vertical, 10)
             }
             .accessibilityElement(children: .contain)
-            Text("配置并启用后, Agent 用量将在统一授权生效时查询对应云端额度; 拖拽行调整看板展示顺序")
-                .font(.system(size: 11.5))
-                .foregroundStyle(SettingsDemoTokens.text3)
             // T40: Grok Bot 改走在线 OAuth 出站查额, 与其他出站 Provider 一并纳入出口国家保护。
             EgressSettingsCard(
                 coordinator: coordinator,

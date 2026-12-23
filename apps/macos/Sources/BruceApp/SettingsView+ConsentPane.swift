@@ -8,14 +8,9 @@ extension SettingsView {
         VStack(alignment: .leading, spacing: 14) {
             FluentCard {
                 HStack {
-                    VStack(alignment: .leading, spacing: 1) {
-                        Text("模型用量")
-                            .font(.system(size: 13))
-                            .foregroundStyle(SettingsDemoTokens.text)
-                        Text("允许按授权范围采集本机会话用量")
-                            .font(.system(size: 11.5))
-                            .foregroundStyle(SettingsDemoTokens.text2)
-                    }
+                    Text("模型用量")
+                        .font(.system(size: 13))
+                        .foregroundStyle(SettingsDemoTokens.text)
                     Spacer()
                     Toggle("", isOn: moduleBinding(.agentUsage))
                         .labelsHidden()
@@ -24,21 +19,17 @@ extension SettingsView {
                 .padding(.vertical, 10)
 
                 VStack(alignment: .leading, spacing: 6) {
-                    Text("授权后应用将:")
-                        .font(.system(size: 12, weight: .semibold))
-                        .foregroundStyle(SettingsDemoTokens.text2)
-                    summaryLine("扫描本机 Agent 会话目录和 CC Switch 数据库 (只读)")
+                    summaryLine("只读扫描本机会话目录与 CC Switch 数据库")
                     summaryLine("每 \(coordinator.refreshIntervalMinutes) 分钟自动刷新已授权模块")
                     let enabledProviders = coordinator
                         .enabledConfiguredSubscriptionProviders
                     if enabledProviders.isEmpty {
-                        summaryLine("未配置启用的订阅额度 Provider, 不会访问云端额度接口")
+                        summaryLine("未配置启用的订阅 Provider，不访问云端额度接口")
                     } else {
                         let names = enabledProviders.map(\.displayName)
                             .joined(separator: " / ")
-                        summaryLine("确认授权后查询已启用订阅 Provider 的云端额度: \(names)")
+                        summaryLine("查询已启用订阅的云端额度：\(names)")
                     }
-                    summaryLine("可随时在此撤销授权暂停采集")
                 }
                 .padding(.horizontal, 14)
                 .padding(.vertical, 10)

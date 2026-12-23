@@ -16,24 +16,19 @@ struct TokenCompositionCard: View {
         FluentCard {
             VStack(alignment: .leading, spacing: 14) {
                 // 顶部标题
-                VStack(alignment: .leading, spacing: 2) {
-                    HStack(spacing: 6) {
-                        Text("Token 构成与时段")
-                            .font(.system(size: 13.5, weight: .semibold))
-                            .foregroundStyle(SettingsDemoTokens.text)
-                        Text("Prompt Cache 专项分析")
-                            .font(.system(size: 10.5, weight: .medium))
-                            .foregroundStyle(SettingsDemoTokens.ok)
-                            .padding(.horizontal, 6)
-                            .padding(.vertical, 1.5)
-                            .background(
-                                SettingsDemoTokens.ok.opacity(0.12),
-                                in: RoundedRectangle(cornerRadius: 4, style: .continuous)
-                            )
-                    }
-                    Text("所选范围的输入、输出与缓存读写结构，以及今日 24 小时活跃分布")
-                        .font(.system(size: 11.5))
-                        .foregroundStyle(SettingsDemoTokens.text2)
+                HStack(spacing: 6) {
+                    Text("Token 构成与时段")
+                        .font(.system(size: 13.5, weight: .semibold))
+                        .foregroundStyle(SettingsDemoTokens.text)
+                    Text("Prompt Cache 专项分析")
+                        .font(.system(size: 10.5, weight: .medium))
+                        .foregroundStyle(SettingsDemoTokens.ok)
+                        .padding(.horizontal, 6)
+                        .padding(.vertical, 1.5)
+                        .background(
+                            SettingsDemoTokens.ok.opacity(0.12),
+                            in: RoundedRectangle(cornerRadius: 4, style: .continuous)
+                        )
                 }
 
                 // 四象限磁贴
@@ -147,10 +142,6 @@ struct TokenCompositionCard: View {
                     Text("📍 \(String(format: "%02d:00", hour)) : \(PanelFormat.tokenCount(hourlyTokens[hour])) Tokens")
                         .font(.system(size: 11, weight: .medium, design: .monospaced))
                         .foregroundStyle(SettingsDemoTokens.accent)
-                } else {
-                    Text("鼠标悬停查看单时段用量")
-                        .font(.system(size: 10.5))
-                        .foregroundStyle(SettingsDemoTokens.text3)
                 }
             }
 

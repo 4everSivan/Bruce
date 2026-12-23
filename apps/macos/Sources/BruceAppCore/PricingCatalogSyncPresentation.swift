@@ -7,7 +7,7 @@ import BruceOnboardingCore
 package enum PricingCopy {
     package static let caption = "模型价格表"
     package static let autoSyncTitle = "自动同步价格表"
-    package static let autoSyncSubtitle = "启动 30 秒后静默同步一次, 之后每 24 小时一次; 同步失败不打扰"
+    package static let autoSyncSubtitle = "每 24 小时同步一次"
     package static let currentCatalogTitle = "当前价格表"
     package static let syncCatalogTitle = "同步价格表"
     package static let syncButton = "同步更新"

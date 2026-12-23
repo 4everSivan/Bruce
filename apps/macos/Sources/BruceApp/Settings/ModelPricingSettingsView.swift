@@ -161,14 +161,9 @@ struct ModelPricingSettingsView: View {
 
     private var summaryCard: some View {
         HStack {
-            VStack(alignment: .leading, spacing: 3) {
-                Text("今日 TOKEN 预估折算总费用")
-                    .font(.system(size: 11, weight: .semibold))
-                    .foregroundStyle(SettingsDemoTokens.ok)
-                Text("基于当前本机全部活跃 Agent 真实 Token 吞吐量进行折算")
-                    .font(.system(size: 11.5))
-                    .foregroundStyle(SettingsDemoTokens.text2)
-            }
+            Text("今日费用预估")
+                .font(.system(size: 11, weight: .semibold))
+                .foregroundStyle(SettingsDemoTokens.ok)
 
             Spacer()
 
@@ -501,7 +496,7 @@ struct ModelPricingSettingsView: View {
                     Image(systemName: "doc.text.fill")
                         .font(.system(size: 12))
                         .foregroundStyle(SettingsDemoTokens.accent)
-                    Text("配置文件实时映射 (onboarding-v1.json)")
+                    Text("配置文件")
                         .font(.system(size: 12, weight: .semibold))
                         .foregroundStyle(SettingsDemoTokens.text)
                     Spacer()
@@ -517,10 +512,6 @@ struct ModelPricingSettingsView: View {
                         .buttonStyle(.plain)
                     }
                 }
-
-                Text("除在当前图形界面调整外，您也可以直接在 Bruce 的配置文件中声明 pricingOverrides 节点进行批量人工校准。")
-                    .font(.system(size: 11))
-                    .foregroundStyle(SettingsDemoTokens.text2)
 
                 // JSON 代码块预览
                 let jsonPreview = generateConfigJSONPreview()
@@ -539,7 +530,7 @@ struct ModelPricingSettingsView: View {
     private func generateConfigJSONPreview() -> String {
         if coordinator.pricingOverrides.isEmpty {
             return """
-            // 当前全部使用官方内置基准单价。添加自定义或校准项后将在此展示配置代码：
+            // 当前全部使用官方内置基准单价
             {
               "pricingOverrides": {}
             }
@@ -635,38 +626,43 @@ private struct ModelPricingCalibrationSheet: View {
             SettingsDemoTokens.separator.frame(height: 1)
 
             // 输入表单
-            VStack(spacing: 12) {
-                priceInputRow(
-                    label: "输入单价 (Prompt / Input)",
-                    sub: "每 100 万 (1M) Tokens 费用",
-                    text: $inputPriceText
-                )
+            VStack(alignment: .leading, spacing: 8) {
+                Text("单价单位：USD / 1M Tokens")
+                    .font(.system(size: 10.5))
+                    .foregroundStyle(SettingsDemoTokens.text3)
+                    .frame(maxWidth: .infinity, alignment: .leading)
 
-                priceInputRow(
-                    label: "输出单价 (Completion / Output)",
-                    sub: "每 100 万 (1M) Tokens 费用",
-                    text: $outputPriceText
-                )
+                VStack(spacing: 12) {
+                    priceInputRow(
+                        label: "输入单价 (Prompt / Input)",
+                        text: $inputPriceText
+                    )
 
-                priceInputRow(
-                    label: "缓存读取命中 (Cache Hit / Read)",
-                    sub: "每 100 万 (1M) Tokens 费用 (留空按 10% 默认折算)",
-                    text: $cachePriceText
-                )
+                    priceInputRow(
+                        label: "输出单价 (Completion / Output)",
+                        text: $outputPriceText
+                    )
 
-                VStack(alignment: .leading, spacing: 4) {
-                    Text("备注说明 (可选)")
-                        .font(.system(size: 11.5, weight: .medium))
-                        .foregroundStyle(SettingsDemoTokens.text)
-                    TextField("如：采购折扣套餐 / 内部计费合约", text: $noteText)
-                        .textFieldStyle(.roundedBorder)
-                        .font(.system(size: 12))
+                    priceInputRow(
+                        label: "缓存读取命中 (Cache Hit / Read)",
+                        sub: "留空按 10% 折算",
+                        text: $cachePriceText
+                    )
+
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text("备注")
+                            .font(.system(size: 11.5, weight: .medium))
+                            .foregroundStyle(SettingsDemoTokens.text)
+                        TextField("如：采购折扣套餐 / 内部计费合约", text: $noteText)
+                            .textFieldStyle(.roundedBorder)
+                            .font(.system(size: 12))
+                    }
                 }
             }
 
             // 费用折算效果预估
             VStack(alignment: .leading, spacing: 4) {
-                Text("实时折算公式与效果预估")
+                Text("费用预估")
                     .font(.system(size: 11, weight: .semibold))
                     .foregroundStyle(Color(red: 0.2, green: 0.85, blue: 0.95))
                 let inP = Double(inputPriceText) ?? modelPricing.inputPrice
@@ -713,15 +709,17 @@ private struct ModelPricingCalibrationSheet: View {
         .background(SettingsDemoTokens.window)
     }
 
-    private func priceInputRow(label: String, sub: String, text: Binding<String>) -> some View {
+    private func priceInputRow(label: String, sub: String? = nil, text: Binding<String>) -> some View {
         HStack(alignment: .center) {
             VStack(alignment: .leading, spacing: 2) {
                 Text(label)
                     .font(.system(size: 12, weight: .medium))
                     .foregroundStyle(SettingsDemoTokens.text)
-                Text(sub)
-                    .font(.system(size: 10.5))
-                    .foregroundStyle(SettingsDemoTokens.text3)
+                if let sub {
+                    Text(sub)
+                        .font(.system(size: 10.5))
+                        .foregroundStyle(SettingsDemoTokens.text3)
+                }
             }
             Spacer()
             HStack(spacing: 4) {

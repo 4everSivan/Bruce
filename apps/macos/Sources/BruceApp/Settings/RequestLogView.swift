@@ -275,11 +275,12 @@ struct RequestLogView: View {
         HStack(spacing: 6) {
             Image(systemName: "info.circle")
                 .font(.system(size: 10))
-            Text("基于本机会话日志，不包含未落盘的失败请求；明细保留 30 天。首版支持 \(RequestLogViewModel.supportedAgentNames)。")
+            Text("本机会话日志 · 保留 30 天")
                 .font(.system(size: 10.5))
         }
         .foregroundStyle(SettingsDemoTokens.text2)
         .lineLimit(1)
+        .help("基于本机会话日志，不包含未落盘的失败请求；明细保留 30 天。首版支持 \(RequestLogViewModel.supportedAgentNames)。")
     }
 
     private var tableCard: some View {

@@ -10,10 +10,7 @@ extension SettingsView {
     var generalPane: some View {
         VStack(alignment: .leading, spacing: 14) {
             FluentCard {
-                FluentRow(
-                    "配色模式",
-                    sub: "立即作用于菜单栏面板与设置窗口"
-                ) {
+                FluentRow("配色模式") {
                     FluentSegmentedPicker(
                         options: [
                             ("跟随系统", AppearancePreference.system),
@@ -28,7 +25,6 @@ extension SettingsView {
                 }
                 FluentRow(
                     "界面风格",
-                    sub: "Nothing 为纯色平面风格; 更多界面风格敬请期待",
                     divided: true
                 ) {
                     HStack(spacing: 8) {
@@ -44,7 +40,6 @@ extension SettingsView {
                 // 用于本机已开启系统「减弱动态效果」但希望看到应用内过渡的场景.
                 FluentRow(
                     "界面动效",
-                    sub: "关闭后全应用不做过渡动画; 「始终播放」会忽略系统「减弱动态效果」",
                     divided: true
                 ) {
                     FluentSegmentedPicker(
@@ -62,7 +57,6 @@ extension SettingsView {
                 }
                 FluentRow(
                     "仪表盘卡片布局",
-                    sub: "纵向级联可滚轮纵览全部卡片；顶栏 Tab 切换通过右上角小图标在用量、订阅与活跃卡片间快速切换",
                     divided: true
                 ) {
                     FluentSegmentedPicker(
@@ -78,7 +72,7 @@ extension SettingsView {
                 }
                 FluentRow(
                     "刷新间隔",
-                    sub: "本地统计采集与订阅额度自动刷新周期；订阅额度最短 3 分钟查询一次，遇 429 限流时自动冷却",
+                    sub: "订阅额度最快 3 分钟查询一次",
                     divided: true
                 ) {
                     // C160: 预设 3 / 6 分钟, 其余 1–1440 分钟经「自定义」输入.
@@ -88,7 +82,6 @@ extension SettingsView {
                 // 锁屏保护与预警气泡为恒开默认行为 (见 design/02 §7.2 与 §15).
                 FluentRow(
                     "开机自启动",
-                    sub: "开机时自动启动 Bruce 并在后台常驻菜单栏",
                     divided: true
                 ) {
                     HStack(spacing: 8) {
@@ -114,7 +107,6 @@ extension SettingsView {
                 }
                 FluentRow(
                     "凭据存储",
-                    sub: "统一管理 Bruce 保存的订阅凭证访问权限",
                     divided: true
                 ) {
                     HStack(spacing: 8) {
@@ -142,7 +134,7 @@ extension SettingsView {
                 }
                 FluentRow(
                     "外部 CLI 来源",
-                    sub: "仅允许已明确开启的 Claude / Grok 本机来源, 不保存凭证内容"
+                    sub: "仅读取已开启来源，不保存凭证"
                 ) {
                     Button("管理") {
                         showsExternalKeychainSourceManager = true
@@ -165,7 +157,7 @@ extension SettingsView {
                 // C211: 固定卡片快捷键只读说明, 归入「全局快捷键」分组; 无录制/编辑控件.
                 FluentRow(
                     "卡片快捷键",
-                    sub: "⌘1 Token 用量 · ⌘2 订阅 · ⌘3 Agent 用量；纵向级联下展开/收起，顶栏 Tab 下切换页签。固定快捷键，不可修改。",
+                    sub: "⌘1 用量 · ⌘2 订阅 · ⌘3 Agent 用量",
                     divided: true
                 ) {
                     HStack(spacing: 5) {
@@ -202,9 +194,6 @@ extension SettingsView {
                         Text("仅显示图标")
                             .font(.system(size: 13, weight: .medium))
                             .foregroundStyle(SettingsDemoTokens.text)
-                        Text("开启后菜单栏隐藏全部文本指标, 仅保留高精度配额环规图标")
-                            .font(.system(size: 11.5))
-                            .foregroundStyle(SettingsDemoTokens.text2)
                     }
                     Spacer()
                     Toggle("", isOn: Binding(

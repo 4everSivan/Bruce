@@ -67,8 +67,7 @@
       node("span", "Nothing", { class: "row-static-value" }),
       node("span", "敬请期待", { class: "row-sub" })
     );
-    row(c1, "界面风格", themeStatic,
-      "Nothing 为纯色平面风格; 更多界面风格敬请期待");
+    row(c1, "界面风格", themeStatic);
     // C145: 全局界面动效总开关 (与 mac 通用页同名同三态).
     const motion = node("select", null, { id: "setting-motion-preference" });
     motion.append(
@@ -76,12 +75,10 @@
       node("option", "始终播放", { value: "always" }),
       node("option", "始终关闭", { value: "never" })
     );
-    row(c1, "界面动效", segmented(motion, (value, revert) => persist({ motionPreference: value }, { revert })),
-      "关闭后整个应用不做过渡动画；「始终播放」会忽略系统「减少动画」");
+    row(c1, "界面动效", segmented(motion, (value, revert) => persist({ motionPreference: value }, { revert })));
     const layout = node("select", null, { id: "setting-layout-mode" });
     layout.append(node("option", "纵向级联 (滚动)", { value: "stack" }), node("option", "顶栏 Tab (单卡)", { value: "tabbed" }));
-    row(c1, "看板布局", segmented(layout, (value, revert) => persist({ layoutMode: value }, { revert })),
-      "选择置顶面板呈现方式，顶栏 Tab 模式通过右上角小图标在用量、订阅与活跃卡片间快速切换");
+    row(c1, "看板布局", segmented(layout, (value, revert) => persist({ layoutMode: value }, { revert })));
     // C160: 预设 3 / 6 分钟, 其余 1–1440 分钟经「自定义」输入; 与 mac 同语义。
     // 历史值 (含默认 30) 不在预设集合时由 loadSettings 回显为「自定义」, 禁止静默改写。
     const interval = node("select", null, { id: "setting-interval" });
@@ -142,20 +139,17 @@
       }),
       intervalCustomWrap,
     );
-    row(c1, "刷新间隔", intervalWrap, "已授权模块的自动采集周期，变更后立即重新计时；订阅额度最短 3 分钟查询一次");
+    row(c1, "刷新间隔", intervalWrap, "订阅额度最快 3 分钟查询一次");
     // C209: 「额度预警气泡」开关已退役, 预警气泡为恒开默认行为 (50/80/95 阶梯去重不变)。
 
-    // 方案 1: 任务栏托盘悬停预览开关
-    const previewWrap = node("div", null, { class: "toggle-with-state" });
+    // 方案 1: 任务栏托盘悬停预览开关 (C281: 开合位置即唯一状态表达, 不再渲染状态字)
     const previewToggle = input("setting-tray-hover-preview", "checkbox");
-    previewWrap.append(node("span", "", { id: "setting-tray-hover-preview-state", class: "toggle-state" }), previewToggle);
     previewToggle.addEventListener("change", () => {
-      syncToggleState("setting-tray-hover-preview");
       return persist({ trayHoverPreview: previewToggle.checked }, {
-        revert: () => { previewToggle.checked = !previewToggle.checked; syncToggleState("setting-tray-hover-preview"); },
+        revert: () => { previewToggle.checked = !previewToggle.checked; },
       });
     });
-    row(c1, "托盘实时预览", previewWrap, "鼠标悬停任务栏托盘图标时，弹出 420px 亚克力微缩实时预览卡");
+    row(c1, "托盘实时预览", previewToggle);
 
     const hotkeyWrap = node("div", null, { class: "hotkey-field-wrap" });
     hotkeyWrap.append(input("setting-hotkey", "text", { placeholder: "Control+Shift+B", autocomplete: "off" }));
@@ -188,8 +182,7 @@
     // C211: 固定卡片快捷键只读说明, 归入「全局快捷键」分组; 右侧仅键帽, 无录制/编辑控件.
     const shortcutKeys = node("span", null, { class: "keycap-row" });
     for (const key of ["Ctrl+1", "Ctrl+2", "Ctrl+3"]) shortcutKeys.append(node("span", key, { class: "keycap" }));
-    row(hotkeyCard, "卡片快捷键", shortcutKeys,
-      "Ctrl+1 Token 用量 · Ctrl+2 订阅 · Ctrl+3 Agent 用量；纵向级联下展开/收起，顶栏 Tab 下切换页签。固定快捷键，不可修改。");
+    row(hotkeyCard, "卡片快捷键", shortcutKeys, "Ctrl+1 用量 · Ctrl+2 订阅 · Ctrl+3 Agent 用量");
 
     byId("setting-hotkey")?.addEventListener("keydown", event => {
       const field = byId("setting-hotkey");
@@ -223,7 +216,6 @@
     });
 
     const c2 = card(host, "看板卡片顺序");
-    c2.append(node("p", "点击上移 / 下移调整置顶面板各卡片的堆叠顺序, 即时生效; 看板中收起的卡片也可直接拖拽排序。", { class: "hint" }));
     c2.append(node("div", null, { id: "setting-card-order", class: "order-list" }));
   }
 
@@ -383,13 +375,6 @@
     return persist({ hotkey }, { revert: () => { field.value = coreState.settings.hotkey || ""; } });
   }
 
-  function syncToggleState(id) {
-    const box = byId(id), state = byId(`${id}-state`);
-    if (!box || !state) return;
-    state.textContent = box.checked ? "已开启" : "已关闭";
-    state.className = box.checked ? "toggle-state on" : "toggle-state";
-  }
-
   function renderConsentSummary() {
     const list = byId("consent-list");
     if (!list) return;
@@ -397,27 +382,26 @@
       .filter(id => providerConfigured(id))
       .map(id => providerDescriptor(id)[1]);
     list.replaceChildren(
-      node("li", "扫描本机 Agent 会话目录和 CC Switch 数据库（只读）"),
+      node("li", "只读扫描本机会话目录与 CC Switch 数据库"),
       node("li", `每 ${Math.round((coreState.settings.refreshIntervalSecs || 1800) / 60)} 分钟自动刷新已授权模块`),
       node("li", enabled.length
-        ? `确认授权后查询已启用订阅 Provider 的云端额度：${enabled.join(" / ")}`
-        : "未配置启用的订阅额度 Provider，不会访问云端额度接口"),
-      node("li", "可随时在此撤销授权暂停采集"),
+        ? `查询已启用订阅的云端额度：${enabled.join(" / ")}`
+        : "未配置启用的订阅 Provider，不访问云端额度接口"),
     );
   }
 
   function buildConsent(host) {
     host.replaceChildren();
-    const c1 = card(host, "授权与隐私");
+    const c1 = card(host);
     // mac 语义: 单一模块授权开关 + 「确认授权 / 撤销全部授权」两个动作按钮
     // (采集与云端额度查询同属一次授权), 说明文案随刷新间隔与已启用 provider 动态变化。
     // mac 单一模块授权开关: 切换即等价于「确认授权 / 撤销全部授权」
     const consentToggle = input("setting-usage-consent", "checkbox");
     consentToggle.addEventListener("change", () => applyConsent(consentToggle.checked));
-    row(c1, "模型用量", consentToggle, "允许按授权范围采集本机会话用量");
+    row(c1, "模型用量", consentToggle);
     const lines = node("div", null, { class: "auth-lines" });
     const list = node("ul", null, { id: "consent-list", class: "hint-list" });
-    lines.append(node("p", "授权后应用将：", { class: "hint-title" }), list);
+    lines.append(list);
     c1.append(lines);
     renderConsentSummary();
     const state = node("div", null, { class: "auth-state-line" });
@@ -492,14 +476,13 @@
     const c1 = card(host, "数据");
     const cacheWrap = node("div", null, { class: "actions-inline-flat" });
     button(cacheWrap, "cache-clear", "清理", () => clearCache(), "btn danger");
-    row(c1, "清理用量缓存", cacheWrap, "仅删除本应用快照，不影响配置、凭证与账单统计");
+    row(c1, "清理用量缓存", cacheWrap, "仅删除快照缓存");
     const exportWrap = node("div", null, { class: "actions-inline-flat" });
     button(exportWrap, "export-billing", "导出…", () => runExport("export_billing", "账单", "csv"), "btn");
-    row(c1, "导出账单", exportWrap, "token 用量与花费统计 CSV（写入导出目录并回显路径）");
+    row(c1, "导出账单", exportWrap);
     const diagWrap = node("div", null, { class: "actions-inline-flat" });
     button(diagWrap, "export-diagnostics", "导出…", () => runExport("export_diagnostics", "诊断报告", "json"), "btn");
-    row(c1, "导出诊断包", diagWrap, "脱敏 JSON（不含凭证、账号与完整本机路径）");
-    c1.append(node("p", "Windows 侧导出写入 %APPDATA%\\Bruce\\exports\\ 并在此回显完整路径（mac 走系统保存对话框，适配取舍见 design 05 §4.4）。", { class: "hint" }));
+    row(c1, "导出诊断包", diagWrap, "不含凭证与业务数据");
 
     const c2 = card(host, "运行环境与诊断");
     c2.append(node("pre", null, { id: "runtime-info", class: "runtime-info-box" }));
@@ -865,7 +848,6 @@
       syncIntervalCustomVisibility();
     }
     if (byId("setting-tray-hover-preview")) byId("setting-tray-hover-preview").checked = coreState.settings.trayHoverPreview !== false;
-    syncToggleState("setting-tray-hover-preview");
     if (byId("setting-hotkey")) byId("setting-hotkey").value = coreState.settings.hotkey || "";
     if (byId("setting-layout-mode")) byId("setting-layout-mode").value = coreState.settings.layoutMode || "stack";
     if (byId("setting-motion-preference")) byId("setting-motion-preference").value = coreState.settings.motionPreference || "system";
@@ -962,7 +944,7 @@
 
   Object.assign(window.BruceSettingsSections, {
     buildGeneral, resolveHotkeyPrimaryKey, normalizeHotkeyEvent, setHotkeyRecording, saveHotkey,
-    syncToggleState, renderConsentSummary, buildConsent, buildMaintenance, runExport,
+    renderConsentSummary, buildConsent, buildMaintenance, runExport,
     clearCache, showDiagnosticsPreview, applyConsent, dispatchUpdateAction, updateActionButton,
     renderUpdateStage, renderUpdateUI, initSoftwareUpdate, renderPricingStage, renderPricingUI, initPricingCatalog, loadRuntimeInfo, loadPrices,
     loadSettings, oauthPayload, loadCredentials, providerKeyOfSection, loadPlans,

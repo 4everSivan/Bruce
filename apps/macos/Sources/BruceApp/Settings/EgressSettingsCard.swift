@@ -4,7 +4,7 @@ import BruceOnboardingCore
 
 /// 独立出口通道设置卡片 (极简磁贴架构 · 纯图标服务 + 现代 PORT 胶囊)
 /// 严格对齐最新交互规范：
-/// 1. 标题为「出口IP检查」，描述精简为「受保护的订阅服务通过出口校验后方可查询余额。」；
+/// 1. 标题为「出口IP检查」，描述精简为「受保护服务须通过出口校验后才能查额。」；
 /// 2. 新建弹窗彻底去除强行滚动条，高度自适应，布局舒展通透；
 /// 3. 弹窗内各步骤描述极简，代理端口单行紧凑呈现，服务选择采用紧凑双列网格且默认不强制全选；
 /// 4. 彻底解决挤压与溢出问题。
@@ -30,7 +30,7 @@ struct EgressSettingsCard: View {
             }
 
             // 精简描述文案
-            Text("受保护的订阅服务通过出口校验后方可查询余额。")
+            Text("受保护服务须通过出口校验后才能查额。")
                 .font(.system(size: 11.5))
                 .foregroundStyle(SettingsDemoTokens.text2)
 
@@ -78,14 +78,9 @@ struct EgressSettingsCard: View {
                         .foregroundStyle(SettingsDemoTokens.accent)
                 }
 
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("新建出口通道")
-                        .font(.system(size: 12.5, weight: .medium))
-                        .foregroundStyle(SettingsDemoTokens.text)
-                    Text("配置国家、代理端口与受保护服务")
-                        .font(.system(size: 11))
-                        .foregroundStyle(SettingsDemoTokens.text3)
-                }
+                Text("新建出口通道")
+                    .font(.system(size: 12.5, weight: .medium))
+                    .foregroundStyle(SettingsDemoTokens.text)
 
                 Spacer()
 

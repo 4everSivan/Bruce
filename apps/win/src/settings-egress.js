@@ -169,7 +169,8 @@
   function render() {
     if (!hostRef) return;
     hostRef.replaceChildren();
-    const intro = node("p", "保护受管订阅在查询额度时的出口国家。未加入分组的订阅不受影响；每组须配置本机回环专用代理端口。", { class: "hint" });
+    const intro = node("p", "受保护服务须通过出口校验后才能查额。", { class: "hint" });
+    intro.title = "保护受管订阅在查询额度时的出口国家。未加入分组的订阅不受影响；每组须配置本机回环专用代理端口。";
     hostRef.append(intro);
 
     const addRow = node("div", null, { class: "egress-add" });
