@@ -3,6 +3,7 @@
   "id": "T[01~99]",
   "title": "简述任务目标",
   "version": "",
+  "created": "",
   "milestone": "M[1~99]-里程碑名",
   "status": "pending",
   "branch": "feat/T[01~99]-[short-desc]",
@@ -12,34 +13,56 @@
   "target": {
     "module": "模块名",
     "design_doc": "docs/devel/design/01-系统核心设计方案.md",
-    "design_topic": "CoreService"
+    "design_topic": "CoreService",
+    "design_version": {
+      "commit": "由建卡命令填写；为空时先提交设计文档，再填它最近一次提交的提交号",
+      "date": "由建卡命令填写；该次提交的日期"
+    }
   },
+  "implements": [
+    "本任务实现的设计规则编号，如 R1.1；不抄规则正文，设计没有编号时写小节标题"
+  ],
+  "related": [
+    {
+      "id": "相关卡号；没有时删去本字段，必须等待的任务写入 depends_on",
+      "reason": "与本卡的关系，如另一平台的同一功能"
+    }
+  ],
 
-  "goal": "说明本任务需要实现的领域能力与核心业务诉求。",
-
-  "precheck": {
-    "description": "预检当前任务是否已在代码库中实现或已满足完成条件",
-    "command": "",
-    "expected": "",
-    "is_completed": false,
-    "evidence": ""
-  },
-
-  "callback": {
-    "before": [
-      "# 任务执行前脚本或流程，如环境预热、分支准备、数据预加载等"
+  "goal": "一两句话说明本任务交付什么能力。",
+  "not_doing": [
+    "容易误做但不属于本任务的内容，以及它归哪张卡"
+  ],
+  "shared": {
+    "uses": [
+      {
+        "interface": "使用的接口或数据格式；没有共用接口时删去 shared",
+        "from": "由哪张卡提供"
+      }
     ],
-    "after": [
-      "# 任务执行后脚本或流程，如代码格式化、静态检查、构建打包等",
-      "scripts/adflow-verify  # 收口前门禁：Exit 4 禁止置 completed；目标状态预检使用 --card <本卡号> --to <目标状态> --record，仅回写本卡 gate，Exit 0 后再同步状态，并以 --card <本卡号> --receipt 复核、输出节点回执"
+    "provides": [
+      {
+        "interface": "提供的接口或数据格式，写明输入与输出",
+        "to": "供哪张卡使用"
+      }
     ]
   },
+  "prototype": "讨论定稿的原型文件路径，如 docs/assets/ui-export.png；没有界面时删去本字段",
+  "decisions": [
+    {
+      "decision": "影响实现的用户决定；没有时删去本字段",
+      "date": "决定日期"
+    }
+  ],
 
   "tasks": [
     {
       "id": "T01-1",
       "title": "子任务标题",
-      "capability": "说明交付的具体能力、纯数据结构或接口签名",
+      "capability": "说明交付的具体能力、数据结构或接口签名",
+      "rules": [
+        "本步对应的规则编号"
+      ],
       "done": false
     }
   ],
@@ -52,27 +75,32 @@
     "signoff_run_id": "",
     "checks": [
       {
-        "item": "架构纯度与边界",
-        "true_if": "模块遵循分层设计，零不当反向依赖与架构污染",
-        "false_if": "检测到跨层耦合或违规调用",
+        "rule": "对应的规则编号，implements 中每个编号至少一项",
+        "item": "具体情形，如筛选出 0 条",
+        "true_if": "期望结果，如导出按钮置灰",
+        "false_if": "怎样算失败，如按钮仍可点击",
         "evidence": "",
         "result": null
       },
       {
-        "item": "规则覆盖度",
-        "true_if": "设计方案定义的所有业务场景在用例中全量覆盖",
-        "false_if": "遗漏任一核心分支或断言",
+        "item": "全量测试",
+        "true_if": "全部通过，退出码为 0",
+        "false_if": "存在任何测试失败或报错",
         "evidence": "",
         "result": null
       }
     ]
   },
   "sync": {
-    "commit": ""
+    "commit": "",
+    "tag": ""
+  },
+  "seal": {
+    "contract": 1
   },
   "gate": {
     "tool": "adflow-verify",
-    "version": "1.10.1",
+    "version": "1.11.0",
     "ran_at": "",
     "exit_code": null
   }

@@ -8,18 +8,20 @@ import json
 import os
 from pathlib import Path
 import re
+import subprocess
 import tempfile
 
 from . import VERSION
 from .audit import audit, closure_gaps
-from .catalog import code_counts, report, summarize
+from .catalog import SYNC_BLOCKERS, code_counts, report, summarize
 from .core import (
-    ACCEPTANCE_STATE, CLOSED, Ctx, JOURNAL, TERMINAL, WRITABLE,
-    cell, checks_of, digest, encoded, handoff_of, issue_summary,
-    ledger_cards, ledger_rel, mark, mentions, own_hotfix_warning, proof_of, runid_ok,
+    ACCEPTANCE_STATE, CANCELLED, CLOSED, Ctx, JOURNAL, SETTLED, TERMINAL, WRITABLE,
+    cell, checks_accepted, checks_of, digest, encoded, handoff_of, is_light, issue_summary, known_gap,
+    ledger_cards, ledger_rel, light_gap, mark, mentions, own_hotfix_warning, proof_of, runid_ok, seal, seal_issue, seal_of,
 )
 from .views import (
-    CLOSURE_RECHECK, acceptance_digest, closure_matches, evidence_state, progress, signoff_matches, workspace,
+    CLOSURE_RECHECK, acceptance_digest, changed_after_close, changed_since, closure_docs, closure_matches,
+    evidence_state, full_commit, implementation_file, light_delivery, progress, signoff_matches, workspace,
 )
 
 @contextmanager
@@ -199,46 +201,80 @@ HANDOFF_FIELDS = {"next_action", "blockers", "unverified", "ruled_out", "pending
                   "evidence_run_id"}
 
 
-def require_clean(ctx, cid=None, *, hotfix_id=None, creating=False):
-    """状态与总账写入要求全局无阻断。
+RELINKABLE = {"COMMIT_NOT_ANCESTOR", "GATE_CLAIM_CONTRADICTION"}  # 重新关联提交要修复的本卡问题
 
-    cid 仅用于只写本卡的交接与交还：其他卡的错误不阻断记录现场，
-    补票仅豁免本卡 HOTFIX_OPEN，卡号冲突、全局错误及本卡其他问题仍拒绝写入。
-    creating 用于 A6 建卡：未闭环 Hotfix 的告警不阻断登记新卡（含另一起故障的补卡），
-    新卡在补票完成前仍不能领取或同步。
+
+def blockers(ctx, scope=None, *, hotfix_id=None, exempt=()):
+    """本次写入须先处理的诊断码。
+
+    scope 为 None 时要求全局无阻断（同步收口）；否则只看全局问题与 scope 内的卡，一张卡的问题不拖住
+    无关的卡。卡号冲突始终阻断。hotfix_id 仅豁免该卡自身的 HOTFIX_OPEN；补票逾期的 Hotfix 仍阻断领取，
+    但不阻断建卡、交接等 scope 内写入。
     """
-    blocking = [f for f in ctx.findings if f["sev"] != "ADVISORY"
-                and not own_hotfix_warning(f, hotfix_id)
-                and not (creating and f["sev"] == "WARN" and f["code"] == "HOTFIX_OPEN")]
-    if cid is not None:
-        blocking = [f for f in blocking if f["card"] in (None, cid)]
-    collisions = [f for f in ctx.findings if f["code"] in COLLISIONS]
-    if blocking or collisions:
-        codes = sorted({f["code"] for f in blocking + collisions})
+    codes = {f["code"] for f in ctx.findings if f["code"] in COLLISIONS}
+    for f in ctx.findings:
+        if (f["sev"] == "ADVISORY" or own_hotfix_warning(f, hotfix_id)
+                or (scope is not None and f["card"] is not None and f["card"] not in scope)
+                or (f["card"] in (scope or ()) and f["code"] in exempt)):
+            continue
+        codes.add(f["code"])
+    return sorted(codes)
+
+
+def require_clean(ctx, scope=None, *, hotfix_id=None, exempt=()):
+    codes = blockers(ctx, scope, hotfix_id=hotfix_id, exempt=exempt)
+    if codes:
         raise ValueError("先处理全局阻断或撞号，再重新检查：" + "、".join(codes))
+
+
+def require_card_clean(ctx, args):
+    """按操作确定检查范围：领取看本卡、前置与逾期 Hotfix，交接、交还、重新关联只看本卡，同步看全局。
+
+    取消只看全局问题：本卡内容有错时更需要能够取消；卡片不存在或无法读取时仍须先处理。
+    """
+    cid = args.card
+    if args.sync:
+        return require_clean(ctx)
+    if args.cancel and cid in ctx.paths:
+        return require_clean(ctx, ())
+    scope = {cid}
+    if args.claim:
+        scope.update((ctx.all_ids.get(cid) or {}).get("depends_on") or [])
+        scope.update(f["card"] for f in ctx.findings if f["code"] == "HOTFIX_OPEN" and f["card"])
+    require_clean(ctx, scope, hotfix_id=cid, exempt=RELINKABLE if args.relink else ())
 
 
 def sync_gaps(ctx, card, cid, track, target, git):
     """同步前逐项列出未满足条件，供执行者直接定位缺口。"""
     proof = proof_of(card, track)
-    checks = proof.get("checks") or []
     note = handoff_of(card)
+    light = is_light(card)
+    accepting = target == ("closed" if light else ACCEPTANCE_STATE[track])
     gaps = []
     if not git["snapshot"]:
         gaps.append("工作区快照不可核对")
-    elif target == "closed" and not closure_matches(card, git):
-        gaps.append(CLOSURE_RECHECK)
-    elif target == ACCEPTANCE_STATE[track]:
+    elif accepting:
         state = evidence_state(card, track, git)
         if state != "match":
-            gaps.append("实测%s，测试后用 --checkpoint 的 evidence_run_id 绑定当前实现"
-                        % ("已过期" if state == "stale" else "未绑定"))
-    if (not checks or proof.get("result") is not True
-            or any(c.get("result") is not True for c in checks)):
-        gaps.append("验收项或总结果未全部为 true")
-    if not all(str(proof.get(k) or "").strip() for k in ("user_quote", "signoff")):
+            changed = changed_since(ctx, card, git) if state == "stale" else []
+            gaps.append("实测%s，测试后用 --checkpoint 的 evidence_run_id 绑定当前实现%s"
+                        % ("已过期" if state == "stale" else "未绑定",
+                           "（实测后变化：%s；同一工作树的其他改动也计入，并行开发请每卡使用独立 git worktree）"
+                           % ("、".join(changed[:5]) + ("等 %d 个" % len(changed) if len(changed) > 5 else ""))
+                           if changed else ""))
+    elif target == "closed" and not closure_matches(card, git):
+        gaps.append(CLOSURE_RECHECK)
+    if proof.get("result") is not True or not checks_accepted(card):
+        gaps.append("验收项或总结果未全部为 true" + ("" if light else
+                    "；用户知情接受的未满足项保持 false，并写明 gap（为何现在不能满足），至少一项须为 true"))
+    if card.get("created") and "contract" not in seal_of(card):
+        gaps.append('缺少封记字段，按卡片模板补回 "seal": {"contract": 1}')
+    if light:  # 轻量卡以实测与合入授权为准，不单独签收
+        if light_gap(card):
+            gaps.append("尚未写明原因与改动")
+    elif not all(str(proof.get(k) or "").strip() for k in ("user_quote", "signoff")):
         gaps.append("缺少人工确认原话或签署人")
-    elif target == ACCEPTANCE_STATE[track] and not signoff_matches(proof):
+    elif accepting and not signoff_matches(proof):
         # 验收轮次以实测流水区分：换绑新流水后须取得并记录本轮确认，原话可以相同。
         gaps.append("人工确认未对应当前实测流水，取得本轮确认后将 signoff_run_id 记为 %s"
                     % (str(proof.get("run_id") or "").strip() or "当前 run_id"))
@@ -248,7 +284,7 @@ def sync_gaps(ctx, card, cid, track, target, git):
         gaps.append("存在交接阻塞")
     if note.get("pending_decisions"):
         gaps.append("存在待决定事项")
-    codes = sorted({f["code"] for f in ctx.findings if f["card"] == cid and f["sev"] == "ADVISORY"})
+    codes = sorted({f["code"] for f in ctx.findings if f["card"] == cid and f["code"] in SYNC_BLOCKERS})
     if codes:
         gaps.append("本卡提示 " + "、".join(codes))
     return gaps
@@ -287,6 +323,112 @@ def bind_run(note, proof, run, git):
     note["tested"] = dict(snapshot=git["snapshot"], run_id=run, checks=checks, head=git["head"])
 
 
+def patch_of(ctx, old, new, paths):
+    """两个提交间指定文件的增删行摘要；忽略行号与上下文，使同一改动落在前进后的主干上仍可识别。"""
+    done = subprocess.run(["git", "diff", "--binary", "-U0", "--no-color", "--no-ext-diff", "--no-textconv",
+                           "--no-renames", "--relative", old, new, "--"] + paths,
+                          cwd=str(ctx.root), stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+    if done.returncode:
+        return None
+    return hashlib.sha256(b"\n".join(line for line in done.stdout.split(b"\n")
+                                     if not line.startswith((b"index ", b"@@ ")))).hexdigest()
+
+
+def same_change(ctx, old, new, exempt=()):
+    """new 是否原样带入 old 所交付的改动：与合入提交自身的差异，或自分叉点以来的差异一致。
+
+    exempt 中的收口文档会被后续卡继续改写，不参与比较；只改了这些文件时照常比较。
+    """
+    base = (ctx.git_out("merge-base", old, new) or "").strip()
+    names = ctx.git_out("diff", "--no-ext-diff", "--no-renames", "--relative", "--name-only", "-z",
+                        base, old, "--", ".") if base else None
+    paths = [n for n in (names or "").split("\0") if n and implementation_file(n)]
+    paths = [n for n in paths if n not in exempt] or paths
+    if not paths or len(paths) > 1000:
+        return False
+    wanted = patch_of(ctx, base, old, paths)
+    return wanted is not None and wanted in (patch_of(ctx, new + "^", new, paths), patch_of(ctx, base, new, paths))
+
+
+def branch_tips(ctx, old, cid):
+    """包含原提交的分支末端，以及其他卡的交付提交：squash 带入的是整条分支，不是单张卡。"""
+    names = (ctx.git_out("for-each-ref", "--contains", old, "--format=%(objectname)",
+                         "refs/heads", "refs/remotes") or "").split()
+    for other, card in sorted(ctx.all_ids.items()):
+        sync = card.get("sync") if other != cid and isinstance(card.get("sync"), dict) else {}
+        moved = sync.get("relinked") if isinstance(sync.get("relinked"), list) else []
+        names += [sync.get("commit")] + [r.get("from") for r in moved if isinstance(r, dict)]
+    tips = []
+    for name in names:
+        tip = full_commit(ctx, name)
+        if tip and tip != old and tip not in tips and (ctx.git_out("merge-base", old, tip) or "").strip() == old:
+            tips.append(tip)
+    return tips[:20]
+
+
+def relink(ctx, card, cid, track, commit, quote):
+    """squash 或 rebase 合入后，把终态卡重新关联到主干上的对应提交。"""
+    if card["status"] not in CLOSED:
+        raise ValueError("只有 closed/completed 卡需要重新关联提交")
+    broken = seal_issue(card, track)
+    if broken:
+        raise ValueError("先处理封记问题：" + broken)
+    sync = card.setdefault("sync", {})
+    old = str(sync.get("commit") or "").strip()
+    new = (ctx.git_out("rev-parse", "--verify", "--quiet", commit + "^{commit}") or "").strip()
+    if not re.fullmatch(r"[0-9a-fA-F]{7,64}", commit) or not new.startswith(commit.lower()):
+        raise ValueError("--relink 须为可解析的提交号，不接受 HEAD、分支或标签")
+    if old and ctx.commit_state(old) == "ancestor":
+        raise ValueError("现有 sync.commit 已在当前历史中，无需重新关联")
+    if ctx.commit_state(new) != "ancestor":
+        raise ValueError("目标提交不在当前历史中")
+    origin = (ctx.git_out("rev-parse", "--verify", "--quiet", old + "^{commit}") or "").strip() if old else ""
+    entry = {"from": old, "to": new, "date": ctx.today}
+    whole = None
+    if origin and not same_change(ctx, origin, new, closure_docs(ctx, card)):
+        # 原提交是分支末端的祖先；末端整体被带入时，与普通合并让原提交成为祖先等价。
+        whole = next((t for t in branch_tips(ctx, origin, cid) if same_change(ctx, t, new, {"CHANGELOG.md"})), "")
+    if origin and whole is None:
+        entry["basis"] = "同一改动"
+    elif whole:
+        entry.update(basis="所在分支整体合入", via=whole)
+    elif str(quote or "").strip():
+        entry.update(basis="人工确认", user_quote=quote.strip())
+    else:
+        raise ValueError("无法核对两个提交的改动一致（原提交不可见，或合入时改动有调整）。请用户核对合入结果，"
+                         "取得确认后加 --confirm-quote 原话")
+    sync["commit"] = new
+    sync.setdefault("relinked", []).append(entry)
+    seal(card, track, ctx.today)
+
+
+def cancel(ctx, card, cid, reason, quote):
+    """人工决定不再推进：保留卡号、理由与原话。已交付的卡不能取消。"""
+    if not str(quote or "").strip():
+        raise ValueError("取消须由用户决定，请取得确认后加 --confirm-quote 原话")
+    card["cancellation"] = {"date": ctx.today, "from_status": card["status"], "reason": reason.strip(),
+                            "user_quote": quote.strip()}
+    card["status"] = CANCELLED
+    card.pop("owner", None)
+
+
+def write_notes(ctx, args):
+    """写入成功后值得执行者知道、但不构成问题的事实。"""
+    notes = []
+    active = [(cid, c) for cid, c in sorted(ctx.all_ids.items())
+              if cid != args.card and ctx.paths.get(cid, "").startswith("docs/devel/")]
+    if args.claim:
+        busy = [cid for cid, c in active if c.get("status") == "in_progress"]
+        if busy:
+            notes.append("同一工作树还有进行中的 %s：任一卡的改动都会使其他卡的实测过期，并行开发请为每卡建立独立 "
+                         "git worktree" % "、".join(busy))
+    if args.cancel:
+        waiting = [cid for cid, c in active if args.card in (c.get("depends_on") or [])]
+        if waiting:
+            notes.append("%s 依赖本卡，须调整依赖后才能开工" % "、".join(waiting))
+    return notes
+
+
 def update_card(ctx, args):
     cid = args.card
     rel = ctx.paths[cid]
@@ -294,22 +436,32 @@ def update_card(ctx, args):
     card = copy.deepcopy(ctx.load_json(rel))
     owner = card.get("owner")
     actor = args.claim or args.unclaim or args.actor
-    if owner and actor != owner:
+    if args.relink:
+        relink(ctx, card, cid, track, args.relink.strip(), args.confirm_quote)
+    elif owner and actor != owner:
         raise ValueError("执行者不匹配，请先由原执行者交还")
-    if card["status"] in CLOSED:
+    elif card["status"] in SETTLED:
         raise ValueError("终态卡不再接受协作写入")
-    if args.unclaim:
+    elif args.cancel:
+        cancel(ctx, card, cid, args.cancel, args.confirm_quote)
+        seal(card, track, ctx.today)
+    elif args.unclaim:
         if not owner:
             raise ValueError("当前没有执行者")
         card.pop("owner")
     elif args.claim:
         row = progress(ctx, card, cid, track)
-        if (row["reasons"] or row["phase"] == "decision"
-                or card["status"] not in ("pending", "in_progress", "draft", "rejected")
-                or not args.claim.strip()):
-            raise ValueError("依赖、状态或阻塞条件不允许领取")
+        why = row["reasons"] + (["存在待决定事项"] if row["phase"] == "decision" else [])
+        if card["status"] not in ("pending", "in_progress", "draft", "rejected"):
+            why.append("状态为 " + card["status"])
+        if why:
+            raise ValueError("依赖、状态或阻塞条件不允许领取：" + "、".join(why))
         card["owner"] = args.claim
         card["status"] = "in_progress"
+        if is_light(card) and not handoff_of(card).get("base"):  # 轻量卡关闭时据此核对实际改动
+            card["handoff"] = dict(handoff_of(card), base=workspace(ctx)["head"])
+        if "contract" in seal_of(card):
+            card["seal"] = {"contract": card["seal"]["contract"]}
     elif args.checkpoint:
         fields = json.loads(Path(args.checkpoint).read_text(encoding="utf-8"))
         if not isinstance(fields, dict) or not fields or set(fields) - HANDOFF_FIELDS:
@@ -343,6 +495,7 @@ def update_card(ctx, args):
             card["handoff"]["accepted"] = acceptance_digest(card, git)
         if args.to in CLOSED:
             card.pop("owner", None)
+        seal(card, track, ctx.today)
     updates = {rel: card}
     if card["status"] != ctx.load_json(rel)["status"]:
         idx_rel = "docs/devel/%s/index.json" % track
@@ -365,6 +518,8 @@ def record_gates(ctx, cards, selected=None, preflight_git=None):
         prev = actual.get("gate") if isinstance(actual.get("gate"), dict) else {}
         gate = {"tool": "adflow-verify", "version": VERSION,
                 "ran_at": ctx.today, "exit_code": code}
+        if actual.get("rejections"):
+            gate["rejection_count"] = len(actual["rejections"])
         if cid == ctx.proposed_id:
             # 同时记下预检时的真实状态，回执据此显示 from → to，不靠推断。
             gate["from_status"] = actual.get("status")
@@ -422,13 +577,17 @@ def render_receipt(ctx, card, cid, rel, track, code):
                  cell(target.get("design_topic"))),
              "", "| 验收项 | 结果 | 证据 |", "|---|---|---|"]
     checks = checks_of(card)
-    lines += ["| %s | %s | %s |" % (cell(c.get("item")), mark(c.get("result")), cell(c.get("evidence")))
+    gaps = [] if is_light(card) else [c for c in checks if known_gap(c)]
+    lines += ["| %s | %s | %s |" % (cell(c.get("item")), mark(c.get("result")) + (" 已知缺口" if c in gaps else ""),
+                                    cell(c.get("evidence")) + ("；缺口：" + cell(known_gap(c)) if c in gaps else ""))
               for c in checks] or ["| （未定义验收项） | — | — |"]
     lines.append("")
 
     gate_bits = ["复核 Exit %d" % code]
     if gate.get("exit_code") is not None:
-        gate_bits.append("gate 记录 Exit %s（%s）" % (gate.get("exit_code"), cell(gate.get("ran_at"))))
+        past = status not in CLOSED and len(card.get("rejections") or []) > gate.get("rejection_count", 0)
+        gate_bits.append("gate 记录 Exit %s（%s%s）" % (gate.get("exit_code"), cell(gate.get("ran_at")),
+                                                    "，驳回前" if past else ""))
     gate_bits += ["run_id %s" % cell(proof.get("run_id")), issue_summary(ctx, cid)]
     lines.append("- 门禁：" + " · ".join(gate_bits))
 
@@ -437,9 +596,15 @@ def render_receipt(ctx, card, cid, rel, track, code):
     commit = str(sync.get("commit") or "")
     if re.fullmatch(r"[0-9a-f]{8,40}", commit):
         commit = commit[:7]
-    sync_bits = ["commit %s" % (cell(commit) if commit else "缺失" if done else "待回填")]
+    sync_bits = ["commit %s" % (cell(commit) if commit else "缺失" if done else "—" if status == CANCELLED else "待回填")]
     quote = str(proof.get("user_quote") or "").strip()
-    if status == "rejected":
+    if status == CANCELLED:
+        note = card.get("cancellation") if isinstance(card.get("cancellation"), dict) else {}
+        human = "已取消（%s）：%s「%s」" % (cell(note.get("date")), cell(note.get("reason")), cell(note.get("user_quote")))
+    elif is_light(card) and not quote:
+        human = ("轻量卡，不单独签收；合入仍须授权" if done else
+                 "轻量卡，用户要求先看时待其确认，否则实测后可直接关闭；合入仍须授权")
+    elif status == "rejected":
         human = "已驳回，返工后重新请求确认"
     elif quote:
         human = "「%s」— %s" % (cell(quote), cell(proof.get("signoff")))
@@ -447,7 +612,14 @@ def render_receipt(ctx, card, cid, rel, track, code):
             human += " · 确认流水 %s" % cell(proof.get("signoff_run_id"))
     else:
         human = "待人工确认"
-    if track == "change":
+    if gaps and status not in (CANCELLED, "rejected"):
+        human += " · 含 %d 项已知缺口：%s" % (len(gaps), "、".join(cell(c.get("item")) for c in gaps))
+    if status == CANCELLED or is_light(card):
+        delta = "；".join(cell(c.get("after")) for c in card.get("changes") or []
+                         if isinstance(c, dict) and c.get("after")) or cell(card.get("why") or card.get("goal"))
+        if status == CANCELLED:
+            delta = "未收口交付（取消前 %s）" % cell((card.get("cancellation") or {}).get("from_status"))
+    elif track == "change":
         logged = mentions(ctx.read_text("CHANGELOG.md"), cid)
         sync_bits.append("CHANGELOG %s" % ("✓" if logged else "未登记" if done else "待登记"))
         design = card.get("design") if isinstance(card.get("design"), dict) else {}
@@ -473,7 +645,14 @@ def render_receipt(ctx, card, cid, rel, track, code):
         last = rejections[-1]
         lines.append("- 驳回：共 %d 次，最近 %s：%s" % (len(rejections), cell(last.get("date")),
                                                cell(last.get("reason"))))
+    done_light = light_delivery(ctx, card) if is_light(card) and not sync.get("relinked") else None
+    if done_light:
+        delta += "（实际 %d 个文件、%d 行）" % (len(done_light["files"]), done_light["lines"])
     lines.append("- 改动：" + delta)
+    late = changed_after_close(ctx, card, cid)
+    if late:
+        lines.append("- 收口后改动：%s%s，不在本卡验收范围" % (
+            "、".join(cell(n) for n in late[:5]), "等 %d 个文件" % len(late) if len(late) > 5 else ""))
     note = handoff_of(card)
     for key, field in (("未覆盖", "unverified"), ("需要你", "pending_decisions")):
         items = note.get(field)

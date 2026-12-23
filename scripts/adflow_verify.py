@@ -21,7 +21,7 @@ _SCRIPT_DIR = str(Path(__file__).resolve().parent)
 if _SCRIPT_DIR not in sys.path:
     sys.path.insert(0, _SCRIPT_DIR)
 
-VERSION = "1.10.1"
+VERSION = "1.11.0"
 
 from adflow.catalog import CHECKS, check_catalog, report, summarize  # noqa: E402
 from adflow.core import (  # noqa: E402
@@ -35,7 +35,7 @@ from adflow.ops import put_file, writer  # noqa: E402
 # 受管写入清单记录的操作输入：恢复时据此重算原命令，核对前提仍然成立。
 OP_KEYS = ("record", "card", "to", "actor", "claim", "unclaim", "sync", "scaffold", "apply",
            "track", "design_topic", "title", "card_version", "branch", "design_doc", "todo",
-           "milestone", "batch_items")
+           "milestone", "batch_items", "light", "cancel", "relink", "confirm_quote")
 
 
 def build_parser():
@@ -71,6 +71,7 @@ def build_parser():
     ap.add_argument("--design-doc", metavar="PATH", help="scaffold 计划挂接的设计文档；缺省按主题查找")
     ap.add_argument("--todo", metavar="TEXT", help="scaffold 计划拟从待办池删除的事项文本")
     ap.add_argument("--milestone", metavar="NAME", help="任务卡 scaffold 计划中的里程碑")
+    ap.add_argument("--light", action="store_true", help="建轻量 C 卡：不挂设计、不单独签收，实测后直接 closed")
     views = ap.add_mutually_exclusive_group()
     views.add_argument("--context", metavar="ID", help="按卡定位目标、设计、规则与验收条件")
     views.add_argument("--resume", metavar="ID", help="恢复执行上下文并比对实际工作区")
@@ -88,6 +89,9 @@ def build_parser():
     action.add_argument("--unclaim", metavar="NAME", help="交还本卡")
     action.add_argument("--checkpoint", metavar="FILE", help="按 JSON 输入保存交接信息")
     action.add_argument("--sync", action="store_true", help="使用已记录的成功预检同步本卡与总账状态")
+    action.add_argument("--cancel", metavar="REASON", help="经用户决定取消本卡，保留卡号与理由；须 --confirm-quote")
+    action.add_argument("--relink", metavar="COMMIT",
+                        help="squash/rebase 合入后把终态卡关联到主干提交；改动无法核对时须 --confirm-quote")
     action.add_argument("--recover", metavar="DIGEST", help="核对摘要并重验原操作前提后继续被中断的受管写入")
     ap.add_argument("--rollback", action="store_true",
                     help="与 --recover 搭配：撤回被中断操作已写入的文件并作废清单")
@@ -97,15 +101,19 @@ def build_parser():
     maintenance.add_argument("--clean", action="store_true", help="清理缓存，受保护目标先 --plan 再确认")
     ap.add_argument("--force", action="store_true", help="仅 --check-update 跳过 24 小时冷却")
     ap.add_argument("--target", action="append", help="--clean 目标 cache、backup、local，可重复或逗号分隔")
-    ap.add_argument("--confirm-quote", help="升级或执行受保护清理的用户确认原话")
+    ap.add_argument("--confirm-quote", help="升级、受保护清理、取消或重新关联提交的用户确认原话")
     return ap
+
+
+def edit_action(args):
+    return args.claim or args.unclaim or args.checkpoint or args.sync or args.cancel or args.relink
 
 
 def main(argv=None):
     ap = build_parser()
     args = ap.parse_args(argv)
     args.view = args.context or args.resume or args.review or args.ready or args.board
-    args.edit = args.claim or args.unclaim or args.checkpoint or args.sync
+    args.edit = edit_action(args)
     if any(v is not None and isinstance(v, str) and not v.strip()
            for k, v in vars(args).items() if k not in ("todo", "title", "design_topic", "card_version",
                                                          "branch", "milestone", "design_doc")):
@@ -123,8 +131,8 @@ def main(argv=None):
         ap.error("--check-code 需要 --list-checks")
     if args.force and not args.check_update or args.target and not args.clean:
         ap.error("--force 仅用于 --check-update，--target 仅用于 --clean")
-    if args.confirm_quote and not (args.upgrade or (args.clean and args.apply)):
-        ap.error("--confirm-quote 仅用于 --upgrade 或 --clean --apply")
+    if args.confirm_quote and not (args.upgrade or (args.clean and args.apply) or args.cancel or args.relink):
+        ap.error("--confirm-quote 仅用于 --upgrade、--clean --apply、--cancel 或 --relink")
     if args.check_update or args.upgrade or args.clean:
         permitted = {"json", "compact", "target_dir", "check_update", "clean", "upgrade",
                      "force", "target", "confirm_quote"}
@@ -143,21 +151,21 @@ def main(argv=None):
         ap.error("--batch/--apply 需要 --scaffold")
     if args.edit and (not args.card or args.receipt or args.record or bool(args.to) != args.sync):
         ap.error("协作写入需要 --card，只有 --sync 必须搭配 --to，且不能同时 --receipt/--record")
-    if args.actor and not (args.sync or args.checkpoint or (args.record and args.card)):
-        ap.error("--actor 仅用于本卡 --record/--checkpoint/--sync")
+    if args.actor and not (args.sync or args.checkpoint or args.cancel or (args.record and args.card)):
+        ap.error("--actor 仅用于本卡 --record/--checkpoint/--sync/--cancel")
     if args.warn_only and (args.view or args.edit or args.recover or args.list_checks
                            or args.next_id or args.topic is not None or args.scaffold):
         ap.error("协作查询及写入不支持 --warn-only")
     scaffold_args = (args.track, args.design_topic, args.title, args.card_version,
                      args.branch, args.design_doc, args.todo, args.milestone)
     if args.scaffold:
-        if args.plan == bool(args.apply) or (args.batch and any(scaffold_args)):
+        if args.plan == bool(args.apply) or (args.batch and (any(scaffold_args) or args.light)):
             ap.error("--scaffold 选择 --plan 或 --apply 摘要，--batch 不与单卡参数混用")
     elif args.plan:
         ap.error("--plan 需要 --scaffold new-card")
-    elif any(a is not None for a in scaffold_args):
+    elif args.light or any(a is not None for a in scaffold_args):
         ap.error("--track/--design-topic/--title/--card-version/--branch/--design-doc/--todo/"
-                 "--milestone 仅在 --scaffold 下使用")
+                 "--milestone/--light 仅在 --scaffold 下使用")
     if args.scope and args.topic is None:
         ap.error("--scope 需要 --topic")
     if args.rollback and not args.recover:
@@ -170,7 +178,8 @@ def main(argv=None):
         else:
             print("adflow-verify v%s  checks=%d" % (VERSION, len(catalog)))
             for item in catalog:
-                print("%-24s %-9s %s" % (item["code"], item["severity"], item["meaning"]))
+                also = "（同时拒绝本卡 --sync）" if item["severity"] == "ADVISORY" and item["blocks_sync"] else ""
+                print("%-24s %-9s %s%s" % (item["code"], item["severity"], item["meaning"], also))
                 print("    ↳ 修复: %s" % item["hint"])
         return 0
     if args.topic is not None and not TOPIC_NAME_RE.fullmatch(args.topic):
@@ -254,7 +263,7 @@ def replay(shadow, op):
         if key in OP_KEYS:
             setattr(args, key, value)
     args.view = None
-    args.edit = args.claim or args.unclaim or args.checkpoint or args.sync
+    args.edit = edit_action(args)
     shadow.focus = args.card
     shadow.compact = False
     with redirect_stdout(io.StringIO()):
@@ -295,12 +304,12 @@ def execute(ctx, args):
                 text = "\n".join(lines + [data["scope"]])
             payload = ({key: data}, text + "\n" + issue_summary(ctx, ctx.focus), [])
         if args.edit:
-            from adflow.ops import after_write, require_clean, update_card
-            # 交接与交还只写本卡，不因其他卡的错误丢失现场；领取和同步仍要求全局无阻断。
-            require_clean(ctx, args.card if args.checkpoint or args.unclaim else None,
-                          hotfix_id=args.card if args.claim or args.checkpoint or args.unclaim else None)
+            from adflow.ops import after_write, require_card_clean, update_card, write_notes
+            require_card_clean(ctx, args)
             update_card(ctx, args)
-            return after_write(ctx, args, {"updated": args.card}, "已更新 " + args.card)
+            notes = write_notes(ctx, args)
+            return after_write(ctx, args, dict({"updated": args.card}, **({"notes": notes} if notes else {})),
+                               "\n".join(["已更新 " + args.card] + notes))
         preflight_git = None
         if args.to == "closed" and ctx.proposed_id:
             from adflow.views import CLOSURE_RECHECK, closure_matches, workspace

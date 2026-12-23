@@ -14,7 +14,7 @@ from .core import (
     STANDARD_FILES, TOPIC_NAME_RE, TOPIC_RE,
     digest, disk_rel, encoded, is_readme, ledger_cards, ledger_rel, norm_version,
 )
-from .ops import destinations, file_hash, require_clean, write_group
+from .ops import blockers, file_hash, require_clean, write_group
 from .query import next_id
 
 # ---- 建卡只读计划（A6）----
@@ -23,6 +23,23 @@ SCAFFOLD_TOPIC_KEY = {"change": "changes", "task": "tasks"}
 SCAFFOLD_TEMPLATE = {"change": "change_template", "task": "task_template"}
 SCAFFOLD_REQUIRED = (("design_topic", "设计主题"), ("title", "标题"),
                      ("card_version", "发布批次"), ("branch", "执行分支"))
+# 建卡后须填写或删去的字段；只提示卡片中实际存在的，旧模板的 precheck、callback 照旧提示。
+SCAFFOLD_FILL = {
+    "change": ("precheck", "callback", "implements", "related", "why", "not_doing", "symptom", "reproduce",
+               "root_cause", "changes", "design", "regression_test"),
+    "task": ("precheck", "callback", "implements", "related", "tasks", "goal", "not_doing", "shared",
+             "prototype", "decisions")}
+LIGHT_OMITS = {"design", "precheck", "callback", "rejections", "is_hotfix", "implements", "related", "not_doing",
+               "symptom", "reproduce", "root_cause", "regression_test"}
+
+
+def design_version(ctx, doc):
+    """设计文档最近一次提交的提交号与日期；尚未提交或有未提交的修改时留空，不记录与正文不符的版本。"""
+    if ctx.git_out("status", "--porcelain", "--", doc) == "":
+        last = (ctx.git_out("log", "-1", "--format=%H %cd", "--date=short", "--", doc) or "").split()
+        if len(last) == 2:
+            return {"commit": last[0], "date": last[1]}
+    return {"commit": "", "date": ""}
 
 
 def design_status(ctx, doc):
@@ -94,7 +111,13 @@ def scaffold_plan(ctx, args, allocation=None):
     template = STANDARD_FILES[SCAFFOLD_TEMPLATE[track]]
     index_rel = "docs/devel/%s/index.json" % track
     card_rel = "docs/devel/%s/%s.json" % (track, card_id)
-    missing = [label for name, label in SCAFFOLD_REQUIRED if not (getattr(args, name) or "").strip()]
+    light = bool(getattr(args, "light", False))
+    missing = [label for name, label in SCAFFOLD_REQUIRED if not (getattr(args, name) or "").strip()
+               and not (light and name == "design_topic")]
+    if light and track != "change":
+        missing.append("轻量流程仅用于变更卡")
+    if light and (args.design_topic or args.design_doc):
+        missing.append("轻量卡不挂接设计；需要改动设计规则时请建标准 C 卡")
     if track == "change" and args.milestone:
         missing.append("变更卡不使用里程碑")
     if track == "task" and not (args.milestone or "").strip():
@@ -127,7 +150,9 @@ def scaffold_plan(ctx, args, allocation=None):
             elif choices:
                 missing.append("design_doc（多个候选，请明确指定现行基线）")
             else:
-                missing.append("design_doc（主题 %s 未在现行设计正文中命中）" % args.design_topic)
+                missing.append("design_doc（主题 %s 的设计 %s 尚未批准，状态改为 baseline 后才能建卡）" % (
+                    args.design_topic, candidates[0]["doc"]) if candidates else
+                    "design_doc（主题 %s 未在现行设计正文中命中）" % args.design_topic)
         if anchor_ok:
             baseline = design_status(ctx, design_doc)
             if baseline == "unapproved":
@@ -140,6 +165,16 @@ def scaffold_plan(ctx, args, allocation=None):
     card = copy.deepcopy(tpl)
     fields = getattr(args, "fields", {})
     card.update(copy.deepcopy(fields))
+    if light:
+        # 一条记录：只留原因、改动、一项实测与提交，不含设计回写、回调与签收字段。
+        card = {k: v for k, v in card.items() if k not in LIGHT_OMITS}
+        card["lane"] = "light"
+        card.update({"why": "", "changes": [{"before": "", "after": ""}]}, **copy.deepcopy(fields))
+        card["target"] = {}
+        card["sync"] = {"commit": ""}
+        proof = card.get("verification") if isinstance(card.get("verification"), dict) else {}
+        card["verification"] = {"result": None, "run_id": "", "checks": (proof.get("checks") or [])[:1]}
+    card["created"] = ctx.today
     card["id"] = card_id
     card["status"] = card.get("status") or ("draft" if track == "change" else "pending")
     if args.title:
@@ -155,10 +190,12 @@ def scaffold_plan(ctx, args, allocation=None):
         target["design_topic"] = args.design_topic
         if design_doc:
             target["design_doc"] = design_doc
-    if track == "change" and isinstance(card.get("design"), dict):
-        if args.design_topic:
+        if anchor_ok and "design_version" in target:
+            target["design_version"] = design_version(ctx, design_doc)
+    if track == "change" and isinstance(card.get("design"), dict):  # 新模板只在 target 记设计位置
+        if args.design_topic and "topic" in card["design"]:
             card["design"]["topic"] = args.design_topic
-        if design_doc:
+        if design_doc and "doc" in card["design"]:
             card["design"]["doc"] = design_doc
     if track == "task":
         card["milestone"] = args.milestone
@@ -171,7 +208,9 @@ def scaffold_plan(ctx, args, allocation=None):
     if isinstance(index, dict) and key not in index and "cards" in index:
         key = "cards"  # 兼容旧布局的 cards 键
     entry = {field: card.get(field) for field in ("status", "title", "version", "branch")}
-    entry.update(file=card_rel, topic=args.design_topic)
+    entry.update(file=card_rel)
+    if args.design_topic or not light:
+        entry["topic"] = args.design_topic
     if track == "task":
         entry.update(milestone=args.milestone, depends_on=card.get("depends_on", []))
     if track == "task" and args.milestone and isinstance(index, dict):
@@ -194,6 +233,7 @@ def scaffold_plan(ctx, args, allocation=None):
                   "key": SCAFFOLD_TOPIC_KEY[track], "card": card_id}
     todo, row = todo_match(ctx, args.todo, track, missing) if args.todo is not None else (None, None)
 
+    version = (card.get("target") or {}).get("design_version")
     data = {"action": "new-card", "track": track, "card_id": card_id,
             "next_id_basis": basis, "template": template,
             "design": {"doc": design_doc, "topic": args.design_topic, "anchor_ok": anchor_ok},
@@ -201,9 +241,11 @@ def scaffold_plan(ctx, args, allocation=None):
             "milestone": args.milestone if track == "task" else None,
             "baseline": baseline, "candidates": candidates, "todo_row": row,
             "missing": missing, "executable": not missing,
-            "complete_before_work": ["target.module", "precheck", "callback"] +
-            (["tasks", "goal", "acceptance.checks"] if track == "task"
-             else ["why", "changes", "design", "verification.checks"])}
+            "complete_before_work": ["why", "changes", "verification.checks"] if light else
+            ["target.module"] + (["target.design_version"] if isinstance(version, dict) and not version.get("commit")
+                                 else []) +
+            [k for k in SCAFFOLD_FILL[track] if k in card] +
+            ["acceptance.checks" if track == "task" else "verification.checks"]}
 
     basis_text = ("当前最大 %s 位于 %s" % (basis["max"], "、".join(basis["found_in"]))
                   if basis.get("max") else "未发现既有卡号")
@@ -240,7 +282,8 @@ def plan_inputs(args):
     inputs = []
     keys = ("track", "title", "design_topic", "design_doc", "card_version", "branch", "milestone", "todo")
     for item in items:
-        if (not isinstance(item, dict) or set(item) - set(keys) - {"fields"}
+        if (not isinstance(item, dict) or set(item) - set(keys) - {"fields", "light"}
+                or not isinstance(item.get("light", False), bool)
                 or any(not isinstance(item[k], str) for k in keys if k in item)
                 or item.get("track") not in ("change", "task")):
             raise ValueError("批量条目须指定 track，并使用建卡选项对应的字符串字段")
@@ -252,7 +295,8 @@ def plan_inputs(args):
                 or not isinstance(fields.get("depends_on", []), list)
                 or any(not isinstance(dep, str) for dep in fields.get("depends_on", []))):
             raise ValueError("批量业务字段无效，不允许预填完成或验收结果")
-        inputs.append(argparse.Namespace(fields=fields, **{k: item.get(k) for k in keys}))
+        inputs.append(argparse.Namespace(fields=fields, light=item.get("light", False),
+                                         **{k: item.get(k) for k in keys}))
     return inputs
 
 
@@ -282,16 +326,22 @@ def prepare_scaffolds(ctx, args):
                if rel.startswith("docs/devel/") or rel.startswith("docs/standards/")}
     summary["plan_id"] = digest([str(ctx.root), ctx.git_out("rev-parse", "HEAD"),
                                  ctx.git_out("symbolic-ref", "-q", "HEAD"), sources, plans])
+    # 能否落盘由工具一次算清：其他卡自身的问题与未闭环 Hotfix 不妨碍登记新卡，全局错误与撞号仍阻断。
+    summary["blocked_by"] = blockers(ctx, ())
+    ready = summary["executable"]
+    summary["executable"] = ready and not summary["blocked_by"]
     summary["gate_exit"] = summarize(ctx)[2]
     if args.apply:
-        require_clean(ctx, creating=True)
-        if args.apply != summary["plan_id"] or not summary["executable"]:
+        require_clean(ctx, ())
+        if args.apply != summary["plan_id"] or not ready:
             raise ValueError("预览不存在、输入已变或计划不可执行，请重新生成计划")
         write_group(ctx, scaffold_updates(ctx, plans))
         return {"applied": [p["card_id"] for p in plans]}, "已建卡 " + ", ".join(p["card_id"] for p in plans)
     if args.compact:
         for p in plans:
             del p["writes"][0]["content"]
+    if summary["blocked_by"]:
+        descriptions.append("暂不可落盘，先处理：" + "、".join(summary["blocked_by"]))
     return summary, "\n".join(descriptions) + "\n计划摘要 " + summary["plan_id"]
 
 
@@ -312,14 +362,15 @@ def scaffold_updates(ctx, plans):
         idx[register["collection"]].update(register["entry"])
         idx["updated_at"] = ctx.today
         topic = plan["topics"]
-        info = idx.setdefault("topics", {}).setdefault(topic["topic"], {})
-        if not isinstance(info, dict) or info.get("design_doc", plan["design"]["doc"]) != plan["design"]["doc"]:
-            raise ValueError("主题设计登记冲突")
-        info["design_doc"] = plan["design"]["doc"]
-        members = info.setdefault(topic["key"], [])
-        if not isinstance(members, list) or cid in members:
-            raise ValueError("主题成员登记冲突")
-        members.append(cid)
+        if topic:
+            info = idx.setdefault("topics", {}).setdefault(topic["topic"], {})
+            if not isinstance(info, dict) or info.get("design_doc", plan["design"]["doc"]) != plan["design"]["doc"]:
+                raise ValueError("主题设计登记冲突")
+            info["design_doc"] = plan["design"]["doc"]
+            members = info.setdefault(topic["key"], [])
+            if not isinstance(members, list) or cid in members:
+                raise ValueError("主题成员登记冲突")
+            members.append(cid)
         if plan["milestone"]:
             milestones = idx.setdefault("milestones", {})
             if not isinstance(milestones, dict):
@@ -346,7 +397,7 @@ def scaffold_updates(ctx, plans):
         else:
             shadow._text_cache[rel] = value
     audit(shadow)
-    require_clean(shadow, creating=True)
+    require_clean(shadow, {p["card_id"] for p in plans})
     if any(f["code"] == "DEP_CYCLE" for f in shadow.findings):
         raise ValueError("请先处理任务依赖环")
     return updates
