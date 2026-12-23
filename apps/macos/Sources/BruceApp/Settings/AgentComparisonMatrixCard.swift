@@ -12,24 +12,19 @@ struct AgentComparisonMatrixCard: View {
             VStack(alignment: .leading, spacing: 12) {
                 // 顶部标题
                 HStack(alignment: .center, spacing: 10) {
-                    VStack(alignment: .leading, spacing: 2) {
-                        HStack(spacing: 6) {
-                            Text("Agent 表现")
-                                .font(.system(size: 13.5, weight: .semibold))
-                                .foregroundStyle(SettingsDemoTokens.text)
-                            Text("\(agents.count) 个活跃")
-                                .font(.system(size: 10.5, weight: .medium))
-                                .foregroundStyle(SettingsDemoTokens.accent)
-                                .padding(.horizontal, 6)
-                                .padding(.vertical, 1.5)
-                                .background(
-                                    SettingsDemoTokens.accent.opacity(0.12),
-                                    in: RoundedRectangle(cornerRadius: 4, style: .continuous)
-                                )
-                        }
-                        Text("透视各 Agent 用量占比、Token 结构与关联工程")
-                            .font(.system(size: 11.5))
-                            .foregroundStyle(SettingsDemoTokens.text2)
+                    HStack(spacing: 6) {
+                        Text("Agent 表现")
+                            .font(.system(size: 13.5, weight: .semibold))
+                            .foregroundStyle(SettingsDemoTokens.text)
+                        Text("\(agents.count) 个活跃")
+                            .font(.system(size: 10.5, weight: .medium))
+                            .foregroundStyle(SettingsDemoTokens.accent)
+                            .padding(.horizontal, 6)
+                            .padding(.vertical, 1.5)
+                            .background(
+                                SettingsDemoTokens.accent.opacity(0.12),
+                                in: RoundedRectangle(cornerRadius: 4, style: .continuous)
+                            )
                     }
                     Spacer()
                 }

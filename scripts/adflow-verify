@@ -2,7 +2,7 @@
 # adflow-verify —— ad-flow 流程纪律校验层的薄封装。
 # 用法：adflow-verify [target_dir=.] [--json] [--warn-only] [--mode init]
 #       [--card ID [--to verified|closed|completed]] [--record] [--release VERSION]
-#       [--card ID --receipt]
+#       [--card ID --receipt | --cancel REASON | --relink COMMIT]
 #       [--context ID | --resume ID | --review ID [--base REF] | --ready | --board]
 # 显式写入、批量计划和中断恢复见 --help 和项目 docs/README.md。
 # 退出码：0 干净 / 4 确定性违规（阻断）/ 6 仅软告警。

@@ -1012,7 +1012,7 @@ html[data-motion="off"] #panel.curtain-exit {
   height: 100vh;
 }
 
-/* 内容区 (mac: 水平 24 / 垂直 18, crumb · 标题 · 面板内容之间恒为 14 间距) */
+/* 内容区 (mac: 水平 24 / 垂直 18, 标题与面板内容之间恒为 14 间距) */
 .content-scroll {
   flex: 1;
   overflow-y: auto;
@@ -1021,11 +1021,6 @@ html[data-motion="off"] #panel.curtain-exit {
 }
 
 .pane-header {
-  margin-bottom: 14px;
-}
-.crumb {
-  font-size: 11px;
-  color: var(--text-3);
   margin-bottom: 14px;
 }
 .pane-title {
@@ -1875,10 +1870,8 @@ details summary {
 .settings-status { font-size: 12px; color: var(--text-2); margin-bottom: 14px; }
 .settings-status:empty { display: none; }
 .settings-status[data-tone="warn"] { color: #ff9f0a; }
-/* mac 开关旁的「已开启 / 已关闭」状态字 (12.5pt, 开启为 ok 绿) */
+/* 开关包装容器 (C145/C281: 开合位置即唯一状态表达, 不再渲染状态字) */
 .toggle-with-state { display: inline-flex; align-items: center; gap: 8px; }
-.toggle-state { font-size: 12.5px; color: var(--text-3); }
-.toggle-state.on { color: var(--ok); }
 
 /* ==========================================================================
    PART 3: Nothing 点阵主题覆盖 (仅看板; 1:1 对齐 mac Nothing 分支 dark 侧)

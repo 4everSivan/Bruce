@@ -276,8 +276,9 @@
 
   function buildRequestLog(host) {
     host.replaceChildren();
-    const intro = card(host, "请求日志");
-    intro.append(node("p", "只读本机请求台账，保留最近 30 天；打开此页不会启动全量采集。", { class: "hint" }));
+    const intro = node("p", "本机会话日志 · 保留 30 天", { class: "hint" });
+    intro.title = "只读本机请求台账，不包含未落盘的失败请求；明细保留最近 30 天；打开此页不会启动全量采集。";
+    host.append(intro);
 
     const toolbar = card(host);
     toolbar.classList.add("requestlog-toolbar");

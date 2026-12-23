@@ -62,7 +62,6 @@ struct SettingsView: View {
                 ScrollViewReader { scroll in
                     ScrollView {
                         VStack(alignment: .leading, spacing: 14) {
-                            crumb("设置 / \(category.title)")
                             paneTitle(category.title)
                             paneContent
                         }

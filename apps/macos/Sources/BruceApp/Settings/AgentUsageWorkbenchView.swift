@@ -191,10 +191,7 @@ struct AgentUsageWorkbenchView: View {
                 .padding(.leading, 2)
 
             FluentCard {
-                FluentRow(
-                    "Rust Collector",
-                    sub: "扫描本机会话目录并计算 Token 增量缓存与指纹"
-                ) {
+                FluentRow("Rust Collector") {
                     HStack(spacing: 6) {
                         FluentStatusDot(level: rustAvailable ? .ok : .warn)
                         Text(rustAvailable ? "可用" : "不可用")
@@ -206,12 +203,11 @@ struct AgentUsageWorkbenchView: View {
                 }
 
                 if sessionProbes.isEmpty {
-                    FluentRow("尚未检查", sub: "点击下方重新检查", divided: true)
+                    FluentRow("尚未检查", divided: true)
                 } else {
                     ForEach(Array(sessionProbes.enumerated()), id: \.offset) { _, probe in
                         FluentRow(
                             probe.detail ?? "会话源",
-                            sub: probe.kind == .sessionDirectory ? "本机会话目录" : "本机数据库",
                             divided: true
                         ) {
                             HStack(spacing: 6) {
@@ -259,7 +255,7 @@ struct AgentUsageWorkbenchView: View {
                 }
 
                 HStack {
-                    Text("所有会话仅在本机分析，绝不上报远程服务器")
+                    Text("仅本机分析")
                         .font(.system(size: 11))
                         .foregroundStyle(SettingsDemoTokens.text3)
 

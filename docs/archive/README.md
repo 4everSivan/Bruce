@@ -14,9 +14,9 @@
 |---|---|---|
 | [变更现行总账](../devel/change/index.json) | 活跃 C 卡、Topic 与设计正文的对应 | 建卡与转状态时维护；归档时移出本批次登记 |
 | [任务现行总账](../devel/task/index.json) | 活跃 T 卡、阶段与依赖 | 建卡与转状态时维护；归档时移出本批次登记 |
-| `<version>/index.json` | 本批次总账（`adflow-archive-batch-v1`）：C/T 卡路由与主题归属 | 归档时新建，之后只读 |
-| `<version>/change/` | 本批次 `closed` C 卡 | 归档后只读 |
-| `<version>/task/` | 本批次 `completed` T 卡 | 归档后只读 |
+| `<version>/index.json` | 本批次总账（`adflow-archive-batch-v1`）：C/T 卡路由与主题归属 | 归档时新建；之后只按「补入已发布的批次」追加 |
+| `<version>/change/` | 本批次 `closed` 或 `cancelled` C 卡 | 归档后只读 |
+| `<version>/task/` | 本批次 `completed` 或 `cancelled` T 卡 | 归档后只读 |
 
 ### 归档批次清单
 
@@ -44,7 +44,7 @@
 
 ## 3. 归档规则
 
-- **范围明确**：按卡片 `version` 和本次发布范围选择卡片，确认本批次 C 卡均 `closed`、T 卡均 `completed`；其他批次卡和未完成事项留在活跃区。
+- **范围明确**：按卡片 `version` 和本次发布范围选择卡片，确认本批次 C 卡均 `closed`、T 卡均 `completed`，不再推进的已由用户取消；其他批次卡和未完成事项留在活跃区。
 - **前提齐备**：以 `scripts/adflow-verify --release <version>` 核定本批次全部活跃卡为终态并取得 Exit 0（普通校验 Exit 0 本身不证明批次终态——非终态活跃卡没有状态前置要求）；未填 `version` 的未收口卡先划定批次；预检以 `RELEASE_STRANDED` 提示批次早于本次发布、仍滞留活跃区的终态卡，由人工决定是否随本批次归档（卡片 `version` 保持原值）。相关构建、测试及项目要求的发布验收完成，todo 已评审。
 - **冻结内容**：移动卡片不改写其状态、验收、提交或 `gate`；唯一例外是第 3 步随归档提交填写的 `sync.tag`。后续补充与修正使用现行设计或新卡表达，不重写历史卡。
 - **Tag 最后打**：Tag 指向的提交必须已包含归档移动、总账更新与定稿的 CHANGELOG；先打 Tag 再补归档或 CHANGELOG 会让 Tag 与发布记录不一致。
@@ -72,9 +72,17 @@ scripts/adflow-verify --json
 git tag -a <version> -m "Release <version>"
 ```
 
-后续任务可经批次总账只读使用归档依赖的 `completed` 状态。校验器核对归档文件存在、身份、状态一致性，并要求归档区只含终态卡（非 `closed`/`completed` 即 `ARCHIVE_NON_TERMINAL`）；未经现行总账或批次总账登记、直接放入归档目录的卡同样受检，并以 `ARCHIVE_UNREGISTERED` 提示补登路由。校验器不按当前业务规则重验或回写归档卡的 `gate` 与证据字段，归档后的 Exit 0 也不能替代归档前的业务验收。
+后续任务可经批次总账只读使用归档依赖的 `completed` 状态。校验器核对归档文件存在、身份、状态一致性，并要求归档区只含终态卡（非 `closed`/`completed`/`cancelled` 即 `ARCHIVE_NON_TERMINAL`）；未经现行总账或批次总账登记、直接放入归档目录的卡同样受检，并以 `ARCHIVE_UNREGISTERED` 提示补登路由。校验器不按当前业务规则重验或回写归档卡的 `gate` 与证据字段，归档后的 Exit 0 也不能替代归档前的业务验收。
 
 中断时保留已完成移动及现有记录，按实际路径修复剩余路由，不批量重复移动。构建产物、运行数据和临时报告仍留在 `local/`，不以归档名义清理 `local/` 或 `_adflow_backup/`。
+
+### 补入已发布的批次
+
+发版后才发现终态卡漏归档，或 `RELEASE_STRANDED` 提示的卡其实已随某个已发布版本交付时，经用户确认后补入该版本的批次，不新建批次，不移动 Tag：
+
+1. **核对交付版本**：逐卡运行 `git merge-base --is-ancestor <sync.commit> <Tag>`，退出码为 0 才属于该版本，有多个 Tag 满足时取最早的一个。其余卡留在活跃区随下一批次归档；没有 `sync.commit` 的卡由用户指定去向。
+2. **移动并追加登记**：按上述第 2、3 步移动卡片，把登记与主题归属追加到该批次已有的 `index.json`，并从现行总账删除。已有条目、`release` 与 `archived_at` 不变，卡片 `version` 保持原值，使用 `sync.tag` 的项目填写该 Tag 名。同名文件或同号条目已存在时停止并查明。
+3. **记录与复核**：在「归档批次清单」的范围说明中注明补入日期与卡号，把 CHANGELOG 中这些卡的链接改指归档路径。普通校验与 `--release <version>` 均为 Exit 0，且不再提示这些卡后，作为新提交保存。
 
 ## 5. 历史批次账实修复
 

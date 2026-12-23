@@ -38,24 +38,19 @@ struct CanonicalModelAnalyticsCard: View {
             VStack(alignment: .leading, spacing: 12) {
                 // 顶部标题与合并视图切换
                 HStack(alignment: .center, spacing: 10) {
-                    VStack(alignment: .leading, spacing: 2) {
-                        HStack(spacing: 6) {
-                            Text("模型分布")
-                                .font(.system(size: 13.5, weight: .semibold))
-                                .foregroundStyle(SettingsDemoTokens.text)
-                            Text("\(canonicalModels.count) 款主模型 · \(totalSourcesCount) 个渠道")
-                                .font(.system(size: 10.5, weight: .medium))
-                                .foregroundStyle(SettingsDemoTokens.ok)
-                                .padding(.horizontal, 6)
-                                .padding(.vertical, 1.5)
-                                .background(
-                                    SettingsDemoTokens.ok.opacity(0.12),
-                                    in: RoundedRectangle(cornerRadius: 4, style: .continuous)
-                                )
-                        }
-                        Text("自动归并同类模型，支持展开查看各渠道细分贡献")
-                            .font(.system(size: 11.5))
-                            .foregroundStyle(SettingsDemoTokens.text2)
+                    HStack(spacing: 6) {
+                        Text("模型分布")
+                            .font(.system(size: 13.5, weight: .semibold))
+                            .foregroundStyle(SettingsDemoTokens.text)
+                        Text("\(canonicalModels.count) 款主模型 · \(totalSourcesCount) 个渠道")
+                            .font(.system(size: 10.5, weight: .medium))
+                            .foregroundStyle(SettingsDemoTokens.ok)
+                            .padding(.horizontal, 6)
+                            .padding(.vertical, 1.5)
+                            .background(
+                                SettingsDemoTokens.ok.opacity(0.12),
+                                in: RoundedRectangle(cornerRadius: 4, style: .continuous)
+                            )
                     }
 
                     Spacer()

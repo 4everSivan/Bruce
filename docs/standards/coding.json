@@ -126,6 +126,35 @@
         "Handle asynchronous failures; do not create implicit globals or mutate built-in prototypes."
       ]
     },
+    "frontend": {
+      "sources": [
+        {
+          "title": "Apple Human Interface Guidelines",
+          "url": "https://developer.apple.com/design/human-interface-guidelines/"
+        },
+        {
+          "title": "W3C Web Content Accessibility Guidelines (WCAG) 2.2",
+          "url": "https://www.w3.org/TR/WCAG22/"
+        }
+      ],
+      "format": {
+        "indentation": "Follow the project's existing formatter and component file conventions.",
+        "styles": "Use the project's existing styling system and design tokens; avoid ad hoc inline styles and global overrides."
+      },
+      "naming": {
+        "components": "UpperCamelCase",
+        "files": "Follow the project's existing component and style file naming"
+      },
+      "documentation": [
+        "Document non-obvious component props, state and accessibility behavior beside the component.",
+        "Keep examples minimal and accurate for the project's current component patterns."
+      ],
+      "rules": [
+        "Avoid unnecessary secondary labels and descriptions. Let the layout do the explaining.",
+        "Use progressive corner radii for nested forms and cards: each inner layer follows inner radius = outer radius - spacing, sharing one center so any nesting depth stays aligned.",
+        "Prefer continuous-curvature (superellipse) corners: pair `border-radius` (for example `border-radius: 32px`) with `corner-shape: superellipse(1.25)`, adjusting the value as needed; ordinary circular corners show a crease where they meet straight edges. Chrome and Edge 139+ support `corner-shape`; Safari and Firefox ignore the declaration and render ordinary rounded corners."
+      ]
+    },
     "shell": {
       "sources": [
         {

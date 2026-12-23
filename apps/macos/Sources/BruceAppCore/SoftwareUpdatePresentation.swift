@@ -8,7 +8,7 @@ import Foundation
 package enum UpdateCopy {
     package static let caption = "软件更新"
     package static let autoCheckTitle = "自动检查更新"
-    package static let autoCheckSubtitle = "启动 30 秒后静默检查一次, 之后每 24 小时一次; 检查失败不打扰"
+    package static let autoCheckSubtitle = "每 24 小时检查一次"
     package static let currentVersionTitle = "当前版本"
     /// dev 构建降级 (07 §4.2 R2).
     package static let devVersionValue = "开发版本"

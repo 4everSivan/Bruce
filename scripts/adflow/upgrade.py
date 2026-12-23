@@ -63,6 +63,27 @@ def manifest(text, name):
     return json.loads(hits[0])
 
 
+def is_skill_package(root):
+    """ad-flow 技能包自身：workflow.yaml 带升级清单。其他技能项目也可能有同名文件，不能只看文件名。"""
+    path = root / "workflow.yaml"
+    return path.is_file() and b"@adflow:manifest-begin upgrade-targets" in path.read_bytes()
+
+
+def legacy_sources(folder, number, new_folder, new):
+    """v1.10 之前的发布包没有完整升级清单，但模板位置未变：按新版映射逐项定位旧模板，作为合并基准。"""
+    workflow = (folder / "workflow.yaml").read_text(encoding="utf-8")
+    if re.findall(r'^version: "([^"]+)"$', workflow, re.M) != [number]:
+        raise ValueError("workflow.yaml 与发布版本不符")
+    found = {rel: folder / path.relative_to(new_folder) for rel, path in new.items()}
+    found = {rel: path for rel, path in found.items() if path.is_file()}
+    missing = [rel for rel in new if rel not in found and not rel.startswith("scripts/adflow/")]
+    if missing:
+        raise ValueError("旧版缺少合并基准 " + missing[0])
+    if TOOL_VERSION_RE.findall(found[ENTRY].read_text(encoding="utf-8")) != [number]:
+        raise ValueError("校验器版本不匹配 " + ENTRY)
+    return found
+
+
 def sources(folder, number):
     workflow = (folder / "workflow.yaml").read_text(encoding="utf-8")
     if re.findall(r'^version: "([^"]+)"$', workflow, re.M) != [number]:
@@ -100,7 +121,14 @@ def sources(folder, number):
     return mapped
 
 
-def fetch(tmp, number):
+def base_sources(folder, number, new):
+    """旧版合并基准；新版来源只用来确定相对位置。"""
+    if version(number) >= (1, 10, 0):
+        return sources(folder, number)
+    return legacy_sources(folder, number, new[WRAPPER].parents[1], new)
+
+
+def fetch(tmp, number, like=None):
     info = release(REPO, "tags/v" + number)
     dest = tmp / number
     archive = tmp / (number + ".tar.gz")
@@ -113,7 +141,7 @@ def fetch(tmp, number):
                 raise ValueError("发布包超出下载限制")
             out.write(chunk)
     unpack(archive, dest)
-    return sources(dest, number)
+    return base_sources(dest, number, like) if like else sources(dest, number)
 
 
 def unique(pairs):
@@ -148,6 +176,20 @@ def merge_fields(base, local, new, rel):
     raise ValueError("模板自定义字段冲突 " + rel)
 
 
+def split_tail(base, local):
+    """分离项目在文末追加的内容。它紧邻末段，直接三方合并会把末段的正常更新判为冲突。
+
+    以 base 的末行定位；末行被项目改写或不唯一时不分离，照常比较整份文件。
+    """
+    last = base.rstrip().rsplit(b"\n", 1)[-1]
+    lines = local.split(b"\n")
+    if not last or lines.count(last) != 1:
+        return local, b""
+    at = lines.index(last) + 1
+    tail = b"\n".join(lines[at:])
+    return (b"\n".join(lines[:at]) + b"\n", tail) if tail.strip() else (local, b"")
+
+
 def merge_document(tmp, rel, base, local, new):
     if base == new or local == new:
         return local
@@ -156,6 +198,7 @@ def merge_document(tmp, rel, base, local, new):
     if rel in TEMPLATES:
         values = [json.loads(data, object_pairs_hook=unique) for data in (base, local, new)]
         return encoded(merge_fields(*values, rel)).encode()
+    local, tail = split_tail(base, local)
     # git merge-file 只读三份临时输入，冲突标记永不写入项目。
     inputs = []
     for name, data in (("local", local), ("base", base), ("new", new)):
@@ -163,8 +206,10 @@ def merge_document(tmp, rel, base, local, new):
         inputs.append(name)
     result = subprocess.run(["git", "merge-file", "-p"] + inputs, cwd=str(tmp), capture_output=True)
     if result.returncode:
-        raise ValueError("项目规则或正文无法安全合并 " + rel)
-    return result.stdout
+        ours = result.stdout.partition(b"<<<<<<< ")[2].split(b"\n")[1:2]
+        raise ValueError("项目规则或正文无法安全合并 %s，冲突始于：%s。新版也改了这一段：先按新版改写，项目内容移到文末自有章节，再重试"
+                         % (rel, ours[0].decode("utf-8", "replace").strip()[:60] if ours else "未知"))
+    return result.stdout.rstrip(b"\n") + b"\n" + tail if tail else result.stdout
 
 
 def read_target(root, rel):
@@ -251,7 +296,8 @@ def plan_upgrade(root, tmp, index, old, new, number):
         incoming = source.read_bytes()
         if rel.startswith("scripts/"):
             if current != previous and current != incoming:
-                raise ValueError("检测到本地校验器改动，保留原件 " + rel)
+                raise ValueError("检测到本地校验器改动，保留原件 %s。确认这些改动可以放弃后，用 v%s 的同名文件还原再重试"
+                                 % (rel, index["adflow_version"]))
             merged = incoming
         else:
             merged = merge_document(tmp, rel, render(previous), current, render(incoming))
@@ -380,7 +426,7 @@ def upgrade(ctx, target, quote, result):
         with writer(root):
             if (root / JOURNAL).exists() or (root / JOURNAL).is_symlink():
                 raise ValueError("存在未完成的受管写入")
-            if (root / "SKILL.md").exists() and (root / "workflow.yaml").exists():
+            if is_skill_package(root):
                 raise ValueError("拒绝原地修改技能包")
             if any(safe_path(root, rel).exists() for rel in
                    ("docs/devel/change/template.json", "docs/devel/task/template.json",
@@ -400,7 +446,7 @@ def upgrade(ctx, target, quote, result):
                 with writer(tmp):
                     (tmp / MARKER).write_bytes(str(root).encode())
                     new = fetch(tmp, number)
-                    old = fetch(tmp, current)
+                    old = fetch(tmp, current, like=new)
                     before, changes, repaired = plan_upgrade(root, tmp, index, old, new, number)
                     result["schema_repaired"] = repaired
                     apply_upgrade(root, new, before, changes, result)

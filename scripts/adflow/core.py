@@ -29,12 +29,14 @@ CANNED_QUOTES = {"已确认", "确认", "已通过", "同意", "ok", "yes", "don
 PATH_KEYS = {"files", "file", "paths", "file_path", "filepath", "sources"}
 TERMINAL = {"verified", "closed", "completed"}
 CLOSED = {"closed", "completed"}
+CANCELLED = "cancelled"          # 人工决定不再推进；终态，保留卡号与理由
+SETTLED = CLOSED | {CANCELLED}   # 可归档、不再接受协作写入
 TRACK_TERMINAL = {"change": "closed", "task": "completed"}
 TRANSITIONS = {"change": {"verified", "closed"}, "task": {"completed"}}
 # 验收转入要求完整实测快照，C 卡关闭时另核对 verified 固定的收口基准。
 ACCEPTANCE_STATE = {"change": "verified", "task": "completed"}
-STATUSES = {"change": {"draft", "pending", "in_progress", "rejected", "verified", "closed"},
-            "task": {"pending", "in_progress", "completed"}}
+STATUSES = {"change": {"draft", "pending", "in_progress", "rejected", "verified", "closed", CANCELLED},
+            "task": {"pending", "in_progress", "completed", CANCELLED}}
 # 归档批次总账：冻结的归档卡路由随批次存放，现行总账只承载可变的活跃卡。
 BATCH_SCHEMA = "adflow-archive-batch-v1"
 # 已废弃的外部占位 $schema URL -> 纯字符标识映射（避免编辑器外联第三方域名）。
@@ -144,6 +146,8 @@ class Ctx:
         self.capture = None         # 非 None 时 write_group 只收集拟写内容，不落盘
         self.op = None              # 本次受管写入的操作输入，写入清单供恢复重算
         self.hotfix_focus = None    # 本次命令针对的 Hotfix 卡号（逐张补票）
+        self.sealed_before = None   # Git 历史中有过封记的活跃卡路径，首次用到时查询
+        self.card_focus = None      # 本次命令针对的卡号；时限内的其他 Hotfix 不阻断它
 
     def fork(self):
         """同根新上下文：继承覆盖视图与日期，供内存复核使用。"""
@@ -252,7 +256,7 @@ class Ctx:
         """sync.commit 与 HEAD 的关系（调用前须已确认 git 可用）。
 
         返回 ancestor / not_ancestor / shallow / unresolved：
-        - ancestor：提交为 HEAD 祖先；
+        - ancestor：提交为 HEAD 祖先，或合并进行中时为 MERGE_HEAD 祖先；
         - not_ancestor：提交存在但不是祖先（git 返回 1）；
         - shallow：浅克隆缺少该对象，无法核验；
         - unresolved：完整历史中对象缺失或无法解析。
@@ -267,6 +271,10 @@ class Ctx:
         if r.returncode == 0:
             return "ancestor"
         if r.returncode == 1:
+            # 合并尚未提交时 HEAD 仍是目标分支，被合入一侧由 MERGE_HEAD 指向，两侧共同构成合并结果。
+            merging = (self.git_out("rev-parse", "--verify", "--quiet", "MERGE_HEAD") or "").strip()
+            if merging and self.git_out("merge-base", "--is-ancestor", str(commit), merging) is not None:
+                return "ancestor"
             return "not_ancestor"
         return "shallow" if self.is_shallow() else "unresolved"
 
@@ -402,6 +410,18 @@ def cell(value):
     return text.replace("|", "\\|") or "—"
 
 
+def known_gap(check):
+    """验收项写明的已知缺口；只有如实记为 false 的项才算，供用户确认时一并接受。"""
+    return str(check.get("gap") or "").strip() if check.get("result") is False else ""
+
+
+def checks_accepted(card):
+    """每项为 true，或为写明缺口的 false。轻量卡不签收，不能接受缺口；全部是缺口等于没有验收。"""
+    checks = checks_of(card)
+    return any(c.get("result") is True for c in checks) and all(
+        c.get("result") is True or (known_gap(c) and not is_light(card)) for c in checks)
+
+
 def mark(result):
     return "✓" if result is True else ("✗" if result is False else "待定")
 
@@ -438,17 +458,76 @@ def handoff_of(card):
     return card["handoff"] if isinstance(card.get("handoff"), dict) else {}
 
 
+def is_light(card):
+    """轻量 C 卡：不挂设计、不单独签收，实测后直接关闭。"""
+    return card.get("lane") == "light"
+
+
+def light_gap(card):
+    """轻量卡唯一必须写明的内容：为什么改、改成什么。"""
+    changes = card.get("changes") if isinstance(card.get("changes"), list) else []
+    return not (str(card.get("why") or "").strip()
+                and any(isinstance(c, dict) and str(c.get("after") or "").strip() for c in changes))
+
+
+def hotfix_days(card, today):
+    """Hotfix 建卡至今的整日数；未记录建卡日期或格式无效时返回 None。"""
+    try:
+        parts = [[int(p) for p in str(v).split("-")] for v in (card.get("created"), today)]
+        return (date(*parts[1]) - date(*parts[0])).days
+    except (TypeError, ValueError):
+        return None
+
+
+HOTFIX_GRACE_DAYS = 1  # 只有日期精度：建卡当日与次日视为 24 小时补票期内
+
+
+def seal_of(card):
+    return card["seal"] if isinstance(card.get("seal"), dict) else {}
+
+
+def seal_digest(card, track):
+    """封记覆盖终态所依据的内容；归档时才填的 sync.tag、协作字段与 gate 不在其中。"""
+    return digest([card.get("id"), card.get("status"), card.get("lane"), proof_of(card, track),
+                   card.get("tasks"), card.get("depends_on"), card.get("cancellation"),
+                   (card.get("sync") or {}).get("commit")])
+
+
+def seal(card, track, today):
+    """仅由受管写入调用。封记用于发现绕过流程的改动，不是防伪签名。"""
+    if "contract" in seal_of(card):
+        card["seal"] = {"contract": card["seal"]["contract"], "status": card["status"], "at": today,
+                        "rejections": len(card.get("rejections") or []), "digest": seal_digest(card, track)}
+
+
+def seal_issue(card, track):
+    """新模板的卡须经受管写入进入终态；没有 created 与 seal 的旧卡不追溯。"""
+    saved = seal_of(card)
+    if card.get("status") not in TERMINAL | {CANCELLED}:
+        return None
+    if "contract" not in saved:  # created 与 seal 由同一版模板写入，只剩前者说明封记被去掉
+        return "缺少封记字段 seal.contract" if card.get("created") else None
+    if saved.get("status") != card["status"]:
+        return "状态 %s 未经 --sync/--cancel 写入" % card["status"]
+    if saved.get("rejections") != len(card.get("rejections") or []):
+        return "驳回后未重新同步 %s" % card["status"]
+    # verified 之后仍可重测换证，由收口基准核对；真正终态的内容不得再变。
+    if card["status"] in SETTLED and saved.get("digest") != seal_digest(card, track):
+        return "同步后验收记录、工作项或 sync.commit 被改动"
+    return None
+
+
 def contract(card, track):
     return [{k: c.get(k) for k in ("item", "true_if", "false_if")}
             for c in proof_of(card, track).get("checks") or []]
 
 
 def check_duplicate_keys(ctx, idx_rel):
-    """同一登记表内卡号重名：解析时只保留最后一条，另一张卡的登记被静默吞掉；先旁路观察，不新增阻断。"""
+    """同一登记表内卡号重名：解析时只保留最后一条，另一张卡的登记被静默吞掉。"""
     for key, n in sorted((ctx.dup_keys.get(idx_rel) or {}).items()):
         if CARD_ID_RE.fullmatch(key):
-            ctx.advisory("LEDGER_DUPLICATE_KEY", key, idx_rel,
-                         "总账中卡号 %s 登记了 %d 次（JSON 重名键只保留最后一条，常见于合并冲突保留两侧登记）；"
+            ctx.hard("LEDGER_DUPLICATE_KEY", key, idx_rel,
+                     "总账中卡号 %s 登记了 %d 次（JSON 重名键只保留最后一条，常见于合并冲突保留两侧登记）；"
                          "先修正卡号及引用" % (key, n))
 
 

@@ -1220,7 +1220,6 @@
     const candidates = providers.map(value => value[0]).filter(id => !added.has(id));
     host.replaceChildren();
     host.append(node("span", "添加服务", { class: "row-title" }));
-    host.append(node("span", "只列出尚未配置的 Provider, 添加后打开配置窗口", { class: "row-sub" }));
     const picker = node("div", null, { class: "cfg-picker" });
     // C096: 两步交互「选择 → 添加…」(对齐 mac `ProviderPopUpPicker`) —— 选中仅暂存,
     // 必须再点「添加…」才入列表并打开配置对话框, 避免误选直接产生已添加行。
@@ -1284,9 +1283,6 @@
     const c2 = card(host, "添加服务");
     c2.append(node("div", null, { id: "provider-add-row", class: "fluent-row" }));
 
-    // C096: 底部提示位于**两张卡下方**且逐字含「统一」(对齐 mac SettingsView.swift:1000)。
-    host.append(node("p", "配置并启用后, Agent 用量将在统一授权生效时查询对应云端额度; 拖拽行调整看板展示顺序", { class: "hint subscription-hint" }));
-
     // 配置对话框浮层: 设置窗口内模态 (mac 为 sheet), 不新建系统窗口。
     const dialogHost = node("div", null, { id: "provider-dialog", class: "cfg-overlay hidden", role: "dialog", "aria-modal": "true" });
     host.append(dialogHost);
@@ -1302,7 +1298,7 @@
     if (typeof S.buildEgressCard === "function") S.buildEgressCard(host);
   }
 
-  /// 重建「授权后应用将：」摘要列表 (C094 / 设计规则 29)。
+  /// 重建授权摘要列表 (C094 / 设计规则 29; C281 起移除重复标题与撤销提示)。
   ///
   /// 云端额度行只列「已启用 ∧ 已配置」的 Provider (对齐 mac
   /// `enabledConfiguredSubscriptionProviders`); 空集走兜底文案。不得以启用集合直接充当

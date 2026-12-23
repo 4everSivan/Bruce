@@ -8,7 +8,7 @@
   const copy = {
     caption: "模型价格表",
     autoSyncTitle: "自动同步价格表",
-    autoSyncSubtitle: "启动 30 秒后静默同步一次, 之后每 24 小时一次; 同步失败不打扰",
+    autoSyncSubtitle: "每 24 小时同步一次",
     currentCatalogTitle: "当前价格表",
     syncCatalogTitle: "同步价格表",
     syncButton: "同步更新",

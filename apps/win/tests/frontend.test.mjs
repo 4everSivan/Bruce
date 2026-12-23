@@ -54,8 +54,8 @@ test("general pane shows read-only card shortcut keycaps under global shortcuts 
   const row = [...pane.querySelectorAll(".fluent-row")]
     .find((node) => node.textContent.includes("卡片快捷键"));
   assert.ok(row, "通用页存在卡片快捷键行");
-  assert.match(row.textContent, /Ctrl\+1/);
-  assert.match(row.textContent, /固定快捷键，不可修改/);
+  assert.match(row.textContent, /Ctrl\+1 用量 · Ctrl\+2 订阅 · Ctrl\+3 Agent 用量/);
+  assert.doesNotMatch(row.textContent, /固定快捷键|纵向级联下展开/);
   assert.equal(row.querySelector("input"), null, "无输入控件");
   assert.equal(row.querySelector("select"), null, "无下拉控件");
   assert.equal(row.querySelector("button"), null, "无录制按钮");
@@ -73,11 +73,11 @@ test("general pane shows read-only card shortcut keycaps under global shortcuts 
 test("settings window navigation switches categories and persists configuration", async () => {
   const app = await boot({ html: "settings.html" });
   assert.equal(app.node("pane-general").classList.contains("hidden"), false);
-  assert.equal(app.node("crumb").textContent, "设置 / 通用");
+  assert.equal(app.node("crumb"), null, "C281: 与页标题重复的面包屑已移除");
   await app.document.querySelector('[data-category="agentUsage"]').click();
   assert.equal(app.node("pane-agentUsage").classList.contains("hidden"), false);
   assert.equal(app.node("pane-general").classList.contains("hidden"), true);
-  assert.equal(app.node("crumb").textContent, "设置 / 模型用量");
+  assert.equal(app.node("crumb"), null, "C281: 切页后仍无重复面包屑");
   assert.ok(app.node("pane-agentUsage").textContent.includes("Rust Collector"));
   assert.ok(app.node("pane-agentUsage").textContent.includes("Claude Code"));
   assert.ok(app.node("pane-agentUsage").textContent.includes("未发现会话记录"));
@@ -188,9 +188,12 @@ test("agent usage workbench renders the Rust analytics snapshot verbatim, withou
   assert.equal(claude.querySelector(".wb-expand").getAttribute("aria-expanded"), "true");
   assert.match(pane.querySelector(".agent-matrix-card").textContent, /今日 Top 工程:.*bruce/);
 
-  // 7. 会话来源与采集探针 (mac footer) 保留
+  // 7. 会话来源与采集探针 (mac footer) 保留; C281 清理冗余说明
   assert.match(pane.textContent, /会话来源与采集探针/);
-  assert.ok(pane.textContent.includes("所有会话仅在本机分析，绝不上报远程服务器"));
+  assert.ok(pane.textContent.includes("仅本机分析"));
+  assert.equal(pane.querySelectorAll(".wb-sub").length, 0, "四张工作台卡片不再渲染长副标题");
+  assert.equal(pane.querySelectorAll(".probe-sub").length, 0, "探针行不再重复凭证形态副标题");
+  assert.doesNotMatch(pane.textContent, /所有会话仅在本机分析|多维度用量走势|自动归并同类模型|透视各 Agent 用量占比|所选范围的输入/);
 });
 
 test("legacy artifacts and missing snapshots render dashes, never zero-cost guesses (C070)", async () => {
@@ -748,7 +751,8 @@ test("independent settings support consent, model prices, provider gates and mai
   const app = await boot({ html: "settings.html", settings: { ...defaults, pricingOverrides: { "custom-model": { inputPricePerMillion: 3, outputPricePerMillion: 4, currency: "USD" } } } });
   const pricing = app.node("pane-modelPricing-content");
   assert.match(pricing.textContent, /fixture-model/, "内置价格表渲染");
-  assert.match(pricing.textContent, /今日 TOKEN 预估折算总费用/);
+  assert.match(pricing.textContent, /今日费用预估/);
+  assert.doesNotMatch(pricing.textContent, /今日 TOKEN 预估折算总费用|基于当前本机全部活跃/);
   assert.match(pricing.textContent, /全部 \(\d+\)/);
   assert.match(pricing.textContent, /Fixture Vendor/, "厂商列来自 mac 目录镜像");
   assert.match(pricing.textContent, /custom-model/, "已校准模型进入表格");
@@ -808,16 +812,17 @@ test("model pricing pane filters, calibrates and previews settings json"
 , async () => {
   const app = await boot({ html: "settings.html" });
   const pane = () => app.node("pane-modelPricing-content");
-  // 说明卡的文件名与展示路径必须与真实落盘一致: 标签写 settings.json,
-  // 且路径反斜杠不得被 JS 无效转义吞掉 (曾渲染为 %APPDATABruceconfigsettings.json).
-  assert.match(pane().textContent, /配置文件实时映射 \(settings\.json\)/);
+  // 说明卡的展示路径必须与真实落盘一致: 路径反斜杠不得被 JS 无效转义吞掉
+  // (曾渲染为 %APPDATABruceconfigsettings.json); C281 起标题收敛为「配置文件」.
+  assert.match(pane().textContent, /配置文件/);
   assert.equal(
     pane().querySelector(".pricing-path").textContent,
     "%APPDATA%\\Bruce\\config\\settings.json",
   );
+  assert.doesNotMatch(pane().textContent, /配置文件实时映射|除在当前图形界面调整/);
   // 总览 + 搜索 + 三态筛选 + 8 列表格
-  assert.match(pane().textContent, /今日 TOKEN 预估折算总费用/);
-  assert.match(pane().textContent, /基于当前本机全部活跃 Agent 真实 Token 吞吐量进行折算/);
+  assert.match(pane().textContent, /今日费用预估/);
+  assert.doesNotMatch(pane().textContent, /今日 TOKEN 预估折算总费用|基于当前本机全部活跃 Agent 真实 Token 吞吐量进行折算/);
   const headers = [...pane().querySelectorAll(".pricing-table th")].map((n) => n.textContent);
   assert.deepEqual(headers, ["模型与厂商", "今日用量", "来源", "输入单价", "输出单价", "缓存命中", "今日折算", "操作"]);
   assert.deepEqual([...pane().querySelectorAll(".pricing-chip")].map((n) => n.textContent), ["全部 (1)", "已有用量 (0)", "已校准 (0)"]);
@@ -836,7 +841,12 @@ test("model pricing pane filters, calibrates and previews settings json"
   assert.ok(sheet, "校准弹窗已打开");
   assert.equal(sheet.querySelector(".sheet-title").textContent, "模型单价人工校准");
   assert.equal(sheet.querySelector(".row-sub").textContent, "Fixture Model (fixture-model) · Fixture Vendor");
-  assert.deepEqual([...sheet.querySelectorAll(".row-title")].map((n) => n.textContent), ["输入单价 (Prompt / Input)", "输出单价 (Completion / Output)", "缓存读取命中 (Cache Hit / Read)", "备注说明 (可选)"]);
+  assert.equal(sheet.querySelector(".calibration-unit").textContent, "单价单位：USD / 1M Tokens");
+  assert.deepEqual([...sheet.querySelectorAll(".row-title")].map((n) => n.textContent), ["输入单价 (Prompt / Input)", "输出单价 (Completion / Output)", "缓存读取命中 (Cache Hit / Read)", "备注"]);
+  assert.equal(sheet.querySelectorAll(".form-grid .row-sub").length, 1, "仅缓存读取保留「留空按 10% 折算」短副标题");
+  assert.equal(sheet.querySelector(".form-grid .row-sub").textContent, "留空按 10% 折算");
+  assert.equal(sheet.querySelector(".sheet-estimate-title").textContent, "费用预估");
+  assert.doesNotMatch(sheet.textContent, /每 100 万|备注说明|实时折算公式/);
   assert.match(sheet.querySelector(".sheet-estimate p").textContent, /每消耗 1M 输入 \+ 200k 输出，折算费用约为 \$[\d.]+ USD/);
   assert.deepEqual([...sheet.querySelectorAll("button")].map((n) => n.textContent), ["取消", "保存校准"]);
   app.node("calibration-input").value = "1.25";
@@ -1961,7 +1971,7 @@ test("consent summary lists only enabled and configured providers (C094)", async
   assert.doesNotMatch(summary, /Cline/, "未配置的 Provider 不得出现在摘要");
 
   const empty = await boot({ html: "settings.html", accounts: [], settings: { ...defaults, enabledProviders: [] } });
-  assert.match(empty.node("consent-list").textContent, /不会访问云端额度接口/, "空集走兜底文案");
+  assert.match(empty.node("consent-list").textContent, /不访问云端额度接口/, "空集走兜底文案");
 });
 
 test("consent summary follows verification, the switch and settings updates (C094)", async () => {
@@ -1978,18 +1988,19 @@ test("consent summary follows verification, the switch and settings updates (C09
     },
   });
   const summary = () => app.node("consent-list").textContent;
-  assert.match(summary(), /不会访问云端额度接口/, "已配置但未启用不入摘要");
+  assert.match(summary(), /不访问云端额度接口/, "已配置但未启用不入摘要");
+  assert.doesNotMatch(summary(), /授权后应用将|可随时在此撤销授权/, "C281: 重复标题与撤销提示已移除");
 
   await app.node("provider-configure-kimi").click();
   app.node("cfg-kimi-apiKey").value = "fixture-kimi-key";
   await app.node("cfg-kimi-apiKey").dispatch("input");
   await app.node("cfg-save-kimi").click();
-  assert.match(summary(), /查询已启用订阅 Provider 的云端额度：Kimi/, "验证通过启用后摘要立即出现该 Provider");
+  assert.match(summary(), /查询已启用订阅的云端额度：Kimi/, "验证通过启用后摘要立即出现该 Provider");
 
   app.node("provider-kimi").checked = false;
   await app.node("provider-kimi").dispatch("change");
   assert.equal(app.state.settings.subscriptionProviders.kimi.enabled, false);
-  assert.match(summary(), /不会访问云端额度接口/, "手动关闭后摘要立即移除");
+  assert.match(summary(), /不访问云端额度接口/, "手动关闭后摘要立即移除");
 
   app.state.settings.subscriptionProviders.kimi.enabled = true;
   app.state.settings.enabledProviders = ["kimi"];
@@ -1997,14 +2008,12 @@ test("consent summary follows verification, the switch and settings updates (C09
   assert.match(summary(), /Kimi/, "后端 settings-updated 后摘要同步");
 });
 
-test("subscription pane wording and layout follow mac (C096)", async () => {
+test("subscription pane wording and layout follow mac (C096, C281 cleanup)", async () => {
   const app = await boot({ html: "settings.html", accounts: [], settings: { ...defaults, enabledProviders: [] } });
-  // 底部提示位于两张卡下方且逐字含「统一」
-  const hint = app.document.querySelectorAll(".subscription-hint");
-  assert.equal(hint.length, 1);
-  assert.match(hint[0].textContent, /统一授权生效时/);
-  const cards = [...app.node("pane-subscription-content").querySelectorAll(".fluent-card")];
-  assert.equal(cards.at(-1).querySelector(".subscription-hint"), null, "提示不在卡内");
+  // C281: 底部长提示、添加服务副标题均已移除，仅保留必要空态说明
+  assert.equal(app.document.querySelectorAll(".subscription-hint").length, 0, "底部冗余提示已移除");
+  assert.doesNotMatch(app.node("pane-subscription-content").textContent, /配置并启用后|统一授权生效时|只列出尚未配置的 Provider/);
+  assert.equal(app.node("provider-add-row").querySelector(".row-sub"), null, "添加服务行无冗余副标题");
   // 空态副标题
   assert.match(app.node("setting-providers").textContent, /尚未配置任何订阅 Provider/);
   assert.match(app.node("setting-providers").textContent, /从下方添加服务/);
@@ -2568,16 +2577,14 @@ test("tray hover preview toggle persists in settings and preview.html has 420px 
   });
 
   const previewToggle = app.node("setting-tray-hover-preview");
-  const previewState = app.node("setting-tray-hover-preview-state");
   assert.ok(previewToggle, "包含托盘实时预览开关");
-  assert.ok(previewState, "包含开关状态文本");
+  assert.equal(app.node("setting-tray-hover-preview-state"), null, "C281: 开关状态字已移除");
+  assert.equal(app.node("pane-general").textContent.includes("已开启"), false, "通用页不再渲染已开启状态字");
   assert.equal(previewToggle.checked, true, "默认开启");
-  assert.equal(previewState.textContent, "已开启", "状态文字为已开启");
 
   // 切换为关闭
   previewToggle.checked = false;
   await previewToggle.dispatch("change");
-  assert.equal(previewState.textContent, "已关闭", "切换后状态文字为已关闭");
   assert.equal(app.state.settings.trayHoverPreview, false, "持久化保存为 false");
 });
 
@@ -2896,6 +2903,8 @@ test("request log page renders summary, filters, pagination and detail (C264)", 
   await settle();
   const pane = app.node("pane-requestLog");
   assert.equal(pane.classList.contains("hidden"), false, "请求日志分类可切换");
+  assert.ok(pane.textContent.includes("本机会话日志 · 保留 30 天"), "C281: 范围说明收敛为短句");
+  assert.doesNotMatch(pane.textContent, /只读本机请求台账，保留最近 30 天；打开此页不会启动全量采集/);
 
   const calls = (name) => app.calls.filter((call) => call.command === name);
   assert.equal(calls("refresh_now").length, 0, "打开请求日志不得触发全量刷新");
@@ -3338,7 +3347,10 @@ test("maintenance pane renders pricing catalog sync card between software update
   assert.equal(captions[1], "模型价格表");
   assert.equal(captions[2], "数据");
 
-  // 2. 初始回显与控件状态
+  // 2. 初始回显与控件状态; C281 起同步/更新副标题收敛为周期短句
+  assert.ok(pane.textContent.includes("每 24 小时检查一次"));
+  assert.ok(pane.textContent.includes("每 24 小时同步一次"));
+  assert.doesNotMatch(pane.textContent, /启动 30 秒后静默|检查失败不打扰|同步失败不打扰|Windows 侧导出写入/);
   assert.equal(app.node("pricing-current-subtitle").textContent, "内置基线 · 86 款模型");
   assert.equal(app.node("pricing-current-date").textContent, "2026-10-31");
   assert.equal(app.node("pricing-last-sync").textContent, "上次同步 —");

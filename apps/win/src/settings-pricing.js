@@ -143,8 +143,7 @@
     // 1. 今日费用总览
     const summary = card(container, null);
     summary.classList.add("pricing-summary");
-    summary.append(node("h2", "今日 TOKEN 预估折算总费用", { class: "pricing-title" }));
-    summary.append(node("p", "基于当前本机全部活跃 Agent 真实 Token 吞吐量进行折算", { class: "row-sub" }));
+    summary.append(node("h2", "今日费用预估", { class: "pricing-title" }));
     const amount = node("div", null, { class: "pricing-amount" });
     amount.append(node("span", `$${pricingTodayTotal(rows).toFixed(2)}`, { class: "pricing-money" }));
     const tokens = (coreState.currentRuntimeInfo?.modelUsage || []).reduce((sum, row) => sum + (row.tokens || 0), 0);
@@ -174,17 +173,16 @@
     // 4. settings.json 联动预览
     const configCard = card(container, null);
     const configHead = node("div", null, { class: "pricing-config-head" });
-    configHead.append(node("h2", "配置文件实时映射 (settings.json)", { class: "card-caption-inline" }));
+    configHead.append(node("h2", "配置文件", { class: "card-caption-inline" }));
     configHead.append(node("span", "%APPDATA%\\Bruce\\config\\settings.json", { class: "pricing-path" }));
     if (custom.length) {
       button(configHead, "pricing-reset-all", "全部重置为基准", showResetAllConfirm, "btn plain-btn danger-text");
     }
     configCard.append(configHead);
-    configCard.append(node("p", "除在当前图形界面调整外，您也可以直接在 Bruce 的配置文件中声明 pricingOverrides 节点进行批量人工校准。", { class: "hint" }));
     const preview = node("pre", null, { id: "pricing-config-preview", class: "pricing-config" });
     preview.textContent = custom.length
       ? JSON.stringify({ pricingOverrides: coreState.settings.pricingOverrides || {} }, null, 2)
-      : "// 当前全部使用官方内置基准单价。添加自定义或校准项后将在此展示配置代码：\n{ \"pricingOverrides\": {} }";
+      : "// 当前全部使用官方内置基准单价\n{ \"pricingOverrides\": {} }";
     configCard.append(preview);
     container.append(configCard);
     // 隐藏的 JSON 编辑区保留 (全局保存写回 pricingOverrides)
@@ -211,19 +209,20 @@
     sheet.append(node("p", `${entry.displayName} (${entry.key})${entry.vendor ? ` · ${entry.vendor}` : ""}`, { class: "row-sub" }));
     if (entry.isCustom) sheet.append(node("span", "当前已校准", { class: "sheet-badge" }));
 
+    sheet.append(node("p", "单价单位：USD / 1M Tokens", { class: "hint calibration-unit" }));
     const form = node("div", null, { class: "form-grid" });
     const inputField = entry.inputPrice.toFixed(2);
     const outputField = entry.outputPrice.toFixed(2);
     const cacheField = Number.isFinite(entry.cachePrice) ? entry.cachePrice.toFixed(4) : "";
-    row(form, "输入单价 (Prompt / Input)", input("calibration-input", "text", { value: inputField, placeholder: "0.00" }), "每 100 万 (1M) Tokens 费用");
-    row(form, "输出单价 (Completion / Output)", input("calibration-output", "text", { value: outputField, placeholder: "0.00" }), "每 100 万 (1M) Tokens 费用");
-    row(form, "缓存读取命中 (Cache Hit / Read)", input("calibration-cache", "text", { value: cacheField, placeholder: "0.00" }), "每 100 万 (1M) Tokens 费用 (留空按 10% 默认折算)");
-    row(form, "备注说明 (可选)", input("calibration-note", "text", { value: entry.note, placeholder: "如：采购折扣套餐 / 内部计费合约" }));
+    row(form, "输入单价 (Prompt / Input)", input("calibration-input", "text", { value: inputField, placeholder: "0.00" }));
+    row(form, "输出单价 (Completion / Output)", input("calibration-output", "text", { value: outputField, placeholder: "0.00" }));
+    row(form, "缓存读取命中 (Cache Hit / Read)", input("calibration-cache", "text", { value: cacheField, placeholder: "0.00" }), "留空按 10% 折算");
+    row(form, "备注", input("calibration-note", "text", { value: entry.note, placeholder: "如：采购折扣套餐 / 内部计费合约" }));
     sheet.append(form);
 
     const sampleCost = (1_000_000 * (entry.inputPrice + entry.outputPrice)) / 2 / 1_000_000 + (200_000 * entry.outputPrice) / 1_000_000 - (200_000 * entry.outputPrice) / 1_000_000;
     const estimate = node("div", null, { class: "sheet-estimate" });
-    estimate.append(node("div", "实时折算公式与效果预估", { class: "sheet-estimate-title" }));
+    estimate.append(node("div", "费用预估", { class: "sheet-estimate-title" }));
     estimate.append(node("p", `每消耗 1M 输入 + 200k 输出，折算费用约为 $${(entry.inputPrice + 0.2 * entry.outputPrice).toFixed(3)} USD`, { class: "row-sub" }));
     sheet.append(estimate);
     void sampleCost;

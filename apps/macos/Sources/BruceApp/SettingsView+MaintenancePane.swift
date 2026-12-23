@@ -17,14 +17,14 @@ extension SettingsView {
 
             paneCaption("数据")
             FluentCard {
-                FluentRow("清理用量缓存", sub: "仅删除本应用快照, 不影响配置, 凭证与账单统计") {
+                FluentRow("清理用量缓存", sub: "仅删除快照缓存") {
                     Button("清理") {
                         showsClearCacheConfirm = true
                     }
                     .fluentButton(.danger)
                     .accessibilityHint("删除本应用生成的快照缓存, 不影响配置与凭证")
                 }
-                FluentRow("导出账单", sub: "token 用量与花费统计 CSV", divided: true) {
+                FluentRow("导出账单", divided: true) {
                     Button("导出…") {
                         exportBilling()
                     }
@@ -45,7 +45,7 @@ extension SettingsView {
 
             paneCaption("诊断")
             FluentCard {
-                FluentRow("诊断信息", sub: "最近采集错误与模块状态, 脱敏 JSON") {
+                FluentRow("诊断信息") {
                     Button("预览") {
                         do {
                             diagnosticsPreview = try diagnostics.preview()
@@ -58,7 +58,7 @@ extension SettingsView {
                     .fluentButton()
                     .accessibilityHint("显示导出前的脱敏 JSON 内容")
                 }
-                FluentRow("导出诊断包", sub: "脱敏后 zip, 不含 Artifact 与凭证", divided: true) {
+                FluentRow("导出诊断包", sub: "不含凭证与业务数据", divided: true) {
                     Button("导出…") {
                         exportDiagnostics()
                     }

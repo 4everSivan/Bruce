@@ -42,7 +42,7 @@
       "index": null
     }
   ],
-  "adflow_version": "1.10.1",
+  "adflow_version": "1.11.0",
   "standards": {
     "coding": "docs/standards/coding.json",
     "task_template": "docs/standards/task-template.json",

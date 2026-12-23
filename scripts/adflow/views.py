@@ -7,8 +7,8 @@ import os
 import re
 
 from .core import (
-    CLOSED, JOURNAL, LEGACY_FILES, STANDARD_FILES, TERMINAL, TOPIC_RE,
-    contract, digest, handoff_of, ledger_rel, own_hotfix_warning, proof_of, runid_ok,
+    CANCELLED, CARD_ID_RE, CLOSED, JOURNAL, LEGACY_FILES, STANDARD_FILES, TERMINAL, TOPIC_RE,
+    checks_accepted, contract, digest, handoff_of, is_light, known_gap, ledger_rel, light_gap, own_hotfix_warning, proof_of, runid_ok,
 )
 
 def implementation_file(name):
@@ -152,14 +152,127 @@ def closure_tree(ctx, tree, card):
 
     工作区与交付提交共用同一规则，保证 closure_matches 与提交证据口径一致。
     """
+    allowed = closure_docs(ctx, card)
+    return {name: meta for name, meta in tree.items()
+            if not (name in allowed and meta.startswith("100644 "))}
+
+
+def closure_docs(ctx, card):
+    """收口允许回写的文件：根 CHANGELOG，以及声明修改设计时本卡挂接的设计正文。"""
     doc = (card.get("target") or {}).get("design_doc") or ""
     allowed = {"CHANGELOG.md"}
     if ((card.get("design") or {}).get("modified") is True
-            and doc.startswith("docs/devel/design/") and doc.lower().endswith(".md")
-            and ledger_rel(ctx, doc) == doc):
+            and is_design(doc) and ledger_rel(ctx, doc) == doc):
         allowed.add(doc)
-    return {name: meta for name, meta in tree.items()
-            if not (name in allowed and meta.startswith("100644 "))}
+    return allowed
+
+
+def is_design(name):
+    return name.startswith("docs/devel/design/") and name.lower().endswith(".md")
+
+
+LIGHT_LINES = 100  # 轻量卡不经签收可交付的增删行数；锁文件由工具生成，不计行数
+LOCK_FILE_RE = re.compile(r"(?:^|/)(?:package-lock\.json|npm-shrinkwrap\.json|pnpm-lock\.yaml|go\.sum|[^/]+\.lock)$")
+
+
+def full_commit(ctx, value):
+    """把提交号解析为完整 SHA；分支名、标签与不可见的对象返回空串。"""
+    value = str(value or "").strip().lower()
+    if not re.fullmatch(r"[0-9a-f]{7,64}", value):
+        return ""
+    full = (ctx.git_out("rev-parse", "--verify", "--quiet", value + "^{commit}") or "").strip()
+    return full if full.startswith(value) else ""
+
+
+MAINLINES = ("main", "master", "trunk")
+
+
+def mainline_tips(ctx):
+    refs = ["refs/heads/" + name for name in MAINLINES] + ["refs/remotes/*/" + name for name in MAINLINES]
+    return sorted(set((ctx.git_out("for-each-ref", "--format=%(objectname)", *refs) or "").split()))
+
+
+def upstream(ctx, commit):
+    """排除主干上他人的提交，变基后它们会落在领取起点与交付提交之间。直接在主干上开发时不排除。"""
+    return ["^" + tip for tip in mainline_tips(ctx) if ctx.git_out("merge-base", "--is-ancestor", commit, tip) is None]
+
+
+def light_delivery(ctx, card):
+    """轻量卡自领取以来在本分支交付的改动：文件、增删行数与被改动的设计正文。
+
+    合并提交带入的主干内容不计；提交说明只写了其他卡号的提交属于其他卡。领取前就已实现时只看交付提交。
+    """
+    commit = full_commit(ctx, (card.get("sync") or {}).get("commit"))
+    if not commit:
+        return None
+    base = full_commit(ctx, handoff_of(card).get("base"))
+    log = ("log", "--first-parent", "--no-merges", "--format=%H%x1f%B%x1e")
+    picked = []
+    if base and base != commit and (ctx.git_out("merge-base", base, commit) or "").strip() == base:
+        for entry in (ctx.git_out(*log, base + ".." + commit, *upstream(ctx, commit)) or "").split("\x1e"):
+            sha, _, message = entry.strip().partition("\x1f")
+            named = set(CARD_ID_RE.findall(message))
+            if sha and (not named or card.get("id") in named):
+                picked.append(sha)
+    out = ctx.git_out("show", "--first-parent", "--format=", "--numstat", "--no-renames", "--no-ext-diff",
+                      "--relative", "-z", *(picked or [commit]), "--", ".")
+    if out is None:
+        return None
+    files, lines = set(), 0
+    for item in out.split("\0"):
+        added, _, rest = item.strip("\n").partition("\t")
+        removed, _, name = rest.partition("\t")
+        if not name or name == "CHANGELOG.md" or not implementation_file(name):
+            continue
+        files.add(name)
+        if not LOCK_FILE_RE.search(name):
+            lines += sum(int(n) for n in (added, removed) if n.isdigit())
+    return {"files": sorted(files), "lines": lines, "designs": sorted(n for n in files if is_design(n))}
+
+
+def light_siblings(ctx, card, cid):
+    """同一分支上未经签收、尚未合入的其他轻量卡，返回 {卡号: 行数}，用于发现把一项大改动拆成多张。
+
+    直接在主干上开发时没有合入之分，只看同一天建的卡。用户签收过一张后，此前的部分不再累计。
+    """
+    branch, found = card.get("branch"), {}
+    for other in sorted(ctx.all_ids, key=lambda i: (len(i), i)):
+        peer, proof = ctx.all_ids[other], ctx.all_ids[other].get("verification") or {}
+        if (other == cid or not is_light(peer) or not branch or peer.get("branch") != branch
+                or peer.get("status") not in CLOSED or not ctx.paths.get(other, "").startswith("docs/devel/")):
+            continue
+        if str(proof.get("user_quote") or "").strip() and signoff_matches(proof):
+            if (len(other), other) < (len(cid), cid):
+                found = {}
+            continue
+        commit = full_commit(ctx, (peer.get("sync") or {}).get("commit"))
+        if branch in MAINLINES:
+            together = peer.get("created") == card.get("created")
+        else:
+            together = len(upstream(ctx, commit)) == len(mainline_tips(ctx)) if commit else False
+        if commit and together:
+            found[other] = (light_delivery(ctx, peer) or {}).get("lines", 0)
+    return found
+
+
+def changed_after_close(ctx, card, cid):
+    """本卡分支上收口之后又改动的实现文件。已合入主干，或同分支有后续卡覆盖时不列。"""
+    branch = card.get("branch")
+    commit = full_commit(ctx, (card.get("sync") or {}).get("commit"))
+    current = (ctx.git_out("rev-parse", "--abbrev-ref", "HEAD") or "").strip()
+    if card.get("status") not in CLOSED or not commit or not branch or branch != current or branch in MAINLINES:
+        return []
+    for other, peer in ctx.all_ids.items():
+        if other == cid or peer.get("branch") != branch:
+            continue
+        later = full_commit(ctx, (peer.get("sync") or {}).get("commit"))
+        if peer.get("status") == "in_progress" or (peer.get("status") in CLOSED and later and later != commit
+                and (ctx.git_out("merge-base", commit, later) or "").strip() == commit):
+            return []
+    names = (ctx.git_out("diff", "--no-ext-diff", "--no-renames", "--relative", "--name-only", "-z",
+                         commit, "--", ".") or "").split("\0")
+    names += (ctx.git_out("ls-files", "--others", "--exclude-standard", "-z", "--", ".") or "").split("\0")
+    return sorted({n for n in names if n and implementation_file(n)} - closure_docs(ctx, card))
 
 
 def signoff_matches(proof):
@@ -179,7 +292,18 @@ def closure_matches(card, git):
                 handoff_of(card).get("accepted") == acceptance_digest(card, git))
 
 
-CLOSURE_RECHECK = "收口基准缺失或实现、验收依据已变化，请核对实测并重新验收后同步 verified"
+CLOSURE_RECHECK = ("收口基准缺失或实现、验收依据已变化；若只是主干前进，切回本卡分支先关闭再合入，"
+                   "否则请核对实测并重新验收后同步 verified")
+
+
+def changed_since(ctx, card, git):
+    """自绑定实测时的提交以来有变化的实现文件；实测时若有未提交改动，结果可能偏多。"""
+    tested = handoff_of(card).get("tested")
+    head = tested.get("head") if isinstance(tested, dict) else None
+    names = ctx.git_out("diff", "--no-ext-diff", "--no-renames", "--relative", "--name-only", "-z",
+                        head, "--", ".") if isinstance(head, str) and re.fullmatch(r"[0-9a-f]{40,64}", head) else None
+    return sorted({n for n in (names or "").split("\0") + (git.get("untracked") or [])
+                   if n and implementation_file(n)})
 
 
 def evidence_state(card, track, git):
@@ -216,32 +340,40 @@ def progress(ctx, card, cid, track):
         reasons.append("存在交接阻塞")
     if status in ("draft", "pending") and (card.get("target") or {}).get("module") == "模块名":
         reasons.append("尚未补全业务模板")
+    if status in ("draft", "pending") and is_light(card) and light_gap(card):
+        reasons.append("尚未写明原因与改动")
     if status == "pending" and card.get("owner"):
         reasons.append("已有执行者")
-    passed = all(c.get("result") is True and str(c.get("evidence") or "").strip()
-                 for c in checks) and bool(checks) and proof.get("result") is not False
+    passed = (checks_accepted(card) and all(str(c.get("evidence") or "").strip() for c in checks)
+              and proof.get("result") is not False)
     done = track == "change" or bool(tasks) and all(t.get("done") is True for t in tasks)
-    signed = all(str(proof.get(k) or "").strip() for k in ("user_quote", "signoff"))
-    confirmed = signed and signoff_matches(proof)
+    light = is_light(card)
+    signed = light or all(str(proof.get(k) or "").strip() for k in ("user_quote", "signoff"))
+    confirmed = light or signed and signoff_matches(proof)
     if status in TERMINAL and not (passed and done and signed):
         reasons.append("核对实际验收、工作项和人工确认")
-    if reasons:
+    if status == CANCELLED:
+        phase, action = "terminal", "已取消，随批次归档"
+    elif reasons:
         phase, action = "blocked", "处理阻塞后重新核验"
     elif handoff.get("pending_decisions"):
         phase, action = "decision", "核对待决定事项与人工反馈"
     elif status in CLOSED:
         phase, action = "terminal", "核对批次与发布授权"
     elif status == "verified":
-        phase, action = "integration", "核对合入授权、实际合入提交、设计回写与变更日志"
+        phase, action = "integration", "在本卡分支完成设计回写与变更日志，提交后做关闭预检，再按授权合入"
     elif status == "rejected":
         phase, action = "rework", "按驳回记录返工并重新取证"
     elif done and passed:
         if not runid_ok(proof.get("run_id")):
             phase, action = "evidence", "核对测试流水和覆盖范围"
         elif not confirmed:
-            phase, action = "acceptance", "核对证据后请求本轮人工确认，记录原话、签署人与 signoff_run_id"
-        elif track == "task" and not (card.get("sync") or {}).get("commit"):
-            phase, action = "closure", "核对人工确认范围与实现提交，再回填提交并做完成预检"
+            phase, action = "acceptance", "核对证据后请求本轮人工确认，逐项说明已知缺口，记录原话、签署人与 signoff_run_id"
+        elif (track == "task" or light) and not (card.get("sync") or {}).get("commit"):
+            phase, action = "closure", ("回填实现提交并做关闭预检" if light else
+                                        "核对人工确认范围与实现提交，再回填提交并做完成预检")
+        elif light:
+            phase, action = "closure", "做关闭预检并同步 closed"
         else:
             phase, action = "closure", "核对人工确认范围与目标预检，复核后同步状态"
     elif status == "pending":
@@ -324,6 +456,7 @@ def work_view(ctx, cards, args):
     checks = proof.get("checks") or []
     view["verification"] = {
         "all_checks_passed": bool(checks) and all(c.get("result") is True for c in checks),
+        "known_gaps": [c.get("item") for c in checks if known_gap(c)],
         "missing_evidence": [c.get("item") for c in checks if not str(c.get("evidence") or "").strip()],
         "overall": proof.get("result"),
         "signoff_recorded": all(str(proof.get(k) or "").strip() for k in ("user_quote", "signoff")),
@@ -342,6 +475,7 @@ def work_view(ctx, cards, args):
         notes.append("完整实测快照与当前工作区仅有收口文档差异")
     elif view["evidence_state"] == "stale":
         risk("实现、验收条件或证据有变化，重新核验")
+        view["changed_since_test"] = changed_since(ctx, card, git)
     elif view["evidence_state"] == "unknown" and proof.get("run_id") and not terminal:
         notes.append("实测未绑定当前实现，验收同步前用 --checkpoint 的 evidence_run_id 绑定")
     view["notes"] = notes
@@ -368,9 +502,9 @@ def work_view(ctx, cards, args):
             except (ValueError, TypeError, AttributeError):
                 pass
     if args.compact:
-        for k in ("staged", "unstaged", "untracked", "changed"):
-            if git.get(k) and len(git[k]) > 8:
-                git[k + "_total"] = len(git[k])
-                git[k] = git[k][:8]
+        for group, k in [(git, k) for k in ("staged", "unstaged", "untracked", "changed")] + [(view, "changed_since_test")]:
+            if group.get(k) and len(group[k]) > 8:
+                group[k + "_total"] = len(group[k])
+                group[k] = group[k][:8]
     return mode, view
 

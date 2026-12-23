@@ -11,7 +11,7 @@
   const copy = {
     caption: "软件更新",
     autoCheckTitle: "自动检查更新",
-    autoCheckSubtitle: "启动 30 秒后静默检查一次, 之后每 24 小时一次; 检查失败不打扰",
+    autoCheckSubtitle: "每 24 小时检查一次",
     currentVersionTitle: "当前版本",
     devVersionValue: "开发版本",
     checkTitle: "检查更新",
