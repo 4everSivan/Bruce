@@ -1,0 +1,152 @@
+{
+  "$schema": "adflow-change-card-v1",
+  "id": "C281",
+  "title": "设置中心文案消噪：清理双端多余副标题与说明",
+  "version": "0.21.0",
+  "created": "2026-12-23",
+  "type": "Enhancement",
+  "status": "closed",
+  "branch": "fix/C281-settings-copy-cleanup",
+  "is_hotfix": false,
+  "handoff": {
+    "tested": {
+      "snapshot": "cb72e65abe7ad2e1c6bbe4dd480f2e1a10b2c68dac8c353d8dd4c8ee9b79d78c",
+      "run_id": "local-20261223-150840",
+      "checks": "03f9de59406793f2c2d49ca55406c8e422250ad730671ae11d274497f486be2e",
+      "head": "cf01f55c60956803ac1a621a910962030bc863eb"
+    },
+    "next_action": "已人工确认验收（原话：确认验收），提交实现后关闭 C281",
+    "blockers": [],
+    "unverified": [
+      "macOS 设置窗口与 Windows 真机 UI 未实机手动走查，仅文档/源码回归、单元测试与本地 Demo 验证",
+      "官网设置样张与 website/spec/system-spec.md 未同步（本卡 not_doing 官网）"
+    ],
+    "ruled_out": [
+      "测试失败或文案残留 — verify-local Exit 0 且新增源码扫描测试零命中",
+      "双端共享文案漂移 — update/pricing parity fixture 与 presentation 测试通过"
+    ],
+    "pending_decisions": [],
+    "checkpoint": {
+      "branch": "fix/C281-settings-copy-cleanup",
+      "head": "cf01f55c60956803ac1a621a910962030bc863eb",
+      "snapshot": "cb72e65abe7ad2e1c6bbe4dd480f2e1a10b2c68dac8c353d8dd4c8ee9b79d78c"
+    },
+    "accepted": "fccdd98958f493946f475fda3452ea7366d3152946f50c0eea3d7e724c5845ca"
+  },
+  "target": {
+    "module": "apps/macos/Sources/BruceApp/Settings, apps/win/src/settings 前端",
+    "design_doc": "docs/devel/design/04-设置中心与价格校准交互.md",
+    "design_topic": "PricingEngine",
+    "design_version": {
+      "commit": "e3d427e710f2745160f4b5a268c4faba135b209b",
+      "date": "2026-12-22"
+    }
+  },
+  "implements": [
+    "12"
+  ],
+  "related": [
+    {
+      "id": "C145",
+      "reason": "先例：取消开关状态文字与软件更新卡冗余小字，本卡延伸至设置中心双端全页"
+    },
+    {
+      "id": "C154",
+      "reason": "先例：凭据存储已配置态静默，沿用同一消噪原则"
+    },
+    {
+      "id": "C096",
+      "reason": "Windows 设置文案与 mac 对拍的既有规则，本卡同步更新双端文案契约"
+    }
+  ],
+  "why": "按 docs/standards/coding.json frontend.rules「Avoid unnecessary secondary labels and descriptions. Let the layout do the explaining.」扫描设置中心前端后，通用、模型用量、模型计费、请求日志、订阅额度、授权与隐私、维护页仍存在大量与标题/控件/数据重复的副标题、实现细节与开发者说明，Windows 端托盘开关还残留已开启/已关闭状态字与开发向提示，增加视觉噪音。",
+  "not_doing": [
+    "不改变设置项的行为、控件语义、分组顺序、布局结构与持久化字段",
+    "不删除安全/凭据边界、销毁操作确认、错误/空态/数据状态与必要限制说明；仅压缩为一句话或移入弹窗/提示",
+    "不改非设置中心页面（仪表盘、官网、欢迎引导、Quota 气泡）",
+    "不处理 T41 Windows Ollama 订阅入口、T42 等既有待办功能项"
+  ],
+  "changes": [
+    {
+      "scope": "macOS 设置中心页面文案",
+      "before": "通用页多行副标题重复标题/控件（配色模式、界面风格、界面动效、卡片布局、开机自启动、凭据存储、卡片快捷键等），菜单栏预览带营销式说明与重复指标提示；模型用量 4 张卡片副标题与探针重复「本机会话目录」；模型计费摘要副标题、配置文件开发者说明与校准弹窗三行重复单位；请求日志范围长说明；订阅页重复分组标题、添加服务副标题与底部长提示；授权页重复副标题与已由按钮表达的撤销提示；维护页多条行内副标题与更新/价格表同步排期说明",
+      "after": "删除与标题/控件/数据重复的副标题、营销式说明与开发者操作说明；必要安全/销毁/口径信息压缩为一行（如刷新间隔保留「订阅额度最快 3 分钟查询一次」、外部 CLI 来源保留「仅读取已开启来源，不保存凭证」、清理缓存保留「仅删除快照缓存」）；卡片快捷键仅保留键位映射；校准弹窗单位在表单顶部出现一次，缓存读取仅保留「留空按 10% 折算」；请求日志范围压为「本机会话日志 · 保留 30 天」；同步更新/价格表副标题缩为「每 24 小时检查一次 / 同步一次」",
+      "impact": "macOS 设置中心 7 个分类页、共享 UpdateCopy / PricingCopy 表现层与校准弹窗；不改控件与业务行为"
+    },
+    {
+      "scope": "Windows 设置前端文案与状态表达",
+      "before": "settings-maintenance.js / settings-workbench.js / settings-pricing.js / settings-subscription.js / settings-egress.js / settings-requestlog.js 保留与 mac 同一批冗余副标题；维护页含开发向提示「Windows 侧导出写入 %APPDATA%\\Bruce\\exports\\…」；托盘实时预览开关仍渲染「已开启 / 已关闭」状态字；模型用量页重复一份「Agent 会话采集」授权说明卡；看板卡片顺序提示仍写「点击上移 / 下移」",
+      "after": "与 mac 同源删除/压缩全部设置文案；移除与页标题重复的面包屑；删除开发向导出路径说明；托盘开关移除状态字，与 C145「开关开合位置即唯一状态表达」一致；模型用量页保留 Windows 独有的「Agent 会话采集」开关卡但移除重复的授权说明列表（授权与隐私页仍是唯一说明入口）；看板卡片顺序移除冗余上下移提示",
+      "impact": "Windows settings 前端 6 个分节脚本与 frontend.test.mjs 契约断言"
+    },
+    {
+      "scope": "设计契约与测试",
+      "before": "design/04 无设置中心整体文案消噪规则；update-copy-parity fixture 锁定「启动 30 秒后静默检查一次…」旧文案；frontend.test.mjs 断言旧说明文案；部分设计文档（05/07/09/11/12/14）逐字记录旧副标题",
+      "after": "design/04 新增规则 12「设置中心文案消噪」并同步相关设计正文与 C281 变更记录；update-copy-parity / pricing parity fixture 与新文案对齐；新增顶层 Node 文案回归测试 tests/unit/u_settings_copy.test.mjs 与更新 Windows frontend.test.mjs，锁定已删除文案不得回归、关键清洗后文案存在",
+      "impact": "双端文案契约测试、设计文档与 CHANGELOG"
+    }
+  ],
+  "design": {
+    "modified": true,
+    "rule_diff": {
+      "before": "design/04 规则 1-11 分别定义卡片容器、色标、单价覆盖、悬浮错误胶囊、分段选择器、侧栏比例、通用页分组、凭据存储行、行内按钮、刷新间隔等；设置页各行的副标题与说明文字无统一消噪约束，design/05 等文档仍逐字锁定旧副标题",
+      "after": "新增规则 12「设置中心文案消噪（C281）」：设置中心页面只保留标题、控件自身表达与必要的安全/销毁/数据状态信息；与标题/控件/数据重复的副标题、实现细节、营销式口号与开发者向说明删除；必要限制压缩为一句或移入 tooltip/二次确认弹窗；单位说明只在表单顶部出现一次；开关开合位置是唯一状态表达（双端一致）；同步清理由此受影响的 design/05/07/09/11/12/14 旧文案描述"
+    }
+  },
+  "regression_test": "tests/unit/u_settings_copy.test.mjs 扫描双端设置源码锁定被清理文案不得回归、关键短文案与共享 fixture 对齐；apps/win/tests/frontend.test.mjs 断言渲染层删除项、新文案、单次单位说明、面包屑缺失与开关状态移除，且配置控件与安全提示保持",
+  "verification": {
+    "result": true,
+    "run_id": "local-20261223-150840",
+    "user_quote": "确认验收",
+    "signoff": "sivan (AI代签)",
+    "signoff_run_id": "local-20261223-150840",
+    "checks": [
+      {
+        "item": "全量自动化验证",
+        "true_if": "zsh scripts/verify-local.sh 退出码 0，Rust fmt/test/clippy、Swift build 与全部 testTarget、JSON fixture 校验与顶层 Node 契约测试全绿，且包含本卡新增/更新的文案回归断言",
+        "false_if": "任一测试失败、构建报错、fixture 校验失败或缺少本卡回归断言",
+        "evidence": "2026-12-23 15:08 执行 zsh scripts/verify-local.sh Exit 0（日志 local/C281-verify-local.log）：Rust fmt/test/clippy 通过；Swift build 与全部 testTarget 通过（20 个 Harness 接入完整）；JSON fixture 校验、Windows 前端结构冒烟、142 项 frontend.test.mjs 与 presentation parity 测试通过；顶层 Node 契约 36/36（含新增 UT-settings_copy-001/002/003）。",
+        "result": true
+      },
+      {
+        "rule": "12",
+        "item": "双端冗余文案已清理且关键新文案生效",
+        "true_if": "macOS Swift 设置视图与共享表现层、Windows settings 前端中本次列明的冗余副标题/说明/开发向提示均已删除或按清单压缩；校准弹窗单位只出现一次；托盘开关不再渲染已开启/已关闭状态字",
+        "false_if": "任一清单文案仍残留、单位说明仍重复、Windows 开关状态字或开发向提示仍存在",
+        "evidence": "tests/unit/u_settings_copy.test.mjs 扫描 macOS Swift 与 Windows settings 源码：UT-settings_copy-001 对已清理冗余文案零命中；UT-settings_copy-002 确认 16 个文件关键短文案存在；UT-settings_copy-003 锁定双端 fixture。frontend.test.mjs 渲染层断言面包屑、底部长提示、添加服务副标题、托盘开关状态字、重复授权说明与旧工作台/价格表/校准文案已消失，校准弹窗单位仅出现一次；mac/win 共享副标题与 fixture 对齐。",
+        "result": true
+      },
+      {
+        "item": "相邻功能与安全提示不回归",
+        "true_if": "设置项控件、分组顺序、开关/按钮行为、安全边界、销毁确认、错误与空态文案保持；双端 update/pricing 文案 parity fixture 与契约测试对齐",
+        "false_if": "出现控件/行为改动、必要安全提示被误删或双端文案契约测试失败",
+        "evidence": "verify-local 全绿包含既有回归；frontend.test.mjs 仍断言订阅两卡结构、空态副标题、配置/验证/移除确认、授权开关即时语义、托盘开关持久化、价格表筛选/校准/保存、诊断脱敏预览与导出行为不变；UpdateCopy/PricingCopy 双端对拍 fixture 一致；安全/销毁/边界文案保留在确认弹窗、保存面板、tooltip 或行内短句中。",
+        "result": true
+      }
+    ]
+  },
+  "sync": {
+    "design_pinned": true,
+    "commit": "9db75d73",
+    "tag": ""
+  },
+  "seal": {
+    "contract": 1,
+    "status": "closed",
+    "at": "2026-12-23",
+    "rejections": 0,
+    "digest": "b04cebb9f985d6998de8cb226abea3308a202bf44d0a5260109f95fad9031725"
+  },
+  "gate": {
+    "tool": "adflow-verify",
+    "version": "1.11.0",
+    "ran_at": "2026-12-23",
+    "exit_code": 0,
+    "from_status": "verified",
+    "target_status": "closed",
+    "signed_quote": "确认验收",
+    "signed_rejection_count": 0,
+    "input_digest": "bad090c24a2927bfc5a0808d4074a0257dffac12514280cf02bde0cf73f4493b",
+    "snapshot": "cb72e65abe7ad2e1c6bbe4dd480f2e1a10b2c68dac8c353d8dd4c8ee9b79d78c"
+  }
+}

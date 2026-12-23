@@ -1,7 +1,7 @@
 {
   "$schema": "adflow-change-index-v1",
   "version": "1.0",
-  "updated_at": "2026-12-22",
+  "updated_at": "2026-12-23",
   "topics": {
     "SystemOverview": {
       "design_doc": "docs/devel/design/00-系统总体设计.md",
@@ -14,7 +14,8 @@
     "PricingEngine": {
       "design_doc": "docs/devel/design/04-设置中心与价格校准交互.md",
       "changes": [
-        "C280"
+        "C280",
+        "C281"
       ]
     },
     "WindowsCompat": {
@@ -107,6 +108,14 @@
       "version": "0.21.0",
       "branch": "fix/C280-pricing-catalog-20261222",
       "file": "docs/devel/change/C280.json",
+      "topic": "PricingEngine"
+    },
+    "C281": {
+      "status": "closed",
+      "title": "设置中心文案消噪：清理双端多余副标题与说明",
+      "version": "0.21.0",
+      "branch": "fix/C281-settings-copy-cleanup",
+      "file": "docs/devel/change/C281.json",
       "topic": "PricingEngine"
     }
   }
