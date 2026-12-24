@@ -1,7 +1,7 @@
 {
   "$schema": "adflow-task-index-v1",
   "phase": "Phase 4 - Agent 请求日志与 Antigravity 接入",
-  "updated_at": "2026-12-22",
+  "updated_at": "2026-12-24",
   "milestones": {
     "M1-Windows适配": {
       "title": "Windows 托盘常驻看板与采集链路全量对齐（Tauri 2 / 首版全量 / Rust 视图模型+fixture 对拍）",
@@ -186,6 +186,13 @@
         "T45",
         "T46"
       ]
+    },
+    "M24-请求日志页交互与配置页图标统一": {
+      "status": "pending",
+      "tasks": [
+        "T47",
+        "T48"
+      ]
     }
   },
   "topics": {
@@ -244,7 +251,8 @@
     "RequestLog": {
       "design_doc": "docs/devel/design/14-Agent请求日志.md",
       "tasks": [
-        "T43"
+        "T43",
+        "T47"
       ]
     },
     "RequestLogStats": {
@@ -253,6 +261,12 @@
         "T44",
         "T45",
         "T46"
+      ]
+    },
+    "PricingEngine": {
+      "design_doc": "docs/devel/design/04-设置中心与价格校准交互.md",
+      "tasks": [
+        "T48"
       ]
     }
   },
@@ -377,6 +391,26 @@
         "T44",
         "T45"
       ]
+    },
+    "T47": {
+      "status": "pending",
+      "title": "macOS 请求日志页交互修订与配置页品牌图标统一",
+      "version": "0.21.0",
+      "branch": "feat/T47-request-log-ui-config-icons-macos",
+      "file": "docs/devel/task/T47.json",
+      "topic": "RequestLog",
+      "milestone": "M24-请求日志页交互与配置页图标统一",
+      "depends_on": []
+    },
+    "T48": {
+      "status": "pending",
+      "title": "Windows 配置页 Agent/模型品牌图标统一 18px 无框规格",
+      "version": "0.21.0",
+      "branch": "feat/T48-config-brand-badges-windows",
+      "file": "docs/devel/task/T48.json",
+      "topic": "PricingEngine",
+      "milestone": "M24-请求日志页交互与配置页图标统一",
+      "depends_on": []
     }
   }
 }

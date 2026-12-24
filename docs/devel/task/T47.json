@@ -1,0 +1,152 @@
+{
+  "$schema": "adflow-task-card-v1",
+  "id": "T47",
+  "title": "macOS 请求日志页交互修订与配置页品牌图标统一",
+  "version": "0.21.0",
+  "created": "2026-12-24",
+  "milestone": "M24-请求日志页交互与配置页图标统一",
+  "status": "pending",
+  "branch": "feat/T47-request-log-ui-config-icons-macos",
+  "depends_on": [],
+  "handoff": {},
+  "target": {
+    "module": "apps/macos（BruceAppCore 请求日志模型/ViewModel/策略、BruceApp/Settings 请求日志与 Agent 用量配置页视图、AgentBrandBadge 及 RequestLogHarness）",
+    "design_doc": "docs/devel/design/14-Agent请求日志.md",
+    "design_topic": "RequestLog",
+    "design_version": {
+      "commit": "6851d3b84d5b6cadb2589bc8146cad2bc791f6be",
+      "date": "2026-12-23"
+    }
+  },
+  "implements": [
+    "design/14 §4.2.12 请求日志页交互修订（计数去重、固定 50 条/页居中分页、Agent 行内单选图标胶囊、模型菜单单箭头）",
+    "design/04 §5.1 规则 11 配置页统一规格（macOS 侧，作用于所有配置页；design/06 §4.3.3 同步）",
+    "design/17 §4.2.6 请求日志页签计数、页脚与状态机（macOS 侧，2026-12-23 修订）"
+  ],
+  "related": [
+    {
+      "id": "T48",
+      "reason": "Windows 配置页同规格品牌图标的独立对齐卡，与本卡并行验收"
+    }
+  ],
+  "goal": "按 design/14 §4.2.12、design/17 §4.2.6/§4.2.8 与 design/04 §5.1 规则 11（macOS 侧）落地请求日志页去重计数、固定 50 条/页并居中分页、范围感知的 Agent 行内单选图标胶囊与模型菜单单箭头；同时统一 macOS 全部配置页 Agent / 模型品牌徽章为 18px 无外圈、无基底描边；补齐 Harness 回归与全量验证。",
+  "not_doing": [
+    "不修改请求日志查询协议字段、collector schema、速度/首字/统计口径或刷新调度语义",
+    "不修改 Windows 请求日志页功能（仍按 TD-014/TD-015 跟踪）；Windows 配置页图标规格由 T48 独立交付",
+    "不修改看板与首次启动引导的徽章尺寸/样式，不改 ProviderBrandBadge 订阅品牌徽章",
+    "不新增页面入口、设置项或轮询定时器，不移除已实现的请求日志三页签/排序/统计/详情能力"
+  ],
+  "decisions": [
+    {
+      "decision": "请求日志 Agent 筛选改为单选行内图标胶囊：默认「全部」，图标仅展示当前时间范围使用过的受支持 Agent；点图标只看该 Agent，重复点击保持选中不取消，范围切换失效回落「全部」",
+      "date": "2026-12-23"
+    },
+    {
+      "decision": "摘要条「请求数」为唯一总数口径；移除页脚「共 N 条」与页签请求日志总数，移除供应商/模型页脚「共 N 个…」；页脚移除「50 条/页」选择器并固定为 50 条/页，分页组水平居中",
+      "date": "2026-12-23"
+    },
+    {
+      "decision": "配置页 Agent/模型品牌徽章统一 18×18pt、去掉系列色外圈（seriesRing）与基底描边（tileBorder），仅作用于设置中心配置页；看板与首次引导保持现状",
+      "date": "2026-12-23"
+    },
+    {
+      "decision": "本轮 macOS 请求日志页交互修订仅 mac 实施；配置页图标规格双端同构，Windows 侧由 T48 独立落地",
+      "date": "2026-12-23"
+    }
+  ],
+  "tasks": [
+    {
+      "id": "T47-1",
+      "title": "配置页品牌徽章无框规格与 macOS 统一 18px",
+      "capability": "在 AgentBrandBadge 增加配置页无框模式：关闭 1.2pt 系列色环 seriesRing 与 0.5pt 基底描边 tileBorder，仅保留位图或品牌底色 + 品牌图形/字标；macOS 配置页全部徽章统一为 18×18pt 并使用无框模式：请求日志明细行、供应商/模型汇总行、筛选胶囊；Agent 用量 Agent 表现行（20→18）、主要消耗模型 chip（12→18）、归并模型行（18）、时序图例（13→18）；看板与首次引导保留既有尺寸和三档样式。",
+      "rules": [
+        "design/04 §5.1 规则 11 配置页统一规格（macOS 侧，作用于所有配置页；design/06 §4.3.3 同步）"
+      ],
+      "done": false
+    },
+    {
+      "id": "T47-2",
+      "title": "请求日志 Agent 单选过滤与范围感知状态",
+      "capability": "重构 RequestLogAgentFilter/RequestLogViewModel：Agent 过滤改为单选（all 或单个受支持 Agent），默认 all；按所选 RequestLogRange 映射 analyticsSnapshot(range:) 的 totalTokens > 0 受支持 Agent 得到当前范围可用图标集合；点图标仅筛该 Agent（重复点击保持选中），点「全部」不过滤；范围切换/刷新后若选中 Agent 不在集合则回落 all；选择/范围变化走 reloadForFilterChange 重置页码并清除高亮；查询传 all=受支持全集或 [agentId]；移除旧多选默认勾选、未选 Agent 空态/分支与可变 pageSize 交互（固定每页 50 条，查询 pageSize 仍兼容协议）。",
+      "rules": [
+        "design/14 §4.2.12 请求日志页交互修订（计数去重、固定 50 条/页居中分页、Agent 行内单选图标胶囊、模型菜单单箭头）",
+        "design/17 §4.2.6 请求日志页签计数、页脚与状态机（macOS 侧，2026-12-23 修订）"
+      ],
+      "done": false
+    },
+    {
+      "id": "T47-3",
+      "title": "请求日志页工具栏/页签/页脚 UI 与模型菜单单箭头",
+      "capability": "RequestLogView 与 RequestLogStatsTableView 落地：工具栏替换为「全部 + 当前范围使用过的 Agent 图标」单选胶囊（18px 无框徽章、选中浮岛、tooltip 与可访问标签）；模型菜单去掉重复箭头；页签仅显示「请求日志」无总数、「供应商 N」「模型 N」；移除供应商/模型页脚与空态中的未选 Agent 分支；页脚删除总数与 50 条/页选择器，仅保留居中的上一页 / 第 N / M 页 / 下一页（固定 50 条/页）。",
+      "rules": [
+        "design/14 §4.2.12 请求日志页交互修订（计数去重、固定 50 条/页居中分页、Agent 行内单选图标胶囊、模型菜单单箭头）",
+        "design/17 §4.2.6 请求日志页签计数、页脚与状态机（macOS 侧，2026-12-23 修订）"
+      ],
+      "done": false
+    },
+    {
+      "id": "T47-4",
+      "title": "Harness 回归、全量验证与变更记录",
+      "capability": "更新并扩展 BruceRequestLogHarness 与相关品牌回归：覆盖 Agent 单选/重复点击保持、范围图标集合与失效回落、查询 agentIds、页签无请求日志总数、无重复页脚、固定 50 条/页居中分页、未选 Agent 分支移除与刷新/翻页回归；macOS 配置页徽章 18px 无框样式校验；运行 swift test / verify-local 全量；更新 CHANGELOG [Unreleased] 与必要验收证据，完成后按治理流程回执。",
+      "rules": [
+        "design/14 §4.2.12 请求日志页交互修订（计数去重、固定 50 条/页居中分页、Agent 行内单选图标胶囊、模型菜单单箭头）",
+        "design/04 §5.1 规则 11 配置页统一规格（macOS 侧，作用于所有配置页；design/06 §4.3.3 同步）",
+        "design/17 §4.2.6 请求日志页签计数、页脚与状态机（macOS 侧，2026-12-23 修订）"
+      ],
+      "done": false
+    }
+  ],
+  "acceptance": {
+    "result": null,
+    "run_id": "",
+    "user_quote": "",
+    "signoff": "",
+    "signoff_run_id": "",
+    "checks": [
+      {
+        "rule": "design/14 §4.2.12 请求日志页交互修订（计数去重、固定 50 条/页居中分页、Agent 行内单选图标胶囊、模型菜单单箭头）",
+        "item": "请求日志页去重与页脚布局（macOS）",
+        "true_if": "页面仅摘要条出现唯一总请求数；请求日志页签无数字，供应商/模型页签仅显示分组数且无「共 N 个…」页脚；请求日志页脚无总数、无条数选择器，仅分页组水平居中并固定每页 50 条；模型菜单仅单箭头。",
+        "false_if": "页脚/页签仍出现重复计数或 50/100/200 选择器；分页组未居中或仍可改变 pageSize；模型菜单仍双箭头；查询协议与 schema 被改动。",
+        "evidence": "",
+        "result": null
+      },
+      {
+        "rule": "design/17 §4.2.6 请求日志页签计数、页脚与状态机（macOS 侧，2026-12-23 修订）",
+        "item": "请求日志 Agent 单选与范围匹配（macOS）",
+        "true_if": "默认「全部」；图标仅显示所选范围（今日/近7天/近30天）使用过的受支持 Agent；点图标仅查询/显示该 Agent 日志，重复点击保持选中；范围切换或刷新导致当前 Agent 不在集合时回落「全部」并重查；选择/范围变化重置页码并清高亮；无「未选 Agent」状态/空态。",
+        "false_if": "仍保留多选复选弹层或再次点击取消选中；图标集合固定不随范围变化；选中失效 Agent 未回落或仍保留未选 Agent 空态；查询 agentIds 语义错误。",
+        "evidence": "",
+        "result": null
+      },
+      {
+        "rule": "design/04 §5.1 规则 11 配置页统一规格（macOS 侧，作用于所有配置页；design/06 §4.3.3 同步）",
+        "item": "macOS 配置页品牌徽章统一 18px 无框",
+        "true_if": "AgentBrandBadge 提供配置页无框模式并去掉 seriesRing/tileBorder；macOS 设置中心配置页（请求日志、Agent 用量四类覆盖点）全部徽章统一 18×18pt 且无外圈、无基底描边；看板与首次引导保持原尺寸与样式。",
+        "false_if": "任一配置页徽章仍为 20/13/12/16px 或保留彩环/基底描边；看板/引导徽章样式被误改。",
+        "evidence": "",
+        "result": null
+      },
+      {
+        "item": "全量测试与基线记录",
+        "true_if": "RequestLogHarness、SubscriptionBrandGlyphHarness、swift test --package-path apps/macos 与 scripts/verify-local.sh 全绿（Exit 0）；CHANGELOG 与卡内任务/证据如实记录。",
+        "false_if": "任一相关测试失败、未运行或存在未记录缺口；CHANGELOG/卡片证据与实测不一致。",
+        "evidence": "",
+        "result": null
+      }
+    ]
+  },
+  "sync": {
+    "commit": "",
+    "tag": ""
+  },
+  "seal": {
+    "contract": 1
+  },
+  "gate": {
+    "tool": "adflow-verify",
+    "version": "1.11.0",
+    "ran_at": "",
+    "exit_code": null
+  }
+}

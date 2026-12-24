@@ -1,0 +1,116 @@
+{
+  "$schema": "adflow-task-card-v1",
+  "id": "T48",
+  "title": "Windows 配置页 Agent/模型品牌图标统一 18px 无框规格",
+  "version": "0.21.0",
+  "created": "2026-12-24",
+  "milestone": "M24-请求日志页交互与配置页图标统一",
+  "status": "pending",
+  "branch": "feat/T48-config-brand-badges-windows",
+  "depends_on": [],
+  "handoff": {},
+  "target": {
+    "module": "apps/win（agent-brand.js、settings-workbench.js、styles.css 与 frontend.test.mjs）",
+    "design_doc": "docs/devel/design/04-设置中心与价格校准交互.md",
+    "design_topic": "PricingEngine",
+    "design_version": {
+      "commit": "6851d3b84d5b6cadb2589bc8146cad2bc791f6be",
+      "date": "2026-12-23"
+    }
+  },
+  "implements": [
+    "design/04 §5.1 规则 11 配置页统一规格（Windows 侧，作用于所有配置页；design/06 §4.3.3 对齐）"
+  ],
+  "related": [
+    {
+      "id": "T47",
+      "reason": "macOS 请求日志页交互与配置页品牌图标统一的独立对齐卡，与本卡并行验收"
+    }
+  ],
+  "goal": "按 design/04 §5.1 规则 11（Windows 侧）将 Windows 设置中心配置页 Agent / 模型品牌徽章统一为 18×18、无系列色外环、无基底描边，覆盖 Agent 表现行、模型归并行、时序图例与主要消耗模型 chip；保持看板/欢迎引导既有尺寸与样式；更新前端契约断言并完成 Windows 前端测试。",
+  "not_doing": [
+    "不修改 Windows 请求日志页功能与协议（仍按 TD-014/TD-015 跟踪）",
+    "不修改看板、订阅 Provider 徽章、欢迎引导的既有样式或尺寸",
+    "不新增配置页入口、设置项或改变 AgentBrand 品牌表/图形映射"
+  ],
+  "decisions": [
+    {
+      "decision": "Windows 配置页品牌徽章统一 18px 无外圈（ab-badge--ring）与无基底描边；看板与首次引导保持既有规格",
+      "date": "2026-12-23"
+    }
+  ],
+  "tasks": [
+    {
+      "id": "T48-1",
+      "title": "Windows .ab-badge 配置页无框选项与样式",
+      "capability": "扩展 BRUCE_AGENT_BRAND.create 支持配置页无框选项（不添加 ab-badge--ring，移除基底 inset 描边/阴影），并在 styles.css 增加对应类；保留原有看板/引导/降级与位图失败行为不变。",
+      "rules": [
+        "design/04 §5.1 规则 11 配置页统一规格（Windows 侧，作用于所有配置页；design/06 §4.3.3 对齐）"
+      ],
+      "done": false
+    },
+    {
+      "id": "T48-2",
+      "title": "Windows 配置页徽章统一 18px 并适配布局",
+      "capability": "settings-workbench.js 中 brandBadge/seriesBadge 全部使用配置页无框规格与 18px：Agent 表现行（20→18）、模型归并行（18）、时序图例（13→18）、主要消耗模型 chip（12→18）；检查对应行/chip/图例布局高度与样式无破版。",
+      "rules": [
+        "design/04 §5.1 规则 11 配置页统一规格（Windows 侧，作用于所有配置页；design/06 §4.3.3 对齐）"
+      ],
+      "done": false
+    },
+    {
+      "id": "T48-3",
+      "title": "前端断言更新与 Windows 前端测试验证",
+      "capability": "更新 apps/win/tests/frontend.test.mjs：配置页徽章统一 18px 且无环无基底描边，dashboard/引导保留既有断言；运行 Windows 前端测试与相关校验并记录证据。",
+      "rules": [
+        "design/04 §5.1 规则 11 配置页统一规格（Windows 侧，作用于所有配置页；design/06 §4.3.3 对齐）"
+      ],
+      "done": false
+    }
+  ],
+  "acceptance": {
+    "result": null,
+    "run_id": "",
+    "user_quote": "",
+    "signoff": "",
+    "signoff_run_id": "",
+    "checks": [
+      {
+        "rule": "design/04 §5.1 规则 11 配置页统一规格（Windows 侧，作用于所有配置页；design/06 §4.3.3 对齐）",
+        "item": "Windows 配置页徽章 18px 无框规格",
+        "true_if": "Windows 设置中心配置页 Agent/模型徽章全部 18×18，无 ab-badge--ring、无基底描边，仍有图形或字标；Agent 表现行 20→18、模型归并行 18、时序图例 13→18、主要消耗模型 chip 12→18；队列/图例/chip 布局无破版。",
+        "false_if": "任一配置页徽章仍为 20/13/12px，或仍带外环/基底描边；徽章空白或降级失效；布局被明显破坏。",
+        "evidence": "",
+        "result": null
+      },
+      {
+        "rule": "design/04 §5.1 规则 11 配置页统一规格（Windows 侧，作用于所有配置页；design/06 §4.3.3 对齐）",
+        "item": "非配置页与跨端边界保持",
+        "true_if": "仪表盘/看板/引导既有徽章尺寸、Nothing 单色档与无环断言保持原样；未修改 Windows 请求日志页功能与共享品牌表。",
+        "false_if": "看板或引导的徽章尺寸/样式被改动或断言被削弱；修改了 brand-registry/品牌表或请求日志协议。",
+        "evidence": "",
+        "result": null
+      },
+      {
+        "item": "Windows 前端测试与回归",
+        "true_if": "apps/win/tests/frontend.test.mjs 全部通过且相关脚本/verify-local 回归全绿（Exit 0）；证据与卡片记录一致。",
+        "false_if": "任一相关测试失败、跳过或未运行；证据缺失或与实测不符。",
+        "evidence": "",
+        "result": null
+      }
+    ]
+  },
+  "sync": {
+    "commit": "",
+    "tag": ""
+  },
+  "seal": {
+    "contract": 1
+  },
+  "gate": {
+    "tool": "adflow-verify",
+    "version": "1.11.0",
+    "ran_at": "",
+    "exit_code": null
+  }
+}
