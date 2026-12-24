@@ -266,6 +266,14 @@ pub fn parse_rfc3339_utc(value: &str) -> Option<DateTime<Utc>> {
         .map(|parsed| parsed.with_timezone(&Utc))
 }
 
+/// 提取 RFC 3339 时间戳的 UTC 偏移秒数（`Z` / `+00:00` / `-00:00` 均归一化为 `0`）。
+/// T51: 供历史台账 v2→v3 迁移与旧库单偏移匹配比对使用。
+pub fn parse_rfc3339_offset_seconds(value: &str) -> Option<i32> {
+    DateTime::parse_from_rfc3339(value)
+        .ok()
+        .map(|parsed| parsed.offset().local_minus_utc())
+}
+
 /// RFC 3339 或无时区 `YYYY-MM-DDTHH:MM:SS[.f]` (按给定时区解释, 取最早实例)。
 pub fn parse_rfc3339_or_naive(value: &str, timezone: Tz) -> Option<DateTime<Utc>> {
     if let Some(parsed) = parse_rfc3339_utc(value) {
@@ -823,6 +831,10 @@ pub struct AgentUsageArtifact {
 /// (避免菜单栏把台账故障误报为采集故障)。
 pub const LOCAL_HISTORY_STORE_UNAVAILABLE: &str = "LOCAL_HISTORY_STORE_UNAVAILABLE";
 
+/// 信息级诊断码 (T51): 用量历史台账检测到时区切换或 v2→v3 多偏移混写后
+/// 已按当前请求时区重基窗口数据, 属于可解释的自愈说明; 不把 envelope 打成 Partial。
+pub const LOCAL_HISTORY_TIMEZONE_REBASED: &str = "LOCAL_HISTORY_TIMEZONE_REBASED";
+
 /// 信息级诊断码 (C198): 本机来源的说明性信息 (缓存自愈重建、会话副本取舍等),
 /// 用量完整或少计可解释; 不改变 agent 状态, 不把 envelope 打成 Partial。
 /// 真实 schema/读取故障仍为 `LOCAL_SOURCE_SCHEMA_INCOMPATIBLE`。
@@ -836,6 +848,7 @@ pub const LOCAL_REQUEST_LOG_UNAVAILABLE: &str = "LOCAL_REQUEST_LOG_UNAVAILABLE";
 /// 跳过这些码; 两侧清单由 `tests/fixtures/bridge/informational-diagnostics.json` 锁定。
 pub const INFORMATIONAL_DIAGNOSTIC_CODES: &[&str] = &[
     LOCAL_HISTORY_STORE_UNAVAILABLE,
+    LOCAL_HISTORY_TIMEZONE_REBASED,
     LOCAL_SOURCE_NOTICE,
     LOCAL_REQUEST_LOG_UNAVAILABLE,
 ];
@@ -897,9 +910,9 @@ impl BridgeResponse {
 #[cfg(test)]
 mod tests {
     use super::{
-        response_status, AgentUsageArtifact, CollectionWindow, Diagnostic, ResponseStatus,
-        TokenBucket, UsageContributionBuilder, UsageSample, LOCAL_HISTORY_STORE_UNAVAILABLE,
-        LOCAL_SOURCE_NOTICE,
+        parse_rfc3339_offset_seconds, response_status, AgentUsageArtifact, CollectionWindow,
+        Diagnostic, ResponseStatus, TokenBucket, UsageContributionBuilder, UsageSample,
+        LOCAL_HISTORY_STORE_UNAVAILABLE, LOCAL_HISTORY_TIMEZONE_REBASED, LOCAL_SOURCE_NOTICE,
     };
     use serde_json::{json, Map, Value};
 
@@ -929,6 +942,20 @@ mod tests {
         let value = "2026-07-28T00:30:00.987Z";
         assert_eq!(window.epoch_from_iso(value), Some(1_785_198_600));
         assert_eq!(window.epoch_millis_from_iso(value), Some(1_785_198_600_987));
+        assert_eq!(parse_rfc3339_offset_seconds(value), Some(0));
+        assert_eq!(
+            parse_rfc3339_offset_seconds("2026-12-24T15:00:00+08:00"),
+            Some(8 * 3600)
+        );
+        assert_eq!(
+            parse_rfc3339_offset_seconds("2026-12-24T02:00:00-05:00"),
+            Some(-5 * 3600)
+        );
+        assert_eq!(
+            parse_rfc3339_offset_seconds("2026-12-24T02:00:00+00:00"),
+            Some(0)
+        );
+        assert_eq!(parse_rfc3339_offset_seconds("2026-12-24T02:00:00"), None);
     }
 
     /// C227: 夏令时在午夜跳变的时区 (智利 2026-09-06、黎巴嫩 2026-03-29 的 00:00 直接跳到
@@ -1041,6 +1068,19 @@ mod tests {
             response_status(true, std::slice::from_ref(&store_degraded)),
             ResponseStatus::Success,
             "台账不可用不得触发 Partial"
+        );
+        // T51: 时区重基说明同为信息级, 不触发 Partial。
+        let timezone_rebased = Diagnostic::new(
+            LOCAL_HISTORY_TIMEZONE_REBASED,
+            "local",
+            "history",
+            "用量历史台账已按 Asia/Taipei 重基 1 个来源的窗口数据",
+            false,
+        );
+        assert_eq!(
+            response_status(true, std::slice::from_ref(&timezone_rebased)),
+            ResponseStatus::Success,
+            "时区重基说明不得触发 Partial"
         );
         // C198: 来源说明 (缓存自愈 / 副本取舍) 同为信息级, 不触发 Partial。
         let source_notice = Diagnostic::new(

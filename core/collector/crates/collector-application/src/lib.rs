@@ -29,7 +29,8 @@ use collector_credential::{validate_credential_challenges, validate_credential_u
 use collector_domain::{
     AgentUsage, AgentUsageArtifact, BridgeRequest, CollectionWindow, Diagnostic,
     ModelPricingOverride, PricingTable, WindowError, AGENT_USAGE_MODULE,
-    AGENT_USAGE_SCHEMA_VERSION, LOCAL_HISTORY_STORE_UNAVAILABLE, LOCAL_SOURCE_NOTICE,
+    AGENT_USAGE_SCHEMA_VERSION, LOCAL_HISTORY_STORE_UNAVAILABLE, LOCAL_HISTORY_TIMEZONE_REBASED,
+    LOCAL_SOURCE_NOTICE,
 };
 use collector_history::HistoryStore;
 use collector_local::{
@@ -499,6 +500,7 @@ fn collect_local_usage(context: &RunContext<'_>) -> Result<LocalCollection, Diag
         }
     };
     let jobs = local_source_jobs(context, &home, &cache_root);
+    let mut timezone_rebased_agents = 0usize;
     // C110 / C116: 9 个本机源交给 local_workers 大小的工作池并行扫描, 结果按源序合并,
     // 诊断与指标顺序不变。
     for (source, source_metric, degradation) in run_local_sources(context, jobs)? {
@@ -530,25 +532,32 @@ fn collect_local_usage(context: &RunContext<'_>) -> Result<LocalCollection, Diag
             ));
         }
         if let Some(store) = history.as_mut() {
-            // C199: 声明来源的派生口径版本; 版本升级后的首个来源可见轮按扫描窗口向下修正台账。
-            let merged = store.merge_versioned(
+            // C199 / T51: 声明来源派生口径版本与当前请求窗口 (含 IANA 时区名),
+            // 口径升版、跨时区切换或 v2→v3 多偏移自愈时按扫描窗口重基台账。
+            let merged = store.merge_window(
                 &id,
                 &source.contribution,
                 source.found,
-                &context.window.today,
+                &context.window,
                 &context.captured_at,
                 collector_local::source_derivation_version(&id),
-                &context.window.day_list,
             );
-            if let Err(error) = merged {
-                collection.diagnostics.push(Diagnostic::new(
-                    LOCAL_HISTORY_STORE_UNAVAILABLE,
-                    "local",
-                    "history",
-                    format!("用量历史台账写入失败, 本轮仅使用扫描结果: {error}"),
-                    true,
-                ));
-                history = None;
+            match merged {
+                Ok(stats) => {
+                    if stats.timezone_rebased {
+                        timezone_rebased_agents += 1;
+                    }
+                }
+                Err(error) => {
+                    collection.diagnostics.push(Diagnostic::new(
+                        LOCAL_HISTORY_STORE_UNAVAILABLE,
+                        "local",
+                        "history",
+                        format!("用量历史台账写入失败, 本轮仅使用扫描结果: {error}"),
+                        true,
+                    ));
+                    history = None;
+                }
             }
         }
         collection.agents.insert(
@@ -562,6 +571,18 @@ fn collect_local_usage(context: &RunContext<'_>) -> Result<LocalCollection, Diag
                 history_note: None,
             },
         );
+    }
+    if timezone_rebased_agents > 0 {
+        collection.diagnostics.push(Diagnostic::new(
+            LOCAL_HISTORY_TIMEZONE_REBASED,
+            "local",
+            "history",
+            format!(
+                "用量历史台账已按 {} 重基 {} 个来源的窗口数据",
+                context.window.timezone_name, timezone_rebased_agents
+            ),
+            false,
+        ));
     }
     if let Some(store) = history.as_ref() {
         let mut load_error: Option<String> = None;

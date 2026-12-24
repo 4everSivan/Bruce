@@ -1,0 +1,755 @@
+//! T51: 用量历史台账时区一致性、跨时区窗口重基、found=false 小时隔离与 v1/v2→v3 迁移自愈。
+
+use super::*;
+use crate::bucket::encode_bucket;
+use crate::schema::{BASELINE_DERIVATION_VERSION, SCHEMA_SQL, SCHEMA_VERSION};
+use crate::store::HistoryStore;
+use collector_domain::{CollectionWindow, ModelDelta, ProjectDelta, UsageContribution};
+use rusqlite::{params, Connection};
+use serde_json::{json, Map, Value};
+use std::collections::BTreeMap;
+
+fn window_in_tz(timezone: &str, now: &str, days: u32) -> CollectionWindow {
+    let mut context = Map::new();
+    context.insert("timezone".to_owned(), Value::String(timezone.to_owned()));
+    context.insert("days".to_owned(), json!(days));
+    context.insert("now".to_owned(), Value::String(now.to_owned()));
+    CollectionWindow::from_context(&context).expect("collection window")
+}
+
+fn contribution_with_today(
+    days: &[(&str, u64)],
+    today: &str,
+    hour: usize,
+    today_total: u64,
+    project: &str,
+) -> UsageContribution {
+    let mut contribution = empty_contribution();
+    for (date, input) in days {
+        let value = bucket(*input, 0, 0, 0);
+        contribution
+            .by_day
+            .insert((*date).to_owned(), value.clone());
+        contribution.models_by_day.insert(
+            (*date).to_owned(),
+            BTreeMap::from([("claude".to_owned(), value.clone())]),
+        );
+        let month = contribution
+            .models_by_month
+            .entry(date[..7].to_owned())
+            .or_default()
+            .entry("claude".to_owned())
+            .or_default();
+        month.add(*input, 0, 0, 0);
+    }
+    if today_total > 0 {
+        let today_bucket = bucket(today_total, 0, 0, 0);
+        contribution.models_today = vec![ModelDelta {
+            model: "claude".to_owned(),
+            bucket: today_bucket.clone(),
+        }];
+        contribution.projects_today = vec![ProjectDelta {
+            name: project.to_owned(),
+            total: today_total,
+        }];
+        contribution.hours[hour] = today_total;
+        contribution.hour_models_today.insert(
+            hour as u8,
+            BTreeMap::from([("claude".to_owned(), today_bucket)]),
+        );
+        // 确保 by_day[today] 与 today_total 一致（若调用方已写入则覆盖）。
+        contribution
+            .by_day
+            .insert(today.to_owned(), bucket(today_total, 0, 0, 0));
+    }
+    contribution
+}
+
+fn agent_days(store: &HistoryStore, agent_id: &str) -> BTreeMap<String, i64> {
+    let mut statement = store
+        .connection
+        .prepare("SELECT date, total FROM agent_day WHERE agent_id = ?1 ORDER BY date")
+        .unwrap();
+    statement
+        .query_map(params![agent_id], |row| Ok((row.get(0)?, row.get(1)?)))
+        .unwrap()
+        .map(Result::unwrap)
+        .collect()
+}
+
+fn agent_month_total(store: &HistoryStore, agent_id: &str, month: &str) -> i64 {
+    store
+        .connection
+        .query_row(
+            "SELECT COALESCE(SUM(total), 0) FROM agent_month_model
+             WHERE agent_id = ?1 AND month = ?2",
+            params![agent_id, month],
+            |row| row.get(0),
+        )
+        .unwrap()
+}
+
+fn agent_state_row(store: &HistoryStore, agent_id: &str) -> (i64, Option<String>, i64) {
+    store
+        .connection
+        .query_row(
+            "SELECT derivation_version, timezone, needs_timezone_rebase
+             FROM agent_state WHERE agent_id = ?1",
+            params![agent_id],
+            |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
+        )
+        .unwrap()
+}
+
+fn unique_temp_db(label: &str) -> (std::path::PathBuf, std::path::PathBuf) {
+    let directory = std::env::temp_dir().join(format!(
+        "bruce-t51-{label}-{}-{}",
+        std::process::id(),
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos()
+    ));
+    std::fs::create_dir_all(&directory).unwrap();
+    let path = directory.join("usage-history-v1.sqlite");
+    (directory, path)
+}
+
+fn create_v2_schema(connection: &Connection) {
+    let v2_schema = SCHEMA_SQL.replace(
+        ",\n    timezone TEXT,\n    needs_timezone_rebase INTEGER NOT NULL DEFAULT 0",
+        "",
+    );
+    assert_ne!(v2_schema, SCHEMA_SQL, "构造出不带 v3 列的 v2 schema");
+    connection.execute_batch(&v2_schema).unwrap();
+    connection.pragma_update(None, "user_version", 2).unwrap();
+}
+
+/// T51-1: v1 老库顺序迁移至 v3，同时识别多偏移混写与纯单偏移来源。
+#[test]
+fn v1_ledger_migrates_sequentially_to_v3_with_multi_offset_detection() {
+    let (directory, path) = unique_temp_db("v1-to-v3");
+    {
+        let connection = Connection::open(&path).unwrap();
+        let v1_schema = SCHEMA_SQL.replace(
+            ",\n    derivation_version INTEGER NOT NULL DEFAULT 1,\n    timezone TEXT,\n    needs_timezone_rebase INTEGER NOT NULL DEFAULT 0",
+            "",
+        );
+        connection.execute_batch(&v1_schema).unwrap();
+        connection.pragma_update(None, "user_version", 1).unwrap();
+        // mixed: +08:00 与 -05:00 混写（且无 agent_state 行，验证自动补建基线行）
+        for (date, total, updated_at) in [
+            ("2026-12-23", 500_i64, "2026-12-23T22:00:00+08:00"),
+            ("2026-12-24", 715_i64, "2026-12-24T01:00:00-05:00"),
+        ] {
+            connection
+                .execute(
+                    "INSERT INTO agent_day (agent_id, date, total, bucket_json, updated_at)
+                     VALUES ('mixed', ?1, ?2, ?3, ?4)",
+                    params![
+                        date,
+                        total,
+                        encode_bucket(&bucket(total as u64, 0, 0, 0)).unwrap(),
+                        updated_at
+                    ],
+                )
+                .unwrap();
+        }
+        // pure: 纯 +08:00 单偏移
+        connection
+            .execute(
+                "INSERT INTO agent_day (agent_id, date, total, bucket_json, updated_at)
+                 VALUES ('pure', '2026-12-23', 300, ?1, '2026-12-23T18:00:00+08:00')",
+                params![encode_bucket(&bucket(300, 0, 0, 0)).unwrap()],
+            )
+            .unwrap();
+        connection
+            .execute(
+                "INSERT INTO agent_state (agent_id, last_scan_at, last_found_at)
+                 VALUES ('pure', '2026-12-23T18:00:00+08:00', '2026-12-23T18:00:00+08:00')",
+                [],
+            )
+            .unwrap();
+    }
+
+    let store = HistoryStore::open(&path).unwrap();
+    let version: i64 = store
+        .connection
+        .query_row("PRAGMA user_version", [], |row| row.get(0))
+        .unwrap();
+    assert_eq!(version, SCHEMA_VERSION);
+    assert_eq!(agent_state_row(&store, "mixed"), (1, None, 1));
+    assert_eq!(agent_state_row(&store, "pure"), (1, None, 0));
+    assert_eq!(agent_days(&store, "mixed")["2026-12-24"], 715);
+    assert_eq!(agent_days(&store, "pure")["2026-12-23"], 300);
+    drop(store);
+    std::fs::remove_dir_all(&directory).ok();
+}
+
+/// T51-1 / T51-2: v2 多偏移混写库升级至 v3 自动标记 needs_timezone_rebase=1，
+/// 首轮 found=true 执行一次性窗口自愈后清零并记录目标时区，随后恢复单调。
+#[test]
+fn v2_multi_offset_migration_self_heals_once_on_first_found_run() {
+    let (directory, path) = unique_temp_db("v2-multi-offset");
+    {
+        let connection = Connection::open(&path).unwrap();
+        create_v2_schema(&connection);
+        for (date, total, updated_at) in [
+            ("2026-06-01", 900_i64, "2026-06-01T12:00:00+08:00"), // 窗口外 (>182 天)
+            ("2026-12-23", 600_i64, "2026-12-23T22:00:00+08:00"),
+            ("2026-12-24", 715_i64, "2026-12-24T01:00:00-05:00"), // 混写虚高
+        ] {
+            connection
+                .execute(
+                    "INSERT INTO agent_day (agent_id, date, total, bucket_json, updated_at)
+                     VALUES (?1, ?2, ?3, ?4, ?5)",
+                    params![
+                        AGENT,
+                        date,
+                        total,
+                        encode_bucket(&bucket(total as u64, 0, 0, 0)).unwrap(),
+                        updated_at
+                    ],
+                )
+                .unwrap();
+        }
+        connection
+            .execute(
+                "INSERT INTO agent_state (agent_id, last_scan_at, last_found_at, derivation_version)
+                 VALUES (?1, '2026-12-24T01:00:00-05:00', '2026-12-24T01:00:00-05:00', 1)",
+                params![AGENT],
+            )
+            .unwrap();
+    }
+
+    let mut store = HistoryStore::open(&path).unwrap();
+    assert_eq!(agent_state_row(&store, AGENT), (1, None, 1));
+
+    let taipei = window_in_tz("Asia/Taipei", "2026-12-24T15:00:00+08:00", 182);
+    let real_taipei = contribution_with_today(
+        &[("2026-12-23", 400), ("2026-12-24", 220)],
+        "2026-12-24",
+        14,
+        220,
+        "bruce",
+    );
+    let stats = store
+        .merge_window(
+            AGENT,
+            &real_taipei,
+            true,
+            &taipei,
+            &taipei.generated_at(),
+            BASELINE_DERIVATION_VERSION,
+        )
+        .unwrap();
+    assert!(stats.timezone_rebased, "多偏移老库首轮必须触发自愈重基");
+    assert_eq!(
+        agent_state_row(&store, AGENT),
+        (1, Some("Asia/Taipei".to_owned()), 0)
+    );
+    assert_eq!(
+        agent_days(&store, AGENT),
+        BTreeMap::from([
+            ("2026-06-01".to_owned(), 900), // 窗口外历史保留
+            ("2026-12-23".to_owned(), 400),
+            ("2026-12-24".to_owned(), 220),
+        ])
+    );
+
+    // 自愈完成后同区轮次恢复单调，更小值不回退。
+    let smaller = contribution_with_today(&[("2026-12-24", 100)], "2026-12-24", 14, 100, "bruce");
+    let second = store
+        .merge_window(
+            AGENT,
+            &smaller,
+            true,
+            &taipei,
+            &taipei.generated_at(),
+            BASELINE_DERIVATION_VERSION,
+        )
+        .unwrap();
+    assert!(!second.timezone_rebased);
+    assert_eq!(second.kept_days, 1);
+    assert_eq!(agent_days(&store, AGENT)["2026-12-24"], 220);
+
+    drop(store);
+    std::fs::remove_dir_all(&directory).ok();
+}
+
+/// T51-1: 纯单偏移 v2 老库在偏移匹配的首轮仅静默补录 timezone、零重算，
+/// 窗口内已被源修剪的既有历史零回退；偏移不匹配时则触发一次性窗口重基。
+#[test]
+fn v2_single_offset_backfills_on_match_and_rebases_on_mismatch() {
+    let (directory, path) = unique_temp_db("v2-single-offset");
+    {
+        let connection = Connection::open(&path).unwrap();
+        create_v2_schema(&connection);
+        for (agent, date, total) in [
+            ("same_tz", "2026-12-20", 800_i64),
+            ("same_tz", "2026-12-24", 300_i64),
+            ("diff_tz", "2026-12-24", 715_i64),
+        ] {
+            connection
+                .execute(
+                    "INSERT INTO agent_day (agent_id, date, total, bucket_json, updated_at)
+                     VALUES (?1, ?2, ?3, ?4, '2026-12-24T09:00:00+08:00')",
+                    params![
+                        agent,
+                        date,
+                        total,
+                        encode_bucket(&bucket(total as u64, 0, 0, 0)).unwrap()
+                    ],
+                )
+                .unwrap();
+            connection
+                .execute(
+                    "INSERT INTO agent_state (agent_id, last_scan_at, last_found_at, derivation_version)
+                     VALUES (?1, '2026-12-24T09:00:00+08:00', '2026-12-24T09:00:00+08:00', 1)
+                     ON CONFLICT (agent_id) DO NOTHING",
+                    params![agent],
+                )
+                .unwrap();
+        }
+    }
+
+    let mut store = HistoryStore::open(&path).unwrap();
+    assert_eq!(agent_state_row(&store, "same_tz"), (1, None, 0));
+    assert_eq!(agent_state_row(&store, "diff_tz"), (1, None, 0));
+
+    // 1. same_tz 在 +08:00 (Asia/Taipei) 运行：偏移匹配 → 零重算、静默补录 timezone。
+    let taipei = window_in_tz("Asia/Taipei", "2026-12-24T15:00:00+08:00", 182);
+    let partial_scan =
+        contribution_with_today(&[("2026-12-24", 150)], "2026-12-24", 15, 150, "bruce");
+    let same_stats = store
+        .merge_window(
+            "same_tz",
+            &partial_scan,
+            true,
+            &taipei,
+            &taipei.generated_at(),
+            BASELINE_DERIVATION_VERSION,
+        )
+        .unwrap();
+    assert!(!same_stats.timezone_rebased, "同偏移单区老库不得触发重基");
+    assert_eq!(same_stats.corrected_days, 0);
+    assert_eq!(
+        agent_state_row(&store, "same_tz"),
+        (1, Some("Asia/Taipei".to_owned()), 0)
+    );
+    assert_eq!(
+        agent_days(&store, "same_tz"),
+        BTreeMap::from([
+            ("2026-12-20".to_owned(), 800), // 已被源修剪的窗口内历史零丢失
+            ("2026-12-24".to_owned(), 300), // 单调高水位保留
+        ])
+    );
+
+    // 2. diff_tz 在 -05:00 (America/New_York) 运行：偏移不符 → 一次性窗口重基。
+    let ny = window_in_tz("America/New_York", "2026-12-24T02:00:00-05:00", 182);
+    let ny_scan = contribution_with_today(&[("2026-12-24", 120)], "2026-12-24", 1, 120, "bruce");
+    let diff_stats = store
+        .merge_window(
+            "diff_tz",
+            &ny_scan,
+            true,
+            &ny,
+            &ny.generated_at(),
+            BASELINE_DERIVATION_VERSION,
+        )
+        .unwrap();
+    assert!(diff_stats.timezone_rebased, "异偏移老库必须触发重基");
+    assert_eq!(
+        agent_state_row(&store, "diff_tz"),
+        (1, Some("America/New_York".to_owned()), 0)
+    );
+    assert_eq!(agent_days(&store, "diff_tz")["2026-12-24"], 120);
+
+    drop(store);
+    std::fs::remove_dir_all(&directory).ok();
+}
+
+/// T51-2: 台北写入 → 西移纽约（含跨日 date > today 清理与同日降值）→ 纽约跨入次日 → 切回台北，
+/// 全程不卡死、不留历史虚高、窗口外 >182 天不动、同区恢复单调。
+#[test]
+fn westward_and_eastward_round_trip_rebases_without_stuck_high_water_or_inflation() {
+    let mut store = HistoryStore::open_in_memory().unwrap();
+
+    // 1. 先在台北写入 >182 天历史与 12-23 / 12-24 用量。
+    let taipei_morning = window_in_tz("Asia/Taipei", "2026-12-24T09:00:00+08:00", 182);
+    let initial = contribution_with_today(
+        &[
+            ("2026-06-01", 999), // 窗口外 (>182 天)
+            ("2026-12-23", 400),
+            ("2026-12-24", 715),
+        ],
+        "2026-12-24",
+        8,
+        715,
+        "bruce",
+    );
+    let first = store
+        .merge_window(
+            AGENT,
+            &initial,
+            true,
+            &taipei_morning,
+            &taipei_morning.generated_at(),
+            BASELINE_DERIVATION_VERSION,
+        )
+        .unwrap();
+    assert!(!first.timezone_rebased);
+    assert_eq!(
+        agent_state_row(&store, AGENT),
+        (1, Some("Asia/Taipei".to_owned()), 0)
+    );
+
+    // 2. 西移至纽约（同一物理时刻，纽约仍是 2026-12-23 20:00-05:00，当日 12-23 合并为 1115）。
+    let ny_evening = window_in_tz("America/New_York", "2026-12-23T20:00:00-05:00", 182);
+    let ny_initial =
+        contribution_with_today(&[("2026-12-23", 1115)], "2026-12-23", 19, 1115, "bruce");
+    let rebased_west = store
+        .merge_window(
+            AGENT,
+            &ny_initial,
+            true,
+            &ny_evening,
+            &ny_evening.generated_at(),
+            BASELINE_DERIVATION_VERSION,
+        )
+        .unwrap();
+    assert!(rebased_west.timezone_rebased);
+    assert_eq!(
+        agent_state_row(&store, AGENT),
+        (1, Some("America/New_York".to_owned()), 0)
+    );
+    assert_eq!(
+        agent_days(&store, AGENT),
+        BTreeMap::from([
+            ("2026-06-01".to_owned(), 999),  // 窗口外保留
+            ("2026-12-23".to_owned(), 1115), // 按纽约重基；旧台北 12-24 已清除
+        ]),
+        "西移后残留在未来日期 2026-12-24 的旧台北日桶必须被清除"
+    );
+    let loaded_ny = store.load(AGENT, &ny_evening).unwrap();
+    assert_eq!(loaded_ny.contribution.hours[19], 1115);
+    assert_eq!(loaded_ny.contribution.hours[8], 0, "旧台北小时桶不得残留");
+
+    // 3. 纽约跨过午夜进入 2026-12-24，新产生 50 tokens（远低于旧台北 715）：不得被旧台北卡死。
+    let ny_next_day = window_in_tz("America/New_York", "2026-12-24T01:00:00-05:00", 182);
+    let ny_next_scan = contribution_with_today(
+        &[("2026-12-23", 1115), ("2026-12-24", 50)],
+        "2026-12-24",
+        0,
+        50,
+        "bruce",
+    );
+    let same_ny = store
+        .merge_window(
+            AGENT,
+            &ny_next_scan,
+            true,
+            &ny_next_day,
+            &ny_next_day.generated_at(),
+            BASELINE_DERIVATION_VERSION,
+        )
+        .unwrap();
+    assert!(!same_ny.timezone_rebased);
+    assert_eq!(agent_days(&store, AGENT)["2026-12-24"], 50);
+    let loaded_ny_next = store.load(AGENT, &ny_next_day).unwrap();
+    assert_eq!(loaded_ny_next.contribution.hours[0], 50);
+    assert_eq!(
+        loaded_ny_next.contribution.hours[8], 0,
+        "跨入 12-24 后不得冒出重基前的台北 08 时临时行"
+    );
+
+    // 4. 切回台北（2026-12-24 14:00+08:00）：窗口内全部恢复真实台北分桶，不留纽约 12-23 虚高。
+    let taipei_afternoon = window_in_tz("Asia/Taipei", "2026-12-24T14:00:00+08:00", 182);
+    let taipei_return = contribution_with_today(
+        &[("2026-12-23", 400), ("2026-12-24", 765)],
+        "2026-12-24",
+        13,
+        765,
+        "bruce",
+    );
+    let rebased_east = store
+        .merge_window(
+            AGENT,
+            &taipei_return,
+            true,
+            &taipei_afternoon,
+            &taipei_afternoon.generated_at(),
+            BASELINE_DERIVATION_VERSION,
+        )
+        .unwrap();
+    assert!(rebased_east.timezone_rebased);
+    assert_eq!(
+        agent_days(&store, AGENT),
+        BTreeMap::from([
+            ("2026-06-01".to_owned(), 999), // 窗口外仍完整保留
+            ("2026-12-23".to_owned(), 400), // 纽约 1115 虚高已消除
+            ("2026-12-24".to_owned(), 765),
+        ])
+    );
+    assert_eq!(
+        agent_month_total(&store, AGENT, "2026-12"),
+        1165,
+        "窗口内整月按新时区替换"
+    );
+
+    // 5. 同区恢复单调合并。
+    let dipped = contribution_with_today(&[("2026-12-24", 100)], "2026-12-24", 13, 100, "bruce");
+    let mono = store
+        .merge_window(
+            AGENT,
+            &dipped,
+            true,
+            &taipei_afternoon,
+            &taipei_afternoon.generated_at(),
+            BASELINE_DERIVATION_VERSION,
+        )
+        .unwrap();
+    assert!(!mono.timezone_rebased);
+    assert_eq!(mono.kept_days, 1);
+    assert_eq!(agent_days(&store, AGENT)["2026-12-24"], 765);
+}
+
+/// T51-2: 同一 IANA 时区的夏令时（DST）切换（冬令时 -05:00 ↔ 夏令时 -04:00）不触发重基。
+#[test]
+fn same_iana_timezone_dst_transition_does_not_trigger_rebase() {
+    let mut store = HistoryStore::open_in_memory().unwrap();
+    let winter = window_in_tz("America/New_York", "2026-03-07T12:00:00-05:00", 182);
+    let winter_data =
+        contribution_with_today(&[("2026-03-07", 500)], "2026-03-07", 11, 500, "bruce");
+    let first = store
+        .merge_window(
+            AGENT,
+            &winter_data,
+            true,
+            &winter,
+            &winter.generated_at(),
+            BASELINE_DERIVATION_VERSION,
+        )
+        .unwrap();
+    assert!(!first.timezone_rebased);
+
+    // 2026-03-08 纽约进入夏令时 (-04:00)；同一 IANA 标识下旧日若被来源修剪也不得被重基抹掉。
+    let summer = window_in_tz("America/New_York", "2026-03-09T12:00:00-04:00", 182);
+    let summer_data =
+        contribution_with_today(&[("2026-03-09", 200)], "2026-03-09", 10, 200, "bruce");
+    let second = store
+        .merge_window(
+            AGENT,
+            &summer_data,
+            true,
+            &summer,
+            &summer.generated_at(),
+            BASELINE_DERIVATION_VERSION,
+        )
+        .unwrap();
+    assert!(!second.timezone_rebased, "同 IANA 时区夏令时不得误触发重基");
+    assert_eq!(second.corrected_days, 0);
+    assert_eq!(agent_days(&store, AGENT)["2026-03-07"], 500);
+    assert_eq!(agent_days(&store, AGENT)["2026-03-09"], 200);
+
+    // 回拨冬令时 (-04:00 → -05:00) 同样不触发重基。
+    let fall_back = window_in_tz("America/New_York", "2026-11-02T12:00:00-05:00", 182);
+    let fall_data = contribution_with_today(&[("2026-11-02", 150)], "2026-11-02", 9, 150, "bruce");
+    let third = store
+        .merge_window(
+            AGENT,
+            &fall_data,
+            true,
+            &fall_back,
+            &fall_back.generated_at(),
+            BASELINE_DERIVATION_VERSION,
+        )
+        .unwrap();
+    assert!(!third.timezone_rebased, "回拨冬令时同样不得触发重基");
+    assert_eq!(agent_days(&store, AGENT)["2026-11-02"], 150);
+}
+
+/// T51-3: 某 Agent 在原时区有今日与历史数据，切到新时区后该源 found=false：
+/// agent_day / agent_month_model 保留，agent_state.timezone 不改写；
+/// load() 跳过今日临时表，避免把旧时区小时桶混入新时区逐小时分布。
+#[test]
+fn unfound_source_in_other_timezone_keeps_calendar_history_and_isolates_today_tables() {
+    let mut store = HistoryStore::open_in_memory().unwrap();
+    let taipei = window_in_tz("Asia/Taipei", "2026-12-24T22:00:00+08:00", 182);
+    let initial = contribution_with_today(
+        &[("2026-12-23", 300), ("2026-12-24", 450)],
+        "2026-12-24",
+        20,
+        450,
+        "bruce",
+    );
+    store
+        .merge_window(
+            AGENT,
+            &initial,
+            true,
+            &taipei,
+            &taipei.generated_at(),
+            BASELINE_DERIVATION_VERSION,
+        )
+        .unwrap();
+
+    // 切到纽约（同一日历日 2026-12-24 09:00-05:00），该来源不可见 (found=false)。
+    let ny = window_in_tz("America/New_York", "2026-12-24T09:00:00-05:00", 182);
+    let stats = store
+        .merge_window(
+            AGENT,
+            &empty_contribution(),
+            false,
+            &ny,
+            &ny.generated_at(),
+            BASELINE_DERIVATION_VERSION,
+        )
+        .unwrap();
+    assert!(!stats.timezone_rebased);
+    assert_eq!(
+        agent_state_row(&store, AGENT),
+        (1, Some("Asia/Taipei".to_owned()), 0),
+        "found=false 不得提前改写 agent_state.timezone"
+    );
+    assert_eq!(
+        store.last_found_at(AGENT).unwrap().as_deref(),
+        Some(taipei.generated_at().as_str())
+    );
+
+    let loaded = store.load(AGENT, &ny).unwrap();
+    assert!(loaded.has_data, "历史日/月桶保留，status=history 不丢");
+    assert_eq!(loaded.contribution.by_day["2026-12-23"].total, 300);
+    assert_eq!(loaded.contribution.by_day["2026-12-24"].total, 450);
+    assert_eq!(
+        loaded.contribution.models_by_month["2026-12"]["claude"].total,
+        750
+    );
+    assert_eq!(
+        loaded.contribution.hours,
+        vec![0u64; HOURS_PER_DAY],
+        "异时区未重基来源必须跳过 agent_hour，不把台北 20 时混入纽约"
+    );
+    assert!(loaded.contribution.models_today.is_empty());
+    assert!(loaded.contribution.projects_today.is_empty());
+    assert!(loaded.contribution.hour_models_today.is_empty());
+
+    // 切回台北后原今日临时表仍完整可读。
+    let loaded_back = store.load(AGENT, &taipei).unwrap();
+    assert_eq!(loaded_back.contribution.hours[20], 450);
+    assert_eq!(loaded_back.contribution.models_today.len(), 1);
+    assert_eq!(loaded_back.contribution.projects_today.len(), 1);
+}
+
+/// T51-1 / T51-3: 迁移标记 needs_timezone_rebase=1 的来源若处于 found=false，
+/// 保留标记与历史日/月桶，load() 跳过今日临时表，直至来源重新出现才自愈清零。
+#[test]
+fn pending_migration_rebase_isolates_today_tables_while_source_is_unfound() {
+    let (directory, path) = unique_temp_db("v2-pending-unfound");
+    {
+        let connection = Connection::open(&path).unwrap();
+        create_v2_schema(&connection);
+        for (date, total, updated_at) in [
+            ("2026-12-23", 400_i64, "2026-12-23T22:00:00+08:00"),
+            ("2026-12-24", 700_i64, "2026-12-24T01:00:00-05:00"),
+        ] {
+            connection
+                .execute(
+                    "INSERT INTO agent_day (agent_id, date, total, bucket_json, updated_at)
+                     VALUES (?1, ?2, ?3, ?4, ?5)",
+                    params![
+                        AGENT,
+                        date,
+                        total,
+                        encode_bucket(&bucket(total as u64, 0, 0, 0)).unwrap(),
+                        updated_at
+                    ],
+                )
+                .unwrap();
+        }
+        connection
+            .execute(
+                "INSERT INTO agent_hour (agent_id, date, hour, total)
+                 VALUES (?1, '2026-12-24', 1, 700)",
+                params![AGENT],
+            )
+            .unwrap();
+        connection
+            .execute(
+                "INSERT INTO agent_state (agent_id, last_scan_at, last_found_at, derivation_version)
+                 VALUES (?1, '2026-12-24T01:00:00-05:00', '2026-12-24T01:00:00-05:00', 1)",
+                params![AGENT],
+            )
+            .unwrap();
+    }
+
+    let mut store = HistoryStore::open(&path).unwrap();
+    assert_eq!(agent_state_row(&store, AGENT), (1, None, 1));
+
+    let taipei = window_in_tz("Asia/Taipei", "2026-12-24T15:00:00+08:00", 182);
+    let stats = store
+        .merge_window(
+            AGENT,
+            &empty_contribution(),
+            false,
+            &taipei,
+            &taipei.generated_at(),
+            BASELINE_DERIVATION_VERSION,
+        )
+        .unwrap();
+    assert!(!stats.timezone_rebased);
+    assert_eq!(
+        agent_state_row(&store, AGENT),
+        (1, None, 1),
+        "found=false 不得清零 needs_timezone_rebase"
+    );
+
+    let loaded = store.load(AGENT, &taipei).unwrap();
+    assert!(loaded.has_data);
+    assert_eq!(loaded.contribution.by_day["2026-12-23"].total, 400);
+    assert_eq!(loaded.contribution.hours, vec![0u64; HOURS_PER_DAY]);
+    assert!(loaded.contribution.models_today.is_empty());
+
+    drop(store);
+    std::fs::remove_dir_all(&directory).ok();
+}
+
+/// T51-2: 西移跨月边界（台北 12-01 → 纽约 11-30）重基时同步清除残留在未来月份上的月×模型行。
+#[test]
+fn westward_month_boundary_rebase_purges_future_month_rows() {
+    let mut store = HistoryStore::open_in_memory().unwrap();
+    let taipei_dec1 = window_in_tz("Asia/Taipei", "2026-12-01T03:00:00+08:00", 182);
+    let dec1_data = contribution_with_today(&[("2026-12-01", 500)], "2026-12-01", 2, 500, "bruce");
+    store
+        .merge_window(
+            AGENT,
+            &dec1_data,
+            true,
+            &taipei_dec1,
+            &taipei_dec1.generated_at(),
+            BASELINE_DERIVATION_VERSION,
+        )
+        .unwrap();
+    assert_eq!(agent_month_total(&store, AGENT, "2026-12"), 500);
+
+    let ny_nov30 = window_in_tz("America/New_York", "2026-11-30T14:00:00-05:00", 182);
+    let nov30_data =
+        contribution_with_today(&[("2026-11-30", 500)], "2026-11-30", 13, 500, "bruce");
+    let stats = store
+        .merge_window(
+            AGENT,
+            &nov30_data,
+            true,
+            &ny_nov30,
+            &ny_nov30.generated_at(),
+            BASELINE_DERIVATION_VERSION,
+        )
+        .unwrap();
+    assert!(stats.timezone_rebased);
+    assert_eq!(agent_month_total(&store, AGENT, "2026-11"), 500);
+    assert_eq!(
+        agent_month_total(&store, AGENT, "2026-12"),
+        0,
+        "西移跨月重基后未来月份 2026-12 必须清除"
+    );
+}

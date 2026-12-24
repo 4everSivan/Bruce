@@ -465,7 +465,7 @@
       ]
     },
     "T51": {
-      "status": "pending",
+      "status": "in_progress",
       "title": "用量历史台账时区一致性、跨时区窗口重基与迁移自愈",
       "version": "0.21.0",
       "branch": "feat/T51-history-timezone-consistency",

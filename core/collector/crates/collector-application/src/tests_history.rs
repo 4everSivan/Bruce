@@ -1,6 +1,10 @@
 //! 台账 (T26): 来源移除后的历史保留与口径修正。
 
-use crate::{collect_agent_usage_with_dependencies, LOCAL_HISTORY_STORE_UNAVAILABLE};
+use crate::{
+    collect_agent_usage_with_dependencies, LOCAL_HISTORY_STORE_UNAVAILABLE,
+    LOCAL_HISTORY_TIMEZONE_REBASED,
+};
+use collector_domain::{response_status, ResponseStatus};
 use serde_json::json;
 
 use crate::tests_support::*;
@@ -245,5 +249,219 @@ fn grok_inflated_history_is_corrected_once_after_version_bump() {
     let grok = agent(&after.artifact, "grok");
     assert_eq!(grok["status"], "history");
     assert_eq!(daily_total(grok), 340);
+    std::fs::remove_dir_all(&home).ok();
+}
+
+/// T51: 跨时区西移/东移往返重基、found=false 异时区小时隔离与信息级诊断 LOCAL_HISTORY_TIMEZONE_REBASED。
+#[test]
+fn timezone_switch_round_trip_rebases_and_isolates_unfound_source_hours() {
+    let home = history_test_home("tz-round-trip");
+    let history_db = home.join("usage-history.sqlite");
+    // 准备 Claude（持续可见）与 Pi（切时区后被移除，验证 found=false 异时区保日历且隔离小时）。
+    // 时间点选择：
+    // - 2026-12-23T17:30:00Z = 台北 2026-12-24 01:30 (+08) / 纽约 2026-12-23 12:30 (-05)
+    // - 2026-12-24T05:30:00Z = 台北 2026-12-24 13:30 (+08) / 纽约 2026-12-24 00:30 (-05)
+    // 在同一查询时刻 2026-12-24T13:30:00Z（台北 21:30 / 纽约 08:30，两边 today 都是 2026-12-24）：
+    // - 台北今日 = 500 + 120 = 620（小时 1 与 13）
+    // - 纽约今日 = 120（小时 0），12-23 = 500（小时不进今日）
+    let claude = home.join("claude");
+    std::fs::create_dir_all(&claude).unwrap();
+    let claude_lines = [
+        json!({
+            "type": "assistant",
+            "timestamp": "2026-12-23T17:30:00Z",
+            "message": {
+                "id": "t51-claude-1",
+                "model": "claude-sonnet",
+                "usage": {"input_tokens": 450, "output_tokens": 50}
+            }
+        })
+        .to_string(),
+        json!({
+            "type": "assistant",
+            "timestamp": "2026-12-24T05:30:00Z",
+            "message": {
+                "id": "t51-claude-2",
+                "model": "claude-sonnet",
+                "usage": {"input_tokens": 100, "output_tokens": 20}
+            }
+        })
+        .to_string(),
+    ]
+    .join("\n")
+        + "\n";
+    std::fs::write(claude.join("session.jsonl"), claude_lines).unwrap();
+
+    let pi = home.join("pi");
+    std::fs::create_dir_all(&pi).unwrap();
+    let pi_line = json!({
+        "type": "message",
+        "timestamp": "2026-12-24T05:30:00Z",
+        "message": {
+            "role": "assistant",
+            "model": "claude-sonnet",
+            "usage": {"input": 300, "output": 30, "cacheRead": 0, "cacheWrite": 0}
+        }
+    })
+    .to_string()
+        + "\n";
+    std::fs::write(pi.join("session.jsonl"), pi_line).unwrap();
+
+    let run_in = |tz: &str, now: &str| {
+        let mut request = history_request(&home, &history_db);
+        request.context.insert("timezone".to_owned(), json!(tz));
+        request.context.insert("now".to_owned(), json!(now));
+        request.context.insert("days".to_owned(), json!(182));
+        collect_agent_usage_with_dependencies(&request, &empty_http()).unwrap()
+    };
+
+    // 1. 台北首轮：Claude 今日 620（小时 1=500, 13=120），Pi 今日 330（小时 13=330）。
+    let taipei_first = run_in("Asia/Taipei", "2026-12-24T21:30:00+08:00");
+    assert_eq!(
+        response_status(true, &taipei_first.diagnostics),
+        ResponseStatus::Success
+    );
+    assert!(!taipei_first
+        .diagnostics
+        .iter()
+        .any(|d| d.code == LOCAL_HISTORY_TIMEZONE_REBASED));
+    let claude_t1 = claude_agent(&taipei_first.artifact);
+    assert_eq!(claude_t1["today"]["total"], 620);
+    assert_eq!(claude_t1["hours"][1], 500);
+    assert_eq!(claude_t1["hours"][13], 120);
+    let pi_t1 = agent(&taipei_first.artifact, "pi");
+    assert_eq!(pi_t1["status"], "ok");
+    assert_eq!(pi_t1["hours"][13], 330);
+
+    // 2. 移除 Pi（变为 found=false），切换至纽约（2026-12-24 08:30-05:00）。
+    std::fs::remove_dir_all(&pi).unwrap();
+    let ny_run = run_in("America/New_York", "2026-12-24T08:30:00-05:00");
+    assert_eq!(
+        response_status(true, &ny_run.diagnostics),
+        ResponseStatus::Success,
+        "时区重基诊断为信息级，不得将 envelope 降级为 partial"
+    );
+    let rebase_diag = ny_run
+        .diagnostics
+        .iter()
+        .find(|d| d.code == LOCAL_HISTORY_TIMEZONE_REBASED)
+        .expect("跨时区重基必须产出 LOCAL_HISTORY_TIMEZONE_REBASED");
+    assert!(rebase_diag.message.contains("America/New_York"));
+    assert!(rebase_diag.message.contains('1'));
+
+    let claude_ny = claude_agent(&ny_run.artifact);
+    assert_eq!(
+        claude_ny["today"]["total"], 120,
+        "西移后当日不得卡死在原台北高水位 620"
+    );
+    assert_eq!(claude_ny["hours"][0], 120);
+    assert_eq!(claude_ny["hours"][1], 0);
+    assert_eq!(claude_ny["hours"][13], 0);
+    let claude_ny_daily: std::collections::BTreeMap<&str, u64> = claude_ny["daily"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|d| (d["date"].as_str().unwrap(), d["total"].as_u64().unwrap()))
+        .collect();
+    assert_eq!(claude_ny_daily["2026-12-23"], 500);
+    assert_eq!(claude_ny_daily["2026-12-24"], 120);
+
+    let pi_ny = agent(&ny_run.artifact, "pi");
+    assert_eq!(pi_ny["status"], "history");
+    assert_eq!(daily_total(pi_ny), 330, "found=false 来源日历历史保留");
+    assert!(
+        pi_ny["hours"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|v| v.as_u64() == Some(0)),
+        "found=false 异时区来源不得把旧台北小时桶混入纽约逐小时图"
+    );
+    assert!(pi_ny["todayModels"].as_array().unwrap().is_empty());
+    assert!(pi_ny["projects"].as_array().unwrap().is_empty());
+    assert!(pi_ny["hourModels"].as_array().unwrap().is_empty());
+
+    // 3. 纽约同区第二轮不再触发重基诊断。
+    let ny_second = run_in("America/New_York", "2026-12-24T08:35:00-05:00");
+    assert!(!ny_second
+        .diagnostics
+        .iter()
+        .any(|d| d.code == LOCAL_HISTORY_TIMEZONE_REBASED));
+
+    // 4. 切回台北：Claude 全部恢复台北真实分桶，12-23 不残留纽约 500 虚高。
+    let taipei_back = run_in("Asia/Taipei", "2026-12-24T21:40:00+08:00");
+    assert_eq!(
+        response_status(true, &taipei_back.diagnostics),
+        ResponseStatus::Success
+    );
+    assert!(taipei_back
+        .diagnostics
+        .iter()
+        .any(|d| d.code == LOCAL_HISTORY_TIMEZONE_REBASED));
+    let claude_back = claude_agent(&taipei_back.artifact);
+    assert_eq!(claude_back["today"]["total"], 620);
+    assert_eq!(daily_total(claude_back), 620, "切回台北后无历史日桶虚高");
+    assert_eq!(claude_back["hours"][1], 500);
+    assert_eq!(claude_back["hours"][13], 120);
+    // Pi 原来就是台北且 timezone 未被纽约轮次改写：切回台北后仍可读到历史与原小时。
+    let pi_back = agent(&taipei_back.artifact, "pi");
+    assert_eq!(pi_back["status"], "history");
+    assert_eq!(daily_total(pi_back), 330);
+    assert_eq!(pi_back["hours"][13], 330);
+
+    std::fs::remove_dir_all(&home).ok();
+}
+
+/// T51: v2 多偏移混写旧台账在应用层首轮扫描时自动自愈，不降级 partial 并产出信息级诊断。
+#[test]
+fn v2_multi_offset_history_db_self_heals_in_application_run() {
+    let home = history_test_home("v2-app-self-heal");
+    let history_db = home.join("usage-history.sqlite");
+    write_claude_history(&home);
+    {
+        // 手动构造带多偏移混写的 v2 台账（2026-07-28 虚高为 9999，远高于真实 110）。
+        let store = collector_history::HistoryStore::open(&history_db).unwrap();
+        drop(store);
+        let conn = rusqlite::Connection::open(&history_db).unwrap();
+        conn.execute_batch(
+            "BEGIN IMMEDIATE;
+             DROP TABLE agent_state;
+             CREATE TABLE agent_state (
+                 agent_id TEXT PRIMARY KEY,
+                 last_scan_at TEXT,
+                 last_found_at TEXT,
+                 derivation_version INTEGER NOT NULL DEFAULT 1
+             );
+             INSERT INTO agent_state (agent_id, last_scan_at, last_found_at, derivation_version)
+                 VALUES ('claude-code', '2026-07-28T03:00:00-05:00', '2026-07-28T03:00:00-05:00', 1);
+             INSERT INTO agent_day (agent_id, date, total, bucket_json, updated_at)
+                 VALUES ('claude-code', '2026-07-27', 5000,
+                         '{\"input\":5000,\"output\":0,\"cacheRead\":0,\"cacheCreation\":0,\"total\":5000}',
+                         '2026-07-27T12:00:00+08:00');
+             INSERT INTO agent_day (agent_id, date, total, bucket_json, updated_at)
+                 VALUES ('claude-code', '2026-07-28', 9999,
+                         '{\"input\":9999,\"output\":0,\"cacheRead\":0,\"cacheCreation\":0,\"total\":9999}',
+                         '2026-07-28T03:00:00-05:00');
+             PRAGMA user_version = 2;
+             COMMIT;",
+        )
+        .unwrap();
+    }
+
+    let request = history_request(&home, &history_db);
+    let output = collect_agent_usage_with_dependencies(&request, &empty_http()).unwrap();
+    assert_eq!(
+        response_status(true, &output.diagnostics),
+        ResponseStatus::Success
+    );
+    assert!(output
+        .diagnostics
+        .iter()
+        .any(|d| d.code == LOCAL_HISTORY_TIMEZONE_REBASED));
+    let claude = claude_agent(&output.artifact);
+    assert_eq!(claude["status"], "ok");
+    assert_eq!(claude["today"]["total"], 110, "多偏移混写虚高 9999 已自愈");
+    assert_eq!(daily_total(claude), 330, "历史虚高 5000 已自愈");
+
     std::fs::remove_dir_all(&home).ok();
 }
