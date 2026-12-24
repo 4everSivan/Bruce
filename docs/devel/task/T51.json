@@ -5,7 +5,7 @@
   "version": "0.21.0",
   "created": "2026-12-24",
   "milestone": "M26-用量台账时区一致性与宿主时区防护",
-  "status": "pending",
+  "status": "in_progress",
   "branch": "feat/T51-history-timezone-consistency",
   "depends_on": [],
   "handoff": {},
@@ -157,5 +157,6 @@
     "version": "1.11.0",
     "ran_at": "",
     "exit_code": null
-  }
+  },
+  "owner": "antigravity"
 }
