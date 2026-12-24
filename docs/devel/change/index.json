@@ -147,6 +147,13 @@
       "branch": "fix/C284-egress-flag-corner-badge",
       "file": "docs/devel/change/C284.json",
       "topic": "NetworkEgressCountry"
+    },
+    "C285": {
+      "status": "closed",
+      "title": "修复 CollectorRunnerHarness 在 UTC 宿主上的 Foundation 时区标识别名比对失败",
+      "version": "0.21.0",
+      "branch": "fix/C285-timezone-harness-utc-canonical",
+      "file": "docs/devel/change/C285.json"
     }
   }
 }

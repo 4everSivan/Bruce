@@ -22,8 +22,20 @@ const ledger = JSON.parse(readFileSync(indexPath, "utf8"));
 
 const problems = [];
 
+/** 判定卡片是否为省略设计主题的 ad-flow 轻量卡 (`lane: "light"`)。 */
+function isLightCard(relPath) {
+  const absPath = resolve(repoRoot, relPath);
+  if (!existsSync(absPath)) return false;
+  try {
+    return JSON.parse(readFileSync(absPath, "utf8"))?.lane === "light";
+  } catch {
+    return false;
+  }
+}
+
 // 1 + 2. 双向归属
 for (const [id, card] of Object.entries(ledger.cards)) {
+  if (!card.topic && isLightCard(card.file)) continue;
   const topic = ledger.topics[card.topic];
   if (!topic) {
     problems.push(`卡 ${id} 的 topic "${card.topic}" 在 topics 中不存在`);
@@ -68,12 +80,15 @@ for (const rel of batches) {
     batchCards += 1;
     if (registeredIn.has(id)) problems.push(`卡 ${id} 同时登记在 ${registeredIn.get(id)} 与 ${rel}`);
     else registeredIn.set(id, rel);
+    if (!existsSync(resolve(repoRoot, card.file))) {
+      problems.push(`${rel}: 卡 ${id} 的 file 路径不存在: ${card.file}`);
+    }
+    if (!card.topic && isLightCard(card.file)) continue;
     if (!ledger.topics[card.topic]) {
       problems.push(`${rel}: 卡 ${id} 的 topic "${card.topic}" 未在现行 topics 中登记`);
     } else if (!(topics[card.topic]?.changes || []).includes(id)) {
       problems.push(`${rel}: 卡 ${id} 声明 topic=${card.topic}, 但未登记进本批次该 topic 的 changes`);
     }
-    if (!existsSync(resolve(repoRoot, card.file))) problems.push(`${rel}: 卡 ${id} 的 file 路径不存在: ${card.file}`);
   }
   // 批次 topics 两轨共用, 只核对列有变更卡 (changes) 的主题; 任务轨主题由任务总账登记。
   for (const [name, topic] of Object.entries(topics)) {

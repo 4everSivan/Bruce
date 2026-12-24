@@ -1,0 +1,79 @@
+{
+  "$schema": "adflow-change-card-v1",
+  "id": "C285",
+  "title": "修复 CollectorRunnerHarness 在 UTC 宿主上的 Foundation 时区标识别名比对失败",
+  "version": "0.21.0",
+  "created": "2026-12-24",
+  "type": "BugFix",
+  "status": "closed",
+  "branch": "fix/C285-timezone-harness-utc-canonical",
+  "handoff": {
+    "base": "0a06d709defedacdfa2ba20c6469c22d2e1f785a",
+    "tested": {
+      "snapshot": "0d364d40ddf1f5565fb8ff67566a048b9ef8fab0ea01600611e04a77275f6787",
+      "run_id": "local-20261224-223834",
+      "checks": "d819394741987843aa8dcc94533edee180fa1b876ee95a63041f0fec250d538a",
+      "head": "a92061926ba7901b3358039716cea1b9887c3de2"
+    },
+    "next_action": "执行轻量卡 C285 关单预检与同步，随后合入 main 并推送触发 CI 复验",
+    "blockers": [],
+    "unverified": [
+      "GitHub Actions macOS 26 Runner 真实 UTC 宿主待推送后由 CI 复验（本机实测已验证 Foundation UTC -> GMT 规范化与全量 verify-local.sh 通过）"
+    ],
+    "ruled_out": [
+      "HostTimezoneGuard.sanitizeProcessEnvironment 生产逻辑缺陷 — CI 失败日志显示净化已成功清除 TZ 并恢复系统时区 GMT，仅测试断言直接比对 /etc/localtime 原始路径 UTC 导致误判"
+    ],
+    "pending_decisions": [],
+    "checkpoint": {
+      "branch": "fix/C285-timezone-harness-utc-canonical",
+      "head": "a92061926ba7901b3358039716cea1b9887c3de2",
+      "snapshot": "0d364d40ddf1f5565fb8ff67566a048b9ef8fab0ea01600611e04a77275f6787"
+    }
+  },
+  "target": {
+    "module": "macos-tests",
+    "component": "CollectorRunnerHarness",
+    "capability": "HostTimezoneGuard UTC host regression test"
+  },
+  "why": "GitHub Actions macOS 26 Runner 的 /etc/localtime 指向 UTC，HostTimezoneGuard.systemLocaltimeIANAIdentifier() 返回原始字符串 UTC，而 Apple Foundation 的 TimeZone.autoupdatingCurrent.identifier 会将 UTC 规范化为 GMT，导致 CollectorRunnerHarness 的字符串强等断言在 CI 上失败（Run #51539985938）。",
+  "changes": [
+    {
+      "before": "CollectorRunnerHarness 直接拿 systemLocaltimeIANAIdentifier() 原始字符串（CI 上为 UTC）与 HostTimezoneGuard 恢复后的 Foundation 时区标识（GMT）做字面强等比对，且 pollutedTimezoneDifferentFrom 仅比对 America/New_York 字符串；同时 scripts/check-change-ledger.mjs 未放行省略 topic 的 ad-flow 轻量卡。",
+      "after": "CollectorRunnerHarness 通过 TimeZone(identifier:)?.identifier 将 /etc/localtime 解析出的 IANA 标识按 Foundation 口径规范化后再断言，按偏移量挑选污染时区并补充 UTC/GMT 规范化回归断言；scripts/check-change-ledger.mjs 对卡片声明 lane=light 且省略 topic 的轻量卡跳过 topic 归属校验（仍校验文件存在与非轻量卡 topic）。"
+    }
+  ],
+  "verification": {
+    "result": true,
+    "run_id": "local-20261224-223834",
+    "checks": [
+      {
+        "item": "全量本地验证与 UTC 别名回归",
+        "true_if": "zsh scripts/verify-local.sh 全部通过且退出码为 0，含 CollectorRunnerHarness 对 UTC/GMT 规范化别名与宿主时区恢复的回归验证。",
+        "false_if": "verify-local.sh 任一检查或测试失败，或缺少 UTC/GMT 规范化回归验证。",
+        "evidence": "执行 zsh scripts/verify-local.sh 退出码 0（耗时 1m13s）：Rust workspace 测试/Clippy、Node 前端与顶层契约测试 36/36、全部 23 个 macOS XCTest（含 CollectorRunnerHarness 31 项及 UTC->GMT 规范化回归断言）、变更总账一致性校验（cards=9 topics=16，放行轻量卡 C285）全部通过。",
+        "result": true
+      }
+    ]
+  },
+  "sync": {
+    "commit": "a92061926ba7901b3358039716cea1b9887c3de2"
+  },
+  "seal": {
+    "contract": 1,
+    "status": "closed",
+    "at": "2026-12-24",
+    "rejections": 0,
+    "digest": "4304dc5e4e010049465a1da1312ca286d078e42ccbaa135b74ea9a821a321dbf"
+  },
+  "gate": {
+    "tool": "adflow-verify",
+    "version": "1.11.0",
+    "ran_at": "2026-12-24",
+    "exit_code": 0,
+    "from_status": "in_progress",
+    "target_status": "closed",
+    "input_digest": "4ae7baebd5cae407fd0f97b0cd4d7da41cf82fff82ef3e1cbb304f82ab27a9fe",
+    "snapshot": "0d364d40ddf1f5565fb8ff67566a048b9ef8fab0ea01600611e04a77275f6787"
+  },
+  "lane": "light"
+}

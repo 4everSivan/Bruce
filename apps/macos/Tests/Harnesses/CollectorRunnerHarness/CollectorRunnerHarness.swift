@@ -1554,8 +1554,35 @@ struct CollectorRunnerHarness {
         NSTimeZone.resetSystemTimeZone()
     }
 
-    private static func pollutedTimezoneDifferentFrom(_ systemIdentifier: String) -> String {
-        systemIdentifier == "America/New_York" ? "Asia/Taipei" : "America/New_York"
+    /// 将 `/etc/localtime` 解析出的原始 IANA 标识按 Foundation 口径规范化（例如 macOS 上 `UTC` -> `GMT`），
+    /// 避免在 UTC 宿主（如 GitHub Actions macOS Runner）上与 `TimeZone.autoupdatingCurrent.identifier` 产生别名差异（C285）。
+    private static func canonicalSystemTimezoneIdentifier(
+        for rawIdentifier: String
+    ) -> String {
+        TimeZone(identifier: rawIdentifier)?.identifier ?? rawIdentifier
+    }
+
+    private static func resolveBaselineSystemTimezone() -> (
+        rawLocaltime: String?,
+        canonical: String
+    ) {
+        let raw = HostTimezoneGuard.systemLocaltimeIANAIdentifier()
+        let canonical = raw.map(canonicalSystemTimezoneIdentifier(for:))
+            ?? TimeZone.autoupdatingCurrent.identifier
+        return (raw, canonical)
+    }
+
+    private static func pollutedTimezoneDifferentFrom(
+        _ systemIdentifier: String,
+        at sampleDate: Date
+    ) -> String {
+        let candidate = TimeZone(identifier: "America/New_York")!
+        let systemTZ = TimeZone(identifier: systemIdentifier)
+        if systemIdentifier == candidate.identifier
+            || systemTZ?.secondsFromGMT(for: sampleDate) == candidate.secondsFromGMT(for: sampleDate) {
+            return "Asia/Taipei"
+        }
+        return "America/New_York"
     }
 
     private static func hostTimezoneGuardSanitizesPollutedTZAndRestoresSystemTimezone() async throws {
@@ -1567,12 +1594,23 @@ struct CollectorRunnerHarness {
             resetSystemTimezoneCaches()
         }
 
+        // 0. 回归防线 (C285): 验证 Foundation 对 UTC -> GMT 的规范化口径，防止在 UTC 宿主上误判。
+        try runnerExpect(
+            canonicalSystemTimezoneIdentifier(for: "UTC") == "GMT"
+                && TimeZone(identifier: "UTC") == TimeZone(identifier: "GMT"),
+            "UTC 标识必须按 Foundation 口径规范化为 GMT 且与 GMT 等价"
+        )
+        try runnerExpect(
+            canonicalSystemTimezoneIdentifier(for: "Asia/Taipei") == "Asia/Taipei",
+            "非别名 IANA 时区标识必须保持原样"
+        )
+
         // 1. 未设置 TZ 时无副作用、不记录诊断。
         unsetenv(HostTimezoneGuard.tzEnvironmentKey)
         unsetenv(HostTimezoneGuard.allowOverrideEnvironmentKey)
         resetSystemTimezoneCaches()
-        let baselineSystemTZ = HostTimezoneGuard.systemLocaltimeIANAIdentifier()
-            ?? TimeZone.autoupdatingCurrent.identifier
+        let baseline = resolveBaselineSystemTimezone()
+        let baselineSystemTZ = baseline.canonical
         var idleMessages: [String] = []
         let notSetOutcome = HostTimezoneGuard.sanitizeProcessEnvironment {
             idleMessages.append($0)
@@ -1585,7 +1623,9 @@ struct CollectorRunnerHarness {
         try runnerExpect(readEnv(HostTimezoneGuard.tzEnvironmentKey) == nil, "TZ 应保持未设置")
 
         // 2. 携带污染 TZ 且未设 BRUCE_ALLOW_TZ_OVERRIDE=1：先确认污染已生效（含静态 Formatters）。
-        let pollutedTZ = pollutedTimezoneDifferentFrom(baselineSystemTZ)
+        let sampleDate = Date(timeIntervalSince1970: 1_798_119_000) // 2026-12-24T13:30:00Z
+        let sampleMillis = Int64(sampleDate.timeIntervalSince1970 * 1000)
+        let pollutedTZ = pollutedTimezoneDifferentFrom(baselineSystemTZ, at: sampleDate)
         setenv(HostTimezoneGuard.tzEnvironmentKey, pollutedTZ, 1)
         unsetenv(HostTimezoneGuard.allowOverrideEnvironmentKey)
         resetSystemTimezoneCaches()
@@ -1598,8 +1638,6 @@ struct CollectorRunnerHarness {
             "前置条件：污染 TZ 应先劫持 TimeZone.autoupdatingCurrent"
         )
         // 故意在污染状态下先触发静态 RequestLogFormat，验证净化后仍随系统时区同步。
-        let sampleDate = Date(timeIntervalSince1970: 1_798_119_000) // 2026-12-24T13:30:00Z
-        let sampleMillis = Int64(sampleDate.timeIntervalSince1970 * 1000)
         let pollutedFormatted = RequestLogFormat.dateTime(sampleMillis)
 
         var capturedDiagnostics: [String] = []
@@ -1621,6 +1659,12 @@ struct CollectorRunnerHarness {
             TimeZone.current.identifier == baselineSystemTZ,
             "净化后 TimeZone.current 必须恢复为 \(baselineSystemTZ), got \(TimeZone.current.identifier)"
         )
+        if let rawLocaltime = baseline.rawLocaltime {
+            try runnerExpect(
+                TimeZone(identifier: rawLocaltime) == TimeZone.current,
+                "净化后系统时区必须与 /etc/localtime (\(rawLocaltime)) 等价, got \(TimeZone.current.identifier)"
+            )
+        }
         try runnerExpect(
             TimeZone.autoupdatingCurrent.identifier == baselineSystemTZ,
             "净化后 TimeZone.autoupdatingCurrent 必须恢复为 \(baselineSystemTZ), got \(TimeZone.autoupdatingCurrent.identifier)"
@@ -1681,9 +1725,11 @@ struct CollectorRunnerHarness {
         unsetenv(HostTimezoneGuard.tzEnvironmentKey)
         unsetenv(HostTimezoneGuard.allowOverrideEnvironmentKey)
         resetSystemTimezoneCaches()
-        let systemTZ = HostTimezoneGuard.systemLocaltimeIANAIdentifier()
-            ?? TimeZone.autoupdatingCurrent.identifier
-        let overrideTZ = pollutedTimezoneDifferentFrom(systemTZ)
+        let systemTZ = resolveBaselineSystemTimezone().canonical
+        let overrideTZ = pollutedTimezoneDifferentFrom(
+            systemTZ,
+            at: Date(timeIntervalSince1970: 1_798_119_000)
+        )
 
         setenv(HostTimezoneGuard.tzEnvironmentKey, overrideTZ, 1)
         setenv(
