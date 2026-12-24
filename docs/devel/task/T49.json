@@ -5,7 +5,7 @@
   "version": "0.21.0",
   "created": "2026-12-23",
   "milestone": "M25-看板多主题与订阅卡版式",
-  "status": "in_progress",
+  "status": "completed",
   "branch": "feat/T49-subscription-card-layout-macos",
   "depends_on": [],
   "handoff": {
@@ -15,10 +15,10 @@
       "checks": "d966ffd7685676c0a3dc117ce571e112b42f89fafda9d2c4f9ac7eadb8208a36",
       "head": "03ac71ad913bf3e95d361675a37b0387c9753999"
     },
-    "next_action": "等待用户验收 T49；确认后回填原话与提交号，执行 completed 收口，再开始 T50",
+    "next_action": "已获用户验收；收口后开始 T50",
     "blockers": [],
     "unverified": [
-      "未安装到 /Applications，未在正式运行的 App 中用真实账号与真实断网核对；现有结论来自渲染台中的真实看板视图与合成数据",
+      "测试包已安装并由用户验收；多账号与真实断网场景未由 Agent 在正式 App 中实测（本机各服务均为单账号），依据为渲染台合成数据",
       "VoiceOver 朗读未实测",
       "macOS 14–25 未实测，仅在当前系统（Darwin 27.2）验证",
       "Windows 未改动，差异登记为 TD-016"
@@ -30,7 +30,7 @@
     "pending_decisions": [],
     "checkpoint": {
       "branch": "feat/T49-subscription-card-layout-macos",
-      "head": "03ac71ad913bf3e95d361675a37b0387c9753999",
+      "head": "db72e3732f5520e539173f9988eb5383114af885",
       "snapshot": "0fea3ae8443c7559ac4b25515e7a58977f422a79099be797ca3638d61d913729"
     }
   },
@@ -132,11 +132,11 @@
     }
   ],
   "acceptance": {
-    "result": null,
+    "result": true,
     "run_id": "local-20261223-2314",
-    "user_quote": "",
-    "signoff": "",
-    "signoff_run_id": "",
+    "user_quote": "TASK-049 is accepted—keep going on the rest of the tasks.",
+    "signoff": "sivan (AI代签)",
+    "signoff_run_id": "local-20261223-2314",
     "checks": [
       {
         "rule": "design/03 规则 32 订阅用量卡并列版式与刷新失败分级（macOS）",
@@ -204,17 +204,24 @@
     ]
   },
   "sync": {
-    "commit": "",
+    "commit": "03ac71ad913bf3e95d361675a37b0387c9753999",
     "tag": ""
   },
   "seal": {
-    "contract": 1
+    "contract": 1,
+    "status": "completed",
+    "at": "2026-12-23",
+    "rejections": 0,
+    "digest": "afc0076f88bbd35298479bd91b0535bc0b83d816d8641b7c5b4c3dbfee10609a"
   },
   "gate": {
     "tool": "adflow-verify",
     "version": "1.11.0",
-    "ran_at": "",
-    "exit_code": null
-  },
-  "owner": "claude"
+    "ran_at": "2026-12-23",
+    "exit_code": 0,
+    "from_status": "in_progress",
+    "target_status": "completed",
+    "input_digest": "5c10ec75593c0350879964f7f8213288d7e351210ef96d097ad94db3c5afdfd5",
+    "snapshot": "0fea3ae8443c7559ac4b25515e7a58977f422a79099be797ca3638d61d913729"
+  }
 }
