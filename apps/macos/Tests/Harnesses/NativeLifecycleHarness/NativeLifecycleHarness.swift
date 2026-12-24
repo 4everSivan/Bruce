@@ -93,7 +93,8 @@ struct NativeLifecycleHarness {
         try subscriptionReorderEngineAndOverlayGuards()
         try subscriptionReorderDashboardIntegrationGuards()
         try subscriptionCardPolishAndMotionGuards()
-        print("Native lifecycle tests passed: 30")
+        try egressFlagCornerBadgeSourceGuards()
+        print("Native lifecycle tests passed: 31")
     }
 
     /// C271 / T50: 旧风格退役、主题取值口径、Tab 页标题上移与 Hero 静态辉光的源码守卫.
@@ -120,7 +121,8 @@ struct NativeLifecycleHarness {
         let dashboardViews = [
             "MenuBarViews", "Views/PanelCardContainer", "Views/UsageHeroCard",
             "Views/HourlyLineCard", "Views/SubscriptionCard", "Views/SubscriptionCardComponents",
-            "Views/SubscriptionProviderSectionView", "Views/SubscriptionEmptyCard",
+            "Views/SubscriptionProviderSectionView", "Views/EgressFlagCornerBadge",
+            "Views/SubscriptionEmptyCard",
             "SubscriptionReorderInteraction",
         ]
         for name in dashboardViews {
@@ -525,6 +527,41 @@ struct NativeLifecycleHarness {
                 && !components.contains(".repeatForever(")
                 && !components.contains("Timer("),
             "C283: SubscriptionCardComponents 必须定义三列段数/间距并在 panelVisible && !motionSuppressed 下执行轻量刷新过渡"
+        )
+    }
+
+    /// C284: 40pt 品牌徽章右下角 14pt 柔化圆形国旗角标与标题行清理源码守卫.
+    private static func egressFlagCornerBadgeSourceGuards() throws {
+        let macos = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+
+        let section = try String(
+            contentsOf: macos.appendingPathComponent("Sources/BruceApp/Views/SubscriptionProviderSectionView.swift"),
+            encoding: .utf8
+        )
+        let badge = try String(
+            contentsOf: macos.appendingPathComponent("Sources/BruceApp/Views/EgressFlagCornerBadge.swift"),
+            encoding: .utf8
+        )
+
+        try expect(
+            !section.contains("egressFlag")
+                && section.contains("ProviderLogoCornerBadge(")
+                && section.contains("EgressFlagBadgePolicy.cornerBadge(")
+                && section.contains("EgressFlagBadgePolicy.tooltip("),
+            "C284: SubscriptionProviderSectionView 必须移除标题行裸国旗并通过 ProviderLogoCornerBadge / EgressFlagBadgePolicy 承载角标"
+        )
+        try expect(
+            badge.contains("static let diameter: CGFloat = 14")
+                && badge.contains("static let cutoutHalo: CGFloat = 2")
+                && badge.contains(".blendMode(.destinationOut)")
+                && badge.contains(".compositingGroup()")
+                && badge.contains("EgressVectorFlagCanvas(")
+                && badge.contains(".help(tooltip)"),
+            "C284: EgressFlagCornerBadge 必须实现 14pt 柔化圆形国旗、2pt 同心透空环、矢量绘制与悬停脱敏提示"
         )
     }
 

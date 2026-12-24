@@ -105,7 +105,7 @@ struct SubscriptionProviderSectionView: View {
             return SectionIssue(
                 title: egress.cardTitleText,
                 detail: "已拦截查额以保护账号\(snapshotHint)",
-                tooltip: egressTooltip(egress),
+                tooltip: EgressFlagBadgePolicy.tooltip(for: egress),
                 retryLabel: "重测"
             )
         }
@@ -124,6 +124,11 @@ struct SubscriptionProviderSectionView: View {
         }
     }
 
+    /// 40pt 品牌徽章右下角槽位: 告警态 `!` 优先, 放行态展示 14pt 柔化圆形国旗 (C284).
+    private var cornerBadge: EgressLogoCornerBadge {
+        EgressFlagBadgePolicy.cornerBadge(egress: section.egress, hasIssue: issue != nil)
+    }
+
     // MARK: 骨架
 
     var body: some View {
@@ -133,8 +138,11 @@ struct SubscriptionProviderSectionView: View {
                 name: section.name,
                 size: SubscriptionCardLayout.logoSize
             )
-            .modifier(IssueBadge(isActive: issue != nil, size: SubscriptionCardLayout.logoSize))
             .accessibilityHidden(true)
+            .modifier(ProviderLogoCornerBadge(
+                badge: cornerBadge,
+                size: SubscriptionCardLayout.logoSize
+            ))
 
             VStack(alignment: .leading, spacing: 0) {
                 head
@@ -214,7 +222,6 @@ struct SubscriptionProviderSectionView: View {
                     .foregroundStyle(theme.quiet)
                     .fixedSize()
             }
-            egressFlag
             if let extraText = section.extraText {
                 Text(extraText)
                     .font(theme.font(.micro, instrument: .system(size: 9)))
@@ -275,25 +282,6 @@ struct SubscriptionProviderSectionView: View {
                 .font(theme.font(.name, instrument: .system(size: 11, weight: .semibold)))
                 .foregroundStyle(theme.ink)
                 .fixedSize()
-        }
-    }
-
-    /// 阻断态展示目标出口国旗, 放行态展示校验徽标; 两者都不重复告警行的文字.
-    @ViewBuilder
-    private var egressFlag: some View {
-        if let egress = section.egress {
-            if egress.status == .blocked {
-                let flag = egress.expected.map { EgressCountryGroups.flagEmoji(for: $0) } ?? ""
-                if !flag.isEmpty {
-                    Text(flag)
-                        .font(.system(size: 12))
-                        .help(egress.maskedIp.map { "探测出口：\($0) (阻断)" } ?? "出口探测阻断")
-                }
-            } else if !egress.badgeText.isEmpty {
-                Text(egress.badgeText)
-                    .font(.system(size: 12))
-                    .help(egressTooltip(egress))
-            }
         }
     }
 
@@ -373,29 +361,6 @@ struct SubscriptionProviderSectionView: View {
                 .padding(.top, isTintedRow ? 1 : 7)
                 .padding(.bottom, isLast ? 0 : (isTintedRow ? 1 : 8))
             }
-        }
-    }
-
-    // MARK: 出口说明
-
-    private func egressTooltip(_ egress: EgressPresentationInfo) -> String {
-        // 阻断告警标题为「出口 IP 泄漏」, 国家对比信息由 tooltip 承载,
-        // 保留隐私最小暴露原则: 只展示国家代码与脱敏 IP.
-        if egress.status == .blocked,
-           let expected = egress.expected,
-           let observed = egress.observed,
-           !expected.isEmpty, !observed.isEmpty,
-           expected != observed {
-            let ipSuffix = egress.maskedIp.map { " · 出口 IP：\($0)" } ?? ""
-            return "预期 \(expected) · 探测为 \(observed)\(ipSuffix)"
-        }
-        let expectedSuffix = egress.expected.map { " (\($0))" } ?? ""
-        if let maskedIp = egress.maskedIp {
-            return "探测出口：\(maskedIp)\(expectedSuffix)"
-        } else if let expected = egress.expected {
-            return "预设出口：\(expected)"
-        } else {
-            return "出口已校验放行"
         }
     }
 }
