@@ -142,6 +142,15 @@
       "monogram": "G"
     },
     {
+      "key": "gemini-4-neon",
+      "description": "gemini/google 归 Gemini 图形 (C282)",
+      "image": null,
+      "glyph": "gemini",
+      "tile": "#FFFFFF",
+      "mark": "#1A73E8",
+      "monogram": "G"
+    },
+    {
       "key": "kimi-k3",
       "description": "kimi",
       "image": null,
@@ -179,7 +188,6 @@
     }
   ],
   "unknownModels": [
-    "gemini-3-pro",
     "qwen3-coder"
   ]
 }

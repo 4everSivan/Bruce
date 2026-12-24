@@ -14,8 +14,10 @@ package enum ModelNormalizer {
 
     /// 规范键 (Canonical Key):
     /// 1. 小写、去首尾空白; 2. 截去第一个 `[` 起的标记; 3. 以最后一个 `/` 为界剥离前缀;
-    /// 4. 剥离尾部 `-YYYYMMDD`, 其次 `-MMDD`; 5. 剥离尾部 `-latest`.
+    /// 4. 剥离尾部冒号部署/路由标签 (仅当冒号前精确命中价格目录模型名);
+    /// 5. 剥离尾部 `-YYYYMMDD`, 其次 `-MMDD`; 6. 剥离尾部 `-latest`.
     /// 例: "cline-pass/deepseek-v4.1-flash" -> "deepseek-v4.1-flash";
+    ///     "deepseek-v4.1-flash:1214-cloud" -> "deepseek-v4.1-flash";
     ///     "anthropic/claude-3-7-sonnet-20250219" -> "claude-3-7-sonnet";
     ///     "deepseek-r1[thinking]" -> "deepseek-r1"; "gpt-5.4-preview" 保持不变.
     package static func canonicalKey(for rawName: String) -> String {
@@ -25,6 +27,15 @@ package enum ModelNormalizer {
         }
         if let slash = key.lastIndex(of: "/") {
             key = String(key[key.index(after: slash)...]).trimmingCharacters(in: .whitespacesAndNewlines)
+        }
+        // C282: 冒号部署/路由标签（如 `:1214-cloud`、`:free`）仅当冒号前精确命中价格目录模型名时剥离；
+        // 目录外名称保留，避免把 `llama3:8b` / `llama3:70b` 等参数标签误合并成跨型号别名。
+        if let colon = key.firstIndex(of: ":") {
+            let base = String(key[..<colon])
+            if !base.isEmpty,
+               BuiltinModelPricingCatalog.allModels.contains(where: { $0.modelName.lowercased() == base }) {
+                key = base
+            }
         }
         // C261: 手写尾部日期剥离，避免每次调用现场编译正则。
         for digits in [8, 4] {

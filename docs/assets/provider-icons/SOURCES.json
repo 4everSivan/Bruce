@@ -38,6 +38,12 @@
       "license": "CC0-1.0",
       "url": "https://cdn.simpleicons.org/claude"
     },
+    "gemini": {
+      "file": "gemini.svg",
+      "library": "Simple Icons",
+      "license": "CC0-1.0",
+      "url": "https://cdn.simpleicons.org/googlegemini"
+    },
     "grok": {
       "file": "grok-icon.svg",
       "library": "SVG Logos (Gil Barbara, Iconify set: logos)",

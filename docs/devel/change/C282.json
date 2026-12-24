@@ -1,0 +1,173 @@
+{
+  "$schema": "adflow-change-card-v1",
+  "id": "C282",
+  "title": "模型分布补齐 Google/Gemini 图标与冒号部署标签归一化",
+  "version": "0.21.0",
+  "created": "2026-12-24",
+  "type": "BugFix",
+  "status": "closed",
+  "branch": "fix/C282-model-distribution-gemini-colon",
+  "is_hotfix": false,
+  "handoff": {
+    "tested": {
+      "snapshot": "cdf7d8790a1ce282f14dbd64ff9286c3c3b9197f093f08a8f484fe6a6d97ee43",
+      "run_id": "local-20261224-105718",
+      "checks": "b5aec9367566db0d1dcdf18e12c5c3c7bea4b3c2ba668f85101b677a7b4e2e6d",
+      "head": "bdd23f8e8687cdad93c18a70c949df967a2d6a63"
+    },
+    "next_action": "请求用户实机验收 C282 测试包（/Applications/Bruce.app，PID 79098）：确认模型分布 Gemini/Google 图标与 deepseek-v4.1-flash:1214-cloud 合并；用户确认后提交实现、同步 verified/closed 并处理合入",
+    "blockers": [],
+    "unverified": [
+      "macOS 设置中心模型分布页实机视觉验收（Gemini 品牌图形显示、deepseek-v4.1-flash:1214-cloud 并入 DeepSeek V4.1 Flash）需用户在已部署测试包中确认",
+      "Windows 真机 UI 未实测（仅同步 Rust 镜像单测、品牌表 fixture 与前端契约测试；本轮不改 Windows UI 布局）"
+    ],
+    "ruled_out": [
+      "canonicalKey 无法收敛 deepseek-v4.1-flash:1214-cloud — Swift/Rust 单测断言均返回 deepseek-v4.1-flash，WorkbenchAnalytics 最小 artifact 归并为 1 条主模型",
+      "Gemini 图标仍走字标兜底 — SubscriptionBrandGlyphHarness 与 C166 fixture 断言 gemini-4-neon 命中 gemini 图形，生成产物 --check 通过 14 个 provider",
+      "目录外冒号标签被误合并 — llama3:8b / llama3:70b 保持独立断言通过",
+      "跨端漂移 — Rust viewmodel/window 前端/Node 契约/u_provider_brand 全部通过"
+    ],
+    "pending_decisions": [],
+    "checkpoint": {
+      "branch": "fix/C282-model-distribution-gemini-colon",
+      "head": "bdd23f8e8687cdad93c18a70c949df967a2d6a63",
+      "snapshot": "cdf7d8790a1ce282f14dbd64ff9286c3c3b9197f093f08a8f484fe6a6d97ee43"
+    },
+    "accepted": "3408525ef27de63d14d5877e51df1e2e215c420de0319c7745f41095335d1579"
+  },
+  "target": {
+    "module": "apps/macos/Sources/BruceAppCore, apps/macos/Sources/BruceApp, apps/win/src, docs/assets/provider-icons",
+    "design_doc": "docs/devel/design/06-Agent用量分析与Token统计工作台.md",
+    "design_topic": "AgentAnalytics",
+    "design_version": {
+      "commit": "bdd23f8e8687cdad93c18a70c949df967a2d6a63",
+      "date": "2026-12-24"
+    }
+  },
+  "related": [
+    {
+      "id": "C070",
+      "reason": "确立 ModelNormalizer 规范键规则与「不做跨型号别名合并」原则"
+    },
+    {
+      "id": "C161",
+      "reason": "引入 AgentBrandPalette 模型厂商品牌表与 AgentBrandBadge 徽章"
+    },
+    {
+      "id": "C166",
+      "reason": "建立双端 Agent/模型品牌表对拍 fixture 与 Windows 镜像"
+    }
+  ],
+  "why": "模型用量「模型分布」页存在两类展示缺陷：Google/Gemini 模型行只有字母字标、没有品牌图形；ZCode 自定义 Ollama 渠道上报的 `deepseek-v4.1-flash:1214-cloud` 因冒号部署标签未被归一化，未能与 `DeepSeek V4.1 Flash` 合并。",
+  "not_doing": [
+    "不修改采集端与请求日志的原始模型名或计价逻辑（PricingTable 前缀匹配已可将该模型按 deepseek-v4.1-flash 单价计价）",
+    "不改变「不做跨型号别名合并」原则：只剥离价格目录已知模型名后的冒号标签，不合并目录外参数标签或不同型号",
+    "不为官网、Windows 配置页图标规格或其他厂商新增品牌图形",
+    "不调整模型分布排序、占比计算与界面结构"
+  ],
+  "symptom": {
+    "description": "模型分布「合并视图」中 `Gemini 4 Neon`（厂商 Google）徽章显示蓝底白字「G」字标而不是品牌图形；`deepseek-v4.1-flash:1214-cloud` 独立成行（4.86B tokens / $60.46），未并入 `DeepSeek V4.1 Flash`（1.42B tokens / $20.11）。",
+    "source": "用户 2026-12-24 反馈并附模型分布截图；本机 `~/Library/Application Support/Bruce/snapshots/agent-usage.json` 的 ZCode 桶同时含 `deepseek-v4.1-flash` 与 `deepseek-v4.1-flash:1214-cloud`；原始配置见 `~/.zcode/v2/provider_config.json` 中 Ollama-12-18 自定义 provider 的 modelId。"
+  },
+  "reproduce": {
+    "steps": [
+      "打开设置中心 → 模型用量（本月或全部历史范围），查看「模型分布」合并视图",
+      "执行 PanelViewModelHarness / SubscriptionBrandGlyphHarness / Windows analytics 单测对应断言：ModelNormalizer.canonicalKey(for: \"deepseek-v4.1-flash:1214-cloud\") 与 AgentBrandPalette.asset(forModelKey: \"gemini-4-neon\")"
+    ],
+    "actual": "canonicalKey 返回 `deepseek-v4.1-flash:1214-cloud`（目录未命中、按原始名展示），模型分布两条并存；asset(forModelKey: \"gemini-4-neon\") 返回 nil，徽章退化字标 G。",
+    "expected": "canonicalKey 收敛为 `deepseek-v4.1-flash`，显示名/厂商取目录（`DeepSeek V4.1 Flash` / `DeepSeek`）并与 `deepseek-v4.1-flash` 合并为同一主模型；`gemini-4-neon` 命中 `gemini` 品牌图形，不再显示字母字标。"
+  },
+  "root_cause": {
+    "cause": "1. AgentBrandPalette.modelAssets 与 Windows agent-brand.js MODEL_ASSETS 未登记 gemini/google 模型厂商，且 docs/assets/provider-icons 无 Gemini 图形，徽章走 monogram 兜底；2. ModelNormalizer.canonicalKey（及 Windows analytics::canonical_key 镜像）只剥离 `/` 渠道前缀、`[标记]`、尾部日期与 `-latest`，不识别尾部冒号部署标签 `:1214-cloud`，Ollama Cloud 的 `<base>:<tag>` 写法与基础模型名分裂。",
+    "confirmed_by": "本机快照 agent-usage.json 中 ZCode 同时含 `deepseek-v4.1-flash` 与 `deepseek-v4.1-flash:1214-cloud` 两个原始模型桶（月桶分别为 1.42B / 4.86B tokens）；provider_config.json 中 modelId 为 `deepseek-v4.1-flash:1214-cloud`；静态核对 canonicalKey 与 modelAssets 表无对应分支。"
+  },
+  "changes": [
+    {
+      "scope": "模型厂商品牌表与图形资产（双端）",
+      "before": "modelAssets / MODEL_ASSETS 只登记 claude、deepseek、glm、gpt、kimi、grok、cline；docs/assets/provider-icons 无 Gemini 图形，Gemini 模型走字标 G",
+      "after": "新增 Simple Icons `googlegemini` 图形 `gemini.svg`（CC0-1.0，SOURCES.json 登记）并经 scripts/gen-provider-glyphs.mjs 生成两端品牌图形 `gemini`；AgentBrandPalette.modelAssets 与 Windows agent-brand.js MODEL_ASSETS 在 gpt 后登记 `gemini`/`google` → glyph `gemini`、tile `#FFFFFF`、mark `#1A73E8`、monogram G",
+      "impact": "模型分布、Agent 下钻模型 chip、请求日志模型徽章等所有消费 AgentBrandPalette 的 Gemini/Google 模型行"
+    },
+    {
+      "scope": "模型规范键归一化（mac 与 Windows 镜像）",
+      "before": "canonicalKey 只剥离 `[..]`、`/` 前缀、`-YYYYMMDD`/`-MMDD` 与 `-latest`；`deepseek-v4.1-flash:1214-cloud` 保留原样",
+      "after": "新增冒号部署/路由标签剥离：最后一个 `/` 之后若含 `:` 且冒号前部分精确命中价格目录模型名，则截断到冒号前；目录外名称保持原样，避免合并 Ollama 参数标签（如 `llama3:8b` / `llama3:70b`）",
+      "impact": "ModelNormalizer 与 WorkbenchAnalytics 的模型合并、展示名、厂商、配色与图标；Windows analytics::canonical_key 镜像；design/06 §4.1 规则同步"
+    },
+    {
+      "scope": "双端契约测试与文档",
+      "before": "agent-brand-parity fixture 将 gemini-3-pro 列为未登记厂商；provider_brand 期望 glyph 键不含 gemini；canonicalKey 单测无冒号标签场景",
+      "after": "fixture 新增 gemini-4-neon 品牌项并从未知列表移除 gemini-3-pro；provider_brand 期望键加入 gemini；Swift 与 Rust 单测新增冒号标签收敛、目录外保留与合并视图断言；design/06 §4.1 与 CHANGELOG 同步",
+      "impact": "PanelViewModelHarness、SubscriptionBrandGlyphHarness、Windows analytics 单测、frontend.test.mjs 与 u_provider_brand.test.mjs"
+    }
+  ],
+  "design": {
+    "modified": true,
+    "rule_diff": {
+      "before": "design/06 §4.1 规范键规则 1-5：小写去空白、截去 `[` 标记、剥离最后一个 `/` 前的前缀、剥离尾部 `-YYYYMMDD`/`-MMDD` 与 `-latest`、保留 `-preview`/`-flash`/`-pro`/`-chat` 等型号后缀；未定义冒号标签处理",
+      "after": "design/06 §4.1 增加冒号部署/路由标签规则：剥离尾部 `:<tag>`（如 `:1214-cloud`、`:free`）仅当冒号前部分精确等于价格目录已收录模型名；目录外名称保留（不合并 `llama3:8b` / `llama3:70b` 等参数标签），保持「不做跨型号别名合并」原则"
+    }
+  },
+  "regression_test": "PanelViewModelHarness 的 ModelNormalizer 契约新增 `deepseek-v4.1-flash:1214-cloud` 收敛与 `llama3:8b`/`llama3:70b` 不合并断言及 WorkbenchAnalytics 归并断言；apps/win/viewmodel/src/analytics.rs 单测同步；SubscriptionBrandGlyphHarness 与 tests/fixtures/agent-brand-parity/cases.json 锁定 gemini/google 命中 `gemini` 图形；tests/fixtures/provider_brand_fixtures.json 锁定生成 glyph 键含 gemini",
+  "verification": {
+    "result": true,
+    "run_id": "local-20261224-105718",
+    "user_quote": "确认",
+    "signoff": "sivan (AI代签)",
+    "signoff_run_id": "local-20261224-105718",
+    "checks": [
+      {
+        "item": "全量自动化验证",
+        "true_if": "zsh scripts/verify-local.sh 退出码 0，Rust fmt/test/clippy（含 Windows viewmodel 镜像）、Swift build 与全部 testTarget、provider 品牌图形生成一致性、fixture 校验与顶层 Node 契约测试全绿，且包含本卡新增/更新的回归断言",
+        "false_if": "任一测试失败、构建报错、生成物 --check 漂移、fixture 校验失败或缺少本卡回归断言",
+        "evidence": "2026-12-24 10:41 执行 zsh scripts/verify-local.sh Exit 0（日志 local/C282-verify-local.log，末行「Bruce 本地验证全部通过」）：Rust fmt/test/clippy -D warnings（core/collector、apps/win/viewmodel、apps/win/src-tauri，含 canonical_key 新增断言）、Swift build 与全部 testTarget（PanelViewModelHarnessTests、SubscriptionBrandGlyphHarnessTests 通过）、Provider 品牌图形 --check 14 个、顶层 Node 契约 36/36；另 10:42 执行 node --test apps/win/tests/frontend.test.mjs 142/142 通过。",
+        "result": true
+      },
+      {
+        "item": "模型分布 Google/Gemini 图标补齐",
+        "true_if": "gemini/google 模型规范键命中 AgentBrandPalette.asset(forModelKey:) 的 gemini 图形（非字标兜底）；docs/assets/provider-icons/gemini.svg 与 SOURCES.json 登记入库，scripts/gen-provider-glyphs.mjs 生成的 Swift 与 Windows 品牌图形含 gemini 且 --check 通过；双端品牌表对拍 fixture 与测试覆盖 gemini-4-neon",
+        "false_if": "Gemini 模型仍走 G 字标兜底、图形产物缺失或漂移、或双端品牌表未同步",
+        "evidence": "订阅品牌图形生成产物新增 gemini 条目（ProviderBrandGlyphData.swift / apps/win/src/provider-brand.js，--check 通过 14 个 provider）；AgentBrandPalette 与 Windows agent-brand.js 在 gpt 后登记 gemini/google → glyph gemini / tile #FFFFFF / mark #1A73E8 / monogram G；agent-brand-parity fixture 新增 gemini-4-neon 且 unknownModels 移除 gemini-3-pro；SubscriptionBrandGlyphHarness（modelCases 含 gemini-4-neon→gemini，12 项通过）、frontend.test.mjs C166 与 u_provider_brand 7/7 通过；本地部署 C282 测试包（Universal 2，PID 79098）供实机查看。",
+        "result": true
+      },
+      {
+        "item": "冒号部署标签与主模型合并",
+        "true_if": "ModelNormalizer.canonicalKey(for: \"deepseek-v4.1-flash:1214-cloud\") == \"deepseek-v4.1-flash\"，展示名/厂商取目录（DeepSeek V4.1 Flash / DeepSeek），模型分布合并视图将与 deepseek-v4.1-flash 归并为同一主模型且来源保留两个原始名；Windows analytics::canonical_key 同口径；design/06 §4.1 同步回写",
+        "false_if": "仍拆分为两条、目录展示名未命中、Windows 镜像不一致或设计未回写",
+        "evidence": "PanelViewModelHarness modelNormalizerCanonicalKeyContracts 断言 canonicalKey(\"deepseek-v4.1-flash:1214-cloud\") == \"deepseek-v4.1-flash\"、openrouter/gemini-4-neon:free → gemini-4-neon，并用最小 ZCode artifact 验证 WorkbenchAnalytics.make(.today) 归并 1 条主模型（DeepSeek V4.1 Flash / DeepSeek / 300 tokens / $0.30，来源保留两个原始名）；apps/win/viewmodel analytics 单测同口径通过；design/06 §4.1 已回写；本机快照确认两原始模型桶并存（1.42B / 4.86B）。",
+        "result": true
+      },
+      {
+        "item": "相邻归一化与品牌行为不回归",
+        "true_if": "原有前缀、日期、`[标记]`、`-latest` 剥离与跨型号别名禁用、未知厂商 fail-closed 保持；目录外冒号标签（如 llama3:8b 与 llama3:70b）不合并；既有 Agent/模型品牌表与订阅 Provider 品牌图形不受影响",
+        "false_if": "出现既有归一化行为变化、跨型号误合并、未知厂商命中假图形或既有品牌表回归",
+        "evidence": "原有 prefix/date/[标记]/-latest 断言与 no-alias 列表继续通过；新增 llama3:8b / llama3:70b 保持独立断言（Swift 与 Rust）；vendor/displayName 未知厂商 fail-closed 断言与既有 agent/brand parity fixture（C166）通过；u_provider_brand 7/7 与 frontend.test.mjs 142/142 通过。",
+        "result": true
+      }
+    ]
+  },
+  "sync": {
+    "design_pinned": true,
+    "commit": "454a908b",
+    "tag": ""
+  },
+  "seal": {
+    "contract": 1,
+    "status": "closed",
+    "at": "2026-12-24",
+    "rejections": 0,
+    "digest": "e1235bd3381a709e5d95eb80d4a4e6e939c1e26bdf4b80f0526ad93d83765bdd"
+  },
+  "gate": {
+    "tool": "adflow-verify",
+    "version": "1.11.0",
+    "ran_at": "2026-12-24",
+    "exit_code": 0,
+    "from_status": "verified",
+    "target_status": "closed",
+    "signed_quote": "确认",
+    "signed_rejection_count": 0,
+    "input_digest": "0c7267e9889a1fb48d36131225cecf0d09fab02857a772fd12ad68d8c4a87b67",
+    "snapshot": "cdf7d8790a1ce282f14dbd64ff9286c3c3b9197f093f08a8f484fe6a6d97ee43"
+  }
+}

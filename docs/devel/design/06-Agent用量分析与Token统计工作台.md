@@ -103,8 +103,9 @@ flowchart TD
 1. 转小写、去首尾空白;
 2. 截去第一个 `[` 起的标记 (如 `[thinking]`);
 3. 以最后一个 `/` 为界剥离渠道 / 厂商前缀 (如 `cline-pass/`, `zhipu/`, `anthropic/`);
-4. 剥离尾部快照日期 `-YYYYMMDD` (8 位), 其次 `-MMDD` (4 位); 剥离尾部 `-latest`;
-5. `-preview` / `-flash` / `-pro` / `-chat` 等为不同型号, 保留。
+4. 剥离尾部冒号部署 / 路由标签 `:<tag>` (如 `deepseek-v4.1-flash:1214-cloud` → `deepseek-v4.1-flash`、`gemini-4-neon:free` → `gemini-4-neon`), **仅当冒号前部分精确等于价格目录已收录模型名**; 目录外名称保留, 避免把 `llama3:8b` / `llama3:70b` 等参数标签合并成跨型号别名 (C282);
+5. 剥离尾部快照日期 `-YYYYMMDD` (8 位), 其次 `-MMDD` (4 位); 剥离尾部 `-latest`;
+6. `-preview` / `-flash` / `-pro` / `-chat` 等为不同型号, 保留。
 
 #### 2. 展示元数据
 - **展示名 / 厂商**: 规范键与内置价格目录 (`BuiltinModelPricingCatalog` / Windows `model_catalog.rs`, 与采集端 `PricingTable` 同表) 的模型名**按同一规则归一后精确相等**时取目录的展示名与厂商; 否则展示名即规范键, 厂商按前缀表推断 (`claude`→Anthropic, `gpt`/`o`→OpenAI, `deepseek`→DeepSeek, `glm`→智谱, `kimi`/`k`→Moonshot …), 未知为「其他」;
@@ -213,7 +214,7 @@ C070 前工作台多处数值为估算 (今日逐小时固定按 42/18/40 拆输
 
 ## 5. 验收标准与测试契约 (Acceptance & Test Contract)
 
-1. **归一化算法幂等性**：输入已归一化的模型名，输出不变；各种前缀（带斜杠、无斜杠）和日期后缀均能精准收敛；
+1. **归一化算法幂等性**：输入已归一化的模型名，输出不变；各种前缀（带斜杠、无斜杠）、目录已知模型的冒号部署标签与日期后缀均能精准收敛；目录外冒号标签保持独立；
 2. **合并统计数值恒等**：所有合并后的模型总 Token 之和，必须严格等于底层对应各 Agent 原始日志的总 Token，零溢出、零丢弃；
 3. **定价自动继承**：带有前缀的 `cline-pass/deepseek-v4.1-flash` 由采集端自动命中 `deepseek-v4.1-flash` 的价格，无需手动补充单价；前缀匹配多候选时取最长键, 结果确定；
 4. **UI 性能与流畅度**：切换时间维度（今日/7天/30天/历史）与切换归并模式时，视图响应延迟 $\le 16\text{ms}$，Swift Charts 缩放平滑无撕裂；

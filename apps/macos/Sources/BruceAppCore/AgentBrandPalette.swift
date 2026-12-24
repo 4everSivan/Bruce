@@ -121,6 +121,9 @@ package enum AgentBrandPalette {
         (["gpt", "openai", "codex"], AgentBrandAsset(
             glyphID: "codex", tileHex: "#FFFFFF", markHex: "#0B0B0B", monogram: "G"
         )),
+        (["gemini", "google"], AgentBrandAsset(
+            glyphID: "gemini", tileHex: "#FFFFFF", markHex: "#1A73E8", monogram: "G"
+        )),
         (["kimi", "k3"], AgentBrandAsset(
             glyphID: "kimi", tileHex: "#0B0B0B", markHex: "#FFFFFF", monogram: "K"
         )),
