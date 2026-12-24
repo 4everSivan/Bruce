@@ -1,0 +1,152 @@
+{
+  "$schema": "adflow-task-card-v1",
+  "id": "T54",
+  "title": "macOS 仪表盘订阅卡接入长按浮出排序并移除设置页订阅排序入口",
+  "version": "0.21.0",
+  "created": "2026-12-24",
+  "milestone": "M27-仪表盘订阅卡片拖拽排序",
+  "status": "pending",
+  "branch": "feat/T54-dashboard-subscription-reorder-macos",
+  "depends_on": [
+    "T53"
+  ],
+  "handoff": {},
+  "target": {
+    "module": "apps/macos（BruceApp 订阅卡与菜单栏看板装配、SettingsView+SubscriptionPane 移除排序入口、NativeLifecycleHarness）与 tests/unit/u_settings_copy.test.mjs",
+    "design_doc": "docs/devel/design/03-菜单栏状态与多风格原生渲染.md",
+    "design_topic": "MenuBarIndicator",
+    "design_version": {
+      "commit": "91f6607e85b4da405b9fee2b8e52c6f66c72103f",
+      "date": "2026-12-24"
+    }
+  },
+  "implements": [
+    "design/03 规则 34 仪表盘订阅卡片长按浮出拖拽排序与主题动效色板",
+    "design/03 规则 32 订阅用量卡并列版式与刷新失败分级（macOS）",
+    "design/04 规则 13 订阅额度页排序入口退役（macOS）",
+    "design/02 规则 8 订阅 Provider 品牌徽章规范"
+  ],
+  "goal": "将 T53 的长按浮出排序引擎接入 macOS 仪表盘订阅用量卡（展开态纵向列表 + 收起态迷你摘要横向条，覆盖栈/Tab 全部三处装配点）并复用 subscriptionProviderOrder 持久化，同时按 design/04 规则 13 移除设置中心「订阅额度」页的拖拽排序入口。",
+  "why": "用户要求将订阅卡片顺序调整从设置页迁至仪表盘直接长按浮出拖动完成，并同步移除配置页面订阅用量中的旧排序控件，消除双入口冗余。",
+  "not_doing": [
+    "不删除 LiveReorderDropDelegate.swift，也不改动设置中心「菜单栏」页的指标拖拽排序（SettingsView+MenuBarMetrics.swift 仍依赖它）",
+    "不改动仪表盘三张顶层卡片（Token 用量 / 订阅用量 / Agent 用量）的收起态拖拽排序（DashboardDragHandle / DashboardCardDropDelegate）",
+    "不移除 Windows 设置页订阅排序，也不在 Windows 看板落地本特性（差异统一登记 docs/devel/todo/future.md TD-017，待后续评估）",
+    "不删除 SubscriptionPresentationPolicy.reordered(_:moving:onto:) 既有纯函数与用例，保持兼容"
+  ],
+  "shared": {
+    "uses": [
+      {
+        "interface": "SubscriptionReorderPolicy、四主题动效色板、SubscriptionReorderEngine 与 SubscriptionDragOverlayController",
+        "from": "T53"
+      }
+    ]
+  },
+  "decisions": [
+    {
+      "decision": "移除 macOS 设置中心「订阅额度」页的拖拽手柄与重排交互，列表改为按 subscriptionProviderOrder 只读对齐展示",
+      "date": "2026-12-24"
+    },
+    {
+      "decision": "仪表盘展开态纵向列表与收起态迷你摘要横向条同步支持长按浮出排序，共用同一套引擎与持久化链路",
+      "date": "2026-12-24"
+    },
+    {
+      "decision": "Windows 端暂保留设置页既有拖拽排序避免能力缺失，跨端差异以 TD-017 单独跟踪",
+      "date": "2026-12-24"
+    }
+  ],
+  "tasks": [
+    {
+      "id": "T54-1",
+      "title": "仪表盘订阅卡展开态（纵向）与收起态迷你条（横向）接入排序",
+      "capability": "在 SubscriptionCard 与 MenuBarViews 三处装配点（renderSingleTabCard / fallbackTabCard / cardStack）及 MenuBarStatusItemController 接入 SubscriptionReorderEngine 与子 NSPanel 宿主；确保段数 ≤ 1 禁用、卡内按钮（定向刷新/多账号展开/去设置/重试/MeterBar）与滚轮滚动及顶卡 DashboardDragHandle 零手势冲突；松手调用 SubscriptionReorderPolicy.mergedProviderOrder + coordinator.setSubscriptionProviderOrder 持久化，失焦/关闭面板自动中止并恢复光标。",
+      "rules": [
+        "design/03 规则 34 仪表盘订阅卡片长按浮出拖拽排序与主题动效色板",
+        "design/03 规则 32 订阅用量卡并列版式与刷新失败分级（macOS）"
+      ],
+      "done": false
+    },
+    {
+      "id": "T54-2",
+      "title": "移除 macOS 设置页「订阅额度」排序功能并保留只读对齐",
+      "capability": "修改 SettingsView+SubscriptionPane.swift：移除行首 line.3.horizontal 拖拽手柄、.draggable(id.rawValue)、.help 排序提示、.onDrop(LiveReorderDropDelegate) 与 moveSubscriptionProvider；保留 visibleSubscriptionProviders 按 model.subscriptionProviderOrder 只读排序展示与增删 Provider 的顺序维护；保持 LiveReorderDropDelegate.swift 完好供 SettingsView+MenuBarMetrics.swift 使用。",
+      "rules": [
+        "design/04 规则 13 订阅额度页排序入口退役（macOS）",
+        "design/02 规则 8 订阅 Provider 品牌徽章规范"
+      ],
+      "done": false
+    },
+    {
+      "id": "T54-3",
+      "title": "源码守卫、文案防回归、四主题实测与 CHANGELOG 更新",
+      "capability": "在 NativeLifecycleHarness 新增守卫（三处 SubscriptionCard 全部接入排序回调、看板视图零主题名分支、设置页订阅面板无拖拽手柄/LiveReorderDropDelegate/moveSubscriptionProvider、LiveReorderDropDelegate 仍服务于菜单栏指标）；在 tests/unit/u_settings_copy.test.mjs 封禁旧拖拽提示文案；完成四主题 × 深/浅实机交互核对、更新 CHANGELOG [Unreleased] 并通过全量 verify-local.sh。",
+      "rules": [
+        "design/03 规则 34 仪表盘订阅卡片长按浮出拖拽排序与主题动效色板",
+        "design/04 规则 13 订阅额度页排序入口退役（macOS）"
+      ],
+      "done": false
+    }
+  ],
+  "acceptance": {
+    "result": null,
+    "run_id": "",
+    "user_quote": "",
+    "signoff": "",
+    "signoff_run_id": "",
+    "checks": [
+      {
+        "rule": "design/03 规则 34 仪表盘订阅卡片长按浮出拖拽排序与主题动效色板",
+        "item": "仪表盘展开态纵向与收起态横向长按浮出排序及持久化",
+        "true_if": "栈模式与 Tab 模式下三处 SubscriptionCard 均支持：悬停变手指、按下变抓手、长按 220ms 卡片浮出 380pt 面板（无裁切、原生玻璃获焦无直角边框回归）、落点插入线从中间展开并跟移、两侧按 10pt×0.7ⁿ 与 24ms×n 向外避让、四套主题 × 深/浅动效配色一致；松手落位立即写入 subscriptionProviderOrder 并在重启后保持，且设置页同步呈现新顺序",
+        "false_if": "任一装配点漏接、浮出被面板裁切或引发原生玻璃直角边框、光标状态错乱、插入线不从中间展开、避让震荡或重排丢失未展示 Provider 顺序",
+        "evidence": "",
+        "result": null
+      },
+      {
+        "rule": "design/03 规则 32 订阅用量卡并列版式与刷新失败分级（macOS）",
+        "item": "卡内交互与手势边界零冲突",
+        "true_if": "短点定向刷新按钮、多账号名称展开/收起、告警行去设置/重试、MeterBar 悬停/点击明细、收起态点击标题行展开/收起、顶卡 DashboardDragHandle 拖拽以及滚轮/触控板滚动均正常且不误触发浮出；段数 ≤ 1 时禁用排序；Esc、拖离过远、应用失焦或关闭面板均安全取消并恢复光标",
+        "false_if": "任一既有按钮被拖拽拦截、滚动误触发浮出、单段仍出现拖拽手势，或异常中止后残留浮窗/抓手光标",
+        "evidence": "",
+        "result": null
+      },
+      {
+        "rule": "design/04 规则 13 订阅额度页排序入口退役（macOS）",
+        "item": "设置页订阅额度排序入口彻底移除且菜单栏指标排序不受影响",
+        "true_if": "SettingsView+SubscriptionPane.swift 不再渲染 line.3.horizontal 手柄、不再绑定 .draggable/.onDrop(LiveReorderDropDelegate)、不再存在 moveSubscriptionProvider 与旧拖拽提示文案（由 NativeLifecycleHarness 与 u_settings_copy.test.mjs 锁定）；设置页列表仍按 subscriptionProviderOrder 只读排序展示；SettingsView+MenuBarMetrics.swift 的指标拖拽排序功能保持正常",
+        "false_if": "设置页仍残留拖拽手柄/拖拽逻辑/旧文案、列表不再同步仪表盘顺序，或误删 LiveReorderDropDelegate 导致菜单栏指标排序失效",
+        "evidence": "",
+        "result": null
+      },
+      {
+        "rule": "design/02 规则 8 订阅 Provider 品牌徽章规范",
+        "item": "设置页订阅行移除拖拽柄后版式整洁",
+        "true_if": "行首由 26pt 品牌徽章自然起排，浅/深色下名称、副标题、套餐标签、状态尾件、配置按钮与启用开关对齐无错位截断",
+        "false_if": "行首出现空白占位洞、间距错位或内容截断",
+        "evidence": "",
+        "result": null
+      },
+      {
+        "item": "全量测试与变更记录",
+        "true_if": "zsh scripts/verify-local.sh 全部通过（Exit 0），CHANGELOG.md [Unreleased] 已记录本次变更，且 NativeLifecycleHarness 新增守卫全部通过",
+        "false_if": "存在任何测试或门禁失败、漏跑测试或未登记 CHANGELOG",
+        "evidence": "",
+        "result": null
+      }
+    ]
+  },
+  "sync": {
+    "commit": "",
+    "tag": ""
+  },
+  "seal": {
+    "contract": 1
+  },
+  "gate": {
+    "tool": "adflow-verify",
+    "version": "1.11.0",
+    "ran_at": "",
+    "exit_code": null
+  }
+}

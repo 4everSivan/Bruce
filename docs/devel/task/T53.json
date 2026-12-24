@@ -1,0 +1,163 @@
+{
+  "$schema": "adflow-task-card-v1",
+  "id": "T53",
+  "title": "macOS 订阅排序策略、四主题动效色板与 120Hz 弹簧拖拽引擎",
+  "version": "0.21.0",
+  "created": "2026-12-24",
+  "milestone": "M27-仪表盘订阅卡片拖拽排序",
+  "status": "pending",
+  "branch": "feat/T53-subscription-reorder-core-macos",
+  "depends_on": [],
+  "handoff": {},
+  "target": {
+    "module": "apps/macos（BruceAppCore 订阅排序纯策略；BruceGlassSurfaceCore 四主题拖拽动效色板；BruceApp 120Hz 弹簧引擎与子 NSPanel 浮出承载；PanelViewModelHarness / DashboardGlassSurfaceHarness）",
+    "design_doc": "docs/devel/design/03-菜单栏状态与多风格原生渲染.md",
+    "design_topic": "MenuBarIndicator",
+    "design_version": {
+      "commit": "91f6607e85b4da405b9fee2b8e52c6f66c72103f",
+      "date": "2026-12-24"
+    }
+  },
+  "implements": [
+    "design/03 规则 34 仪表盘订阅卡片长按浮出拖拽排序与主题动效色板",
+    "design/03 规则 33 看板多主题 Nothing / 原生 / 石墨 / 松绿（macOS）",
+    "design/03 规则 13 看板只保留基础动效（白名单修订）"
+  ],
+  "goal": "按 design/03 规则 34 在 BruceAppCore / BruceGlassSurfaceCore / BruceApp 落地可复用的订阅拖拽排序纯策略（横纵命中、10pt × 0.7ⁿ 与 24ms × n 阶梯避让、隐藏项无损合并）、四套主题 × 深/浅动效色板与 120Hz 速度连续弹簧引擎（含瞬态子 NSPanel 浮出承载与光标反馈），并补齐单测护栏。",
+  "why": "用户 2026-12-24 实测确认 local/subscription-reorder-demo.html 的长按浮出排序、中展跟移插入线、阶梯避让与四主题动效配色效果，要求将排序能力沉淀为可独立验证的核心引擎供仪表盘接入。",
+  "not_doing": [
+    "本卡不接入 SubscriptionCard / MenuBarViews 生产视图，也不移除设置页订阅排序入口（均归 T54）",
+    "不改 DashboardGlassPanelController 的 rootView.layer.masksToBounds 裁切行为（守护 T50 原生玻璃焦点圆角修复）",
+    "不改 Windows 端订阅卡与设置页（差异登记 docs/devel/todo/future.md TD-017）",
+    "不改三张顶层卡片（usage / subscription / hourly）的折叠态拖拽手柄与顺序机制"
+  ],
+  "shared": {
+    "uses": [
+      {
+        "interface": "DashboardThemePalette / ThemeSpec 四套看板主题色板与环境注入",
+        "from": "T50"
+      },
+      {
+        "interface": "SubscriptionPresentationPolicy.providerID 与 SubscriptionRefreshControlPolicy.providerID 归一化接口",
+        "from": "T49"
+      }
+    ],
+    "provides": [
+      {
+        "interface": "SubscriptionReorderPolicy（BruceAppCore）：双轴静态中线命中、原位 no-op、±10pt × 0.7ⁿ / 24ms × n 阶梯避让表与无损合并重排 mergedProviderOrder",
+        "to": "T54"
+      },
+      {
+        "interface": "DashboardThemePalette / ThemeSpec 拖拽动效色板（四套主题 × 深/浅插入线、端帽、蓄力条、浮出卡与原位虚影）",
+        "to": "T54"
+      },
+      {
+        "interface": "SubscriptionReorderEngine 与 SubscriptionDragOverlayController（BruceApp）：横纵统一的 120Hz 弹簧拖拽引擎、光标控制与瞬态子 NSPanel 浮出宿主",
+        "to": "T54"
+      }
+    ]
+  },
+  "decisions": [
+    {
+      "decision": "放弃系统 SwiftUI .draggable()/.onDrop()，采用自定义长按+拖拽手势 + 120Hz CADisplayLink 速度连续弹簧引擎与 AppKit NSCursor 控制",
+      "date": "2026-12-24"
+    },
+    {
+      "decision": "浮出卡片由瞬态无焦点子 NSPanel 承载（ignoresMouseEvents = true，level = .statusBar + 1），与 T50 根视图圆角裁切正交",
+      "date": "2026-12-24"
+    },
+    {
+      "decision": "默认采用「保留原位虚影槽」不改变面板高度；避让公式严格按位移 = 10pt × 0.7ⁿ、延迟 = 24ms × n（紧挨插入线 n = 0），横纵共用",
+      "date": "2026-12-24"
+    },
+    {
+      "decision": "动效配色按 Nothing / 原生 / 石墨 / 松绿 × 深/浅全套适配，经 ThemeSpec 统一下发，视图零主题名分支（参考 local/subscription-reorder-demo.html）",
+      "date": "2026-12-24"
+    }
+  ],
+  "tasks": [
+    {
+      "id": "T53-1",
+      "title": "订阅排序与波浪避让纯策略（BruceAppCore）",
+      "capability": "新增 SubscriptionReorderPolicy：支持 vertical/horizontal 双轴静态中线命中与原位 no-op 判定、按层数 n（紧挨插入线为 0）输出 ±10pt × 0.7ⁿ 位移与 24ms × n 延迟（motionSuppressed 时延迟归零）、基于可见段与完整 subscriptionProviderOrder 的无损合并重排（未知段 fail-closed，保留隐藏/禁用/未验证/纯余额项相对顺序），并在 PanelViewModelHarness 中表驱动覆盖全部边界。",
+      "rules": [
+        "design/03 规则 34 仪表盘订阅卡片长按浮出拖拽排序与主题动效色板"
+      ],
+      "done": false
+    },
+    {
+      "id": "T53-2",
+      "title": "四套主题 × 深/浅拖拽动效色板（BruceGlassSurfaceCore + ThemeSpec）",
+      "capability": "扩展 DashboardThemePalette 与 ThemeSpec，为 Nothing（深荧光绿/浅琥珀金 + 方形端帽 0pt 条）、原生（冰蓝/系统蓝渐变 + 圆形端帽 + 顶部玻璃高光）、石墨（银白/墨炭纯单色零彩噪）与松绿（翡翠/深松绿渐变 + 森系投影）完整登记蓄力条、插入线、端帽、浮出卡与原位虚影色板；在 DashboardGlassSurfaceHarness 断言全部 8 组色板非空、Nothing 零圆角方帽与石墨零饱和度，Nothing 静止态零像素变化。",
+      "rules": [
+        "design/03 规则 34 仪表盘订阅卡片长按浮出拖拽排序与主题动效色板",
+        "design/03 规则 33 看板多主题 Nothing / 原生 / 石墨 / 松绿（macOS）"
+      ],
+      "done": false
+    },
+    {
+      "id": "T53-3",
+      "title": "120Hz 速度连续弹簧引擎与子 NSPanel 浮出承载（BruceApp）",
+      "capability": "实现横纵统一的 SubscriptionReorderEngine（CADisplayLink 驱动，空闲零空转，受 motionSuppressed 与 panelVisible 门控）：实现悬停 pointingHand / 按下 closedHand 光标切换、220ms 蓄力微沉与 >8pt 移动取消、独立于父窗裁切的瞬态无焦点子 NSPanel（ignoresMouseEvents、level = .statusBar + 1，不破坏 T50 根视图圆角裁切）、中心展开无畸变端帽插入线与磁吸跟移、速度连续阶梯避让与松手惯性弹簧落位/FLIP，以及 Esc/失焦/超界安全取消。",
+      "rules": [
+        "design/03 规则 34 仪表盘订阅卡片长按浮出拖拽排序与主题动效色板",
+        "design/03 规则 13 看板只保留基础动效（白名单修订）",
+        "design/03 规则 33 看板多主题 Nothing / 原生 / 石墨 / 松绿（macOS）"
+      ],
+      "done": false
+    }
+  ],
+  "acceptance": {
+    "result": null,
+    "run_id": "",
+    "user_quote": "",
+    "signoff": "",
+    "signoff_run_id": "",
+    "checks": [
+      {
+        "rule": "design/03 规则 34 仪表盘订阅卡片长按浮出拖拽排序与主题动效色板",
+        "item": "SubscriptionReorderPolicy 命中、波浪避让与无损合并单测",
+        "true_if": "PanelViewModelHarness 表驱动断言覆盖：纵/横双轴静态中线命中、原位相邻缝隙返回 nil（no-op）、n=0..5 位移精确为 ±10×0.7ⁿ 与延迟 24×n ms（motionSuppressed 时延迟为 0）、合并重排保留未展示/禁用/未验证/纯余额 Provider 相对顺序、未知 section ID fail-closed 返回 nil",
+        "false_if": "任一边界公式漂移、隐藏 Provider 被截断丢失顺序、原位误判触发重排或未知段改写顺序",
+        "evidence": "",
+        "result": null
+      },
+      {
+        "rule": "design/03 规则 33 看板多主题 Nothing / 原生 / 石墨 / 松绿（macOS）",
+        "item": "四套主题 × 深/浅拖拽动效色板与 Nothing 静态零回归",
+        "true_if": "DashboardGlassSurfaceHarness 断言四套主题 × 深/浅 8 组动效色板字段完整，Nothing 为方形端帽与 0pt 线圆角，石墨插入线/端帽/浮出描边均为纯单色（零饱和度），原生与松绿具备对应主题主色与对比度；Nothing 非拖拽静止态与接入前无变化",
+        "false_if": "任一主题缺色板或走硬编码分支、石墨出现彩色噪点、Nothing 端帽变圆或静止态外观变化",
+        "evidence": "",
+        "result": null
+      },
+      {
+        "rule": "design/03 规则 13 看板只保留基础动效（白名单修订）",
+        "item": "120Hz 弹簧引擎、瞬态子 NSPanel 与零空转/动效抑制门控",
+        "true_if": "引擎在空闲/面板隐藏/取消后立即停止 CADisplayLink 并卸载子 NSPanel，不引入任何 repeatForever 或后台 Timer；不修改 DashboardGlassPanelController.masksToBounds；motionSuppressed=true 时跳过弹簧过冲与延迟但保留排序功能",
+        "false_if": "空闲或隐藏面板仍驱动逐帧回调、子 NSPanel 残留或抢焦点、关闭主面板圆角裁切，或动效关闭时无法排序",
+        "evidence": "",
+        "result": null
+      },
+      {
+        "item": "全量测试",
+        "true_if": "zsh scripts/verify-local.sh 全部通过（Exit 0），新增与既有 XCTest 均绿",
+        "false_if": "存在任何构建、单测、clippy 或门禁脚本失败",
+        "evidence": "",
+        "result": null
+      }
+    ]
+  },
+  "sync": {
+    "commit": "",
+    "tag": ""
+  },
+  "seal": {
+    "contract": 1
+  },
+  "gate": {
+    "tool": "adflow-verify",
+    "version": "1.11.0",
+    "ran_at": "",
+    "exit_code": null
+  }
+}

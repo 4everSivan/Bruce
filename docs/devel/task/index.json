@@ -209,6 +209,15 @@
         "T51",
         "T52"
       ]
+    },
+    "M27-仪表盘订阅卡片拖拽排序": {
+      "title": "macOS 仪表盘订阅卡片长按浮出拖拽排序（横纵同引擎、120Hz 弹簧避让、四主题动效色板）并移除设置页订阅排序入口（T53–T54）",
+      "design_doc": "docs/devel/design/03-菜单栏状态与多风格原生渲染.md",
+      "status": "pending",
+      "tasks": [
+        "T53",
+        "T54"
+      ]
     }
   },
   "topics": {
@@ -289,7 +298,9 @@
       "design_doc": "docs/devel/design/03-菜单栏状态与多风格原生渲染.md",
       "tasks": [
         "T49",
-        "T50"
+        "T50",
+        "T53",
+        "T54"
       ]
     },
     "TokenUsage": {
@@ -483,6 +494,28 @@
       "topic": "TokenUsage",
       "milestone": "M26-用量台账时区一致性与宿主时区防护",
       "depends_on": []
+    },
+    "T53": {
+      "status": "pending",
+      "title": "macOS 订阅排序策略、四主题动效色板与 120Hz 弹簧拖拽引擎",
+      "version": "0.21.0",
+      "branch": "feat/T53-subscription-reorder-core-macos",
+      "file": "docs/devel/task/T53.json",
+      "topic": "MenuBarIndicator",
+      "milestone": "M27-仪表盘订阅卡片拖拽排序",
+      "depends_on": []
+    },
+    "T54": {
+      "status": "pending",
+      "title": "macOS 仪表盘订阅卡接入长按浮出排序并移除设置页订阅排序入口",
+      "version": "0.21.0",
+      "branch": "feat/T54-dashboard-subscription-reorder-macos",
+      "file": "docs/devel/task/T54.json",
+      "topic": "MenuBarIndicator",
+      "milestone": "M27-仪表盘订阅卡片拖拽排序",
+      "depends_on": [
+        "T53"
+      ]
     }
   }
 }
