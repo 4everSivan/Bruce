@@ -5,33 +5,33 @@
   "version": "0.21.0",
   "created": "2026-12-24",
   "type": "Enhancement",
-  "status": "in_progress",
+  "status": "closed",
   "branch": "fix/C283-subscription-card-polish-and-motion",
   "is_hotfix": false,
   "handoff": {
     "tested": {
       "snapshot": "af0b7097aca20faf16a390f29334325b35a41a16975e00a05c7c977a066de6c1",
-      "run_id": "local-20261224-214715",
-      "checks": "358f8eb29a2c66cd19cea9d915d9234ab39d2df5552baab05a77d4bb603d6292",
-      "head": "01d29b9dd8e34dba05f23c3eae27b235b464516f"
+      "run_id": "local-20261224-215205",
+      "checks": "026b2d8817205c187841087727c341ba5dda0d62674a8139c7ef8b730e713d63",
+      "head": "a000af0528db0da3ec518e70297220fd71e9b92b"
     },
-    "next_action": "等待用户决定是否授权构建安装 /Applications/Bruce.app 进行真机视觉与交互验收，确认后再流转 verified、回写 design/03 与 CHANGELOG.md 并收口 closed",
+    "next_action": "同步 verified 后在本卡分支回写 design/03 与 CHANGELOG.md，提交并预检同步 closed",
     "blockers": [],
-    "unverified": [
-      "macOS 真机视觉与交互验收（四套主题×深浅同心槽圆角与分隔线淡隐、356pt 浮出卡片无裁切、300ms+55ms 两端 12% 羽化蓄力条、210/23 柔韧落槽+微压回弹+描边阴影融隐+着陆微光、刷新按钮悬停收拢显隐、OpenCode 三进度条紧凑单行、刷新后连续/分段进度条平滑更新与百分比同步滚动）"
-    ],
+    "unverified": [],
     "ruled_out": [
       "Swift 6 并发隔离报错 — InterpolatedPercentLabel 补充 @MainActor Animatable 后全量构建通过",
       "300ms 蓄力边界 IEEE 754 浮点误差 — SubscriptionReorderPhysics.tick 补充 1e-9 容差后 PanelViewModelHarness 76/76 全部通过"
     ],
-    "pending_decisions": [
-      "是否授权执行 zsh scripts/build-test-app.sh --universal --install 构建并安装 /Applications/Bruce.app 以进行真机验收"
-    ],
+    "pending_decisions": [],
     "checkpoint": {
-      "branch": "main",
-      "head": "01d29b9dd8e34dba05f23c3eae27b235b464516f",
+      "branch": "fix/C283-subscription-card-polish-and-motion",
+      "head": "a000af0528db0da3ec518e70297220fd71e9b92b",
       "snapshot": "af0b7097aca20faf16a390f29334325b35a41a16975e00a05c7c977a066de6c1"
-    }
+    },
+    "retired_run_ids": [
+      "local-20261224-214715"
+    ],
+    "accepted": "40c3e22ecf9323fc7d047076f45a15f926823812cd3406009a26e8a0f3f95ddc"
   },
   "target": {
     "module": "apps/macos（BruceGlassSurfaceCore 拖拽动效色板与同心圆角；BruceAppCore 订阅排序策略/物理内核与三列窗口布局；BruceApp 订阅卡/浮出承载/量条平滑更新；DashboardGlassSurfaceHarness / PanelViewModelHarness / NativeLifecycleHarness）",
@@ -113,17 +113,17 @@
     }
   },
   "verification": {
-    "result": null,
-    "run_id": "local-20261224-214715",
-    "user_quote": "",
-    "signoff": "",
-    "signoff_run_id": "",
+    "result": true,
+    "run_id": "local-20261224-215205",
+    "user_quote": "确认验收",
+    "signoff": "antigravity",
+    "signoff_run_id": "local-20261224-215205",
     "checks": [
       {
         "item": "全量测试",
         "true_if": "zsh scripts/verify-local.sh 全部通过（Exit 0），含本卡新增及更新的 XCTest 回归用例",
         "false_if": "存在任何构建、单测、clippy 或门禁脚本失败",
-        "evidence": "zsh scripts/verify-local.sh 全部通过 (Exit 0, 日志 local/C283-verify-local.log): Rust fmt/test/clippy 通过; Collector fixture 53 文件 0 泄密; macOS 全部 20 个 XCTest 套件通过 (含 DashboardGlassSurfaceHarness 12/12, PanelViewModelHarness 76/76, NativeLifecycleHarness 30/30, BruceOnboardingCoreHarness 188/188); Node 契约单测 36/36 通过",
+        "evidence": "zsh scripts/verify-local.sh 全部通过 (Exit 0, 日志 local/C283-verify-local.log 与合并复验 local/C283-merge-verify-local.log): Rust fmt/test/clippy 通过; Collector fixture 53 文件 0 泄密; macOS 全部 20 个 XCTest 套件通过 (含 DashboardGlassSurfaceHarness 12/12, PanelViewModelHarness 76/76, NativeLifecycleHarness 30/30, BruceOnboardingCoreHarness 188/188); Node 契约单测 36/36 通过",
         "result": true
       },
       {
@@ -131,40 +131,49 @@
         "item": "拖拽浮出卡片对称边距、悬停同心圆角、蓄力进度条与落位物理单测与真机核对",
         "true_if": "DashboardGlassSurfaceHarness 锁定四套主题 slotCornerRadius = max(4, cardRadius - 4) 与 armTrack 等色板完整（石墨零彩噪、Nothing 静态零回归）；PanelViewModelHarness 覆盖 300ms 蓄力 + 55ms 满格停顿、柔韧落位弹簧与 motionSuppressed 跳过停顿/微压；真机确认浮出卡左右无裁剪、悬停同心圆角与分隔线淡隐自然、蓄力条两端淡入淡出走满再浮出、松手落槽丝滑融隐",
         "false_if": "浮出卡仍贴边裁切、遮罩圆角仍非同心、进度条两端有硬缺口或提前消失、松手瞬间硬切或测试失败",
-        "evidence": "自动化回归已通过 (DashboardGlassSurfaceHarness 12/12 锁定 4 主题 slotCornerRadius=4/8/6/7 与石墨纯单色; PanelViewModelHarness 76/76 验证 300ms+55ms 满格停顿、210/23 柔韧落位、微压回弹、着陆微光 ID 及 motionSuppressed 跳过; NativeLifecycleHarness 30/30 源码守卫通过); 真机视觉与手感待用户在 Bruce.app 实机验收",
-        "result": null
+        "evidence": "自动化回归全部通过 (DashboardGlassSurfaceHarness 12/12 锁定 4 主题 slotCornerRadius=4/8/6/7 与石墨纯单色; PanelViewModelHarness 76/76 验证 300ms+55ms 满格停顿、210/23 柔韧落位、微压回弹、着陆微光 ID 及 motionSuppressed 跳过; NativeLifecycleHarness 30/30 源码守卫通过); 真机部署 Universal 2 /Applications/Bruce.app (PID 81787, local/build-C283.log) 经用户实测并回复「确认验收」",
+        "result": true
       },
       {
         "rule": "design/03 规则 32",
         "item": "刷新按钮悬停收拢显隐与三进度条单行紧凑排布",
         "true_if": "PanelViewModelHarness 断言 windowLines 将连续 3 窗口合并为单行 3 列（2/4/ownRow 保持正确）且 compactWindowLabel 正确精简；真机确认未触碰卡片隐藏刷新按钮且上次成功贴右对齐、悬停单段/多段平滑显现、刷新中移开鼠标仍保持转圈、OpenCode 三进度条单行整齐无截断",
         "false_if": "单段无法显示刷新按钮、悬停刷新按钮闪烁、刷新中移开消失、OpenCode 仍折两行或文字截断",
-        "evidence": "自动化回归已通过 (PanelViewModelHarness 验证 2/3/4/5 连续窗口与 ownRow 排布及 compactWindowLabel; NativeLifecycleHarness 锁定 showsRefreshSlot / isReorderExcluded / ThreeColumns / thirdSegments=13); 真机视觉与悬停交互待用户在 Bruce.app 实机验收",
-        "result": null
+        "evidence": "自动化回归全部通过 (PanelViewModelHarness 验证 2/3/4/5 连续窗口与 ownRow 排布及 compactWindowLabel; NativeLifecycleHarness 锁定 showsRefreshSlot / isReorderExcluded / ThreeColumns / thirdSegments=13); 真机部署 /Applications/Bruce.app 经用户实测并回复「确认验收」",
+        "result": true
       },
       {
         "rule": "design/03 规则 13",
         "item": "刷新后进度条平滑更新与数字同步滚动（零装饰回流与门控守卫）",
         "true_if": "NativeLifecycleHarness 保持禁止扫光/入场生长/循环呼吸等退役装饰动效且仅底栏刷新图标使用 repeatForever；真机确认刷新完成后连续条 0.38s 平滑更新、分段条变化格 18ms 阶梯过渡、百分比同步滚动、首次打开/展开不从 0 生长，且动效关闭时直接落终值",
         "false_if": "刷新后仍瞬间跳变、首次打开异常从 0 生长、动效关闭时仍播动画或引入未授权循环动画",
-        "evidence": "自动化回归已通过 (NativeLifecycleHarness 30/30 确认 C233 退役装饰动效零回流、仅底栏刷新图标使用 repeatForever、panelVisible && !motionSuppressed 门控生效); 真机刷新过渡视觉效果待用户在 Bruce.app 实机验收",
-        "result": null
+        "evidence": "自动化回归全部通过 (NativeLifecycleHarness 30/30 确认 C233 退役装饰动效零回流、仅底栏刷新图标使用 repeatForever、panelVisible && !motionSuppressed 门控生效); 真机部署 /Applications/Bruce.app 经用户实测并回复「确认验收」",
+        "result": true
       }
     ]
   },
   "sync": {
-    "design_pinned": false,
-    "commit": "",
+    "design_pinned": true,
+    "commit": "ac9eb2e745209f43d53466f3cc28283adb7da8c0",
     "tag": ""
   },
   "seal": {
-    "contract": 1
+    "contract": 1,
+    "status": "closed",
+    "at": "2026-12-24",
+    "rejections": 0,
+    "digest": "ceb58208dc63232da7ef96484ac45ab123e4ba870587b956ce32e5276954c70a"
   },
   "gate": {
     "tool": "adflow-verify",
     "version": "1.11.0",
-    "ran_at": "",
-    "exit_code": null
-  },
-  "owner": "antigravity"
+    "ran_at": "2026-12-24",
+    "exit_code": 0,
+    "from_status": "verified",
+    "target_status": "closed",
+    "signed_quote": "确认验收",
+    "signed_rejection_count": 0,
+    "input_digest": "efbdb9f071af9b75920d2a7c8ffd03ba2d509b5fb23e705384304994757835f9",
+    "snapshot": "1169d38d9669cd088e6a8294fff975f50a9004ae012399a4f48e9b2e83036538"
+  }
 }
