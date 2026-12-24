@@ -21,6 +21,9 @@ struct BruceApp: App {
     private let hotkeyMonitor: GlobalHotkeyMonitor
 
     init() {
+        // T52: 启动最早阶段清除意外继承的 TZ 环境变量并重置系统时区缓存，
+        // 必须早于 Scheduler / Model / Formatters 初始化，统一对齐系统真实时区。
+        _ = HostTimezoneGuard.sanitizeProcessEnvironment()
         // Nothing 主题字体: UI 构建前注册 (失败静默回退 .system, 幂等).
         NothingFont.activate()
         let configStore = try? OnboardingConfigurationStore()

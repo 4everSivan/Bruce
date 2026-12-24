@@ -89,7 +89,8 @@ struct NativeLifecycleHarness {
         try launchAtLoginServiceMockAndStateTransitions()
         try appearanceTransitionPolicyAndGradientGeometry()
         try appearanceTransitionCoreAnimationWipeRendersTopToBottom()
-        print("Native lifecycle tests passed: 26")
+        try hostTimezoneGuardStartupOrderSourceGuards()
+        print("Native lifecycle tests passed: 27")
     }
 
     /// C271 / T50: 旧风格退役、主题取值口径、Tab 页标题上移与 Hero 静态辉光的源码守卫.
@@ -204,6 +205,54 @@ struct NativeLifecycleHarness {
                 && models.contains("case .subscription: return \"订阅与配额\"")
                 && models.contains("case .hourly: return \"Agent 活跃\""),
             "C276: 顶栏页标题字段退役, 卡内标题与 hover 短名保持不变"
+        )
+    }
+
+    /// T52: BruceApp 启动早期净化顺序与 CollectorRunInput / RequestLogFormat 动态时区源码守卫。
+    private static func hostTimezoneGuardStartupOrderSourceGuards() throws {
+        let macos = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+
+        let appSource = try String(
+            contentsOf: macos.appendingPathComponent("Sources/BruceApp/BruceApp.swift"),
+            encoding: .utf8
+        )
+        let initBody = appSource.components(separatedBy: "init() {").dropFirst().first ?? ""
+        let sanitizeRange = initBody.range(of: "HostTimezoneGuard.sanitizeProcessEnvironment()")
+        let runInputRange = initBody.range(of: "OnboardingRunInputProvider(")
+        let schedulerRange = initBody.range(of: "RefreshScheduler(")
+        let modelRange = initBody.range(of: "AppModel()")
+        try expect(
+            sanitizeRange != nil && runInputRange != nil && schedulerRange != nil && modelRange != nil
+                && sanitizeRange!.upperBound < runInputRange!.lowerBound
+                && sanitizeRange!.upperBound < schedulerRange!.lowerBound
+                && sanitizeRange!.upperBound < modelRange!.lowerBound,
+            "T52: BruceApp.init() 必须在 OnboardingRunInputProvider / RefreshScheduler / AppModel 之前调用 HostTimezoneGuard.sanitizeProcessEnvironment()"
+        )
+
+        let runInputSource = try String(
+            contentsOf: macos.appendingPathComponent("Sources/BruceAppCore/CollectorRunInput.swift"),
+            encoding: .utf8
+        )
+        try expect(
+            !runInputSource.contains("TimeZone.current"),
+            "T52: CollectorRunInput 不得静态使用 TimeZone.current"
+        )
+        try expect(
+            runInputSource.contains(".autoupdatingCurrent"),
+            "T52: CollectorRunInput 默认时区提供器必须绑定 .autoupdatingCurrent"
+        )
+
+        let requestLogFormatSource = try String(
+            contentsOf: macos.appendingPathComponent("Sources/BruceAppCore/RequestLogFormat.swift"),
+            encoding: .utf8
+        )
+        try expect(
+            requestLogFormatSource.components(separatedBy: "formatter.timeZone = .autoupdatingCurrent").count - 1 >= 2,
+            "T52: RequestLogFormat 静态格式器必须绑定 .autoupdatingCurrent"
         )
     }
 

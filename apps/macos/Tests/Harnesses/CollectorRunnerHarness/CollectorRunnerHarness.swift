@@ -1,3 +1,5 @@
+import CoreFoundation
+import Darwin
 import Foundation
 @testable import BruceAppCore
 import BruceOnboardingCore
@@ -236,7 +238,10 @@ struct CollectorRunnerHarness {
         try await runsRustCollector(rustURL: rustURL)
         try await codexBatchResolverMaxConcurrencyIs4()
         try await codexBatchResolverOutputOrderStable()
-        print("CollectorRunner tests passed: 28")
+        try await hostTimezoneGuardSanitizesPollutedTZAndRestoresSystemTimezone()
+        try await hostTimezoneGuardPreservesTZWhenOverrideEnabled()
+        try await runInputTracksDynamicTimeZoneAndSyncsNowOffset()
+        print("CollectorRunner tests passed: 31")
     }
 
     private static func waitForLaunches(
@@ -1526,5 +1531,264 @@ struct CollectorRunnerHarness {
                 "账号 ID 顺序不符: \(decision.accountID)"
             )
         }
+    }
+
+    // MARK: - T52: 宿主启动防 TZ 污染与 CollectorRunInput 动态时区跟踪
+
+    private static func readEnv(_ key: String) -> String? {
+        guard let pointer = getenv(key) else { return nil }
+        return String(cString: pointer)
+    }
+
+    private static func restoreEnv(_ key: String, value: String?) {
+        if let value {
+            setenv(key, value, 1)
+        } else {
+            unsetenv(key)
+        }
+    }
+
+    private static func resetSystemTimezoneCaches() {
+        tzset()
+        CFTimeZoneResetSystem()
+        NSTimeZone.resetSystemTimeZone()
+    }
+
+    private static func pollutedTimezoneDifferentFrom(_ systemIdentifier: String) -> String {
+        systemIdentifier == "America/New_York" ? "Asia/Taipei" : "America/New_York"
+    }
+
+    private static func hostTimezoneGuardSanitizesPollutedTZAndRestoresSystemTimezone() async throws {
+        let originalTZ = readEnv(HostTimezoneGuard.tzEnvironmentKey)
+        let originalAllow = readEnv(HostTimezoneGuard.allowOverrideEnvironmentKey)
+        defer {
+            restoreEnv(HostTimezoneGuard.tzEnvironmentKey, value: originalTZ)
+            restoreEnv(HostTimezoneGuard.allowOverrideEnvironmentKey, value: originalAllow)
+            resetSystemTimezoneCaches()
+        }
+
+        // 1. 未设置 TZ 时无副作用、不记录诊断。
+        unsetenv(HostTimezoneGuard.tzEnvironmentKey)
+        unsetenv(HostTimezoneGuard.allowOverrideEnvironmentKey)
+        resetSystemTimezoneCaches()
+        let baselineSystemTZ = HostTimezoneGuard.systemLocaltimeIANAIdentifier()
+            ?? TimeZone.autoupdatingCurrent.identifier
+        var idleMessages: [String] = []
+        let notSetOutcome = HostTimezoneGuard.sanitizeProcessEnvironment {
+            idleMessages.append($0)
+        }
+        try runnerExpect(
+            notSetOutcome == .notSet,
+            "未设置 TZ 时必须返回 .notSet, got \(notSetOutcome)"
+        )
+        try runnerExpect(idleMessages.isEmpty, "未设置 TZ 时不得产出诊断日志")
+        try runnerExpect(readEnv(HostTimezoneGuard.tzEnvironmentKey) == nil, "TZ 应保持未设置")
+
+        // 2. 携带污染 TZ 且未设 BRUCE_ALLOW_TZ_OVERRIDE=1：先确认污染已生效（含静态 Formatters）。
+        let pollutedTZ = pollutedTimezoneDifferentFrom(baselineSystemTZ)
+        setenv(HostTimezoneGuard.tzEnvironmentKey, pollutedTZ, 1)
+        unsetenv(HostTimezoneGuard.allowOverrideEnvironmentKey)
+        resetSystemTimezoneCaches()
+        try runnerExpect(
+            TimeZone.current.identifier == pollutedTZ,
+            "前置条件：污染 TZ (\(pollutedTZ)) 应先劫持 TimeZone.current, got \(TimeZone.current.identifier)"
+        )
+        try runnerExpect(
+            TimeZone.autoupdatingCurrent.identifier == pollutedTZ,
+            "前置条件：污染 TZ 应先劫持 TimeZone.autoupdatingCurrent"
+        )
+        // 故意在污染状态下先触发静态 RequestLogFormat，验证净化后仍随系统时区同步。
+        let sampleDate = Date(timeIntervalSince1970: 1_798_119_000) // 2026-12-24T13:30:00Z
+        let sampleMillis = Int64(sampleDate.timeIntervalSince1970 * 1000)
+        let pollutedFormatted = RequestLogFormat.dateTime(sampleMillis)
+
+        var capturedDiagnostics: [String] = []
+        let outcome = HostTimezoneGuard.sanitizeProcessEnvironment {
+            capturedDiagnostics.append($0)
+        }
+        try runnerExpect(
+            readEnv(HostTimezoneGuard.tzEnvironmentKey) == nil,
+            "净化后 getenv(\"TZ\") 必须为 nil"
+        )
+        try runnerExpect(
+            outcome == .sanitized(
+                originalTZ: pollutedTZ,
+                restoredTimeZoneIdentifier: baselineSystemTZ
+            ),
+            "净化结果应恢复系统时区 \(baselineSystemTZ), got \(outcome)"
+        )
+        try runnerExpect(
+            TimeZone.current.identifier == baselineSystemTZ,
+            "净化后 TimeZone.current 必须恢复为 \(baselineSystemTZ), got \(TimeZone.current.identifier)"
+        )
+        try runnerExpect(
+            TimeZone.autoupdatingCurrent.identifier == baselineSystemTZ,
+            "净化后 TimeZone.autoupdatingCurrent 必须恢复为 \(baselineSystemTZ), got \(TimeZone.autoupdatingCurrent.identifier)"
+        )
+        try runnerExpect(
+            Calendar.current.timeZone.identifier == baselineSystemTZ,
+            "净化后 Calendar.current 必须恢复为 \(baselineSystemTZ), got \(Calendar.current.timeZone.identifier)"
+        )
+        try runnerExpect(
+            capturedDiagnostics.count == 1
+                && capturedDiagnostics[0].contains(pollutedTZ)
+                && capturedDiagnostics[0].contains(baselineSystemTZ),
+            "必须以非阻断诊断记录被拦截的原始 TZ 与恢复时区, got \(capturedDiagnostics)"
+        )
+
+        // 净化后 RequestLogModels 今日范围起点与 RequestLogFormat UI 格式器均对齐系统时区。
+        var expectedCalendar = Calendar(identifier: .gregorian)
+        expectedCalendar.timeZone = TimeZone(identifier: baselineSystemTZ)!
+        let expectedStartOfDay = expectedCalendar.startOfDay(for: sampleDate)
+        try runnerExpect(
+            RequestLogRange.today.startDate(now: sampleDate) == expectedStartOfDay,
+            "净化后 RequestLogRange.today.startDate 必须对齐系统时区起点"
+        )
+        let expectedFormatter = DateFormatter()
+        expectedFormatter.locale = Locale(identifier: "en_US_POSIX")
+        expectedFormatter.timeZone = TimeZone(identifier: baselineSystemTZ)!
+        expectedFormatter.dateFormat = "yyyy-MM-dd HH:mm:ss"
+        let expectedDateTime = expectedFormatter.string(from: sampleDate)
+        let restoredFormatted = RequestLogFormat.dateTime(sampleMillis)
+        try runnerExpect(
+            restoredFormatted == expectedDateTime && restoredFormatted != pollutedFormatted,
+            "净化后 RequestLogFormat 必须按系统时区格式化 (\(expectedDateTime)), got \(restoredFormatted)"
+        )
+
+        // 3. 空串 TZ="" 或 BRUCE_ALLOW_TZ_OVERRIDE=0 同样必须被净化。
+        setenv(HostTimezoneGuard.tzEnvironmentKey, "", 1)
+        setenv(HostTimezoneGuard.allowOverrideEnvironmentKey, "0", 1)
+        resetSystemTimezoneCaches()
+        let emptyOutcome = HostTimezoneGuard.sanitizeProcessEnvironment { _ in }
+        try runnerExpect(
+            emptyOutcome == .sanitized(
+                originalTZ: "",
+                restoredTimeZoneIdentifier: baselineSystemTZ
+            ) && readEnv(HostTimezoneGuard.tzEnvironmentKey) == nil,
+            "空串 TZ 且开关非 1 时必须净化恢复系统时区, got \(emptyOutcome)"
+        )
+    }
+
+    private static func hostTimezoneGuardPreservesTZWhenOverrideEnabled() async throws {
+        let originalTZ = readEnv(HostTimezoneGuard.tzEnvironmentKey)
+        let originalAllow = readEnv(HostTimezoneGuard.allowOverrideEnvironmentKey)
+        defer {
+            restoreEnv(HostTimezoneGuard.tzEnvironmentKey, value: originalTZ)
+            restoreEnv(HostTimezoneGuard.allowOverrideEnvironmentKey, value: originalAllow)
+            resetSystemTimezoneCaches()
+        }
+
+        unsetenv(HostTimezoneGuard.tzEnvironmentKey)
+        unsetenv(HostTimezoneGuard.allowOverrideEnvironmentKey)
+        resetSystemTimezoneCaches()
+        let systemTZ = HostTimezoneGuard.systemLocaltimeIANAIdentifier()
+            ?? TimeZone.autoupdatingCurrent.identifier
+        let overrideTZ = pollutedTimezoneDifferentFrom(systemTZ)
+
+        setenv(HostTimezoneGuard.tzEnvironmentKey, overrideTZ, 1)
+        setenv(
+            HostTimezoneGuard.allowOverrideEnvironmentKey,
+            HostTimezoneGuard.allowOverrideEnabledValue,
+            1
+        )
+        resetSystemTimezoneCaches()
+
+        var logged: [String] = []
+        let outcome = HostTimezoneGuard.sanitizeProcessEnvironment { logged.append($0) }
+        try runnerExpect(
+            outcome == .preservedByOverride(originalTZ: overrideTZ),
+            "BRUCE_ALLOW_TZ_OVERRIDE=1 时必须放行保留 TZ, got \(outcome)"
+        )
+        try runnerExpect(
+            readEnv(HostTimezoneGuard.tzEnvironmentKey) == overrideTZ,
+            "放行后环境变量 TZ 必须保留为 \(overrideTZ)"
+        )
+        try runnerExpect(
+            TimeZone.current.identifier == overrideTZ
+                && TimeZone.autoupdatingCurrent.identifier == overrideTZ,
+            "放行后进程时区必须保留覆盖值 \(overrideTZ)"
+        )
+        try runnerExpect(logged.isEmpty, "放行时不触发拦截诊断")
+    }
+
+    private static func runInputTracksDynamicTimeZoneAndSyncsNowOffset() async throws {
+        // 1. 注入可切换的时区提供器：同一 provider 实例在两次调用间同步更新 timezone 与 now 偏移。
+        final class MutableTimeZoneBox: @unchecked Sendable {
+            var current: TimeZone
+            init(_ initial: TimeZone) { self.current = initial }
+        }
+        let tempDir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("Bruce-tz-runinput-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: tempDir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: tempDir) }
+
+        let store = try OnboardingConfigurationStore(configDirectory: tempDir)
+        try store.save(OnboardingConfiguration(consentVersion: 1, keychainAccessConfigured: true))
+        let fixedInstant = Date(timeIntervalSince1970: 1_798_119_000) // 2026-12-24T13:30:00Z
+        let box = MutableTimeZoneBox(TimeZone(identifier: "Asia/Taipei")!)
+        let injectedProvider = OnboardingRunInputProvider(
+            configStore: store,
+            credentialStore: InMemoryCredentialStore(),
+            timeZoneProvider: { box.current },
+            nowProvider: { fixedInstant }
+        )
+
+        let taipeiInput = try await injectedProvider.runInput(for: .agentUsage)
+        try runnerExpect(
+            taipeiInput.context["timezone"] == .string("Asia/Taipei"),
+            "首次应输出 Asia/Taipei, got \(String(describing: taipeiInput.context["timezone"]))"
+        )
+        try runnerExpect(
+            taipeiInput.context["now"] == .string("2026-12-24T21:30:00.000+08:00"),
+            "台北 now 偏移应为 +08:00, got \(String(describing: taipeiInput.context["now"]))"
+        )
+
+        // 切换时区而不重建 provider：下一轮立即可见新时区与对应偏移。
+        box.current = TimeZone(identifier: "America/New_York")!
+        let nyInput = try await injectedProvider.runInput(for: .agentUsage)
+        try runnerExpect(
+            nyInput.context["timezone"] == .string("America/New_York"),
+            "切换后应输出 America/New_York, got \(String(describing: nyInput.context["timezone"]))"
+        )
+        try runnerExpect(
+            nyInput.context["now"] == .string("2026-12-24T08:30:00.000-05:00"),
+            "纽约 now 偏移应同步切换为 -05:00, got \(String(describing: nyInput.context["now"]))"
+        )
+
+        // 2. 默认构造（绑定 TimeZone.autoupdatingCurrent）在系统时区变化后同步更新。
+        let originalTZ = readEnv(HostTimezoneGuard.tzEnvironmentKey)
+        let originalAllow = readEnv(HostTimezoneGuard.allowOverrideEnvironmentKey)
+        defer {
+            restoreEnv(HostTimezoneGuard.tzEnvironmentKey, value: originalTZ)
+            restoreEnv(HostTimezoneGuard.allowOverrideEnvironmentKey, value: originalAllow)
+            resetSystemTimezoneCaches()
+        }
+        let defaultProvider = OnboardingRunInputProvider(
+            configStore: store,
+            credentialStore: InMemoryCredentialStore(),
+            nowProvider: { fixedInstant }
+        )
+        setenv(HostTimezoneGuard.tzEnvironmentKey, "Asia/Taipei", 1)
+        setenv(
+            HostTimezoneGuard.allowOverrideEnvironmentKey,
+            HostTimezoneGuard.allowOverrideEnabledValue,
+            1
+        )
+        resetSystemTimezoneCaches()
+        let firstDefault = try await defaultProvider.runInput(for: .agentUsage)
+        try runnerExpect(
+            firstDefault.context["timezone"] == .string("Asia/Taipei")
+                && firstDefault.context["now"] == .string("2026-12-24T21:30:00.000+08:00"),
+            "默认 provider 首轮应跟随 autoupdatingCurrent (Asia/Taipei)"
+        )
+
+        setenv(HostTimezoneGuard.tzEnvironmentKey, "America/New_York", 1)
+        resetSystemTimezoneCaches()
+        let secondDefault = try await defaultProvider.runInput(for: .agentUsage)
+        try runnerExpect(
+            secondDefault.context["timezone"] == .string("America/New_York")
+                && secondDefault.context["now"] == .string("2026-12-24T08:30:00.000-05:00"),
+            "默认 provider 次轮应随 autoupdatingCurrent 切换至 America/New_York, got \(secondDefault.context)"
+        )
     }
 }
