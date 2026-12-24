@@ -1,0 +1,154 @@
+import Foundation
+
+// MARK: - SubscriptionCardPolicy
+
+/// 订阅用量卡的展示判定 (design/03 规则 32 · T49): 额度排布、账号摘要、失败分级与多服务合并.
+/// 全部为纯函数; 视图只取结果排版, 不自行解读状态码.
+package enum SubscriptionCardPolicy: Sendable {
+    /// 多账号收起态最多展示的账号数 (两行两列).
+    package static let digestLimit = 4
+    /// 合并为「网络异常」横幅所需的最少服务数.
+    package static let sharedOutageMinimum = 3
+
+    // MARK: 额度排布
+
+    /// 额度网格的一行: 两格并排, 或一格占满整行.
+    package struct WindowLine: Equatable, Sendable, Identifiable {
+        package let rows: [SubscriptionWindowRow]
+        package let spansFullWidth: Bool
+
+        /// 按窗口标签标识 (design/03 规则 13 行身份), 不用下标.
+        package var id: String { rows.map(\.label).joined(separator: "\u{1F}") }
+    }
+
+    /// 窗口按原顺序两两成行; ownRow 独占整行.
+    /// - Parameter soleSpansFullWidth: 只有一个窗口时是否占满整行 (单账号段为 true,
+    ///   账号行为 false, 保证同一段内各账号的量条等长可比).
+    package static func windowLines(
+        _ windows: [SubscriptionWindowRow],
+        soleSpansFullWidth: Bool
+    ) -> [WindowLine] {
+        var lines: [[SubscriptionWindowRow]] = []
+        for window in windows {
+            if !window.ownRow, let last = lines.last, last.count == 1, !last[0].ownRow {
+                lines[lines.count - 1].append(window)
+            } else {
+                lines.append([window])
+            }
+        }
+        let isSole = windows.count == 1 && soleSpansFullWidth
+        return lines.map { WindowLine(rows: $0, spansFullWidth: $0[0].ownRow || isSole) }
+    }
+
+    // MARK: 多账号摘要
+
+    /// 收起态的一格: 账号与其用量最高的窗口 (无窗口时为 nil).
+    package struct AccountDigest: Equatable, Sendable, Identifiable {
+        package let account: CodexAccountViewModel
+        package let peak: SubscriptionWindowRow?
+        package var id: String { account.id }
+    }
+
+    /// 每个账号取用量最高的窗口; 超过 `digestLimit` 个账号时只留用量最高的几个, 原顺序不变.
+    package static func accountDigest(_ accounts: [CodexAccountViewModel]) -> [AccountDigest] {
+        let all = accounts.map { account in
+            AccountDigest(
+                account: account,
+                peak: account.windows.max { $0.usedPercent < $1.usedPercent }
+            )
+        }
+        guard all.count > digestLimit else { return all }
+        // 用量相同时按原顺序取前者, 避免两次刷新之间展示的账号来回跳.
+        let kept = all.enumerated().sorted { lhs, rhs in
+            let left = lhs.element.peak?.usedPercent ?? -1
+            let right = rhs.element.peak?.usedPercent ?? -1
+            return left == right ? lhs.offset < rhs.offset : left > right
+        }.prefix(digestLimit).map(\.offset).sorted()
+        return kept.map { all[$0] }
+    }
+
+    // MARK: 失败分级
+
+    package static func isFailed(_ account: CodexAccountViewModel) -> Bool {
+        account.status == "error" || account.status == "partial"
+    }
+
+    package static func isEgressBlocked(_ section: SubscriptionProviderSection) -> Bool {
+        section.egress?.status == .blocked
+    }
+
+    /// 段内存在需要告警的问题 (出口阻断或刷新失败); empty 不算失败.
+    package static func hasIssue(_ section: SubscriptionProviderSection) -> Bool {
+        isEgressBlocked(section) || section.failureIssue != nil
+    }
+
+    /// 整个服务都没有刷新成功: 出口阻断、单账号失败或全部账号失败. 只坏一部分账号时为 false.
+    package static func isFullyDown(_ section: SubscriptionProviderSection) -> Bool {
+        if isEgressBlocked(section) { return true }
+        guard section.failureIssue != nil else { return false }
+        return !section.isMultiAccount || section.accounts.allSatisfy(isFailed)
+    }
+
+    /// 账号失败原因; 无说明时给出兜底文案.
+    package static func failureReason(for account: CodexAccountViewModel) -> String {
+        SubscriptionPresentationPolicy.failureDetail(from: account.note) ?? "请稍后重试"
+    }
+
+    /// 展开后需要逐行写明原因的账号 ID.
+    /// 部分失败时每个失败账号都写; 全部失败时原因一致则只在告警行说一次, 不逐行重复;
+    /// 出口阻断的原因由告警行统一说明.
+    package static func accountIDsShowingReason(
+        in section: SubscriptionProviderSection
+    ) -> Set<String> {
+        guard section.isMultiAccount, !isEgressBlocked(section) else { return [] }
+        let failed = section.accounts.filter(isFailed)
+        if isFullyDown(section), Set(failed.map(failureReason(for:))).count < 2 { return [] }
+        return Set(failed.map(\.id))
+    }
+
+    // MARK: 多服务同时断网
+
+    /// 合并展示的网络异常: 替代各段各自的告警.
+    package struct SharedOutage: Equatable, Sendable {
+        package let title: String
+        package let detail: String
+        package let sectionIDs: Set<String>
+    }
+
+    /// 至少 `sharedOutageMinimum` 个服务、且超过服务总数一半整体因网络异常失败时合并;
+    /// 出口阻断必须单独可见, 不计入合并.
+    package static func sharedOutage(
+        in sections: [SubscriptionProviderSection]
+    ) -> SharedOutage? {
+        let title = SubscriptionPresentationPolicy.failureTitle(for: "network")
+        let hit = sections.filter {
+            !isEgressBlocked($0) && isFullyDown($0) && $0.failureIssue?.title == title
+        }
+        guard hit.count >= sharedOutageMinimum, hit.count * 2 > sections.count else { return nil }
+        let showsOldData = hit.contains { section in
+            section.balance != nil || section.collapsedPeakWindow != nil
+        }
+        return SharedOutage(
+            title: title,
+            detail: "\(hit.count) 个服务刷新失败" + (showsOldData ? " · 显示上次数据" : ""),
+            sectionIDs: Set(hit.map(\.id))
+        )
+    }
+
+    // MARK: 上次成功时间
+
+    /// 标题行行尾的「上次成功」文案: 单账号取段级值; 多账号只在收起且整体失败时
+    /// 取最早的一次, 其余情况由各账号行自己标注.
+    package static func headerLastSuccessText(
+        for section: SubscriptionProviderSection,
+        isExpanded: Bool
+    ) -> String? {
+        guard section.isMultiAccount else { return section.lastSuccessText }
+        guard !isExpanded, isFullyDown(section) else { return nil }
+        // 文案只有 HH:mm, 跨天时按字符串比较会选错, 因此按真实时间取最早.
+        return section.accounts
+            .filter { $0.lastSuccessText != nil }
+            .min { ($0.lastSuccessAt ?? .distantFuture) < ($1.lastSuccessAt ?? .distantFuture) }?
+            .lastSuccessText
+    }
+}

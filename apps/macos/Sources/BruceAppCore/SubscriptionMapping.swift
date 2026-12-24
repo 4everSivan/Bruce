@@ -95,6 +95,7 @@ extension PanelViewModelMapper {
                     note: svc.note,
                     windows: svc.windows,
                     lastSuccessText: lastSuccessText(for: svc.service, now: now),
+                    lastSuccessAt: lastSuccessDate(for: svc.service),
                     hasProtectedSnapshot: svc.service.egress?.status == .blocked && svc.service.freshness == "stale"
                 )
                 // C246: 单账号失败卡; 出口阻断时策略返回 nil, 由出口卡独占提示.
@@ -162,6 +163,7 @@ extension PanelViewModelMapper {
                             )
                         },
                         lastSuccessText: lastSuccessText(for: item.service, now: now),
+                        lastSuccessAt: lastSuccessDate(for: item.service),
                         tag: SubscriptionPresentationPolicy.accountTag(
                             from: item.service.name,
                             providerID: providerID,
@@ -338,9 +340,7 @@ extension PanelViewModelMapper {
         for service: AgentServiceItem,
         now: Date
     ) -> String? {
-        guard service.freshness == "stale",
-              let capturedAt = service.capturedAt,
-              let date = Self.parseISODate(capturedAt) else {
+        guard let date = lastSuccessDate(for: service) else {
             return nil
         }
         let formatter = DateFormatter()
@@ -348,6 +348,14 @@ extension PanelViewModelMapper {
         formatter.timeZone = calendar.timeZone
         let prefix = "上次成功 "
         return prefix + formatter.string(from: date)
+    }
+
+    /// 上次成功的真实时间; 口径与 lastSuccessText 相同, 无可用旧快照时为 nil.
+    func lastSuccessDate(for service: AgentServiceItem) -> Date? {
+        guard service.freshness == "stale", let capturedAt = service.capturedAt else {
+            return nil
+        }
+        return Self.parseISODate(capturedAt)
     }
 }
 

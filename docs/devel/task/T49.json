@@ -5,7 +5,7 @@
   "version": "0.21.0",
   "created": "2026-12-23",
   "milestone": "M25-看板多主题与订阅卡版式",
-  "status": "pending",
+  "status": "in_progress",
   "branch": "feat/T49-subscription-card-layout-macos",
   "depends_on": [],
   "handoff": {},
@@ -29,7 +29,7 @@
   "not_doing": [
     "不新增主题或主题切换（归 T50）；本卡只有 Nothing 外观",
     "不改 Windows（差异登记 TD-016）与官网样张",
-    "不改额度采集、刷新调度、失败分类（failureKind）、阈值与视图模型 / 对拍契约字段",
+    "不改额度采集、刷新调度、失败分类（failureKind）、阈值与双端对拍契约字段；账号视图模型只新增 mac 内部的 lastSuccessAt，用于跨午夜比较最早成功时间",
     "不改 Token 用量卡、Agent 用量卡、菜单栏图标与额度预警气泡",
     "不调整 Nothing 现有橙色告警色；浅色下小字对比度偏低只如实上报"
   ],
@@ -190,5 +190,6 @@
     "version": "1.11.0",
     "ran_at": "",
     "exit_code": null
-  }
+  },
+  "owner": "claude"
 }

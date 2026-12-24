@@ -427,7 +427,7 @@
       "depends_on": []
     },
     "T49": {
-      "status": "pending",
+      "status": "in_progress",
       "title": "macOS 订阅用量卡并列版式、多账号平铺与刷新失败分级",
       "version": "0.21.0",
       "branch": "feat/T49-subscription-card-layout-macos",

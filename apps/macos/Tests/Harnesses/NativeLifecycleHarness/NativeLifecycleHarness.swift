@@ -521,6 +521,14 @@ struct NativeLifecycleHarness {
                 && !menuBarViews.contains(".frame(width: 440)"),
             "C275: MenuBarViews 必须消费 DashboardPanelSizingPolicy.panelWidth (380pt) 且不残留 440pt"
         )
+        // T49: 漏接任一装配点, 该布局下的「全部重试」就会点了没反应.
+        let cardCount = menuBarViews.components(separatedBy: "SubscriptionCard(\n").count - 1
+        let retryAllCount = menuBarViews
+            .components(separatedBy: "onRefreshAll: { coordinator.refresh(.agentUsage) }").count - 1
+        try expect(
+            cardCount >= 3 && retryAllCount == cardCount,
+            "T49: 每处 SubscriptionCard 都必须接入全量刷新: \(retryAllCount)/\(cardCount)"
+        )
     }
 
     /// C233: 已移除的装饰性动效不得回流到看板视图 (量条扫光 / 高光 / 入场生长、
