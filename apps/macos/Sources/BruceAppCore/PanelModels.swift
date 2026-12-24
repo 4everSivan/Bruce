@@ -140,18 +140,19 @@ package enum PanelAgentColor: String, CaseIterable, Equatable, Sendable {
         let ramp = darkMode
             ? BrandRegistryGenerated.nothingRampDark
             : BrandRegistryGenerated.nothingRampLight
-        let index: Int
-        if let tier = BrandRegistryGenerated.nothingAgentTiers[agentID] {
-            index = tier
-        } else {
-            var hash: UInt64 = 0xcbf29ce484222325
-            for byte in agentID.utf8 {
-                hash ^= UInt64(byte)
-                hash &*= 0x100000001b3
-            }
-            index = Int(hash % UInt64(ramp.count))
-        }
+        let index = BrandRegistryGenerated.nothingAgentTiers[agentID]
+            ?? stableTier(agentID: agentID, count: ramp.count)
         return ramp[index]
+    }
+
+    /// 未登记 agent 的稳定落档: UTF-8 FNV-1a 64 散列取余, 跨进程与版本不变.
+    package static func stableTier(agentID: String, count: Int) -> Int {
+        var hash: UInt64 = 0xcbf29ce484222325
+        for byte in agentID.utf8 {
+            hash ^= UInt64(byte)
+            hash &*= 0x100000001b3
+        }
+        return Int(hash % UInt64(count))
     }
 }
 

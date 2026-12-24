@@ -3,8 +3,8 @@ import SwiftUI
 
 /// Nothing 主题字体入口 (Doto / Space Grotesk / Space Mono).
 ///
-/// 契约: 视图代码仅在 `theme.interfaceStyle == .nothing` 分支内调用,
-/// 其余主题绝不可触碰. 字体注册失败或缺名时对应 API 永久回退 `.system`,
+/// 契约: 看板视图只能把它写进 `theme.font(_:instrument:)` 的 `instrument` 参数, 其余主题不会求值;
+/// 不随主题变化的预警气泡直接使用. 字体注册失败或缺名时对应 API 永久回退 `.system`,
 /// dev 模式 (`swift run`, 资源不在 bundle) 静默降级, 不崩溃不打印噪音.
 enum NothingFont {
     /// 展示级数字字体: Doto (ROND+wght 双轴可变字体).

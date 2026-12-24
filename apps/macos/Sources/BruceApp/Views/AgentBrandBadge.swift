@@ -11,7 +11,8 @@ import SwiftUI
 /// - **真彩档** (size ≥ 14pt): 有官方 App 位图用位图, 否则品牌底色 + 品牌图形,
 ///   外圈 1.2pt 系列色环把图标与图表折线的颜色对上;
 /// - **系列色档** (size < 14pt): 系列色瓷砖 + 白色图形, 小尺寸不糊;
-/// - **Nothing 档**: 单色 —— 1pt 方角描边 + 绿阶档色图形, 不引入真彩;
+/// - **看板主题档** (`followsTheme`): 主题系列色 —— Nothing 为 1pt 方角描边 + 同色图形,
+///   其余主题为系列色瓷砖 + 反白图形, 不引入品牌真彩;
 /// - 无图形无位图 → 字标 (`π` / 名称首字符), 沿用 C026 的 fail-closed 语义。
 ///
 /// 系列色只承担「数据量」语义 (§PanelAgentColor), 图标只承担「这是谁」。
@@ -27,10 +28,10 @@ struct AgentBrandBadge: View {
     let seriesHex: String
     /// 徽章边长: 设置行 20 / 仪表盘 14 / 模型 chip 12。
     var size: CGFloat = 14
-    /// Nothing 主题下的单色档色; Agent 传 nothingRampHex, 模型传 accent。
-    var nothingHex: String = "#4A9E5C"
-    /// 是否跟随看板主题。设置窗口恒用 Fluent (C067), 传 false 后即使看板切到
-    /// Nothing 也保持品牌真彩, 不出现绿色扁平图标。
+    /// 跟随看板主题时用来取主题系列色的 agent。
+    var agentID: String = ""
+    /// 是否跟随看板主题。设置窗口恒用 Fluent (C067), 传 false 后保持品牌真彩,
+    /// 不随看板主题变化。
     var followsTheme: Bool = true
     /// 无品牌素材时的字标。
     var fallbackMonogram: String = "?"
@@ -41,13 +42,12 @@ struct AgentBrandBadge: View {
     /// 仅设置中心配置页传 true；看板/首次引导保持默认 false。
     var frameless: Bool = false
 
-    @Environment(\.BruceResolvedTheme) private var theme
-    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.theme) private var theme
 
-    private var isNothing: Bool { followsTheme && theme.interfaceStyle == .nothing }
+    private var isOutlined: Bool { followsTheme && theme.agentBadge == .outlined }
     private var cornerRadius: CGFloat { max(1, size * 0.27) }
-    /// 真彩档: 大尺寸 (或调用方显式开启紧凑品牌档) 且非 Nothing。
-    private var usesBrandStyle: Bool { (size >= 14 || usesBrandChrome) && !isNothing }
+    /// 真彩档: 大尺寸 (或调用方显式开启紧凑品牌档) 且不跟随看板主题。
+    private var usesBrandStyle: Bool { (size >= 14 || usesBrandChrome) && !followsTheme }
     private var monogram: String {
         let value = asset?.monogram ?? fallbackMonogram
         return value.isEmpty ? "?" : value
@@ -63,16 +63,14 @@ struct AgentBrandBadge: View {
     }
 
     private var tileShape: RoundedRectangle {
-        RoundedRectangle(cornerRadius: isNothing ? 1 : cornerRadius, style: .continuous)
+        RoundedRectangle(cornerRadius: isOutlined ? 1 : cornerRadius, style: .continuous)
     }
 
     @ViewBuilder
     private var content: some View {
-        if isNothing {
-            glyphOrMonogram(color: Color(hex: nothingHex))
-        } else if usesBrandStyle,
-                  let imageName = asset?.imageName,
-                  let image = AgentBrandIconStore.image(named: imageName) {
+        if usesBrandStyle,
+           let imageName = asset?.imageName,
+           let image = AgentBrandIconStore.image(named: imageName) {
             Image(nsImage: image)
                 .resizable()
                 .interpolation(.high)
@@ -104,7 +102,7 @@ struct AgentBrandBadge: View {
     }
 
     private var tileColor: Color {
-        if isNothing { return .clear }
+        if followsTheme { return isOutlined ? .clear : theme.agentColor(agentID) }
         if usesBrandStyle, let hex = asset?.tileHex, !hex.isEmpty {
             return Color(hex: hex)
         }
@@ -112,7 +110,9 @@ struct AgentBrandBadge: View {
     }
 
     private var markColor: Color {
-        if isNothing { return Color(hex: nothingHex) }
+        if followsTheme {
+            return isOutlined ? theme.agentColor(agentID) : theme.agentGlyphColor(agentID)
+        }
         if usesBrandStyle, let hex = asset?.markHex, !hex.isEmpty {
             return Color(hex: hex)
         }
@@ -121,11 +121,11 @@ struct AgentBrandBadge: View {
 
     @ViewBuilder
     private var tileBorder: some View {
-        if frameless {
-            EmptyView()
-        } else if isNothing {
-            tileShape.strokeBorder(Color(hex: nothingHex), lineWidth: 1)
-        } else {
+        if followsTheme {
+            if isOutlined {
+                tileShape.strokeBorder(theme.agentColor(agentID), lineWidth: 1)
+            }
+        } else if !frameless {
             tileShape.strokeBorder(
                 Color.adaptive(
                     light: Color.black.opacity(0.12),

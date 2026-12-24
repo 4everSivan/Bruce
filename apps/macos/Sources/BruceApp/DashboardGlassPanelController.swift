@@ -3,16 +3,19 @@ import BruceGlassSurfaceCore
 import BruceOnboardingCore
 import SwiftUI
 
-/// AppKit 视觉承载层: 系统材质在窗口层渲染, SwiftUI 只负责仪表盘内容.
+/// 看板的 AppKit 承载层: 底面 (实色或系统玻璃) 与 SwiftUI 内容是兄弟视图, 内容不参与材质合成.
 @MainActor
 final class DashboardGlassPanelController: NSViewController {
     private let hostingController: NSHostingController<AnyView>
     private let rootView = DashboardGlassRootView()
     private var theme: ResolvedTheme
-    private var surfaceView: NSView?
-    private var surfaceStyle: DashboardGlassSurfaceStyle
-    /// 面板配色模式映射; nil 表示跟随系统, 由 effectiveAppearance 决定 tint 明暗.
+    /// 面板配色模式映射; nil 表示跟随系统, 由 effectiveAppearance 决定明暗.
     private var preferredColorScheme: ColorScheme?
+    private var surfaceView: (any DashboardPanelSurfaceView)?
+    private var appliedSurface: DashboardPanelSurface?
+    /// 系统「降低透明度」等显示选项变更观察. nonisolated(unsafe) 仅为让
+    /// nonisolated deinit 能注销观察者; 令牌本身只在主线程写入一次.
+    nonisolated(unsafe) private var displayOptionsObserver: NSObjectProtocol?
 
     init<Content: View>(
         rootView: Content,
@@ -21,9 +24,6 @@ final class DashboardGlassPanelController: NSViewController {
     ) {
         self.hostingController = NSHostingController(rootView: AnyView(rootView))
         self.theme = theme
-        self.surfaceStyle = DashboardGlassSurfaceStyle.resolve(
-            appearance: preferredColorScheme == .dark ? .dark : .light
-        )
         self.preferredColorScheme = preferredColorScheme
         super.init(nibName: nil, bundle: nil)
         // C256: NSHostingController 作为子控制器纳入 AppKit 控制器树，
@@ -36,141 +36,134 @@ final class DashboardGlassPanelController: NSViewController {
         fatalError("DashboardGlassPanelController does not support NSCoder initialization")
     }
 
+    deinit {
+        if let displayOptionsObserver {
+            NSWorkspace.shared.notificationCenter.removeObserver(displayOptionsObserver)
+        }
+    }
+
     override func loadView() {
         rootView.wantsLayer = true
         rootView.layer?.backgroundColor = NSColor.clear.cgColor
-        rootView.layer?.cornerRadius = panelCornerRadius
-        rootView.layer?.masksToBounds = true
         rootView.onEffectiveAppearanceChange = { [weak self] in
-            self?.refreshSurfaceForEffectiveAppearance()
+            self?.refreshSurface()
         }
         view = rootView
     }
 
-    /// 面板圆角: 全风格统一升级为 14pt 呼吸感协同圆角 (协同 8pt 卡片体系, 覆盖所有主题包含 Nothing).
-    var panelCornerRadius: CGFloat {
-        14
-    }
-
     override func viewDidLoad() {
         super.viewDidLoad()
-        installSurface()
+        installHostingView()
+        refreshSurface()
+        displayOptionsObserver = NSWorkspace.shared.notificationCenter.addObserver(
+            forName: NSWorkspace.accessibilityDisplayOptionsDidChangeNotification,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            MainActor.assumeIsolated { self?.refreshSurface() }
+        }
     }
 
-    /// 主题变化时只更新视觉层, 不重建面板和 SwiftUI 状态.
+    private var shape: DashboardThemeShape {
+        DashboardThemePalette.palette(for: theme.interfaceStyle).shape
+    }
+
+    /// 面板圆角, 与 SwiftUI 根视图的裁切同源.
+    var panelCornerRadius: CGFloat { shape.panelRadius }
+
+    /// 面板窗口是否投影; 由 MenuBarStatusItemController 写到窗口属性.
+    var castsWindowShadow: Bool { shape.castsWindowShadow }
+
+    /// 玻璃无法离屏取像; 外观切换过渡取快照时用这个实色垫底. 实色面板返回 nil.
+    var snapshotBackdrop: NSColor? {
+        guard case .systemGlass = appliedSurface else { return nil }
+        return NSColor(DashboardPanelSurfacePolicy.solidFill(
+            style: theme.interfaceStyle, appearance: dashboardAppearance
+        ))
+    }
+
+    /// 主题或配色模式变化时只更新底面, 不重建面板和 SwiftUI 状态.
     func updateSurface(theme: ResolvedTheme, preferredColorScheme: ColorScheme?) {
         self.theme = theme
-        let nextStyle = DashboardGlassSurfaceStyle.resolve(
-            appearance: dashboardAppearance(for: preferredColorScheme)
-        )
-        let appearanceChanged = preferredColorScheme != self.preferredColorScheme
         self.preferredColorScheme = preferredColorScheme
-        guard nextStyle != surfaceStyle || appearanceChanged else {
-            return
-        }
-        surfaceStyle = nextStyle
         guard isViewLoaded else { return }
-        installSurface()
+        refreshSurface()
     }
 
-    private func refreshSurfaceForEffectiveAppearance() {
-        guard preferredColorScheme == nil, isViewLoaded else { return }
-        let nextStyle = DashboardGlassSurfaceStyle.resolve(
-            appearance: dashboardAppearance(for: nil)
-        )
-        guard nextStyle != surfaceStyle else { return }
-        surfaceStyle = nextStyle
-        installSurface()
-    }
-
-    private func installSurface() {
-        surfaceStyle = DashboardGlassSurfaceStyle.resolve(
-            appearance: dashboardAppearance(for: preferredColorScheme)
-        )
-        rootView.layer?.cornerRadius = panelCornerRadius
-        // C274: C271 收敛为单一 Nothing 纯色平面后, 外观切换只需原地更新底板颜色,
-        // 避免拆装 hostingController.view 造成滚位抖动或遮盖顶层渐变过渡覆层.
-        if let existingSurface = surfaceView as? DashboardOpaqueSurfaceView,
-           existingSurface.superview === view,
-           hostingController.view.superview === view {
-            existingSurface.updateBackgroundColor(nsColor(for: surfaceStyle.panelTint))
-            return
-        }
-        surfaceView?.removeFromSuperview()
-        hostingController.view.removeFromSuperview()
-
-        let surface = makeSurface()
-        surface.wantsLayer = true
-        surface.layer?.cornerRadius = panelCornerRadius
-        surface.layer?.masksToBounds = true
-        surface.translatesAutoresizingMaskIntoConstraints = false
-        view.addSubview(surface)
-        NSLayoutConstraint.activate([
-            surface.leadingAnchor.constraint(equalTo: view.leadingAnchor),
-            surface.trailingAnchor.constraint(equalTo: view.trailingAnchor),
-            surface.topAnchor.constraint(equalTo: view.topAnchor),
-            surface.bottomAnchor.constraint(equalTo: view.bottomAnchor),
-        ])
-        surfaceView = surface
-
-        // Native surface is deliberately a sibling behind SwiftUI content.
-        view.addSubview(hostingController.view)
-        hostingController.view.translatesAutoresizingMaskIntoConstraints = false
+    private func installHostingView() {
+        let hostedView = hostingController.view
+        hostedView.translatesAutoresizingMaskIntoConstraints = false
+        hostedView.wantsLayer = true
+        hostedView.layer?.masksToBounds = true
+        hostedView.layer?.backgroundColor = NSColor.clear.cgColor
+        view.addSubview(hostedView)
         // C148: 宿主视图四边贴合窗口 (不再用显式高度约束). 面板高度由控制器
         // 唯一驱动, 窗口 frame 每帧变化时宿主视图随之重排 —— 底栏因此贴着窗口
         // 下边缘同步移动, 不会出现「底栏先跳到位、窗口边缘随后追赶」的错位.
         // 摘掉 `fixedSize` 后 SwiftUI 内容按窗口高度布局, 视口过短时向下溢出、
         // 由根视图裁切, 不存在内容被强制平移 (C147 的 Header 顶出问题).
-        NSLayoutConstraint.activate([
-            hostingController.view.leadingAnchor.constraint(equalTo: view.leadingAnchor),
-            hostingController.view.trailingAnchor.constraint(equalTo: view.trailingAnchor),
-            hostingController.view.topAnchor.constraint(equalTo: view.topAnchor),
-            hostingController.view.bottomAnchor.constraint(equalTo: view.bottomAnchor),
-        ])
-
-        hostingController.view.wantsLayer = true
-        hostingController.view.layer?.cornerRadius = panelCornerRadius
-        hostingController.view.layer?.masksToBounds = true
-        hostingController.view.layer?.backgroundColor = NSColor.clear.cgColor
+        pinToEdges(hostedView)
     }
 
-    /// C271: Nothing 纯色不透明平面, 吃主题 panelTint, 零模糊零阴影.
-    private func makeSurface() -> NSView {
-        DashboardOpaqueSurfaceView(
-            backgroundColor: nsColor(for: surfaceStyle.panelTint)
+    /// C274: 底面种类不变时只原地更新颜色与圆角; 种类改变 (实色与玻璃互换) 时只换底面视图.
+    /// 两种情况都不拆装 hostingController.view, 避免滚位抖动或遮盖顶层渐变过渡覆层.
+    private func refreshSurface() {
+        let surface = DashboardPanelSurfacePolicy.resolve(
+            style: theme.interfaceStyle,
+            appearance: dashboardAppearance,
+            supportsSystemGlass: Self.supportsSystemGlass,
+            reduceTransparency: NSWorkspace.shared.accessibilityDisplayShouldReduceTransparency
         )
+        rootView.layer?.cornerRadius = panelCornerRadius
+        // 玻璃自带圆角与边缘折射, 不能再被外层裁切.
+        rootView.layer?.masksToBounds = !surface.isSystemGlass
+        hostingController.view.layer?.cornerRadius = panelCornerRadius
+
+        if let surfaceView, surfaceView.apply(surface, cornerRadius: panelCornerRadius) {
+            appliedSurface = surface
+            return
+        }
+        surfaceView?.removeFromSuperview()
+        let nextView = Self.makeSurfaceView(for: surface)
+        nextView.translatesAutoresizingMaskIntoConstraints = false
+        view.addSubview(nextView, positioned: .below, relativeTo: hostingController.view)
+        pinToEdges(nextView)
+        nextView.apply(surface, cornerRadius: panelCornerRadius)
+        surfaceView = nextView
+        appliedSurface = surface
     }
 
-    /// tint 明暗判定: 显式配色模式 (light/dark) 优先, 跟随系统 (nil) 时读 effectiveAppearance.
+    private func pinToEdges(_ subview: NSView) {
+        NSLayoutConstraint.activate([
+            subview.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+            subview.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+            subview.topAnchor.constraint(equalTo: view.topAnchor),
+            subview.bottomAnchor.constraint(equalTo: view.bottomAnchor),
+        ])
+    }
+
+    private static var supportsSystemGlass: Bool {
+        if #available(macOS 26.0, *) { true } else { false }
+    }
+
+    private static func makeSurfaceView(
+        for surface: DashboardPanelSurface
+    ) -> any DashboardPanelSurfaceView {
+        if surface.isSystemGlass, #available(macOS 26.0, *) {
+            return DashboardSystemGlassSurfaceView()
+        }
+        return DashboardSolidSurfaceView()
+    }
+
+    /// 明暗判定: 显式配色模式 (light/dark) 优先, 跟随系统 (nil) 时读 effectiveAppearance.
     /// 不用 effectiveAppearance 作为唯一来源: 启动时 install 先于 applyAppearance 执行,
     /// 首次 viewDidLoad 时 NSApp.appearance 尚未设置深色, 会误判为浅色导致深色通透首帧白闪.
-    private var isDarkAppearance: Bool {
+    private var dashboardAppearance: DashboardAppearance {
         if let preferredColorScheme {
-            return preferredColorScheme == .dark
+            return preferredColorScheme == .dark ? .dark : .light
         }
-        return view.effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
-    }
-
-    private func dashboardAppearance(for colorScheme: ColorScheme?) -> DashboardGlassAppearance {
-        if let colorScheme {
-            return colorScheme == .dark ? .dark : .light
-        }
-        guard isViewLoaded else { return .light }
-        return isDarkAppearance ? .dark : .light
-    }
-
-    private func nsColor(for token: DashboardGlassColorToken) -> NSColor {
-        NSColor(
-            calibratedRed: CGFloat(token.red),
-            green: CGFloat(token.green),
-            blue: CGFloat(token.blue),
-            alpha: CGFloat(token.alpha)
-        )
-    }
-
-    /// C271: 面板窗口恒使用 Nothing 面板色, 供 MenuBarStatusItemController 刷新窗口级属性.
-    var panelWindowTintColor: NSColor? {
-        nsColor(for: surfaceStyle.panelTint)
+        let isDark = view.effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
+        return isDark ? .dark : .light
     }
 }
 
@@ -185,31 +178,79 @@ private final class DashboardGlassRootView: NSView {
     }
 }
 
-private final class DashboardOpaqueSurfaceView: NSView {
-    private var backgroundColor: NSColor
+// MARK: - 底面视图
 
-    /// 默认系统 windowBackgroundColor (无障碍降级路径保持原行为);
-    /// Nothing 主题传入主题 panelTint.
-    init(backgroundColor: NSColor = .windowBackgroundColor) {
-        self.backgroundColor = backgroundColor
+extension NSColor {
+    convenience init(_ token: DashboardColorToken) {
+        self.init(srgbRed: token.red, green: token.green, blue: token.blue, alpha: token.alpha)
+    }
+}
+
+private extension DashboardPanelSurface {
+    var isSystemGlass: Bool {
+        if case .systemGlass = self { true } else { false }
+    }
+}
+
+@MainActor
+private protocol DashboardPanelSurfaceView: NSView {
+    /// 原地应用底面取值; 不支持该种底面时返回 false, 由调用方换视图.
+    @discardableResult
+    func apply(_ surface: DashboardPanelSurface, cornerRadius: CGFloat) -> Bool
+}
+
+private final class DashboardSolidSurfaceView: NSView, DashboardPanelSurfaceView {
+    init() {
         super.init(frame: .zero)
         wantsLayer = true
-        layer?.backgroundColor = backgroundColor.cgColor
         layer?.masksToBounds = true
     }
 
     @available(*, unavailable)
     required init?(coder: NSCoder) {
-        fatalError("DashboardOpaqueSurfaceView does not support NSCoder initialization")
+        fatalError("DashboardSolidSurfaceView does not support NSCoder initialization")
     }
 
-    func updateBackgroundColor(_ color: NSColor) {
-        backgroundColor = color
+    func apply(_ surface: DashboardPanelSurface, cornerRadius: CGFloat) -> Bool {
+        guard case let .solid(color) = surface else { return false }
         CATransaction.begin()
         CATransaction.setDisableActions(true)
-        layer?.backgroundColor = color.cgColor
+        layer?.backgroundColor = NSColor(color).cgColor
+        layer?.cornerRadius = cornerRadius
         CATransaction.commit()
+        return true
     }
 
     override var isOpaque: Bool { false }
+}
+
+/// 整块面板一层系统玻璃 + 中性衬底 (macOS 26+).
+@available(macOS 26.0, *)
+private final class DashboardSystemGlassSurfaceView: NSView, DashboardPanelSurfaceView {
+    private let glassView = NSGlassEffectView()
+    private let tintView = NSView()
+
+    init() {
+        super.init(frame: .zero)
+        tintView.wantsLayer = true
+        glassView.contentView = tintView
+        glassView.autoresizingMask = [.width, .height]
+        addSubview(glassView)
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) {
+        fatalError("DashboardSystemGlassSurfaceView does not support NSCoder initialization")
+    }
+
+    func apply(_ surface: DashboardPanelSurface, cornerRadius: CGFloat) -> Bool {
+        guard case let .systemGlass(tint) = surface else { return false }
+        glassView.cornerRadius = cornerRadius
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        tintView.layer?.backgroundColor = NSColor(tint).cgColor
+        tintView.layer?.cornerRadius = cornerRadius
+        CATransaction.commit()
+        return true
+    }
 }

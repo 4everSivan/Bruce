@@ -9,7 +9,7 @@ import BruceOnboardingCore
 ///
 /// - 图形来源与许可证见 docs/assets/provider-icons/SOURCES.json;
 ///   无图形数据的 provider (如 Jev) 回退首字母, 与刷新按钮同属 fail-closed 语义;
-/// - Nothing 主题 (S3 柔彩定稿): 圆角 3pt, 品牌色低透明度底 + 品牌色图形,
+/// - 柔彩底 (S3 定稿): 品牌色低透明度底 + 品牌色图形,
 ///   保留品牌辨识度且彩色面积最小; 深色品牌色 (grok/zhipu/cline) 在深色表面
 ///   不可读, 退回 secondary 灰。
 struct ProviderBrandBadge: View {
@@ -21,10 +21,11 @@ struct ProviderBrandBadge: View {
     var size: CGFloat = 15
 
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.theme) private var theme
 
-    /// 与 Nothing 风格统一紧凑圆角 3pt; 随尺寸等比放大。
+    /// 随尺寸等比放大; 比例与下限由主题给出 (看板之外恒为 Nothing 的 20% / 3pt)。
     private var cornerRadius: CGFloat {
-        max(3, size * 0.2)
+        max(theme.logoMinRadius, size * theme.logoRadiusRatio)
     }
 
     var body: some View {

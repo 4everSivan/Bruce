@@ -1,13 +1,13 @@
 import BruceAppCore
-import BruceGlassSurfaceCore
 import BruceOnboardingCore
 import SwiftUI
 
 // 面板装配层共享的卡片容器与底栏按钮样式.
 
-/// 面板卡片容器 (C271): Nothing 纯色卡片 + 1px 边框, 无高光无阴影.
+/// 面板卡片容器: 主题底色 + 描边; 不做模糊 (design/03 规则 2).
 struct PanelCardContainer<Content: View>: View {
-    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.theme) private var theme
+    @Environment(\.displayScale) private var displayScale
     private let content: Content
 
     init(@ViewBuilder content: () -> Content) {
@@ -15,81 +15,73 @@ struct PanelCardContainer<Content: View>: View {
     }
 
     private var shape: RoundedRectangle {
-        RoundedRectangle(
-            cornerRadius: 8,
-            style: .continuous
-        )
-    }
-
-    private var surfaceTokens: DashboardGlassSurfaceTokens {
-        DashboardGlassSurfaceTokens.resolve(colorScheme: colorScheme)
+        RoundedRectangle(cornerRadius: theme.cardRadius, style: .continuous)
     }
 
     var body: some View {
         content
             .padding(.horizontal, DashboardCardHeaderLayout.cardHorizontalPadding)
             .padding(.vertical, 11)
-            .background { cardBackground }
-            .overlay {
-                shape.strokeBorder(surfaceTokens.borderColor, lineWidth: 1)
-            }
+            .background { shape.fill(theme.cardFill) }
+            .overlay { edge }
             .clipShape(shape)
+            .background { shadow }
+    }
+
+    /// 投影垫在卡片背后, 不让卡片内容参与离屏合成.
+    @ViewBuilder
+    private var shadow: some View {
+        if let color = theme.visibleCardShadow {
+            shape.fill(theme.cardFill).shadow(color: color, radius: 5, y: 1)
+        }
     }
 
     @ViewBuilder
-    private var cardBackground: some View {
-        dashboardGlassBackground(
-            shape: shape,
-            colorScheme: colorScheme,
-            surface: .card
-        )
+    private var edge: some View {
+        switch theme.cardEdge {
+        case .solid:
+            shape.strokeBorder(theme.cardEdgeTop, lineWidth: 1)
+        case .hairline:
+            shape.strokeBorder(
+                LinearGradient(
+                    colors: [theme.cardEdgeTop, theme.cardEdgeBottom],
+                    startPoint: .top, endPoint: .bottom
+                ),
+                lineWidth: 1 / displayScale
+            )
+        }
     }
 }
 
 extension View {
-    /// 面板底栏按钮: C271 起固定 Nothing 纯色控件面.
-    @ViewBuilder
+    /// 面板底栏与卡内操作按钮.
     func panelGlassButtonStyle() -> some View {
-        modifier(PanelGlassButtonStyleModifier())
+        buttonStyle(PanelButtonStyle())
     }
 }
 
-private struct PanelGlassButtonStyleModifier: ViewModifier {
-    @Environment(\.colorScheme) private var colorScheme
+/// 纯色控件面按钮, 按下时换底色.
+private struct PanelButtonStyle: ButtonStyle {
+    @Environment(\.theme) private var theme
 
-    func body(content: Content) -> some View {
-        content.buttonStyle(
-            NothingPanelButtonStyle(
-                tokens: DashboardGlassSurfaceTokens.resolve(colorScheme: colorScheme)
-            )
-        )
+    private var shape: RoundedRectangle {
+        RoundedRectangle(cornerRadius: theme.controlRadius, style: .continuous)
     }
-}
-
-/// Nothing 主题底栏按钮: 定稿为 Space Mono 11pt 大写 + 0.06em 字距,
-/// 1px 描边 (#333333/#CCCCCC), 小圆角 5, 纯色填充无阴影. 仅 nothing 分支挂载.
-private struct NothingPanelButtonStyle: ButtonStyle {
-    let tokens: DashboardGlassSurfaceTokens
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .font(NothingFont.mono(11))
-            .tracking(0.66)
-            .textCase(.uppercase)
-            .foregroundStyle(tokens.controlForegroundColor)
+            .font(theme.font(.label, instrument: NothingFont.mono(11)))
+            .tracking(theme.tracking(0.66))
+            .textCase(theme.labelCase)
+            .foregroundStyle(theme.controlInk)
             .padding(.horizontal, 9)
             .padding(.vertical, 6)
             .background(
-                configuration.isPressed
-                    ? tokens.controlPressedFillColor
-                    : tokens.controlFillColor,
-                in: RoundedRectangle(cornerRadius: 6, style: .continuous)
+                configuration.isPressed ? theme.controlPressed : theme.controlFill,
+                in: shape
             )
-            .overlay {
-                RoundedRectangle(cornerRadius: 6, style: .continuous)
-                    .strokeBorder(tokens.controlBorderColor, lineWidth: 1)
-            }
-            .contentShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
+            .overlay { shape.strokeBorder(theme.controlBorder, lineWidth: 1) }
+            .contentShape(shape)
     }
 }
 
@@ -146,6 +138,7 @@ struct CollapsibleCardHeader<Status: View, Mini: View>: View {
     @ViewBuilder let status: Status
     @ViewBuilder let mini: Mini
 
+    @Environment(\.theme) private var theme
     @Environment(\.motionSuppressed) private var motionSuppressed
     @State private var hovering = false
 
@@ -160,8 +153,8 @@ struct CollapsibleCardHeader<Status: View, Mini: View>: View {
         } label: {
             HStack(spacing: 8) {
                 Text(title)
-                    .font(NothingFont.ui(11.5, weight: .semibold))
-                    .foregroundStyle(nothingTitleColor)
+                    .font(theme.font(.title, instrument: NothingFont.ui(11.5, weight: .semibold)))
+                    .foregroundStyle(theme.cardTitle)
                     .frame(width: resolvedTitleWidth, alignment: .leading)
                 // 收起摘要与展开态状态件常驻同一个占位盒, 两者都贴右缘;
                 // C233: 直接换位, 不随收放事务淡入淡出 (半透明叠在一起读作糊成一团).
@@ -176,7 +169,7 @@ struct CollapsibleCardHeader<Status: View, Mini: View>: View {
                 .animation(nil, value: isCollapsed)
                 Image(systemName: "chevron.right")
                     .font(.system(size: 9, weight: .semibold))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(theme.quiet)
                     .rotationEffect(.degrees(isCollapsed ? 0 : 90))
                     .opacity(hovering ? 1 : 0)
                     .animation(
@@ -211,16 +204,12 @@ struct CollapsibleCardHeader<Status: View, Mini: View>: View {
         .opacity(isCollapsed ? 1 : 0)
         .allowsHitTesting(isCollapsed)
     }
-
-    /// Nothing 标题色: secondary (dark #999999 / light #666666), 与定稿 token 一致.
-    private var nothingTitleColor: Color {
-        Color.adaptive(light: Color(hex: "#666666"), dark: Color(hex: "#999999"))
-    }
 }
 
-/// Nothing 卡片拖拽手柄: 2x3 方形点阵 (尺寸 10x14), 悬停暗灰背景.
+/// 卡片拖拽手柄: 2x3 方形点阵 (尺寸 10x14), 悬停暗灰背景.
 /// 仅在卡片缩小/折叠状态下渲染, 且物理独立于折叠展开 Button 之外.
 struct DashboardDragHandle: View {
+    @Environment(\.theme) private var theme
     @State private var hovering = false
 
     var body: some View {
@@ -238,9 +227,7 @@ struct DashboardDragHandle: View {
         .padding(.horizontal, DashboardCardHeaderLayout.handleHorizontalPadding)
         .padding(.vertical, 4)
         .background(
-            hovering
-                ? Color.adaptive(light: Color(hex: "#E0E0E0"), dark: Color(hex: "#222222"))
-                : Color.clear,
+            hovering ? theme.meterTrack : Color.clear,
             in: RoundedRectangle(cornerRadius: 2, style: .continuous)
         )
         .contentShape(Rectangle())

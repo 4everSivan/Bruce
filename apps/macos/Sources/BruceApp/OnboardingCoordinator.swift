@@ -21,7 +21,7 @@ final class OnboardingCoordinator: ObservableObject {
     @Published private(set) var refreshIntervalMinutes: Int
     /// 外观偏好, 与配置持久化同步; 面板和设置窗口据此覆盖 colorScheme.
     @Published private(set) var appearanceMode: AppearancePreference
-    /// 界面风格 (C271 起唯一 Nothing), 与配置持久化同步.
+    /// 看板界面风格, 与配置持久化同步.
     @Published private(set) var interfaceStyle: InterfaceStylePreference
     /// 全局快捷键 (打开/关闭仪表盘), 与配置持久化同步; nil 表示未设置.
     @Published private(set) var dashboardHotkey: GlobalHotkey?
@@ -58,8 +58,8 @@ final class OnboardingCoordinator: ObservableObject {
         motionPreference.suppressesMotion(systemReduceMotion: systemReduceMotion())
     }
 
-    /// C271: 运行态主题恒为 Nothing.
-    var resolvedTheme: ResolvedTheme { .nothing }
+    /// 看板运行态主题.
+    var resolvedTheme: ResolvedTheme { ResolvedTheme(interfaceStyle: interfaceStyle) }
 
     /// 订阅 provider 展示顺序 (转发 SubscriptionService, 保持 Settings 观察入口).
     var subscriptionProviderOrder: [SubscriptionProviderID] {
@@ -161,8 +161,7 @@ final class OnboardingCoordinator: ObservableObject {
         self.refreshIntervalMinutes = resolvedInterval
         scheduler.updateRefreshInterval(TimeInterval(resolvedInterval * 60))
         self.appearanceMode = config?.resolvedAppearanceMode ?? .system
-        let theme = ThemeResolution.resolve(interfaceStyle: config?.interfaceStyle)
-        self.interfaceStyle = theme.interfaceStyle
+        self.interfaceStyle = (config?.resolvedTheme ?? .nothing).interfaceStyle
         self.dashboardHotkey = config?.resolvedDashboardHotkey
         self.keychainAccessConfigured = config?.keychainAccessConfigured ?? false
         self.keychainAccessState = resolvedKeychainAccessController.policy.state
@@ -701,6 +700,25 @@ final class OnboardingCoordinator: ObservableObject {
             return
         }
         appearanceMode = mode
+        model.setSettingsError(nil)
+    }
+
+    /// 用户变更看板界面风格: 先持久化再发布 (先存后生效);
+    /// 保存失败不变更运行中主题.
+    func setInterfaceStyle(_ style: InterfaceStylePreference) {
+        guard let configStore else {
+            model.setSettingsError("配置存储不可用, 无法保存界面风格")
+            return
+        }
+        var config = configStore.load() ?? OnboardingConfiguration()
+        config.interfaceStyle = style
+        do {
+            try configStore.save(config)
+        } catch {
+            model.setSettingsError("界面风格保存失败")
+            return
+        }
+        interfaceStyle = style
         model.setSettingsError(nil)
     }
 

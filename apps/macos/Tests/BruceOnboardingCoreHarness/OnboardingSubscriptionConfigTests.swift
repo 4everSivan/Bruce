@@ -412,7 +412,7 @@ extension BruceOnboardingCoreHarness {
         }
     }
 
-    /// nothing 主题 (C271): 解码、旧值兼容与 store 往返.
+    /// 界面风格 (C271 / T50): 四种主题解码、旧值兼容与 store 往返.
     static func configNothingStyleDecodeAndResolution() throws {
         // 合法值: "nothing" 经 decodeIfPresent 原样生效, 相邻字段不丢失.
         let valid = try JSONDecoder().decode(
@@ -433,29 +433,56 @@ extension BruceOnboardingCoreHarness {
         )
         try coreExpect(
             valid.resolvedTheme.interfaceStyle == .nothing,
-            "C271: 运行态主题恒为 Nothing"
+            "nothing 必须解析为 Nothing"
+        )
+        try coreExpect(
+            OnboardingConfiguration().resolvedTheme == .nothing,
+            "未选择界面风格时默认 Nothing"
         )
 
-        // 旧 classic / liquidGlass 值不再可解码: 回落 nil, 相邻字段不丢失, 运行态仍 Nothing.
-        let legacy = try JSONDecoder().decode(
-            OnboardingConfiguration.self,
-            from: Data(
-                #"{"schemaVersion": 2, "interfaceStyle": "classic", "appearanceMode": "dark"}"#
-                    .utf8
+        // 新主题: 解码后按所选风格生效, 相邻字段不丢失.
+        for style in InterfaceStylePreference.allCases {
+            let chosen = try JSONDecoder().decode(
+                OnboardingConfiguration.self,
+                from: Data(
+                    #"{"schemaVersion": 2, "interfaceStyle": "\#(style.rawValue)", "appearanceMode": "dark"}"#
+                        .utf8
+                )
             )
-        )
+            try coreExpect(
+                chosen.resolvedTheme.interfaceStyle == style && chosen.appearanceMode == .dark,
+                "\(style.rawValue) 必须原样解码并生效"
+            )
+        }
         try coreExpect(
-            legacy.interfaceStyle == nil,
-            "旧 classic 值必须解码为 nil"
+            InterfaceStylePreference.allCases.map(\.rawValue)
+                == ["nothing", "native", "graphite", "pine"],
+            "界面风格的存储值与展示顺序"
         )
-        try coreExpect(
-            legacy.appearanceMode == .dark,
-            "旧值解码失败不得丢失相邻字段"
-        )
-        try coreExpect(
-            legacy.resolvedTheme.interfaceStyle == .nothing,
-            "旧配置必须解析为 Nothing"
-        )
+
+        // 旧 classic / liquidGlass 值不再可解码: 回落 nil, 相邻字段不丢失;
+        // 运行态仍为 Nothing, 不映射到「原生」.
+        for retired in ["classic", "liquidGlass"] {
+            let legacy = try JSONDecoder().decode(
+                OnboardingConfiguration.self,
+                from: Data(
+                    #"{"schemaVersion": 2, "interfaceStyle": "\#(retired)", "appearanceMode": "dark"}"#
+                        .utf8
+                )
+            )
+            try coreExpect(
+                legacy.interfaceStyle == nil,
+                "旧 \(retired) 值必须解码为 nil"
+            )
+            try coreExpect(
+                legacy.appearanceMode == .dark,
+                "旧值解码失败不得丢失相邻字段"
+            )
+            try coreExpect(
+                legacy.resolvedTheme.interfaceStyle == .nothing,
+                "旧配置必须解析为 Nothing"
+            )
+        }
 
         // 非法字符串同样按 nil 处理, 不炸整份 config.
         let invalid = try JSONDecoder().decode(
@@ -471,14 +498,6 @@ extension BruceOnboardingCoreHarness {
             "interfaceStyle 非法值不得丢失相邻字段"
         )
 
-        // ThemeResolution: nil / .nothing 一律收敛为 Nothing.
-        for stored: InterfaceStylePreference? in [nil, .nothing] {
-            let resolved = ThemeResolution.resolve(interfaceStyle: stored)
-            try coreExpect(
-                resolved.interfaceStyle == .nothing,
-                "C271: 任何 stored 偏好都必须收敛为 Nothing"
-            )
-        }
 
         // store 原子读写往返.
         let tempDir = makeTempDir("config-nothing")
@@ -487,13 +506,15 @@ extension BruceOnboardingCoreHarness {
         )
         defer { try? FileManager.default.removeItem(at: tempDir) }
         let store = try OnboardingConfigurationStore(configDirectory: tempDir)
-        var config = OnboardingConfiguration()
-        config.interfaceStyle = .nothing
-        try store.save(config)
-        try coreExpect(
-            store.load()?.interfaceStyle == .nothing,
-            "interfaceStyle nothing 往返必须一致"
-        )
+        for style in InterfaceStylePreference.allCases {
+            var config = OnboardingConfiguration()
+            config.interfaceStyle = style
+            try store.save(config)
+            try coreExpect(
+                store.load()?.interfaceStyle == style,
+                "interfaceStyle \(style.rawValue) 往返必须一致"
+            )
+        }
     }
 
     // MARK: - 订阅凭证 account 键 (内存实现)

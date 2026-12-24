@@ -2,62 +2,10 @@ import BruceAppCore
 import BruceOnboardingCore
 import SwiftUI
 
-// 订阅用量卡的共用部件: 颜色 token、量条、胶囊、刷新按钮与告警角标.
+// 订阅用量卡的共用部件: 量条、胶囊、刷新按钮与告警角标. 颜色与字体取自 `ThemeSpec`.
 // 版式见 SubscriptionProviderSectionView; 判定见 BruceAppCore.SubscriptionCardPolicy.
 
-// MARK: - 颜色 token
-
-/// 订阅卡颜色 token (Nothing). 数值取自定稿原型, 勿在视图里另写色值.
-enum SubscriptionCardStyle {
-    /// 文字 display: dark #FFFFFF / light #000000.
-    static func display(_ scheme: ColorScheme) -> Color {
-        scheme == .dark ? Color(hex: "#FFFFFF") : Color(hex: "#000000")
-    }
-
-    /// 文字 secondary: dark #999999 / light #666666.
-    static func secondary(_ scheme: ColorScheme) -> Color {
-        scheme == .dark ? Color(hex: "#999999") : Color(hex: "#666666")
-    }
-
-    /// 文字 disabled: dark #666666 / light #999999.
-    static func disabled(_ scheme: ColorScheme) -> Color {
-        scheme == .dark ? Color(hex: "#666666") : Color(hex: "#999999")
-    }
-
-    /// 常规边框与分隔线: dark #222222 / light #E8E8E8.
-    static func border(_ scheme: ColorScheme) -> Color {
-        scheme == .dark ? Color(hex: "#222222") : Color(hex: "#E8E8E8")
-    }
-
-    /// 加强边框: dark #333333 / light #CCCCCC.
-    static func borderVisible(_ scheme: ColorScheme) -> Color {
-        scheme == .dark ? Color(hex: "#333333") : Color(hex: "#CCCCCC")
-    }
-
-    /// 分段量条空段: dark #222222 / light #E0E0E0.
-    static func emptySegment(_ scheme: ColorScheme) -> Color {
-        scheme == .dark ? Color(hex: "#222222") : Color(hex: "#E0E0E0")
-    }
-
-    /// 阈值三色 (两模式一致): <50 success / 50-79 warning / >=80 critical.
-    static let success = Color(hex: "#4A9E5C")
-    static let warning = Color(hex: "#D4A843")
-    static let critical = Color(hex: "#D71921")
-
-    /// 告警: 文字与图标、底色、分隔线.
-    static let issue = Color.orange
-    static let issueFill = Color.orange.opacity(0.1)
-    static let issueLine = Color.orange.opacity(0.3)
-
-    /// 阈值档位 → 颜色的唯一映射点 (量条填充与百分比数字共用).
-    static func threshold(_ level: MeterLevel) -> Color {
-        switch level {
-        case .normal: success
-        case .warning: warning
-        case .critical: critical
-        }
-    }
-}
+// MARK: - 版式常量
 
 /// 订阅卡版式常量 (design/03 规则 32), 不随主题变化.
 enum SubscriptionCardLayout {
@@ -108,7 +56,8 @@ enum MeterLevel: Hashable {
     }
 }
 
-/// 量条: 方角分段条, 消耗式填充, 数值变化直接落定终值, 不挂任何动画 (C233).
+/// 量条: 消耗式填充, 数值变化直接落定终值, 不挂任何动画 (C233). 分段或连续由主题决定,
+/// 都占同一个 10pt 高的槽位.
 /// T41: 有金额明细的窗口 (如 Ollama 现行套餐) 触碰进度条时, 段条淡至 18% 并在条内淡入
 /// 「消耗 · 剩余」文案; 移出淡出. 高度保持 10pt 不变, 不推挤布局.
 struct MeterBar: View {
@@ -120,7 +69,7 @@ struct MeterBar: View {
     var isStale: Bool = false
     var amountDetailText: String? = nil
 
-    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.theme) private var theme
     @Environment(\.motionSuppressed) private var motionSuppressed
     @State private var hovering = false
     @State private var pinned = false
@@ -136,20 +85,13 @@ struct MeterBar: View {
 
     var body: some View {
         ZStack {
-            NothingSegmentedMeter(
-                usedFraction: min(max(usedFraction, 0), 1),
-                level: level,
-                segmentCount: segmentCount,
-                isStale: isStale,
-                colorScheme: colorScheme
-            )
-            .opacity(showsDetail ? 0.18 : 1)
+            meter.opacity(showsDetail ? 0.18 : 1)
 
             if let amountDetailText {
                 Text(amountDetailText)
-                    .font(NothingFont.mono(8.5, weight: .bold))
+                    .font(theme.font(.captionNumberStrong, instrument: NothingFont.mono(8.5, weight: .bold)))
                     .monospacedDigit()
-                    .foregroundStyle(SubscriptionCardStyle.display(colorScheme))
+                    .foregroundStyle(theme.display)
                     .lineLimit(1)
                     .minimumScaleFactor(0.82)
                     .frame(maxWidth: .infinity)
@@ -173,16 +115,29 @@ struct MeterBar: View {
             }
         }
     }
+
+    @ViewBuilder
+    private var meter: some View {
+        let fraction = min(max(usedFraction, 0), 1)
+        let fill = theme.levelMark(level)
+            .opacity(isStale ? SubscriptionCardLayout.staleFillOpacity : 1)
+        switch theme.meter {
+        case .segmented:
+            SegmentedMeter(usedFraction: fraction, segmentCount: segmentCount, fill: fill)
+        case .continuous:
+            ContinuousMeter(usedFraction: fraction, fill: fill)
+        }
+    }
 }
 
-/// Nothing 分段量条 (定稿 .segbar): 全方角, 段间 2pt; 填充段按档位取阈值色.
-private struct NothingSegmentedMeter: View {
+/// 分段量条: 段间 2pt, 段角由主题决定.
+private struct SegmentedMeter: View {
     /// 0...1.
     let usedFraction: Double
-    let level: MeterLevel
     let segmentCount: Int
-    let isStale: Bool
-    let colorScheme: ColorScheme
+    let fill: Color
+
+    @Environment(\.theme) private var theme
 
     private static let segmentSpacing: CGFloat = 2
 
@@ -190,37 +145,56 @@ private struct NothingSegmentedMeter: View {
         min(segmentCount, max(0, Int((usedFraction * Double(segmentCount)).rounded())))
     }
 
-    private var fillColor: Color {
-        SubscriptionCardStyle.threshold(level)
-            .opacity(isStale ? SubscriptionCardLayout.staleFillOpacity : 1)
-    }
-
     var body: some View {
         HStack(spacing: Self.segmentSpacing) {
             ForEach(0..<segmentCount, id: \.self) { index in
-                Rectangle()
-                    .fill(index < filledCount
-                        ? fillColor
-                        : SubscriptionCardStyle.emptySegment(colorScheme))
+                RoundedRectangle(cornerRadius: theme.meterSegmentRadius, style: .continuous)
+                    .fill(index < filledCount ? fill : theme.meterTrack)
             }
         }
     }
 }
 
-/// 收起条迷你量条: 5pt 高, 直角 + 阈值纯色, 填充取该 provider 最紧张窗口的已用比例.
-struct MiniMeterBar: View {
+/// 连续量条: 6pt 圆头, 在 10pt 槽位内垂直居中; 非零用量至少显示一个圆点.
+private struct ContinuousMeter: View {
+    /// 0...1.
     let usedFraction: Double
-    var isStale: Bool = false
+    let fill: Color
 
-    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.theme) private var theme
+
+    private static let thickness: CGFloat = 6
 
     var body: some View {
         GeometryReader { proxy in
             ZStack(alignment: .leading) {
-                Rectangle()
-                    .fill(SubscriptionCardStyle.emptySegment(colorScheme))
-                Rectangle()
-                    .fill(SubscriptionCardStyle.threshold(MeterLevel(usedPercent: usedFraction * 100)))
+                Capsule().fill(theme.meterTrack)
+                if usedFraction > 0 {
+                    Capsule()
+                        .fill(fill)
+                        .frame(width: max(Self.thickness, proxy.size.width * usedFraction))
+                }
+            }
+            .frame(height: Self.thickness)
+            .frame(maxHeight: .infinity)
+        }
+    }
+}
+
+/// 收起条迷你量条: 5pt 高, 阈值纯色, 填充取该 provider 最紧张窗口的已用比例.
+struct MiniMeterBar: View {
+    let usedFraction: Double
+    var isStale: Bool = false
+
+    @Environment(\.theme) private var theme
+
+    var body: some View {
+        GeometryReader { proxy in
+            ZStack(alignment: .leading) {
+                RoundedRectangle(cornerRadius: theme.barRadius)
+                    .fill(theme.meterTrack)
+                RoundedRectangle(cornerRadius: theme.barRadius)
+                    .fill(theme.levelMark(MeterLevel(usedPercent: usedFraction * 100)))
                     .opacity(isStale ? SubscriptionCardLayout.staleFillOpacity : 1)
                     .frame(width: proxy.size.width * min(max(usedFraction, 0), 1))
             }
@@ -238,6 +212,8 @@ struct IssueBadge: ViewModifier {
     /// 徽章边长, 角标按比例取大小.
     let size: CGFloat
 
+    @Environment(\.theme) private var theme
+
     private var diameter: CGFloat { max(9, size * 0.4) }
 
     func body(content: Content) -> some View {
@@ -252,12 +228,12 @@ struct IssueBadge: ViewModifier {
                 .compositingGroup()
                 .overlay(alignment: .bottomTrailing) {
                     Circle()
-                        .fill(SubscriptionCardStyle.issue)
+                        .fill(theme.issueBadge)
                         .frame(width: diameter, height: diameter)
                         .overlay {
                             Image(systemName: "exclamationmark")
                                 .font(.system(size: diameter * 0.62, weight: .heavy))
-                                .foregroundStyle(.black)
+                                .foregroundStyle(theme.issueBadgeInk)
                         }
                         .offset(x: diameter * 0.3, y: diameter * 0.3)
                 }
@@ -287,6 +263,8 @@ struct ProviderRefreshButton: View {
     let action: () -> Void
     var panelVisible: Bool = true
 
+    @Environment(\.theme) private var theme
+
     private var showsProgress: Bool {
         presentation.showsProgress
             && DashboardPanelAnimationPolicy.allowsRefreshProgress(panelVisible: panelVisible)
@@ -307,7 +285,7 @@ struct ProviderRefreshButton: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .foregroundStyle(.secondary)
+        .foregroundStyle(theme.quiet)
         // 进行中保留进度指示原色; 其余禁用态降透明度给出明确不可点反馈.
         .opacity(presentation.isEnabled || presentation.showsProgress ? 1 : 0.45)
         .disabled(!presentation.isEnabled)
@@ -320,47 +298,47 @@ struct ProviderRefreshButton: View {
 
 /// 余额元数据胶囊 (C011): 品牌色圆点 + 金额, 排布在 section 头部;
 /// Credits (Codex, 千分位纯数字) 与货币余额共用.
-/// Nothing 定稿: 圆角 3, 透明底 + 1px 加强边框, Space Mono, secondary 文字.
+/// 透明底 + 1px 加强边框, 次级墨色文字.
 struct BalanceChip: View {
     let amountText: String
     let accessibilityText: String
     let color: Color
 
-    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.theme) private var theme
 
     var body: some View {
         HStack(spacing: 4) {
             Circle().fill(color).frame(width: 4, height: 4)
             Text(amountText)
-                .font(NothingFont.mono(9))
-                .foregroundStyle(SubscriptionCardStyle.secondary(colorScheme))
+                .font(theme.font(.microNumber, instrument: NothingFont.mono(9)))
+                .foregroundStyle(theme.secondary)
         }
         .padding(.horizontal, 6)
         .padding(.vertical, 1)
         .overlay(
-            RoundedRectangle(cornerRadius: 3, style: .continuous)
-                .strokeBorder(SubscriptionCardStyle.borderVisible(colorScheme), lineWidth: 1)
+            RoundedRectangle(cornerRadius: theme.tagRadius, style: .continuous)
+                .strokeBorder(theme.borderStrong, lineWidth: 1)
         )
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(accessibilityText)
     }
 }
 
-/// 账号属性标签 (例如多账号场景下的 "国际" 站点标记): 3pt 方角 + 1px 加强边框 + Space Mono.
+/// 账号属性标签 (例如多账号场景下的 "国际" 站点标记): 小圆角 + 1px 加强边框.
 struct AccountTagChip: View {
     let text: String
 
-    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.theme) private var theme
 
     var body: some View {
         Text(text)
-            .font(NothingFont.mono(8.5))
-            .foregroundStyle(SubscriptionCardStyle.secondary(colorScheme))
+            .font(theme.font(.micro, instrument: NothingFont.mono(8.5)))
+            .foregroundStyle(theme.secondary)
             .padding(.horizontal, 4)
             .padding(.vertical, 0.5)
             .overlay(
-                RoundedRectangle(cornerRadius: 3, style: .continuous)
-                    .strokeBorder(SubscriptionCardStyle.borderVisible(colorScheme), lineWidth: 1)
+                RoundedRectangle(cornerRadius: theme.tagRadius, style: .continuous)
+                    .strokeBorder(theme.borderStrong, lineWidth: 1)
             )
     }
 }

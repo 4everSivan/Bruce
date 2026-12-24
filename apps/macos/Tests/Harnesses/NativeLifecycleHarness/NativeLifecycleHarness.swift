@@ -92,7 +92,7 @@ struct NativeLifecycleHarness {
         print("Native lifecycle tests passed: 26")
     }
 
-    /// C271: Nothing-only 收敛、Tab 页标题上移与 Hero 静态辉光的源码守卫.
+    /// C271 / T50: 旧风格退役、主题取值口径、Tab 页标题上移与 Hero 静态辉光的源码守卫.
     private static func nothingOnlyHeaderAndHeroGlowSourceGuards() throws {
         let macos = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent() // NativeLifecycleHarness.swift -> NativeLifecycleHarness/
@@ -109,7 +109,48 @@ struct NativeLifecycleHarness {
         )
         try expect(
             theme.contains("static let nothing = ResolvedTheme"),
-            "C271: 运行态主题必须收敛为唯一 Nothing 常量"
+            "C271: 默认主题必须为 Nothing"
+        )
+
+        // T50: 看板视图只经 ThemeSpec 取值, 不按主题名分支.
+        let dashboardViews = [
+            "MenuBarViews", "Views/PanelCardContainer", "Views/UsageHeroCard",
+            "Views/HourlyLineCard", "Views/SubscriptionCard", "Views/SubscriptionCardComponents",
+            "Views/SubscriptionProviderSectionView", "Views/SubscriptionEmptyCard",
+        ]
+        for name in dashboardViews {
+            let source = try String(
+                contentsOf: macos.appendingPathComponent("Sources/BruceApp/\(name).swift"),
+                encoding: .utf8
+            )
+            for branch in ["interfaceStyle ==", "case .nothing", "case .native", "case .graphite", "case .pine"] {
+                try expect(!source.contains(branch), "T50: \(name) 不得按主题名分支 (\(branch))")
+            }
+        }
+
+        // T50: 设置与首次引导都列出全部主题并写入同一入口; 保存成功后才发布.
+        for name in ["SettingsView+GeneralPane", "WelcomeOnboardingView"] {
+            let picker = try String(
+                contentsOf: macos.appendingPathComponent("Sources/BruceApp/\(name).swift"),
+                encoding: .utf8
+            )
+            try expect(
+                picker.contains("InterfaceStylePreference.allCases")
+                    && picker.contains("coordinator.setInterfaceStyle(")
+                    && !picker.contains("敬请期待"),
+                "T50: \(name) 必须可选全部界面风格"
+            )
+        }
+        let coordinator = try String(
+            contentsOf: macos.appendingPathComponent("Sources/BruceApp/OnboardingCoordinator.swift"),
+            encoding: .utf8
+        )
+        let setter = coordinator.components(separatedBy: "func setInterfaceStyle(").last ?? ""
+        let saved = setter.range(of: "configStore.save(config)")
+        let published = setter.range(of: "interfaceStyle = style\n        model")
+        try expect(
+            saved != nil && published != nil && saved!.upperBound < published!.lowerBound,
+            "T50: 界面风格必须先落盘再发布"
         )
 
         let header = try String(
@@ -134,11 +175,11 @@ struct NativeLifecycleHarness {
             encoding: .utf8
         )
         try expect(
-            hero.contains("Self.accent.opacity(colorScheme == .dark ? 0.55 : 0.42)"),
+            hero.contains("theme.heroGlow.opacity(colorScheme == .dark ? 0.55 : 0.42)"),
             "C271: Hero 近层辉光参数缺失"
         )
         try expect(
-            hero.contains("Self.accent.opacity(colorScheme == .dark ? 0.30 : 0.24)"),
+            hero.contains("theme.heroGlow.opacity(colorScheme == .dark ? 0.30 : 0.24)"),
             "C271: Hero 远层辉光参数缺失"
         )
 

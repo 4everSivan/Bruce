@@ -26,7 +26,7 @@ struct HourlyLineCard: View {
     var onRefresh: () -> Void = {}
     /// C212: 刷新中禁用并旋转图标.
     var isRefreshing: Bool = false
-    /// 14 日柱当前悬停的日期列 (Nothing 点阵柱使用).
+    /// 14 日柱当前悬停的日期列.
     @State private var hoveredDayDate: String?
     /// 面板可见性 (C044): 隐藏时不挂载刷新进度环.
     var panelVisible: Bool = true
@@ -34,6 +34,7 @@ struct HourlyLineCard: View {
     /// 展开态正文的自然高度 (C148); 折叠时容器按显式高度动画收到 0.
     @State private var expandedHeight: CGFloat = 0
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.theme) private var theme
 
     /// - Parameters:
     ///   - viewModel: 逐小时卡 view model.
@@ -153,21 +154,20 @@ struct HourlyLineCard: View {
 
     // MARK: - 收起态迷你折线
 
-    /// 收起态: 24 点全 agent 合计迷你折线 (1.5pt 描线 + 淡面积, subdued 色)
-    /// + 右侧峰值文案; Nothing 下无面积渐变, 峰值用 Space Mono.
+    /// 收起态: 24 点全 agent 合计迷你折线 (1.5pt 描线, 次级墨色) + 右侧峰值文案.
     /// C212: 今日无任何 agent 用量时只显示「暂无用量」.
     @ViewBuilder
     private var collapsedMini: some View {
         if viewModel.isEmptyToday {
             Text("暂无用量")
-                .font(NothingFont.mono(9))
-                .foregroundStyle(nothingTokens.disabled)
+                .font(theme.font(.micro, instrument: NothingFont.mono(9)))
+                .foregroundStyle(theme.tertiary)
                 .frame(maxWidth: .infinity, alignment: .trailing)
                 .transition(.opacity)
         } else {
             let points = viewModel.collapsedPoints
             let maxPoint = max(points.max() ?? 0, 1)
-            let lineColor = nothingTokens.secondary
+            let lineColor = theme.secondary
             HStack(spacing: 15) {
                 Chart(Array(points.enumerated()), id: \.offset) { point in
                     LineMark(
@@ -184,21 +184,14 @@ struct HourlyLineCard: View {
                 .frame(maxWidth: .infinity)
                 // 阻断继承父级的折叠动画事务，避免迷你折线在进入时执行线条形变或插值拉扯，保持静态保真
                 .transaction { $0.animation = nil }
-                Text(viewModel.collapsedPeakText)
-                    .font(NothingFont.mono(9))
+                theme.number(viewModel.collapsedPeakText, size: 10)
+                    .font(theme.font(.microNumber, instrument: NothingFont.mono(9)))
                     .monospacedDigit()
-                    .foregroundStyle(nothingTokens.disabled)
+                    .foregroundStyle(theme.tertiary)
                     .fixedSize()
             }
             .transition(.opacity)
         }
-    }
-
-    // MARK: - Nothing 主题 token
-
-    /// Nothing 单色文本/表面 token (定稿 CTX 数值, 按外观取值).
-    private var nothingTokens: NothingTokens {
-        NothingTokens(colorScheme: colorScheme)
     }
 
     // MARK: - 14 日堆叠柱状图 (自用量卡迁入)
@@ -208,7 +201,7 @@ struct HourlyLineCard: View {
         VStack(alignment: .leading, spacing: 0) {
             dailyChart
                 // 与标题和高柱标注之间留足间距, 避免遮挡;
-                // Nothing 列顶悬停标注向上 overlay 11pt, 需要更大上方留白.
+                // 列顶悬停标注向上 overlay 11pt, 需要更大上方留白.
                 .padding(.top, 20)
             dailyDateAxis
                 .padding(.top, 3)
@@ -219,53 +212,44 @@ struct HourlyLineCard: View {
         }
     }
 
-    /// 区块小标题: .label 样式 (mono 10 + 字距 + secondary).
+    /// 区块小标题.
     private func sectionTitle(_ text: String) -> some View {
         Text(text)
-            .font(NothingFont.mono(10))
-            .tracking(0.9)
-            .foregroundStyle(nothingTokens.secondary)
+            .font(theme.font(.section, instrument: NothingFont.mono(10)))
+            .tracking(theme.tracking(0.9))
+            .foregroundStyle(theme.secondary)
     }
 
     private var maxDayTotal: Int {
         max(dailyDays.map(\.total).max() ?? 0, 1)
     }
 
+    /// 14 列日柱, 每列绘图区固定 18 × 50.5pt (C275: 14 列共 252pt, 336pt 内宽下
+    /// 约 6.5pt 列间距). 列内是点阵还是实心柱由主题决定, 段色与下方图例一一对应.
     private var dailyChart: some View {
-        nothingDailyChart
-    }
-
-    // MARK: Nothing 点阵柱状图
-
-    /// Nothing 点阵柱状图 (C275 380pt 方案 A): 每天 3 列 x 8 行 = 24 格 5pt 方格 (圆角 0),
-    /// 格间 1.5pt (每列宽 18pt, 14 列共 252pt, 在 336pt 内宽下保持约 6.5pt 列间呼吸感);
-    /// 自下而上按当日总量比例填充 (格子数 = round(v/maxV*24), 至少 1);
-    /// 填充格按 agent 绿阶分段堆叠, 段色 = PanelAgentColor.nothingRampHex,
-    /// 与下方图例色块一一对应 (F3 定稿).
-    private var nothingDailyChart: some View {
         HStack(alignment: .bottom, spacing: 0) {
             ForEach(Array(dailyDays.enumerated()), id: \.element.date) { _, day in
-                nothingDayColumn(day)
+                dayColumn(day)
                     .frame(maxWidth: .infinity)
             }
         }
         .frame(maxWidth: .infinity)
     }
 
-    /// 单日点阵列: 8 行分段网格 (高 8*5 + 7*1.5 = 50.5pt).
+    /// 单日列.
     /// 总量标注以 overlay 挂在网格上方 (不参与布局): fixedSize 文本若作为
     /// VStack 子视图会把每列撑到标注宽度, 进而撑宽整个面板导致裁切;
     /// overlay + offset 只影响绘制. 常态隐藏, 悬停该列才显示 (T2 触碰定稿).
-    private func nothingDayColumn(_ day: UsageChartDay) -> some View {
+    private func dayColumn(_ day: UsageChartDay) -> some View {
         VStack(spacing: 2) {
-            nothingDotGrid(day)
+            dayColumnBody(day)
                 .overlay(alignment: .top) {
                     Text(day.totalText)
-                        .font(NothingFont.mono(7))
+                        .font(theme.font(.captionNumber, instrument: NothingFont.mono(7)))
                         .monospacedDigit()
                         .lineLimit(1)
                         .fixedSize()
-                        .foregroundStyle(nothingTokens.secondary)
+                        .foregroundStyle(theme.secondary)
                         .opacity(hoveredDayDate == day.date ? 1 : 0)
                         .offset(y: -11)
                 }
@@ -280,18 +264,52 @@ struct HourlyLineCard: View {
         }
     }
 
-    /// 3 列 x 8 行点阵网格, 自下而上填充: 网格序号 (自上而下) 落在
-    /// `24 - filled` 之后的格子为填充格, 格色来自 nothingCellSlots 的分段落槽.
-    private func nothingDotGrid(_ day: UsageChartDay) -> some View {
-        let filled = nothingFilledCells(day.total)
-        let cells = nothingCellSlots(day: day, filled: filled)
+    @ViewBuilder
+    private func dayColumnBody(_ day: UsageChartDay) -> some View {
+        switch theme.dayColumn {
+        case .dots: dotColumn(day)
+        case .solid: solidColumn(day)
+        }
+    }
+
+    /// 实心堆叠柱: 高度按当日总量比例, 零量日留 2pt 底线.
+    private func solidColumn(_ day: UsageChartDay) -> some View {
+        let height = max(2, Self.dayColumnHeight * CGFloat(day.total) / CGFloat(maxDayTotal))
+        let segments = day.segments.filter { $0.value > 0 }
+        let segmentTotal = max(segments.reduce(0) { $0 + $1.value }, 1)
+        return VStack(spacing: 0) {
+            ForEach(Array(segments.enumerated()).reversed(), id: \.offset) { _, segment in
+                theme.agentColor(segment.agentID)
+                    .frame(height: height * CGFloat(segment.value) / CGFloat(segmentTotal))
+            }
+            if segments.isEmpty {
+                day.total > 0 ? theme.levelNormal : theme.columnTrack
+            }
+        }
+        .frame(width: Self.dayColumnWidth, height: height)
+        .clipShape(UnevenRoundedRectangle(
+            topLeadingRadius: 3, bottomLeadingRadius: 1,
+            bottomTrailingRadius: 1, topTrailingRadius: 3, style: .continuous
+        ))
+        .frame(height: Self.dayColumnHeight, alignment: .bottom)
+    }
+
+    private static let dayColumnWidth: CGFloat = 18
+    private static let dayColumnHeight: CGFloat = 50.5
+
+    /// 3 列 x 8 行点阵网格 (5pt 方格, 格间 1.5pt), 自下而上按当日总量比例填充
+    /// (格子数 = round(v/maxV*24), 至少 1): 网格序号 (自上而下) 落在
+    /// `24 - filled` 之后的格子为填充格, 格色来自 cellSlots 的分段落槽.
+    private func dotColumn(_ day: UsageChartDay) -> some View {
+        let filled = filledCells(day.total)
+        let cells = cellSlots(day: day, filled: filled)
         return VStack(spacing: 1.5) {
             ForEach(0..<8, id: \.self) { row in
                 HStack(spacing: 1.5) {
                     ForEach(0..<3, id: \.self) { column in
                         let cellIndex = row * 3 + column
-                        Rectangle()
-                            .fill(cells[cellIndex] ?? nothingTokens.raised)
+                        RoundedRectangle(cornerRadius: theme.dotRadius, style: .continuous)
+                            .fill(cells[cellIndex] ?? theme.columnTrack)
                             .frame(width: 5, height: 5)
                     }
                 }
@@ -301,15 +319,14 @@ struct HourlyLineCard: View {
 
     /// 24 格 (自上而下编号) 的分段落槽: 前 `24 - filled` 格为空 (nil),
     /// 之后按 segments 顺序自下而上堆叠, 每个非零段保底 1 格, 末段吃掉取整余量;
-    /// 段色 = nothingRampHex 绿阶档, 与图例色块同源.
+    /// 段色与图例色块同源.
     /// 无分段数据或格子数少于段数时, 退回 accent 单色填充 (零量日 1 格, 沿用定稿行为).
-    private func nothingCellSlots(day: UsageChartDay, filled: Int) -> [Color?] {
+    private func cellSlots(day: UsageChartDay, filled: Int) -> [Color?] {
         let segments = day.segments.filter { $0.value > 0 }
         guard !segments.isEmpty, filled >= segments.count else {
             return [Color?](repeating: nil, count: 24 - filled)
-                + [Color?](repeating: nothingTokens.accent, count: filled)
+                + [Color?](repeating: theme.accent, count: filled)
         }
-        let dark = colorScheme == .dark
         var slots = [Color?](repeating: nil, count: 24)
         var index = 24 - filled
         for (offset, segment) in segments.enumerated() {
@@ -320,10 +337,7 @@ struct HourlyLineCard: View {
             } else {
                 count = max(1, Int((Double(segment.value) / Double(day.total) * Double(filled)).rounded()))
             }
-            let color = Color(hex: PanelAgentColor.nothingRampHex(
-                agentID: segment.agentID,
-                darkMode: dark
-            ))
+            let color = theme.agentColor(segment.agentID)
             for _ in 0..<count where index < 24 {
                 slots[index] = color
                 index += 1
@@ -333,22 +347,11 @@ struct HourlyLineCard: View {
     }
 
     /// 填充格数: round(v/maxV*24), 至少 1 (零量日也保留 1 格, 与定稿一致).
-    private func nothingFilledCells(_ total: Int) -> Int {
+    private func filledCells(_ total: Int) -> Int {
         max(1, Int((Double(total) / Double(maxDayTotal) * 24).rounded()))
     }
 
-    private func dayTotalLabel(_ day: UsageChartDay) -> some View {
-        Text(day.totalText)
-            .font(.system(size: 7.5))
-            .monospacedDigit()
-            .foregroundStyle(.secondary)
-            // C222: 默认隐藏, 悬停该日期列才显示; 标注仍参与布局, 显隐不改变柱高.
-            .opacity(hoveredDayDate == day.date ? 1 : 0)
-            .animation(motionSuppressed ? nil : .easeOut(duration: 0.12), value: hoveredDayDate)
-    }
-
     /// 日期轴: 左 14 天前, 中 7 天前, 右今天.
-    /// Nothing 用 mono 9 + disabled (定稿 .axis).
     private var dailyDateAxis: some View {
         HStack {
             Text("14 天前")
@@ -357,36 +360,29 @@ struct HourlyLineCard: View {
             Spacer()
             Text("今天")
         }
-        .font(NothingFont.mono(9))
-        .foregroundStyle(nothingTokens.disabled)
+        .font(theme.font(.micro, instrument: NothingFont.mono(9)))
+        .foregroundStyle(theme.tertiary)
     }
 
-    /// agent 图例: 色块 + 名称, 描述柱状图分段颜色.
-    /// Nothing 不用品牌色, 改图案区分 (8pt swatch), 文本 mono 9 + secondary.
+    /// agent 图例: 系列色徽章 + 名称, 描述柱状图分段颜色.
     private var dailyLegendRow: some View {
         HStack(spacing: 10) {
             ForEach(Array(dailyLegend.enumerated()), id: \.element.agentID) { index, item in
                 HStack(spacing: 4) {
-                    // Agent 品牌徽章 (C161): Nothing 走绿阶单色, 其余真彩档.
                     AgentBrandBadge(
                         asset: AgentBrandPalette.asset(forAgent: item.agentID),
                         seriesHex: item.color.hex,
-                        size: 9,
-                        nothingHex: PanelAgentColor.nothingRampHex(
-                            agentID: item.agentID,
-                            darkMode: colorScheme == .dark
-                        ),
-                        fallbackMonogram: String(item.name.prefix(1)).uppercased(),
-                        usesBrandChrome: false
+                        size: theme.agentBadgeSize,
+                        agentID: item.agentID,
+                        fallbackMonogram: String(item.name.prefix(1)).uppercased()
                     )
                     Text(item.name)
                 }
             }
         }
-        .font(NothingFont.mono(9))
-        .foregroundStyle(nothingTokens.secondary)
-        // C217: 卡片内容由 .clipped() 裁在内容左缘, 徽章 seriesRing 外扩 1.5pt,
-        // 首项贴边会缺左边; 留 3pt 让色环与 tile 左圆角完整.
+        .font(theme.font(.micro, instrument: NothingFont.mono(9)))
+        .foregroundStyle(theme.secondary)
+        // C217: 卡片内容由 .clipped() 裁在内容左缘, 首项徽章留 3pt, 左圆角保持完整.
         .padding(.leading, 3)
     }
 
@@ -424,7 +420,7 @@ struct HourlyLineCard: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .foregroundStyle(.secondary)
+        .foregroundStyle(theme.quiet)
         .opacity(isRefreshing && !showsRefreshProgress ? 0.45 : 1)
         .disabled(isRefreshing)
         .help("刷新 Agent 用量")
@@ -444,23 +440,23 @@ struct HourlyLineCard: View {
             VStack(spacing: 7) {
                 Image(systemName: "waveform.path.ecg")
                     .font(.system(size: 16, weight: .regular))
-                    .foregroundStyle(nothingTokens.secondary)
+                    .foregroundStyle(theme.secondary)
                     .frame(width: 36, height: 36)
                     .overlay {
                         RoundedRectangle(cornerRadius: 2, style: .continuous)
                             .strokeBorder(
-                                Color.adaptive(light: Color(hex: "#CCCCCC"), dark: Color(hex: "#333333")),
+                                theme.borderStrong,
                                 style: StrokeStyle(lineWidth: 1, dash: [3, 3])
                             )
                     }
 
                 Text(title)
-                    .font(NothingFont.ui(11.5, weight: .semibold))
-                    .foregroundStyle(nothingTokens.primary)
+                    .font(theme.font(.name, instrument: NothingFont.ui(11.5, weight: .semibold)))
+                    .foregroundStyle(theme.primary)
 
                 Text("检测到 Agent 活动后，这里会显示今日逐小时折线与模型、项目明细。")
-                    .font(NothingFont.ui(10))
-                    .foregroundStyle(nothingTokens.secondary)
+                    .font(theme.font(.label, instrument: NothingFont.ui(10)))
+                    .foregroundStyle(theme.secondary)
                     .multilineTextAlignment(.center)
                     .lineSpacing(1.5)
                     .frame(maxWidth: 258)
@@ -478,10 +474,9 @@ struct HourlyLineCard: View {
 
     // MARK: - agent 行
 
-    /// 行间 1pt 分隔线, 对应 mockup `border-top: 1px solid rgba(0,0,0,.05)`;
-    /// 深色下改为低透明白. Nothing 下用 border token 纯色.
+    /// 行间 1pt 分隔线.
     private var rowDivider: some View {
-        nothingTokens.border
+        theme.border
             .frame(height: 1)
     }
 
@@ -513,49 +508,45 @@ struct HourlyLineCard: View {
         .contentShape(Rectangle())
     }
 
-    /// 行首: Nothing 用绿阶色点 (7pt) 区分 agent, 与柱状图分段/图例同源.
+    /// 行首: 系列色徽章区分 agent, 与柱状图分段/图例同源.
     private func headRow(_ row: HourlyAgentRow, expanded: Bool, index: Int) -> some View {
         HStack(spacing: 7) {
-            // Agent 品牌徽章 (C161): Nothing 走绿阶单色.
             AgentBrandBadge(
                 asset: AgentBrandPalette.asset(forAgent: row.agentID),
                 seriesHex: row.color.hex,
-                size: 9,
-                nothingHex: PanelAgentColor.nothingRampHex(
-                    agentID: row.agentID,
-                    darkMode: colorScheme == .dark
-                ),
+                size: theme.agentBadgeSize,
+                agentID: row.agentID,
                 fallbackMonogram: String(row.name.prefix(1)).uppercased()
             )
             Text(row.name)
-                .font(NothingFont.ui(12, weight: .medium))
-                .foregroundStyle(nothingTokens.primary)
+                .font(theme.font(.name, instrument: NothingFont.ui(12, weight: .medium)))
+                .foregroundStyle(theme.primary)
             if row.isExpandable {
                 Image(systemName: "chevron.right")
                     .font(.system(size: 9, weight: .semibold))
-                    .foregroundStyle(nothingTokens.disabled)
+                    .foregroundStyle(theme.tertiary)
                     .rotationEffect(.degrees(expanded ? 90 : 0))
             }
             Spacer(minLength: 7)
-            Text(row.todayTotalText)
-                .font(NothingFont.mono(12, weight: .bold))
+            theme.number(row.todayTotalText, size: 12)
+                .font(theme.font(.value, instrument: NothingFont.mono(12, weight: .bold)))
                 .monospacedDigit()
-                .foregroundStyle(nothingTokens.primary)
+                .foregroundStyle(theme.primary)
         }
-        // C217: 行首徽章同样避让 .clipped() 左缘, 3pt 留白保证系列色环完整.
+        // C217: 行首徽章同样避让 .clipped() 左缘.
         .padding(.leading, 3)
     }
 
-    /// 24 点折线 (0-23 时): 外观 accent (深色 #30D158 / 浅色 #D4A843, C221) 线 + 淡渐变面积.
+    /// 24 点折线 (0-23 时): 主题折线色 + 淡渐变面积.
     private func hourlyChart(_ row: HourlyAgentRow, index: Int) -> some View {
         let maxPoint = max(row.points.max() ?? 0, 1)
-        let heroAccent = Color.adaptive(light: Color(hex: "#D4A843"), dark: Color(hex: "#30D158"))
+        let lineColor = theme.lineColor(row.agentID)
         return Chart(Array(row.points.enumerated()), id: \.offset) { point in
             LineMark(
                 x: .value("时", point.offset),
                 y: .value("量", point.element)
             )
-            .foregroundStyle(heroAccent)
+            .foregroundStyle(lineColor)
             .lineStyle(StrokeStyle(lineWidth: 1.5))
             AreaMark(
                 x: .value("时", point.offset),
@@ -564,7 +555,7 @@ struct HourlyLineCard: View {
             .foregroundStyle(
                 LinearGradient(
                     colors: [
-                        heroAccent.opacity(colorScheme == .dark ? 0.16 : 0.12),
+                        lineColor.opacity(colorScheme == .dark ? 0.16 : 0.12),
                         Color.clear
                     ],
                     startPoint: .top,
@@ -591,7 +582,7 @@ struct HourlyLineCard: View {
         }
     }
 
-    /// 明细区 (C216): 模型/项目两组同构紧凑条形, 内容对齐 Nothing:
+    /// 明细区 (C216): 模型/项目两组同构紧凑条形:
     /// 段头 (标题 + 数量) + 每行 序号 / 名称 / 内联占比条 / 百分比 / Token.
     /// 不再渲染 100% 堆叠条、点阵导引、6-Tick 或 PRJ.CONSOLE 控制台.
     private func detailSection(_ row: HourlyAgentRow) -> some View {
@@ -599,9 +590,11 @@ struct HourlyLineCard: View {
             if !row.models.isEmpty {
                 compactShareSection(
                     title: "模型占比",
-                    countText: "\(row.models.count) MODELS",
+                    countText: theme.usesInstrumentType
+                        ? "\(row.models.count) MODELS"
+                        : "\(row.models.count) 个模型",
                     bars: row.models,
-                    colorAt: { modelTierColor(row: row, index: $0) }
+                    agentID: row.agentID
                 )
             }
             if !row.projects.isEmpty {
@@ -611,9 +604,11 @@ struct HourlyLineCard: View {
                 }
                 compactShareSection(
                     title: "项目占比",
-                    countText: "\(row.projects.count) WORKSPACES",
+                    countText: theme.usesInstrumentType
+                        ? "\(row.projects.count) WORKSPACES"
+                        : "\(row.projects.count) 个项目",
                     bars: row.projects,
-                    colorAt: { projectTierColor(index: $0) }
+                    agentID: row.agentID
                 )
             }
         }
@@ -626,56 +621,61 @@ struct HourlyLineCard: View {
         title: String,
         countText: String,
         bars: [DistributionBar],
-        colorAt: @escaping (Int) -> Color
+        agentID: String
     ) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
                 Text(title)
-                    .font(NothingFont.mono(9, weight: .semibold))
-                    .tracking(0.8)
-                    .foregroundStyle(nothingTokens.secondary)
+                    .font(theme.font(.microStrong, instrument: NothingFont.mono(9, weight: .semibold)))
+                    .tracking(theme.tracking(0.8))
+                    .foregroundStyle(theme.secondary)
                 Spacer(minLength: 8)
                 Text(countText)
-                    .font(NothingFont.mono(8.5))
-                    .foregroundStyle(nothingTokens.disabled)
+                    .font(theme.font(.micro, instrument: NothingFont.mono(8.5)))
+                    .foregroundStyle(theme.tertiary)
             }
             .padding(.bottom, 5)
 
             ForEach(Array(bars.enumerated()), id: \.offset) { index, bar in
-                compactShareRow(bar, index: index, color: colorAt(index))
+                compactShareRow(bar, index: index, agentID: agentID)
             }
         }
     }
 
     /// 单行: 序号 / 名称 / 内联占比条 / 百分比 / Token.
-    /// 仅换字体、圆角与色阶, 不改变行结构.
     private func compactShareRow(
         _ bar: DistributionBar,
         index: Int,
-        color: Color
+        agentID: String
     ) -> some View {
         HStack(spacing: 5) {
             Text(String(format: "%02d", index + 1))
-                .font(NothingFont.mono(8.5, weight: .bold))
-                .foregroundStyle(color)
+                .font(theme.font(.microNumber, instrument: NothingFont.mono(8.5, weight: .bold)))
+                .foregroundStyle(theme.shareInk(agentID, index: index, otherwise: theme.tertiary))
                 .frame(width: 15, alignment: .leading)
             Text(bar.name)
-                .font(NothingFont.mono(9))
-                .foregroundStyle(nothingTokens.primary)
+                .font(theme.font(.nested, instrument: NothingFont.mono(9)))
+                .tracking(theme.nestedTracking)
+                .foregroundStyle(theme.primary)
                 .lineLimit(1)
                 .truncationMode(.tail)
+                .minimumScaleFactor(theme.usesInstrumentType ? 1 : 0.88)
                 .frame(width: 80, alignment: .leading)
-            compactShareBar(share: bar.share, color: color)
+            compactShareBar(
+                share: bar.share, color: theme.shareColor(agentID, index: index)
+            )
                 .frame(maxWidth: .infinity)
             Text(Self.sharePercentText(bar.share))
-                .font(NothingFont.mono(9, weight: .bold))
+                .font(theme.font(.microNumberStrong, instrument: NothingFont.mono(9, weight: .bold)))
                 .monospacedDigit()
-                .foregroundStyle(color)
+                .lineLimit(1)
+                .minimumScaleFactor(0.85)
+                .foregroundStyle(theme.shareInk(agentID, index: index, otherwise: theme.primary))
                 .frame(width: 26, alignment: .trailing)
-            Text(bar.totalText)
-                .font(NothingFont.mono(8.5))
+            theme.number(bar.totalText, size: 10)
+                .font(theme.font(.microNumber, instrument: NothingFont.mono(8.5)))
                 .monospacedDigit()
-                .foregroundStyle(nothingTokens.disabled)
+                .foregroundStyle(theme.tertiary)
                 .frame(width: 40, alignment: .trailing)
         }
         .frame(height: 19)
@@ -686,9 +686,9 @@ struct HourlyLineCard: View {
     private func compactShareBar(share: Double, color: Color) -> some View {
         GeometryReader { proxy in
             ZStack(alignment: .leading) {
-                Rectangle()
-                    .fill(nothingTokens.raised)
-                Rectangle()
+                RoundedRectangle(cornerRadius: theme.barRadius)
+                    .fill(theme.shareTrack)
+                RoundedRectangle(cornerRadius: theme.barRadius)
                     .fill(color)
                     .frame(width: max(2, proxy.size.width * min(max(share, 0), 1)))
             }
@@ -699,30 +699,8 @@ struct HourlyLineCard: View {
     /// 两段之间的 1px 发丝分隔线.
     private var compactSectionDivider: some View {
         Rectangle()
-            .fill(nothingTokens.border)
+            .fill(theme.border)
             .frame(height: 1)
-    }
-
-    /// 模型档位色: Nothing 绿阶.
-    private func modelTierColor(row: HourlyAgentRow, index: Int) -> Color {
-        nothingTierColor(index: index)
-    }
-
-    /// 项目档位色: Nothing 绿阶.
-    private func projectTierColor(index: Int) -> Color {
-        nothingTierColor(index: index)
-    }
-
-    /// Nothing 档位色 (与 hero accent / agent ramp 同源): 深色亮绿→暗绿, 浅色杏色三档 (C221).
-    private func nothingTierColor(index: Int) -> Color {
-        switch index {
-        case 0:
-            return Color.adaptive(light: Color(hex: "#B8860B"), dark: Color(hex: "#30D158"))
-        case 1:
-            return Color.adaptive(light: Color(hex: "#D4A843"), dark: Color(hex: "#4A9E5C"))
-        default:
-            return Color.adaptive(light: Color(hex: "#E3BE6B"), dark: Color(hex: "#2B7A42"))
-        }
     }
 
     /// 份额文案: 0 到 0.5% 之间显示 <1%, 避免四舍五入成误导性的 0%.
@@ -731,47 +709,6 @@ struct HourlyLineCard: View {
             return "<1%"
         }
         return String(format: "%.0f%%", share * 100)
-    }
-
-    // MARK: - 颜色
-
-}
-
-// MARK: - Nothing 主题样式辅助
-
-/// Nothing 主题文本/表面 token (定稿 CTX 数值).
-/// 仅在 `theme.interfaceStyle == .nothing` 分支内消费.
-private struct NothingTokens {
-    let display: Color
-    let primary: Color
-    let secondary: Color
-    let disabled: Color
-    /// surface-raised: 点阵空格底色.
-    let raised: Color
-    /// 1px 分隔线 border.
-    let border: Color
-    /// 呼吸灯 accent (深绿 #4A9E5C / 浅橘 #D4A843), 与 Token 用量卡 accent 同源.
-    let accent: Color
-
-    init(colorScheme: ColorScheme) {
-        switch colorScheme {
-        case .dark:
-            display = Color(hex: "#FFFFFF")
-            primary = Color(hex: "#E8E8E8")
-            secondary = Color(hex: "#999999")
-            disabled = Color(hex: "#666666")
-            raised = Color(hex: "#1A1A1A")
-            border = Color(hex: "#222222")
-            accent = Color(hex: "#4A9E5C")
-        default:
-            display = Color(hex: "#000000")
-            primary = Color(hex: "#1A1A1A")
-            secondary = Color(hex: "#666666")
-            disabled = Color(hex: "#999999")
-            raised = Color(hex: "#F0F0F0")
-            border = Color(hex: "#E8E8E8")
-            accent = Color(hex: "#D4A843")
-        }
     }
 }
 

@@ -13,6 +13,12 @@ protocol AppearanceTransitionHost: AnyObject {
     var transitionWindow: NSWindow? { get }
     var transitionContainerView: NSView? { get }
     var transitionCornerRadius: CGFloat { get }
+    /// 窗口底面无法离屏取像 (系统玻璃) 时, 快照用来垫底的实色; 其余情况为 nil.
+    var transitionBackdrop: NSColor? { get }
+}
+
+extension AppearanceTransitionHost {
+    var transitionBackdrop: NSColor? { nil }
 }
 
 /// 轻量 AppKit 容器控制器: 为设置窗口与欢迎向导包裹 `NSHostingController`,
@@ -289,6 +295,7 @@ final class AppearanceTransitionCoordinator {
             guard let snapshot = Self.captureSnapshot(
                 of: container,
                 scale: scale,
+                backdrop: host.transitionBackdrop,
                 preferPresentationLayer: preferPresentation
             ) else {
                 continue
@@ -413,7 +420,34 @@ final class AppearanceTransitionCoordinator {
     /// 截取窗口容器离屏快照 (纯进程内绘制, 绝不触发系统录屏权限弹窗).
     /// 连击打断旧过渡时优先从 `presentation()` 图层捕获当前半途合成画面,
     /// 常规态直接使用 `cacheDisplay` 以完整保留 SwiftUI + AppKit + 热力图 CALayer 像素.
+    /// `backdrop` 非 nil 时先铺这层实色: 否则旧外观的半透明卡片会与新外观叠成重影.
     private static func captureSnapshot(
+        of view: NSView,
+        scale: CGFloat,
+        backdrop: NSColor?,
+        preferPresentationLayer: Bool
+    ) -> CGImage? {
+        let image = captureContent(
+            of: view, scale: scale, preferPresentationLayer: preferPresentationLayer
+        )
+        guard let image, let backdrop else { return image }
+        let rect = CGRect(x: 0, y: 0, width: image.width, height: image.height)
+        guard let context = CGContext(
+            data: nil,
+            width: image.width,
+            height: image.height,
+            bitsPerComponent: 8,
+            bytesPerRow: 0,
+            space: CGColorSpaceCreateDeviceRGB(),
+            bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+        ) else { return image }
+        context.setFillColor(backdrop.cgColor)
+        context.fill(rect)
+        context.draw(image, in: rect)
+        return context.makeImage() ?? image
+    }
+
+    private static func captureContent(
         of view: NSView,
         scale: CGFloat,
         preferPresentationLayer: Bool

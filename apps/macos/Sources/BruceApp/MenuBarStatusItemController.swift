@@ -78,7 +78,10 @@ final class MenuBarStatusItemController: NSObject, NSWindowDelegate, AppearanceT
         return controller.view
     }
     var transitionCornerRadius: CGFloat {
-        dashboardGlassController?.panelCornerRadius ?? 14
+        dashboardGlassController?.panelCornerRadius ?? 0
+    }
+    var transitionBackdrop: NSColor? {
+        dashboardGlassController?.snapshotBackdrop
     }
 
     init(
@@ -231,7 +234,7 @@ final class MenuBarStatusItemController: NSObject, NSWindowDelegate, AppearanceT
         panel.hasShadow = true
         panel.isReleasedWhenClosed = false
         panel.delegate = self
-        // 启动即是 Nothing 主题时, 覆盖为无阴影 + 主题纯色窗口背景.
+        // 是否投影由启动时的主题决定.
         refreshPanelWindowAttributes()
         // 点击其他应用时关闭面板 (模拟 transient popover 的点外关闭).
         NotificationCenter.default.addObserver(
@@ -644,7 +647,6 @@ final class MenuBarStatusItemController: NSObject, NSWindowDelegate, AppearanceT
         guard let button = statusItem?.button else { return }
         quotaAlertBubbleController.show(
             items: items,
-            theme: coordinator.resolvedTheme,
             colorScheme: coordinator.appearanceMode.colorScheme,
             relativeTo: button
         )
@@ -690,17 +692,13 @@ final class MenuBarStatusItemController: NSObject, NSWindowDelegate, AppearanceT
 
     // MARK: - 面板开关
 
-    /// 按当前主题刷新面板窗口级属性. install() 只设一次的 hasShadow /
-    /// backgroundColor 在主题切换后不会自动跟随: Nothing 要求零阴影,
-    /// 其余主题恢复透明窗口 + 阴影. isOpaque 恒为 false (面板圆角依赖
-    /// 窗口四角透明, 内容不透明度由 surface 视图自身保证).
+    /// 按当前主题刷新面板窗口级属性: Nothing 要求零阴影, 其余主题带系统窗口投影.
+    /// isOpaque 恒为 false (面板圆角依赖窗口四角透明, 不透明度由底面视图自身保证).
     private func refreshPanelWindowAttributes() {
-        if dashboardGlassController?.panelWindowTintColor != nil {
-            panel.hasShadow = false
-        } else {
-            panel.hasShadow = true
-        }
+        panel.hasShadow = dashboardGlassController?.castsWindowShadow ?? false
         panel.backgroundColor = .clear
+        // 圆角随主题变化, 让系统按新的内容轮廓重算投影.
+        panel.invalidateShadow()
     }
 
     private func openDashboard(relativeTo button: NSStatusBarButton) {
