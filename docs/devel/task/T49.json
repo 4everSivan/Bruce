@@ -1,0 +1,194 @@
+{
+  "$schema": "adflow-task-card-v1",
+  "id": "T49",
+  "title": "macOS 订阅用量卡并列版式、多账号平铺与刷新失败分级",
+  "version": "0.21.0",
+  "created": "2026-12-23",
+  "milestone": "M25-看板多主题与订阅卡版式",
+  "status": "pending",
+  "branch": "feat/T49-subscription-card-layout-macos",
+  "depends_on": [],
+  "handoff": {},
+  "target": {
+    "module": "apps/macos（BruceApp/Views 订阅用量卡、MenuBarViews 装配点；BruceAppCore 订阅卡判定策略；PanelViewModelHarness / NativeLifecycleHarness）",
+    "design_doc": "docs/devel/design/03-菜单栏状态与多风格原生渲染.md",
+    "design_topic": "MenuBarIndicator",
+    "design_version": {
+      "commit": "af469637f7a510563eba569922e6b75439aec6d2",
+      "date": "2026-12-23"
+    }
+  },
+  "implements": [
+    "design/03 规则 32 订阅用量卡并列版式与刷新失败分级（macOS）",
+    "design/03 规则 24 / 25 上次成功时间与订阅状态槽（T49 修订）",
+    "design/02 规则 17 订阅刷新失败展示规范（T49 修订）",
+    "design/03 规则 13 看板只保留基础动效"
+  ],
+  "goal": "按 design/03 规则 32 把 macOS 订阅用量卡改为并列版式（40pt 徽章、额度两两并排），重做多账号收起 / 展开与刷新失败分级（部分账号 / 整个服务 / 多服务同时网络异常），Nothing 外观不变。",
+  "why": "用户 2026-12-23 在高保真样张中选定 C 并列版式，要求多账号样式重做并补齐刷新失败场景，且现行 Nothing 风格同步调整、观感保持不变。",
+  "not_doing": [
+    "不新增主题或主题切换（归 T50）；本卡只有 Nothing 外观",
+    "不改 Windows（差异登记 TD-016）与官网样张",
+    "不改额度采集、刷新调度、失败分类（failureKind）、阈值与视图模型 / 对拍契约字段",
+    "不改 Token 用量卡、Agent 用量卡、菜单栏图标与额度预警气泡",
+    "不调整 Nothing 现有橙色告警色；浅色下小字对比度偏低只如实上报"
+  ],
+  "shared": {
+    "provides": [
+      {
+        "interface": "SubscriptionCardPolicy：账号摘要、整段失败与多服务网络异常合并的纯函数；输入 SubscriptionViewModel / SubscriptionProviderSection，输出账号与窗口、布尔值与合并结果",
+        "to": "T50"
+      },
+      {
+        "interface": "订阅用量卡并列版式视图（颜色、字体、量条形状集中取自 token）",
+        "to": "T50"
+      }
+    ]
+  },
+  "prototype": "docs/assets/design/ui-subscription-columns-states.jpg",
+  "decisions": [
+    {
+      "decision": "订阅卡采用 C 并列版式：大徽章、额度两两并排；A / B 未采用",
+      "date": "2026-12-23"
+    },
+    {
+      "decision": "多账号收起态显示每个账号最紧张的窗口，超过 4 个账号保留用量最高的 4 个",
+      "date": "2026-12-23"
+    },
+    {
+      "decision": "至少 3 个服务且过半同时网络异常时，合并为一条横幅并提供「全部重试」",
+      "date": "2026-12-23"
+    },
+    {
+      "decision": "Nothing 风格的订阅卡同步采用同一版式，外观保持 Nothing 不变",
+      "date": "2026-12-23"
+    }
+  ],
+  "tasks": [
+    {
+      "id": "T49-1",
+      "title": "订阅卡判定策略下沉",
+      "capability": "BruceAppCore 新增 SubscriptionCardPolicy：accountDigest（每账号用量最高的窗口，超过 4 个保留最高的 4 个且顺序不变）、isFullyDown（单账号失败 / 全部账号失败 / 出口阻断）、sharedOutage（至少 3 个且过半整段网络异常，出口阻断不计入）、展开后失败原因去重；PanelViewModelHarness 表驱动覆盖边界。",
+      "rules": [
+        "design/03 规则 32 订阅用量卡并列版式与刷新失败分级（macOS）",
+        "design/02 规则 17 订阅刷新失败展示规范（T49 修订）"
+      ],
+      "done": false
+    },
+    {
+      "id": "T49-2",
+      "title": "并列版式与多账号平铺",
+      "capability": "新增 SubscriptionProviderSectionView：40pt 徽章 + 正文列，窗口两两并排、ownRow 与唯一窗口占满整行；余额两列；多账号收起网格与展开平铺行；标题行行尾显示上次成功时间与刷新按钮；沿用既有收放高度链路。",
+      "rules": [
+        "design/03 规则 32 订阅用量卡并列版式与刷新失败分级（macOS）",
+        "design/03 规则 24 / 25 上次成功时间与订阅状态槽（T49 修订）",
+        "design/03 规则 13 看板只保留基础动效"
+      ],
+      "done": false
+    },
+    {
+      "id": "T49-3",
+      "title": "刷新失败分级与全部重试",
+      "capability": "告警行（单行 / 两行自适应）、徽章角标、整段染色、失败账号行染色与原因、旧数据减淡、断网横幅与「全部重试」（三处装配点接入全量刷新，进行中禁用）、收起条角标与断网图标。",
+      "rules": [
+        "design/03 规则 32 订阅用量卡并列版式与刷新失败分级（macOS）",
+        "design/02 规则 17 订阅刷新失败展示规范（T49 修订）"
+      ],
+      "done": false
+    },
+    {
+      "id": "T49-4",
+      "title": "回归、渲染核对与变更记录",
+      "capability": "NativeLifecycleHarness 源码守卫锁定三处「全部重试」接入；浅 / 深色渲染核对各状态，并与改动前逐像素对比用量卡、Agent 卡；更新 CHANGELOG [Unreleased]；全量验证。",
+      "rules": [
+        "design/03 规则 32 订阅用量卡并列版式与刷新失败分级（macOS）"
+      ],
+      "done": false
+    }
+  ],
+  "acceptance": {
+    "result": null,
+    "run_id": "",
+    "user_quote": "",
+    "signoff": "",
+    "signoff_run_id": "",
+    "checks": [
+      {
+        "rule": "design/03 规则 32 订阅用量卡并列版式与刷新失败分级（macOS）",
+        "item": "常态：单账号两窗口、奇数窗口、独占行、唯一窗口与余额型",
+        "true_if": "40pt 徽章居左；窗口两两并排、量条等长；独占行与唯一窗口占满整行；余额与订阅状态两列；无文字重叠或截断",
+        "false_if": "窗口仍为单列长条；列不对齐；标签与百分比重叠；内容超出 336pt",
+        "evidence": "",
+        "result": null
+      },
+      {
+        "rule": "design/03 规则 32 订阅用量卡并列版式与刷新失败分级（macOS）",
+        "item": "多账号：收起与展开",
+        "true_if": "收起时每个账号一格并显示其用量最高的窗口，超过 4 个保留最高的 4 个且顺序不变；展开后账号平铺、与单账号同列宽；点名称可开合",
+        "false_if": "收起仍只有一条汇总；第 5 个以上账号挤出布局；展开后高度错误或内容被裁",
+        "evidence": "",
+        "result": null
+      },
+      {
+        "rule": "design/03 规则 32 订阅用量卡并列版式与刷新失败分级（macOS）",
+        "item": "断网：多数服务同时网络异常",
+        "true_if": "至少 3 个且过半时只出现一条横幅，各段保留减淡的旧数据；「全部重试」触发全量刷新，刷新中禁用；2 个服务失败或未过半时仍逐段告警；出口阻断不并入",
+        "false_if": "横幅与逐段告警同时出现；「全部重试」无反应或可重复点击；阻断被横幅掩盖",
+        "evidence": "",
+        "result": null
+      },
+      {
+        "rule": "design/03 规则 32 订阅用量卡并列版式与刷新失败分级（macOS）",
+        "item": "收起条与 Nothing 外观",
+        "true_if": "20pt 徽章、失败角标与减淡量条，标题行高度不变；字体、阈值色、方角分段、1px 细线与橙色告警沿用现状；用量卡与 Agent 卡逐像素不变",
+        "false_if": "标题行变高；出现渐变、阴影、圆角量条或新色值；其他卡片发生变化",
+        "evidence": "",
+        "result": null
+      },
+      {
+        "rule": "design/03 规则 24 / 25 上次成功时间与订阅状态槽（T49 修订）",
+        "item": "旧数据与订阅状态",
+        "true_if": "带上次成功时间的数据在标题行 / 账号行标注时间，量条减淡、数值为次级色；有告警时不再重复「订阅状态」；无告警时态名与点色不变",
+        "false_if": "旧数据与实时数据外观相同；时间缺失或重复出现；直出英文状态码",
+        "evidence": "",
+        "result": null
+      },
+      {
+        "rule": "design/02 规则 17 订阅刷新失败展示规范（T49 修订）",
+        "item": "刷新失败：部分账号、整个服务、出口阻断",
+        "true_if": "部分失败只标记失败账号并写明该账号原因；整个服务失败时整段染色并给出标题、原因、去设置 / 重试；出口阻断优先且为重测；长原因换行不截断",
+        "false_if": "健康账号被染色；原因缺失或被省略号截断；阻断与失败同时告警；空数据显示为橙色",
+        "evidence": "",
+        "result": null
+      },
+      {
+        "rule": "design/03 规则 13 看板只保留基础动效",
+        "item": "动效",
+        "true_if": "只沿用既有展开 / 收起高度过渡，无新增动画",
+        "false_if": "出现新的循环、入场或数值动画",
+        "evidence": "",
+        "result": null
+      },
+      {
+        "item": "全量测试",
+        "true_if": "新增与既有单测、zsh scripts/verify-local.sh 全部通过，退出码为 0；CHANGELOG [Unreleased] 已记录",
+        "false_if": "存在任何测试失败、未运行或未记录的缺口",
+        "evidence": "",
+        "result": null
+      }
+    ]
+  },
+  "sync": {
+    "commit": "",
+    "tag": ""
+  },
+  "seal": {
+    "contract": 1
+  },
+  "gate": {
+    "tool": "adflow-verify",
+    "version": "1.11.0",
+    "ran_at": "",
+    "exit_code": null
+  }
+}

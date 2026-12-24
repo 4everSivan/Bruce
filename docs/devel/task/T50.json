@@ -1,0 +1,171 @@
+{
+  "$schema": "adflow-task-card-v1",
+  "id": "T50",
+  "title": "macOS 看板主题引擎与原生 / 石墨 / 松绿三套主题",
+  "version": "0.21.0",
+  "created": "2026-12-23",
+  "milestone": "M25-看板多主题与订阅卡版式",
+  "status": "pending",
+  "branch": "feat/T50-dashboard-themes-macos",
+  "depends_on": [
+    "T49"
+  ],
+  "handoff": {},
+  "target": {
+    "module": "apps/macos（BruceOnboardingCore 界面风格偏好；BruceApp 主题引擎、看板视图与面板材质；设置中心与首次引导）",
+    "design_doc": "docs/devel/design/03-菜单栏状态与多风格原生渲染.md",
+    "design_topic": "MenuBarIndicator",
+    "design_version": {
+      "commit": "af469637f7a510563eba569922e6b75439aec6d2",
+      "date": "2026-12-23"
+    }
+  },
+  "implements": [
+    "design/03 规则 33 看板多主题 Nothing / 原生 / 石墨 / 松绿（macOS）",
+    "design/03 规则 27 界面风格：Nothing 为默认（T50 修订）",
+    "design/04 通用页「界面风格」行（T50 修订）",
+    "design/10 R5 Step 3 界面风格选择（T50 修订）"
+  ],
+  "goal": "按 design/03 规则 33 引入 ThemeSpec 主题引擎并落地原生 / 石墨 / 松绿三套主题，设置中心与首次引导可选，默认 Nothing 且 Nothing 逐像素不变。",
+  "why": "用户 2026-12-23 确认三套主题样张与 SF Mono 数字方案，要求在现有布局上提供多主题选择。",
+  "not_doing": [
+    "不改看板布局、交互与数据；主题只换颜色、材质、圆角、字体与图形样式",
+    "不恢复经典 / 旧版液态玻璃，不迁移旧偏好到新主题",
+    "不改 Windows 与官网（差异登记 TD-016）",
+    "菜单栏图标、额度预警气泡与设置窗口外观不随主题变化"
+  ],
+  "shared": {
+    "uses": [
+      {
+        "interface": "SubscriptionCardPolicy 与订阅用量卡并列版式视图",
+        "from": "T49"
+      }
+    ]
+  },
+  "prototype": "docs/assets/design/ui-dashboard-themes-light.jpg",
+  "decisions": [
+    {
+      "decision": "新增原生、石墨、松绿三套主题，保持现有布局；Nothing 仍为默认",
+      "date": "2026-12-23"
+    },
+    {
+      "decision": "三套新主题的数字统一使用 SF Mono",
+      "date": "2026-12-23"
+    },
+    {
+      "decision": "不加入控制中心式模块",
+      "date": "2026-12-23"
+    }
+  ],
+  "tasks": [
+    {
+      "id": "T50-1",
+      "title": "主题引擎接入且 Nothing 零变化",
+      "capability": "新增 ThemeSpec 与 Environment 下发，看板各视图的颜色、字体、圆角与图形样式改为取自 ThemeSpec；Nothing 取值与现状一致，接入前后逐像素对比。",
+      "rules": [
+        "design/03 规则 33 看板多主题 Nothing / 原生 / 石墨 / 松绿（macOS）",
+        "design/03 规则 27 界面风格：Nothing 为默认（T50 修订）"
+      ],
+      "done": false
+    },
+    {
+      "id": "T50-2",
+      "title": "三套主题与面板材质",
+      "capability": "落地 native / graphite / pine 取值；原生在 macOS 26+ 使用整块面板一层系统玻璃，更早系统或降低透明度时回退中性实色；另两套为实色。",
+      "rules": [
+        "design/03 规则 33 看板多主题 Nothing / 原生 / 石墨 / 松绿（macOS）",
+        "design/03 规则 27 界面风格：Nothing 为默认（T50 修订）"
+      ],
+      "done": false
+    },
+    {
+      "id": "T50-3",
+      "title": "偏好、设置与首次引导",
+      "capability": "InterfaceStylePreference 增加三个取值，旧值与未知值解析为 nothing；设置中心「界面风格」与首次引导改为四选一，即时生效并落盘。",
+      "rules": [
+        "design/03 规则 27 界面风格：Nothing 为默认（T50 修订）",
+        "design/04 通用页「界面风格」行（T50 修订）",
+        "design/10 R5 Step 3 界面风格选择（T50 修订）"
+      ],
+      "done": false
+    },
+    {
+      "id": "T50-4",
+      "title": "回归、对比度与变更记录",
+      "capability": "偏好解析 / 迁移 / 回退单测；四套主题 × 浅深色渲染核对与对比度抽测；更新 CHANGELOG [Unreleased]；全量验证。",
+      "rules": [
+        "design/03 规则 33 看板多主题 Nothing / 原生 / 石墨 / 松绿（macOS）"
+      ],
+      "done": false
+    }
+  ],
+  "acceptance": {
+    "result": null,
+    "run_id": "",
+    "user_quote": "",
+    "signoff": "",
+    "signoff_run_id": "",
+    "checks": [
+      {
+        "rule": "design/03 规则 33 看板多主题 Nothing / 原生 / 石墨 / 松绿（macOS）",
+        "item": "四套主题 × 浅 / 深色",
+        "true_if": "三套新主题与定稿样张一致，布局与 Nothing 完全相同；文字对比度不低于 4.5:1",
+        "false_if": "任一主题改变布局；文字与底色对比不足；出现主题名布局分支",
+        "evidence": "",
+        "result": null
+      },
+      {
+        "rule": "design/03 规则 33 看板多主题 Nothing / 原生 / 石墨 / 松绿（macOS）",
+        "item": "原生主题回退",
+        "true_if": "macOS 26+ 为系统玻璃；macOS 14–25 或降低透明度时为中性实色且可读",
+        "false_if": "低版本崩溃、透底或文字不可读",
+        "evidence": "",
+        "result": null
+      },
+      {
+        "rule": "design/03 规则 27 界面风格：Nothing 为默认（T50 修订）",
+        "item": "Nothing 与旧偏好",
+        "true_if": "Nothing 接入前后逐像素一致（面板圆角抗锯齿除外）；classic / liquidGlass / 未知值解析为 nothing，默认为 nothing",
+        "false_if": "Nothing 观感变化；旧值被映射到新主题；升级后风格被改动",
+        "evidence": "",
+        "result": null
+      },
+      {
+        "rule": "design/04 通用页「界面风格」行（T50 修订）",
+        "item": "设置中心切换",
+        "true_if": "四选一即时生效并在重启后保持；不再显示「敬请期待」",
+        "false_if": "切换需重启、未落盘或仍为静态文字",
+        "evidence": "",
+        "result": null
+      },
+      {
+        "rule": "design/10 R5 Step 3 界面风格选择（T50 修订）",
+        "item": "首次引导选择",
+        "true_if": "Step 3 可选四套主题，选择后立即生效并落盘",
+        "false_if": "仍只有 Nothing 或选择不生效",
+        "evidence": "",
+        "result": null
+      },
+      {
+        "item": "全量测试",
+        "true_if": "新增与既有单测、zsh scripts/verify-local.sh 全部通过，退出码为 0；CHANGELOG [Unreleased] 已记录",
+        "false_if": "存在任何测试失败、未运行或未记录的缺口",
+        "evidence": "",
+        "result": null
+      }
+    ]
+  },
+  "sync": {
+    "commit": "",
+    "tag": ""
+  },
+  "seal": {
+    "contract": 1
+  },
+  "gate": {
+    "tool": "adflow-verify",
+    "version": "1.11.0",
+    "ran_at": "",
+    "exit_code": null
+  }
+}
