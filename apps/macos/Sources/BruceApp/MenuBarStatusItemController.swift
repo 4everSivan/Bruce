@@ -194,6 +194,7 @@ final class MenuBarStatusItemController: NSObject, NSWindowDelegate, AppearanceT
         logger.info("status item window visible=\(windowVisible, privacy: .public)")
 
         let rootView = MenuBarDashboardView(
+            hostWindow: panel,
             openSettings: { [weak self] in
                 // 打开设置前先关面板, 避免 statusBar 层级面板浮在设置窗口之上.
                 self?.closeDashboard(restorePreviousFrontmostApp: false)

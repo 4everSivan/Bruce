@@ -91,7 +91,8 @@ struct NativeLifecycleHarness {
         try appearanceTransitionCoreAnimationWipeRendersTopToBottom()
         try hostTimezoneGuardStartupOrderSourceGuards()
         try subscriptionReorderEngineAndOverlayGuards()
-        print("Native lifecycle tests passed: 28")
+        try subscriptionReorderDashboardIntegrationGuards()
+        print("Native lifecycle tests passed: 29")
     }
 
     /// C271 / T50: 旧风格退役、主题取值口径、Tab 页标题上移与 Hero 静态辉光的源码守卫.
@@ -119,6 +120,7 @@ struct NativeLifecycleHarness {
             "MenuBarViews", "Views/PanelCardContainer", "Views/UsageHeroCard",
             "Views/HourlyLineCard", "Views/SubscriptionCard", "Views/SubscriptionCardComponents",
             "Views/SubscriptionProviderSectionView", "Views/SubscriptionEmptyCard",
+            "SubscriptionReorderInteraction",
         ]
         for name in dashboardViews {
             let source = try String(
@@ -367,6 +369,103 @@ struct NativeLifecycleHarness {
                 try expect(!source.contains(branch), "T53: \(name) 不得按主题名分支 (\(branch))")
             }
         }
+    }
+
+    /// T54: 仪表盘订阅卡长按排序接入、设置页订阅排序入口退役与菜单栏指标排序兼容守卫.
+    private static func subscriptionReorderDashboardIntegrationGuards() throws {
+        let macos = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+
+        func source(_ relativePath: String) throws -> String {
+            try String(
+                contentsOf: macos.appendingPathComponent(relativePath),
+                encoding: .utf8
+            )
+        }
+
+        let menuBarViews = try source("Sources/BruceApp/MenuBarViews.swift")
+        let subscriptionCard = try source("Sources/BruceApp/Views/SubscriptionCard.swift")
+        let interaction = try source("Sources/BruceApp/SubscriptionReorderInteraction.swift")
+        let controller = try source("Sources/BruceApp/MenuBarStatusItemController.swift")
+        let settingsPane = try source("Sources/BruceApp/SettingsView+SubscriptionPane.swift")
+        let menuBarMetrics = try source("Sources/BruceApp/SettingsView+MenuBarMetrics.swift")
+        let liveReorder = try source("Sources/BruceApp/LiveReorderDropDelegate.swift")
+        let presentationPolicy = try source("Sources/BruceAppCore/SubscriptionPresentationPolicy.swift")
+
+        // 1. MenuBarViews 三处 SubscriptionCard 装配点全部接入顺序、持久化回调与承载窗口.
+        let cardCount = menuBarViews.components(separatedBy: "SubscriptionCard(\n").count - 1
+        let callbackCount = menuBarViews.components(separatedBy: "onReorderProviders:").count - 1
+        let orderCount = menuBarViews
+            .components(separatedBy: "subscriptionProviderOrder: coordinator.subscriptionProviderOrder").count - 1
+        let hostWindowCount = menuBarViews.components(separatedBy: "hostWindow: hostWindow").count - 1
+        let persistCount = menuBarViews
+            .components(separatedBy: "coordinator.setSubscriptionProviderOrder(order)").count - 1
+        try expect(
+            cardCount >= 3 && callbackCount == cardCount && orderCount == cardCount
+                && hostWindowCount == cardCount && persistCount == cardCount,
+            "T54: 每处 SubscriptionCard 必须接入顺序、排序回调与承载窗口: cards=\(cardCount) callback=\(callbackCount) order=\(orderCount) host=\(hostWindowCount) persist=\(persistCount)"
+        )
+        try expect(
+            controller.contains("hostWindow: panel")
+                && menuBarViews.contains("let hostWindow: NSWindow?"),
+            "T54: MenuBarStatusItemController 必须把面板窗口注入 MenuBarDashboardView"
+        )
+
+        // 2. SubscriptionCard / 交互宿主接入引擎、无损合并与安全取消.
+        try expect(
+            subscriptionCard.contains("SubscriptionReorderEngine")
+                && subscriptionCard.contains("SubscriptionReorderInteractionHost(")
+                && subscriptionCard.contains("SubscriptionInsertionLineView(")
+                && subscriptionCard.contains("SubscriptionArmingProgressBar(")
+                && subscriptionCard.contains("updateGating(")
+                && subscriptionCard.contains("reorderEngine.cancel()")
+                && subscriptionCard.contains("collapsedMiniItem(")
+                && subscriptionCard.contains("verticalSectionItem("),
+            "T54: SubscriptionCard 必须接入纵/横排序引擎、插入线、蓄力条与安全取消"
+        )
+        try expect(
+            interaction.contains("SubscriptionReorderPolicy.mergedProviderOrder(")
+                && interaction.contains("SubscriptionReorderLayout.reorderedRects(")
+                && interaction.contains("configuration.onReorder(merged)")
+                && interaction.contains("matching: [.mouseMoved, .leftMouseDown, .leftMouseUp]")
+                && interaction.contains("containsControl(at:"),
+            "T54: 拖拽交互宿主必须无损合并回写顺序并排除卡内交互控件"
+        )
+
+        // 3. 设置页订阅排序入口彻底退役, 只读对齐订阅顺序.
+        for token in [
+            "line.3.horizontal",
+            ".draggable(",
+            "LiveReorderDropDelegate",
+            "func moveSubscriptionProvider",
+            "move: moveSubscriptionProvider",
+            "按住拖拽以调整在仪表盘的展示顺序",
+        ] {
+            try expect(
+                !settingsPane.contains(token),
+                "T54: SettingsView+SubscriptionPane.swift 不得残留旧排序入口: \(token)"
+            )
+        }
+        try expect(
+            settingsPane.contains("visibleSubscriptionProviders")
+                && settingsPane.contains("model.subscriptionProviderOrder"),
+            "T54: 设置页订阅列表仍须按 subscriptionProviderOrder 只读对齐展示"
+        )
+
+        // 4. 菜单栏指标排序与兼容纯函数保留.
+        try expect(
+            liveReorder.contains("struct LiveReorderDropDelegate")
+                && menuBarMetrics.contains("LiveReorderDropDelegate<MenuBarMetric>")
+                && menuBarMetrics.contains(".draggable(metric.rawValue)"),
+            "T54: LiveReorderDropDelegate 必须继续服务菜单栏指标拖拽排序"
+        )
+        try expect(
+            presentationPolicy.contains("static func reordered<T: Equatable>"),
+            "T54: SubscriptionPresentationPolicy.reordered 必须保留兼容"
+        )
     }
 
     /// C187: 仪表盘/气泡跳转设置中心的顺序固定为 关闭面板 → 写入深链 → 打开设置，

@@ -83,7 +83,17 @@ struct MeterBar: View {
         motionSuppressed ? nil : .easeOut(duration: revealing ? 0.17 : 0.22)
     }
 
+    @ViewBuilder
     var body: some View {
+        if amountDetailText != nil {
+            // 有金额明细的量条可悬停/点击固定, 长按排序手势应放行该区域交互.
+            meterCore.subscriptionReorderExcludeControl()
+        } else {
+            meterCore
+        }
+    }
+
+    private var meterCore: some View {
         ZStack {
             meter.opacity(showsDetail ? 0.18 : 1)
 
@@ -291,6 +301,7 @@ struct ProviderRefreshButton: View {
         .disabled(!presentation.isEnabled)
         .accessibilityLabel(presentation.accessibilityLabel)
         .accessibilityHint(presentation.accessibilityHint)
+        .subscriptionReorderExcludeControl()
     }
 }
 

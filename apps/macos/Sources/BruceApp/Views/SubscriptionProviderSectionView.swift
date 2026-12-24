@@ -24,6 +24,9 @@ struct SubscriptionProviderSectionView: View {
     @Environment(\.theme) private var theme
     @Environment(\.motionSuppressed) private var motionSuppressed
     @State private var expanded: Bool
+    /// T54: 多账号展开态可由外层持有 (仪表盘订阅卡可据此渲染一致的浮出副本);
+    /// nil 时退回内部 `@State`.
+    private let expandedBinding: Binding<Bool>?
     /// 展开态账号列表的自然高度 (C148).
     @State private var accountsHeight: CGFloat = 0
     /// 收起态账号摘要的自然高度 (C148).
@@ -36,7 +39,8 @@ struct SubscriptionProviderSectionView: View {
         refreshControl: ProviderRefreshControl? = nil,
         onOpenSettings: @escaping () -> Void = {},
         panelVisible: Bool = true,
-        initiallyExpanded: Bool = false
+        initiallyExpanded: Bool = false,
+        expandedBinding: Binding<Bool>? = nil
     ) {
         self.section = section
         self.isFirst = isFirst
@@ -44,10 +48,23 @@ struct SubscriptionProviderSectionView: View {
         self.refreshControl = refreshControl
         self.onOpenSettings = onOpenSettings
         self.panelVisible = panelVisible
+        self.expandedBinding = expandedBinding
         _expanded = State(initialValue: initiallyExpanded)
     }
 
     // MARK: 派生状态
+
+    private var isExpanded: Bool {
+        expandedBinding?.wrappedValue ?? expanded
+    }
+
+    private func toggleExpanded() {
+        if let expandedBinding {
+            expandedBinding.wrappedValue.toggle()
+        } else {
+            expanded.toggle()
+        }
+    }
 
     /// 是否为纯余额型 Provider (无周期窗口, 且具备余额数据; 如 DeepSeek).
     private var isBalanceBased: Bool {
@@ -165,7 +182,7 @@ struct SubscriptionProviderSectionView: View {
             Spacer(minLength: 6)
             // C224 / T49: 旧数据的时间紧邻刷新按钮, 展开后的账号行放在同一位置.
             if let text = SubscriptionCardPolicy.headerLastSuccessText(
-                for: section, isExpanded: expanded
+                for: section, isExpanded: isExpanded
             ) {
                 LastSuccessLabel(text: text)
             }
@@ -184,7 +201,7 @@ struct SubscriptionProviderSectionView: View {
     private var nameControl: some View {
         if section.isMultiAccount {
             Button {
-                expanded.toggle()
+                toggleExpanded()
             } label: {
                 HStack(spacing: 4) {
                     Text(section.name)
@@ -193,13 +210,14 @@ struct SubscriptionProviderSectionView: View {
                     Image(systemName: "chevron.down")
                         .font(.system(size: 8))
                         .foregroundStyle(theme.quiet)
-                        .rotationEffect(.degrees(expanded ? 180 : 0))
+                        .rotationEffect(.degrees(isExpanded ? 180 : 0))
                 }
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .fixedSize()
-            .accessibilityHint(expanded ? "收起账号" : "展开账号")
+            .accessibilityHint(isExpanded ? "收起账号" : "展开账号")
+            .subscriptionReorderExcludeControl()
         } else {
             Text(section.name)
                 .font(theme.font(.name, instrument: .system(size: 11, weight: .semibold)))
@@ -245,10 +263,10 @@ struct SubscriptionProviderSectionView: View {
     }
 
     // C148: 两种状态的正文都保持自然高度, 容器高度只跟当前状态走一个数值,
-    // 由 `.animation(value: expanded)` 插值 —— 展开与收起都是单向行程.
+    // 由 `.animation(value: isExpanded)` 插值 —— 展开与收起都是单向行程.
     private var multiAccountContent: some View {
         ZStack(alignment: .top) {
-            if expanded {
+            if isExpanded {
                 accountRows
                     .padding(.top, 3)
                     .readingNaturalHeight(into: $accountsHeight)
@@ -262,11 +280,11 @@ struct SubscriptionProviderSectionView: View {
             }
         }
         .frame(
-            height: DashboardSwapHeight.target(measured: expanded ? accountsHeight : digestHeight),
+            height: DashboardSwapHeight.target(measured: isExpanded ? accountsHeight : digestHeight),
             alignment: .top
         )
         .clipShape(SideRelaxedClip(dx: SubscriptionCardLayout.tintOutset))
-        .animation(motionSuppressed ? nil : DashboardMotionTiming.contentResizeCurve, value: expanded)
+        .animation(motionSuppressed ? nil : DashboardMotionTiming.contentResizeCurve, value: isExpanded)
     }
 
     /// 展开态: 账号平铺成行, 与单账号段同列宽; 只有部分账号失败时才逐行染色.
@@ -396,6 +414,7 @@ private struct IssueLine: View {
         }
         .font(theme.font(.microStrong, instrument: .system(size: 9, weight: .medium)))
         .fixedSize()
+        .subscriptionReorderExcludeControl()
     }
 }
 

@@ -74,6 +74,8 @@ struct MenuBarDashboardView: View {
         ThemeSpec(coordinator.resolvedTheme, colorScheme: colorScheme)
     }
 
+    /// T54: 承载面板窗口 (由 MenuBarStatusItemController 注入), 供订阅卡浮出子 NSPanel 挂载.
+    let hostWindow: NSWindow?
     let openSettings: @MainActor () -> Void
     /// C157: 空态卡「添加订阅」直达设置「订阅额度」页.
     let openSubscriptionSettings: @MainActor () -> Void
@@ -468,7 +470,12 @@ struct MenuBarDashboardView: View {
                             coordinator.requestedEgressSettings = true
                             openSubscriptionSettings()
                         },
-                        panelVisible: model.dashboardPanelVisible
+                        panelVisible: model.dashboardPanelVisible,
+                        subscriptionProviderOrder: coordinator.subscriptionProviderOrder,
+                        onReorderProviders: { order in
+                            coordinator.setSubscriptionProviderOrder(order)
+                        },
+                        hostWindow: hostWindow
                     )
                 }
             } else if let empty = panel.subscriptionEmpty {
@@ -526,7 +533,12 @@ struct MenuBarDashboardView: View {
                         coordinator.requestedEgressSettings = true
                         openSubscriptionSettings()
                     },
-                    panelVisible: model.dashboardPanelVisible
+                    panelVisible: model.dashboardPanelVisible,
+                    subscriptionProviderOrder: coordinator.subscriptionProviderOrder,
+                    onReorderProviders: { order in
+                        coordinator.setSubscriptionProviderOrder(order)
+                    },
+                    hostWindow: hostWindow
                 )
             }
         } else if let hourly = panel.hourly {
@@ -638,7 +650,12 @@ struct MenuBarDashboardView: View {
                             coordinator.requestedEgressSettings = true
                             openSubscriptionSettings()
                         },
-                        panelVisible: model.dashboardPanelVisible
+                        panelVisible: model.dashboardPanelVisible,
+                        subscriptionProviderOrder: coordinator.subscriptionProviderOrder,
+                        onReorderProviders: { order in
+                            coordinator.setSubscriptionProviderOrder(order)
+                        },
+                        hostWindow: hostWindow
                     )
                 }
             } else if let empty = panel.subscriptionEmpty {
