@@ -5,7 +5,7 @@
   "version": "0.21.0",
   "created": "2026-12-24",
   "milestone": "M27-仪表盘订阅卡片拖拽排序",
-  "status": "pending",
+  "status": "in_progress",
   "branch": "feat/T54-dashboard-subscription-reorder-macos",
   "depends_on": [
     "T53"
@@ -148,5 +148,6 @@
     "version": "1.11.0",
     "ran_at": "",
     "exit_code": null
-  }
+  },
+  "owner": "zcode"
 }
