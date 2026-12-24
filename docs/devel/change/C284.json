@@ -1,0 +1,138 @@
+{
+  "$schema": "adflow-change-card-v1",
+  "id": "C284",
+  "title": "macOS 订阅卡出口国家样式调整为 40pt 品牌徽章右下角 14pt 柔化圆形国旗角标",
+  "version": "0.21.0",
+  "created": "2026-12-24",
+  "type": "Enhancement",
+  "status": "in_progress",
+  "branch": "fix/C284-egress-flag-corner-badge",
+  "is_hotfix": false,
+  "handoff": {
+    "tested": {
+      "snapshot": "4c5a5404f277a21348ca0e957b55c94087cf60772d67dd2d5805a6604dc4b7a2",
+      "run_id": "local-20261224-221300",
+      "checks": "c5ea49e775acb63165f32d498de8056ff73d1fb38829a80970d83e96cf6d910a",
+      "head": "16312cfe3fe56401b03031e5aad5a608ab610630"
+    },
+    "next_action": "请用户确认验收（如需先实机目视确认，可按授权构建安装 /Applications/Bruce.app 后再签收）；通过后同步 verified、回写 design/11 与 CHANGELOG 并收口 closed",
+    "blockers": [],
+    "unverified": [
+      "macOS 真机 Bruce.app 面板实机目视验收（四套主题 × 深/浅模式下 14pt 柔化圆形国旗角标、悬停脱敏 IP 提示、阻断态自动切为 ! 角标）"
+    ],
+    "ruled_out": [],
+    "pending_decisions": [],
+    "checkpoint": {
+      "branch": "fix/C284-egress-flag-corner-badge",
+      "head": "16312cfe3fe56401b03031e5aad5a608ab610630",
+      "snapshot": "4c5a5404f277a21348ca0e957b55c94087cf60772d67dd2d5805a6604dc4b7a2"
+    }
+  },
+  "target": {
+    "module": "macOS 仪表盘订阅卡片（BruceAppCore 出口国旗角标展示策略与矢量国旗目录；BruceApp 品牌徽章右下角 14pt 柔化圆形国旗角标与订阅卡段头；PanelViewModelHarness / NativeLifecycleHarness）",
+    "design_doc": "docs/devel/design/11-网络出口国家校验.md",
+    "design_topic": "NetworkEgressCountry",
+    "design_version": {
+      "commit": "9db75d7339d52ec65ba3d6e03f934dfacafc053c",
+      "date": "2026-12-23"
+    }
+  },
+  "implements": [
+    "design/11 §3.2 菜单栏仪表盘订阅卡出口国家展示与阻断视觉规则"
+  ],
+  "related": [
+    {
+      "id": "T23",
+      "reason": "首次引入订阅卡出口国家校验及标题行裸国旗 Emoji 展示，本卡将其升级为与四套主题协调的徽章国旗角标"
+    },
+    {
+      "id": "T49",
+      "reason": "确立订阅用量卡 40pt 品牌徽章居左并列版式与右下角透空告警角标（IssueBadge），本卡复用同一角位与透空环语法"
+    },
+    {
+      "id": "C283",
+      "reason": "完成订阅卡拖拽同心视觉、悬停刷新按钮与三列单行排布打磨，本卡基于最新订阅卡版式继续收敛出口国家样式"
+    }
+  ],
+  "why": "现行仪表盘订阅卡在标题行直接输出裸彩色国旗 Emoji，在深色模式与克制色系（尤其是石墨、Nothing 与原生主题）下亮度偏跳且与周边字阶/胶囊不协调。经交互对比原型（local/egress-country-style-demo.html）确认选用方案 E（40pt 品牌徽章右下角 14pt 柔化圆形国旗角标，形态=flag_circle · 位置=br · 饱和度=soft），既保留国旗直觉与纵向对齐，又彻底释放标题行空间。",
+  "not_doing": [
+    "不改动 Windows 端订阅卡出口国旗样式（按用户确认本次仅改 macOS 端）",
+    "不改动设置中心「出口IP检查」页、预警微气泡的 EgressPresentationInfo.badgeText 文案与订阅卡收起态迷你摘要",
+    "不改动网络出口探测逻辑、代理端口校验策略或 Collector 输出数据结构"
+  ],
+  "changes": [
+    {
+      "scope": "BruceAppCore 出口角标策略与常用国家矢量国旗目录",
+      "before": "订阅卡视图直接读取 egress.badgeText / EgressCountryGroups.flagEmoji 在标题行拼装裸 Emoji，阻断态仍与标题行共存，且缺少统一矢量国旗目录",
+      "after": "新增 EgressFlagBadgePolicy 与 EgressFlagArtwork：统一判定 40pt 品牌徽章右下角槽位呈现（告警态 ! 绝对优先于国旗角标；放行且具备有效两位 ISO 国家码时展示国旗角标；未分组或阻断态不展示静默放行国旗），并内置常用代理出口国家精绘矢量国旗规格，其余 ISO 两位国家自动回退至圆形裁切柔化 Emoji",
+      "impact": "BruceAppCore 策略层与 macOS 订阅卡视图"
+    },
+    {
+      "scope": "macOS 订阅卡 40pt 品牌徽章右下角 14pt 柔化圆形国旗角标与标题行清理",
+      "before": "SubscriptionProviderSectionView 在标题行 head 内渲染裸 12pt 国旗 Emoji（egressFlag），在深色/浅色下存在过曝、白边与基线错位",
+      "after": "移除标题行 egressFlag，将出口国家下沉至 40pt ProviderBrandBadge 右下角：以 14pt 圆形柔化微国旗（饱和度 0.68、对比度 0.93、深浅微压暗与 0.75pt 微内描边）叠加 2pt 同心 destinationOut 透空环呈现；悬停国旗角标保留完整脱敏 IP 提示；存在出口阻断或刷新失败告警时，右下角自动由既有 IssueBadge（!）接管，避免双角标叠加",
+      "impact": "macOS 仪表盘订阅用量卡四套主题 × 深/浅模式"
+    }
+  ],
+  "design": {
+    "modified": true,
+    "rule_diff": {
+      "before": "design/11 §3.2：受保护且校验匹配的服务，在标题行尾展示纯国旗 Emoji 低对比度半透明微胶囊；阻断态标题行仍保留目标出口国旗",
+      "after": "design/11 §3.2（macOS）：受保护且校验匹配的服务，不在标题行堆叠国旗 Emoji，改在 40pt 品牌徽章右下角以 14pt 柔化圆形国旗角标（常用国家精绘矢量 + 其余 ISO 国家圆形裁切柔化 Emoji，2pt destinationOut 透空环与 0.75pt 微内描边）呈现，悬停提示脱敏出口 IP；存在出口阻断或刷新失败告警时，右下角由橙色 ! 告警角标接管，阻断原因与国家对比由告警行及悬停提示承载"
+    }
+  },
+  "verification": {
+    "result": null,
+    "run_id": "local-20261224-221300",
+    "user_quote": "",
+    "signoff": "",
+    "signoff_run_id": "",
+    "checks": [
+      {
+        "item": "全量测试",
+        "true_if": "zsh scripts/verify-local.sh 全部通过（Exit 0），含本卡新增的出口角标策略与矢量国旗目录单元测试",
+        "false_if": "存在任何构建、单测、clippy 或门禁脚本失败",
+        "evidence": "zsh scripts/verify-local.sh 全部通过（Exit 0，耗时 2m43s，日志 local/C284-verify-local.log）：Rust fmt/test/clippy 通过；Collector fixture 53 文件 0 泄密；macOS 全部 20 个 XCTest 套件通过（含 PanelViewModelHarness 76/76 + 新增 EgressFlagBadgePolicyCases 6 组用例、NativeLifecycleHarness 31/31、DashboardGlassSurfaceHarness 12/12、RefreshSchedulerHarness 4/4、BruceOnboardingCoreHarness 通过）；Widget 性能 5/5 与 Node 契约单测 36/36 全绿",
+        "result": true
+      },
+      {
+        "rule": "design/11 §3.2",
+        "item": "出口角标展示策略、阻断让位优先级与常用国家矢量/回退覆盖",
+        "true_if": "PanelViewModelHarness 断言：未分组返回 .none；放行态返回 .countryFlag（含规范化大写国家码与脱敏 IP 悬停文案）；出口阻断或刷新失败告警时返回 .issue 让位给 !；常用出口国家均具备精绘矢量定义且非常用有效 ISO 国家正确回退至国旗 Emoji，非法代码 fail-closed 返回 .none",
+        "false_if": "阻断态仍同时叠加国旗与 !、未分组出现角标、常用国家缺矢量或非常用国家空白/崩溃",
+        "evidence": "PanelViewModelHarness 运行新增 EgressFlagBadgePolicyCases 全部通过（0.139s）：覆盖未分组返回 .none、放行态归一化国家码与脱敏 IP 提示、阻断/刷新失败态 .issue 绝对优先且阻断无告警 fail-closed 返回 .none、26 个内置 VectorCountry（含 JP/US/SG/GB/DE/KR）ISO 合法性校验、非常用 ISO 国家（IS/ZA/TR/NZ/MX）回退 Emoji 及非法代码返回 .none",
+        "result": true
+      },
+      {
+        "rule": "design/03 规则 33 / T50",
+        "item": "订阅卡视图零主题名分支且标题行不再渲染裸国旗 Emoji",
+        "true_if": "NativeLifecycleHarness 全部守卫通过（新增角标组件不含主题名分支）；SubscriptionProviderSectionView 标题行不再含 egressFlag，40pt 徽章挂载统一右下角角标修饰器，悬停提示与无障碍语义完整",
+        "false_if": "视图出现按主题名硬编码分支、标题行残留裸国旗或丢弃悬停脱敏 IP 提示",
+        "evidence": "NativeLifecycleHarness 31/31 通过（0.494s）：dashboardViews 新增 Views/EgressFlagCornerBadge 确认零主题名分支；egressFlagCornerBadgeSourceGuards 确认 SubscriptionProviderSectionView 移除标题行 egressFlag 并接入 ProviderLogoCornerBadge 与 EgressFlagBadgePolicy，EgressFlagCornerBadge 落实 14pt 直径、2pt 同心 destinationOut 透空环、矢量 Canvas 绘制与 .help(tooltip)",
+        "result": true
+      },
+      {
+        "item": "相邻功能：EgressPresentationInfo.badgeText 与收起态迷你摘要",
+        "true_if": "PanelViewModelHarness 与 RefreshSchedulerHarness 中 EgressPresentationInfo.badgeText（含预警微气泡）与订阅卡收起态阻断角标行为与改动前完全一致",
+        "false_if": "预警气泡徽标文案变更或收起态迷你摘要出现意外国旗/回归",
+        "evidence": "PanelViewModelHarness 既有用例（egressStateMapsWithoutAffectingUnmanagedProviders / statusBubbleAlertPolymorphismAndEgressEvaluation）与 RefreshSchedulerHarness 4/4（含 RefreshSchedulerQuotaAlertTests / RefreshSchedulerEgressRetryTests）全部通过，未改动 EgressPresentationInfo.badgeText 与 SubscriptionCard 收起态迷你摘要",
+        "result": true
+      }
+    ]
+  },
+  "sync": {
+    "design_pinned": false,
+    "commit": "",
+    "tag": ""
+  },
+  "seal": {
+    "contract": 1
+  },
+  "gate": {
+    "tool": "adflow-verify",
+    "version": "1.11.0",
+    "ran_at": "",
+    "exit_code": null
+  },
+  "owner": "antigravity"
+}
