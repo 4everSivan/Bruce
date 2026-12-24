@@ -1,0 +1,161 @@
+{
+  "$schema": "adflow-task-card-v1",
+  "id": "T51",
+  "title": "用量历史台账时区一致性、跨时区窗口重基与迁移自愈",
+  "version": "0.21.0",
+  "created": "2026-12-24",
+  "milestone": "M26-用量台账时区一致性与宿主时区防护",
+  "status": "pending",
+  "branch": "feat/T51-history-timezone-consistency",
+  "depends_on": [],
+  "handoff": {},
+  "target": {
+    "module": "core/collector（collector-history 台账 schema/迁移/合并/投影、collector-domain 信息级诊断码、collector-application 台账编排）、tests/fixtures/bridge（信息级诊断共享清单）、apps/macos（BruceAppCore BridgeDiagnostic 信息级清单同步）",
+    "design_doc": "docs/devel/design/01-数据采集与多模型计费引擎.md",
+    "design_topic": "TokenUsage",
+    "design_version": {
+      "commit": "70b8f695177600a9023764ff54d1598b6b7b74e4",
+      "date": "2026-12-24"
+    }
+  },
+  "implements": [
+    "design/01 §7.3 数据形态与 v2→v3 迁移（T51）",
+    "design/01 §7.3 合并语义 6（时区切换与迁移自愈窗口重基）",
+    "design/01 规则 3 来源诊断分级（C198 / C200）"
+  ],
+  "related": [
+    {
+      "id": "T26",
+      "reason": "建立 usage-history-v1.sqlite 单调合并历史台账基线"
+    },
+    {
+      "id": "C199",
+      "reason": "引入 user_version = 2 与来源派生口径升版窗口修正轮机制，本卡复用窗口替换语义"
+    },
+    {
+      "id": "T52",
+      "reason": "同里程碑 M26：macOS 宿主侧从源头防止意外 TZ 环境变量触发非预期时区切换"
+    }
+  ],
+  "goal": "将用量历史台账升级至 user_version = 3（agent_state 记录 IANA 时区与重基标记），实现跨时区窗口重基、found=false 异时区小时隔离、v2→v3 多偏移混写自动自愈与信息级诊断 LOCAL_HISTORY_TIMEZONE_REBASED。",
+  "why": "2026-12-24 实测发现进程以 America/New_York 运行时，西移 13 小时使今日新扫描量低于原台北高水位，台账无时区校验将其误判为来源回退，导致当日总量卡死在 715M、逐小时冻结且 74 行历史日桶被单调取大虚高、新活跃源异时区小时混写。",
+  "not_doing": [
+    "不改动 macOS 宿主启动 TZ 净化与 CollectorRunInput 时区解析（归 T52）",
+    "不改动 Windows 宿主代码（Windows 直接通过共享 Collector 获得台账时区一致性）",
+    "不在 agent_day 等表主键中加入 timezone 做多时区分桶隔离（已决方案 B 会令切时区后已卸载来源与 >182 天历史不可见）",
+    "不改动 artifact 契约字段、182 天窗口长度与「>182 天视图」范围",
+    "不提供清空用量历史 UI 入口，也不改变台账只存派生统计值与 0600 权限约束"
+  ],
+  "decisions": [
+    {
+      "decision": "采用方案 A（user_version = 3，按 Agent 记录 IANA 时区，跨时区或 v2→v3 多偏移混写时执行 182 天窗口重基）；否决方案 B（主键加 timezone）与方案 C（仅重算今日）",
+      "date": "2026-12-24"
+    },
+    {
+      "decision": "v2→v3 迁移自动检测 agent_day.updated_at 含 ≥2 个不同 UTC 偏移的 Agent 并在首轮 found=true 时触发一次性窗口自愈；纯单偏移老库偏移匹配时仅补录时区、零重算",
+      "date": "2026-12-24"
+    }
+  ],
+  "tasks": [
+    {
+      "id": "T51-1",
+      "title": "台账 schema v3 与 v2→v3 多偏移检测迁移",
+      "capability": "usage-history-v1.sqlite 升至 user_version = 3（兼容 v1→v2→v3 顺序迁移）：agent_state 新增 timezone（TEXT，可空）与 needs_timezone_rebase（INTEGER NOT NULL DEFAULT 0）；迁移单事务扫描既有 agent_day.updated_at 的 UTC 偏移集合，多偏移（>=2）置 needs_timezone_rebase = 1，单偏移或空表置 0 且 timezone = NULL。",
+      "rules": [
+        "design/01 §7.3 数据形态与 v2→v3 迁移（T51）"
+      ],
+      "done": false
+    },
+    {
+      "id": "T51-2",
+      "title": "时区切换与迁移自愈窗口重基合并语义",
+      "capability": "HistoryStore 合并入口接收当前请求 IANA 时区名与 captured_at 偏移：found=true 且满足（needs_timezone_rebase=1 / stored_tz != requested_tz / 旧库单偏移与本轮偏移不符）时复用 C199 窗口替换路径重写 window.day_list（182 天）日桶、日×模型、窗口内整月模型与今日临时表，随后写入 agent_state.timezone = requested_tz 与 needs_timezone_rebase = 0；同区与同 IANA 时区 DST 切换不触发重基，单偏移匹配老库仅静默补录 timezone；窗口外（>182 天）与 found=false 历史不动。",
+      "rules": [
+        "design/01 §7.3 合并语义 6（时区切换与迁移自愈窗口重基）"
+      ],
+      "done": false
+    },
+    {
+      "id": "T51-3",
+      "title": "异时区 found=false 小时隔离与信息级诊断三端同步",
+      "capability": "HistoryStore::load 在 Agent 处于未重基异时区状态（needs_timezone_rebase=1 或已存 timezone != window.timezone_name）时保留日/月历史投影（status=history 不丢），但跳过该 Agent 的今日临时表（agent_hour / agent_hour_model / agent_today_model / agent_project）避免跨时区小时混写；collector-application 在本轮发生至少一次时区重基时产出信息级诊断 LOCAL_HISTORY_TIMEZONE_REBASED，并同步登记至 collector_domain::INFORMATIONAL_DIAGNOSTIC_CODES、tests/fixtures/bridge/informational-diagnostics.json 与 macOS BridgeDiagnostic.informationalCodes。",
+      "rules": [
+        "design/01 §7.3 合并语义 6（时区切换与迁移自愈窗口重基）",
+        "design/01 规则 3 来源诊断分级（C198 / C200）"
+      ],
+      "done": false
+    },
+    {
+      "id": "T51-4",
+      "title": "单测、集成回归、CHANGELOG 与全量验证",
+      "capability": "补齐 collector-history 与 collector-application 回归用例（西移/东移往返不卡死且无虚高、同 IANA DST 不误触发、found=false 异时区保日历且隔离小时、v2→v3 多偏移自愈与纯单偏移零重算补录、三处信息级诊断清单锁定），更新 CHANGELOG [Unreleased] 并通过全量验证。",
+      "rules": [
+        "design/01 §7.3 数据形态与 v2→v3 迁移（T51）",
+        "design/01 §7.3 合并语义 6（时区切换与迁移自愈窗口重基）",
+        "design/01 规则 3 来源诊断分级（C198 / C200）"
+      ],
+      "done": false
+    }
+  ],
+  "acceptance": {
+    "result": null,
+    "run_id": "",
+    "user_quote": "",
+    "signoff": "",
+    "signoff_run_id": "",
+    "checks": [
+      {
+        "rule": "design/01 §7.3 数据形态与 v2→v3 迁移（T51）",
+        "item": "v1 / v2 台账迁移至 v3 与多偏移自动识别",
+        "true_if": "v1 与 v2 台账打开后原子升级至 user_version = 3 且 agent_state 具 timezone / needs_timezone_rebase 列；含多 UTC 偏移 updated_at（如 +08:00 与 -05:00）的 Agent 自动置 needs_timezone_rebase = 1 并在首轮 found=true 窗口重基后清零且写入目标时区；纯单偏移老库在同偏移首轮仅补录 timezone、不触发重算，窗口内既有历史零回退",
+        "false_if": "迁移失败、版本未升至 3、多偏移老库未自愈或纯单偏移同区升级错误清空既有历史",
+        "evidence": "",
+        "result": null
+      },
+      {
+        "rule": "design/01 §7.3 合并语义 6（时区切换与迁移自愈窗口重基）",
+        "item": "跨时区西移/东移往返不卡死且无历史虚高",
+        "true_if": "先以 Asia/Taipei 写入当日与历史用量，再以 America/New_York 扫描（当日新值小于原台北高水位）时，182 天窗口内日桶、日×模型、窗口内整月模型与今日临时表按新时区整体重基，当日不卡死在旧高水位；再切回 Asia/Taipei 时窗口内全部恢复真实台北分桶且不留跨日虚高；同一 IANA 时区夏令时（DST）切换不触发重基；窗口外（>182 天）日期保持不变；重基后同区轮次恢复单调合并",
+        "false_if": "西移后当日仍被旧高水位卡住、切回后历史日桶残留虚高、DST 误触发重基、窗口外历史被误删或同区轮次破坏单调语义",
+        "evidence": "",
+        "result": null
+      },
+      {
+        "rule": "design/01 §7.3 合并语义 6（时区切换与迁移自愈窗口重基）",
+        "item": "found=false 异时区来源历史保留与小时表隔离",
+        "true_if": "某 Agent 在原时区有今日与历史数据，切换到新时区后该源 found=false：其 agent_day / agent_month_model 保留并照常输出 status=history、agent_state.timezone 不被提前改写；load() 跳过该 Agent 的今日临时表（hours 全 0、todayModels/projects 为空），不把旧时区小时桶混入新时区逐小时分布",
+        "false_if": "found=false 来源历史丢失、timezone 被错误推进或旧时区 agent_hour 混入新时区今日小时分布",
+        "evidence": "",
+        "result": null
+      },
+      {
+        "rule": "design/01 规则 3 来源诊断分级（C198 / C200）",
+        "item": "信息级诊断 LOCAL_HISTORY_TIMEZONE_REBASED 与三端锁定",
+        "true_if": "发生时区重基或迁移多偏移自愈的轮次产出 LOCAL_HISTORY_TIMEZONE_REBASED 信息级诊断，envelope 仍为 success（不降级 partial）、不生成 .agentIssue；collector_domain::INFORMATIONAL_DIAGNOSTIC_CODES、tests/fixtures/bridge/informational-diagnostics.json 与 macOS BridgeDiagnostic.informationalCodes 三处一致且对应 Rust/Swift 契约测试全绿",
+        "false_if": "重基无可见诊断、触发 envelope partial、或三处清单漂移导致契约测试失败",
+        "evidence": "",
+        "result": null
+      },
+      {
+        "item": "全量自动化验证",
+        "true_if": "zsh scripts/verify-local.sh 退出码 0（含 Rust fmt/test/clippy、Swift build 与全部 XCTest、fixture 与顶层 Node 契约测试），且含本卡新增全部回归测试",
+        "false_if": "存在任何测试失败、clippy 告警、构建报错或缺少本卡回归测试",
+        "evidence": "",
+        "result": null
+      }
+    ]
+  },
+  "sync": {
+    "commit": "",
+    "tag": ""
+  },
+  "seal": {
+    "contract": 1
+  },
+  "gate": {
+    "tool": "adflow-verify",
+    "version": "1.11.0",
+    "ran_at": "",
+    "exit_code": null
+  }
+}

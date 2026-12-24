@@ -200,6 +200,15 @@
         "T49",
         "T50"
       ]
+    },
+    "M26-用量台账时区一致性与宿主时区防护": {
+      "title": "用量历史台账时区一致性、v2→v3 多偏移自愈与 macOS 宿主防 TZ 污染（T51–T52）",
+      "design_doc": "docs/devel/design/01-数据采集与多模型计费引擎.md",
+      "status": "pending",
+      "tasks": [
+        "T51",
+        "T52"
+      ]
     }
   },
   "topics": {
@@ -281,6 +290,13 @@
       "tasks": [
         "T49",
         "T50"
+      ]
+    },
+    "TokenUsage": {
+      "design_doc": "docs/devel/design/01-数据采集与多模型计费引擎.md",
+      "tasks": [
+        "T51",
+        "T52"
       ]
     }
   },
@@ -447,6 +463,26 @@
       "depends_on": [
         "T49"
       ]
+    },
+    "T51": {
+      "status": "pending",
+      "title": "用量历史台账时区一致性、跨时区窗口重基与迁移自愈",
+      "version": "0.21.0",
+      "branch": "feat/T51-history-timezone-consistency",
+      "file": "docs/devel/task/T51.json",
+      "topic": "TokenUsage",
+      "milestone": "M26-用量台账时区一致性与宿主时区防护",
+      "depends_on": []
+    },
+    "T52": {
+      "status": "pending",
+      "title": "macOS 宿主启动防 TZ 环境变量污染与动态时区跟踪",
+      "version": "0.21.0",
+      "branch": "feat/T52-macos-host-timezone-guard",
+      "file": "docs/devel/task/T52.json",
+      "topic": "TokenUsage",
+      "milestone": "M26-用量台账时区一致性与宿主时区防护",
+      "depends_on": []
     }
   }
 }
