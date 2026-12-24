@@ -8,7 +8,29 @@
   "status": "in_progress",
   "branch": "feat/T52-macos-host-timezone-guard",
   "depends_on": [],
-  "handoff": {},
+  "handoff": {
+    "tested": {
+      "snapshot": "bf3e61644e2fb551e1fcec4878ab8ffc94e09cb0972ce89ba09b57beba1cb68b",
+      "run_id": "local-20261224-1535",
+      "checks": "844d64e41d00d3a70e4c95ade19668c86b07a8fe271f1decc65c6f59f7240b72",
+      "head": "a6f6d6fdd0bdcf7cf929679cb635c0c76d362ca8"
+    },
+    "next_action": "等待用户对 T52 进行验收确认；确认后记录原话并执行 --sync completed，按授权合入 main",
+    "blockers": [],
+    "unverified": [
+      "在打包后的正式 Bruce.app GUI 进程中从 TZ=America/New_York 终端启动并实机修改 macOS 系统设置时区观察下一轮刷新"
+    ],
+    "ruled_out": [],
+    "pending_decisions": [
+      "是否验收 T52",
+      "验收后是否合入本地 main 并重新打包安装测试包"
+    ],
+    "checkpoint": {
+      "branch": "feat/T52-macos-host-timezone-guard",
+      "head": "a6f6d6fdd0bdcf7cf929679cb635c0c76d362ca8",
+      "snapshot": "bf3e61644e2fb551e1fcec4878ab8ffc94e09cb0972ce89ba09b57beba1cb68b"
+    }
+  },
   "target": {
     "module": "apps/macos（BruceApp 启动入口时区净化、BruceAppCore 宿主时区策略与 CollectorRunInput 动态时区解析、相关 XCTest Harness）",
     "design_doc": "docs/devel/design/01-数据采集与多模型计费引擎.md",
@@ -49,7 +71,7 @@
       "rules": [
         "design/01 规则 3 宿主时区解析与防 TZ 污染（T52）"
       ],
-      "done": false
+      "done": true
     },
     {
       "id": "T52-2",
@@ -58,7 +80,7 @@
       "rules": [
         "design/01 规则 3 宿主时区解析与防 TZ 污染（T52）"
       ],
-      "done": false
+      "done": true
     },
     {
       "id": "T52-3",
@@ -67,12 +89,12 @@
       "rules": [
         "design/01 规则 3 宿主时区解析与防 TZ 污染（T52）"
       ],
-      "done": false
+      "done": true
     }
   ],
   "acceptance": {
     "result": null,
-    "run_id": "",
+    "run_id": "local-20261224-1535",
     "user_quote": "",
     "signoff": "",
     "signoff_run_id": "",
@@ -82,31 +104,31 @@
         "item": "意外 TZ 启动净化与系统时区恢复",
         "true_if": "在携带 TZ=America/New_York 且未设 BRUCE_ALLOW_TZ_OVERRIDE=1 的环境中执行净化后，getenv(\"TZ\") 为 nil，TimeZone.current、TimeZone.autoupdatingCurrent 与 Calendar.current 均恢复为 /etc/localtime 对应系统时区，且返回/记录被拦截的原始 TZ 非阻断诊断信息；未设 TZ 时无副作用",
         "false_if": "进程时区仍停留于 America/New_York、未重置 Foundation 缓存、或产生阻断/错误态",
-        "evidence": "",
-        "result": null
+        "evidence": "2026-12-24 实测（提交 a6f6d6fd，含直接以 TZ=America/New_York 启动进程运行 CollectorRunnerHarnessTests 通过）：hostTimezoneGuardSanitizesPollutedTZAndRestoresSystemTimezone 验证未设 TZ 时返回 .notSet 且无诊断/无副作用；在 TZ=America/New_York（及空串 TZ=\"\" 与 BRUCE_ALLOW_TZ_OVERRIDE=0）下执行 HostTimezoneGuard.sanitizeProcessEnvironment 后，getenv(\"TZ\") 为 nil，TimeZone.current、TimeZone.autoupdatingCurrent 与 Calendar.current 均恢复为 /etc/localtime 系统时区（Asia/Taipei），且通过非阻断诊断回调记录原始 TZ 与恢复时区。",
+        "result": true
       },
       {
         "rule": "design/01 规则 3 宿主时区解析与防 TZ 污染（T52）",
         "item": "显式测试开关 BRUCE_ALLOW_TZ_OVERRIDE=1 放行",
         "true_if": "同时设置 TZ 与 BRUCE_ALLOW_TZ_OVERRIDE=1 时，净化策略跳过 unsetenv 并保留 TZ 覆盖，不破坏显式固定时区的自动化测试场景",
         "false_if": "显式测试开关无效或仍清空 TZ",
-        "evidence": "",
-        "result": null
+        "evidence": "2026-12-24 实测（提交 a6f6d6fd）：CollectorRunnerHarnessTests::hostTimezoneGuardPreservesTZWhenOverrideEnabled 验证同时设置 TZ=America/New_York 与 BRUCE_ALLOW_TZ_OVERRIDE=1 时返回 .preservedByOverride(originalTZ: \"America/New_York\")，跳过 unsetenv 且进程 TimeZone.current / TimeZone.autoupdatingCurrent 均保留覆盖值，不触发拦截诊断。",
+        "result": true
       },
       {
         "rule": "design/01 规则 3 宿主时区解析与防 TZ 污染（T52）",
         "item": "CollectorRunInput 动态时区与请求日志/UI 对齐",
         "true_if": "CollectorRunInput 默认采用 TimeZone.autoupdatingCurrent 且可通过注入验证时区变更后 context.timezone 与 context.now 的偏移同步变化；净化后 RequestLogModels 今日范围起点（Calendar.current.startOfDay）与 UI 日期格式器与系统时区一致；BruceApp 启动路径在初始化 Scheduler / Model 之前调用净化",
         "false_if": "CollectorRunInput 仍静态缓存旧时区、context.timezone 与 now 偏移不一致、或 BruceApp 调用时机晚于格式器/调度器初始化",
-        "evidence": "",
-        "result": null
+        "evidence": "2026-12-24 实测（提交 a6f6d6fd）：CollectorRunnerHarnessTests::runInputTracksDynamicTimeZoneAndSyncsNowOffset（31 passed）验证同一 OnboardingRunInputProvider 实例在注入提供器与默认 .autoupdatingCurrent 两种路径下切换 Asia/Taipei ↔ America/New_York 时 context.timezone 与 context.now 偏移（+08:00 ↔ -05:00）同步变化；hostTimezoneGuardSanitizesPollutedTZAndRestoresSystemTimezone 验证污染态预热 RequestLogFormat 后经净化，RequestLogRange.today.startDate 与 RequestLogFormat.dateTime 均对齐系统时区；NativeLifecycleHarnessTests::hostTimezoneGuardStartupOrderSourceGuards（27 passed）锁定 BruceApp.init() 在 OnboardingRunInputProvider / RefreshScheduler / AppModel 之前调用净化且 CollectorRunInput / RequestLogFormat 均使用 .autoupdatingCurrent。",
+        "result": true
       },
       {
         "item": "全量自动化验证",
         "true_if": "zsh scripts/verify-local.sh 退出码 0（含全部 Swift build 与 XCTest、Rust 校验、fixture 与顶层 Node 契约测试），且含本卡新增全部回归测试",
         "false_if": "存在任何测试失败、构建报错或缺少本卡回归测试",
-        "evidence": "",
-        "result": null
+        "evidence": "2026-12-24 实测（提交 a6f6d6fd）：zsh scripts/verify-local.sh 退出码 0（local/T52-verify-local.log；Rust workspace fmt/test/clippy -D warnings 全绿，Swift build 与全部 20 个 XCTest Harness 含 CollectorRunnerHarness 31 项与 NativeLifecycleHarness 27 项全绿，fixture 53 文件零敏感项，顶层 Node 契约 36/36 全绿）；CHANGELOG [Unreleased] › Added 已记录 T52。",
+        "result": true
       }
     ]
   },
