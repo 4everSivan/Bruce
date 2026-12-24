@@ -61,9 +61,10 @@ struct AgentComparisonMatrixCard: View {
                 AgentBrandBadge(
                     asset: AgentBrandPalette.asset(forAgent: agent.agentID),
                     seriesHex: agent.colorHex,
-                    size: 20,
+                    size: AgentBrandBadge.configurationSize,
                     followsTheme: false,
-                    fallbackMonogram: String(agent.name.prefix(1)).uppercased()
+                    fallbackMonogram: String(agent.name.prefix(1)).uppercased(),
+                    frameless: true
                 )
 
                 // Agent 名称与状态
@@ -188,9 +189,10 @@ struct AgentComparisonMatrixCard: View {
                                         AgentBrandBadge(
                                             asset: AgentBrandPalette.asset(forModelKey: model.canonicalKey),
                                             seriesHex: model.colorHex,
-                                            size: 12,
+                                            size: AgentBrandBadge.configurationSize,
                                             followsTheme: false,
-                                            fallbackMonogram: String(model.displayName.prefix(1)).uppercased()
+                                            fallbackMonogram: String(model.displayName.prefix(1)).uppercased(),
+                                            frameless: true
                                         )
                                         Text(model.displayName)
                                             .font(.system(size: 10.5, weight: .medium))

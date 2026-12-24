@@ -7,7 +7,6 @@ struct RequestLogView: View {
     @EnvironmentObject private var appModel: AppModel
     @EnvironmentObject private var coordinator: OnboardingCoordinator
     @StateObject private var model: RequestLogViewModel
-    @State private var showsAgentFilter = false
     @State private var refreshCoordinator: RequestLogRefreshCoordinator?
     @State private var providerSort = RequestLogStatsSort()
     @State private var modelSort = RequestLogStatsSort()
@@ -46,7 +45,7 @@ struct RequestLogView: View {
                     refresh?.schedulerCycleAdvanced(outcome: outcome)
                 }
             }
-            model.applyDefaultAgents(activeAgentIDs)
+            _ = model.updateAvailableAgents(usedAgentIDs(for: model.range))
             await model.loadIfNeeded()
             refreshCoordinator?.pageAppeared()
         }
@@ -54,14 +53,14 @@ struct RequestLogView: View {
             refreshCoordinator?.pageDisappeared()
             coordinator.setRequestLogCycleObserver(nil)
         }
-        .onChange(of: model.range) { _, _ in
+        .onChange(of: model.range) { _, newRange in
+            _ = model.updateAvailableAgents(usedAgentIDs(for: newRange))
             Task { await model.reloadForFilterChange() }
         }
-        // 自动默认勾选变化只原地更新当前页，不重置用户页码/Sheet；完整刷新周期
-        // 通过 scheduler.onLocalRefreshCycle 驱动协调器统一刷新。
+        // 范围使用集合随快照更新：图标集合同步更新；当前选中 Agent 失效时回落「全部」并重查。
         .onChange(of: appModel.moduleArtifacts[.agentUsage]) { _, _ in
-            if model.applyDefaultAgents(activeAgentIDs) {
-                Task { await model.refresh(silent: true, highlightNew: true) }
+            if model.updateAvailableAgents(usedAgentIDs(for: model.range)) {
+                Task { await model.reloadForFilterChange() }
             }
         }
         .sheet(item: $model.selectedEntry) { entry in
@@ -69,10 +68,10 @@ struct RequestLogView: View {
         }
     }
 
-    /// 今日有 Token 用量的受支持 Agent；首次进入的默认勾选来源。
-    private var activeAgentIDs: Set<String> {
+    /// 所选时间范围使用过的受支持 Agent（design/14 §4.2.12，与用量快照同源）。
+    private func usedAgentIDs(for range: RequestLogRange) -> Set<String> {
         Set(
-            appModel.analyticsSnapshot(range: .today).agents
+            appModel.analyticsSnapshot(range: range.analyticsTimeRange).agents
                 .filter { $0.totalTokens > 0 }
                 .map(\.agentID)
         )
@@ -85,15 +84,7 @@ struct RequestLogView: View {
                 selection: $model.range
             )
 
-            Button {
-                showsAgentFilter.toggle()
-            } label: {
-                filterLabel(model.agentLabel)
-            }
-            .buttonStyle(.plain)
-            .popover(isPresented: $showsAgentFilter, arrowEdge: .bottom) {
-                agentFilterPopover
-            }
+            agentFilterCapsule
 
             Menu {
                 Button("全部模型") { model.setModel(nil) }
@@ -102,9 +93,18 @@ struct RequestLogView: View {
                     Button(name) { model.setModel(name) }
                 }
             } label: {
-                filterLabel(model.selectedModel ?? "全部模型")
+                HStack(spacing: 5) {
+                    Text(model.selectedModel ?? "全部模型")
+                        .font(.system(size: 11.5, weight: .medium))
+                        .lineLimit(1)
+                    Image(systemName: "chevron.down")
+                        .font(.system(size: 8, weight: .semibold))
+                }
+                .foregroundStyle(SettingsDemoTokens.text2)
+                .frame(height: 28)
             }
             .menuStyle(.borderlessButton)
+            .menuIndicator(.hidden)
             .fixedSize()
 
             Spacer(minLength: 8)
@@ -133,80 +133,72 @@ struct RequestLogView: View {
         }
     }
 
-    private var agentFilterPopover: some View {
-        VStack(alignment: .leading, spacing: 2) {
+    /// 行内 Agent 单选图标胶囊 (design/14 §4.2.12)：「全部」+ 当前范围使用过的 Agent 图标。
+    private var agentFilterCapsule: some View {
+        let allSelected = model.selectedAgentID == nil
+        return HStack(spacing: 2) {
             Button {
                 model.selectAllAgents()
             } label: {
-                HStack(spacing: 8) {
-                    Image(systemName: model.selectedAgentIDs.count == RequestLogViewModel.supportedAgentIDs.count
-                        ? "checkmark.square.fill" : "square")
-                        .font(.system(size: 12))
-                        .foregroundStyle(
-                            model.selectedAgentIDs.count == RequestLogViewModel.supportedAgentIDs.count
-                                ? SettingsDemoTokens.accent : SettingsDemoTokens.text3
-                        )
-                    Text("全部 Agent")
-                        .font(.system(size: 11.5, weight: .medium))
-                    Spacer()
-                }
-                .padding(.horizontal, 8)
-                .frame(height: 28)
-                .contentShape(Rectangle())
+                Text("全部")
+                    .font(.system(size: 11.5, weight: allSelected ? .semibold : .medium))
+                    .foregroundStyle(
+                        allSelected ? SettingsDemoTokens.segSelectedText : SettingsDemoTokens.text2
+                    )
+                    .padding(.horizontal, 8)
+                    .frame(height: 22)
+                    .background {
+                        if allSelected { selectedIslandBackground }
+                    }
+                    .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
+            .help("显示全部 Agent 日志")
+            .accessibilityAddTraits(allSelected ? .isSelected : [])
 
-            Divider().overlay(SettingsDemoTokens.separator)
-
-            ForEach(RequestLogViewModel.agents.filter { RequestLogViewModel.supportedAgentIDs.contains($0.id) }) { agent in
-                let selected = model.selectedAgentIDs.contains(agent.id)
+            ForEach(model.availableAgents) { agent in
+                let selected = model.selectedAgentID == agent.id
                 Button {
-                    model.setAgent(agent.id, selected: !selected)
+                    model.selectAgent(agent.id)
                 } label: {
-                    HStack(spacing: 8) {
-                        Image(systemName: selected ? "checkmark.square.fill" : "square")
-                            .font(.system(size: 12))
-                            .foregroundStyle(
-                                selected ? SettingsDemoTokens.accent : SettingsDemoTokens.text3
-                            )
-                        AgentBrandBadge(
-                            asset: AgentBrandPalette.asset(forAgent: agent.id),
-                            seriesHex: PanelAgentColor.resolve(agentID: agent.id).hex,
-                            size: 16,
-                            followsTheme: false
-                        )
-                        Text(agent.name)
-                            .font(.system(size: 11.5))
-                            .lineLimit(1)
-                        Spacer()
+                    AgentBrandBadge(
+                        asset: AgentBrandPalette.asset(forAgent: agent.id),
+                        seriesHex: PanelAgentColor.resolve(agentID: agent.id).hex,
+                        size: AgentBrandBadge.configurationSize,
+                        followsTheme: false,
+                        fallbackMonogram: String(agent.name.prefix(1)).uppercased(),
+                        frameless: true
+                    )
+                    .opacity(selected ? 1 : 0.8)
+                    .frame(width: 27, height: 22)
+                    .background {
+                        if selected { selectedIslandBackground }
                     }
-                    .padding(.horizontal, 8)
-                    .frame(height: 28)
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
+                .help(agent.name)
+                .accessibilityLabel("只看 \(agent.name)")
+                .accessibilityAddTraits(selected ? .isSelected : [])
             }
         }
-        .padding(6)
-        .frame(width: 220)
-    }
-
-    private func filterLabel(_ text: String) -> some View {
-        HStack(spacing: 6) {
-            Text(text)
-                .font(.system(size: 11.5, weight: .medium))
-                .lineLimit(1)
-            Image(systemName: "chevron.down")
-                .font(.system(size: 8, weight: .semibold))
-        }
-        .foregroundStyle(SettingsDemoTokens.text2)
-        .padding(.horizontal, 9)
+        .padding(2)
         .frame(height: 28)
-        .background(SettingsDemoTokens.surface, in: RoundedRectangle(cornerRadius: 6))
+        .background(SettingsDemoTokens.segTrack, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
         .overlay(
-            RoundedRectangle(cornerRadius: 6)
+            RoundedRectangle(cornerRadius: 6, style: .continuous)
                 .strokeBorder(SettingsDemoTokens.separator, lineWidth: 1)
         )
+    }
+
+    private var selectedIslandBackground: some View {
+        RoundedRectangle(cornerRadius: 4, style: .continuous)
+            .fill(SettingsDemoTokens.segSelectedBg)
+            .overlay(
+                RoundedRectangle(cornerRadius: 4, style: .continuous)
+                    .strokeBorder(SettingsDemoTokens.segSelectedBorder, lineWidth: 0.8)
+            )
+            .shadow(color: Color.black.opacity(0.10), radius: 2, x: 0, y: 1)
     }
 
     private var summary: some View {
@@ -371,9 +363,10 @@ struct RequestLogView: View {
                 AgentBrandBadge(
                     asset: AgentBrandPalette.asset(forAgent: entry.agentId),
                     seriesHex: PanelAgentColor.resolve(agentID: entry.agentId).hex,
-                    size: 18,
+                    size: AgentBrandBadge.configurationSize,
                     followsTheme: false,
-                    fallbackMonogram: "?"
+                    fallbackMonogram: "?",
+                    frameless: true
                 )
                 Text(RequestLogViewModel.agentName(entry.agentId))
                     .font(.system(size: 11.5))
@@ -427,11 +420,9 @@ struct RequestLogView: View {
                 .foregroundStyle(SettingsDemoTokens.text3)
                 .frame(width: 34, height: 34)
                 .background(SettingsDemoTokens.surfaceHover, in: RoundedRectangle(cornerRadius: 9))
-            Text(model.selectedAgentIDs.isEmpty ? "还没有选中任何 Agent" : "没有匹配的请求")
+            Text("没有匹配的请求")
                 .font(.system(size: 13, weight: .semibold))
-            Text(model.selectedAgentIDs.isEmpty
-                ? "在 Agent 筛选中至少选择一个 Agent。"
-                : "调整时间范围、Agent 或模型筛选；请求明细只保留最近 30 天。")
+            Text("调整时间范围、Agent 或模型筛选；请求明细只保留最近 30 天。")
                 .font(.system(size: 11))
                 .foregroundStyle(SettingsDemoTokens.text2)
                 .multilineTextAlignment(.center)
@@ -465,22 +456,9 @@ struct RequestLogView: View {
         .padding(24)
     }
 
+    /// 页脚只保留居中分页组 (design/14 §4.2.12)：无重复总数、无 50 条/页选择器，固定每页 50 条。
     private var tableFooter: some View {
         HStack(spacing: 10) {
-            Text("共 \(RequestLogFormat.count(model.data.total)) 条")
-                .font(.system(size: 10.5))
-                .foregroundStyle(SettingsDemoTokens.text3)
-            Spacer()
-            Picker("", selection: $model.pageSize) {
-                Text("50 条/页").tag(50)
-                Text("100 条/页").tag(100)
-                Text("200 条/页").tag(200)
-            }
-            .labelsHidden()
-            .frame(width: 102)
-            .onChange(of: model.pageSize) { _, _ in
-                Task { await model.reloadForFilterChange() }
-            }
             Button {
                 Task { await model.previousPage() }
             } label: {
@@ -504,6 +482,7 @@ struct RequestLogView: View {
             .buttonStyle(.plain)
             .disabled(model.page + 1 >= model.pageCount)
         }
+        .frame(maxWidth: .infinity)
         .padding(.horizontal, 14)
         .frame(height: 38)
     }

@@ -15,7 +15,13 @@ import SwiftUI
 /// - 无图形无位图 → 字标 (`π` / 名称首字符), 沿用 C026 的 fail-closed 语义。
 ///
 /// 系列色只承担「数据量」语义 (§PanelAgentColor), 图标只承担「这是谁」。
+///
+/// 配置页统一规格 (2026-12-24, design/04 §5.1 规则 11): 设置中心配置页徽章
+/// 统一使用 `configurationSize` (18pt) 且传 `frameless: true`，去掉系列色环与基底描边；
+/// 看板与首次引导保持原尺寸/三档样式。
 struct AgentBrandBadge: View {
+    /// 配置页统一徽章尺寸 (design/04 §5.1 规则 11)。
+    static let configurationSize: CGFloat = 18
     let asset: AgentBrandAsset?
     /// Agent / 模型系列色 (图表同源)。
     let seriesHex: String
@@ -31,6 +37,9 @@ struct AgentBrandBadge: View {
     /// 紧凑品牌档: 允许 <14pt 仍使用品牌真彩/位图与系列色环 (C218 14 日图例 12pt)。
     /// 默认关闭, 模型 chip 等 12pt 小徽章仍走系列色档。
     var usesBrandChrome: Bool = false
+    /// 配置页无框档: 关闭系列色环 (`seriesRing`) 与基底描边 (`tileBorder`)。
+    /// 仅设置中心配置页传 true；看板/首次引导保持默认 false。
+    var frameless: Bool = false
 
     @Environment(\.BruceResolvedTheme) private var theme
     @Environment(\.colorScheme) private var colorScheme
@@ -112,7 +121,9 @@ struct AgentBrandBadge: View {
 
     @ViewBuilder
     private var tileBorder: some View {
-        if isNothing {
+        if frameless {
+            EmptyView()
+        } else if isNothing {
             tileShape.strokeBorder(Color(hex: nothingHex), lineWidth: 1)
         } else {
             tileShape.strokeBorder(
@@ -128,7 +139,7 @@ struct AgentBrandBadge: View {
     /// 真彩档的系列色环: 图标是品牌色, 环把「谁」与图表里的「哪条线」接上。
     @ViewBuilder
     private var seriesRing: some View {
-        if usesBrandStyle {
+        if usesBrandStyle && !frameless {
             RoundedRectangle(cornerRadius: cornerRadius + 1.5, style: .continuous)
                 .strokeBorder(Color(hex: seriesHex).opacity(0.7), lineWidth: 1.2)
                 .padding(-1.5)

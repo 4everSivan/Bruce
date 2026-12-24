@@ -58,7 +58,6 @@ package struct RequestLogStatsSort: Equatable, Sendable {
 /// Render-state priority for the provider/model tabs (design/17 §4.2.6).
 package enum RequestLogStatsContentState: Equatable, Sendable {
     case loading
-    case noAgentSelected
     case error(String)
     case missingStats
     case empty
@@ -104,13 +103,11 @@ package enum RequestLogStatsPolicy {
 
     package static func contentState(
         isLoading: Bool,
-        hasSelectedAgents: Bool,
         errorMessage: String?,
         hasStats: Bool,
         hasRows: Bool
     ) -> RequestLogStatsContentState {
         if isLoading && !hasRows { return .loading }
-        if !hasSelectedAgents { return .noAgentSelected }
         if let errorMessage, !errorMessage.isEmpty, !hasRows { return .error(errorMessage) }
         if !hasStats { return .missingStats }
         if !hasRows { return .empty }

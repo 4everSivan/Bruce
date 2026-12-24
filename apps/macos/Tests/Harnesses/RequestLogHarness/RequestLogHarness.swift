@@ -175,7 +175,7 @@ struct RequestLogHarness {
         try await clientMapsCollectorError()
         try await missingExecutableFailsClosed()
         try modelDecodingIsTolerantToOptionalNotice()
-        try agentFilterDefaultsAndSelectAllAreIdempotent()
+        try agentFilterSingleSelectAndReconcile()
         try supportedAgentsMatchCollectorScope(repository: repository)
         try displayModelFallsBackToRawLabel()
         try speedPolicyAndTimingSourceMatchSharedFixture(repository: repository)
@@ -190,7 +190,8 @@ struct RequestLogHarness {
         try await shrunkTotalFallsBackToLastPage()
         try await refreshPolicyAndCoordinatorBehavior()
         try await refreshCoordinatorManualSkippedOrFailedStillReloads()
-        try await defaultAgentChangePreservesPageAndSelectedEntry()
+        try await availableAgentsUpdatePreservesValidSelectionAndFallsBack()
+        try await singleSelectAgentLaunchesOwnQueryAndKeepsSelectionOnRepeat()
         try await tabAwareRefreshInPlace()
         print("BruceRequestLogHarness: all checks passed")
     }
@@ -592,7 +593,6 @@ struct RequestLogHarness {
         try expect(
             RequestLogStatsPolicy.contentState(
                 isLoading: true,
-                hasSelectedAgents: false,
                 errorMessage: "boom",
                 hasStats: false,
                 hasRows: false
@@ -602,17 +602,6 @@ struct RequestLogHarness {
         try expect(
             RequestLogStatsPolicy.contentState(
                 isLoading: false,
-                hasSelectedAgents: false,
-                errorMessage: "boom",
-                hasStats: false,
-                hasRows: false
-            ) == .noAgentSelected,
-            "no-agent wins over error/legacy"
-        )
-        try expect(
-            RequestLogStatsPolicy.contentState(
-                isLoading: false,
-                hasSelectedAgents: true,
                 errorMessage: "boom",
                 hasStats: false,
                 hasRows: false
@@ -622,7 +611,6 @@ struct RequestLogHarness {
         try expect(
             RequestLogStatsPolicy.contentState(
                 isLoading: false,
-                hasSelectedAgents: true,
                 errorMessage: nil,
                 hasStats: false,
                 hasRows: false
@@ -632,7 +620,6 @@ struct RequestLogHarness {
         try expect(
             RequestLogStatsPolicy.contentState(
                 isLoading: false,
-                hasSelectedAgents: true,
                 errorMessage: nil,
                 hasStats: true,
                 hasRows: false
@@ -642,7 +629,6 @@ struct RequestLogHarness {
         try expect(
             RequestLogStatsPolicy.contentState(
                 isLoading: false,
-                hasSelectedAgents: true,
                 errorMessage: nil,
                 hasStats: true,
                 hasRows: true
@@ -652,7 +638,6 @@ struct RequestLogHarness {
         try expect(
             RequestLogStatsPolicy.contentState(
                 isLoading: true,
-                hasSelectedAgents: true,
                 errorMessage: nil,
                 hasStats: true,
                 hasRows: true
@@ -662,7 +647,6 @@ struct RequestLogHarness {
         try expect(
             RequestLogStatsPolicy.contentState(
                 isLoading: false,
-                hasSelectedAgents: true,
                 errorMessage: "boom",
                 hasStats: true,
                 hasRows: true
@@ -672,12 +656,11 @@ struct RequestLogHarness {
         try expect(
             RequestLogStatsPolicy.contentState(
                 isLoading: false,
-                hasSelectedAgents: false,
                 errorMessage: nil,
                 hasStats: RequestLogPageModel.empty.stats != nil,
                 hasRows: false
-            ) == .noAgentSelected,
-            "empty local state never looks like missing stats"
+            ) == .empty,
+            "empty local state is empty result, not missing stats"
         )
 
         // New collector payload decodes optional providerId, summary counts and stats.
@@ -1119,17 +1102,25 @@ struct RequestLogHarness {
         }
     }
 
-    /// 自动默认 Agent 集合变化时不重置页码，且已打开的详情选中项保持不变。
+    /// design/14 §4.2.12: 范围可用集合变化时，仍有效的单选保持选中并保留页码/详情；
+    /// 选中 Agent 从集合消失时回落「全部」。
     @MainActor
-    private static func defaultAgentChangePreservesPageAndSelectedEntry() async throws {
+    private static func availableAgentsUpdatePreservesValidSelectionAndFallsBack() async throws {
         let (model, launcher) = makeViewModel()
+        model.updateAvailableAgents(["claude-code"])
         Task { await model.loadIfNeeded() }
         try await settle { launcher.pending.count == 1 }
         launcher.finish(0, ids: ["p0"], total: 120)
-        try await settle { model.pageCount == 3 }
-        Task { await model.nextPage() }
+        try await settle { model.pageCount == 3 && !model.isLoading }
+
+        model.selectAgent("claude-code")
         try await settle { launcher.pending.count == 2 }
-        launcher.finish(1, ids: ["p1"], total: 120)
+        launcher.finish(1, ids: ["p0"], total: 120)
+        try await settle { model.selectedAgentID == "claude-code" && model.page == 0 && !model.isLoading }
+
+        Task { await model.nextPage() }
+        try await settle { launcher.pending.count == 3 }
+        launcher.finish(2, ids: ["p1"], total: 120)
         try await settle { model.page == 1 && !model.isLoading }
 
         let entry = try JSONDecoder().decode(
@@ -1154,11 +1145,20 @@ struct RequestLogHarness {
             )
         )
         model.selectedEntry = entry
-        let changed = model.applyDefaultAgents(["antigravity"])
-        try expect(changed, "new default agent set should update auto selection")
-        try expect(model.selectedAgentIDs == ["antigravity"], "selection follows new defaults")
-        try expect(model.page == 1, "auto defaults must not reset the current page")
+
+        let changed = model.updateAvailableAgents(["claude-code", "codex"])
+        try expect(!changed, "still-available selection must not change")
+        try expect(model.selectedAgentID == "claude-code", "valid single selection is retained")
+        try expect(model.selectedAgentIDs == ["claude-code"], "query scope follows selection")
+        try expect(model.page == 1, "availability update must not reset current page")
         try expect(model.selectedEntry == entry, "open detail selection must remain unchanged")
+
+        let fellBack = model.updateAvailableAgents(["codex"])
+        try expect(fellBack, "unavailable selected agent falls back to all")
+        try expect(model.selectedAgentID == nil, "fallback selects all")
+        try expect(model.selectedAgentIDs == RequestLogAgentFilter.supportedAgentIDs, "all queries supported set")
+        try expect(model.availableAgents.map(\.id) == ["codex"], "available icons follow used set")
+        try expect(model.page == 1, "state update itself preserves page; caller reload resets page")
     }
 
     /// C249: mac 支持集与 collector REQUEST_LOG_AGENT_IDS 由同一 fixture 锁定。
@@ -1181,7 +1181,6 @@ struct RequestLogHarness {
         let launcher = DeferredLauncher()
         let client = RequestLogClient(executableURL: URL(fileURLWithPath: "/bin/sh"), launcher: launcher)
         let model = RequestLogViewModel(client: client)
-        model.applyDefaultAgents(["claude-code"])
         return (model, launcher)
     }
 
@@ -1386,26 +1385,87 @@ struct RequestLogHarness {
         try expect(page.effectiveSummary.tokens == 0, "summary")
     }
 
-    /// 默认只勾选今日有用量的受支持 Agent；用户改选后不再被覆盖；全选幂等。
-    private static func agentFilterDefaultsAndSelectAllAreIdempotent() throws {
+    /// design/14 §4.2.12: Agent 单选（默认全部、重复点击保持选中、范围集合失效回落全部）。
+    private static func agentFilterSingleSelectAndReconcile() throws {
         var filter = RequestLogAgentFilter()
-        let active: Set<String> = ["claude-code", "codex", "opencode"]
-        try expect(filter.applyDefault(activeIDs: active), "defaults should change empty selection")
-        try expect(filter.selectedIDs == ["claude-code", "codex"], "only supported active agents")
-        try expect(filter.applyDefault(activeIDs: ["antigravity"]), "defaults follow today's active set")
-        try expect(filter.selectedIDs == ["antigravity"], "defaults switch to the new active set")
+        try expect(filter.isAll && filter.selectedAgentID == nil, "default is all")
+        try expect(filter.queryAgentIDs == RequestLogAgentFilter.supportedAgentIDs, "all queries supported set")
+        try expect(!filter.selectAll(), "all is already selected")
+        try expect(filter.select("claude-code"), "first select changes choice")
+        try expect(filter.selectedAgentID == "claude-code", "single selected agent")
+        try expect(filter.queryAgentIDs == ["claude-code"], "query narrows to agent")
+        try expect(!filter.select("claude-code"), "repeat click keeps selected, never cancels")
+        try expect(filter.selectedAgentID == "claude-code", "selection remains after repeat click")
+        try expect(!filter.select("opencode"), "unsupported agent ignored")
+        try expect(filter.selectedAgentID == "claude-code", "unsupported agent does not change choice")
+        try expect(!filter.reconcile(availableIDs: ["claude-code", "codex"]), "available selection kept")
+        try expect(filter.reconcile(availableIDs: ["codex"]), "missing selection falls back to all")
+        try expect(filter.isAll && filter.selectedAgentID == nil, "fallback resets to all")
+        try expect(filter.select("codex"), "select after fallback")
+        try expect(filter.selectAll(), "select all clears single selection")
+        try expect(filter.isAll, "select all returns to all")
+        try expect(!filter.selectAll(), "repeat select all is no-op")
 
-        try expect(filter.selectAll(), "first select all changes selection")
-        try expect(filter.selectedIDs == ["claude-code", "codex", "antigravity", "zcode"], "select all")
-        try expect(!filter.selectAll(), "second select all is a no-op")
-        try expect(filter.selectedIDs.count == 4, "select all never clears")
-
-        try expect(filter.set("claude-code", selected: false), "manual uncheck changes selection")
-        try expect(!filter.applyDefault(activeIDs: ["claude-code"]), "manual choice wins over defaults")
-        try expect(!filter.selectedIDs.contains("claude-code"), "manual uncheck retained")
-        try expect(!filter.set("opencode", selected: true), "unsupported agent is ignored")
+        try expect(RequestLogRange.today.analyticsTimeRange == .today, "today mapping")
+        try expect(RequestLogRange.sevenDays.analyticsTimeRange == .sevenDays, "7d mapping")
+        try expect(RequestLogRange.thirtyDays.analyticsTimeRange == .thirtyDays, "30d mapping")
     }
 
+    /// design/14 §4.2.12: 单选切换走 reloadForFilterChange（重置页码）；「全部」传受支持全集；
+    /// 重复点击当前图标与全部不触发新查询。
+    @MainActor
+    private static func singleSelectAgentLaunchesOwnQueryAndKeepsSelectionOnRepeat() async throws {
+        let (model, launcher) = makeViewModel()
+        model.updateAvailableAgents(["claude-code", "codex", "zcode"])
+        Task { await model.loadIfNeeded() }
+        try await settle { launcher.pending.count == 1 }
+        try expect(
+            Set(launcher.pending[0].context["agentIds"] as? [String] ?? [])
+                == RequestLogAgentFilter.supportedAgentIDs,
+            "default all queries supported agent set"
+        )
+        launcher.finish(0, ids: ["p0"], total: 120)
+        try await settle { !model.isLoading && model.pageCount == 3 }
+
+        Task { await model.nextPage() }
+        try await settle { launcher.pending.count == 2 }
+        launcher.finish(1, ids: ["p1"], total: 120)
+        try await settle { model.page == 1 && !model.isLoading }
+
+        model.selectAgent("codex")
+        try await settle { launcher.pending.count == 3 }
+        try expect(
+            launcher.pending[2].context["agentIds"] as? [String] == ["codex"],
+            "single agent query narrows agentIds"
+        )
+        try expect(launcher.pending[2].context["page"] as? Int == 0, "selection resets page to 0")
+        launcher.finish(2, ids: ["p0"], total: 60)
+        try await settle { model.selectedAgentID == "codex" && model.page == 0 && !model.isLoading }
+
+        model.selectAgent("codex")
+        for _ in 0..<20 { await Task.yield() }
+        try expect(launcher.pending.count == 3, "repeat click keeps selection without new query")
+
+        model.selectAgent("claude-code")
+        try await settle { launcher.pending.count == 4 }
+        try expect(launcher.pending[3].context["agentIds"] as? [String] == ["claude-code"], "switch agent")
+        launcher.finish(3, ids: ["p0"], total: 60)
+        try await settle { model.selectedAgentID == "claude-code" && !model.isLoading }
+
+        model.selectAllAgents()
+        try await settle { launcher.pending.count == 5 }
+        try expect(
+            Set(launcher.pending[4].context["agentIds"] as? [String] ?? [])
+                == RequestLogAgentFilter.supportedAgentIDs,
+            "all sends all supported ids"
+        )
+        launcher.finish(4, ids: ["p0"], total: 120)
+        try await settle { model.selectedAgentID == nil && !model.isLoading }
+
+        model.selectAllAgents()
+        for _ in 0..<20 { await Task.yield() }
+        try expect(launcher.pending.count == 5, "repeat all no-op")
+    }
 
     /// 归一化模型缺失时展示原始标签（Antigravity Orchestrator 行不再显示 unknown）。
     private static func displayModelFallsBackToRawLabel() throws {
@@ -1480,7 +1540,10 @@ struct RequestLogHarness {
         for _ in 0..<20 { await Task.yield() }
         try expect(launcher.pending.count == 2, "switching tabs must not issue a query")
         try expect(model.page == 1, "switching tabs keeps current page")
-        try expect(model.selectedAgentIDs == ["claude-code"], "switching tabs keeps filters")
+        try expect(
+            model.selectedAgentIDs == RequestLogAgentFilter.supportedAgentIDs,
+            "switching tabs keeps default all filter"
+        )
 
         // Entries tab still guards page > 0.
         model.activeTab = .entries

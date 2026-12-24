@@ -393,7 +393,7 @@
       ]
     },
     "T47": {
-      "status": "in_progress",
+      "status": "completed",
       "title": "macOS 请求日志页交互修订与配置页品牌图标统一",
       "version": "0.21.0",
       "branch": "feat/T47-request-log-ui-config-icons-macos",
