@@ -33,7 +33,7 @@ let package = Package(
         ),
         .target(
             name: "BruceGlassSurfaceCore",
-            dependencies: ["BruceOnboardingCore"],
+            dependencies: ["BruceAppCore", "BruceOnboardingCore"],
             path: "Sources/BruceGlassSurfaceCore"
         ),
         .executableTarget(
@@ -107,7 +107,7 @@ let package = Package(
         ),
         .testTarget(
             name: "DashboardGlassSurfaceHarness",
-            dependencies: ["BruceGlassSurfaceCore"],
+            dependencies: ["BruceAppCore", "BruceGlassSurfaceCore", "BruceOnboardingCore"],
             path: "Tests/Harnesses/DashboardGlassSurfaceHarness"
         ),
         .testTarget(

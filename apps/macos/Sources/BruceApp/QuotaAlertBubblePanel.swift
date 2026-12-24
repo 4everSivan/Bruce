@@ -49,7 +49,6 @@ final class QuotaAlertBubbleController {
     /// 显示通用状态预警气泡 (支持额度超限与网络出口阻断多态)
     func show(
         items: [StatusBubbleAlertItem],
-        theme: ResolvedTheme,
         colorScheme: ColorScheme? = nil,
         relativeTo button: NSStatusBarButton?
     ) {
@@ -87,7 +86,6 @@ final class QuotaAlertBubbleController {
                 self?.handleHoverChange(isHovered)
             }
         )
-        .environment(\.BruceResolvedTheme, theme)
         .preferredColorScheme(colorScheme)
 
         let hostingView = NSHostingView(rootView: rootView)
@@ -128,13 +126,11 @@ final class QuotaAlertBubbleController {
     /// 便利方法: 兼容旧版仅传额度预警
     func show(
         alerts: [QuotaAlert],
-        theme: ResolvedTheme,
         colorScheme: ColorScheme? = nil,
         relativeTo button: NSStatusBarButton?
     ) {
         show(
             items: alerts.map { .quota($0) },
-            theme: theme,
             colorScheme: colorScheme,
             relativeTo: button
         )

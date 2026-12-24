@@ -1,5 +1,4 @@
 import AppKit
-import BruceGlassSurfaceCore
 import BruceOnboardingCore
 import SwiftUI
 
@@ -32,9 +31,33 @@ extension Color {
     }
 }
 
+// MARK: - 界面风格文案
+
+extension InterfaceStylePreference {
+    /// 设置中心与首次引导共用的名称.
+    var displayName: String {
+        switch self {
+        case .nothing: "Nothing"
+        case .native: "原生"
+        case .graphite: "石墨"
+        case .pine: "松绿"
+        }
+    }
+
+    /// 首次引导选项卡上的一句说明.
+    var summary: String {
+        switch self {
+        case .nothing: "点阵与等宽字"
+        case .native: "系统玻璃与蓝"
+        case .graphite: "黑白灰实色"
+        case .pine: "松绿与圆体字"
+        }
+    }
+}
+
 // MARK: - 主题环境
 
-/// 面板与设置页共享的已解析主题; C271 起默认即 Nothing.
+/// 看板的已解析主题. 只由看板根视图注入; 设置、引导与预警气泡不注入, 恒为默认的 Nothing.
 private struct BruceResolvedThemeKey: EnvironmentKey {
     static let defaultValue = ResolvedTheme.nothing
 }
@@ -43,71 +66,5 @@ extension EnvironmentValues {
     var BruceResolvedTheme: ResolvedTheme {
         get { self[BruceResolvedThemeKey.self] }
         set { self[BruceResolvedThemeKey.self] = newValue }
-    }
-}
-
-// MARK: - Dashboard surface tokens
-
-/// SwiftUI adapter for the pure Nothing surface tokens. No layout or
-/// business state; all values come from the shared Panel/Card/Control plan.
-struct DashboardGlassSurfaceTokens {
-    let panelTintColor: Color
-    let cardFillColor: Color
-    let borderColor: Color
-    let highlightColor: Color
-    let shadowColor: Color
-    let controlFillColor: Color
-    let controlPressedFillColor: Color
-    let controlForegroundColor: Color
-    let controlBorderColor: Color
-    let controlShadowColor: Color
-
-    static func resolve(colorScheme: ColorScheme) -> Self {
-        let appearance: DashboardGlassAppearance = colorScheme == .dark ? .dark : .light
-        return Self(style: DashboardGlassSurfaceStyle.resolve(appearance: appearance))
-    }
-
-    private init(style: DashboardGlassSurfaceStyle) {
-        panelTintColor = style.panelTint.color
-        cardFillColor = style.cardFill.color
-        borderColor = style.cardBorder.color
-        highlightColor = style.cardHighlight.color
-        shadowColor = style.cardShadow.color
-        controlFillColor = style.controlFill.color
-        controlPressedFillColor = style.controlPressedFill.color
-        controlForegroundColor = style.controlForeground.color
-        controlBorderColor = style.controlBorder.color
-        controlShadowColor = style.controlShadow.color
-    }
-}
-
-private extension DashboardGlassColorToken {
-    var color: Color {
-        Color(red: red, green: green, blue: blue).opacity(alpha)
-    }
-}
-
-enum DashboardGlassFallback {
-    case material
-    case card
-}
-
-enum DashboardGlassSurface {
-    case panel
-    case card
-}
-
-/// 统一面板/卡片背景实现. 几何形状由调用方提供, 本函数不改变布局.
-@ViewBuilder
-func dashboardGlassBackground(
-    shape: RoundedRectangle,
-    colorScheme: ColorScheme = .light,
-    surface: DashboardGlassSurface = .panel
-) -> some View {
-    let tokens = DashboardGlassSurfaceTokens.resolve(colorScheme: colorScheme)
-    if surface == .card {
-        shape.fill(tokens.cardFillColor)
-    } else {
-        shape.fill(tokens.panelTintColor)
     }
 }

@@ -6,32 +6,13 @@ import SwiftUI
 // 只排内容, 卡片容器 (PanelCardContainer) 由面板装配层统一提供, 与其余卡片同构.
 // 不读取凭证或 artifact, 全部展示值来自 SubscriptionEmptyStateViewModel.
 
-/// Nothing 主题本文件级颜色 token: 数值与 SubscriptionCard.swift 同源 (定稿原型).
-private enum EmptyNothingTokens {
-    static func display(_ scheme: ColorScheme) -> Color {
-        scheme == .dark ? Color(hex: "#FFFFFF") : Color(hex: "#000000")
-    }
-
-    static func secondary(_ scheme: ColorScheme) -> Color {
-        scheme == .dark ? Color(hex: "#999999") : Color(hex: "#666666")
-    }
-
-    static func disabled(_ scheme: ColorScheme) -> Color {
-        scheme == .dark ? Color(hex: "#666666") : Color(hex: "#999999")
-    }
-
-    static func borderVisible(_ scheme: ColorScheme) -> Color {
-        scheme == .dark ? Color(hex: "#333333") : Color(hex: "#CCCCCC")
-    }
-}
-
 struct SubscriptionEmptyCard: View {
     let viewModel: SubscriptionEmptyStateViewModel
     var isCollapsed: Bool = false
     var onToggleCollapse: () -> Void = {}
     var onAction: () -> Void = {}
 
-    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.theme) private var theme
     @Environment(\.motionSuppressed) private var motionSuppressed
     @State private var expandedHeight: CGFloat = 0
 
@@ -71,8 +52,8 @@ struct SubscriptionEmptyCard: View {
 
     private var statusLabel: some View {
         Text(viewModel.statusText)
-            .font(NothingFont.mono(9))
-            .foregroundStyle(AnyShapeStyle(EmptyNothingTokens.disabled(colorScheme)))
+            .font(theme.font(.micro, instrument: NothingFont.mono(9)))
+            .foregroundStyle(theme.tertiary)
     }
 
     // MARK: - 展开态
@@ -82,8 +63,8 @@ struct SubscriptionEmptyCard: View {
             emptyMessage
             Button(action: onAction) {
                 Text(viewModel.actionTitle)
-                    .font(NothingFont.mono(10))
-                    .tracking(0.6)
+                    .font(theme.font(.label, instrument: NothingFont.mono(10)))
+                    .tracking(theme.tracking(0.6))
             }
             .panelGlassButtonStyle()
             .accessibilityLabel(viewModel.actionTitle)
@@ -99,23 +80,23 @@ struct SubscriptionEmptyCard: View {
         VStack(spacing: 7) {
             Image(systemName: viewModel.systemImage)
                 .font(.system(size: 16, weight: .regular))
-                .foregroundStyle(AnyShapeStyle(EmptyNothingTokens.secondary(colorScheme)))
+                .foregroundStyle(theme.secondary)
                 .frame(width: 36, height: 36)
                 .overlay {
                     RoundedRectangle(cornerRadius: 2, style: .continuous)
                         .strokeBorder(
-                            EmptyNothingTokens.borderVisible(colorScheme),
+                            theme.borderStrong,
                             style: StrokeStyle(lineWidth: 1, dash: [3, 3])
                         )
                 }
 
             Text(viewModel.title)
-                .font(NothingFont.ui(11.5, weight: .semibold))
-                .foregroundStyle(AnyShapeStyle(EmptyNothingTokens.display(colorScheme)))
+                .font(theme.font(.name, instrument: NothingFont.ui(11.5, weight: .semibold)))
+                .foregroundStyle(theme.display)
 
             Text(viewModel.message)
-                .font(NothingFont.ui(10))
-                .foregroundStyle(AnyShapeStyle(EmptyNothingTokens.secondary(colorScheme)))
+                .font(theme.font(.label, instrument: NothingFont.ui(10)))
+                .foregroundStyle(theme.secondary)
                 .multilineTextAlignment(.center)
                 .lineSpacing(1.5)
                 .frame(maxWidth: 258)

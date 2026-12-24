@@ -31,7 +31,7 @@ struct SubscriptionCard: View {
     /// 首次呈现即展开账号的段 ID; 仅供预览与渲染核对, 正式装配不传.
     var initiallyExpandedSectionIDs: Set<String> = []
 
-    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.theme) private var theme
     @Environment(\.motionSuppressed) private var motionSuppressed
     /// 展开态正文的自然高度 (C148); 折叠时容器按显式高度动画收到 0.
     @State private var expandedHeight: CGFloat = 0
@@ -94,7 +94,7 @@ struct SubscriptionCard: View {
             ForEach(Array(viewModel.sections.enumerated()), id: \.element.id) { index, section in
                 if index > 0 {
                     Rectangle()
-                        .fill(SubscriptionCardStyle.border(colorScheme))
+                        .fill(theme.border)
                         .frame(height: 1)
                         .opacity(hidesDivider(above: index, outage: outage) ? 0 : 1)
                 }
@@ -109,11 +109,8 @@ struct SubscriptionCard: View {
                 )
             }
 
-            // 订阅卡底栏: 左侧为 Nothing 三档阈值图例, 右侧与图例平齐展示最后刷新时间 (updatedText).
-            SubscriptionFooterView(
-                updatedText: viewModel.updatedText,
-                colorScheme: colorScheme
-            )
+            // 订阅卡底栏: 左侧为三档阈值图例, 右侧与图例平齐展示最后刷新时间 (updatedText).
+            SubscriptionFooterView(updatedText: viewModel.updatedText)
         }
     }
 
@@ -146,7 +143,7 @@ struct SubscriptionCard: View {
             if let outage {
                 Image(systemName: "wifi.exclamationmark")
                     .font(.system(size: 12, weight: .medium))
-                    .foregroundStyle(SubscriptionCardStyle.issue)
+                    .foregroundStyle(theme.issueBadge)
                     .accessibilityLabel(outage.title)
             }
             ForEach(sections, id: \.id) { section in
@@ -194,31 +191,32 @@ struct SubscriptionCard: View {
 
 // MARK: - 订阅卡底栏 (三档阈值图例 + 最后刷新时间)
 
-/// 订阅卡底部栏: 1pt 边框分隔线, 左侧 Nothing 三档阈值图例 (<50/50–79/≥80),
+/// 订阅卡底部栏: 1pt 边框分隔线, 左侧三档阈值图例 (<50/50–79/≥80),
 /// 右侧与图例平齐展示最后刷新时间 (updatedText).
 private struct SubscriptionFooterView: View {
     let updatedText: String?
-    let colorScheme: ColorScheme
+
+    @Environment(\.theme) private var theme
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             Rectangle()
-                .fill(SubscriptionCardStyle.border(colorScheme))
+                .fill(theme.border)
                 .frame(height: 1)
                 .padding(.top, 11)
 
             HStack(alignment: .center, spacing: 0) {
                 HStack(spacing: 12) {
-                    legendItem(color: SubscriptionCardStyle.success, text: "<50")
-                    legendItem(color: SubscriptionCardStyle.warning, text: "50–79")
-                    legendItem(color: SubscriptionCardStyle.critical, text: "≥80")
+                    legendItem(color: theme.levelNormal, text: "<50")
+                    legendItem(color: theme.levelWarning, text: "50–79")
+                    legendItem(color: theme.levelCritical, text: "≥80")
                 }
 
                 if let updatedText {
                     Spacer(minLength: 8)
                     Text(updatedText)
-                        .font(NothingFont.mono(9))
-                        .foregroundStyle(SubscriptionCardStyle.disabled(colorScheme))
+                        .font(theme.font(.microNumber, instrument: NothingFont.mono(9)))
+                        .foregroundStyle(theme.tertiary)
                 }
             }
             .padding(.top, 10)
@@ -227,12 +225,12 @@ private struct SubscriptionFooterView: View {
 
     private func legendItem(color: Color, text: String) -> some View {
         HStack(spacing: 5) {
-            Rectangle()
+            RoundedRectangle(cornerRadius: theme.swatchRadius, style: .continuous)
                 .fill(color)
                 .frame(width: 8, height: 8)
             Text(text)
-                .font(NothingFont.mono(9))
-                .foregroundStyle(SubscriptionCardStyle.disabled(colorScheme))
+                .font(theme.font(.microNumber, instrument: NothingFont.mono(9)))
+                .foregroundStyle(theme.tertiary)
         }
     }
 }

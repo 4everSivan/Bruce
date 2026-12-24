@@ -68,7 +68,7 @@ public struct OnboardingConfiguration: Codable, Equatable, Sendable {
     public var refreshIntervalMinutes: Int?
     /// 外观偏好. nil (含 JSON 显式 null 或非法值) 表示跟随系统.
     public var appearanceMode: AppearancePreference?
-    /// 界面风格. nil 表示缺键: 由 ThemeResolution 按能力回落.
+    /// 看板界面风格. nil 表示未选择 (含缺键与无法识别的旧值), 由 ThemeResolution 解析为 Nothing.
     public var interfaceStyle: InterfaceStylePreference?
     /// 订阅 provider 展示顺序 (rawValue 列表). nil 表示使用 CaseIterable 默认顺序;
     /// 用户在设置页调整顺序后写入. 仅包含已添加的 provider.
@@ -165,9 +165,9 @@ public struct OnboardingConfiguration: Codable, Equatable, Sendable {
         )
     }
 
-    /// C271: 运行态主题恒为 Nothing.
+    /// 运行态主题: 未选择或磁盘上是已退役 / 未知值时为 Nothing.
     public var resolvedTheme: ResolvedTheme {
-        .nothing
+        ThemeResolution.resolve(interfaceStyle: interfaceStyle)
     }
 
     public init(

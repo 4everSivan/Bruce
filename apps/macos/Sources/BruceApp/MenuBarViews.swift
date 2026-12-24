@@ -60,7 +60,7 @@ private struct SpinningRefreshIcon: View {
     }
 }
 
-/// 菜单栏 Nothing 面板: 纵向卡片 (按 PanelViewModel 非 nil 渲染) + 底栏.
+/// 菜单栏看板面板: 纵向卡片 (按 PanelViewModel 非 nil 渲染) + 底栏.
 /// 卡片栈包 ScrollView: 内容超出屏幕可用高度时封顶出滚动条, 不足时高度自适应;
 /// 底栏在滚动区外固定; 卡片全空时展示未配置引导.
 struct MenuBarDashboardView: View {
@@ -68,6 +68,11 @@ struct MenuBarDashboardView: View {
     @EnvironmentObject private var coordinator: OnboardingCoordinator
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.motionSuppressed) private var motionSuppressed
+
+    /// 根视图自身在主题注入点之外, 直接由偏好推出; 子树经 `\.theme` 读取.
+    private var theme: ThemeSpec {
+        ThemeSpec(coordinator.resolvedTheme, colorScheme: colorScheme)
+    }
 
     let openSettings: @MainActor () -> Void
     /// C157: 空态卡「添加订阅」直达设置「订阅额度」页.
@@ -101,7 +106,7 @@ struct MenuBarDashboardView: View {
 
     var body: some View {
         let panel = model.makePanelViewModel()
-        let panelShape = RoundedRectangle(cornerRadius: panelCornerRadius, style: .continuous)
+        let panelShape = RoundedRectangle(cornerRadius: theme.panelRadius, style: .continuous)
         return VStack(spacing: 0) {
             // 全局顶部 Header (方案 3: HUD 终端点阵状态栏 · 全风格适配)
             VStack(spacing: 0) {
@@ -109,7 +114,7 @@ struct MenuBarDashboardView: View {
                 headerHairline
             }
             .background {
-                Rectangle().fill(nothingFooterBackgroundColor)
+                Rectangle().fill(theme.chromeFill)
             }
             .onGeometryChange(for: CGFloat.self, of: { $0.size.height }) { height in
                 guard height > 0, abs(height - headerHeight) > 0.5 else { return }
@@ -144,7 +149,7 @@ struct MenuBarDashboardView: View {
                     // 内容溢出视口时呈现轻柔渐隐下潜提示, 杜绝卡片被生硬腰斩
                     if cardStackViewportHeight > 0.5, cardStackHeight > cardStackViewportHeight + 0.5 {
                         LinearGradient(
-                            colors: [.clear, Color.black.opacity(colorScheme == .dark ? 0.22 : 0.06)],
+                            colors: [.clear, theme.overflowShade],
                             startPoint: .top,
                             endPoint: .bottom
                         )
@@ -180,8 +185,7 @@ struct MenuBarDashboardView: View {
                 actionFooter
             }
             .background {
-                // Nothing 底栏按定稿为整段纯色 (dark 纯黑 / light #F5F5F5).
-                Rectangle().fill(nothingFooterBackgroundColor)
+                Rectangle().fill(theme.chromeFill)
             }
             .onGeometryChange(for: CGFloat.self, of: { $0.size.height }) { height in
                 guard height > 0, abs(height - footerHeight) > 0.5 else { return }
@@ -190,7 +194,7 @@ struct MenuBarDashboardView: View {
         }
         .frame(width: DashboardPanelSizingPolicy.panelWidth)
         .overlay {
-            panelShape.strokeBorder(panelBorderColor, lineWidth: 1)
+            panelShape.strokeBorder(theme.panelBorder, lineWidth: 1)
         }
         .clipShape(panelShape)
         .preferredColorScheme(coordinator.appearanceMode.colorScheme)
@@ -242,18 +246,6 @@ struct MenuBarDashboardView: View {
         }
     }
 
-    /// 面板外边框圆角: 全风格统一升级为 14pt 呼吸感协同圆角 (协同 8pt 卡片体系, 覆盖所有主题包含 Nothing).
-    private var panelCornerRadius: CGFloat {
-        14
-    }
-
-    /// 面板外边框颜色: 1px 硬朗发线 (#222222 dark / #E8E8E8 light), 零多余光晕.
-    private var panelBorderColor: Color {
-        colorScheme == .dark
-            ? Color(hex: "#222222")
-            : Color(hex: "#E8E8E8")
-    }
-
     /// 面板目标尺寸 (C148): 顶栏 + 卡片栈理想高度 + 底栏.
     ///
     /// 三段都测到值之后才上报 —— 缺一段就上报会把窗口压成一条或让底栏悬空.
@@ -285,12 +277,9 @@ struct MenuBarDashboardView: View {
             HStack(spacing: 6) {
                 topHeaderStatusDot(status: resolvedStatus, isLive: isLive)
                 Text("Bruce")
-                    .font(NothingFont.ui(11, weight: .bold))
-                    .tracking(0.8)
-                    .foregroundStyle(Color.adaptive(
-                        light: Color(hex: "#1A1A1A"),
-                        dark: Color(hex: "#E8E8E8")
-                    ))
+                    .font(theme.font(.title, instrument: NothingFont.ui(11, weight: .bold)))
+                    .tracking(theme.tracking(0.8))
+                    .foregroundStyle(theme.primary)
             }
 
             Spacer(minLength: 0)
@@ -320,12 +309,8 @@ struct MenuBarDashboardView: View {
                 } label: {
                     Image(systemName: cardID.systemImage)
                         .font(.system(size: 10.5, weight: .semibold))
-                        .foregroundStyle(
-                            isSelected
-                                // Nothing 选中态取 hero accent (浅橘 #D4A843 / 深绿 #4A9E5C), 不再铺药丸底 (C214)
-                                ? Color.adaptive(light: Color(hex: "#D4A843"), dark: Color(hex: "#4A9E5C"))
-                                : Color.secondary
-                        )
+                        // 选中态只换强调色, 不铺药丸底 (C214).
+                        .foregroundStyle(isSelected ? theme.accent : theme.quiet)
                         .frame(width: 24, height: 20)
                         .contentShape(Rectangle())
                 }
@@ -340,19 +325,15 @@ struct MenuBarDashboardView: View {
     private func headerAgentStatusText(activeCount: Int) -> some View {
         HStack(spacing: 4) {
             if activeCount > 0 {
-                Text("\(activeCount) AGENTS RUNNING")
-                    .font(NothingFont.mono(9))
-                    .foregroundStyle(Color.adaptive(
-                        light: Color(hex: "#666666"),
-                        dark: Color(hex: "#8A8A8A")
-                    ))
+                Text(theme.usesInstrumentType
+                    ? "\(activeCount) AGENTS RUNNING"
+                    : "\(activeCount) 个 Agent 运行中")
+                    .font(theme.font(.label, instrument: NothingFont.mono(9)))
+                    .foregroundStyle(theme.headerStatus)
             } else {
-                Text("STANDBY")
-                    .font(NothingFont.mono(9))
-                    .foregroundStyle(Color.adaptive(
-                        light: Color(hex: "#999999"),
-                        dark: Color(hex: "#666666")
-                    ))
+                Text(theme.usesInstrumentType ? "STANDBY" : "空闲")
+                    .font(theme.font(.label, instrument: NothingFont.mono(9)))
+                    .foregroundStyle(theme.tertiary)
             }
         }
     }
@@ -396,7 +377,7 @@ struct MenuBarDashboardView: View {
     /// 顶部分隔发线: 1px 高度, 与 footerHairline 保持严格分层对称
     private var headerHairline: some View {
         Rectangle()
-            .fill(footerHairlineColor)
+            .fill(theme.chromeLine)
             .frame(height: 1)
     }
 
@@ -691,11 +672,12 @@ struct MenuBarDashboardView: View {
             VStack(spacing: 10) {
                 Image(systemName: "square.grid.2x2")
                     .font(.system(size: 28))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(theme.quiet)
                 Text("未配置模块, 前往设置")
-                    .font(NothingFont.ui(13, weight: .semibold))
+                    .font(theme.font(.title, instrument: NothingFont.ui(13, weight: .semibold)))
+                    .foregroundStyle(theme.ink)
                 Button("打开设置", action: openSettings)
-                    .font(NothingFont.ui(13))
+                    .font(theme.font(.label, instrument: NothingFont.ui(13)))
             }
             .frame(maxWidth: .infinity)
             .padding(.vertical, 18)
@@ -746,25 +728,11 @@ struct MenuBarDashboardView: View {
 
     // MARK: 底栏
 
-    /// mockup 底栏顶部分隔: 白 0.5 发线, 深色下弱化为常规分隔色.
-    /// Nothing: 按定稿为 1px 边框色 (#222222 dark / #E8E8E8 light).
+    /// 底栏顶部 1px 分隔线.
     private var footerHairline: some View {
         Rectangle()
-            .fill(footerHairlineColor)
+            .fill(theme.chromeLine)
             .frame(height: 1)
-    }
-
-    private var footerHairlineColor: Color {
-        colorScheme == .dark
-            ? Color(hex: "#222222")
-            : Color(hex: "#E8E8E8")
-    }
-
-    /// Nothing 底栏背景色: dark 纯黑 / light #F5F5F5 (定稿 token).
-    private var nothingFooterBackgroundColor: Color {
-        colorScheme == .dark
-            ? Color(hex: "#000000")
-            : Color(hex: "#F5F5F5")
     }
 
     private var actionFooter: some View {

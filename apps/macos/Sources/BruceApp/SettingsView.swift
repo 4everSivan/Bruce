@@ -113,7 +113,6 @@ struct SettingsView: View {
             }
         }
         .preferredColorScheme(coordinator.appearanceMode.colorScheme)
-        .environment(\.BruceResolvedTheme, coordinator.resolvedTheme)
         .sheet(isPresented: $showsDiagnosticsPreview) {
             diagnosticsPreviewSheet
         }

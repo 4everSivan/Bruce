@@ -2,16 +2,19 @@ import Foundation
 
 // MARK: - InterfaceStylePreference
 
-/// 界面风格 (C271): 产品仅保留 Nothing 单色点阵仪器面板风.
-/// 经典 (高斯云母) 与液态玻璃 (系统玻璃 / 材质退化) 已产品级退役,
-/// 磁盘上遗留的 `classic` / `liquidGlass` 字符串不再能解码为可选项.
+/// 看板界面风格 (design/03 规则 27 / 33): Nothing 为默认, 另有原生、石墨、松绿.
+/// 经典与旧版液态玻璃已退役 (C271), 磁盘上遗留的 `classic` / `liquidGlass`
+/// 与未知值都不能解码为可选项, 也不映射到「原生」.
 public enum InterfaceStylePreference: String, Codable, Equatable, Sendable, CaseIterable {
     case nothing
+    case native
+    case graphite
+    case pine
 }
 
 // MARK: - ResolvedTheme
 
-/// 运行时已解析的主题: C271 起只有 Nothing 一种, 恒可安全驱动渲染.
+/// 运行时已解析的主题, 恒可安全驱动渲染.
 public struct ResolvedTheme: Equatable, Sendable {
     public let interfaceStyle: InterfaceStylePreference
 
@@ -19,18 +22,18 @@ public struct ResolvedTheme: Equatable, Sendable {
         self.interfaceStyle = interfaceStyle
     }
 
-    /// 唯一运行态主题.
+    /// 默认主题.
     public static let nothing = ResolvedTheme()
 }
 
 // MARK: - ThemeResolution
 
-/// 纯函数主题解析 (C271): 任何 stored 偏好都收敛为 Nothing.
+/// 纯函数主题解析: 未选择时为 Nothing.
 public enum ThemeResolution: Sendable {
-    /// - Parameter interfaceStyle: 磁盘存储的界面风格; 旧值 / nil 一律忽略.
+    /// - Parameter interfaceStyle: 磁盘存储的界面风格; 旧值与未知值在解码时已变为 nil.
     public static func resolve(
         interfaceStyle: InterfaceStylePreference?
     ) -> ResolvedTheme {
-        .nothing
+        ResolvedTheme(interfaceStyle: interfaceStyle ?? .nothing)
     }
 }

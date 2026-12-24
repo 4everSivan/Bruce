@@ -6,7 +6,7 @@ import SwiftUI
 extension SettingsView {
     // MARK: - 通用面板
 
-    /// 通用偏好: 外观, 界面风格 (C271 收敛为 Nothing), 自动刷新与菜单栏指标.
+    /// 通用偏好: 外观, 看板界面风格, 自动刷新与菜单栏指标.
     var generalPane: some View {
         VStack(alignment: .leading, spacing: 14) {
             FluentCard {
@@ -27,14 +27,14 @@ extension SettingsView {
                     "界面风格",
                     divided: true
                 ) {
-                    HStack(spacing: 8) {
-                        Text("Nothing")
-                            .font(.system(size: 12, weight: .semibold))
-                            .foregroundStyle(SettingsDemoTokens.text)
-                        Text("敬请期待")
-                            .font(.system(size: 11))
-                            .foregroundStyle(SettingsDemoTokens.text3)
-                    }
+                    FluentSegmentedPicker(
+                        options: InterfaceStylePreference.allCases.map { ($0.displayName, $0) },
+                        selection: Binding(
+                            get: { coordinator.interfaceStyle },
+                            set: { coordinator.setInterfaceStyle($0) }
+                        ),
+                        accessibilityHintText: "选择看板界面风格"
+                    )
                 }
                 // C145: 全局界面动效总开关. 「始终播放」只作用于 Bruce 自身动效,
                 // 用于本机已开启系统「减弱动态效果」但希望看到应用内过渡的场景.

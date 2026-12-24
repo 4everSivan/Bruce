@@ -21,7 +21,7 @@ struct SubscriptionProviderSectionView: View {
     /// 面板可见性: 隐藏时刷新指示回退静态图标, 不挂 ProgressView (C044).
     var panelVisible: Bool = true
 
-    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.theme) private var theme
     @Environment(\.motionSuppressed) private var motionSuppressed
     @State private var expanded: Bool
     /// 展开态账号列表的自然高度 (C148).
@@ -84,8 +84,8 @@ struct SubscriptionProviderSectionView: View {
     private var note: (text: String, color: Color)? {
         guard issue == nil, !isInSharedOutage, let text = section.note else { return nil }
         switch section.status {
-        case "empty": return (text, SubscriptionCardStyle.secondary(colorScheme))
-        case "error": return (text, SubscriptionCardStyle.issue)
+        case "empty": return (text, theme.secondary)
+        case "error": return (text, theme.issueInk)
         default: return nil
         }
     }
@@ -114,7 +114,7 @@ struct SubscriptionProviderSectionView: View {
                 }
                 if let note {
                     Text(note.text)
-                        .font(.system(size: 10))
+                        .font(theme.font(.micro, instrument: .system(size: 10)))
                         .foregroundStyle(note.color)
                         .padding(.top, 3)
                 }
@@ -126,8 +126,8 @@ struct SubscriptionProviderSectionView: View {
         .padding(.vertical, isTinted ? 7 : 0)
         .background {
             if isTinted {
-                RoundedRectangle(cornerRadius: 8, style: .continuous)
-                    .fill(SubscriptionCardStyle.issueFill)
+                RoundedRectangle(cornerRadius: theme.issueRadius, style: .continuous)
+                    .fill(theme.issueFill)
                     .padding(.horizontal, -SubscriptionCardLayout.tintOutset)
             }
         }
@@ -151,15 +151,15 @@ struct SubscriptionProviderSectionView: View {
             }
             if let accountCountText = section.accountCountText {
                 Text(accountCountText)
-                    .font(.system(size: 10))
-                    .foregroundStyle(.secondary)
+                    .font(theme.font(.micro, instrument: .system(size: 10)))
+                    .foregroundStyle(theme.quiet)
                     .fixedSize()
             }
             egressFlag
             if let extraText = section.extraText {
                 Text(extraText)
-                    .font(.system(size: 9))
-                    .foregroundStyle(.secondary)
+                    .font(theme.font(.micro, instrument: .system(size: 9)))
+                    .foregroundStyle(theme.quiet)
                     .lineLimit(1)
             }
             Spacer(minLength: 6)
@@ -188,10 +188,11 @@ struct SubscriptionProviderSectionView: View {
             } label: {
                 HStack(spacing: 4) {
                     Text(section.name)
-                        .font(.system(size: 11, weight: .semibold))
+                        .font(theme.font(.name, instrument: .system(size: 11, weight: .semibold)))
+                        .foregroundStyle(theme.ink)
                     Image(systemName: "chevron.down")
                         .font(.system(size: 8))
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(theme.quiet)
                         .rotationEffect(.degrees(expanded ? 180 : 0))
                 }
                 .contentShape(Rectangle())
@@ -201,7 +202,8 @@ struct SubscriptionProviderSectionView: View {
             .accessibilityHint(expanded ? "收起账号" : "展开账号")
         } else {
             Text(section.name)
-                .font(.system(size: 11, weight: .semibold))
+                .font(theme.font(.name, instrument: .system(size: 11, weight: .semibold)))
+                .foregroundStyle(theme.ink)
                 .fixedSize()
         }
     }
@@ -282,7 +284,7 @@ struct SubscriptionProviderSectionView: View {
                 let isLast = index == section.accounts.count - 1
                 // 每个账号上方一条细线, 与服务名分层; 染色行自带边界, 相邻细线隐去.
                 Rectangle()
-                    .fill(SubscriptionCardStyle.border(colorScheme))
+                    .fill(theme.border)
                     .frame(height: 1)
                     .opacity(isTintedRow || followsTintedRow ? 0 : 1)
                 AccountRow(
@@ -338,12 +340,14 @@ private struct IssueLine: View {
     let refreshControl: ProviderRefreshControl?
     let onOpenSettings: () -> Void
 
+    @Environment(\.theme) private var theme
+
     var body: some View {
         ViewThatFits(in: .horizontal) {
             HStack(spacing: 5) {
                 title
                 Rectangle()
-                    .fill(SubscriptionCardStyle.issueLine)
+                    .fill(theme.issueLine)
                     .frame(width: 1, height: 9)
                 detail
                 Spacer(minLength: 8)
@@ -361,16 +365,18 @@ private struct IssueLine: View {
                 detail.lineLimit(2)
             }
         }
-        .foregroundStyle(SubscriptionCardStyle.issue)
+        .foregroundStyle(theme.issueInk)
         .help(issue.tooltip)
     }
 
     private var title: some View {
-        Text(issue.title).font(.system(size: 9.5, weight: .semibold))
+        Text(issue.title)
+            .font(theme.font(.microStrong, instrument: .system(size: 9.5, weight: .semibold)))
     }
 
     private var detail: some View {
-        Text(issue.detail).font(.system(size: 9))
+        Text(issue.detail)
+            .font(theme.font(.micro, instrument: .system(size: 9)))
     }
 
     private var actions: some View {
@@ -380,7 +386,7 @@ private struct IssueLine: View {
             if let refreshControl {
                 let isEnabled = refreshControl.presentation.isEnabled
                 Rectangle()
-                    .fill(SubscriptionCardStyle.issueLine)
+                    .fill(theme.issueLine)
                     .frame(width: 1, height: 10)
                 Button(issue.retryLabel, action: refreshControl.action)
                     .buttonStyle(.plain)
@@ -388,7 +394,7 @@ private struct IssueLine: View {
                     .opacity(isEnabled ? 1 : 0.45)
             }
         }
-        .font(.system(size: 9, weight: .medium))
+        .font(theme.font(.microStrong, instrument: .system(size: 9, weight: .medium)))
         .fixedSize()
     }
 }
@@ -397,11 +403,13 @@ private struct IssueLine: View {
 private struct LastSuccessLabel: View {
     let text: String
 
+    @Environment(\.theme) private var theme
+
     var body: some View {
-        Text(text)
-            .font(.system(size: 9))
+        theme.number(text, size: 10)
+            .font(theme.font(.microNumber, instrument: .system(size: 9)))
             .monospacedDigit()
-            .foregroundStyle(.secondary)
+            .foregroundStyle(theme.quiet)
             .lineLimit(1)
             .fixedSize()
             .accessibilityLabel("这是上次成功的数据，\(text)")
@@ -496,7 +504,7 @@ private struct MeterCell<Label: View>: View {
     var amountDetailText: String? = nil
     @ViewBuilder let label: Label
 
-    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.theme) private var theme
 
     var body: some View {
         // usedPercent 是已用比例, 量条从 0 向 100 填充已用量 (消耗式), 与百分比文字语义一致.
@@ -506,12 +514,13 @@ private struct MeterCell<Label: View>: View {
                 label
                 Spacer(minLength: 2)
                 Text(percentText)
-                    .font(NothingFont.mono(11.5, weight: .bold))
+                    .font(theme.font(
+                        level == .normal || isStale ? .valueQuiet : .value,
+                        instrument: NothingFont.mono(11.5, weight: .bold)
+                    ))
                     .monospacedDigit()
                     .foregroundStyle(
-                        isStale || percent == nil
-                            ? SubscriptionCardStyle.secondary(colorScheme)
-                            : SubscriptionCardStyle.threshold(level)
+                        isStale || percent == nil ? theme.secondary : theme.levelInk(level)
                     )
                     .fixedSize()
             }
@@ -533,14 +542,16 @@ private struct MeterCell<Label: View>: View {
 private struct CellSuffix: View {
     let text: String
 
-    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.theme) private var theme
 
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 0) {
-            Text(" · ").font(.system(size: 9))
-            Text(text).font(NothingFont.mono(9))
+            Text(" · ")
+                .font(theme.font(.micro, instrument: .system(size: 9)))
+            theme.number(text, size: 10)
+                .font(theme.font(.microNumber, instrument: NothingFont.mono(9)))
         }
-        .foregroundStyle(SubscriptionCardStyle.disabled(colorScheme))
+        .foregroundStyle(theme.tertiary)
         .fixedSize()
     }
 }
@@ -551,7 +562,7 @@ private struct WindowCell: View {
     var segmentCount: Int = SubscriptionCardLayout.halfSegments
     let isStale: Bool
 
-    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.theme) private var theme
 
     var body: some View {
         MeterCell(
@@ -563,8 +574,8 @@ private struct WindowCell: View {
         ) {
             HStack(alignment: .firstTextBaseline, spacing: 0) {
                 Text(row.label)
-                    .font(NothingFont.mono(9.5))
-                    .foregroundStyle(SubscriptionCardStyle.secondary(colorScheme))
+                    .font(theme.font(.micro, instrument: NothingFont.mono(9.5)))
+                    .foregroundStyle(theme.secondary)
                 if !row.resetText.isEmpty { CellSuffix(text: row.resetText) }
             }
         }
@@ -579,6 +590,8 @@ private struct AccountDigestCell: View {
     /// 只坏一部分账号时, 在失败账号的格子上加感叹号; 整个服务失败时由段级告警统一说明.
     let marksFailure: Bool
 
+    @Environment(\.theme) private var theme
+
     private var account: CodexAccountViewModel { digest.account }
 
     var body: some View {
@@ -590,12 +603,13 @@ private struct AccountDigestCell: View {
             if marksFailure, SubscriptionCardPolicy.isFailed(account) {
                 Image(systemName: "exclamationmark.circle.fill")
                     .font(.system(size: 9, weight: .semibold))
-                    .foregroundStyle(SubscriptionCardStyle.issue)
+                    .foregroundStyle(theme.issueBadge)
                     .accessibilityLabel("刷新失败")
             }
             HStack(alignment: .firstTextBaseline, spacing: 0) {
                 Text(account.name)
-                    .font(.system(size: 9.5, weight: .semibold))
+                    .font(theme.font(.microStrong, instrument: .system(size: 9.5, weight: .semibold)))
+                    .foregroundStyle(theme.ink)
                     .truncationMode(.tail)
                 if let peak = digest.peak { CellSuffix(text: peak.label) }
             }
@@ -621,11 +635,14 @@ private struct AccountRow: View {
     /// 该账号自己的失败原因; nil 表示不需要逐行说明.
     let reason: String?
 
+    @Environment(\.theme) private var theme
+
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 5) {
                 Text(account.name)
-                    .font(.system(size: 10.5, weight: .semibold))
+                    .font(theme.font(.section, instrument: .system(size: 10.5, weight: .semibold)))
+                    .foregroundStyle(theme.ink)
                     .lineLimit(1)
                     .truncationMode(.tail)
                 if let tag = account.tag {
@@ -638,8 +655,8 @@ private struct AccountRow: View {
             }
             if let reason {
                 Text(reason)
-                    .font(.system(size: 9))
-                    .foregroundStyle(SubscriptionCardStyle.issue)
+                    .font(theme.font(.micro, instrument: .system(size: 9)))
+                    .foregroundStyle(theme.issueInk)
                     .lineLimit(2)
                     .padding(.top, 1)
                     .help(reason)
@@ -656,8 +673,8 @@ private struct AccountRow: View {
         .padding(.vertical, isTinted ? 6 : 0)
         .background {
             if isTinted {
-                RoundedRectangle(cornerRadius: 6, style: .continuous)
-                    .fill(SubscriptionCardStyle.issueFill)
+                RoundedRectangle(cornerRadius: theme.innerRadius, style: .continuous)
+                    .fill(theme.issueFill)
                     .padding(.horizontal, -SubscriptionCardLayout.tintOutset)
             }
         }
@@ -670,19 +687,17 @@ private struct AccountRow: View {
 private struct BalanceColumns: View {
     let section: SubscriptionProviderSection
 
-    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.theme) private var theme
 
     var body: some View {
         TwoColumns {
             VStack(alignment: .leading, spacing: 2) {
                 caption("可用余额")
-                Text(section.balance?.amountText ?? "--")
-                    .font(NothingFont.mono(13, weight: .bold))
+                theme.number(section.balance?.amountText ?? "--", size: 13)
+                    .font(theme.font(.figure, instrument: NothingFont.mono(13, weight: .bold)))
                     .monospacedDigit()
                     .foregroundStyle(
-                        section.lastSuccessText != nil
-                            ? SubscriptionCardStyle.secondary(colorScheme)
-                            : SubscriptionCardStyle.display(colorScheme)
+                        section.lastSuccessText != nil ? theme.secondary : theme.display
                     )
                     .lineLimit(1)
                     .minimumScaleFactor(0.85)
@@ -699,8 +714,8 @@ private struct BalanceColumns: View {
                             .frame(width: 5, height: 5)
                         // C225: 态名与点色取顶部状态灯同一张映射表, 不直出状态码、不恒绿.
                         Text(DashboardStatusToneResolver.statusLabel(for: section.status))
-                            .font(NothingFont.mono(11, weight: .medium))
-                            .foregroundStyle(SubscriptionCardStyle.secondary(colorScheme))
+                            .font(theme.font(.name, instrument: NothingFont.mono(11, weight: .medium)))
+                            .foregroundStyle(theme.secondary)
                             .lineLimit(1)
                     }
                 }
@@ -711,16 +726,16 @@ private struct BalanceColumns: View {
 
     private func caption(_ text: String) -> some View {
         Text(text)
-            .font(NothingFont.mono(9))
-            .foregroundStyle(SubscriptionCardStyle.disabled(colorScheme))
+            .font(theme.font(.micro, instrument: NothingFont.mono(9)))
+            .foregroundStyle(theme.tertiary)
     }
 
     private var statusDotColor: Color {
         switch DashboardStatusToneResolver.sectionTone(for: section.status) {
-        case .ok: SubscriptionCardStyle.success
-        case .warn: SubscriptionCardStyle.warning
-        case .error: SubscriptionCardStyle.critical
-        case .neutral: SubscriptionCardStyle.disabled(colorScheme)
+        case .ok: theme.statusOK
+        case .warn: theme.levelWarning
+        case .error: theme.levelCritical
+        case .neutral: theme.tertiary
         }
     }
 }
@@ -734,6 +749,8 @@ struct SharedOutageBanner: View {
     let canRetry: Bool
     let onRetryAll: () -> Void
 
+    @Environment(\.theme) private var theme
+
     var body: some View {
         HStack(spacing: 6) {
             Image(systemName: "wifi.exclamationmark")
@@ -741,27 +758,27 @@ struct SharedOutageBanner: View {
                 .frame(width: 14)
                 .accessibilityHidden(true)
             Text(outage.title)
-                .font(.system(size: 9.5, weight: .semibold))
+                .font(theme.font(.microStrong, instrument: .system(size: 9.5, weight: .semibold)))
             Rectangle()
-                .fill(SubscriptionCardStyle.issueLine)
+                .fill(theme.issueLine)
                 .frame(width: 1, height: 9)
             Text(outage.detail)
-                .font(.system(size: 9))
+                .font(theme.font(.micro, instrument: .system(size: 9)))
             Spacer(minLength: 6)
             Button("全部重试", action: onRetryAll)
                 .buttonStyle(.plain)
-                .font(.system(size: 9, weight: .medium))
+                .font(theme.font(.microStrong, instrument: .system(size: 9, weight: .medium)))
                 .disabled(!canRetry)
                 .opacity(canRetry ? 1 : 0.45)
                 .accessibilityHint("重新查询全部订阅额度与本机用量")
         }
         .lineLimit(1)
-        .foregroundStyle(SubscriptionCardStyle.issue)
+        .foregroundStyle(theme.issueInk)
         .padding(.horizontal, SubscriptionCardLayout.tintOutset)
         .padding(.vertical, 8)
         .background(
-            SubscriptionCardStyle.issueFill,
-            in: RoundedRectangle(cornerRadius: 8, style: .continuous)
+            theme.issueFill,
+            in: RoundedRectangle(cornerRadius: theme.issueRadius, style: .continuous)
         )
         .padding(.horizontal, -SubscriptionCardLayout.tintOutset)
         .padding(.top, 8)

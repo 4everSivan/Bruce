@@ -207,7 +207,6 @@ struct WelcomeOnboardingView: View {
             .background(SettingsDemoTokens.window)
         }
         .preferredColorScheme(coordinator.appearanceMode.colorScheme)
-        .environment(\.BruceResolvedTheme, coordinator.resolvedTheme)
     }
 
     // MARK: - 左侧品牌与三步导航栏 (224pt)
@@ -905,21 +904,22 @@ struct WelcomeOnboardingView: View {
                     .strokeBorder(SettingsDemoTokens.separator, lineWidth: 1)
             )
 
-            // 界面风格 (C271 收敛为 Nothing)
+            // 看板界面风格四选一
             VStack(alignment: .leading, spacing: 6) {
                 Text("界面风格")
                     .font(.system(size: 11.5, weight: .semibold))
                     .foregroundStyle(SettingsDemoTokens.text2)
                 HStack(spacing: 8) {
-                    styleOptionTile(
-                        title: "Nothing 点阵",
-                        subtitle: "纯黑工业点阵 + 等宽字体",
-                        selected: true,
-                        enabled: true
-                    ) {}
-                    Text("更多界面风格敬请期待")
-                        .font(.system(size: 10.5))
-                        .foregroundStyle(SettingsDemoTokens.text3)
+                    ForEach(InterfaceStylePreference.allCases, id: \.self) { style in
+                        styleOptionTile(
+                            title: style.displayName,
+                            subtitle: style.summary,
+                            selected: coordinator.interfaceStyle == style,
+                            enabled: true
+                        ) {
+                            coordinator.setInterfaceStyle(style)
+                        }
+                    }
                 }
             }
 
