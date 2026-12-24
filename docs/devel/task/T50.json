@@ -5,7 +5,7 @@
   "version": "0.21.0",
   "created": "2026-12-23",
   "milestone": "M25-看板多主题与订阅卡版式",
-  "status": "pending",
+  "status": "in_progress",
   "branch": "feat/T50-dashboard-themes-macos",
   "depends_on": [
     "T49"
@@ -167,5 +167,6 @@
     "version": "1.11.0",
     "ran_at": "",
     "exit_code": null
-  }
+  },
+  "owner": "claude"
 }

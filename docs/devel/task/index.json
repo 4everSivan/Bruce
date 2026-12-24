@@ -437,7 +437,7 @@
       "depends_on": []
     },
     "T50": {
-      "status": "pending",
+      "status": "in_progress",
       "title": "macOS 看板主题引擎与原生 / 石墨 / 松绿三套主题",
       "version": "0.21.0",
       "branch": "feat/T50-dashboard-themes-macos",
