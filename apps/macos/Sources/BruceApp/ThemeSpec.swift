@@ -49,6 +49,57 @@ extension ThemeSpec {
         else { return nil }
         return Color(token)
     }
+
+    /// 订阅卡片拖拽排序动效色板与形状 (design/03 规则 34 · T53-2, 视图零主题名分支).
+    var dragMotion: DragMotionThemeSpec {
+        DragMotionThemeSpec(palette: palette.dragMotion, appearance: appearance)
+    }
+}
+
+/// 订阅卡片拖拽排序动效的 SwiftUI 解析入口: 全部色值与形状取自 `DashboardDragMotionPalette`.
+@dynamicMemberLookup
+struct DragMotionThemeSpec {
+    private let palette: DashboardDragMotionPalette
+    private let appearance: DashboardAppearance
+
+    init(palette: DashboardDragMotionPalette, appearance: DashboardAppearance) {
+        self.palette = palette
+        self.appearance = appearance
+    }
+
+    subscript(dynamicMember keyPath: KeyPath<DashboardDragMotionPalette, DashboardThemeColor>) -> Color {
+        guard let token = palette[keyPath: keyPath].token(for: appearance) else { return .clear }
+        return Color(token)
+    }
+
+    var insertionBarRadius: CGFloat { CGFloat(palette.insertionBarRadius) }
+    var insertionCapShape: DashboardDragCapShape { palette.insertionCapShape }
+    var insertionCapRadius: CGFloat { CGFloat(palette.insertionCapRadius) }
+    var floatCornerRadius: CGFloat { CGFloat(palette.floatCornerRadius) }
+    var showsFloatSpecular: Bool { palette.showsFloatSpecular }
+    var ghostContentOpacity: Double { palette.ghostContentOpacity(for: appearance) }
+
+    /// 插入线填充样式: 边→中→边三段渐变 (Nothing 边中同色，自然退化为纯实色条).
+    func insertionBarStyle(axis: SubscriptionReorderAxis) -> LinearGradient {
+        let edge = self.insertionBarEdge
+        let center = self.insertionBarCenter
+        let startPoint: UnitPoint = axis == .vertical ? .leading : .top
+        let endPoint: UnitPoint = axis == .vertical ? .trailing : .bottom
+        return LinearGradient(
+            colors: [edge, center, edge],
+            startPoint: startPoint,
+            endPoint: endPoint
+        )
+    }
+
+    /// 长按蓄力顶部进度条填充样式 (边→中→边对称流光).
+    var armBarStyle: LinearGradient {
+        LinearGradient(
+            colors: [self.armBarEdge, self.armBarCenter, self.armBarEdge],
+            startPoint: .leading,
+            endPoint: .trailing
+        )
+    }
 }
 
 extension Color {

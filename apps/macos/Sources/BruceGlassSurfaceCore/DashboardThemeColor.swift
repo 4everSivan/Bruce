@@ -69,6 +69,11 @@ public struct DashboardColorToken: Equatable, Sendable {
         let (high, low) = (max(luminance, other.luminance), min(luminance, other.luminance))
         return (high + 0.05) / (low + 0.05)
     }
+
+    /// sRGB 色度 (`max(R,G,B) - min(R,G,B)`), 用于校验石墨主题保持中性单色无彩噪.
+    public var chroma: Double {
+        max(red, max(green, blue)) - min(red, min(green, blue))
+    }
 }
 
 /// 主题里的一个颜色: 浅 / 深两值, 或系统语义色.

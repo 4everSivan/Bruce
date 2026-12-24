@@ -221,6 +221,69 @@ public struct DashboardThemeSeries: Equatable, Sendable {
     }
 }
 
+/// 插入线两端端帽的几何形状 (design/03 规则 34).
+public enum DashboardDragCapShape: String, Equatable, Sendable {
+    /// 仪器方形端帽 (Nothing 主题: 1pt 微角方块，呼应 `dotRadius: 0`).
+    case square
+    /// 圆形端帽 (原生 / 石墨 / 松绿主题).
+    case circle
+}
+
+/// 订阅卡片长按浮出拖拽排序的四主题 × 深/浅动效色板与形状取值 (design/03 规则 34 · T53-2).
+///
+/// 所有颜色均为固定 `.fixed` sRGB 值（零系统语义色），经 `ThemeSpec.dragMotion` 统一下发，
+/// 视图层不得按主题名写任何条件分支。取值与已验收原型 `local/subscription-reorder-demo.html` 1:1 对齐。
+public struct DashboardDragMotionPalette: Equatable, Sendable {
+    // MARK: 悬停与长按蓄力
+    public let hoverTint: DashboardThemeColor
+    public let armBackground: DashboardThemeColor
+    public let armRing: DashboardThemeColor
+    public let armBarEdge: DashboardThemeColor
+    public let armBarCenter: DashboardThemeColor
+    public let armBarGlow: DashboardThemeColor
+
+    // MARK: 插入线与无畸变端帽
+    public let insertionLine: DashboardThemeColor
+    public let insertionBarEdge: DashboardThemeColor
+    public let insertionBarCenter: DashboardThemeColor
+    public let insertionGlow: DashboardThemeColor
+    public let insertionCapFill: DashboardThemeColor
+    public let insertionCapRing: DashboardThemeColor
+    public let insertionCapGlow: DashboardThemeColor
+
+    // MARK: 原位虚影槽
+    public let ghostFill: DashboardThemeColor
+    public let ghostBorder: DashboardThemeColor
+    public let ghostContentOpacityLight: Double
+    public let ghostContentOpacityDark: Double
+
+    // MARK: 浮出卡片 (子 NSPanel)
+    public let floatFill: DashboardThemeColor
+    public let floatBorder: DashboardThemeColor
+    /// 浮出卡片顶部 1px 玻璃/绒面高光发线; Nothing 为 `.clear` (无高光).
+    public let floatSpecular: DashboardThemeColor
+    public let floatShadowPrimary: DashboardThemeColor
+    public let floatShadowSecondary: DashboardThemeColor
+    public let floatShadowRing: DashboardThemeColor
+    public let outsideCancelBorder: DashboardThemeColor
+
+    // MARK: 动效形状参数
+    /// 插入线圆角 (pt): Nothing 为 `0` (方角仪器条)，其余为胶囊 (`99`).
+    public let insertionBarRadius: Double
+    /// 插入线两端端帽形态: Nothing 为 `.square`，其余为 `.circle`.
+    public let insertionCapShape: DashboardDragCapShape
+    /// 插入线端帽圆角 (pt): Nothing 为 `1`，其余圆形端帽为 `3.5` (7pt 端帽半径).
+    public let insertionCapRadius: Double
+    /// 浮出卡片圆角 (pt，与各主题 `cardRadius` 同源).
+    public let floatCornerRadius: Double
+    /// 是否绘制浮出卡片顶部 1px 高光发线 (Nothing 为 `false`).
+    public let showsFloatSpecular: Bool
+
+    public func ghostContentOpacity(for appearance: DashboardAppearance) -> Double {
+        appearance == .dark ? ghostContentOpacityDark : ghostContentOpacityLight
+    }
+}
+
 /// 一套完整主题. 用引用类型承载, 经 SwiftUI Environment 传递时不复制整张表.
 public final class DashboardThemePalette: Sendable {
     public let style: InterfaceStylePreference
@@ -228,6 +291,8 @@ public final class DashboardThemePalette: Sendable {
     public let shape: DashboardThemeShape
     public let typography: DashboardTypography
     public let series: DashboardThemeSeries
+    /// 订阅卡片拖拽排序动效色板与形状 (design/03 规则 34 · T53-2).
+    public let dragMotion: DashboardDragMotionPalette
     /// 系统玻璃上的中性衬底, 保证小字对比度; nil 表示该主题只用实色面板.
     public let glassTint: DashboardThemeColor?
 
@@ -237,6 +302,7 @@ public final class DashboardThemePalette: Sendable {
         shape: DashboardThemeShape,
         typography: DashboardTypography,
         series: DashboardThemeSeries,
+        dragMotion: DashboardDragMotionPalette,
         glassTint: DashboardThemeColor? = nil
     ) {
         self.style = style
@@ -244,6 +310,7 @@ public final class DashboardThemePalette: Sendable {
         self.shape = shape
         self.typography = typography
         self.series = series
+        self.dragMotion = dragMotion
         self.glassTint = glassTint
     }
 
