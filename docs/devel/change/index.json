@@ -1,7 +1,7 @@
 {
   "$schema": "adflow-change-index-v1",
   "version": "1.0",
-  "updated_at": "2026-12-23",
+  "updated_at": "2026-12-24",
   "topics": {
     "SystemOverview": {
       "design_doc": "docs/devel/design/00-系统总体设计.md",
@@ -34,7 +34,9 @@
     },
     "AgentAnalytics": {
       "design_doc": "docs/devel/design/06-Agent用量分析与Token统计工作台.md",
-      "changes": []
+      "changes": [
+        "C282"
+      ]
     },
     "SoftwareUpdate": {
       "design_doc": "docs/devel/design/07-软件更新.md",
@@ -117,6 +119,14 @@
       "branch": "fix/C281-settings-copy-cleanup",
       "file": "docs/devel/change/C281.json",
       "topic": "PricingEngine"
+    },
+    "C282": {
+      "status": "closed",
+      "title": "模型分布补齐 Google/Gemini 图标与冒号部署标签归一化",
+      "version": "0.21.0",
+      "branch": "fix/C282-model-distribution-gemini-colon",
+      "file": "docs/devel/change/C282.json",
+      "topic": "AgentAnalytics"
     }
   }
 }
