@@ -379,6 +379,7 @@ struct SubscriptionBrandGlyphHarness {
             ("deepseek-v4.1-flash", "deepseek"),
             ("glm-5.3", "zhipu"),
             ("gpt-6.1-terra", "codex"),
+            ("gemini-4-neon", "gemini"),
             ("kimi-k3", "kimi"),
         ]
         for (key, expectedGlyph) in modelCases {
@@ -391,7 +392,7 @@ struct SubscriptionBrandGlyphHarness {
             )
         }
         try expect(
-            AgentBrandPalette.asset(forModelKey: "gemini-3-pro") == nil,
+            AgentBrandPalette.asset(forModelKey: "qwen3-coder") == nil,
             "未登记厂商应返回 nil, 由调用方保留原色点"
         )
         print("Agent 品牌身份表: \(knownAgents.count) 个 Agent + \(modelCases.count) 个模型厂商通过")

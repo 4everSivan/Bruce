@@ -2913,6 +2913,18 @@ struct PanelViewModelHarness {
         try expect(ModelNormalizer.canonicalKey(for: "gpt-4o-latest") == "gpt-4o", "-latest 必须剔除")
         try expect(ModelNormalizer.canonicalKey(for: "deepseek-r1[thinking]") == "deepseek-r1", "[thinking] 必须剥离")
         try expect(ModelNormalizer.canonicalKey(for: "  ") == "unknown", "空名归为 unknown")
+        // C282: 冒号部署/路由标签仅对价格目录已知模型剥离，目录外参数标签保持独立
+        try expect(
+            ModelNormalizer.canonicalKey(for: "deepseek-v4.1-flash:1214-cloud") == "deepseek-v4.1-flash",
+            "冒号部署标签必须剥离"
+        )
+        try expect(
+            ModelNormalizer.canonicalKey(for: "openrouter/gemini-4-neon:free") == "gemini-4-neon",
+            "渠道前缀后的冒号路由标签必须剥离"
+        )
+        for raw in ["llama3:8b", "llama3:70b"] {
+            try expect(ModelNormalizer.canonicalKey(for: raw) == raw, "目录外冒号参数标签不得合并: \(raw)")
+        }
         try expect(
             WorkbenchAnalytics.modelDisplayName(for: "unknown") == "未标注模型",
             "unknown 在模型分布中显示为未标注模型"
@@ -2933,6 +2945,48 @@ struct PanelViewModelHarness {
         try expect(ModelNormalizer.displayName(for: "deepseek-flash") == "deepseek-flash", "目录未收录时展示名即规范键")
         try expect(ModelNormalizer.vendor(for: "deepseek-flash") == "DeepSeek", "目录未收录时按前缀推断厂商")
         try expect(ModelNormalizer.vendor(for: "acme-coder") == "其他", "未知厂商为「其他」")
+
+        // 4. C282: 合并视图按冒号标签归并同一主模型，来源保留原始名
+        let todayKey = dayList[13]
+        let zcode = AgentUsageItem(
+            id: "zcode", name: "ZCode", status: "ok", note: nil,
+            today: makeBucket(input: 300),
+            daily: dayList.map {
+                AgentDailyUsage(
+                    date: $0,
+                    input: $0 == todayKey ? 300 : 0,
+                    output: 0,
+                    total: $0 == todayKey ? 300 : 0,
+                    cacheRead: 0,
+                    cacheCreation: 0
+                )
+            },
+            hours: Array(repeating: 0, count: 24), todayCostUsd: 0.3, models: nil, modelMonths: nil, projects: nil,
+            dailyModels: [
+                AgentModelDetail(
+                    date: todayKey, model: "deepseek-v4.1-flash:1214-cloud",
+                    input: 100, output: 0, cacheRead: 0, cacheCreation: 0, total: 100, costUsd: 0.1, cacheSavingsUsd: 0
+                ),
+                AgentModelDetail(
+                    date: todayKey, model: "deepseek-v4.1-flash",
+                    input: 200, output: 0, cacheRead: 0, cacheCreation: 0, total: 200, costUsd: 0.2, cacheSavingsUsd: 0
+                ),
+            ],
+            monthModels: [], hourModels: []
+        )
+        let merged = WorkbenchAnalytics.make(
+            artifact: makeAgentUsageArtifact(agents: [zcode], services: []),
+            range: .today
+        )
+        try expect(merged.models.count == 1, "冒号部署标签必须与基础模型归并")
+        let mergedModel = try unwrap(merged.models.first)
+        try expect(mergedModel.canonicalKey == "deepseek-v4.1-flash", "归并后规范键")
+        try expect(mergedModel.displayName == "DeepSeek V4.1 Flash" && mergedModel.vendor == "DeepSeek", "归并后取目录展示名与厂商")
+        try expect(mergedModel.totalTokens == 300 && mergedModel.costText == "$0.30", "归并后总量与费用")
+        try expect(
+            Set(mergedModel.sources.map(\.rawModelName)) == ["deepseek-v4.1-flash", "deepseek-v4.1-flash:1214-cloud"],
+            "来源保留两个原始模型名"
+        )
     }
 
     private static func workbenchTodayRangeUsesRealBucketsContracts() throws {

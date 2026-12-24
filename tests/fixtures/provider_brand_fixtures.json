@@ -22,6 +22,7 @@
     "cline",
     "codex",
     "deepseek",
+    "gemini",
     "grok",
     "grokBot",
     "kimi",
@@ -32,5 +33,5 @@
     "zcode",
     "zhipu"
   ],
-  "unknown_identifiers": ["unknown-agent", "cursor", "gemini-3-pro", "qwen3-coder"]
+  "unknown_identifiers": ["unknown-agent", "cursor", "qwen3-coder"]
 }

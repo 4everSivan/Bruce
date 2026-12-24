@@ -1,6 +1,6 @@
 # `provider_brand` 模块单元测试规格 (`u_provider_brand_cases`)
 
-> **module**: provider_brand ｜ **type**: unit_cases ｜ **updated_at**: 2026-12-14 ｜ **status**: active
+> **module**: provider_brand ｜ **type**: unit_cases ｜ **updated_at**: 2026-12-24 ｜ **status**: active
 
 ## 1. 单元测试用例总表
 
@@ -22,10 +22,10 @@
 - **目标符号**：`apps/win/src/provider-brand.js :: window.BRUCE_PROVIDER_GLYPHS`
 - **场景类型**：`normal`
 - **前置条件与夹具**：`agent-brand-parity/cases.json` 的 `agents`；用 `node:vm` 加载生成文件
-- **输入参数（Given / When）**：9 个 agent 的 `glyph`
+- **输入参数（Given / When）**：10 个 agent 的 `glyph`
 - **预期结果与断言（Then）**：
   1. 每个非空 `glyph` 都是 glyph 表的键
-  2. 表内条目数为 11
+  2. 表内条目数为 14
   3. 缺键时断言失败并带出 agent id
 
 ### UT-provider_brand-002: 模型 glyph 覆盖
@@ -34,7 +34,7 @@
 - **目标符号**：同上
 - **场景类型**：`normal`
 - **前置条件与夹具**：`agent-brand-parity/cases.json` 的 `models`
-- **输入参数（Given / When）**：10 个模型的 `glyph`
+- **输入参数（Given / When）**：11 个模型的 `glyph`
 - **预期结果与断言（Then）**：
   1. 每个非空 `glyph` 都是 glyph 表的键
   2. 模型映射与 agent 映射使用同一张表
@@ -57,7 +57,7 @@
 - **目标符号**：`unknownAgents/unknownModels`
 - **场景类型**：`exception`
 - **前置条件与夹具**：`agent-brand-parity/cases.json`
-- **输入参数（Given / When）**：`unknown-agent`、`cursor`、`gemini-3-pro`、`qwen3-coder`
+- **输入参数（Given / When）**：`unknown-agent`、`cursor`、`qwen3-coder`
 - **预期结果与断言（Then）**：
   1. 这些标识不得作为 glyph 表的键
   2. 查表返回 `undefined`，由调用方保留原色点

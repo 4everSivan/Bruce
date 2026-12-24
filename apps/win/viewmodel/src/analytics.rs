@@ -283,7 +283,8 @@ pub fn scaled_tokens(value: i64) -> String {
 // MARK: - 模型名归一 (mac `ModelNormalizer`)
 
 /// 规范键: 1. 小写、去首尾空白; 2. 截去第一个 `[` 起的标记; 3. 以最后一个 `/` 为界剥离前缀;
-/// 4. 剥离尾部 `-YYYYMMDD`, 其次 `-MMDD`; 5. 剥离尾部 `-latest`。不做跨型号别名合并。
+/// 4. 剥离尾部冒号部署/路由标签 (仅当冒号前精确命中价格目录模型名);
+/// 5. 剥离尾部 `-YYYYMMDD`, 其次 `-MMDD`; 6. 剥离尾部 `-latest`。不做跨型号别名合并。
 pub fn canonical_key(raw: &str) -> String {
     let mut key = raw.to_lowercase().trim().to_owned();
     if let Some(index) = key.find('[') {
@@ -291,6 +292,18 @@ pub fn canonical_key(raw: &str) -> String {
     }
     if let Some(index) = key.rfind('/') {
         key = key[index + 1..].trim().to_owned();
+    }
+    // C282: 冒号部署/路由标签（如 `:1214-cloud`、`:free`）仅当冒号前精确命中价格目录模型名时剥离；
+    // 目录外名称保留，避免把 `llama3:8b` / `llama3:70b` 等参数标签误合并成跨型号别名。
+    if let Some(index) = key.find(':') {
+        let base = key[..index].trim().to_owned();
+        if !base.is_empty()
+            && catalog()
+                .iter()
+                .any(|entry| entry.model_name.eq_ignore_ascii_case(&base))
+        {
+            key = base;
+        }
     }
     if let Some(stripped) = strip_digit_suffix(&key, 8).or_else(|| strip_digit_suffix(&key, 4)) {
         key = stripped;
@@ -1101,11 +1114,22 @@ mod tests {
         assert_eq!(canonical_key("gpt-4o-latest"), "gpt-4o");
         assert_eq!(canonical_key("deepseek-r1[thinking]"), "deepseek-r1");
         assert_eq!(canonical_key("  "), "unknown");
+        // C282: 冒号部署标签仅对价格目录已知模型剥离，目录外参数标签保持独立
+        assert_eq!(
+            canonical_key("deepseek-v4.1-flash:1214-cloud"),
+            "deepseek-v4.1-flash"
+        );
+        assert_eq!(
+            canonical_key("openrouter/gemini-4-neon:free"),
+            "gemini-4-neon"
+        );
         for raw in [
             "deepseek-flash",
             "glm-4.5",
             "gpt-5.4-preview",
             "x-123456789",
+            "llama3:8b",
+            "llama3:70b",
         ] {
             assert_eq!(canonical_key(raw), raw, "{raw} 不得被别名合并");
         }

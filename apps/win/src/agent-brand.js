@@ -33,6 +33,7 @@
     { needles: ["deepseek"], asset: { glyph: "deepseek", tile: "#FFFFFF", mark: "#4D6BFE", mono: "D" } },
     { needles: ["glm", "zhipu"], asset: { glyph: "zhipu", tile: "#FFFFFF", mark: "#1F63EC", mono: "G" } },
     { needles: ["gpt", "openai", "codex"], asset: { glyph: "codex", tile: "#FFFFFF", mark: "#0B0B0B", mono: "G" } },
+    { needles: ["gemini", "google"], asset: { glyph: "gemini", tile: "#FFFFFF", mark: "#1A73E8", mono: "G" } },
     { needles: ["kimi", "k3"], asset: { glyph: "kimi", tile: "#0B0B0B", mark: "#FFFFFF", mono: "K" } },
     { needles: ["grok", "xai"], asset: { glyph: "grok", tile: "#0B0B0B", mark: "#FFFFFF", mono: "G" } },
     { needles: ["cline"], asset: { glyph: "cline", tile: "#0B0B0B", mark: "#FFFFFF", mono: "C" } },

@@ -41,6 +41,8 @@ const ICONS = {
   zhipu: ["zai-logo-official.svg", "st23", "5.7 5.7 18.6 18.6"],
   codex: ["openai-icon.svg", null, null],
   claude: ["claude.svg", null, null],
+  // Gemini (C282): Simple Icons `googlegemini` 星形图形, 模型厂商 Google 的模型分布徽章.
+  gemini: ["gemini.svg", null, null],
   grok: ["grok-icon.svg", null, null],
   // Grok Bot (T39): 官方球形机器人剪影 (白球 + 右上双倾斜胶囊眼镂空), 与 Grok CLI 区分。
   grokBot: ["grok-bot.svg", null, null],
