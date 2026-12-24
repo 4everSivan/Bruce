@@ -90,7 +90,8 @@ struct NativeLifecycleHarness {
         try appearanceTransitionPolicyAndGradientGeometry()
         try appearanceTransitionCoreAnimationWipeRendersTopToBottom()
         try hostTimezoneGuardStartupOrderSourceGuards()
-        print("Native lifecycle tests passed: 27")
+        try subscriptionReorderEngineAndOverlayGuards()
+        print("Native lifecycle tests passed: 28")
     }
 
     /// C271 / T50: 旧风格退役、主题取值口径、Tab 页标题上移与 Hero 静态辉光的源码守卫.
@@ -254,6 +255,118 @@ struct NativeLifecycleHarness {
             requestLogFormatSource.components(separatedBy: "formatter.timeZone = .autoupdatingCurrent").count - 1 >= 2,
             "T52: RequestLogFormat 静态格式器必须绑定 .autoupdatingCurrent"
         )
+    }
+
+    /// T53-3: 120Hz 弹簧拖拽引擎与瞬态子 NSPanel 的门控、零空转、速度连续性与源码守卫.
+    private static func subscriptionReorderEngineAndOverlayGuards() throws {
+        // 1. 速度连续性与横纵对称避让运行态验证
+        let ids = ["kimi", "volcengine", "codex", "claude", "zhipu"]
+        let hRects = (0..<5).map { idx in
+            CGRect(x: CGFloat(idx * 52), y: 0, width: 46, height: 22)
+        }
+        let hList = CGRect(x: 0, y: 0, width: 254, height: 22)
+
+        var kernel = SubscriptionReorderSessionKernel(panelVisible: true, motionSuppressed: false)
+        try expect(!kernel.shouldRunDisplayLink && !kernel.shouldMountOverlay, "T53: 空闲态零帧循环零子面板")
+        try expect(
+            kernel.beginArming(
+                itemID: "kimi",
+                axis: .horizontal,
+                itemIDs: ids,
+                staticRects: hRects,
+                listRect: hList,
+                pointer: CGPoint(x: 20, y: 11),
+                now: 0,
+                longPressDuration: 0
+            ),
+            "T53: 横向模式应正常进入拖动"
+        )
+        try expect(kernel.phase == .dragging && kernel.shouldRunDisplayLink && kernel.shouldMountOverlay, "T53: 浮出后激活帧循环与子面板")
+
+        // 先扫向 gap 4，再快速反向扫向 gap 2: 弹簧必须保持速度连续转向，不能清零跳变.
+        kernel.updatePointer(CGPoint(x: 200, y: 11), now: 0.01)
+        _ = kernel.tick(now: 0.02)
+        _ = kernel.tick(now: 0.05)
+        let midPos = kernel.linePosition.value
+        kernel.updatePointer(CGPoint(x: 90, y: 11), now: 0.06)
+        _ = kernel.tick(now: 0.07)
+        try expect(kernel.currentGap == 2, "T53: 横向反向扫过应命中 gap 2")
+        try expect(kernel.linePosition.velocity < 0 && kernel.linePosition.value != midPos, "T53: 插入线跟移应保持连续弹簧速度")
+
+        // 取消并推进到落位收敛，验证结束后自动停帧卸载.
+        _ = kernel.finishDrag(cancelled: true, now: 0.08)
+        var t = 0.08
+        var finished = false
+        for _ in 0..<200 {
+            t += 0.008 // 120Hz 步进
+            let step = kernel.tick(now: t)
+            if step.didFinishSettle {
+                finished = true
+                break
+            }
+        }
+        try expect(finished && kernel.phase == .idle && !kernel.shouldRunDisplayLink && !kernel.shouldMountOverlay,
+                   "T53: 落位收敛后必须立即停帧并卸载子面板")
+
+        // 2. 源码守卫: CADisplayLink、无 repeatForever/Timer、瞬态无焦点子 NSPanel、零主题名分支、保护 T50 masksToBounds.
+        let macos = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+        let engineSource = try String(
+            contentsOf: macos.appendingPathComponent("Sources/BruceApp/SubscriptionReorderEngine.swift"),
+            encoding: .utf8
+        )
+        let overlaySource = try String(
+            contentsOf: macos.appendingPathComponent("Sources/BruceApp/SubscriptionDragOverlayController.swift"),
+            encoding: .utf8
+        )
+        let themeSpecSource = try String(
+            contentsOf: macos.appendingPathComponent("Sources/BruceApp/ThemeSpec.swift"),
+            encoding: .utf8
+        )
+
+        try expect(
+            engineSource.contains(".displayLink(target:") && engineSource.contains("displayLink?.invalidate()"),
+            "T53: SubscriptionReorderEngine 必须使用 CADisplayLink 并在停帧时 invalidate"
+        )
+        try expect(
+            engineSource.contains("NSCursor.pointingHand") && engineSource.contains("NSCursor.closedHand"),
+            "T53: SubscriptionReorderEngine 必须实现 pointingHand 与 closedHand 光标切换"
+        )
+        try expect(
+            engineSource.contains("keyCode == 53") && engineSource.contains("didResignActiveNotification"),
+            "T53: SubscriptionReorderEngine 必须支持 Esc 与失焦安全取消"
+        )
+        for (name, source) in [
+            ("SubscriptionReorderEngine.swift", engineSource),
+            ("SubscriptionDragOverlayController.swift", overlaySource),
+        ] {
+            try expect(!source.contains(".repeatForever("), "T53: \(name) 严禁引入 repeatForever")
+            try expect(!source.contains("Timer.scheduledTimer") && !source.contains("Timer("), "T53: \(name) 严禁引入后台 Timer")
+        }
+
+        try expect(
+            overlaySource.contains("[.borderless, .nonactivatingPanel]")
+                && overlaySource.contains("ignoresMouseEvents = true")
+                && overlaySource.contains("NSWindow.Level.statusBar.rawValue + 1")
+                && overlaySource.contains("override var canBecomeKey: Bool { false }")
+                && overlaySource.contains("override var canBecomeMain: Bool { false }")
+                && overlaySource.contains("addChildWindow(")
+                && overlaySource.contains("removeChildWindow("),
+            "T53: SubscriptionDragOverlayController 必须以无焦点不拦事件的 .statusBar + 1 子 NSPanel 承载并及时卸载"
+        )
+
+        for (name, source) in [
+            ("SubscriptionReorderEngine.swift", engineSource),
+            ("SubscriptionDragOverlayController.swift", overlaySource),
+            ("ThemeSpec.swift", themeSpecSource),
+        ] {
+            for branch in ["interfaceStyle ==", "case .nothing", "case .native", "case .graphite", "case .pine"] {
+                try expect(!source.contains(branch), "T53: \(name) 不得按主题名分支 (\(branch))")
+            }
+        }
     }
 
     /// C187: 仪表盘/气泡跳转设置中心的顺序固定为 关闭面板 → 写入深链 → 打开设置，

@@ -33,7 +33,11 @@ struct DashboardGlassSurfaceHarness {
         try agentColorsAreStableAndDistinct()
         try agentGlyphsStayVisible()
         try glassFallsBackToSolid()
-        print("DashboardGlassSurfaceHarness: 全部通过 (8)")
+        try dragMotionPalettesCoverAllThemesAndAppearances()
+        try dragMotionNothingShapeAndStaticZeroRegression()
+        try dragMotionGraphiteIsStrictlyMonochrome()
+        try dragMotionNativeAndPineKeepThemeAccentAndContrast()
+        print("DashboardGlassSurfaceHarness: 全部通过 (12)")
     }
 
     private static let newStyles: [InterfaceStylePreference] = [.native, .graphite, .pine]
@@ -266,5 +270,188 @@ struct DashboardGlassSurfaceHarness {
                 == DashboardColorToken(0x1E1E20),
             "原生主题的回退底色为中性灰"
         )
+    }
+
+    // MARK: T53-2 订阅卡片拖拽动效色板 (四套主题 × 深/浅共 8 组)
+
+    /// 全部 4 套主题 × 深/浅 8 组动效色板字段完整且全部为固定 sRGB 值 (无系统语义色).
+    private static func dragMotionPalettesCoverAllThemesAndAppearances() throws {
+        for style in InterfaceStylePreference.allCases {
+            let drag = palette(style).dragMotion
+            for child in Mirror(reflecting: drag).children {
+                guard let color = child.value as? DashboardThemeColor else { continue }
+                for appearance in DashboardAppearance.allCases {
+                    try expect(
+                        color.token(for: appearance) != nil,
+                        "\(style.rawValue).dragMotion.\(child.label ?? "?")(\(appearance.rawValue)) 必须为固定色值"
+                    )
+                }
+            }
+            for appearance in DashboardAppearance.allCases {
+                let requiredVisible: [(String, DashboardThemeColor)] = [
+                    ("hoverTint", drag.hoverTint),
+                    ("armBackground", drag.armBackground),
+                    ("armRing", drag.armRing),
+                    ("armBarEdge", drag.armBarEdge),
+                    ("armBarCenter", drag.armBarCenter),
+                    ("armBarGlow", drag.armBarGlow),
+                    ("insertionLine", drag.insertionLine),
+                    ("insertionBarEdge", drag.insertionBarEdge),
+                    ("insertionBarCenter", drag.insertionBarCenter),
+                    ("insertionGlow", drag.insertionGlow),
+                    ("insertionCapFill", drag.insertionCapFill),
+                    ("insertionCapRing", drag.insertionCapRing),
+                    ("insertionCapGlow", drag.insertionCapGlow),
+                    ("ghostFill", drag.ghostFill),
+                    ("ghostBorder", drag.ghostBorder),
+                    ("floatFill", drag.floatFill),
+                    ("floatBorder", drag.floatBorder),
+                    ("floatShadowPrimary", drag.floatShadowPrimary),
+                    ("floatShadowSecondary", drag.floatShadowSecondary),
+                    ("outsideCancelBorder", drag.outsideCancelBorder),
+                ]
+                for (name, color) in requiredVisible {
+                    let alpha = color.token(for: appearance)?.alpha ?? 0
+                    try expect(
+                        alpha > 0,
+                        "\(style.rawValue) \(appearance.rawValue) dragMotion.\(name) 不透明度必须 > 0"
+                    )
+                }
+                let ghostOpacity = drag.ghostContentOpacity(for: appearance)
+                try expect(
+                    ghostOpacity > 0.1 && ghostOpacity < 0.4,
+                    "\(style.rawValue) \(appearance.rawValue) 原位虚影内容透明度应在合理区间: \(ghostOpacity)"
+                )
+            }
+            try expect(
+                drag.floatCornerRadius == palette(style).shape.cardRadius,
+                "\(style.rawValue) 浮出卡片圆角必须与卡片圆角同源"
+            )
+        }
+    }
+
+    /// Nothing: 方形端帽、0pt 线圆角、无高光、深荧光绿/浅琥珀金，且静止态色板与形状零变化.
+    private static func dragMotionNothingShapeAndStaticZeroRegression() throws {
+        let nothing = palette(.nothing)
+        let drag = nothing.dragMotion
+        try expect(drag.insertionCapShape == .square, "Nothing 端帽必须为方形")
+        try expect(drag.insertionBarRadius == 0, "Nothing 插入线圆角必须为 0pt")
+        try expect(drag.insertionCapRadius == 1, "Nothing 方形端帽圆角必须为 1pt")
+        try expect(!drag.showsFloatSpecular && drag.floatSpecular == .clear, "Nothing 浮出卡不得带高光")
+        try expect(drag.insertionBarEdge == drag.insertionBarCenter, "Nothing 插入线为纯实色条无渐变")
+        try expect(drag.insertionLine == .hex(0xC4901D, 0x30D158), "Nothing 插入线色值应为浅琥珀金/深荧光绿")
+        try expect(drag.insertionCapFill == .hex(0xB8860B, 0x30D158), "Nothing 端帽色值")
+        try expect(drag.floatFill == .hex(0xFFFFFF, 0x151716), "Nothing 浮出卡底色")
+
+        // 非拖拽静止态逐项复核: 接入动效色板不得改动任何静止态 token.
+        try expect(nothing.shape.panelRadius == 14 && nothing.shape.cardRadius == 8, "Nothing 静止态圆角不变")
+        try expect(nothing.shape.dotRadius == 0 && nothing.shape.meterSegmentRadius == 0, "Nothing 静止态方角不变")
+        try expect(!nothing.shape.castsWindowShadow && nothing.colors.cardShadow == .clear, "Nothing 静止态零阴影不变")
+        try expect(nothing.colors.panelFill == .hex(0xF7F7F7, 0x000000), "Nothing 静止态面板底色不变")
+        try expect(nothing.colors.cardFill == .hex(0xFFFFFF, 0x111111), "Nothing 静止态卡片底色不变")
+    }
+
+    /// 石墨主题: 插入线、端帽、浮出描边与全部非告警动效色板保持纯单色 (零彩色噪点)，彩色仅留给越界取消告警.
+    private static func dragMotionGraphiteIsStrictlyMonochrome() throws {
+        let drag = palette(.graphite).dragMotion
+        try expect(drag.insertionCapShape == .circle && drag.insertionBarRadius > 0, "石墨为圆形端帽与胶囊条")
+        try expect(drag.insertionBarEdge == .hex(0x525258, 0xB8B8C0), "石墨插入线边缘色")
+        try expect(drag.insertionBarCenter == .hex(0x1D1D1F, 0xFFFFFF), "石墨插入线中心色")
+        try expect(drag.insertionCapFill == .hex(0x1D1D1F, 0xF2F2F5), "石墨端帽色")
+        try expect(drag.floatFill == .hex(0xFFFFFF, 0x29292D), "石墨浮出卡底色")
+
+        let monochromeFields: [(String, DashboardThemeColor)] = [
+            ("hoverTint", drag.hoverTint),
+            ("armBackground", drag.armBackground),
+            ("armRing", drag.armRing),
+            ("armBarEdge", drag.armBarEdge),
+            ("armBarCenter", drag.armBarCenter),
+            ("armBarGlow", drag.armBarGlow),
+            ("insertionLine", drag.insertionLine),
+            ("insertionBarEdge", drag.insertionBarEdge),
+            ("insertionBarCenter", drag.insertionBarCenter),
+            ("insertionGlow", drag.insertionGlow),
+            ("insertionCapFill", drag.insertionCapFill),
+            ("insertionCapRing", drag.insertionCapRing),
+            ("insertionCapGlow", drag.insertionCapGlow),
+            ("ghostFill", drag.ghostFill),
+            ("ghostBorder", drag.ghostBorder),
+            ("floatFill", drag.floatFill),
+            ("floatBorder", drag.floatBorder),
+            ("floatSpecular", drag.floatSpecular),
+            ("floatShadowPrimary", drag.floatShadowPrimary),
+            ("floatShadowSecondary", drag.floatShadowSecondary),
+            ("floatShadowRing", drag.floatShadowRing),
+        ]
+        for (name, color) in monochromeFields {
+            for appearance in DashboardAppearance.allCases {
+                let token = color.token(for: appearance) ?? .clear
+                // 全部中性灰单色: red == green (零红绿彩偏), chroma <= 8/255 (~0.032, 沿用石墨主题苹果中性灰基线).
+                try expect(
+                    abs(token.red - token.green) < 1e-6 && token.chroma <= 0.035,
+                    "石墨 \(appearance.rawValue) \(name) 出现彩色噪点: r=\(token.red) g=\(token.green) b=\(token.blue) chroma=\(token.chroma)"
+                )
+            }
+        }
+
+        // 石墨插入线与端帽在各自卡片底色上具备高对比度 (>= 4.5:1).
+        for appearance in DashboardAppearance.allCases {
+            let panel = palette(.graphite).colors.panelFill.token(for: appearance) ?? .clear
+            let card = (palette(.graphite).colors.cardFill.token(for: appearance) ?? .clear).composited(over: panel)
+            let lineRatio = (drag.insertionLine.token(for: appearance) ?? .clear).contrast(with: card)
+            let capRatio = (drag.insertionCapFill.token(for: appearance) ?? .clear).contrast(with: card)
+            try expect(
+                lineRatio >= 4.5 && capRatio >= 4.5,
+                "石墨 \(appearance.rawValue) 插入线/端帽对比度不足: line=\(lineRatio) cap=\(capRatio)"
+            )
+        }
+    }
+
+    /// 原生 (冰蓝/系统蓝) 与松绿 (翡翠/深松绿) 具备对应主题主色、圆形端帽、顶部高光与图形对比度 (>= 3:1).
+    private static func dragMotionNativeAndPineKeepThemeAccentAndContrast() throws {
+        // 原生玻璃
+        let native = palette(.native)
+        let nativeDrag = native.dragMotion
+        try expect(nativeDrag.insertionCapShape == .circle && nativeDrag.insertionBarRadius > 0, "原生为圆形端帽")
+        try expect(nativeDrag.showsFloatSpecular, "原生浮出卡必须含顶部高光发线")
+        try expect(nativeDrag.insertionBarEdge == .hex(0x0060D6, 0x3D97FF), "原生插入线边缘系统蓝")
+        try expect(nativeDrag.insertionBarCenter == .hex(0x3D9BFF, 0x99CBFF), "原生插入线中心流光蓝")
+        try expect(nativeDrag.insertionCapFill == .hex(0x0060D6, 0x8AC4FF), "原生端帽色")
+        try expect(nativeDrag.floatFill == .hex(0xFFFFFF, 0x242936), "原生浮出卡底色")
+
+        // 松绿
+        let pine = palette(.pine)
+        let pineDrag = pine.dragMotion
+        try expect(pineDrag.insertionCapShape == .circle && pineDrag.insertionBarRadius > 0, "松绿为圆形端帽")
+        try expect(pineDrag.showsFloatSpecular, "松绿浮出卡必须含顶部高光发线")
+        try expect(pineDrag.insertionBarEdge == .hex(0x125C30, 0x3FBF77), "松绿插入线边缘翡翠/深松绿")
+        try expect(pineDrag.insertionBarCenter == .hex(0x2B9A57, 0x86E8AF), "松绿插入线中心高光绿")
+        try expect(pineDrag.insertionCapFill == .hex(0x1B7A41, 0x7FE0A8), "松绿端帽色")
+        try expect(pineDrag.floatFill == .hex(0xFFFFFF, 0x1B2822), "松绿浮出卡底色")
+
+        // 蓝/绿主色色相验证 + 图形对比度 >= 3:1 (WCAG non-text)
+        for appearance in DashboardAppearance.allCases {
+            let nativeToken = nativeDrag.insertionLine.token(for: appearance) ?? .clear
+            try expect(
+                nativeToken.blue > nativeToken.red && nativeToken.blue > nativeToken.green && nativeToken.chroma > 0.35,
+                "原生 \(appearance.rawValue) 插入线必须呈高饱和系统蓝"
+            )
+            let pineToken = pineDrag.insertionLine.token(for: appearance) ?? .clear
+            try expect(
+                pineToken.green > pineToken.red && pineToken.green > pineToken.blue && pineToken.chroma > 0.30,
+                "松绿 \(appearance.rawValue) 插入线必须呈高饱和松绿色"
+            )
+
+            for theme in [native, pine] {
+                let panel = theme.colors.panelFill.token(for: appearance) ?? .clear
+                let card = (theme.colors.cardFill.token(for: appearance) ?? .clear).composited(over: panel)
+                let lineRatio = (theme.dragMotion.insertionLine.token(for: appearance) ?? .clear).contrast(with: card)
+                let capRatio = (theme.dragMotion.insertionCapFill.token(for: appearance) ?? .clear).contrast(with: card)
+                try expect(
+                    lineRatio >= 3.0 && capRatio >= 3.0,
+                    "\(theme.style.rawValue) \(appearance.rawValue) 插入线/端帽对比度不足 3:1: line=\(lineRatio) cap=\(capRatio)"
+                )
+            }
+        }
     }
 }

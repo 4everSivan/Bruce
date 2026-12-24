@@ -97,6 +97,71 @@ extension DashboardThemePalette {
             ],
             linesFollowAgent: false,
             modelsUseDataColor: true
+        ),
+        // Nothing 动效色板: 深色终端荧光绿 #30D158 / 浅色琥珀仪器金 #C4901D + 0pt 方角条 + 方形端帽 + 无高光
+        dragMotion: DashboardDragMotionPalette(
+            hoverTint: .overlay(0.028, 0.032),
+            armBackground: .fixed(
+                light: DashboardColorToken(0xD4A843, alpha: 0.08),
+                dark: DashboardColorToken(0x30D158, alpha: 0.06)
+            ),
+            armRing: .fixed(
+                light: DashboardColorToken(0xC4901D, alpha: 0.65),
+                dark: DashboardColorToken(0x4A9E5C, alpha: 0.72)
+            ),
+            armBarEdge: .hex(0xC4901D, 0x30D158),
+            armBarCenter: .hex(0xC4901D, 0x30D158),
+            armBarGlow: .fixed(
+                light: DashboardColorToken(0xD4A843, alpha: 0.42),
+                dark: DashboardColorToken(0x30D158, alpha: 0.50)
+            ),
+            insertionLine: .hex(0xC4901D, 0x30D158),
+            insertionBarEdge: .hex(0xC4901D, 0x30D158),
+            insertionBarCenter: .hex(0xC4901D, 0x30D158),
+            insertionGlow: .fixed(
+                light: DashboardColorToken(0xD4A843, alpha: 0.42),
+                dark: DashboardColorToken(0x30D158, alpha: 0.45)
+            ),
+            insertionCapFill: .hex(0xB8860B, 0x30D158),
+            insertionCapRing: .hex(0xFFFFFF, 0x111111),
+            insertionCapGlow: .fixed(
+                light: DashboardColorToken(0xB8860B, alpha: 0.35),
+                dark: DashboardColorToken(0x30D158, alpha: 0.55)
+            ),
+            ghostFill: .fixed(
+                light: DashboardColorToken(0xD4A843, alpha: 0.06),
+                dark: DashboardColorToken(0x4A9E5C, alpha: 0.04)
+            ),
+            ghostBorder: .fixed(
+                light: DashboardColorToken(0xB8860B, alpha: 0.38),
+                dark: DashboardColorToken(0x4A9E5C, alpha: 0.34)
+            ),
+            ghostContentOpacityLight: 0.24,
+            ghostContentOpacityDark: 0.18,
+            floatFill: .hex(0xFFFFFF, 0x151716),
+            floatBorder: .fixed(
+                light: DashboardColorToken(0xC4901D, alpha: 0.72),
+                dark: DashboardColorToken(0x4A9E5C, alpha: 0.78)
+            ),
+            floatSpecular: .clear,
+            floatShadowPrimary: .fixed(
+                light: DashboardColorToken(0x18140A, alpha: 0.18),
+                dark: DashboardColorToken(0x000000, alpha: 0.72)
+            ),
+            floatShadowSecondary: .fixed(
+                light: DashboardColorToken(0x18140A, alpha: 0.09),
+                dark: DashboardColorToken(0x000000, alpha: 0.48)
+            ),
+            floatShadowRing: .fixed(
+                light: DashboardColorToken(0xD4A843, alpha: 0.25),
+                dark: DashboardColorToken(0x30D158, alpha: 0.25)
+            ),
+            outsideCancelBorder: .hex(0xD71921, 0xD71921),
+            insertionBarRadius: 0,
+            insertionCapShape: .square,
+            insertionCapRadius: 1,
+            floatCornerRadius: 8,
+            showsFloatSpecular: false
         )
     )
 
@@ -196,6 +261,74 @@ extension DashboardThemePalette {
             linesFollowAgent: true,
             modelsUseDataColor: false
         ),
+        // 原生玻璃动效色板: 深色冰蓝流光渐变 / 浅色 macOS 系统蓝渐变 + 圆形端帽 + 顶部高光发线
+        dragMotion: DashboardDragMotionPalette(
+            hoverTint: .overlay(0.032, 0.055),
+            armBackground: .fixed(
+                light: DashboardColorToken(0x0A7AFF, alpha: 0.075),
+                dark: DashboardColorToken(0x3D97FF, alpha: 0.11)
+            ),
+            armRing: .fixed(
+                light: DashboardColorToken(0x0A7AFF, alpha: 0.48),
+                dark: DashboardColorToken(0x5CABFF, alpha: 0.62)
+            ),
+            armBarEdge: .hex(0x0060D6, 0x3D97FF),
+            armBarCenter: .hex(0x3D9BFF, 0xA3D0FF),
+            armBarGlow: .fixed(
+                light: DashboardColorToken(0x0A7AFF, alpha: 0.35),
+                dark: DashboardColorToken(0x5CABFF, alpha: 0.58)
+            ),
+            insertionLine: .hex(0x0A7AFF, 0x5CABFF),
+            insertionBarEdge: .hex(0x0060D6, 0x3D97FF),
+            insertionBarCenter: .hex(0x3D9BFF, 0x99CBFF),
+            insertionGlow: .fixed(
+                light: DashboardColorToken(0x0A7AFF, alpha: 0.36),
+                dark: DashboardColorToken(0x5CABFF, alpha: 0.56)
+            ),
+            insertionCapFill: .hex(0x0060D6, 0x8AC4FF),
+            insertionCapRing: .hex(0xF7F8FA, 0x252934),
+            insertionCapGlow: .fixed(
+                light: DashboardColorToken(0x0060D6, alpha: 0.34),
+                dark: DashboardColorToken(0x5CABFF, alpha: 0.68)
+            ),
+            ghostFill: .fixed(
+                light: DashboardColorToken(0x0A7AFF, alpha: 0.06),
+                dark: DashboardColorToken(0x3D97FF, alpha: 0.065)
+            ),
+            ghostBorder: .fixed(
+                light: DashboardColorToken(0x0060D6, alpha: 0.30),
+                dark: DashboardColorToken(0x5CABFF, alpha: 0.34)
+            ),
+            ghostContentOpacityLight: 0.24,
+            ghostContentOpacityDark: 0.20,
+            floatFill: .hex(0xFFFFFF, 0x242936),
+            floatBorder: .fixed(
+                light: DashboardColorToken(0x0A7AFF, alpha: 0.46),
+                dark: DashboardColorToken(0x5CABFF, alpha: 0.58)
+            ),
+            floatSpecular: .fixed(
+                light: DashboardColorToken(0xFFFFFF, alpha: 1.0),
+                dark: DashboardColorToken(0xFFFFFF, alpha: 0.22)
+            ),
+            floatShadowPrimary: .fixed(
+                light: DashboardColorToken(0x0C2248, alpha: 0.18),
+                dark: DashboardColorToken(0x040A18, alpha: 0.62)
+            ),
+            floatShadowSecondary: .fixed(
+                light: DashboardColorToken(0x0C2248, alpha: 0.10),
+                dark: DashboardColorToken(0x040A18, alpha: 0.38)
+            ),
+            floatShadowRing: .fixed(
+                light: DashboardColorToken(0x0A7AFF, alpha: 0.20),
+                dark: DashboardColorToken(0x5CABFF, alpha: 0.28)
+            ),
+            outsideCancelBorder: AlertColor.critical,
+            insertionBarRadius: 99,
+            insertionCapShape: .circle,
+            insertionCapRadius: 3.5,
+            floatCornerRadius: 12,
+            showsFloatSpecular: true
+        ),
         glassTint: .fixed(
             light: DashboardColorToken(0xF1F2F4, alpha: 0.58),
             dark: DashboardColorToken(0x15161A, alpha: 0.72)
@@ -287,6 +420,71 @@ extension DashboardThemePalette {
             shareTiers: nil,
             linesFollowAgent: false,
             modelsUseDataColor: false
+        ),
+        // 石墨动效色板: 纯中性银白 / 墨炭单色体系（零彩噪，彩色严格只留告警）
+        dragMotion: DashboardDragMotionPalette(
+            hoverTint: .overlay(0.028, 0.04),
+            armBackground: .fixed(
+                light: DashboardColorToken(0x1D1D1F, alpha: 0.055),
+                dark: DashboardColorToken(0xFFFFFF, alpha: 0.065)
+            ),
+            armRing: .fixed(
+                light: DashboardColorToken(0x1D1D1F, alpha: 0.34),
+                dark: DashboardColorToken(0xF2F2F5, alpha: 0.42)
+            ),
+            armBarEdge: .hex(0x5B5B60, 0xA6A6AE),
+            armBarCenter: .hex(0x1D1D1F, 0xF2F2F5),
+            armBarGlow: .fixed(
+                light: DashboardColorToken(0x1D1D1F, alpha: 0.20),
+                dark: DashboardColorToken(0xF2F2F5, alpha: 0.34)
+            ),
+            insertionLine: .hex(0x2C2C2F, 0xE4E4E8),
+            insertionBarEdge: .hex(0x525258, 0xB8B8C0),
+            insertionBarCenter: .hex(0x1D1D1F, 0xFFFFFF),
+            insertionGlow: .fixed(
+                light: DashboardColorToken(0x1D1D1F, alpha: 0.22),
+                dark: DashboardColorToken(0xF2F2F5, alpha: 0.34)
+            ),
+            insertionCapFill: .hex(0x1D1D1F, 0xF2F2F5),
+            insertionCapRing: .hex(0xFFFFFF, 0x1F1F21),
+            insertionCapGlow: .fixed(
+                light: DashboardColorToken(0x1D1D1F, alpha: 0.22),
+                dark: DashboardColorToken(0xFFFFFF, alpha: 0.36)
+            ),
+            ghostFill: .fixed(
+                light: DashboardColorToken(0x1D1D1F, alpha: 0.045),
+                dark: DashboardColorToken(0x000000, alpha: 0.22)
+            ),
+            ghostBorder: .fixed(
+                light: DashboardColorToken(0x1D1D1F, alpha: 0.22),
+                dark: DashboardColorToken(0xFFFFFF, alpha: 0.20)
+            ),
+            ghostContentOpacityLight: 0.24,
+            ghostContentOpacityDark: 0.18,
+            floatFill: .hex(0xFFFFFF, 0x29292D),
+            floatBorder: .fixed(
+                light: DashboardColorToken(0x1D1D1F, alpha: 0.30),
+                dark: DashboardColorToken(0xFFFFFF, alpha: 0.28)
+            ),
+            floatSpecular: .fixed(
+                light: DashboardColorToken(0xFFFFFF, alpha: 1.0),
+                dark: DashboardColorToken(0xFFFFFF, alpha: 0.16)
+            ),
+            floatShadowPrimary: .fixed(
+                light: DashboardColorToken(0x111113, alpha: 0.18),
+                dark: DashboardColorToken(0x000000, alpha: 0.68)
+            ),
+            floatShadowSecondary: .fixed(
+                light: DashboardColorToken(0x111113, alpha: 0.09),
+                dark: DashboardColorToken(0x000000, alpha: 0.44)
+            ),
+            floatShadowRing: .clear,
+            outsideCancelBorder: AlertColor.critical,
+            insertionBarRadius: 99,
+            insertionCapShape: .circle,
+            insertionCapRadius: 3.5,
+            floatCornerRadius: 10,
+            showsFloatSpecular: true
         )
     )
 
@@ -375,6 +573,77 @@ extension DashboardThemePalette {
             shareTiers: nil,
             linesFollowAgent: false,
             modelsUseDataColor: false
+        ),
+        // 松绿动效色板: 深色翡翠松绿渐变 + 墨绿绒面 / 浅色森系深松绿渐变 + 浅松雾槽与 #0B3B20 暖影
+        dragMotion: DashboardDragMotionPalette(
+            hoverTint: .fixed(
+                light: DashboardColorToken(0x0B3B20, alpha: 0.032),
+                dark: DashboardColorToken(0xBFF5D4, alpha: 0.045)
+            ),
+            armBackground: .fixed(
+                light: DashboardColorToken(0xDDF0E4, alpha: 0.55),
+                dark: DashboardColorToken(0x5FD391, alpha: 0.09)
+            ),
+            armRing: .fixed(
+                light: DashboardColorToken(0x1B7A41, alpha: 0.48),
+                dark: DashboardColorToken(0x5FD391, alpha: 0.56)
+            ),
+            armBarEdge: .hex(0x125C30, 0x3FBF77),
+            armBarCenter: .hex(0x2B9A57, 0x86E8AF),
+            armBarGlow: .fixed(
+                light: DashboardColorToken(0x1B7A41, alpha: 0.32),
+                dark: DashboardColorToken(0x5FD391, alpha: 0.48)
+            ),
+            insertionLine: .hex(0x1B7A41, 0x5FD391),
+            insertionBarEdge: .hex(0x125C30, 0x3FBF77),
+            insertionBarCenter: .hex(0x2B9A57, 0x86E8AF),
+            insertionGlow: .fixed(
+                light: DashboardColorToken(0x1B7A41, alpha: 0.34),
+                dark: DashboardColorToken(0x5FD391, alpha: 0.48)
+            ),
+            insertionCapFill: .hex(0x1B7A41, 0x7FE0A8),
+            insertionCapRing: .hex(0xFFFFFF, 0x141C18),
+            insertionCapGlow: .fixed(
+                light: DashboardColorToken(0x1B7A41, alpha: 0.30),
+                dark: DashboardColorToken(0x5FD391, alpha: 0.55)
+            ),
+            ghostFill: .fixed(
+                light: DashboardColorToken(0xDDF0E4, alpha: 0.52),
+                dark: DashboardColorToken(0x1D3A2A, alpha: 0.36)
+            ),
+            ghostBorder: .fixed(
+                light: DashboardColorToken(0x1B7A41, alpha: 0.30),
+                dark: DashboardColorToken(0x7FE0A8, alpha: 0.32)
+            ),
+            ghostContentOpacityLight: 0.26,
+            ghostContentOpacityDark: 0.19,
+            floatFill: .hex(0xFFFFFF, 0x1B2822),
+            floatBorder: .fixed(
+                light: DashboardColorToken(0x1B7A41, alpha: 0.48),
+                dark: DashboardColorToken(0x5FD391, alpha: 0.56)
+            ),
+            floatSpecular: .fixed(
+                light: DashboardColorToken(0xFFFFFF, alpha: 1.0),
+                dark: DashboardColorToken(0xBFF5D4, alpha: 0.18)
+            ),
+            floatShadowPrimary: .fixed(
+                light: DashboardColorToken(0x0B3B20, alpha: 0.20),
+                dark: DashboardColorToken(0x040E09, alpha: 0.72)
+            ),
+            floatShadowSecondary: .fixed(
+                light: DashboardColorToken(0x0B3B20, alpha: 0.11),
+                dark: DashboardColorToken(0x040E09, alpha: 0.44)
+            ),
+            floatShadowRing: .fixed(
+                light: DashboardColorToken(0x1B7A41, alpha: 0.18),
+                dark: DashboardColorToken(0x5FD391, alpha: 0.24)
+            ),
+            outsideCancelBorder: AlertColor.critical,
+            insertionBarRadius: 99,
+            insertionCapShape: .circle,
+            insertionCapRadius: 3.5,
+            floatCornerRadius: 11,
+            showsFloatSpecular: true
         )
     )
 }

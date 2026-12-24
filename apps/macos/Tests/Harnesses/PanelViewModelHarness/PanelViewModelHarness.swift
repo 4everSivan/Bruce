@@ -273,6 +273,7 @@ struct PanelViewModelHarness {
         try subscriptionFailureIssueUsesHumanTitles()
         try multiAccountFailureIssueAggregates()
         try SubscriptionCardPolicyCases.run()
+        try SubscriptionReorderPolicyCases.run()
         try egressStateMapsWithoutAffectingUnmanagedProviders()
         try blockedSnapshotWindowsShowInterceptedText()
         try egressScopeFiltersBlockedAlertsToTargetProvider()
