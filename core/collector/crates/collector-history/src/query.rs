@@ -4,7 +4,8 @@ use crate::error::HistoryError;
 use crate::schema::HOURS_PER_DAY;
 use crate::store::HistoryStore;
 use collector_domain::{
-    CollectionWindow, ModelDelta, ProjectDelta, TokenBucket, UsageContribution,
+    parse_rfc3339_offset_seconds, CollectionWindow, ModelDelta, ProjectDelta, TokenBucket,
+    UsageContribution,
 };
 use rusqlite::{params, OptionalExtension};
 use std::collections::{BTreeMap, BTreeSet};
@@ -137,6 +138,7 @@ impl HistoryStore {
                 for month in &months_seen {
                     if let Some(models) = month_models.remove(month.as_str()) {
                         if !models.is_empty() {
+                            has_data = true;
                             contribution.models_by_month.insert(month.clone(), models);
                         }
                     }
@@ -144,20 +146,74 @@ impl HistoryStore {
             }
         }
 
-        contribution.models_today = self.load_today_models(agent_id, &window.today)?;
-        contribution.projects_today = self.load_today_projects(agent_id, &window.today)?;
-        contribution.hours = self.load_hours(agent_id, &window.today)?;
-        contribution.hour_models_today = self.load_hour_models(agent_id, &window.today)?;
+        let stored_state: Option<(Option<String>, Option<String>, i64)> = self
+            .connection
+            .query_row(
+                "SELECT last_found_at, timezone, needs_timezone_rebase
+                 FROM agent_state
+                 WHERE agent_id = ?1",
+                params![agent_id],
+                |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
+            )
+            .optional()?;
+        let (last_found_at, stored_timezone, needs_timezone_rebase) = match stored_state {
+            Some((last_found, tz, needs_rebase)) => (last_found, tz, needs_rebase != 0),
+            None => (None, None, false),
+        };
+        // T51: 未重基的异时区来源（found=false 尚未触发重基，或迁移标记未清零）保留日/月
+        // 历史投影，但跳过今日临时表，避免把旧时区小时桶混入新时区逐小时分布。
+        let skip_today_tables = if needs_timezone_rebase {
+            true
+        } else if let Some(ref stored_tz) = stored_timezone {
+            stored_tz != &window.timezone_name
+        } else {
+            self.stored_day_offsets_mismatch_window(agent_id, window)?
+        };
 
-        if !has_data {
-            has_data = self.has_today_rows(agent_id, &window.today)?;
+        if !skip_today_tables {
+            contribution.models_today = self.load_today_models(agent_id, &window.today)?;
+            contribution.projects_today = self.load_today_projects(agent_id, &window.today)?;
+            contribution.hours = self.load_hours(agent_id, &window.today)?;
+            contribution.hour_models_today = self.load_hour_models(agent_id, &window.today)?;
+
+            if !has_data {
+                has_data = self.has_today_rows(agent_id, &window.today)?;
+            }
         }
 
         Ok(StoredWindow {
             contribution,
             has_data,
-            last_found_at: self.last_found_at(agent_id)?,
+            last_found_at,
         })
+    }
+
+    /// v2→v3 迁入且尚未记录 IANA 时区的来源：若既有 `agent_day` 偏移多于 1 个或唯一偏移
+    /// 与当前窗口偏移不符，则判定为未重基异时区状态。
+    fn stored_day_offsets_mismatch_window(
+        &self,
+        agent_id: &str,
+        window: &CollectionWindow,
+    ) -> Result<bool, HistoryError> {
+        let mut statement = self
+            .connection
+            .prepare("SELECT updated_at FROM agent_day WHERE agent_id = ?1")?;
+        let mut rows = statement.query(params![agent_id])?;
+        let mut offsets = BTreeSet::new();
+        while let Some(row) = rows.next()? {
+            let updated_at: String = row.get(0)?;
+            if let Some(offset) = parse_rfc3339_offset_seconds(&updated_at) {
+                offsets.insert(offset);
+                if offsets.len() >= 2 {
+                    return Ok(true);
+                }
+            }
+        }
+        let Some(&stored_offset) = offsets.iter().next() else {
+            return Ok(false);
+        };
+        Ok(parse_rfc3339_offset_seconds(&window.generated_at())
+            .is_some_and(|window_offset| window_offset != stored_offset))
     }
 
     /// 最近一次来源探测成功的时间; 从未发现过来源时为 `None`。

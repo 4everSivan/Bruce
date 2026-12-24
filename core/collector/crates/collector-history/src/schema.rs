@@ -3,8 +3,9 @@
 use std::time::Duration;
 
 /// 台账 schema 版本, 写入 SQLite 的 `PRAGMA user_version`。
-/// v1 (T26); v2 (C199): `agent_state.derivation_version` 记录各 agent 写入时的派生口径版本。
-pub(crate) const SCHEMA_VERSION: i64 = 2;
+/// v1 (T26); v2 (C199): `agent_state.derivation_version` 记录各 agent 写入时的派生口径版本;
+/// v3 (T51): `agent_state.timezone` 与 `needs_timezone_rebase` 记录 IANA 时区与重基标记。
+pub(crate) const SCHEMA_VERSION: i64 = 3;
 /// C199 之前的口径视为版本 1: v1 → v2 迁移把既有 agent 记为 1, 升级本身不触发修正。
 pub const BASELINE_DERIVATION_VERSION: u32 = 1;
 /// SQLITE_BUSY 等待上限 (design §7.3: `SQLITE_BUSY` 超时不得阻塞刷新)。
@@ -76,7 +77,9 @@ CREATE TABLE IF NOT EXISTS agent_state (
     agent_id TEXT PRIMARY KEY,
     last_scan_at TEXT,
     last_found_at TEXT,
-    derivation_version INTEGER NOT NULL DEFAULT 1
+    derivation_version INTEGER NOT NULL DEFAULT 1,
+    timezone TEXT,
+    needs_timezone_rebase INTEGER NOT NULL DEFAULT 0
 );
 CREATE INDEX IF NOT EXISTS idx_agent_day_date ON agent_day (date);
 CREATE INDEX IF NOT EXISTS idx_agent_day_model_date ON agent_day_model (date);

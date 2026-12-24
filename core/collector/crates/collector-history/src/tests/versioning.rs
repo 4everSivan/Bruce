@@ -248,9 +248,11 @@ fn v1_ledger_migrates_to_baseline_version() {
     let path = directory.join("usage-history-v1.sqlite");
     {
         let connection = Connection::open(&path).unwrap();
-        let v1_schema =
-            SCHEMA_SQL.replace(",\n    derivation_version INTEGER NOT NULL DEFAULT 1", "");
-        assert_ne!(v1_schema, SCHEMA_SQL, "构造出不带新列的 v1 schema");
+        let v1_schema = SCHEMA_SQL.replace(
+            ",\n    derivation_version INTEGER NOT NULL DEFAULT 1,\n    timezone TEXT,\n    needs_timezone_rebase INTEGER NOT NULL DEFAULT 0",
+            "",
+        );
+        assert_ne!(v1_schema, SCHEMA_SQL, "构造出不带 v2/v3 列的 v1 schema");
         connection.execute_batch(&v1_schema).unwrap();
         connection.pragma_update(None, "user_version", 1).unwrap();
         connection

@@ -60,6 +60,7 @@ extension BridgeDiagnostic {
     /// 副本合并、台账降级等), 不参与 envelope Partial 判定, 也不得充当故障原因。
     package static let informationalCodes: Set<String> = [
         "LOCAL_HISTORY_STORE_UNAVAILABLE",
+        "LOCAL_HISTORY_TIMEZONE_REBASED",
         "LOCAL_SOURCE_NOTICE",
         "LOCAL_REQUEST_LOG_UNAVAILABLE",
     ]
