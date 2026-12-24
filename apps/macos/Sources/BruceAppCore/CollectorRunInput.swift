@@ -162,6 +162,11 @@ package final class OnboardingRunInputProvider: CollectorRunInputProviding {
     private let keychainAccessController: KeychainAccessController
     private let externalCredentialReader: ExternalCredentialReader
     private let homeURL: URL
+    /// T52: 动态系统时区提供器，默认绑定 `TimeZone.autoupdatingCurrent`，
+    /// 确保系统设置变更时区后下一轮采集立即生效，并允许单测注入切换序列。
+    private let timeZoneProvider: @Sendable () -> TimeZone
+    /// 当前时刻提供器，供单测固定时间戳以验证时区偏移与 `context.now` 同步变化。
+    private let nowProvider: @Sendable () -> Date
     /// Codex access token 注入器; nil 表示尚未装配 (App 启动时注入).
     private weak var codexTokenInjector: (any CodexAccessTokenInjecting)?
     /// 已决议的 Codex 账号列表 (accountID + displayName), 只供 Swift 内使用,
@@ -193,11 +198,15 @@ package final class OnboardingRunInputProvider: CollectorRunInputProviding {
         codexStore: CodexCredentialStore? = nil,
         keychainAccessController: KeychainAccessController? = nil,
         externalCredentialReader: ExternalCredentialReader? = nil,
-        homeURL: URL = FileManager.default.homeDirectoryForCurrentUser
+        homeURL: URL = FileManager.default.homeDirectoryForCurrentUser,
+        timeZoneProvider: @escaping @Sendable () -> TimeZone = { .autoupdatingCurrent },
+        nowProvider: @escaping @Sendable () -> Date = Date.init
     ) {
         self.configStore = configStore
         self.credentialStore = credentialStore
         self.homeURL = homeURL
+        self.timeZoneProvider = timeZoneProvider
+        self.nowProvider = nowProvider
         let resolvedAccessController = keychainAccessController
             ?? KeychainAccessController(
                 policy: KeychainAccessPolicy(
@@ -435,13 +444,15 @@ package final class OnboardingRunInputProvider: CollectorRunInputProviding {
         // 182 天聚合窗口: 柱状图仍取末 14 天 (映射层 suffix), 全量 daily
         // 供用量热力图渲染; Bridge 协议上限 366.
         let home = homeURL.path
+        let resolvedTimeZone = timeZoneProvider()
+        let resolvedNow = nowProvider()
         let nowFormatter = ISO8601DateFormatter()
         nowFormatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-        nowFormatter.timeZone = TimeZone.current
+        nowFormatter.timeZone = resolvedTimeZone
         var context: [String: JSONValue] = [
             "home": .string(home),
-            "now": .string(nowFormatter.string(from: Date())),
-            "timezone": .string(TimeZone.current.identifier),
+            "now": .string(nowFormatter.string(from: resolvedNow)),
+            "timezone": .string(resolvedTimeZone.identifier),
             "days": .integer(182),
         ]
         if let config {
