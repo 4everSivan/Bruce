@@ -8,7 +8,32 @@
   "status": "in_progress",
   "branch": "feat/T49-subscription-card-layout-macos",
   "depends_on": [],
-  "handoff": {},
+  "handoff": {
+    "tested": {
+      "snapshot": "0fea3ae8443c7559ac4b25515e7a58977f422a79099be797ca3638d61d913729",
+      "run_id": "local-20261223-2314",
+      "checks": "d966ffd7685676c0a3dc117ce571e112b42f89fafda9d2c4f9ac7eadb8208a36",
+      "head": "03ac71ad913bf3e95d361675a37b0387c9753999"
+    },
+    "next_action": "等待用户验收 T49；确认后回填原话与提交号，执行 completed 收口，再开始 T50",
+    "blockers": [],
+    "unverified": [
+      "未安装到 /Applications，未在正式运行的 App 中用真实账号与真实断网核对；现有结论来自渲染台中的真实看板视图与合成数据",
+      "VoiceOver 朗读未实测",
+      "macOS 14–25 未实测，仅在当前系统（Darwin 27.2）验证",
+      "Windows 未改动，差异登记为 TD-016"
+    ],
+    "ruled_out": [
+      "Token 用量卡与 Agent 卡被误改 — 与 main 逐像素对比（浅、深、收起）为 0 差异",
+      "账号展开时下方各段先跳到终点是本次引入 — main 原卡片逐帧渲染同样如此"
+    ],
+    "pending_decisions": [],
+    "checkpoint": {
+      "branch": "feat/T49-subscription-card-layout-macos",
+      "head": "03ac71ad913bf3e95d361675a37b0387c9753999",
+      "snapshot": "0fea3ae8443c7559ac4b25515e7a58977f422a79099be797ca3638d61d913729"
+    }
+  },
   "target": {
     "module": "apps/macos（BruceApp/Views 订阅用量卡、MenuBarViews 装配点；BruceAppCore 订阅卡判定策略；PanelViewModelHarness / NativeLifecycleHarness）",
     "design_doc": "docs/devel/design/03-菜单栏状态与多风格原生渲染.md",
@@ -73,7 +98,7 @@
         "design/03 规则 32 订阅用量卡并列版式与刷新失败分级（macOS）",
         "design/02 规则 17 订阅刷新失败展示规范（T49 修订）"
       ],
-      "done": false
+      "done": true
     },
     {
       "id": "T49-2",
@@ -84,7 +109,7 @@
         "design/03 规则 24 / 25 上次成功时间与订阅状态槽（T49 修订）",
         "design/03 规则 13 看板只保留基础动效"
       ],
-      "done": false
+      "done": true
     },
     {
       "id": "T49-3",
@@ -94,7 +119,7 @@
         "design/03 规则 32 订阅用量卡并列版式与刷新失败分级（macOS）",
         "design/02 规则 17 订阅刷新失败展示规范（T49 修订）"
       ],
-      "done": false
+      "done": true
     },
     {
       "id": "T49-4",
@@ -103,12 +128,12 @@
       "rules": [
         "design/03 规则 32 订阅用量卡并列版式与刷新失败分级（macOS）"
       ],
-      "done": false
+      "done": true
     }
   ],
   "acceptance": {
     "result": null,
-    "run_id": "",
+    "run_id": "local-20261223-2314",
     "user_quote": "",
     "signoff": "",
     "signoff_run_id": "",
@@ -118,63 +143,63 @@
         "item": "常态：单账号两窗口、奇数窗口、独占行、唯一窗口与余额型",
         "true_if": "40pt 徽章居左；窗口两两并排、量条等长；独占行与唯一窗口占满整行；余额与订阅状态两列；无文字重叠或截断",
         "false_if": "窗口仍为单列长条；列不对齐；标签与百分比重叠；内容超出 336pt",
-        "evidence": "",
-        "result": null
+        "evidence": "2026-12-23 实测（渲染台编译本卡工作树的真实视图，合成数据，浅 / 深色）：Claude、Kimi、Z.ai 两窗口并排且量条等长；Kimi 三个窗口时第三个另起一行，赠送额度与加量包独占整行；Grok Bot、Ollama 唯一窗口占满整行；DeepSeek 余额与订阅状态两列；100% 与 7 位余额无重叠或截断。SubscriptionCardPolicyCases 覆盖窗口分行。",
+        "result": true
       },
       {
         "rule": "design/03 规则 32 订阅用量卡并列版式与刷新失败分级（macOS）",
         "item": "多账号：收起与展开",
         "true_if": "收起时每个账号一格并显示其用量最高的窗口，超过 4 个保留最高的 4 个且顺序不变；展开后账号平铺、与单账号同列宽；点名称可开合",
         "false_if": "收起仍只有一条汇总；第 5 个以上账号挤出布局；展开后高度错误或内容被裁",
-        "evidence": "",
-        "result": null
+        "evidence": "2026-12-23 实测：2 / 3 / 6 个账号收起时每账号一格、显示用量最高的窗口，6 个账号保留最高的 4 个且顺序不变；过长账号名以省略号收尾，不挤压百分比；展开后平铺且与单账号同列宽。真实看板视图中点名称展开、再收起后与初始画面 0 像素差异。策略用例覆盖并列用量与上限。",
+        "result": true
       },
       {
         "rule": "design/03 规则 32 订阅用量卡并列版式与刷新失败分级（macOS）",
         "item": "断网：多数服务同时网络异常",
         "true_if": "至少 3 个且过半时只出现一条横幅，各段保留减淡的旧数据；「全部重试」触发全量刷新，刷新中禁用；2 个服务失败或未过半时仍逐段告警；出口阻断不并入",
         "false_if": "横幅与逐段告警同时出现；「全部重试」无反应或可重复点击；阻断被横幅掩盖",
-        "evidence": "",
-        "result": null
+        "evidence": "2026-12-23 实测：4 个服务网络异常时只出现一条横幅，各段保留减淡旧数据；在看板视图中点「全部重试」后成功返回则横幅消失，连续双击只触发一次刷新。策略用例覆盖 2 个失败、未过半与出口阻断不计入；NativeLifecycleHarness 守卫三处装配点均接入 coordinator 全量刷新。未在正式 App 中真实断网验证。",
+        "result": true
       },
       {
         "rule": "design/03 规则 32 订阅用量卡并列版式与刷新失败分级（macOS）",
         "item": "收起条与 Nothing 外观",
         "true_if": "20pt 徽章、失败角标与减淡量条，标题行高度不变；字体、阈值色、方角分段、1px 细线与橙色告警沿用现状；用量卡与 Agent 卡逐像素不变",
         "false_if": "标题行变高；出现渐变、阴影、圆角量条或新色值；其他卡片发生变化",
-        "evidence": "",
-        "result": null
+        "evidence": "2026-12-23 实测：收起条 20pt 徽章、失败角标、断网图标与 9 个服务密排均正常，标题行高度不变。与 main 原视图逐像素对比（浅、深、收起）：Token 用量卡与 Agent 卡 0 像素差异；新增代码无渐变、阴影，色值均为 main 既有色值，量条仍为方角分段。",
+        "result": true
       },
       {
         "rule": "design/03 规则 24 / 25 上次成功时间与订阅状态槽（T49 修订）",
         "item": "旧数据与订阅状态",
         "true_if": "带上次成功时间的数据在标题行 / 账号行标注时间，量条减淡、数值为次级色；有告警时不再重复「订阅状态」；无告警时态名与点色不变",
         "false_if": "旧数据与实时数据外观相同；时间缺失或重复出现；直出英文状态码",
-        "evidence": "",
-        "result": null
+        "evidence": "2026-12-23 实测：旧数据在标题行或账号行标注「上次成功 HH:mm」，量条减淡、数值为次级色；整段失败时不再出现「订阅状态」，正常余额仍为绿点「正常」。lastSuccessAt 用例覆盖跨午夜取最早时间。",
+        "result": true
       },
       {
         "rule": "design/02 规则 17 订阅刷新失败展示规范（T49 修订）",
         "item": "刷新失败：部分账号、整个服务、出口阻断",
         "true_if": "部分失败只标记失败账号并写明该账号原因；整个服务失败时整段染色并给出标题、原因、去设置 / 重试；出口阻断优先且为重测；长原因换行不截断",
         "false_if": "健康账号被染色；原因缺失或被省略号截断；阻断与失败同时告警；空数据显示为橙色",
-        "evidence": "",
-        "result": null
+        "evidence": "2026-12-23 实测：ChatGPT 1/2 失败只染色失败账号并写明原因，健康账号保持原样；Kimi 2/2 失败整段染色；凭据失效、服务端异常、限流、网络异常均给出标题、原因、去设置 / 重试；出口阻断单独显示为重测；两行长原因完整换行；空数据为中性文字。点击实测：「重试」只刷新对应服务，「去设置」打开设置。",
+        "result": true
       },
       {
         "rule": "design/03 规则 13 看板只保留基础动效",
         "item": "动效",
         "true_if": "只沿用既有展开 / 收起高度过渡，无新增动画",
         "false_if": "出现新的循环、入场或数值动画",
-        "evidence": "",
-        "result": null
+        "evidence": "2026-12-23 代码核对：对 main 的差异中无新增 withAnimation、循环、入场或数值动画；展开 / 收起的高度曲线、内容淡入淡出与余额徽标的展开动画均为原代码迁移，参数未变。",
+        "result": true
       },
       {
         "item": "全量测试",
         "true_if": "新增与既有单测、zsh scripts/verify-local.sh 全部通过，退出码为 0；CHANGELOG [Unreleased] 已记录",
         "false_if": "存在任何测试失败、未运行或未记录的缺口",
-        "evidence": "",
-        "result": null
+        "evidence": "2026-12-23 实测：提交 03ac71ad 上 zsh scripts/verify-local.sh Exit 0（Rust 56 组 test result 全部 ok、clippy / fmt、fixture 扫描、Swift 全部 XCTest、Node 契约 36/36；local/T49-verify-local.log）；CHANGELOG [Unreleased] › Changed 已记录 T49。",
+        "result": true
       }
     ]
   },
