@@ -292,8 +292,10 @@ struct DashboardGlassSurfaceHarness {
                     ("hoverTint", drag.hoverTint),
                     ("armBackground", drag.armBackground),
                     ("armRing", drag.armRing),
+                    ("armTrack", drag.armTrack),
                     ("armBarEdge", drag.armBarEdge),
                     ("armBarCenter", drag.armBarCenter),
+                    ("armBarTip", drag.armBarTip),
                     ("armBarGlow", drag.armBarGlow),
                     ("insertionLine", drag.insertionLine),
                     ("insertionBarEdge", drag.insertionBarEdge),
@@ -327,6 +329,11 @@ struct DashboardGlassSurfaceHarness {
                 drag.floatCornerRadius == palette(style).shape.cardRadius,
                 "\(style.rawValue) 浮出卡片圆角必须与卡片圆角同源"
             )
+            let expectedSlotRadius = max(4.0, palette(style).shape.cardRadius - 4.0)
+            try expect(
+                drag.slotCornerRadius == expectedSlotRadius,
+                "\(style.rawValue) 悬停/蓄力/虚影槽圆角必须严格同心 (cardRadius - 4 = \(expectedSlotRadius)), got \(drag.slotCornerRadius)"
+            )
         }
     }
 
@@ -339,6 +346,11 @@ struct DashboardGlassSurfaceHarness {
         try expect(drag.insertionCapRadius == 1, "Nothing 方形端帽圆角必须为 1pt")
         try expect(!drag.showsFloatSpecular && drag.floatSpecular == .clear, "Nothing 浮出卡不得带高光")
         try expect(drag.insertionBarEdge == drag.insertionBarCenter, "Nothing 插入线为纯实色条无渐变")
+        try expect(
+            drag.armBarEdge == drag.armBarCenter && drag.armBarCenter == drag.armBarTip,
+            "Nothing 蓄力条必须为纯实色无渐变"
+        )
+        try expect(drag.slotCornerRadius == 4, "Nothing 同心槽圆角必须为 4pt")
         try expect(drag.insertionLine == .hex(0xC4901D, 0x30D158), "Nothing 插入线色值应为浅琥珀金/深荧光绿")
         try expect(drag.insertionCapFill == .hex(0xB8860B, 0x30D158), "Nothing 端帽色值")
         try expect(drag.floatFill == .hex(0xFFFFFF, 0x151716), "Nothing 浮出卡底色")
@@ -364,8 +376,10 @@ struct DashboardGlassSurfaceHarness {
             ("hoverTint", drag.hoverTint),
             ("armBackground", drag.armBackground),
             ("armRing", drag.armRing),
+            ("armTrack", drag.armTrack),
             ("armBarEdge", drag.armBarEdge),
             ("armBarCenter", drag.armBarCenter),
+            ("armBarTip", drag.armBarTip),
             ("armBarGlow", drag.armBarGlow),
             ("insertionLine", drag.insertionLine),
             ("insertionBarEdge", drag.insertionBarEdge),

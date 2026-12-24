@@ -109,8 +109,13 @@ extension DashboardThemePalette {
                 light: DashboardColorToken(0xC4901D, alpha: 0.65),
                 dark: DashboardColorToken(0x4A9E5C, alpha: 0.72)
             ),
+            armTrack: .fixed(
+                light: DashboardColorToken(0xC4901D, alpha: 0.18),
+                dark: DashboardColorToken(0x30D158, alpha: 0.16)
+            ),
             armBarEdge: .hex(0xC4901D, 0x30D158),
             armBarCenter: .hex(0xC4901D, 0x30D158),
+            armBarTip: .hex(0xC4901D, 0x30D158),
             armBarGlow: .fixed(
                 light: DashboardColorToken(0xD4A843, alpha: 0.42),
                 dark: DashboardColorToken(0x30D158, alpha: 0.50)
@@ -161,6 +166,7 @@ extension DashboardThemePalette {
             insertionCapShape: .square,
             insertionCapRadius: 1,
             floatCornerRadius: 8,
+            slotCornerRadius: 4,
             showsFloatSpecular: false
         )
     )
@@ -272,8 +278,13 @@ extension DashboardThemePalette {
                 light: DashboardColorToken(0x0A7AFF, alpha: 0.48),
                 dark: DashboardColorToken(0x5CABFF, alpha: 0.62)
             ),
+            armTrack: .fixed(
+                light: DashboardColorToken(0x0A7AFF, alpha: 0.14),
+                dark: DashboardColorToken(0x5CABFF, alpha: 0.18)
+            ),
             armBarEdge: .hex(0x0060D6, 0x3D97FF),
-            armBarCenter: .hex(0x3D9BFF, 0xA3D0FF),
+            armBarCenter: .hex(0x3D9BFF, 0x7EC2FF),
+            armBarTip: .hex(0x6BB4FF, 0xD2E9FF),
             armBarGlow: .fixed(
                 light: DashboardColorToken(0x0A7AFF, alpha: 0.35),
                 dark: DashboardColorToken(0x5CABFF, alpha: 0.58)
@@ -327,6 +338,7 @@ extension DashboardThemePalette {
             insertionCapShape: .circle,
             insertionCapRadius: 3.5,
             floatCornerRadius: 12,
+            slotCornerRadius: 8,
             showsFloatSpecular: true
         ),
         glassTint: .fixed(
@@ -432,8 +444,13 @@ extension DashboardThemePalette {
                 light: DashboardColorToken(0x1D1D1F, alpha: 0.34),
                 dark: DashboardColorToken(0xF2F2F5, alpha: 0.42)
             ),
+            armTrack: .fixed(
+                light: DashboardColorToken(0x1D1D1F, alpha: 0.12),
+                dark: DashboardColorToken(0xFFFFFF, alpha: 0.14)
+            ),
             armBarEdge: .hex(0x5B5B60, 0xA6A6AE),
-            armBarCenter: .hex(0x1D1D1F, 0xF2F2F5),
+            armBarCenter: .hex(0x2C2C2F, 0xDCDCE2),
+            armBarTip: .hex(0x111113, 0xFFFFFF),
             armBarGlow: .fixed(
                 light: DashboardColorToken(0x1D1D1F, alpha: 0.20),
                 dark: DashboardColorToken(0xF2F2F5, alpha: 0.34)
@@ -484,6 +501,7 @@ extension DashboardThemePalette {
             insertionCapShape: .circle,
             insertionCapRadius: 3.5,
             floatCornerRadius: 10,
+            slotCornerRadius: 6,
             showsFloatSpecular: true
         )
     )
@@ -588,8 +606,13 @@ extension DashboardThemePalette {
                 light: DashboardColorToken(0x1B7A41, alpha: 0.48),
                 dark: DashboardColorToken(0x5FD391, alpha: 0.56)
             ),
+            armTrack: .fixed(
+                light: DashboardColorToken(0x1B7A41, alpha: 0.14),
+                dark: DashboardColorToken(0x5FD391, alpha: 0.16)
+            ),
             armBarEdge: .hex(0x125C30, 0x3FBF77),
-            armBarCenter: .hex(0x2B9A57, 0x86E8AF),
+            armBarCenter: .hex(0x2B9A57, 0x7BE4A7),
+            armBarTip: .hex(0x5FD391, 0xC7F7DB),
             armBarGlow: .fixed(
                 light: DashboardColorToken(0x1B7A41, alpha: 0.32),
                 dark: DashboardColorToken(0x5FD391, alpha: 0.48)
@@ -643,6 +666,7 @@ extension DashboardThemePalette {
             insertionCapShape: .circle,
             insertionCapRadius: 3.5,
             floatCornerRadius: 11,
+            slotCornerRadius: 7,
             showsFloatSpecular: true
         )
     )

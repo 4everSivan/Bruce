@@ -13,12 +13,14 @@ enum SubscriptionCardLayout {
     static let logoSize: CGFloat = 40
     /// 徽章与正文列的间距.
     static let logoGap: CGFloat = 12
-    /// 额度网格列间距 / 行间距.
+    /// 额度网格列间距 / 紧凑三列间距 / 行间距.
     static let columnGap: CGFloat = 14
+    static let compactThreeColumnGap: CGFloat = 8
     static let rowGap: CGFloat = 6
     /// 告警底色向两侧伸入卡片内边距的宽度 (内边距 14pt, 余 6pt).
     static let tintOutset: CGFloat = 8
-    /// 量条段数: 半宽 / 整宽, 段宽一致.
+    /// 量条段数: 三列 / 半宽 / 整宽，单段宽度近似一致 (~4.9pt).
+    static let thirdSegments = 13
     static let halfSegments = 20
     static let fullSegments = 42
     /// 旧数据的量条填充透明度.
@@ -56,8 +58,9 @@ enum MeterLevel: Hashable {
     }
 }
 
-/// 量条: 消耗式填充, 数值变化直接落定终值, 不挂任何动画 (C233). 分段或连续由主题决定,
-/// 都占同一个 10pt 高的槽位.
+/// 量条: 消耗式填充 (C283: 恢复轻量原位数值更新过渡，仅在已挂载视图的 `usedFraction` 变动且
+/// `panelVisible && !motionSuppressed` 时执行；首次挂载直出终值，无入场增长、无扫光、无循环).
+/// 分段或连续由主题决定，都占同一个 10pt 高的槽位.
 /// T41: 有金额明细的窗口 (如 Ollama 现行套餐) 触碰进度条时, 段条淡至 18% 并在条内淡入
 /// 「消耗 · 剩余」文案; 移出淡出. 高度保持 10pt 不变, 不推挤布局.
 struct MeterBar: View {
@@ -68,6 +71,8 @@ struct MeterBar: View {
     /// 旧数据: 填充减淡, 不与实时数据同一外观.
     var isStale: Bool = false
     var amountDetailText: String? = nil
+    /// 面板可见性门控 (C044 / C283): 面板隐藏时跳过一切数值更新动画直接落定终值.
+    var panelVisible: Bool = true
 
     @Environment(\.theme) private var theme
     @Environment(\.motionSuppressed) private var motionSuppressed
@@ -133,60 +138,185 @@ struct MeterBar: View {
             .opacity(isStale ? SubscriptionCardLayout.staleFillOpacity : 1)
         switch theme.meter {
         case .segmented:
-            SegmentedMeter(usedFraction: fraction, segmentCount: segmentCount, fill: fill)
+            SegmentedMeter(
+                usedFraction: fraction,
+                segmentCount: segmentCount,
+                fill: fill,
+                panelVisible: panelVisible
+            )
         case .continuous:
-            ContinuousMeter(usedFraction: fraction, fill: fill)
+            ContinuousMeter(
+                usedFraction: fraction,
+                fill: fill,
+                panelVisible: panelVisible
+            )
         }
     }
 }
 
-/// 分段量条: 段间 2pt, 段角由主题决定.
+/// 分段量条: 段间 2pt, 段角由主题决定; 原位数值变化时仅对增/减段以 18ms 错峰顺滑点亮或退去 (C283).
 private struct SegmentedMeter: View {
     /// 0...1.
     let usedFraction: Double
     let segmentCount: Int
     let fill: Color
+    let panelVisible: Bool
 
     @Environment(\.theme) private var theme
+    @Environment(\.motionSuppressed) private var motionSuppressed
+    @State private var displayedFilledCount: Int
+    @State private var transitionBaselineCount: Int
 
     private static let segmentSpacing: CGFloat = 2
+    private static let segmentStaggerSeconds: Double = 0.018
 
-    private var filledCount: Int {
-        min(segmentCount, max(0, Int((usedFraction * Double(segmentCount)).rounded())))
+    init(usedFraction: Double, segmentCount: Int, fill: Color, panelVisible: Bool) {
+        self.usedFraction = usedFraction
+        self.segmentCount = segmentCount
+        self.fill = fill
+        self.panelVisible = panelVisible
+        let initial = Self.filledCount(for: usedFraction, segmentCount: segmentCount)
+        _displayedFilledCount = State(initialValue: initial)
+        _transitionBaselineCount = State(initialValue: initial)
+    }
+
+    private static func filledCount(for fraction: Double, segmentCount: Int) -> Int {
+        min(segmentCount, max(0, Int((fraction * Double(segmentCount)).rounded())))
+    }
+
+    private var targetFilledCount: Int {
+        Self.filledCount(for: usedFraction, segmentCount: segmentCount)
+    }
+
+    private var allowsUpdateAnimation: Bool {
+        panelVisible && !motionSuppressed
+    }
+
+    private func staggerDelay(for index: Int) -> Double {
+        if displayedFilledCount > transitionBaselineCount,
+           index >= transitionBaselineCount,
+           index < displayedFilledCount {
+            return Double(index - transitionBaselineCount) * Self.segmentStaggerSeconds
+        }
+        if displayedFilledCount < transitionBaselineCount,
+           index >= displayedFilledCount,
+           index < transitionBaselineCount {
+            return Double((transitionBaselineCount - 1) - index) * Self.segmentStaggerSeconds
+        }
+        return 0
     }
 
     var body: some View {
         HStack(spacing: Self.segmentSpacing) {
             ForEach(0..<segmentCount, id: \.self) { index in
+                let isFilled = index < displayedFilledCount
+                let delay = staggerDelay(for: index)
                 RoundedRectangle(cornerRadius: theme.meterSegmentRadius, style: .continuous)
-                    .fill(index < filledCount ? fill : theme.meterTrack)
+                    .fill(isFilled ? fill : theme.meterTrack)
+                    .animation(
+                        allowsUpdateAnimation ? .easeOut(duration: 0.18).delay(delay) : nil,
+                        value: isFilled
+                    )
+                    .animation(
+                        allowsUpdateAnimation ? .easeOut(duration: 0.28) : nil,
+                        value: fill
+                    )
             }
+        }
+        .onChange(of: targetFilledCount) { _, next in
+            if allowsUpdateAnimation {
+                transitionBaselineCount = displayedFilledCount
+                displayedFilledCount = next
+            } else {
+                snap(to: next)
+            }
+        }
+        .onChange(of: segmentCount) { _, _ in
+            snap(to: targetFilledCount)
+        }
+        .onChange(of: panelVisible) { _, visible in
+            if !visible {
+                snap(to: targetFilledCount)
+            }
+        }
+    }
+
+    private func snap(to count: Int) {
+        var transaction = Transaction()
+        transaction.disablesAnimations = true
+        withTransaction(transaction) {
+            transitionBaselineCount = count
+            displayedFilledCount = count
         }
     }
 }
 
 /// 连续量条: 6pt 圆头, 在 10pt 槽位内垂直居中; 非零用量至少显示一个圆点.
+/// C283: 原位数值更新时沿零过冲缓出曲线 (0.38s) 滑动宽度并过渡阈值色，首次挂载直出终值.
 private struct ContinuousMeter: View {
     /// 0...1.
     let usedFraction: Double
     let fill: Color
+    let panelVisible: Bool
 
     @Environment(\.theme) private var theme
+    @Environment(\.motionSuppressed) private var motionSuppressed
+    @State private var displayedFraction: Double
 
     private static let thickness: CGFloat = 6
+
+    init(usedFraction: Double, fill: Color, panelVisible: Bool) {
+        self.usedFraction = usedFraction
+        self.fill = fill
+        self.panelVisible = panelVisible
+        _displayedFraction = State(initialValue: usedFraction)
+    }
+
+    private var allowsUpdateAnimation: Bool {
+        panelVisible && !motionSuppressed
+    }
 
     var body: some View {
         GeometryReader { proxy in
             ZStack(alignment: .leading) {
                 Capsule().fill(theme.meterTrack)
-                if usedFraction > 0 {
-                    Capsule()
-                        .fill(fill)
-                        .frame(width: max(Self.thickness, proxy.size.width * usedFraction))
-                }
+                Capsule()
+                    .fill(fill)
+                    .frame(
+                        width: displayedFraction > 0.0005
+                            ? max(Self.thickness, proxy.size.width * displayedFraction)
+                            : 0
+                    )
+                    .opacity(displayedFraction > 0.0005 ? 1 : 0)
+                    .animation(
+                        allowsUpdateAnimation ? .easeOut(duration: 0.32) : nil,
+                        value: fill
+                    )
             }
             .frame(height: Self.thickness)
             .frame(maxHeight: .infinity)
+        }
+        .onChange(of: usedFraction) { _, next in
+            if allowsUpdateAnimation {
+                withAnimation(.timingCurve(0.22, 1.0, 0.36, 1.0, duration: 0.38)) {
+                    displayedFraction = next
+                }
+            } else {
+                snap(to: next)
+            }
+        }
+        .onChange(of: panelVisible) { _, visible in
+            if !visible {
+                snap(to: usedFraction)
+            }
+        }
+    }
+
+    private func snap(to value: Double) {
+        var transaction = Transaction()
+        transaction.disablesAnimations = true
+        withTransaction(transaction) {
+            displayedFraction = value
         }
     }
 }
@@ -195,21 +325,66 @@ private struct ContinuousMeter: View {
 struct MiniMeterBar: View {
     let usedFraction: Double
     var isStale: Bool = false
+    var panelVisible: Bool = true
 
     @Environment(\.theme) private var theme
+    @Environment(\.motionSuppressed) private var motionSuppressed
+    @State private var displayedFraction: Double
+
+    init(usedFraction: Double, isStale: Bool = false, panelVisible: Bool = true) {
+        self.usedFraction = usedFraction
+        self.isStale = isStale
+        self.panelVisible = panelVisible
+        _displayedFraction = State(initialValue: min(max(usedFraction, 0), 1))
+    }
+
+    private var clampedFraction: Double {
+        min(max(usedFraction, 0), 1)
+    }
+
+    private var allowsUpdateAnimation: Bool {
+        panelVisible && !motionSuppressed
+    }
 
     var body: some View {
+        let fill = theme.levelMark(MeterLevel(usedPercent: clampedFraction * 100))
+            .opacity(isStale ? SubscriptionCardLayout.staleFillOpacity : 1)
         GeometryReader { proxy in
             ZStack(alignment: .leading) {
                 RoundedRectangle(cornerRadius: theme.barRadius)
                     .fill(theme.meterTrack)
                 RoundedRectangle(cornerRadius: theme.barRadius)
-                    .fill(theme.levelMark(MeterLevel(usedPercent: usedFraction * 100)))
-                    .opacity(isStale ? SubscriptionCardLayout.staleFillOpacity : 1)
-                    .frame(width: proxy.size.width * min(max(usedFraction, 0), 1))
+                    .fill(fill)
+                    .frame(width: proxy.size.width * displayedFraction)
+                    .animation(
+                        allowsUpdateAnimation ? .easeOut(duration: 0.32) : nil,
+                        value: fill
+                    )
             }
         }
         .frame(height: 5)
+        .onChange(of: clampedFraction) { _, next in
+            if allowsUpdateAnimation {
+                withAnimation(.timingCurve(0.22, 1.0, 0.36, 1.0, duration: 0.38)) {
+                    displayedFraction = next
+                }
+            } else {
+                var transaction = Transaction()
+                transaction.disablesAnimations = true
+                withTransaction(transaction) {
+                    displayedFraction = next
+                }
+            }
+        }
+        .onChange(of: panelVisible) { _, visible in
+            if !visible {
+                var transaction = Transaction()
+                transaction.disablesAnimations = true
+                withTransaction(transaction) {
+                    displayedFraction = clampedFraction
+                }
+            }
+        }
     }
 }
 
@@ -272,6 +447,8 @@ struct ProviderRefreshButton: View {
     let presentation: SubscriptionRefreshControlPresentation
     let action: () -> Void
     var panelVisible: Bool = true
+    /// C283: 折叠隐藏期间关闭拖拽排除区登记，避免卡片右上角残留不可见拖拽死区.
+    var isReorderExcluded: Bool = true
 
     @Environment(\.theme) private var theme
 
@@ -301,7 +478,7 @@ struct ProviderRefreshButton: View {
         .disabled(!presentation.isEnabled)
         .accessibilityLabel(presentation.accessibilityLabel)
         .accessibilityHint(presentation.accessibilityHint)
-        .subscriptionReorderExcludeControl()
+        .subscriptionReorderExcludeControl(isActive: isReorderExcluded)
     }
 }
 

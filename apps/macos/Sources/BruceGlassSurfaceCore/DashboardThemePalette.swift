@@ -238,8 +238,12 @@ public struct DashboardDragMotionPalette: Equatable, Sendable {
     public let hoverTint: DashboardThemeColor
     public let armBackground: DashboardThemeColor
     public let armRing: DashboardThemeColor
+    /// 满宽蓄力进度条淡色底轨 (C283).
+    public let armTrack: DashboardThemeColor
     public let armBarEdge: DashboardThemeColor
     public let armBarCenter: DashboardThemeColor
+    /// 左→右蓄力条前沿高光色 (C283; Nothing 与主色同值保持纯色仪器条).
+    public let armBarTip: DashboardThemeColor
     public let armBarGlow: DashboardThemeColor
 
     // MARK: 插入线与无畸变端帽
@@ -276,6 +280,8 @@ public struct DashboardDragMotionPalette: Equatable, Sendable {
     public let insertionCapRadius: Double
     /// 浮出卡片圆角 (pt，与各主题 `cardRadius` 同源).
     public let floatCornerRadius: Double
+    /// 卡片内部悬停/蓄力/虚影槽同心圆角 (pt，C283 遵循 `max(4, cardRadius - 4)`).
+    public let slotCornerRadius: Double
     /// 是否绘制浮出卡片顶部 1px 高光发线 (Nothing 为 `false`).
     public let showsFloatSpecular: Bool
 

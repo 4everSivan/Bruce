@@ -140,6 +140,8 @@ package struct SubscriptionFloatingCardRenderState: Equatable, Sendable {
     package let elevation: Double
     /// 是否处于移出范围取消提示态.
     package let isOutsideCancel: Bool
+    /// 是否正处于松手落位阶段 (供浮出壳随 `elevation` 平滑融隐描边、高光与浮出底色).
+    package let isSettling: Bool
 
     package init(
         origin: CGPoint,
@@ -147,7 +149,8 @@ package struct SubscriptionFloatingCardRenderState: Equatable, Sendable {
         scale: Double,
         tiltDegrees: Double,
         elevation: Double,
-        isOutsideCancel: Bool
+        isOutsideCancel: Bool,
+        isSettling: Bool = false
     ) {
         self.origin = origin
         self.size = size
@@ -155,6 +158,7 @@ package struct SubscriptionFloatingCardRenderState: Equatable, Sendable {
         self.tiltDegrees = tiltDegrees
         self.elevation = elevation
         self.isOutsideCancel = isOutsideCancel
+        self.isSettling = isSettling
     }
 }
 
@@ -181,15 +185,19 @@ package struct SubscriptionReorderStepResult: Equatable, Sendable {
     package let didFinishSettle: Bool
     /// 是否仍需下一帧回调；为 `false` 时宿主必须立即停止 `CADisplayLink`.
     package let needsNextFrame: Bool
+    /// 当本次落位为有效重排且刚刚收敛时返回落定项 ID，供目标槽位播放轻柔着陆微光.
+    package let settledLandedID: String?
 
     package init(
         didLiftOut: Bool = false,
         didFinishSettle: Bool = false,
-        needsNextFrame: Bool = false
+        needsNextFrame: Bool = false,
+        settledLandedID: String? = nil
     ) {
         self.didLiftOut = didLiftOut
         self.didFinishSettle = didFinishSettle
         self.needsNextFrame = needsNextFrame
+        self.settledLandedID = settledLandedID
     }
 }
 
@@ -235,6 +243,9 @@ package struct SubscriptionReorderSessionKernel: Sendable {
 
     package private(set) var armStartTime: TimeInterval = 0
     package private(set) var armProgress: Double = 0
+    /// 蓄力走满 100% 后的 55ms 满格微闪停顿期 (C283).
+    package private(set) var isArmCompleteHold: Bool = false
+    private var armHoldStartTime: TimeInterval? = nil
     package private(set) var startPointer: CGPoint = .zero
     package private(set) var pointer: CGPoint = .zero
     package private(set) var grabOffset: CGPoint = .zero
@@ -246,6 +257,7 @@ package struct SubscriptionReorderSessionKernel: Sendable {
     package private(set) var isInsertionLineActive: Bool = false
     package private(set) var isOutsideCancel: Bool = false
     package private(set) var hiddenLandedID: String? = nil
+    private var pendingLandedFlashID: String? = nil
 
     // 弹簧集合
     package private(set) var linePosition = SubscriptionReorderSpring(
@@ -314,9 +326,11 @@ package struct SubscriptionReorderSessionKernel: Sendable {
     package var armingScale: CGFloat {
         guard phase == .arming else { return 1.0 }
         if motionSuppressed { return 1.0 }
+        if isArmCompleteHold {
+            return SubscriptionReorderPolicy.armHoldScale(for: axis)
+        }
         let target = SubscriptionReorderPolicy.armScale(for: axis)
-        // 平滑插值至蓄力微沉比例 (与原型 cubic-bezier(0.25, 0.9, 0.35, 1) 贴近的 easeOut 曲线).
-        let eased = 1.0 - pow(1.0 - armProgress, 2.6)
+        let eased = 1.0 - pow(1.0 - armProgress, 2.2)
         return 1.0 + (target - 1.0) * CGFloat(eased)
     }
 
@@ -342,7 +356,8 @@ package struct SubscriptionReorderSessionKernel: Sendable {
             scale: floatScale.value,
             tiltDegrees: motionSuppressed ? 0.0 : floatTilt.value,
             elevation: min(max(floatElevation.value, 0.0), 1.0),
-            isOutsideCancel: isOutsideCancel
+            isOutsideCancel: isOutsideCancel,
+            isSettling: phase == .settling
         )
     }
 
@@ -465,6 +480,8 @@ package struct SubscriptionReorderSessionKernel: Sendable {
             : Double(listRect.height + 4.0)
         self.armStartTime = now
         self.armProgress = 0
+        self.isArmCompleteHold = false
+        self.armHoldStartTime = nil
         self.startPointer = pointer
         self.pointer = pointer
         self.grabOffset = CGPoint(x: pointer.x - srcRect.minX, y: pointer.y - srcRect.minY)
@@ -476,6 +493,7 @@ package struct SubscriptionReorderSessionKernel: Sendable {
         self.isInsertionLineActive = false
         self.isOutsideCancel = false
         self.hiddenLandedID = nil
+        self.pendingLandedFlashID = nil
         self.rippleItems = []
         self.flipItems = []
 
@@ -507,10 +525,11 @@ package struct SubscriptionReorderSessionKernel: Sendable {
         lastMoveTime = now
     }
 
-    /// 120Hz 帧步进驱动: 推进蓄力进度、弹簧物理、延迟避让与落位收敛.
+    /// 120Hz 帧步进驱动: 推进蓄力进度 (含 55ms 满格微闪停顿)、弹簧物理、延迟避让与落位收敛.
     package mutating func tick(
         now: TimeInterval,
-        longPressDuration: TimeInterval = SubscriptionReorderPolicy.longPressDuration
+        longPressDuration: TimeInterval = SubscriptionReorderPolicy.longPressDuration,
+        armHoldDuration: TimeInterval = SubscriptionReorderPolicy.armHoldDuration
     ) -> SubscriptionReorderStepResult {
         guard panelVisible else {
             resetToIdle()
@@ -526,9 +545,32 @@ package struct SubscriptionReorderSessionKernel: Sendable {
             return SubscriptionReorderStepResult(needsNextFrame: false)
 
         case .arming:
-            let elapsed = max(0.0, now - armStartTime)
-            if longPressDuration <= 0 || elapsed >= longPressDuration {
+            if longPressDuration <= 0 {
                 armProgress = 1.0
+                isArmCompleteHold = false
+                armHoldStartTime = nil
+                activateLiftOut(now: now)
+                return SubscriptionReorderStepResult(didLiftOut: true, needsNextFrame: true)
+            }
+            if isArmCompleteHold {
+                armProgress = 1.0
+                let held = max(0.0, now - (armHoldStartTime ?? now))
+                if motionSuppressed || armHoldDuration <= 0 || held + 1e-9 >= armHoldDuration {
+                    isArmCompleteHold = false
+                    armHoldStartTime = nil
+                    activateLiftOut(now: now)
+                    return SubscriptionReorderStepResult(didLiftOut: true, needsNextFrame: true)
+                }
+                return SubscriptionReorderStepResult(needsNextFrame: true)
+            }
+            let elapsed = max(0.0, now - armStartTime)
+            if elapsed + 1e-9 >= longPressDuration {
+                armProgress = 1.0
+                if !motionSuppressed && armHoldDuration > 0 {
+                    isArmCompleteHold = true
+                    armHoldStartTime = now
+                    return SubscriptionReorderStepResult(needsNextFrame: true)
+                }
                 activateLiftOut(now: now)
                 return SubscriptionReorderStepResult(didLiftOut: true, needsNextFrame: true)
             }
@@ -544,8 +586,13 @@ package struct SubscriptionReorderSessionKernel: Sendable {
             if stillMoving {
                 return SubscriptionReorderStepResult(needsNextFrame: true)
             }
+            let landedFlash = motionSuppressed ? nil : pendingLandedFlashID
             resetToIdle()
-            return SubscriptionReorderStepResult(didFinishSettle: true, needsNextFrame: false)
+            return SubscriptionReorderStepResult(
+                didFinishSettle: true,
+                needsNextFrame: false,
+                settledLandedID: landedFlash
+            )
         }
     }
 
@@ -584,14 +631,19 @@ package struct SubscriptionReorderSessionKernel: Sendable {
         lineScale.target = 0
 
         let wasOutsideCancel = isOutsideCancel
-        // 浮出卡片承接松手瞬时速度 (限幅防止甩飞).
+        // 浮出卡片承接松手瞬时速度 (限幅防止甩飞)，并切至 C283 柔韧磁吸落槽弹簧.
         let maxV = SubscriptionReorderPolicy.releaseVelocityClamp
         let scaleV = SubscriptionReorderPolicy.releaseVelocityScale
+        floatX.apply(SubscriptionReorderPolicy.floatPositionSpring)
+        floatY.apply(SubscriptionReorderPolicy.floatPositionSpring)
         floatX.velocity = motionSuppressed ? 0 : min(max(velocityX * scaleV, -maxV), maxV)
         floatY.velocity = motionSuppressed ? 0 : min(max(velocityY * scaleV, -maxV), maxV)
         floatScale.apply(SubscriptionReorderPolicy.floatSettleScaleSpring)
         floatScale.target = 1.0
+        // 落槽轻压回弹初速: 1.036 → ~0.995 → 1.0，提供实体卡片轻按落槽触感.
+        floatScale.velocity = motionSuppressed ? 0 : SubscriptionReorderPolicy.settleScaleInitialVelocity
         floatTilt.target = 0.0
+        floatElevation.apply(SubscriptionReorderPolicy.floatElevationSpring)
         floatElevation.target = 0.0
         isOutsideCancel = false
         lastTickTime = now
@@ -614,6 +666,7 @@ package struct SubscriptionReorderSessionKernel: Sendable {
             if let resolved = resolvePostCommitRects?(intent) {
                 committedIntent = intent
                 hiddenLandedID = draggedID
+                pendingLandedFlashID = draggedID
                 floatX.target = Double(resolved.landedRect.minX)
                 floatY.target = Double(resolved.landedRect.minY)
                 rippleItems = []
@@ -689,7 +742,7 @@ package struct SubscriptionReorderSessionKernel: Sendable {
             value: initY,
             parameters: SubscriptionReorderPolicy.floatPositionSpring
         )
-        let startScale = motionSuppressed ? 1.0 : Double(SubscriptionReorderPolicy.armScale(for: axis))
+        let startScale = motionSuppressed ? 1.0 : Double(SubscriptionReorderPolicy.armHoldScale(for: axis))
         floatScale = SubscriptionReorderSpring(
             value: startScale,
             target: Double(SubscriptionReorderPolicy.liftedScale),
@@ -703,7 +756,7 @@ package struct SubscriptionReorderSessionKernel: Sendable {
         floatElevation = SubscriptionReorderSpring(
             value: 0,
             target: 1.0,
-            parameters: SubscriptionReorderPolicy.floatElevationSpring
+            parameters: SubscriptionReorderPolicy.floatLiftElevationSpring
         )
         linePosition = SubscriptionReorderSpring(
             value: 0,
@@ -813,12 +866,12 @@ package struct SubscriptionReorderSessionKernel: Sendable {
         }
 
         var moving = false
-        moving = floatX.step(dt: dt, positionEpsilon: 0.18, velocityEpsilon: 1.2) || moving
-        moving = floatY.step(dt: dt, positionEpsilon: 0.18, velocityEpsilon: 1.2) || moving
-        moving = floatScale.step(dt: dt, positionEpsilon: 0.002, velocityEpsilon: 0.015) || moving
-        moving = floatTilt.step(dt: dt, positionEpsilon: 0.03, velocityEpsilon: 0.12) || moving
-        moving = floatElevation.step(dt: dt, positionEpsilon: 0.008, velocityEpsilon: 0.03) || moving
-        moving = lineScale.step(dt: dt, positionEpsilon: 0.008, velocityEpsilon: 0.03) || moving
+        moving = floatX.step(dt: dt, positionEpsilon: 0.12, velocityEpsilon: 0.8) || moving
+        moving = floatY.step(dt: dt, positionEpsilon: 0.12, velocityEpsilon: 0.8) || moving
+        moving = floatScale.step(dt: dt, positionEpsilon: 0.001, velocityEpsilon: 0.008) || moving
+        moving = floatTilt.step(dt: dt, positionEpsilon: 0.02, velocityEpsilon: 0.10) || moving
+        moving = floatElevation.step(dt: dt, positionEpsilon: 0.006, velocityEpsilon: 0.02) || moving
+        moving = lineScale.step(dt: dt, positionEpsilon: 0.005, velocityEpsilon: 0.02) || moving
 
         for index in rippleItems.indices {
             moving = rippleItems[index].spring.step(dt: dt) || moving
@@ -916,12 +969,15 @@ package struct SubscriptionReorderSessionKernel: Sendable {
         trackSpan = 0
         armStartTime = 0
         armProgress = 0
+        isArmCompleteHold = false
+        armHoldStartTime = nil
         velocityX = 0
         velocityY = 0
         currentGap = nil
         isInsertionLineActive = false
         isOutsideCancel = false
         hiddenLandedID = nil
+        pendingLandedFlashID = nil
         rippleItems = []
         flipItems = []
         lastTickTime = nil

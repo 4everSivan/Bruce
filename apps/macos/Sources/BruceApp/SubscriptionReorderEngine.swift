@@ -43,11 +43,13 @@ final class SubscriptionReorderEngine: ObservableObject {
     @Published private(set) var draggedID: String? = nil
     @Published private(set) var armingID: String? = nil
     @Published private(set) var armingProgress: Double = 0
+    @Published private(set) var isArmCompleteHold: Bool = false
     @Published private(set) var armingScale: CGFloat = 1
     @Published private(set) var currentGap: Int? = nil
     @Published private(set) var insertionLine: SubscriptionInsertionLineRenderState? = nil
     @Published private(set) var itemDisplacements: [String: CGSize] = [:]
     @Published private(set) var hiddenLandedID: String? = nil
+    @Published private(set) var landedFlashID: String? = nil
     @Published private(set) var isOutsideCancel: Bool = false
     @Published private(set) var isFrameLoopActive: Bool = false
 
@@ -63,6 +65,8 @@ final class SubscriptionReorderEngine: ObservableObject {
     private weak var hostWindow: NSWindow?
     private var activeTheme: ResolvedTheme = .nothing
     private var activeColorScheme: ColorScheme?
+    private var activeFloatingHorizontalPadding: CGFloat = 0
+    private var landedFlashWorkItem: DispatchWorkItem?
     private var containerToScreenRect: ((CGRect) -> CGRect)?
     private var screenToContainerPoint: ((CGPoint) -> CGPoint)?
     private var floatingContentBuilder: (() -> AnyView)?
@@ -92,6 +96,8 @@ final class SubscriptionReorderEngine: ObservableObject {
     }
 
     isolated deinit {
+        landedFlashWorkItem?.cancel()
+        landedFlashWorkItem = nil
         stopDisplayLink()
         removeSessionMonitors()
         overlayController.dismiss()
@@ -136,6 +142,7 @@ final class SubscriptionReorderEngine: ObservableObject {
         kernel.setMotionSuppressed(motionSuppressed)
         kernel.setPanelVisible(panelVisible)
         if !panelVisible {
+            clearLandedFlash()
             stopDisplayLink()
             removeSessionMonitors()
             overlayController.dismiss()
@@ -173,7 +180,7 @@ final class SubscriptionReorderEngine: ObservableObject {
         }
     }
 
-    /// 按下左键启动长按蓄力（默认 220ms）；落位尾帧内再次按下会自动即时收口，零卡手。
+    /// 按下左键启动长按蓄力（默认 300ms + 55ms 满格确认）；落位尾帧内再次按下会自动即时收口，零卡手。
     @discardableResult
     func beginArming<FloatingContent: View>(
         itemID: String,
@@ -185,11 +192,13 @@ final class SubscriptionReorderEngine: ObservableObject {
         hostWindow: NSWindow?,
         theme: ResolvedTheme,
         colorScheme: ColorScheme?,
+        floatingHorizontalPadding: CGFloat = 0,
         containerToScreenRect: @escaping (CGRect) -> CGRect,
         screenToContainerPoint: ((CGPoint) -> CGPoint)? = nil,
         @ViewBuilder floatingContent: @escaping () -> FloatingContent,
         onCommit: @escaping (SubscriptionReorderCommitIntent) -> (landedRect: CGRect, afterRectsByID: [String: CGRect])?
     ) -> Bool {
+        clearLandedFlash()
         if kernel.phase == .settling {
             finishSettleImmediately()
         }
@@ -212,6 +221,7 @@ final class SubscriptionReorderEngine: ObservableObject {
         self.hostWindow = hostWindow
         self.activeTheme = theme
         self.activeColorScheme = colorScheme
+        self.activeFloatingHorizontalPadding = floatingHorizontalPadding
         self.containerToScreenRect = containerToScreenRect
         self.screenToContainerPoint = screenToContainerPoint
         self.floatingContentBuilder = { AnyView(floatingContent()) }
@@ -269,6 +279,7 @@ final class SubscriptionReorderEngine: ObservableObject {
 
     /// 立即中止全部在途手势与动画：停帧、卸载子 NSPanel、恢复默认光标并清零位移。
     func cancel() {
+        clearLandedFlash()
         kernel.cancel()
         kernel.setHovered(itemID: nil, sectionCount: 0)
         stopDisplayLink()
@@ -296,8 +307,36 @@ final class SubscriptionReorderEngine: ObservableObject {
             overlayController.dismiss()
             clearSessionContext()
             syncCursor()
+            if let landedID = step.settledLandedID {
+                triggerLandedFlash(for: landedID)
+            }
         }
         syncPublishedState()
+    }
+
+    private func triggerLandedFlash(for id: String) {
+        clearLandedFlash()
+        landedFlashID = id
+        let work = DispatchWorkItem { [weak self] in
+            MainActor.assumeIsolated {
+                guard let self, self.landedFlashID == id else { return }
+                self.landedFlashID = nil
+                self.landedFlashWorkItem = nil
+            }
+        }
+        landedFlashWorkItem = work
+        DispatchQueue.main.asyncAfter(
+            deadline: .now() + SubscriptionReorderPolicy.landedFlashDuration,
+            execute: work
+        )
+    }
+
+    private func clearLandedFlash() {
+        landedFlashWorkItem?.cancel()
+        landedFlashWorkItem = nil
+        if landedFlashID != nil {
+            landedFlashID = nil
+        }
     }
 
     private func startDisplayLinkIfNeeded() {
@@ -348,6 +387,7 @@ final class SubscriptionReorderEngine: ObservableObject {
             content: contentBuilder(),
             parentWindow: hostWindow,
             cardScreenRect: mapRect(localRect),
+            horizontalPadding: activeFloatingHorizontalPadding,
             theme: activeTheme,
             colorScheme: activeColorScheme,
             renderState: renderState
@@ -483,6 +523,7 @@ final class SubscriptionReorderEngine: ObservableObject {
 
     private func clearSessionContext() {
         hostWindow = nil
+        activeFloatingHorizontalPadding = 0
         containerToScreenRect = nil
         screenToContainerPoint = nil
         floatingContentBuilder = nil
@@ -496,6 +537,7 @@ final class SubscriptionReorderEngine: ObservableObject {
         draggedID = kernel.draggedID
         armingID = kernel.phase == .arming ? kernel.draggedID : nil
         armingProgress = kernel.armProgress
+        isArmCompleteHold = kernel.isArmCompleteHold
         armingScale = kernel.armingScale
         currentGap = kernel.currentGap
         insertionLine = kernel.insertionLineRenderState
@@ -588,21 +630,49 @@ struct SubscriptionInsertionLineView: View {
     }
 }
 
-// MARK: - 长按蓄力顶部中心展开细边进度条（零主题名分支）
+// MARK: - 长按蓄力顶部左→右满宽淡入淡出充能条（零主题名分支 · C283）
 
 struct SubscriptionArmingProgressBar: View {
     let progress: Double
+    var isCompleteHold: Bool = false
 
     @Environment(\.theme) private var theme
 
     var body: some View {
         let drag = theme.dragMotion
-        RoundedRectangle(cornerRadius: drag.insertionBarRadius, style: .continuous)
-            .fill(drag.armBarStyle)
-            .frame(height: 2)
-            .shadow(color: drag.armBarGlow, radius: 4, x: 0, y: 0)
-            .scaleEffect(x: CGFloat(min(max(progress, 0), 1)), y: 1, anchor: .center)
-            .opacity(progress > 0 ? 0.92 : 0)
-            .allowsHitTesting(false)
+        let clamped = min(max(progress, 0), 1)
+        let visualProgress: Double = isCompleteHold ? 1.0 : (clamped > 0 ? 0.04 + 0.96 * clamped : 0)
+        let fade = SubscriptionReorderPolicy.armEdgeFadeFraction
+
+        ZStack(alignment: .leading) {
+            Rectangle()
+                .fill(drag.armTrack)
+                .frame(height: 2.5)
+
+            Rectangle()
+                .fill(drag.armBarStyle)
+                .frame(height: 2.5)
+                .brightness(isCompleteHold ? 0.22 : 0)
+                .shadow(color: drag.armBarGlow, radius: isCompleteHold ? 6 : 4, x: 0, y: 0)
+                .scaleEffect(x: CGFloat(visualProgress), y: 1, anchor: .leading)
+        }
+        .frame(height: 2.5)
+        // 两端 12% 透明渐变羽化，消除圆角槽位与直线加载条之间的硬缺口.
+        .mask(
+            LinearGradient(
+                stops: [
+                    .init(color: .clear, location: 0.0),
+                    .init(color: .black.opacity(0.25), location: fade * 0.45),
+                    .init(color: .black, location: fade),
+                    .init(color: .black, location: 1.0 - fade),
+                    .init(color: .black.opacity(0.25), location: 1.0 - fade * 0.45),
+                    .init(color: .clear, location: 1.0),
+                ],
+                startPoint: .leading,
+                endPoint: .trailing
+            )
+        )
+        .opacity(clamped > 0 || isCompleteHold ? 1.0 : 0)
+        .allowsHitTesting(false)
     }
 }

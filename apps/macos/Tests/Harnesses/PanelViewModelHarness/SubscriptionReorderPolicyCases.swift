@@ -497,7 +497,22 @@ enum SubscriptionReorderPolicyCases {
         kernel.updatePointer(CGPoint(x: 112, y: 30), now: 1.05)
         try expect(kernel.phase == .idle && !kernel.shouldRunDisplayLink, "蓄力期移动 >8pt 应取消蓄力并立即停帧")
 
-        // B. 满 220ms 浮出 + 插入线无畸变端帽几何 + 阶梯延迟避让 + 面板隐藏立即停帧卸载
+        // B. 满 300ms 进入 55ms 满格微闪停顿，355ms 后浮出 + 插入线无畸变端帽几何 + 阶梯延迟避让 + 面板隐藏立即停帧卸载 (C283)
+        try expect(
+            SubscriptionReorderPolicy.longPressDuration == 0.30
+                && SubscriptionReorderPolicy.armHoldDuration == 0.055
+                && SubscriptionReorderPolicy.armEdgeFadeFraction == 0.12
+                && SubscriptionReorderPolicy.slotHorizontalOutset == 10
+                && SubscriptionReorderPolicy.slotVerticalInset == 1.5
+                && SubscriptionReorderPolicy.tabFirstItemTopOutset == 5
+                && SubscriptionReorderPolicy.landedFlashDuration == 0.36
+                && SubscriptionReorderPolicy.settleScaleInitialVelocity == -0.58
+                && SubscriptionReorderPolicy.floatPositionSpring == SubscriptionReorderSpringParameters(stiffness: 210, damping: 23)
+                && SubscriptionReorderPolicy.floatSettleScaleSpring == SubscriptionReorderSpringParameters(stiffness: 230, damping: 19)
+                && SubscriptionReorderPolicy.siblingFlipSpring == SubscriptionReorderSpringParameters(stiffness: 220, damping: 24)
+                && SubscriptionReorderPolicy.floatElevationSpring == SubscriptionReorderSpringParameters(stiffness: 175, damping: 22),
+            "C283 定稿几何与弹簧物理参数必须一致"
+        )
         _ = kernel.beginArming(
             itemID: "kimi",
             axis: .vertical,
@@ -507,10 +522,26 @@ enum SubscriptionReorderPolicyCases {
             pointer: CGPoint(x: 100, y: 30),
             now: 2.0
         )
-        let midArm = kernel.tick(now: 2.11)
-        try expect(!midArm.didLiftOut && kernel.phase == .arming && kernel.armingScale < 1.0, "110ms 时仍处于蓄力微沉")
-        let lifted = kernel.tick(now: 2.22)
-        try expect(lifted.didLiftOut && kernel.phase == .dragging && kernel.shouldMountOverlay, "220ms 应浮出并挂载子 NSPanel")
+        let midArm = kernel.tick(now: 2.15)
+        try expect(
+            !midArm.didLiftOut && kernel.phase == .arming && !kernel.isArmCompleteHold && kernel.armingScale < 1.0,
+            "150ms 时仍处于蓄力微沉"
+        )
+        let holdTick = kernel.tick(now: 2.30)
+        try expect(
+            !holdTick.didLiftOut && kernel.phase == .arming && kernel.isArmCompleteHold && kernel.armProgress == 1.0 && !kernel.shouldMountOverlay,
+            "300ms 满格时应先进入 55ms 满格确认停顿，尚未浮出"
+        )
+        let stillHolding = kernel.tick(now: 2.33)
+        try expect(
+            !stillHolding.didLiftOut && kernel.phase == .arming && kernel.isArmCompleteHold,
+            "330ms 仍处于 55ms 满格确认停顿内"
+        )
+        let lifted = kernel.tick(now: 2.356)
+        try expect(
+            lifted.didLiftOut && kernel.phase == .dragging && !kernel.isArmCompleteHold && kernel.shouldMountOverlay,
+            "300ms + 55ms 满格停顿结束后应浮出并挂载子 NSPanel"
+        )
 
         // 移到第 3 项下方 (gap 4): 验证插入线展开、端帽等比无畸变与错峰避让
         kernel.updatePointer(CGPoint(x: 100, y: 220), now: 2.24)
@@ -539,7 +570,7 @@ enum SubscriptionReorderPolicyCases {
             "panelVisible=false 必须立即停帧、卸载子面板、清零位移并恢复默认光标"
         )
 
-        // C. motionSuppressed = true: 跳过弹簧过冲、微倾与延迟，但保留完整排序提交能力
+        // C. motionSuppressed = true: 跳过 55ms 满格停顿、弹簧过冲、微倾与延迟，但保留完整排序提交能力
         var suppressedKernel = SubscriptionReorderSessionKernel(panelVisible: true, motionSuppressed: true)
         _ = suppressedKernel.beginArming(
             itemID: "kimi",
@@ -550,8 +581,11 @@ enum SubscriptionReorderPolicyCases {
             pointer: CGPoint(x: 100, y: 30),
             now: 10.0
         )
-        _ = suppressedKernel.tick(now: 10.22)
-        try expect(suppressedKernel.phase == .dragging, "motionSuppressed 下满 220ms 仍可浮出排序")
+        _ = suppressedKernel.tick(now: 10.30)
+        try expect(
+            suppressedKernel.phase == .dragging && !suppressedKernel.isArmCompleteHold,
+            "motionSuppressed 下满 300ms 应跳过满格停顿直接浮出"
+        )
         suppressedKernel.updatePointer(CGPoint(x: 140, y: 170), now: 10.24)
         _ = suppressedKernel.tick(now: 10.25)
         try expect(suppressedKernel.currentGap == 3, "motionSuppressed 下仍可命中新落点")
@@ -608,6 +642,74 @@ enum SubscriptionReorderPolicyCases {
             "落位尾帧内立刻抓起下一张卡必须即时收口并进入新蓄力"
         )
         try expect(outsideKernel.phase == .arming && outsideKernel.draggedID == "volcengine", "应切换为新抓取项")
+
+        // E. 提交落位软着陆 (210/23 位置 + 230/19 微压回弹 + 175/22 海拔渐融 + 着陆微光 ID) vs 取消落位不触发着陆微光 (C283)
+        var settleKernel = SubscriptionReorderSessionKernel(panelVisible: true, motionSuppressed: false)
+        _ = settleKernel.beginArming(
+            itemID: "kimi",
+            axis: .vertical,
+            itemIDs: ids,
+            staticRects: rects,
+            listRect: listRect,
+            pointer: CGPoint(x: 100, y: 30),
+            now: 30.0,
+            longPressDuration: 0
+        )
+        settleKernel.updatePointer(CGPoint(x: 100, y: 170), now: 30.05)
+        _ = settleKernel.tick(now: 30.10)
+        let settleIntent = settleKernel.finishDrag(cancelled: false, now: 30.12) { intent in
+            (landedRect: rects[intent.destinationIndex], afterRectsByID: [:])
+        }
+        try expect(settleIntent?.draggedID == "kimi" && settleKernel.phase == .settling, "提交后应进入软着陆阶段")
+        try expect(
+            settleKernel.floatingCardRenderState?.isSettling == true,
+            "落位阶段 renderState.isSettling 必须为 true 以驱动描边与阴影渐融"
+        )
+        var minScaleSeen = 2.0
+        var settleTime = 30.12
+        var settledLandedID: String? = nil
+        var settleFinished = false
+        for _ in 0..<200 {
+            settleTime += 0.008
+            let step = settleKernel.tick(now: settleTime)
+            if let s = settleKernel.floatingCardRenderState?.scale {
+                minScaleSeen = min(minScaleSeen, s)
+            }
+            if step.didFinishSettle {
+                settleFinished = true
+                settledLandedID = step.settledLandedID
+                break
+            }
+        }
+        try expect(
+            settleFinished && settledLandedID == "kimi" && minScaleSeen < 1.0,
+            "提交落位应出现 <1.0 的微压回弹并在收口时返回 settledLandedID=kimi: finished=\(settleFinished) id=\(String(describing: settledLandedID)) minScale=\(minScaleSeen)"
+        )
+
+        // 取消落位收口不得返回 settledLandedID
+        var cancelSettle = SubscriptionReorderSessionKernel(panelVisible: true, motionSuppressed: false)
+        _ = cancelSettle.beginArming(
+            itemID: "kimi",
+            axis: .vertical,
+            itemIDs: ids,
+            staticRects: rects,
+            listRect: listRect,
+            pointer: CGPoint(x: 100, y: 30),
+            now: 40.0,
+            longPressDuration: 0
+        )
+        _ = cancelSettle.finishDrag(cancelled: true, now: 40.05)
+        var cancelTime = 40.05
+        var cancelLandedID: String? = "sentinel"
+        for _ in 0..<200 {
+            cancelTime += 0.008
+            let step = cancelSettle.tick(now: cancelTime)
+            if step.didFinishSettle {
+                cancelLandedID = step.settledLandedID
+                break
+            }
+        }
+        try expect(cancelLandedID == nil, "取消回弹收口不得触发着陆微光: \(String(describing: cancelLandedID))")
     }
 
     // MARK: 9. 视图层基准矩形与重排后 FLIP 映射 (T54)
