@@ -12,12 +12,12 @@
   ],
   "handoff": {
     "tested": {
-      "snapshot": "2db882d25964ab43497d6d7f883b7cfdcf780c8b7b209c887750fe634648e119",
-      "run_id": "local-20261224-0009",
-      "checks": "469429eb189fd765f90292b2a5696d0a80e28b92a916b1f0223bce1e7fa905a2",
-      "head": "f5138d70a7562621cd041a2fd17c5bffddeb94a7"
+      "snapshot": "cab4e12a9a3a2523ca2b7d91db56ffa9f8d2d491a8f6be7ff985e3f38059fd37",
+      "run_id": "local-20261224-0040",
+      "checks": "4e946b59ba6941e54d2a911963bff34295ac1259031aa001d7210b3ee9937926",
+      "head": "807b32a2875a352334615d3c52a9ea5e09e2a18c"
     },
-    "next_action": "用户在测试包中切换四套主题并验收；验收后记录原话并收口",
+    "next_action": "用户在新测试包中复查原生主题四角并切换四套主题验收；验收后记录原话并收口",
     "blockers": [],
     "unverified": [
       "正式 App 中点击设置 / 首次引导切换主题并重启",
@@ -25,16 +25,20 @@
       "macOS 14–25 真机",
       "真实桌面壁纸上的原生玻璃观感"
     ],
-    "ruled_out": [],
+    "ruled_out": [
+      "直角边框不是开场动画残留的旧投影：动画结束后重算投影、延迟开启投影、微调窗口尺寸均无效，裁切根视图后消失"
+    ],
     "pending_decisions": [
-      "是否验收 T50",
-      "是否合入本地 main 并安装测试包"
+      "是否验收 T50"
     ],
     "checkpoint": {
       "branch": "feat/T50-dashboard-themes-macos",
-      "head": "f5138d70a7562621cd041a2fd17c5bffddeb94a7",
-      "snapshot": "2db882d25964ab43497d6d7f883b7cfdcf780c8b7b209c887750fe634648e119"
-    }
+      "head": "807b32a2875a352334615d3c52a9ea5e09e2a18c",
+      "snapshot": "cab4e12a9a3a2523ca2b7d91db56ffa9f8d2d491a8f6be7ff985e3f38059fd37"
+    },
+    "retired_run_ids": [
+      "local-20261224-0009"
+    ]
   },
   "target": {
     "module": "apps/macos（BruceOnboardingCore 界面风格偏好；BruceApp 主题引擎、看板视图与面板材质；设置中心与首次引导）",
@@ -126,7 +130,7 @@
   ],
   "acceptance": {
     "result": null,
-    "run_id": "local-20261224-0009",
+    "run_id": "local-20261224-0040",
     "user_quote": "",
     "signoff": "",
     "signoff_run_id": "",
@@ -136,7 +140,7 @@
         "item": "四套主题 × 浅 / 深色",
         "true_if": "三套新主题与定稿样张一致，布局与 Nothing 完全相同；文字对比度不低于 4.5:1",
         "false_if": "任一主题改变布局；文字与底色对比不足；出现主题名布局分支",
-        "evidence": "2026-12-24 实测（渲染台编译本卡工作树的真实视图，合成数据）：三套新主题 × 浅 / 深色的完整看板、收起条、多账号与刷新失败状态与定稿样张一致；另以六个 Agent（含 ZCode、CodeBuddy、DSH、Antigravity）核对配色。模块、层级、列宽与间距与 Nothing 相同；系统字体行高较小，三套新主题的面板总高一致，比 Nothing 矮约 2%（1647pt 对 1686pt）。对比度：DashboardGlassSurfaceHarness 逐项断言三套新主题文字 ≥4.5:1；对整张看板截图逐段量测，全部文字 ≥4.5:1；原生玻璃分别垫黑、白、红、藏青、黄、青纯色底，最低 5.1:1。松绿浅色总量数字渐变起点由样张的 #23894B 加深为 #218649，以达到 4.5:1。NativeLifecycleHarness 守卫看板视图无主题名分支。Nothing 按「逐像素不变」保留原有文字色，未按 4.5:1 调整。",
+        "evidence": "2026-12-24 实测（渲染台编译本卡工作树的真实视图，合成数据）：三套新主题 × 浅 / 深色的完整看板、收起条、多账号与刷新失败状态与定稿样张一致；另以六个 Agent（含 ZCode、CodeBuddy、DSH、Antigravity）核对配色。模块、层级、列宽与间距与 Nothing 相同；系统字体行高较小，三套新主题的面板总高一致，比 Nothing 矮约 2%（1647pt 对 1686pt）。对比度：DashboardGlassSurfaceHarness 逐项断言三套新主题文字 ≥4.5:1；对整张看板截图逐段量测，全部文字 ≥4.5:1；原生玻璃分别垫黑、白、红、藏青、黄、青纯色底，最低 5.1:1。松绿浅色总量数字渐变起点由样张的 #23894B 加深为 #218649，以达到 4.5:1。NativeLifecycleHarness 守卫看板视图无主题名分支。用户在首个测试包中发现原生主题面板圆角外露出一圈直角边框：面板获得键盘焦点后，系统玻璃在圆角外画出柔光，窗口投影随之变成直角；此前截图未带窗口投影且窗口未获焦点，因此漏检。改为所有底面都由根视图按圆角裁切后，在面板获得焦点且带窗口投影的条件下重截 9 个场景（三套新主题 × 浅 / 深色、原生垫纯白与纯黑底、原生切换页签改变高度），四角均为圆角，投影沿圆角轮廓。Nothing 按「逐像素不变」保留原有文字色，未按 4.5:1 调整。",
         "result": true
       },
       {
@@ -144,7 +148,7 @@
         "item": "原生主题回退",
         "true_if": "macOS 26+ 为系统玻璃；macOS 14–25 或降低透明度时为中性实色且可读",
         "false_if": "低版本崩溃、透底或文字不可读",
-        "evidence": "2026-12-24 实测：本机 macOS 27 渲染为整块面板一层系统玻璃，实色与玻璃主题可运行中互换；浅 / 深色切换过渡在玻璃下无重影。DashboardPanelSurfacePolicy 单测覆盖回退矩阵：不支持系统玻璃或开启降低透明度时一律为不透明中性实色，该底色上的文字对比度 ≥4.5:1；玻璃 API 以 #available(macOS 26.0) 隔离。未在 macOS 14–25 真机运行，也未在正式 App 中实际开关「降低透明度」。",
+        "evidence": "2026-12-24 实测：本机 macOS 27 渲染为整块面板一层系统玻璃，实色与玻璃主题可运行中互换；浅 / 深色切换过渡在玻璃下无重影；面板获得焦点时玻璃柔光不再溢出圆角（根视图裁切，源码守卫）。DashboardPanelSurfacePolicy 单测覆盖回退矩阵：不支持系统玻璃或开启降低透明度时一律为不透明中性实色，该底色上的文字对比度 ≥4.5:1；玻璃 API 以 #available(macOS 26.0) 隔离。未在 macOS 14–25 真机运行，也未在正式 App 中实际开关「降低透明度」。",
         "result": true
       },
       {
@@ -152,7 +156,7 @@
         "item": "Nothing 与旧偏好",
         "true_if": "Nothing 接入前后逐像素一致（面板圆角抗锯齿除外）；classic / liquidGlass / 未知值解析为 nothing，默认为 nothing",
         "false_if": "Nothing 观感变化；旧值被映射到新主题；升级后风格被改动",
-        "evidence": "2026-12-24 实测：同一数据下新旧代码各截 16 个场景（浅 / 深：三个页签、级联、收起、点选月份、展开 Agent、订阅状态板）逐像素对比，15 个场景 0 像素差异，其余 1 个只差正在旋转的刷新图标（16pt 方框内）。OnboardingSubscriptionConfigTests：缺键、classic、liquidGlass 与未知值解析为 nothing，相邻字段不丢失，默认为 nothing。",
+        "evidence": "2026-12-24 实测：同一数据下新旧代码各截 16 个场景（浅 / 深：三个页签、级联、收起、点选月份、展开 Agent、订阅状态板）逐像素对比，14 个场景 0 像素差异，其余 2 个（浅 / 深订阅状态板）只差正在旋转的刷新图标（16pt 方框内）。OnboardingSubscriptionConfigTests：缺键、classic、liquidGlass 与未知值解析为 nothing，相邻字段不丢失，默认为 nothing。",
         "result": true
       },
       {
@@ -175,7 +179,7 @@
         "item": "全量测试",
         "true_if": "新增与既有单测、zsh scripts/verify-local.sh 全部通过，退出码为 0；CHANGELOG [Unreleased] 已记录",
         "false_if": "存在任何测试失败、未运行或未记录的缺口",
-        "evidence": "2026-12-24 实测：提交 f5138d70 上 zsh scripts/verify-local.sh Exit 0（Rust 测试 / clippy / fmt、fixture 扫描、Swift 全部 XCTest、Node 契约；local/T50-verify-local.log）；CHANGELOG [Unreleased] › Added 已记录 T50。",
+        "evidence": "2026-12-24 实测：提交 807b32a2 上 zsh scripts/verify-local.sh Exit 0（Rust 测试 / clippy / fmt、fixture 扫描、Swift 全部 XCTest、Node 契约；local/T50-r2-verify.log）；CHANGELOG [Unreleased] › Added 已记录 T50。",
         "result": true
       }
     ]
