@@ -102,22 +102,14 @@ extension SettingsView {
         }
     }
 
-    /// 单个 provider 行 (P2 + D3 定稿, demo .row): 拖拽手柄 (仅此可发起拖拽,
-    /// 避免误触行内按钮) + 名称/副标题 + 状态尾件 + 配置按钮 + 启用开关;
-    /// 点击「配置」弹出独立配置窗口 (sheet); 拖动经 LiveReorderDropDelegate 实时让位.
+    /// 单个 provider 行 (design/04 规则 13): 行首由 26pt 品牌徽章起排, 顺序按
+    /// `subscriptionProviderOrder` 只读对齐仪表盘 (排序唯一入口在仪表盘订阅卡长按拖拽);
+    /// 名称/副标题 + 状态尾件 + 配置按钮 + 启用开关; 点击「配置」弹出独立配置窗口 (sheet).
     func subscriptionProviderRow(
         _ id: SubscriptionProviderID,
         divided: Bool
     ) -> some View {
         HStack(spacing: 10) {
-            Image(systemName: "line.3.horizontal")
-                .font(.system(size: 11))
-                .foregroundStyle(SettingsDemoTokens.text3)
-                .frame(width: 16, height: 20)
-                .contentShape(Rectangle())
-                .accessibilityHidden(true)
-                .draggable(id.rawValue)
-                .help("按住拖拽以调整在仪表盘的展示顺序")
             // 品牌图形徽章 (C026 方案 A): 26pt 品牌色瓷砖 + 白色图形, 与仪表盘同图形语言;
             // 未收录图形的 provider (Jev) 回退首字母。
             ProviderBrandBadge(providerID: id.rawValue, name: id.displayName, size: 26)
@@ -151,14 +143,6 @@ extension SettingsView {
                 SettingsDemoTokens.separator.frame(height: 1)
             }
         }
-        .onDrop(
-            of: [.text],
-            delegate: LiveReorderDropDelegate<SubscriptionProviderID>(
-                target: id,
-                motionSuppressed: motionSuppressed,
-                move: moveSubscriptionProvider
-            )
-        )
         .accessibilityElement(children: .contain)
     }
 
@@ -630,20 +614,5 @@ extension SettingsView {
                 )
                 .accessibilityLabel("订阅套餐 \(text)")
         }
-    }
-
-    /// 调整订阅 provider 在列表中的顺序; 顺序同时作用于面板用量卡展示.
-    func moveSubscriptionProvider(
-        _ dragged: SubscriptionProviderID,
-        onto target: SubscriptionProviderID
-    ) {
-        let current = visibleSubscriptionProviders
-        let updated = SubscriptionPresentationPolicy.reordered(
-            current,
-            moving: dragged,
-            onto: target
-        )
-        guard updated != current else { return }
-        coordinator.setSubscriptionProviderOrder(updated)
     }
 }

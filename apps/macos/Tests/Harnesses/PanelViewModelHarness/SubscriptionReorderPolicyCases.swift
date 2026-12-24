@@ -21,6 +21,7 @@ enum SubscriptionReorderPolicyCases {
         try mergedProviderOrderPreservesHiddenAndBalanceProviders()
         try mergedProviderOrderFailsClosedOnUnknownDuplicateAndNoOp()
         try sessionKernelGatesFrameLoopMotionSuppressedAndOutsideCancel()
+        try viewLayoutRectsAndFlipMapping()
     }
 
     // MARK: 1. 纵向静态中线命中与原位 no-op
@@ -607,6 +608,139 @@ enum SubscriptionReorderPolicyCases {
             "落位尾帧内立刻抓起下一张卡必须即时收口并进入新蓄力"
         )
         try expect(outsideKernel.phase == .arming && outsideKernel.draggedID == "volcengine", "应切换为新抓取项")
+    }
+
+    // MARK: 9. 视图层基准矩形与重排后 FLIP 映射 (T54)
+
+    private static func viewLayoutRectsAndFlipMapping() throws {
+        // 纵向: 3 项高 60/40/80, 列表高 182 => 项间 1pt 分隔线恰好两条.
+        let verticalIDs = ["kimi", "volcengine", "codex"]
+        let verticalSizes: [String: CGSize] = [
+            "kimi": CGSize(width: 300, height: 60),
+            "volcengine": CGSize(width: 280, height: 40),
+            "codex": CGSize(width: 300, height: 80),
+        ]
+        let verticalList = CGRect(x: 14, y: 100, width: 336, height: 182)
+        let verticalRects = try expectUnwrap(
+            SubscriptionReorderLayout.itemRects(
+                itemIDs: verticalIDs,
+                sizes: verticalSizes,
+                listRect: verticalList,
+                axis: .vertical
+            ),
+            "T54: 纵向基准矩形应按测量尺寸与列表矩形生成"
+        )
+        try expect(
+            verticalRects == [
+                CGRect(x: 14, y: 100, width: 336, height: 60),
+                CGRect(x: 14, y: 161, width: 336, height: 40),
+                CGRect(x: 14, y: 202, width: 336, height: 80),
+            ],
+            "T54: 纵向矩形应按列表起边与 1pt 分隔线堆叠: \(verticalRects)"
+        )
+
+        // 把首项拖到末位 (destinationIndex = 2): 新顺序 codex? 不, 原 [kimi, volcengine, codex] -> [volcengine, codex, kimi].
+        let verticalAfter = try expectUnwrap(
+            SubscriptionReorderLayout.reorderedRects(
+                itemIDs: verticalIDs,
+                rects: verticalRects,
+                sourceIndex: 0,
+                destinationIndex: 2,
+                axis: .vertical
+            ),
+            "T54: 纵向重排目标矩形应可计算"
+        )
+        try expect(
+            verticalAfter.landedRect == CGRect(x: 14, y: 222, width: 336, height: 60)
+                && verticalAfter.afterRectsByID["volcengine"] == CGRect(x: 14, y: 100, width: 336, height: 40)
+                && verticalAfter.afterRectsByID["codex"] == CGRect(x: 14, y: 141, width: 336, height: 80),
+            "T54: 纵向重排后各项目标矩形必须与新布局一致: \(verticalAfter.afterRectsByID)"
+        )
+
+        // 横向迷你项: 宽 50/60/50, 高 20/16/20, 列表 174x24 => 间隙 7pt, 垂直居中.
+        let horizontalIDs = ["kimi", "codex", "deepseek"]
+        let horizontalSizes: [String: CGSize] = [
+            "kimi": CGSize(width: 50, height: 20),
+            "codex": CGSize(width: 60, height: 16),
+            "deepseek": CGSize(width: 50, height: 20),
+        ]
+        let horizontalList = CGRect(x: 80, y: 12, width: 174, height: 24)
+        let horizontalRects = try expectUnwrap(
+            SubscriptionReorderLayout.itemRects(
+                itemIDs: horizontalIDs,
+                sizes: horizontalSizes,
+                listRect: horizontalList,
+                axis: .horizontal
+            ),
+            "T54: 横向基准矩形应按测量尺寸与列表矩形生成"
+        )
+        try expect(
+            horizontalRects == [
+                CGRect(x: 80, y: 14, width: 50, height: 20),
+                CGRect(x: 137, y: 16, width: 60, height: 16),
+                CGRect(x: 204, y: 14, width: 50, height: 20),
+            ],
+            "T54: 横向矩形应按列表起边、间隙与垂直居中堆叠: \(horizontalRects)"
+        )
+        let horizontalAfter = try expectUnwrap(
+            SubscriptionReorderLayout.reorderedRects(
+                itemIDs: horizontalIDs,
+                rects: horizontalRects,
+                sourceIndex: 2,
+                destinationIndex: 0,
+                axis: .horizontal
+            ),
+            "T54: 横向重排目标矩形应可计算"
+        )
+        try expect(
+            horizontalAfter.landedRect == CGRect(x: 80, y: 14, width: 50, height: 20)
+                && horizontalAfter.afterRectsByID["kimi"] == CGRect(x: 137, y: 14, width: 50, height: 20)
+                && horizontalAfter.afterRectsByID["codex"] == CGRect(x: 194, y: 16, width: 60, height: 16),
+            "T54: 横向重排后各项目标矩形必须与新布局一致: \(horizontalAfter.afterRectsByID)"
+        )
+
+        // fail-closed: 缺尺寸 / 尺寸超出列表 / 重复 ID / 越界与 no-op.
+        try expect(
+            SubscriptionReorderLayout.itemRects(
+                itemIDs: verticalIDs,
+                sizes: ["kimi": CGSize(width: 300, height: 60)],
+                listRect: verticalList,
+                axis: .vertical
+            ) == nil,
+            "T54: 缺少任一可见项尺寸应 fail-closed"
+        )
+        try expect(
+            SubscriptionReorderLayout.itemRects(
+                itemIDs: ["kimi", "codex"],
+                sizes: [
+                    "kimi": CGSize(width: 200, height: 100),
+                    "codex": CGSize(width: 200, height: 100),
+                ],
+                listRect: CGRect(x: 0, y: 0, width: 336, height: 150),
+                axis: .vertical
+            ) == nil,
+            "T54: 项尺寸之和超过列表主轴长度应 fail-closed"
+        )
+        try expect(
+            SubscriptionReorderLayout.reorderedRects(
+                itemIDs: ["kimi", "kimi"],
+                rects: [CGRect(x: 0, y: 0, width: 10, height: 10), CGRect(x: 0, y: 11, width: 10, height: 10)],
+                sourceIndex: 0,
+                destinationIndex: 1,
+                axis: .vertical
+            ) == nil,
+            "T54: 重复 ID 应 fail-closed"
+        )
+        try expect(
+            SubscriptionReorderLayout.reorderedRects(
+                itemIDs: verticalIDs,
+                rects: verticalRects,
+                sourceIndex: 1,
+                destinationIndex: 1,
+                axis: .vertical
+            ) == nil,
+            "T54: 原地下标重排应为 nil"
+        )
     }
 
     private static func expectUnwrap<T>(_ value: T?, _ message: String) throws -> T {

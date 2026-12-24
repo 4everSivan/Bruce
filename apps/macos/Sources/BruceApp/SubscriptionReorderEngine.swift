@@ -39,6 +39,7 @@ final class SubscriptionReorderEngine: ObservableObject {
 
     @Published private(set) var phase: SubscriptionReorderPhase = .idle
     @Published private(set) var activeAxis: SubscriptionReorderAxis? = nil
+    @Published private(set) var hoveredItemID: String? = nil
     @Published private(set) var draggedID: String? = nil
     @Published private(set) var armingID: String? = nil
     @Published private(set) var armingProgress: Double = 0
@@ -100,8 +101,17 @@ final class SubscriptionReorderEngine: ObservableObject {
     // MARK: 视图查询辅助
 
     /// 判断指定项当前是否处于原位虚影槽状态.
+    /// 取消 / 移出范围后的飞回落位期间继续保持原位虚影, 直到浮出卡片回到原槽.
     func isSourceGhost(_ id: String) -> Bool {
-        phase == .dragging && draggedID == id
+        guard draggedID == id else { return false }
+        switch phase {
+        case .dragging:
+            return true
+        case .settling:
+            return hiddenLandedID == nil
+        default:
+            return false
+        }
     }
 
     /// 判断指定项当前是否处于长按蓄力微沉状态.
@@ -140,7 +150,27 @@ final class SubscriptionReorderEngine: ObservableObject {
     /// 悬停态同步：空闲且段数 `> 1` 时即时切换为 `NSCursor.pointingHand`，离开或不可排时恢复.
     func updateHover(itemID: String?, sectionCount: Int) {
         kernel.setHovered(itemID: itemID, sectionCount: sectionCount)
+        let nextHovered = kernel.hoveredID
+        if hoveredItemID != nextHovered {
+            hoveredItemID = nextHovered
+        }
         syncCursor()
+        // 高频 mouseMoved 期间持续重申手指光标, 防止 AppKit 光标区重算把光标重置回箭头.
+        if kernel.cursorState == .pointingHand {
+            NSCursor.pointingHand.set()
+        }
+    }
+
+    /// 蓄力/拖动期间重申当前光标 (监控层收到 mouseMoved 但尚未进入拖动事件时防止光标闪烁).
+    func refreshActiveCursor() {
+        switch appliedCursor {
+        case .default:
+            break
+        case .pointingHand:
+            NSCursor.pointingHand.set()
+        case .closedHand:
+            NSCursor.closedHand.set()
+        }
     }
 
     /// 按下左键启动长按蓄力（默认 220ms）；落位尾帧内再次按下会自动即时收口，零卡手。
@@ -222,6 +252,8 @@ final class SubscriptionReorderEngine: ObservableObject {
             now: CACurrentMediaTime(),
             resolvePostCommitRects: commitHandler
         )
+        // 松手后清除悬停态, 避免落位尾帧沿用拖动前的悬停项与手指光标.
+        kernel.setHovered(itemID: nil, sectionCount: 0)
         removeSessionMonitors()
         syncCursor()
 
@@ -238,6 +270,7 @@ final class SubscriptionReorderEngine: ObservableObject {
     /// 立即中止全部在途手势与动画：停帧、卸载子 NSPanel、恢复默认光标并清零位移。
     func cancel() {
         kernel.cancel()
+        kernel.setHovered(itemID: nil, sectionCount: 0)
         stopDisplayLink()
         removeSessionMonitors()
         overlayController.dismiss()
@@ -292,6 +325,7 @@ final class SubscriptionReorderEngine: ObservableObject {
 
     private func finishSettleImmediately() {
         kernel.forceFinishSettle()
+        kernel.setHovered(itemID: nil, sectionCount: 0)
         stopDisplayLink()
         removeSessionMonitors()
         overlayController.dismiss()
@@ -458,6 +492,7 @@ final class SubscriptionReorderEngine: ObservableObject {
     private func syncPublishedState() {
         phase = kernel.phase
         activeAxis = kernel.phase == .idle ? nil : kernel.axis
+        hoveredItemID = kernel.hoveredID
         draggedID = kernel.draggedID
         armingID = kernel.phase == .arming ? kernel.draggedID : nil
         armingProgress = kernel.armProgress

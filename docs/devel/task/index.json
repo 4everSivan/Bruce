@@ -506,7 +506,7 @@
       "depends_on": []
     },
     "T54": {
-      "status": "pending",
+      "status": "in_progress",
       "title": "macOS 仪表盘订阅卡接入长按浮出排序并移除设置页订阅排序入口",
       "version": "0.21.0",
       "branch": "feat/T54-dashboard-subscription-reorder-macos",
