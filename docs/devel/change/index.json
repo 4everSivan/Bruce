@@ -62,7 +62,9 @@
     },
     "NetworkEgressCountry": {
       "design_doc": "docs/devel/design/11-网络出口国家校验.md",
-      "changes": []
+      "changes": [
+        "C284"
+      ]
     },
     "OfficialWebsite": {
       "design_doc": "docs/devel/design/13-官方网站.md",
@@ -137,6 +139,14 @@
       "branch": "fix/C283-subscription-card-polish-and-motion",
       "file": "docs/devel/change/C283.json",
       "topic": "MenuBarIndicator"
+    },
+    "C284": {
+      "status": "in_progress",
+      "title": "macOS 订阅卡出口国家样式调整为 40pt 品牌徽章右下角 14pt 柔化圆形国旗角标",
+      "version": "0.21.0",
+      "branch": "fix/C284-egress-flag-corner-badge",
+      "file": "docs/devel/change/C284.json",
+      "topic": "NetworkEgressCountry"
     }
   }
 }
