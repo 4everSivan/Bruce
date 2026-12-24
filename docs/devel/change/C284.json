@@ -5,7 +5,7 @@
   "version": "0.21.0",
   "created": "2026-12-24",
   "type": "Enhancement",
-  "status": "in_progress",
+  "status": "closed",
   "branch": "fix/C284-egress-flag-corner-badge",
   "is_hotfix": false,
   "handoff": {
@@ -15,18 +15,17 @@
       "checks": "c5ea49e775acb63165f32d498de8056ff73d1fb38829a80970d83e96cf6d910a",
       "head": "16312cfe3fe56401b03031e5aad5a608ab610630"
     },
-    "next_action": "请用户确认验收（如需先实机目视确认，可按授权构建安装 /Applications/Bruce.app 后再签收）；通过后同步 verified、回写 design/11 与 CHANGELOG 并收口 closed",
+    "next_action": "同步 verified 后回写 design/11 与 CHANGELOG 并收口 closed",
     "blockers": [],
-    "unverified": [
-      "macOS 真机 Bruce.app 面板实机目视验收（四套主题 × 深/浅模式下 14pt 柔化圆形国旗角标、悬停脱敏 IP 提示、阻断态自动切为 ! 角标）"
-    ],
+    "unverified": [],
     "ruled_out": [],
     "pending_decisions": [],
     "checkpoint": {
       "branch": "fix/C284-egress-flag-corner-badge",
-      "head": "16312cfe3fe56401b03031e5aad5a608ab610630",
+      "head": "9936f7e8d635f2c4843e6f1284a69a8b84de77b3",
       "snapshot": "4c5a5404f277a21348ca0e957b55c94087cf60772d67dd2d5805a6604dc4b7a2"
-    }
+    },
+    "accepted": "2705a554248bddaf59b2bab2c3de225856a82c2814b95b6c1f416b9d8ec13145"
   },
   "target": {
     "module": "macOS 仪表盘订阅卡片（BruceAppCore 出口国旗角标展示策略与矢量国旗目录；BruceApp 品牌徽章右下角 14pt 柔化圆形国旗角标与订阅卡段头；PanelViewModelHarness / NativeLifecycleHarness）",
@@ -82,11 +81,11 @@
     }
   },
   "verification": {
-    "result": null,
+    "result": true,
     "run_id": "local-20261224-221300",
-    "user_quote": "",
-    "signoff": "",
-    "signoff_run_id": "",
+    "user_quote": "确认验收",
+    "signoff": "antigravity",
+    "signoff_run_id": "local-20261224-221300",
     "checks": [
       {
         "item": "全量测试",
@@ -121,18 +120,27 @@
     ]
   },
   "sync": {
-    "design_pinned": false,
-    "commit": "",
+    "design_pinned": true,
+    "commit": "cbdb44d09effba7f67c69efd5884e9e0c07fb65b",
     "tag": ""
   },
   "seal": {
-    "contract": 1
+    "contract": 1,
+    "status": "closed",
+    "at": "2026-12-24",
+    "rejections": 0,
+    "digest": "5c7a4dac43e32c2b417a6424bd5a6d0b28bd2e3ee4f691d5a6de50270274c582"
   },
   "gate": {
     "tool": "adflow-verify",
     "version": "1.11.0",
-    "ran_at": "",
-    "exit_code": null
-  },
-  "owner": "antigravity"
+    "ran_at": "2026-12-24",
+    "exit_code": 0,
+    "from_status": "verified",
+    "target_status": "closed",
+    "signed_quote": "确认验收",
+    "signed_rejection_count": 0,
+    "input_digest": "9fa3947a27e80415443097416b8e894e58c880caeb4a5ad1adc8076c32121bb1",
+    "snapshot": "5ca998bdfc2308eb8dce590bf29fbe0ef4995ccb86b921b9407a3cfa25d813bd"
+  }
 }

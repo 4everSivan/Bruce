@@ -141,7 +141,7 @@
       "topic": "MenuBarIndicator"
     },
     "C284": {
-      "status": "in_progress",
+      "status": "closed",
       "title": "macOS 订阅卡出口国家样式调整为 40pt 品牌徽章右下角 14pt 柔化圆形国旗角标",
       "version": "0.21.0",
       "branch": "fix/C284-egress-flag-corner-badge",
