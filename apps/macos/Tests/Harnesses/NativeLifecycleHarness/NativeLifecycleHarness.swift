@@ -153,6 +153,18 @@ struct NativeLifecycleHarness {
             "T50: 界面风格必须先落盘再发布"
         )
 
+        // T50: 系统玻璃在窗口获得焦点后会画到圆角之外, 根视图不裁切时窗口投影会变成直角边框.
+        let surfaceHost = try String(
+            contentsOf: macos.appendingPathComponent("Sources/BruceApp/DashboardGlassPanelController.swift"),
+            encoding: .utf8
+        )
+        try expect(
+            surfaceHost.contains("rootView.layer?.masksToBounds = true")
+                && !surfaceHost.contains("rootView.layer?.masksToBounds = !")
+                && !surfaceHost.contains("rootView.layer?.masksToBounds = false"),
+            "T50: 面板根视图对所有底面都必须按圆角裁切"
+        )
+
         let header = try String(
             contentsOf: macos.appendingPathComponent("Sources/BruceApp/MenuBarViews.swift"),
             encoding: .utf8
