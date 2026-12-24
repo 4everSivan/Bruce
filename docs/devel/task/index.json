@@ -496,7 +496,7 @@
       "depends_on": []
     },
     "T53": {
-      "status": "pending",
+      "status": "in_progress",
       "title": "macOS 订阅排序策略、四主题动效色板与 120Hz 弹簧拖拽引擎",
       "version": "0.21.0",
       "branch": "feat/T53-subscription-reorder-core-macos",
