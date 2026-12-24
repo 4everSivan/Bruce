@@ -8,7 +8,29 @@
   "status": "in_progress",
   "branch": "feat/T51-history-timezone-consistency",
   "depends_on": [],
-  "handoff": {},
+  "handoff": {
+    "tested": {
+      "snapshot": "96ca85635cb4c01627124971c927ce1d588207cba8077cc7f41a047c612867e6",
+      "run_id": "local-20261224-1528",
+      "checks": "2bdc44297507439b991dcfcb57a4451258e5f81ce8bb536c3a086b991092ad6d",
+      "head": "f75167f7d4fe7001a279ba87f7d399d52937e13b"
+    },
+    "next_action": "等待用户对 T51 进行验收确认；确认后记录原话并执行 --sync completed，按授权合入 main",
+    "blockers": [],
+    "unverified": [
+      "在真实用户本机已存在的 usage-history-v1.sqlite 上实机升级并跨时区刷新观察"
+    ],
+    "ruled_out": [],
+    "pending_decisions": [
+      "是否验收 T51",
+      "验收后是否合入本地 main"
+    ],
+    "checkpoint": {
+      "branch": "feat/T51-history-timezone-consistency",
+      "head": "f75167f7d4fe7001a279ba87f7d399d52937e13b",
+      "snapshot": "96ca85635cb4c01627124971c927ce1d588207cba8077cc7f41a047c612867e6"
+    }
+  },
   "target": {
     "module": "core/collector（collector-history 台账 schema/迁移/合并/投影、collector-domain 信息级诊断码、collector-application 台账编排）、tests/fixtures/bridge（信息级诊断共享清单）、apps/macos（BruceAppCore BridgeDiagnostic 信息级清单同步）",
     "design_doc": "docs/devel/design/01-数据采集与多模型计费引擎.md",
@@ -64,7 +86,7 @@
       "rules": [
         "design/01 §7.3 数据形态与 v2→v3 迁移（T51）"
       ],
-      "done": false
+      "done": true
     },
     {
       "id": "T51-2",
@@ -73,7 +95,7 @@
       "rules": [
         "design/01 §7.3 合并语义 6（时区切换与迁移自愈窗口重基）"
       ],
-      "done": false
+      "done": true
     },
     {
       "id": "T51-3",
@@ -83,7 +105,7 @@
         "design/01 §7.3 合并语义 6（时区切换与迁移自愈窗口重基）",
         "design/01 规则 3 来源诊断分级（C198 / C200）"
       ],
-      "done": false
+      "done": true
     },
     {
       "id": "T51-4",
@@ -94,12 +116,12 @@
         "design/01 §7.3 合并语义 6（时区切换与迁移自愈窗口重基）",
         "design/01 规则 3 来源诊断分级（C198 / C200）"
       ],
-      "done": false
+      "done": true
     }
   ],
   "acceptance": {
     "result": null,
-    "run_id": "",
+    "run_id": "local-20261224-1528",
     "user_quote": "",
     "signoff": "",
     "signoff_run_id": "",
@@ -109,39 +131,39 @@
         "item": "v1 / v2 台账迁移至 v3 与多偏移自动识别",
         "true_if": "v1 与 v2 台账打开后原子升级至 user_version = 3 且 agent_state 具 timezone / needs_timezone_rebase 列；含多 UTC 偏移 updated_at（如 +08:00 与 -05:00）的 Agent 自动置 needs_timezone_rebase = 1 并在首轮 found=true 窗口重基后清零且写入目标时区；纯单偏移老库在同偏移首轮仅补录 timezone、不触发重算，窗口内既有历史零回退",
         "false_if": "迁移失败、版本未升至 3、多偏移老库未自愈或纯单偏移同区升级错误清空既有历史",
-        "evidence": "",
-        "result": null
+        "evidence": "2026-12-24 实测（提交 f75167f7，collector-history 22 passed / collector-application 66 passed）：v1_ledger_migrates_sequentially_to_v3_with_multi_offset_detection 验证 v1 单事务顺序升至 user_version=3 并区分多偏移（needs_timezone_rebase=1，自动补建 agent_state）与单偏移（0）；v2_multi_offset_migration_self_heals_once_on_first_found_run 与 v2_multi_offset_history_db_self_heals_in_application_run 验证 v2 多偏移老库自动置标并在首轮 found=true 窗口自愈清除虚高后清零、保留窗口外 >182 天历史并恢复单调；v2_single_offset_backfills_on_match_and_rebases_on_mismatch 验证纯单偏移同偏移首轮零重算静默补录 timezone 且已修剪日桶零回退、异偏移则触发一次性重基。",
+        "result": true
       },
       {
         "rule": "design/01 §7.3 合并语义 6（时区切换与迁移自愈窗口重基）",
         "item": "跨时区西移/东移往返不卡死且无历史虚高",
         "true_if": "先以 Asia/Taipei 写入当日与历史用量，再以 America/New_York 扫描（当日新值小于原台北高水位）时，182 天窗口内日桶、日×模型、窗口内整月模型与今日临时表按新时区整体重基，当日不卡死在旧高水位；再切回 Asia/Taipei 时窗口内全部恢复真实台北分桶且不留跨日虚高；同一 IANA 时区夏令时（DST）切换不触发重基；窗口外（>182 天）日期保持不变；重基后同区轮次恢复单调合并",
         "false_if": "西移后当日仍被旧高水位卡住、切回后历史日桶残留虚高、DST 误触发重基、窗口外历史被误删或同区轮次破坏单调语义",
-        "evidence": "",
-        "result": null
+        "evidence": "2026-12-24 实测（提交 f75167f7）：westward_and_eastward_round_trip_rebases_without_stuck_high_water_or_inflation、westward_month_boundary_rebase_purges_future_month_rows 与 timezone_switch_round_trip_rebases_and_isolates_unfound_source_hours 验证台北→纽约西移（含跨日 date>today、跨月 month>today[..7] 与陈旧临时行清理）不卡死、跨入次日无残留、切回台北全部恢复真实台北分桶且无历史虚高、>182 天历史不变、同区轮次恢复单调；same_iana_timezone_dst_transition_does_not_trigger_rebase 验证 America/New_York 冬夏令时往返（-05:00 ↔ -04:00）不误触发重基。",
+        "result": true
       },
       {
         "rule": "design/01 §7.3 合并语义 6（时区切换与迁移自愈窗口重基）",
         "item": "found=false 异时区来源历史保留与小时表隔离",
         "true_if": "某 Agent 在原时区有今日与历史数据，切换到新时区后该源 found=false：其 agent_day / agent_month_model 保留并照常输出 status=history、agent_state.timezone 不被提前改写；load() 跳过该 Agent 的今日临时表（hours 全 0、todayModels/projects 为空），不把旧时区小时桶混入新时区逐小时分布",
         "false_if": "found=false 来源历史丢失、timezone 被错误推进或旧时区 agent_hour 混入新时区今日小时分布",
-        "evidence": "",
-        "result": null
+        "evidence": "2026-12-24 实测（提交 f75167f7）：unfound_source_in_other_timezone_keeps_calendar_history_and_isolates_today_tables、pending_migration_rebase_isolates_today_tables_while_source_is_unfound 与 timezone_switch_round_trip_rebases_and_isolates_unfound_source_hours（Pi 源移除后切纽约）验证 found=false 来源保留 agent_day / agent_month_model 并输出 status=history，agent_state.timezone 与 needs_timezone_rebase 不被改写，load() 跳过今日临时表（hours 全 0、todayModels/projects/hourModels 均空），切回原时区后完整恢复。",
+        "result": true
       },
       {
         "rule": "design/01 规则 3 来源诊断分级（C198 / C200）",
         "item": "信息级诊断 LOCAL_HISTORY_TIMEZONE_REBASED 与三端锁定",
         "true_if": "发生时区重基或迁移多偏移自愈的轮次产出 LOCAL_HISTORY_TIMEZONE_REBASED 信息级诊断，envelope 仍为 success（不降级 partial）、不生成 .agentIssue；collector_domain::INFORMATIONAL_DIAGNOSTIC_CODES、tests/fixtures/bridge/informational-diagnostics.json 与 macOS BridgeDiagnostic.informationalCodes 三处一致且对应 Rust/Swift 契约测试全绿",
         "false_if": "重基无可见诊断、触发 envelope partial、或三处清单漂移导致契约测试失败",
-        "evidence": "",
-        "result": null
+        "evidence": "2026-12-24 实测（提交 f75167f7）：collector_domain::tests::status_precedence_and_previous_retention_are_explicit、informational_codes_match_the_shared_fixture（42 passed）、collector_application 两个端到端重基/自愈用例（验证产出 LOCAL_HISTORY_TIMEZONE_REBASED 且 response_status == Success）及 macOS RefreshSchedulerHarnessTests（校验 Set(fixture.informational) == BridgeDiagnostic.informationalCodes）全绿。",
+        "result": true
       },
       {
         "item": "全量自动化验证",
         "true_if": "zsh scripts/verify-local.sh 退出码 0（含 Rust fmt/test/clippy、Swift build 与全部 XCTest、fixture 与顶层 Node 契约测试），且含本卡新增全部回归测试",
         "false_if": "存在任何测试失败、clippy 告警、构建报错或缺少本卡回归测试",
-        "evidence": "",
-        "result": null
+        "evidence": "2026-12-24 实测（提交 f75167f7）：zsh scripts/verify-local.sh 退出码 0（local/T51-verify-local.log；Rust workspace fmt/test/clippy -D warnings 含 collector-domain 42、collector-history 22、collector-application 66 全绿，Swift 全部 20 个 XCTest Harness 全绿，fixture 53 文件零敏感项，顶层 Node 契约 36/36 全绿）；CHANGELOG [Unreleased] › Added 已记录 T51。",
+        "result": true
       }
     ]
   },
