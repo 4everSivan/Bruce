@@ -1,7 +1,7 @@
 {
   "$schema": "adflow-task-index-v1",
   "phase": "Phase 4 - Agent 请求日志与 Antigravity 接入",
-  "updated_at": "2026-12-23",
+  "updated_at": "2026-12-24",
   "milestones": {
     "M1-Windows适配": {
       "title": "Windows 托盘常驻看板与采集链路全量对齐（Tauri 2 / 首版全量 / Rust 视图模型+fixture 对拍）",
@@ -437,7 +437,7 @@
       "depends_on": []
     },
     "T50": {
-      "status": "in_progress",
+      "status": "completed",
       "title": "macOS 看板主题引擎与原生 / 石墨 / 松绿三套主题",
       "version": "0.21.0",
       "branch": "feat/T50-dashboard-themes-macos",

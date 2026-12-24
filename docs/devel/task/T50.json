@@ -5,7 +5,7 @@
   "version": "0.21.0",
   "created": "2026-12-23",
   "milestone": "M25-看板多主题与订阅卡版式",
-  "status": "in_progress",
+  "status": "completed",
   "branch": "feat/T50-dashboard-themes-macos",
   "depends_on": [
     "T49"
@@ -17,23 +17,20 @@
       "checks": "4e946b59ba6941e54d2a911963bff34295ac1259031aa001d7210b3ee9937926",
       "head": "807b32a2875a352334615d3c52a9ea5e09e2a18c"
     },
-    "next_action": "用户在新测试包中复查原生主题四角并切换四套主题验收；验收后记录原话并收口",
+    "next_action": "已获用户验收；收口记录合入本地 main，推送与发版另行授权",
     "blockers": [],
     "unverified": [
-      "正式 App 中点击设置 / 首次引导切换主题并重启",
-      "正式 App 中开启「降低透明度」后的原生主题",
-      "macOS 14–25 真机",
-      "真实桌面壁纸上的原生玻璃观感"
+      "测试包已安装并由用户验收；切换后重启、首次引导全流程与「降低透明度」未由 Agent 在正式 App 中实测，依据为渲染台、单测与源码守卫",
+      "macOS 14–25 真机未实测，仅在当前系统（macOS 27）验证",
+      "Windows 未改动，差异登记为 TD-016"
     ],
     "ruled_out": [
       "直角边框不是开场动画残留的旧投影：动画结束后重算投影、延迟开启投影、微调窗口尺寸均无效，裁切根视图后消失"
     ],
-    "pending_decisions": [
-      "是否验收 T50"
-    ],
+    "pending_decisions": [],
     "checkpoint": {
       "branch": "feat/T50-dashboard-themes-macos",
-      "head": "807b32a2875a352334615d3c52a9ea5e09e2a18c",
+      "head": "6c1a265c17396b1cf66aab2a91cbbc40857e3558",
       "snapshot": "cab4e12a9a3a2523ca2b7d91db56ffa9f8d2d491a8f6be7ff985e3f38059fd37"
     },
     "retired_run_ids": [
@@ -129,11 +126,11 @@
     }
   ],
   "acceptance": {
-    "result": null,
+    "result": true,
     "run_id": "local-20261224-0040",
-    "user_quote": "",
-    "signoff": "",
-    "signoff_run_id": "",
+    "user_quote": "Accept and merge.",
+    "signoff": "sivan (AI代签)",
+    "signoff_run_id": "local-20261224-0040",
     "checks": [
       {
         "rule": "design/03 规则 33 看板多主题 Nothing / 原生 / 石墨 / 松绿（macOS）",
@@ -185,17 +182,24 @@
     ]
   },
   "sync": {
-    "commit": "",
+    "commit": "807b32a2875a352334615d3c52a9ea5e09e2a18c",
     "tag": ""
   },
   "seal": {
-    "contract": 1
+    "contract": 1,
+    "status": "completed",
+    "at": "2026-12-24",
+    "rejections": 0,
+    "digest": "b05ed70f3cec4ea8758e65c8b35efe7ffdd2da585aa641ea5ca54a40c118d832"
   },
   "gate": {
     "tool": "adflow-verify",
     "version": "1.11.0",
-    "ran_at": "",
-    "exit_code": null
-  },
-  "owner": "claude"
+    "ran_at": "2026-12-24",
+    "exit_code": 0,
+    "from_status": "in_progress",
+    "target_status": "completed",
+    "input_digest": "c0f3785438a2f0ce92fb26465e8aa50ffa23a10b06089398b61693891fb0b22b",
+    "snapshot": "cab4e12a9a3a2523ca2b7d91db56ffa9f8d2d491a8f6be7ff985e3f38059fd37"
+  }
 }
