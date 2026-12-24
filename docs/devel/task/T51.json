@@ -5,7 +5,7 @@
   "version": "0.21.0",
   "created": "2026-12-24",
   "milestone": "M26-用量台账时区一致性与宿主时区防护",
-  "status": "in_progress",
+  "status": "completed",
   "branch": "feat/T51-history-timezone-consistency",
   "depends_on": [],
   "handoff": {
@@ -15,19 +15,16 @@
       "checks": "2bdc44297507439b991dcfcb57a4451258e5f81ce8bb536c3a086b991092ad6d",
       "head": "f75167f7d4fe7001a279ba87f7d399d52937e13b"
     },
-    "next_action": "等待用户对 T51 进行验收确认；确认后记录原话并执行 --sync completed，按授权合入 main",
+    "next_action": "已获用户验收；收口记录合入本地 main，推送与发版另行授权",
     "blockers": [],
     "unverified": [
       "在真实用户本机已存在的 usage-history-v1.sqlite 上实机升级并跨时区刷新观察"
     ],
     "ruled_out": [],
-    "pending_decisions": [
-      "是否验收 T51",
-      "验收后是否合入本地 main"
-    ],
+    "pending_decisions": [],
     "checkpoint": {
       "branch": "feat/T51-history-timezone-consistency",
-      "head": "f75167f7d4fe7001a279ba87f7d399d52937e13b",
+      "head": "c8c09146a1ed887159ba925e02799f3a7af33f1c",
       "snapshot": "96ca85635cb4c01627124971c927ce1d588207cba8077cc7f41a047c612867e6"
     }
   },
@@ -120,11 +117,11 @@
     }
   ],
   "acceptance": {
-    "result": null,
+    "result": true,
     "run_id": "local-20261224-1528",
-    "user_quote": "",
-    "signoff": "",
-    "signoff_run_id": "",
+    "user_quote": "确认验收",
+    "signoff": "sivan (AI代签)",
+    "signoff_run_id": "local-20261224-1528",
     "checks": [
       {
         "rule": "design/01 §7.3 数据形态与 v2→v3 迁移（T51）",
@@ -168,17 +165,24 @@
     ]
   },
   "sync": {
-    "commit": "",
+    "commit": "f75167f7d4fe7001a279ba87f7d399d52937e13b",
     "tag": ""
   },
   "seal": {
-    "contract": 1
+    "contract": 1,
+    "status": "completed",
+    "at": "2026-12-24",
+    "rejections": 0,
+    "digest": "02b8f6a3b3085e2e224338c0c4266b1ba8b943182393057ce390ae58553a97da"
   },
   "gate": {
     "tool": "adflow-verify",
     "version": "1.11.0",
-    "ran_at": "",
-    "exit_code": null
-  },
-  "owner": "antigravity"
+    "ran_at": "2026-12-24",
+    "exit_code": 0,
+    "from_status": "in_progress",
+    "target_status": "completed",
+    "input_digest": "a22926dc25ccbcfa51a803920f5e37999cab1171885d47af88a9582c46c8623d",
+    "snapshot": "96ca85635cb4c01627124971c927ce1d588207cba8077cc7f41a047c612867e6"
+  }
 }
