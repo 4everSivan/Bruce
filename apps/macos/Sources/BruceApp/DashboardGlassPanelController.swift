@@ -115,8 +115,9 @@ final class DashboardGlassPanelController: NSViewController {
             reduceTransparency: NSWorkspace.shared.accessibilityDisplayShouldReduceTransparency
         )
         rootView.layer?.cornerRadius = panelCornerRadius
-        // 玻璃自带圆角与边缘折射, 不能再被外层裁切.
-        rootView.layer?.masksToBounds = !surface.isSystemGlass
+        // 玻璃也必须裁切: 面板获得键盘焦点后, 系统玻璃会在圆角之外再画一圈柔光并填满窗口四角,
+        // 窗口投影按内容轮廓计算, 不裁掉就会在圆角外露出一圈直角边框.
+        rootView.layer?.masksToBounds = true
         hostingController.view.layer?.cornerRadius = panelCornerRadius
 
         if let surfaceView, surfaceView.apply(surface, cornerRadius: panelCornerRadius) {
