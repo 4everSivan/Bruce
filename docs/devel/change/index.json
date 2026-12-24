@@ -131,7 +131,7 @@
       "topic": "AgentAnalytics"
     },
     "C283": {
-      "status": "in_progress",
+      "status": "closed",
       "title": "macOS 订阅卡片拖拽视觉手感打磨、悬停刷新按钮、三进度条单行与量条平滑更新",
       "version": "0.21.0",
       "branch": "fix/C283-subscription-card-polish-and-motion",
