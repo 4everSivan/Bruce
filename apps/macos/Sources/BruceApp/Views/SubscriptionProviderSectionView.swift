@@ -1,0 +1,769 @@
+import BruceAppCore
+import BruceOnboardingCore
+import SwiftUI
+
+// 订阅用量卡的 provider 段: 并列版式 (design/03 规则 32 · T49).
+// 40pt 徽章居左, 正文列内额度两两并排; 告警按影响范围分级, 判定全部来自 SubscriptionCardPolicy.
+
+/// 单个 provider 段.
+///
+/// - 套餐名 (plan) 自 C024 起不在仪表盘展示, 统一在设置中心「订阅额度」行内呈现.
+/// - 多账号 (>=2) 默认收起, 每个账号一格; 点名称展开后账号平铺成行.
+/// - 头部行尾的定向刷新按钮与名称 + chevron 展开按钮互为兄弟控件, 互不误触.
+struct SubscriptionProviderSectionView: View {
+    let section: SubscriptionProviderSection
+    let isFirst: Bool
+    /// 已并入「网络异常」横幅: 本段只保留旧数据外观, 不再单独告警.
+    var isInSharedOutage: Bool = false
+    /// 非 nil 时头部行尾渲染定向刷新按钮.
+    var refreshControl: ProviderRefreshControl? = nil
+    var onOpenSettings: () -> Void = {}
+    /// 面板可见性: 隐藏时刷新指示回退静态图标, 不挂 ProgressView (C044).
+    var panelVisible: Bool = true
+
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.motionSuppressed) private var motionSuppressed
+    @State private var expanded: Bool
+    /// 展开态账号列表的自然高度 (C148).
+    @State private var accountsHeight: CGFloat = 0
+    /// 收起态账号摘要的自然高度 (C148).
+    @State private var digestHeight: CGFloat = 0
+
+    init(
+        section: SubscriptionProviderSection,
+        isFirst: Bool,
+        isInSharedOutage: Bool = false,
+        refreshControl: ProviderRefreshControl? = nil,
+        onOpenSettings: @escaping () -> Void = {},
+        panelVisible: Bool = true,
+        initiallyExpanded: Bool = false
+    ) {
+        self.section = section
+        self.isFirst = isFirst
+        self.isInSharedOutage = isInSharedOutage
+        self.refreshControl = refreshControl
+        self.onOpenSettings = onOpenSettings
+        self.panelVisible = panelVisible
+        _expanded = State(initialValue: initiallyExpanded)
+    }
+
+    // MARK: 派生状态
+
+    /// 是否为纯余额型 Provider (无周期窗口, 且具备余额数据; 如 DeepSeek).
+    private var isBalanceBased: Bool {
+        section.windows.isEmpty && !section.isMultiAccount && section.balance != nil
+    }
+
+    private var isFullyDown: Bool { SubscriptionCardPolicy.isFullyDown(section) }
+
+    /// 整段染色只用于整个服务都失败; 已并入横幅的段不再染色.
+    private var isTinted: Bool { isFullyDown && !isInSharedOutage }
+
+    private var hasContent: Bool {
+        isBalanceBased || section.isMultiAccount || !section.windows.isEmpty
+    }
+
+    /// 告警行内容: 出口阻断优先, 其次刷新失败 (C246).
+    private var issue: SectionIssue? {
+        if isInSharedOutage { return nil }
+        if let egress = section.egress, egress.status == .blocked {
+            let snapshotHint = section.hasProtectedSnapshot ? " · 保持历史快照" : ""
+            return SectionIssue(
+                title: egress.cardTitleText,
+                detail: "已拦截查额以保护账号\(snapshotHint)",
+                tooltip: egressTooltip(egress),
+                retryLabel: "重测"
+            )
+        }
+        return section.failureIssue.map {
+            SectionIssue(title: $0.title, detail: $0.detail, tooltip: $0.tooltip, retryLabel: "重试")
+        }
+    }
+
+    /// 无告警行承载时的段内说明: empty 不是刷新失败, 用次级墨色; error 保留橙色.
+    private var note: (text: String, color: Color)? {
+        guard issue == nil, !isInSharedOutage, let text = section.note else { return nil }
+        switch section.status {
+        case "empty": return (text, SubscriptionCardStyle.secondary(colorScheme))
+        case "error": return (text, SubscriptionCardStyle.issue)
+        default: return nil
+        }
+    }
+
+    // MARK: 骨架
+
+    var body: some View {
+        HStack(alignment: .top, spacing: SubscriptionCardLayout.logoGap) {
+            ProviderBrandBadge(
+                providerID: section.badgeProviderID,
+                name: section.name,
+                size: SubscriptionCardLayout.logoSize
+            )
+            .modifier(IssueBadge(isActive: issue != nil, size: SubscriptionCardLayout.logoSize))
+            .accessibilityHidden(true)
+
+            VStack(alignment: .leading, spacing: 0) {
+                head
+                if let issue {
+                    IssueLine(
+                        issue: issue,
+                        refreshControl: refreshControl,
+                        onOpenSettings: onOpenSettings
+                    )
+                    .padding(.top, 2)
+                }
+                if let note {
+                    Text(note.text)
+                        .font(.system(size: 10))
+                        .foregroundStyle(note.color)
+                        .padding(.top, 3)
+                }
+                if hasContent {
+                    content.padding(.top, 5)
+                }
+            }
+        }
+        .padding(.vertical, isTinted ? 7 : 0)
+        .background {
+            if isTinted {
+                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                    .fill(SubscriptionCardStyle.issueFill)
+                    .padding(.horizontal, -SubscriptionCardLayout.tintOutset)
+            }
+        }
+        .padding(.top, isFirst || !isTinted ? 10 : 6)
+        .padding(.bottom, isTinted ? 6 : 10)
+    }
+
+    // MARK: 头部
+
+    private var head: some View {
+        HStack(spacing: 6) {
+            nameControl
+            // 余额 (Credits / 货币) 仅在非纯余额型时作为头部元数据胶囊呈现.
+            if !isBalanceBased, let balance = section.balance {
+                BalanceChip(
+                    amountText: balance.amountText,
+                    accessibilityText: balance.label,
+                    color: Color(hex: ProviderBrandPalette.hex(for: section.badgeProviderID))
+                )
+                .fixedSize()
+            }
+            if let accountCountText = section.accountCountText {
+                Text(accountCountText)
+                    .font(.system(size: 10))
+                    .foregroundStyle(.secondary)
+                    .fixedSize()
+            }
+            egressFlag
+            if let extraText = section.extraText {
+                Text(extraText)
+                    .font(.system(size: 9))
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+            }
+            Spacer(minLength: 6)
+            // C224 / T49: 旧数据的时间紧邻刷新按钮, 展开后的账号行放在同一位置.
+            if let text = SubscriptionCardPolicy.headerLastSuccessText(
+                for: section, isExpanded: expanded
+            ) {
+                LastSuccessLabel(text: text)
+            }
+            if let refreshControl {
+                ProviderRefreshButton(
+                    presentation: refreshControl.presentation,
+                    action: refreshControl.action,
+                    panelVisible: panelVisible
+                )
+            }
+        }
+        .frame(minHeight: 16)
+    }
+
+    @ViewBuilder
+    private var nameControl: some View {
+        if section.isMultiAccount {
+            Button {
+                expanded.toggle()
+            } label: {
+                HStack(spacing: 4) {
+                    Text(section.name)
+                        .font(.system(size: 11, weight: .semibold))
+                    Image(systemName: "chevron.down")
+                        .font(.system(size: 8))
+                        .foregroundStyle(.secondary)
+                        .rotationEffect(.degrees(expanded ? 180 : 0))
+                }
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .fixedSize()
+            .accessibilityHint(expanded ? "收起账号" : "展开账号")
+        } else {
+            Text(section.name)
+                .font(.system(size: 11, weight: .semibold))
+                .fixedSize()
+        }
+    }
+
+    /// 阻断态展示目标出口国旗, 放行态展示校验徽标; 两者都不重复告警行的文字.
+    @ViewBuilder
+    private var egressFlag: some View {
+        if let egress = section.egress {
+            if egress.status == .blocked {
+                let flag = egress.expected.map { EgressCountryGroups.flagEmoji(for: $0) } ?? ""
+                if !flag.isEmpty {
+                    Text(flag)
+                        .font(.system(size: 12))
+                        .help(egress.maskedIp.map { "探测出口：\($0) (阻断)" } ?? "出口探测阻断")
+                }
+            } else if !egress.badgeText.isEmpty {
+                Text(egress.badgeText)
+                    .font(.system(size: 12))
+                    .help(egressTooltip(egress))
+            }
+        }
+    }
+
+    // MARK: 正文
+
+    @ViewBuilder
+    private var content: some View {
+        if section.isMultiAccount {
+            multiAccountContent
+        } else if isBalanceBased {
+            BalanceColumns(section: section)
+        } else {
+            WindowGrid(
+                windows: section.windows,
+                soleSpansFullWidth: true,
+                isStale: section.lastSuccessText != nil
+            )
+        }
+    }
+
+    // C148: 两种状态的正文都保持自然高度, 容器高度只跟当前状态走一个数值,
+    // 由 `.animation(value: expanded)` 插值 —— 展开与收起都是单向行程.
+    private var multiAccountContent: some View {
+        ZStack(alignment: .top) {
+            if expanded {
+                accountRows
+                    .padding(.top, 3)
+                    .readingNaturalHeight(into: $accountsHeight)
+                    .transition(.opacity.animation(motionSuppressed ? nil : .easeOut(duration: 0.20)))
+            } else {
+                CellGrid(items: SubscriptionCardPolicy.accountDigest(section.accounts)) { item in
+                    AccountDigestCell(digest: item, marksFailure: !isFullyDown)
+                }
+                .readingNaturalHeight(into: $digestHeight)
+                .transition(.opacity.animation(motionSuppressed ? nil : .easeOut(duration: 0.20)))
+            }
+        }
+        .frame(
+            height: DashboardSwapHeight.target(measured: expanded ? accountsHeight : digestHeight),
+            alignment: .top
+        )
+        .clipShape(SideRelaxedClip(dx: SubscriptionCardLayout.tintOutset))
+        .animation(motionSuppressed ? nil : DashboardMotionTiming.contentResizeCurve, value: expanded)
+    }
+
+    /// 展开态: 账号平铺成行, 与单账号段同列宽; 只有部分账号失败时才逐行染色.
+    private var accountRows: some View {
+        let reasonIDs = isInSharedOutage
+            ? []
+            : SubscriptionCardPolicy.accountIDsShowingReason(in: section)
+        let tintedIDs = isFullyDown
+            ? []
+            : Set(section.accounts.filter(SubscriptionCardPolicy.isFailed).map(\.id))
+        return VStack(alignment: .leading, spacing: 0) {
+            ForEach(Array(section.accounts.enumerated()), id: \.element.id) { index, account in
+                let isTintedRow = tintedIDs.contains(account.id)
+                let followsTintedRow = index > 0 && tintedIDs.contains(section.accounts[index - 1].id)
+                let isLast = index == section.accounts.count - 1
+                // 每个账号上方一条细线, 与服务名分层; 染色行自带边界, 相邻细线隐去.
+                Rectangle()
+                    .fill(SubscriptionCardStyle.border(colorScheme))
+                    .frame(height: 1)
+                    .opacity(isTintedRow || followsTintedRow ? 0 : 1)
+                AccountRow(
+                    account: account,
+                    isTinted: isTintedRow,
+                    reason: reasonIDs.contains(account.id)
+                        ? SubscriptionCardPolicy.failureReason(for: account)
+                        : nil
+                )
+                .padding(.top, isTintedRow ? 1 : 7)
+                .padding(.bottom, isLast ? 0 : (isTintedRow ? 1 : 8))
+            }
+        }
+    }
+
+    // MARK: 出口说明
+
+    private func egressTooltip(_ egress: EgressPresentationInfo) -> String {
+        // 阻断告警标题为「出口 IP 泄漏」, 国家对比信息由 tooltip 承载,
+        // 保留隐私最小暴露原则: 只展示国家代码与脱敏 IP.
+        if egress.status == .blocked,
+           let expected = egress.expected,
+           let observed = egress.observed,
+           !expected.isEmpty, !observed.isEmpty,
+           expected != observed {
+            let ipSuffix = egress.maskedIp.map { " · 出口 IP：\($0)" } ?? ""
+            return "预期 \(expected) · 探测为 \(observed)\(ipSuffix)"
+        }
+        let expectedSuffix = egress.expected.map { " (\($0))" } ?? ""
+        if let maskedIp = egress.maskedIp {
+            return "探测出口：\(maskedIp)\(expectedSuffix)"
+        } else if let expected = egress.expected {
+            return "预设出口：\(expected)"
+        } else {
+            return "出口已校验放行"
+        }
+    }
+}
+
+// MARK: - 告警行
+
+private struct SectionIssue {
+    let title: String
+    let detail: String
+    /// 原始 note 或逐账号原因.
+    let tooltip: String
+    let retryLabel: String
+}
+
+/// 段内告警行: 标题、原因与「去设置 / 重试」同排; 放不下时原因另起一行, 不截断标题与操作.
+private struct IssueLine: View {
+    let issue: SectionIssue
+    let refreshControl: ProviderRefreshControl?
+    let onOpenSettings: () -> Void
+
+    var body: some View {
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 5) {
+                title
+                Rectangle()
+                    .fill(SubscriptionCardStyle.issueLine)
+                    .frame(width: 1, height: 9)
+                detail
+                Spacer(minLength: 8)
+                actions
+            }
+            .lineLimit(1)
+
+            VStack(alignment: .leading, spacing: 2) {
+                HStack(spacing: 5) {
+                    title.lineLimit(1)
+                    Spacer(minLength: 8)
+                    actions
+                }
+                // 极长原因最多两行, 完整内容仍在 tooltip.
+                detail.lineLimit(2)
+            }
+        }
+        .foregroundStyle(SubscriptionCardStyle.issue)
+        .help(issue.tooltip)
+    }
+
+    private var title: some View {
+        Text(issue.title).font(.system(size: 9.5, weight: .semibold))
+    }
+
+    private var detail: some View {
+        Text(issue.detail).font(.system(size: 9))
+    }
+
+    private var actions: some View {
+        HStack(spacing: 6) {
+            Button("去设置", action: onOpenSettings)
+                .buttonStyle(.plain)
+            if let refreshControl {
+                let isEnabled = refreshControl.presentation.isEnabled
+                Rectangle()
+                    .fill(SubscriptionCardStyle.issueLine)
+                    .frame(width: 1, height: 10)
+                Button(issue.retryLabel, action: refreshControl.action)
+                    .buttonStyle(.plain)
+                    .disabled(!isEnabled)
+                    .opacity(isEnabled ? 1 : 0.45)
+            }
+        }
+        .font(.system(size: 9, weight: .medium))
+        .fixedSize()
+    }
+}
+
+/// 旧数据的「上次成功 HH:mm」.
+private struct LastSuccessLabel: View {
+    let text: String
+
+    var body: some View {
+        Text(text)
+            .font(.system(size: 9))
+            .monospacedDigit()
+            .foregroundStyle(.secondary)
+            .lineLimit(1)
+            .fixedSize()
+            .accessibilityLabel("这是上次成功的数据，\(text)")
+    }
+}
+
+// MARK: - 额度网格
+
+/// 两列网格: 末行只有一项时右格留空, 所有格子里的量条等长可比.
+private struct CellGrid<Item: Identifiable, Cell: View>: View {
+    let items: [Item]
+    @ViewBuilder let cell: (Item) -> Cell
+
+    private struct Pair: Identifiable {
+        let first: Item
+        let second: Item?
+        var id: Item.ID { first.id }
+    }
+
+    private var pairs: [Pair] {
+        stride(from: 0, to: items.count, by: 2).map {
+            Pair(first: items[$0], second: $0 + 1 < items.count ? items[$0 + 1] : nil)
+        }
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: SubscriptionCardLayout.rowGap) {
+            ForEach(pairs) { pair in
+                TwoColumns {
+                    cell(pair.first)
+                } trailing: {
+                    if let second = pair.second { cell(second) }
+                }
+            }
+        }
+    }
+}
+
+/// 等宽两列; 右列为空时仍占位.
+private struct TwoColumns<Leading: View, Trailing: View>: View {
+    @ViewBuilder let leading: Leading
+    @ViewBuilder let trailing: Trailing
+
+    var body: some View {
+        HStack(alignment: .top, spacing: SubscriptionCardLayout.columnGap) {
+            VStack(spacing: 0) { leading }
+                .frame(maxWidth: .infinity, alignment: .leading)
+            VStack(spacing: 0) { trailing }
+                .frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+}
+
+/// 一组周期窗口: 两两并排, 独占窗口占满整行.
+private struct WindowGrid: View {
+    let windows: [SubscriptionWindowRow]
+    let soleSpansFullWidth: Bool
+    let isStale: Bool
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: SubscriptionCardLayout.rowGap) {
+            ForEach(SubscriptionCardPolicy.windowLines(
+                windows, soleSpansFullWidth: soleSpansFullWidth
+            )) { line in
+                if line.spansFullWidth {
+                    WindowCell(
+                        row: line.rows[0],
+                        segmentCount: SubscriptionCardLayout.fullSegments,
+                        isStale: isStale
+                    )
+                } else {
+                    TwoColumns {
+                        WindowCell(row: line.rows[0], isStale: isStale)
+                    } trailing: {
+                        if line.rows.count > 1 {
+                            WindowCell(row: line.rows[1], isStale: isStale)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// 额度格: 上行标签与已用百分比, 下行量条.
+private struct MeterCell<Label: View>: View {
+    /// 已用百分比; nil 表示没有额度数据, 显示空量条.
+    let percent: Double?
+    let percentText: String
+    var segmentCount: Int = SubscriptionCardLayout.halfSegments
+    let isStale: Bool
+    var amountDetailText: String? = nil
+    @ViewBuilder let label: Label
+
+    @Environment(\.colorScheme) private var colorScheme
+
+    var body: some View {
+        // usedPercent 是已用比例, 量条从 0 向 100 填充已用量 (消耗式), 与百分比文字语义一致.
+        let level = MeterLevel(usedPercent: percent ?? 0)
+        VStack(alignment: .leading, spacing: 2) {
+            HStack(alignment: .firstTextBaseline, spacing: 3) {
+                label
+                Spacer(minLength: 2)
+                Text(percentText)
+                    .font(NothingFont.mono(11.5, weight: .bold))
+                    .monospacedDigit()
+                    .foregroundStyle(
+                        isStale || percent == nil
+                            ? SubscriptionCardStyle.secondary(colorScheme)
+                            : SubscriptionCardStyle.threshold(level)
+                    )
+                    .fixedSize()
+            }
+            .lineLimit(1)
+            .fixedSize(horizontal: false, vertical: true)
+            MeterBar(
+                usedFraction: (percent ?? 0) / 100,
+                level: level,
+                segmentCount: segmentCount,
+                isStale: isStale,
+                amountDetailText: amountDetailText
+            )
+        }
+        .accessibilityElement(children: .combine)
+    }
+}
+
+/// 「·」后的次要信息. 分隔点用系统字体: 等宽字体里点与空格各占一整格, 会显得断开.
+private struct CellSuffix: View {
+    let text: String
+
+    @Environment(\.colorScheme) private var colorScheme
+
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 0) {
+            Text(" · ").font(.system(size: 9))
+            Text(text).font(NothingFont.mono(9))
+        }
+        .foregroundStyle(SubscriptionCardStyle.disabled(colorScheme))
+        .fixedSize()
+    }
+}
+
+/// 周期窗口: 「标签 · 重置时间」. 标签过长时只截标签, 重置时间始终完整.
+private struct WindowCell: View {
+    let row: SubscriptionWindowRow
+    var segmentCount: Int = SubscriptionCardLayout.halfSegments
+    let isStale: Bool
+
+    @Environment(\.colorScheme) private var colorScheme
+
+    var body: some View {
+        MeterCell(
+            percent: row.usedPercent,
+            percentText: row.percentText,
+            segmentCount: segmentCount,
+            isStale: isStale,
+            amountDetailText: row.amountDetailText
+        ) {
+            HStack(alignment: .firstTextBaseline, spacing: 0) {
+                Text(row.label)
+                    .font(NothingFont.mono(9.5))
+                    .foregroundStyle(SubscriptionCardStyle.secondary(colorScheme))
+                if !row.resetText.isEmpty { CellSuffix(text: row.resetText) }
+            }
+        }
+    }
+}
+
+// MARK: - 账号
+
+/// 收起态的一个账号: 「账号名 · 窗口名」与该账号用量最高的窗口.
+private struct AccountDigestCell: View {
+    let digest: SubscriptionCardPolicy.AccountDigest
+    /// 只坏一部分账号时, 在失败账号的格子上加感叹号; 整个服务失败时由段级告警统一说明.
+    let marksFailure: Bool
+
+    private var account: CodexAccountViewModel { digest.account }
+
+    var body: some View {
+        MeterCell(
+            percent: digest.peak?.usedPercent,
+            percentText: digest.peak?.percentText ?? "--",
+            isStale: account.lastSuccessText != nil
+        ) {
+            if marksFailure, SubscriptionCardPolicy.isFailed(account) {
+                Image(systemName: "exclamationmark.circle.fill")
+                    .font(.system(size: 9, weight: .semibold))
+                    .foregroundStyle(SubscriptionCardStyle.issue)
+                    .accessibilityLabel("刷新失败")
+            }
+            HStack(alignment: .firstTextBaseline, spacing: 0) {
+                Text(account.name)
+                    .font(.system(size: 9.5, weight: .semibold))
+                    .truncationMode(.tail)
+                if let peak = digest.peak { CellSuffix(text: peak.label) }
+            }
+        }
+        .help(tooltip)
+    }
+
+    /// 格子只放得下一个窗口, 其余窗口与上次成功时间放进 tooltip.
+    private var tooltip: String {
+        let name = account.name + (account.tag.map { "（\($0)）" } ?? "")
+        let windows = account.windows.map { row in
+            "\(row.label) \(row.percentText)" + (row.resetText.isEmpty ? "" : " · \(row.resetText)")
+        }
+        return ([name] + windows + [account.lastSuccessText].compactMap { $0 })
+            .joined(separator: "\n")
+    }
+}
+
+/// 展开态的一个账号: 名称行 + 与单账号段同列宽的额度格.
+private struct AccountRow: View {
+    let account: CodexAccountViewModel
+    let isTinted: Bool
+    /// 该账号自己的失败原因; nil 表示不需要逐行说明.
+    let reason: String?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(spacing: 5) {
+                Text(account.name)
+                    .font(.system(size: 10.5, weight: .semibold))
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+                if let tag = account.tag {
+                    AccountTagChip(text: tag).fixedSize()
+                }
+                Spacer(minLength: 6)
+                if let text = account.lastSuccessText {
+                    LastSuccessLabel(text: text)
+                }
+            }
+            if let reason {
+                Text(reason)
+                    .font(.system(size: 9))
+                    .foregroundStyle(SubscriptionCardStyle.issue)
+                    .lineLimit(2)
+                    .padding(.top, 1)
+                    .help(reason)
+            }
+            if !account.windows.isEmpty {
+                WindowGrid(
+                    windows: account.windows,
+                    soleSpansFullWidth: false,
+                    isStale: account.lastSuccessText != nil
+                )
+                .padding(.top, 3)
+            }
+        }
+        .padding(.vertical, isTinted ? 6 : 0)
+        .background {
+            if isTinted {
+                RoundedRectangle(cornerRadius: 6, style: .continuous)
+                    .fill(SubscriptionCardStyle.issueFill)
+                    .padding(.horizontal, -SubscriptionCardLayout.tintOutset)
+            }
+        }
+    }
+}
+
+// MARK: - 余额
+
+/// 纯余额型: 「可用余额」与「订阅状态」两列.
+private struct BalanceColumns: View {
+    let section: SubscriptionProviderSection
+
+    @Environment(\.colorScheme) private var colorScheme
+
+    var body: some View {
+        TwoColumns {
+            VStack(alignment: .leading, spacing: 2) {
+                caption("可用余额")
+                Text(section.balance?.amountText ?? "--")
+                    .font(NothingFont.mono(13, weight: .bold))
+                    .monospacedDigit()
+                    .foregroundStyle(
+                        section.lastSuccessText != nil
+                            ? SubscriptionCardStyle.secondary(colorScheme)
+                            : SubscriptionCardStyle.display(colorScheme)
+                    )
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.85)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        } trailing: {
+            // 有告警时告警行已说明状态, 不重复「失败」.
+            if !SubscriptionCardPolicy.hasIssue(section) {
+                VStack(alignment: .leading, spacing: 2) {
+                    caption("订阅状态")
+                    HStack(spacing: 4) {
+                        Circle()
+                            .fill(statusDotColor)
+                            .frame(width: 5, height: 5)
+                        // C225: 态名与点色取顶部状态灯同一张映射表, 不直出状态码、不恒绿.
+                        Text(DashboardStatusToneResolver.statusLabel(for: section.status))
+                            .font(NothingFont.mono(11, weight: .medium))
+                            .foregroundStyle(SubscriptionCardStyle.secondary(colorScheme))
+                            .lineLimit(1)
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+        }
+    }
+
+    private func caption(_ text: String) -> some View {
+        Text(text)
+            .font(NothingFont.mono(9))
+            .foregroundStyle(SubscriptionCardStyle.disabled(colorScheme))
+    }
+
+    private var statusDotColor: Color {
+        switch DashboardStatusToneResolver.sectionTone(for: section.status) {
+        case .ok: SubscriptionCardStyle.success
+        case .warn: SubscriptionCardStyle.warning
+        case .error: SubscriptionCardStyle.critical
+        case .neutral: SubscriptionCardStyle.disabled(colorScheme)
+        }
+    }
+}
+
+// MARK: - 断网横幅
+
+/// 多数服务同时网络异常时替代各段告警的横幅 (design/03 规则 32).
+struct SharedOutageBanner: View {
+    let outage: SubscriptionCardPolicy.SharedOutage
+    /// 刷新进行中或模块不可运行时为 false.
+    let canRetry: Bool
+    let onRetryAll: () -> Void
+
+    var body: some View {
+        HStack(spacing: 6) {
+            Image(systemName: "wifi.exclamationmark")
+                .font(.system(size: 11, weight: .medium))
+                .frame(width: 14)
+                .accessibilityHidden(true)
+            Text(outage.title)
+                .font(.system(size: 9.5, weight: .semibold))
+            Rectangle()
+                .fill(SubscriptionCardStyle.issueLine)
+                .frame(width: 1, height: 9)
+            Text(outage.detail)
+                .font(.system(size: 9))
+            Spacer(minLength: 6)
+            Button("全部重试", action: onRetryAll)
+                .buttonStyle(.plain)
+                .font(.system(size: 9, weight: .medium))
+                .disabled(!canRetry)
+                .opacity(canRetry ? 1 : 0.45)
+                .accessibilityHint("重新查询全部订阅额度与本机用量")
+        }
+        .lineLimit(1)
+        .foregroundStyle(SubscriptionCardStyle.issue)
+        .padding(.horizontal, SubscriptionCardLayout.tintOutset)
+        .padding(.vertical, 8)
+        .background(
+            SubscriptionCardStyle.issueFill,
+            in: RoundedRectangle(cornerRadius: 8, style: .continuous)
+        )
+        .padding(.horizontal, -SubscriptionCardLayout.tintOutset)
+        .padding(.top, 8)
+    }
+}

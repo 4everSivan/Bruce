@@ -715,6 +715,9 @@ package struct CodexAccountViewModel: Equatable, Sendable {
     /// 非 ok 状态时显示的上次成功时间文案 ("上次成功 HH:mm"),
     /// 来自保留的旧 capturedAt; ok 状态为 nil.
     package let lastSuccessText: String?
+    /// 与 lastSuccessText 同源的真实时间 (T49): 文案不含日期, 跨账号比较先后须用它.
+    /// 仅 mac 内部使用, 不进双端对拍契约.
+    package let lastSuccessAt: Date?
     /// 账号标记 (例如国外站/国际站标记, 仅在多账号时按需展示).
     package let tag: String?
     package let hasProtectedSnapshot: Bool
@@ -727,6 +730,7 @@ package struct CodexAccountViewModel: Equatable, Sendable {
         note: String?,
         windows: [SubscriptionWindowRow],
         lastSuccessText: String? = nil,
+        lastSuccessAt: Date? = nil,
         tag: String? = nil,
         hasProtectedSnapshot: Bool = false
     ) {
@@ -737,6 +741,7 @@ package struct CodexAccountViewModel: Equatable, Sendable {
         self.note = note
         self.windows = windows
         self.lastSuccessText = lastSuccessText
+        self.lastSuccessAt = lastSuccessAt
         self.tag = tag
         self.hasProtectedSnapshot = hasProtectedSnapshot
     }

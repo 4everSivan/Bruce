@@ -272,6 +272,7 @@ struct PanelViewModelHarness {
         try serviceErrorKeepsNoteAndDiagnoses()
         try subscriptionFailureIssueUsesHumanTitles()
         try multiAccountFailureIssueAggregates()
+        try SubscriptionCardPolicyCases.run()
         try egressStateMapsWithoutAffectingUnmanagedProviders()
         try blockedSnapshotWindowsShowInterceptedText()
         try egressScopeFiltersBlockedAlertsToTargetProvider()
@@ -1866,6 +1867,12 @@ struct PanelViewModelHarness {
         try expect(
             group?.accounts.first?.lastSuccessText == "上次成功 12:05",
             "多账号 stale 账号仍由子卡携带上次成功时间"
+        )
+        // T49: 真实时间与文案同源, fresh 账号两者都没有.
+        try expect(
+            group?.accounts.map(\.lastSuccessAt)
+                == [ISO8601DateFormatter().date(from: "2026-07-30T12:05:00+00:00"), nil],
+            "账号应携带与文案同源的上次成功时间"
         )
     }
 

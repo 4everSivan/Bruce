@@ -2,7 +2,7 @@
 
 <!-- @topic: WindowsCompat -->
 > **文档ID**: DESIGN-WINDOWS ｜ **状态**: 现行基线
-> **最后更新**: 2026-12-02 ｜ **所属总体**: [00-系统总体设计.md](00-系统总体设计.md) ｜ **对应 Topic**: `WindowsCompat`
+> **最后更新**: 2026-12-23 ｜ **所属总体**: [00-系统总体设计.md](00-系统总体设计.md) ｜ **对应 Topic**: `WindowsCompat`
 > 📌 **变更总账**: 参见 [变更总账 (WindowsCompat)](../change/index.json#WindowsCompat)
 
 ---
@@ -470,6 +470,7 @@ Windows Tauri 后端 (Rust)
 40. **界面风格产品级收敛为 Nothing（C271）**：
     - 看板固定 `theme-nothing`；`theme-fluent` 主题类与设置中的主题下拉退役，`settings.theme` 一律为 `nothing`（旧值在加载侧迁移，其余字段保留）。
     - 设置中心「界面风格」行改为静态 `Nothing` + 禁用态「敬请期待」，不再提供经典 / Nothing 切换；设置窗口壳层仍为 Fluent（C067），不受影响。
+    - 2026-12-23 起 macOS 新增原生 / 石墨 / 松绿主题与订阅卡并列版式（design/03 规则 32 / 33，T49 / T50）；Windows 本轮不跟进，保持本条现状，差异登记 TD-016。
     - 一致性与回归：`frontend.test.mjs` 的 HUD / Nothing 量条 / 徽章用例改为 Nothing-only 口径；`settings_coverage.rs` 的默认值与校验边界同步（仅 `nothing` 合法）。
 
 ### 6.1 Rust 端改动清单（收敛后）
