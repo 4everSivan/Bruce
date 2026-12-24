@@ -5,10 +5,33 @@
   "version": "0.21.0",
   "created": "2026-12-24",
   "milestone": "M24-请求日志页交互与配置页图标统一",
-  "status": "pending",
+  "status": "cancelled",
   "branch": "feat/T48-config-brand-badges-windows",
   "depends_on": [],
-  "handoff": {},
+  "handoff": {
+    "tested": {
+      "snapshot": "27c60dcd0ef31e0da00f318d4c88181ff5cc1ac24dd01e4694addecf95235acd",
+      "run_id": "local-20261224-0923",
+      "checks": "3f246961f62356a253cfbda90286fc41b230b4de701fdcd23abb46f4dbf9812d",
+      "head": "ad83019f762473fbefafc93bdd04285e749687c3"
+    },
+    "next_action": "向用户呈报实测结果并请求确认；确认后按 T48 收口（completed）并合入 main",
+    "blockers": [],
+    "unverified": [
+      "未在 Windows 实机运行安装版设置窗口做目视验收；本轮以 jsdom 前端契约测试、结构冒烟与 verify-local 回归验证"
+    ],
+    "ruled_out": [
+      "看板/引导徽章被误改为无框或 18px — frontend.test.mjs 断言 dashboard 9px 且无 ab-badge--frameless，非配置 create(20) 仍带 ring",
+      "徽章位图失败降级回归 — 既有 C166 失败回退测试通过",
+      "脚本加载/DOM 引用回归 — check-win-frontend.mjs Exit 0"
+    ],
+    "pending_decisions": [],
+    "checkpoint": {
+      "branch": "feat/T48-config-brand-badges-windows",
+      "head": "ad83019f762473fbefafc93bdd04285e749687c3",
+      "snapshot": "27c60dcd0ef31e0da00f318d4c88181ff5cc1ac24dd01e4694addecf95235acd"
+    }
+  },
   "target": {
     "module": "apps/win（agent-brand.js、settings-workbench.js、styles.css 与 frontend.test.mjs）",
     "design_doc": "docs/devel/design/04-设置中心与价格校准交互.md",
@@ -47,7 +70,7 @@
       "rules": [
         "design/04 §5.1 规则 11 配置页统一规格（Windows 侧，作用于所有配置页；design/06 §4.3.3 对齐）"
       ],
-      "done": false
+      "done": true
     },
     {
       "id": "T48-2",
@@ -56,7 +79,7 @@
       "rules": [
         "design/04 §5.1 规则 11 配置页统一规格（Windows 侧，作用于所有配置页；design/06 §4.3.3 对齐）"
       ],
-      "done": false
+      "done": true
     },
     {
       "id": "T48-3",
@@ -65,12 +88,12 @@
       "rules": [
         "design/04 §5.1 规则 11 配置页统一规格（Windows 侧，作用于所有配置页；design/06 §4.3.3 对齐）"
       ],
-      "done": false
+      "done": true
     }
   ],
   "acceptance": {
-    "result": null,
-    "run_id": "",
+    "result": true,
+    "run_id": "local-20261224-0923",
     "user_quote": "",
     "signoff": "",
     "signoff_run_id": "",
@@ -80,23 +103,23 @@
         "item": "Windows 配置页徽章 18px 无框规格",
         "true_if": "Windows 设置中心配置页 Agent/模型徽章全部 18×18，无 ab-badge--ring、无基底描边，仍有图形或字标；Agent 表现行 20→18、模型归并行 18、时序图例 13→18、主要消耗模型 chip 12→18；队列/图例/chip 布局无破版。",
         "false_if": "任一配置页徽章仍为 20/13/12px，或仍带外环/基底描边；徽章空白或降级失效；布局被明显破坏。",
-        "evidence": "",
-        "result": null
+        "evidence": "2026-12-24 实测：agent-brand.js create 新增 frameless（跳过 ab-badge--ring 并添加 ab-badge--frameless）；styles.css .ab-badge--frameless box-shadow:none；settings-workbench.js 新增 CONFIG_BRAND_BADGE_SIZE=18 并用于 seriesBadge(13→18)、agentRow(20→18)、modelRow(18)、topModels chip(12→18)；node --test apps/win/tests/frontend.test.mjs 142 pass/0 fail；node scripts/check-win-frontend.mjs Exit 0；zsh scripts/verify-local.sh Exit 0（local/T48-verify-local.log）。",
+        "result": true
       },
       {
         "rule": "design/04 §5.1 规则 11 配置页统一规格（Windows 侧，作用于所有配置页；design/06 §4.3.3 对齐）",
         "item": "非配置页与跨端边界保持",
         "true_if": "仪表盘/看板/引导既有徽章尺寸、Nothing 单色档与无环断言保持原样；未修改 Windows 请求日志页功能与共享品牌表。",
         "false_if": "看板或引导的徽章尺寸/样式被改动或断言被削弱；修改了 brand-registry/品牌表或请求日志协议。",
-        "evidence": "",
-        "result": null
+        "evidence": "2026-12-24 实测：frontend.test.mjs 断言配置页全部 ab-badge 为 18px、含 ab-badge--frameless、无 ab-badge--ring；dashboard legend 9px 无 frameless 与旧三档断言保留；brand.create(20) 非配置用法仍带 ab-badge--ring 且无 frameless；品牌表 parity 断言通过；142 tests pass。",
+        "result": true
       },
       {
         "item": "Windows 前端测试与回归",
         "true_if": "apps/win/tests/frontend.test.mjs 全部通过且相关脚本/verify-local 回归全绿（Exit 0）；证据与卡片记录一致。",
         "false_if": "任一相关测试失败、跳过或未运行；证据缺失或与实测不符。",
-        "evidence": "",
-        "result": null
+        "evidence": "2026-12-24 实测：node --test apps/win/tests/frontend.test.mjs（142/142 pass）与 node scripts/check-win-frontend.mjs（Exit 0）通过；zsh scripts/verify-local.sh Exit 0（local/T48-verify-local.log）；Windows 实机目视验收未做。",
+        "result": true
       }
     ]
   },
@@ -105,12 +128,22 @@
     "tag": ""
   },
   "seal": {
-    "contract": 1
+    "contract": 1,
+    "status": "cancelled",
+    "at": "2026-12-24",
+    "rejections": 0,
+    "digest": "1f0231f0bc7aba9f15ab87b617fddc56a2e2eaab0c3b9de734c8cf79bdfc908f"
   },
   "gate": {
     "tool": "adflow-verify",
     "version": "1.11.0",
     "ran_at": "",
     "exit_code": null
+  },
+  "cancellation": {
+    "date": "2026-12-24",
+    "from_status": "in_progress",
+    "reason": "用户明确不做 Windows 端，取消 Windows 配置页图标统一卡并弃用其分支改动",
+    "user_quote": "不做win端"
   }
 }

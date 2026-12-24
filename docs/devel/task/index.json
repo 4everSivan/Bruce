@@ -393,7 +393,7 @@
       ]
     },
     "T47": {
-      "status": "pending",
+      "status": "in_progress",
       "title": "macOS 请求日志页交互修订与配置页品牌图标统一",
       "version": "0.21.0",
       "branch": "feat/T47-request-log-ui-config-icons-macos",
@@ -403,7 +403,7 @@
       "depends_on": []
     },
     "T48": {
-      "status": "pending",
+      "status": "cancelled",
       "title": "Windows 配置页 Agent/模型品牌图标统一 18px 无框规格",
       "version": "0.21.0",
       "branch": "feat/T48-config-brand-badges-windows",

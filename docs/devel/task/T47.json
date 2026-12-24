@@ -5,17 +5,42 @@
   "version": "0.21.0",
   "created": "2026-12-24",
   "milestone": "M24-请求日志页交互与配置页图标统一",
-  "status": "pending",
+  "status": "in_progress",
   "branch": "feat/T47-request-log-ui-config-icons-macos",
   "depends_on": [],
-  "handoff": {},
+  "handoff": {
+    "tested": {
+      "snapshot": "8507638513b49eabf11821df5f76e702ebbaeb027110c101b86fa848a21348ef",
+      "run_id": "local-20261224-0922",
+      "checks": "f20162fe5d2c9a2d219ce1bd3b173c6f156afcb4445e684f8af19554c3517003",
+      "head": "c05d9777337142446bb4ba255168f67d8aeb4bae"
+    },
+    "next_action": "向用户呈报实测结果并请求确认；确认后按 T47 收口（completed）并合入 main",
+    "blockers": [],
+    "unverified": [
+      "未做安装版 App 实机目视验收（请求日志工具栏胶囊/模型菜单单箭头/页脚居中及配置页徽章外观）；本轮以编译、Harness 与 verify-local 自动化验证",
+      "Windows 请求日志页功能对齐仍按 TD-014/TD-015 跟踪，不在本卡范围"
+    ],
+    "ruled_out": [
+      "默认「全部」查询仍只传单 Agent — Harness 断言 query agentIds 等于 supportedAgentIDs",
+      "范围切换或快照刷新导致选中 Agent 失效未回落 — availableAgentsUpdatePreservesValidSelectionAndFallsBack 覆盖",
+      "重复点击已选图标会取消选择 — agentFilterSingleSelectAndReconcile 覆盖",
+      "看板/首次引导徽章被误改为 18px 无框 — mac 改动仅限 Settings 配置页，HourlyLineCard(9)/WelcomeOnboardingView(24) 未改"
+    ],
+    "pending_decisions": [],
+    "checkpoint": {
+      "branch": "feat/T47-request-log-ui-config-icons-macos",
+      "head": "c05d9777337142446bb4ba255168f67d8aeb4bae",
+      "snapshot": "8507638513b49eabf11821df5f76e702ebbaeb027110c101b86fa848a21348ef"
+    }
+  },
   "target": {
     "module": "apps/macos（BruceAppCore 请求日志模型/ViewModel/策略、BruceApp/Settings 请求日志与 Agent 用量配置页视图、AgentBrandBadge 及 RequestLogHarness）",
     "design_doc": "docs/devel/design/14-Agent请求日志.md",
     "design_topic": "RequestLog",
     "design_version": {
-      "commit": "6851d3b84d5b6cadb2589bc8146cad2bc791f6be",
-      "date": "2026-12-23"
+      "commit": "9cc9eb3f2cd5549de776874d9527be78e5cf3ca8",
+      "date": "2026-12-24"
     }
   },
   "implements": [
@@ -23,16 +48,10 @@
     "design/04 §5.1 规则 11 配置页统一规格（macOS 侧，作用于所有配置页；design/06 §4.3.3 同步）",
     "design/17 §4.2.6 请求日志页签计数、页脚与状态机（macOS 侧，2026-12-23 修订）"
   ],
-  "related": [
-    {
-      "id": "T48",
-      "reason": "Windows 配置页同规格品牌图标的独立对齐卡，与本卡并行验收"
-    }
-  ],
   "goal": "按 design/14 §4.2.12、design/17 §4.2.6/§4.2.8 与 design/04 §5.1 规则 11（macOS 侧）落地请求日志页去重计数、固定 50 条/页并居中分页、范围感知的 Agent 行内单选图标胶囊与模型菜单单箭头；同时统一 macOS 全部配置页 Agent / 模型品牌徽章为 18px 无外圈、无基底描边；补齐 Harness 回归与全量验证。",
   "not_doing": [
     "不修改请求日志查询协议字段、collector schema、速度/首字/统计口径或刷新调度语义",
-    "不修改 Windows 请求日志页功能（仍按 TD-014/TD-015 跟踪）；Windows 配置页图标规格由 T48 独立交付",
+    "不修改 Windows 端（含请求日志页与配置页图标；用户 2026-12-24 明确「不做win端」，既有对齐缺口继续按 TD-014/TD-015 跟踪）",
     "不修改看板与首次启动引导的徽章尺寸/样式，不改 ProviderBrandBadge 订阅品牌徽章",
     "不新增页面入口、设置项或轮询定时器，不移除已实现的请求日志三页签/排序/统计/详情能力"
   ],
@@ -46,11 +65,11 @@
       "date": "2026-12-23"
     },
     {
-      "decision": "配置页 Agent/模型品牌徽章统一 18×18pt、去掉系列色外圈（seriesRing）与基底描边（tileBorder），仅作用于设置中心配置页；看板与首次引导保持现状",
+      "decision": "配置页 Agent/模型品牌徽章统一 18×18pt、去掉系列色外圈（seriesRing）与基底描边（tileBorder），仅作用于 macOS 设置中心配置页；看板与首次引导保持现状",
       "date": "2026-12-23"
     },
     {
-      "decision": "本轮 macOS 请求日志页交互修订仅 mac 实施；配置页图标规格双端同构，Windows 侧由 T48 独立落地",
+      "decision": "本轮仅 macOS 实施（请求日志页交互修订与 macOS 配置页图标规格）；用户 2026-12-24 明确「不做win端」，Windows 端保持现状",
       "date": "2026-12-23"
     }
   ],
@@ -62,7 +81,7 @@
       "rules": [
         "design/04 §5.1 规则 11 配置页统一规格（macOS 侧，作用于所有配置页；design/06 §4.3.3 同步）"
       ],
-      "done": false
+      "done": true
     },
     {
       "id": "T47-2",
@@ -72,7 +91,7 @@
         "design/14 §4.2.12 请求日志页交互修订（计数去重、固定 50 条/页居中分页、Agent 行内单选图标胶囊、模型菜单单箭头）",
         "design/17 §4.2.6 请求日志页签计数、页脚与状态机（macOS 侧，2026-12-23 修订）"
       ],
-      "done": false
+      "done": true
     },
     {
       "id": "T47-3",
@@ -82,7 +101,7 @@
         "design/14 §4.2.12 请求日志页交互修订（计数去重、固定 50 条/页居中分页、Agent 行内单选图标胶囊、模型菜单单箭头）",
         "design/17 §4.2.6 请求日志页签计数、页脚与状态机（macOS 侧，2026-12-23 修订）"
       ],
-      "done": false
+      "done": true
     },
     {
       "id": "T47-4",
@@ -93,12 +112,12 @@
         "design/04 §5.1 规则 11 配置页统一规格（macOS 侧，作用于所有配置页；design/06 §4.3.3 同步）",
         "design/17 §4.2.6 请求日志页签计数、页脚与状态机（macOS 侧，2026-12-23 修订）"
       ],
-      "done": false
+      "done": true
     }
   ],
   "acceptance": {
-    "result": null,
-    "run_id": "",
+    "result": true,
+    "run_id": "local-20261224-0922",
     "user_quote": "",
     "signoff": "",
     "signoff_run_id": "",
@@ -108,31 +127,31 @@
         "item": "请求日志页去重与页脚布局（macOS）",
         "true_if": "页面仅摘要条出现唯一总请求数；请求日志页签无数字，供应商/模型页签仅显示分组数且无「共 N 个…」页脚；请求日志页脚无总数、无条数选择器，仅分页组水平居中并固定每页 50 条；模型菜单仅单箭头。",
         "false_if": "页脚/页签仍出现重复计数或 50/100/200 选择器；分页组未居中或仍可改变 pageSize；模型菜单仍双箭头；查询协议与 schema 被改动。",
-        "evidence": "",
-        "result": null
+        "evidence": "2026-12-24 实测：RequestLogView 删除页脚「共 N 条」与「50 条/页」Picker，改为 maxWidth .infinity 居中的上一页/第 N / M 页/下一页分页组；RequestLogStatsTableView 删除请求日志页签总数与供应商/模型页脚；RequestLogViewModel 固定 pageSize=50；RequestLogView 模型菜单使用 .menuIndicator(.hidden) + 单 trailing chevron；BruceRequestLogHarness 全部检查通过；zsh scripts/verify-local.sh Exit 0（local/T47-verify-local.log）。",
+        "result": true
       },
       {
         "rule": "design/17 §4.2.6 请求日志页签计数、页脚与状态机（macOS 侧，2026-12-23 修订）",
         "item": "请求日志 Agent 单选与范围匹配（macOS）",
         "true_if": "默认「全部」；图标仅显示所选范围（今日/近7天/近30天）使用过的受支持 Agent；点图标仅查询/显示该 Agent 日志，重复点击保持选中；范围切换或刷新导致当前 Agent 不在集合时回落「全部」并重查；选择/范围变化重置页码并清高亮；无「未选 Agent」状态/空态。",
         "false_if": "仍保留多选复选弹层或再次点击取消选中；图标集合固定不随范围变化；选中失效 Agent 未回落或仍保留未选 Agent 空态；查询 agentIds 语义错误。",
-        "evidence": "",
-        "result": null
+        "evidence": "2026-12-24 实测：RequestLogAgentFilter 改单选 all/单 Agent（重复点击 no-op、reconcile 失效回落 all、queryAgentIDs 全部传受支持全集）；RequestLogViewModel.updateAvailableAgents/selectAgent/selectAllAgents + RequestLogView 使用 analyticsSnapshot(range: analyticsTimeRange) totalTokens>0 生成 availableAgents 行内胶囊；Harness 断言单选/重复点击/范围映射/失效回落/查询 agentIds 与页签刷新全部通过；verify-local.sh Exit 0。",
+        "result": true
       },
       {
         "rule": "design/04 §5.1 规则 11 配置页统一规格（macOS 侧，作用于所有配置页；design/06 §4.3.3 同步）",
         "item": "macOS 配置页品牌徽章统一 18px 无框",
         "true_if": "AgentBrandBadge 提供配置页无框模式并去掉 seriesRing/tileBorder；macOS 设置中心配置页（请求日志、Agent 用量四类覆盖点）全部徽章统一 18×18pt 且无外圈、无基底描边；看板与首次引导保持原尺寸与样式。",
         "false_if": "任一配置页徽章仍为 20/13/12/16px 或保留彩环/基底描边；看板/引导徽章样式被误改。",
-        "evidence": "",
-        "result": null
+        "evidence": "2026-12-24 实测：AgentBrandBadge 新增 configurationSize=18 与 frameless 档（tileBorder/seriesRing 均关闭）；macOS 配置页调用点 RequestLogView/RequestLogStatsTableView/AgentComparisonMatrixCard(20,12)/TimelineChartCard(13)/CanonicalModelAnalyticsCard 全部改用 configurationSize + frameless:true；看板 HourlyLineCard(9) 与 WelcomeOnboardingView(24) 未改；swift build --build-tests Exit 0、verify-local.sh Exit 0。",
+        "result": true
       },
       {
         "item": "全量测试与基线记录",
         "true_if": "RequestLogHarness、SubscriptionBrandGlyphHarness、swift test --package-path apps/macos 与 scripts/verify-local.sh 全绿（Exit 0）；CHANGELOG 与卡内任务/证据如实记录。",
         "false_if": "任一相关测试失败、未运行或存在未记录缺口；CHANGELOG/卡片证据与实测不一致。",
-        "evidence": "",
-        "result": null
+        "evidence": "2026-12-24 实测：BRUCE_REPO_ROOT=$PWD swift test --package-path apps/macos --filter BruceRequestLogHarnessTests 通过（all checks passed）、SubscriptionBrandGlyphHarnessTests 通过；zsh scripts/verify-local.sh Exit 0（local/T47-verify-local.log）；CHANGELOG [Unreleased] 已记录 T47；未做安装版 App 实机目视验收，待人工确认。",
+        "result": true
       }
     ]
   },
@@ -148,5 +167,6 @@
     "version": "1.11.0",
     "ran_at": "",
     "exit_code": null
-  }
+  },
+  "owner": "sivan"
 }
