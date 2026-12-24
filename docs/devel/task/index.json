@@ -475,7 +475,7 @@
       "depends_on": []
     },
     "T52": {
-      "status": "pending",
+      "status": "in_progress",
       "title": "macOS 宿主启动防 TZ 环境变量污染与动态时区跟踪",
       "version": "0.21.0",
       "branch": "feat/T52-macos-host-timezone-guard",
