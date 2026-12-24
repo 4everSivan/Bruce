@@ -5,7 +5,7 @@
   "version": "0.21.0",
   "created": "2026-12-24",
   "milestone": "M27-仪表盘订阅卡片拖拽排序",
-  "status": "in_progress",
+  "status": "completed",
   "branch": "feat/T53-subscription-reorder-core-macos",
   "depends_on": [],
   "handoff": {
@@ -15,19 +15,16 @@
       "checks": "cc65455c2f9d536b51d24fc1d7ecfa9387e85c83ebd1f60a475f79c41180c6ac",
       "head": "b26a5d077d26ba29511c62574eab863d16da1eef"
     },
-    "next_action": "等待用户对 T53 进行人工验收确认；确认后记录原话并执行 --to completed --record / --sync，按授权合入 main 并继续推进 T54",
+    "next_action": "已获用户验收；收口记录合入本地 main，推送与发版另行授权",
     "blockers": [],
     "unverified": [
       "本卡按边界不接入 SubscriptionCard / MenuBarViews 生产视图（归 T54），因此 CADisplayLink 真机 120Hz 逐帧拖拽手感、瞬态子 NSPanel 越出 380pt 面板观感、NSCursor 跨窗口光标切换与四主题 × 深/浅真机渲染视觉对比尚未在正式 Bruce.app GUI 进程中交互实测，当前由确定性物理内核单测、色板对比度断言与源码守卫覆盖，完整真机交互验证将在 T54 接入后执行"
     ],
     "ruled_out": [],
-    "pending_decisions": [
-      "是否验收确认 T53 并执行状态收口（completed）",
-      "验收后是否授权合入本地 main 并开启 T54"
-    ],
+    "pending_decisions": [],
     "checkpoint": {
       "branch": "feat/T53-subscription-reorder-core-macos",
-      "head": "b26a5d077d26ba29511c62574eab863d16da1eef",
+      "head": "eef6ae6ebb4b24eae722f3a47676ca7f2a3a1566",
       "snapshot": "ec19fc2d024a640eb3028ad830daee486aef2580b2bfc6de14d2ddbf6330b355"
     }
   },
@@ -130,11 +127,11 @@
     }
   ],
   "acceptance": {
-    "result": null,
+    "result": true,
     "run_id": "local-20261224-1658",
-    "user_quote": "",
-    "signoff": "",
-    "signoff_run_id": "",
+    "user_quote": "合并到本地主分支",
+    "signoff": "sivan (AI代签)",
+    "signoff_run_id": "local-20261224-1658",
     "checks": [
       {
         "rule": "design/03 规则 34 仪表盘订阅卡片长按浮出拖拽排序与主题动效色板",
@@ -170,17 +167,24 @@
     ]
   },
   "sync": {
-    "commit": "",
+    "commit": "b26a5d077d26ba29511c62574eab863d16da1eef",
     "tag": ""
   },
   "seal": {
-    "contract": 1
+    "contract": 1,
+    "status": "completed",
+    "at": "2026-12-24",
+    "rejections": 0,
+    "digest": "d598db99d2e4c871fe01045b57e70f179a9653983de2accc5beb879128035d16"
   },
   "gate": {
     "tool": "adflow-verify",
     "version": "1.11.0",
-    "ran_at": "",
-    "exit_code": null
-  },
-  "owner": "antigravity"
+    "ran_at": "2026-12-24",
+    "exit_code": 0,
+    "from_status": "in_progress",
+    "target_status": "completed",
+    "input_digest": "cc74253ccace4956c784179c471bddf1a68295e23412614c96655a314ee13d89",
+    "snapshot": "ec19fc2d024a640eb3028ad830daee486aef2580b2bfc6de14d2ddbf6330b355"
+  }
 }
