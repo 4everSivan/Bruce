@@ -28,6 +28,8 @@ package final class RequestLogViewModel: ObservableObject {
     ]
 
     package nonisolated static let supportedAgentIDs = RequestLogAgentFilter.supportedAgentIDs
+    /// 请求日志页固定每页 50 条（design/14 §4.2.12；查询协议 pageSize 仍兼容 1–200）。
+    package nonisolated static let fixedPageSize = 50
 
     /// 「首版支持 …」说明文字, 与受支持集同源。
     package nonisolated static var supportedAgentNames: String {
@@ -45,11 +47,14 @@ package final class RequestLogViewModel: ObservableObject {
 
     @Published package var range: RequestLogRange = .sevenDays
     @Published package private(set) var agentFilter = RequestLogAgentFilter()
-    package var selectedAgentIDs: Set<String> { agentFilter.selectedIDs }
+    /// 当前时间范围使用过的受支持 Agent；用于生成 Agent 筛选图标胶囊。
+    @Published package private(set) var availableAgentIDs: Set<String> = []
+    package var selectedAgentID: String? { agentFilter.selectedAgentID }
+    /// 查询实际使用的 Agent 集合：全部时为受支持全集，单选时为该 Agent。
+    package var selectedAgentIDs: Set<String> { agentFilter.queryAgentIDs }
     @Published package private(set) var selectedModel: String?
     /// Active in-page tab; switching only changes this property (no new query).
     @Published package var activeTab: RequestLogTab = .entries
-    @Published package var pageSize: Int = 50
     @Published package private(set) var page: Int = 0
     @Published package private(set) var data: RequestLogPageModel = .empty
     @Published package private(set) var isLoading = false
@@ -83,15 +88,14 @@ package final class RequestLogViewModel: ObservableObject {
     }
 
     package var pageCount: Int {
-        Self.pageCount(total: data.total, pageSize: pageSize)
+        Self.pageCount(total: data.total, pageSize: Self.fixedPageSize)
     }
 
-    package var agentLabel: String {
-        let count = selectedAgentIDs.count
-        if count == Self.supportedAgentIDs.count { return "全部 Agent" }
-        if count == 0 { return "未选 Agent" }
-        if count == 1, let id = selectedAgentIDs.first { return Self.agentName(id) }
-        return "\(count) 个 Agent"
+    /// 当前范围可选的 Agent 图标（按受支持列表顺序稳定排列）。
+    package var availableAgents: [AgentOption] {
+        Self.agents.filter {
+            Self.supportedAgentIDs.contains($0.id) && availableAgentIDs.contains($0.id)
+        }
     }
 
     package func loadIfNeeded() async {
@@ -113,13 +117,6 @@ package final class RequestLogViewModel: ObservableObject {
         if silent && isLoading { return }
         generation += 1
         let token = generation
-        guard !selectedAgentIDs.isEmpty else {
-            data = .empty
-            errorMessage = nil
-            highlightedEntryIDs = []
-            isLoading = false
-            return
-        }
         let previousIDs = Set(data.entries.map(\.id))
         isLoading = true
         defer {
@@ -129,7 +126,7 @@ package final class RequestLogViewModel: ObservableObject {
             var next = try await client.query(currentQuery())
             guard token == generation else { return }
             // 总量收缩 (时间窗滑动 / 30 天清理) 使当前页越界时, 回到最后一页再查一次。
-            let lastPage = Self.pageCount(total: next.total, pageSize: pageSize) - 1
+            let lastPage = Self.pageCount(total: next.total, pageSize: Self.fixedPageSize) - 1
             if next.entries.isEmpty, page > lastPage {
                 page = lastPage
                 next = try await client.query(currentQuery())
@@ -158,12 +155,15 @@ package final class RequestLogViewModel: ObservableObject {
         }
     }
 
-    /// 首次进入/artifact 更新时，默认勾选“今日有使用量”的受支持 Agent。
+    /// 更新当前时间范围使用过的受支持 Agent 集合；若当前选中 Agent 不再出现，
+    /// 回落「全部」。返回选择是否变化（调用方据此触发重查）；仅图标集合变化时返回 false。
     @discardableResult
-    package func applyDefaultAgents(_ ids: Set<String>) -> Bool {
-        // Preserve the user's current page and open detail sheet; only refresh
-        // the current page in place (fallback clamps if the total shrinks).
-        agentFilter.applyDefault(activeIDs: ids)
+    package func updateAvailableAgents(_ ids: Set<String>) -> Bool {
+        let next = ids.intersection(Self.supportedAgentIDs)
+        if availableAgentIDs != next {
+            availableAgentIDs = next
+        }
+        return agentFilter.reconcile(availableIDs: next)
     }
 
     package func selectAllAgents() {
@@ -171,8 +171,9 @@ package final class RequestLogViewModel: ObservableObject {
         Task { await reloadForFilterChange() }
     }
 
-    package func setAgent(_ id: String, selected: Bool) {
-        guard agentFilter.set(id, selected: selected) else { return }
+    /// 单选某 Agent；重复点击当前图标保持选中，不取消。
+    package func selectAgent(_ id: String) {
+        guard agentFilter.select(id) else { return }
         Task { await reloadForFilterChange() }
     }
 
@@ -201,7 +202,7 @@ package final class RequestLogViewModel: ObservableObject {
             agentIDs: selectedAgentIDs.sorted(),
             model: selectedModel,
             page: page,
-            pageSize: pageSize
+            pageSize: Self.fixedPageSize
         )
     }
 

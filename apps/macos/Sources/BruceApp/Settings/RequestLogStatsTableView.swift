@@ -15,12 +15,14 @@ struct RequestLogTabBar: View {
                     HStack(spacing: 5) {
                         Text(tab.title)
                             .font(.system(size: 11.5, weight: selected ? .semibold : .medium))
-                        Text(countText(for: tab))
-                            .font(.system(size: 10, design: .monospaced))
-                            .monospacedDigit()
-                            .foregroundStyle(
-                                selected ? SettingsDemoTokens.text2 : SettingsDemoTokens.text3
-                            )
+                        if let count = countText(for: tab) {
+                            Text(count)
+                                .font(.system(size: 10, design: .monospaced))
+                                .monospacedDigit()
+                                .foregroundStyle(
+                                    selected ? SettingsDemoTokens.text2 : SettingsDemoTokens.text3
+                                )
+                        }
                     }
                     .foregroundStyle(
                         selected ? SettingsDemoTokens.text : SettingsDemoTokens.text2
@@ -33,7 +35,7 @@ struct RequestLogTabBar: View {
                     )
                 }
                 .buttonStyle(.plain)
-                .accessibilityLabel("\(tab.title) \(countText(for: tab))")
+                .accessibilityLabel(countText(for: tab).map { "\(tab.title) \($0)" } ?? tab.title)
             }
             Spacer(minLength: 0)
         }
@@ -41,10 +43,11 @@ struct RequestLogTabBar: View {
         .frame(height: 38)
     }
 
-    private func countText(for tab: RequestLogTab) -> String {
+    /// 请求日志页签不再重复摘要条总数；供应商/模型页签保留分组数 (design/14 §4.2.12)。
+    private func countText(for tab: RequestLogTab) -> String? {
         switch tab {
         case .entries:
-            return RequestLogFormat.count(model.data.total)
+            return nil
         case .providers:
             return RequestLogFormat.count(UInt64(model.data.stats?.providers.count ?? 0))
         case .models:
@@ -74,8 +77,6 @@ struct RequestLogStatsTableView: View {
             tableHeader
             Divider().overlay(SettingsDemoTokens.separator)
             content
-            Divider().overlay(SettingsDemoTokens.separator)
-            footer
         }
     }
 
@@ -93,7 +94,6 @@ struct RequestLogStatsTableView: View {
     private var contentState: RequestLogStatsContentState {
         RequestLogStatsPolicy.contentState(
             isLoading: model.isLoading,
-            hasSelectedAgents: !model.selectedAgentIDs.isEmpty,
             errorMessage: model.errorMessage,
             hasStats: model.data.stats != nil,
             hasRows: rawRowCount > 0
@@ -151,12 +151,6 @@ struct RequestLogStatsTableView: View {
         case .loading:
             ProgressView("正在加载…")
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
-        case .noAgentSelected:
-            placeholder(
-                icon: "line.3.horizontal.decrease.circle",
-                title: "还没有选中任何 Agent",
-                subtitle: "在 Agent 筛选中至少选择一个 Agent。"
-            )
         case let .error(message):
             errorState(message)
         case .missingStats:
@@ -220,9 +214,10 @@ struct RequestLogStatsTableView: View {
                 AgentBrandBadge(
                     asset: AgentBrandPalette.asset(forAgent: row.agentId),
                     seriesHex: PanelAgentColor.resolve(agentID: row.agentId).hex,
-                    size: 18,
+                    size: AgentBrandBadge.configurationSize,
                     followsTheme: false,
-                    fallbackMonogram: "?"
+                    fallbackMonogram: "?",
+                    frameless: true
                 )
                 Text(label)
                     .font(.system(size: 11.5))
@@ -388,28 +383,6 @@ struct RequestLogStatsTableView: View {
             return AnyView(cell.help(help))
         }
         return AnyView(cell)
-    }
-
-    private var footer: some View {
-        HStack(spacing: 10) {
-            Text(footerText)
-                .font(.system(size: 10.5))
-                .foregroundStyle(SettingsDemoTokens.text3)
-            Spacer()
-        }
-        .padding(.horizontal, 14)
-        .frame(height: 38)
-    }
-
-    private var footerText: String {
-        switch tab {
-        case .providers:
-            return "共 \(RequestLogFormat.count(UInt64(rawRowCount))) 个供应商"
-        case .models:
-            return "共 \(RequestLogFormat.count(UInt64(rawRowCount))) 个模型"
-        case .entries:
-            return ""
-        }
     }
 
     private func placeholder(icon: String, title: String, subtitle: String) -> some View {

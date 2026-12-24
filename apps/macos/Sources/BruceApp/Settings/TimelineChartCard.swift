@@ -98,7 +98,13 @@ struct TimelineChartCard: View {
                     HStack(spacing: 5) {
                         // 有品牌素材才换徽章; token 类型 / 未知系列保留原色点。
                         if let asset = seriesAsset(for: meta.key) {
-                            AgentBrandBadge(asset: asset, seriesHex: meta.colorHex, size: 13, followsTheme: false)
+                            AgentBrandBadge(
+                                asset: asset,
+                                seriesHex: meta.colorHex,
+                                size: AgentBrandBadge.configurationSize,
+                                followsTheme: false,
+                                frameless: true
+                            )
                         } else {
                             Circle()
                                 .fill(Color(hex: meta.colorHex))

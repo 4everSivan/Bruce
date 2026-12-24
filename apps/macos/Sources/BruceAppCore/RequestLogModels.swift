@@ -16,6 +16,15 @@ package enum RequestLogRange: String, CaseIterable, Identifiable, Sendable {
         }
     }
 
+    /// 与用量快照相映射的时间范围 (design/14 §4.2.12: 图标集合按该范围使用过的 Agent 生成)。
+    package var analyticsTimeRange: AnalyticsTimeRange {
+        switch self {
+        case .today: return .today
+        case .sevenDays: return .sevenDays
+        case .thirtyDays: return .thirtyDays
+        }
+    }
+
     package func startDate(now: Date = Date()) -> Date {
         switch self {
         case .today:
@@ -53,46 +62,54 @@ package struct RequestLogQuery: Equatable, Sendable {
     }
 }
 
-/// Request-log Agent 筛选策略 (design/14 §4.2.8):
-/// 首次默认只勾选今日有 Token 用量的受支持来源；用户手动改选后不再自动覆盖；
-/// 「全部 Agent」是幂等全选，重复点击不会清空。
+/// 请求日志 Agent 单选筛选策略 (design/14 §4.2.12):
+/// 默认「全部」（不做 Agent 过滤，查询传受支持全集）；点图标只筛该 Agent，
+/// 重复点击保持选中不取消；可选项仅限当前时间范围使用过的受支持 Agent。
 package struct RequestLogAgentFilter: Equatable, Sendable {
     package static let supportedAgentIDs: Set<String> = [
         "claude-code", "codex", "antigravity", "zcode",
     ]
 
-    package private(set) var selectedIDs: Set<String> = []
-    package private(set) var hasUserChosen = false
+    /// nil 表示「全部」；否则为唯一选中的受支持 Agent。
+    package private(set) var selectedAgentID: String?
 
-    package init() {}
-
-    /// 返回是否实际改变了选择。
-    @discardableResult
-    package mutating func applyDefault(activeIDs: Set<String>) -> Bool {
-        guard !hasUserChosen else { return false }
-        let next = activeIDs.intersection(Self.supportedAgentIDs)
-        guard next != selectedIDs else { return false }
-        selectedIDs = next
-        return true
+    package init(selectedAgentID: String? = nil) {
+        self.selectedAgentID = selectedAgentID.flatMap {
+            Self.supportedAgentIDs.contains($0) ? $0 : nil
+        }
     }
 
-    /// 重复点击保持全选；返回是否实际改变了选择。
+    package var isAll: Bool { selectedAgentID == nil }
+
+    /// 查询使用的 Agent 集合：全部时传受支持全集，否则仅当前选中 Agent。
+    package var queryAgentIDs: Set<String> {
+        if let selectedAgentID { return [selectedAgentID] }
+        return Self.supportedAgentIDs
+    }
+
+    /// 回到「全部」；重复点击保持全选（返回 false）。
     @discardableResult
     package mutating func selectAll() -> Bool {
-        hasUserChosen = true
-        guard selectedIDs != Self.supportedAgentIDs else { return false }
-        selectedIDs = Self.supportedAgentIDs
+        guard selectedAgentID != nil else { return false }
+        selectedAgentID = nil
         return true
     }
 
+    /// 单选某 Agent；重复点击当前图标保持选中（不取消，返回 false）。
     @discardableResult
-    package mutating func set(_ id: String, selected: Bool) -> Bool {
+    package mutating func select(_ id: String) -> Bool {
         guard Self.supportedAgentIDs.contains(id) else { return false }
-        hasUserChosen = true
-        if selected {
-            return selectedIDs.insert(id).inserted
-        }
-        return selectedIDs.remove(id) != nil
+        guard selectedAgentID != id else { return false }
+        selectedAgentID = id
+        return true
+    }
+
+    /// 可选项随日期范围/用量变化后校验当前选择：选中 Agent 不在集合中则回落「全部」。
+    @discardableResult
+    package mutating func reconcile(availableIDs: Set<String>) -> Bool {
+        guard let selectedAgentID, !availableIDs.contains(selectedAgentID) else { return false }
+        self.selectedAgentID = nil
+        return true
     }
 }
 

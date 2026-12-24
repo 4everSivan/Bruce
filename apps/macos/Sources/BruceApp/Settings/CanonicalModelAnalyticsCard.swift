@@ -100,9 +100,10 @@ struct CanonicalModelAnalyticsCard: View {
                 AgentBrandBadge(
                     asset: AgentBrandPalette.asset(forModelKey: model.canonicalKey),
                     seriesHex: model.colorHex,
-                    size: 18,
+                    size: AgentBrandBadge.configurationSize,
                     followsTheme: false,
-                    fallbackMonogram: String(model.displayName.prefix(1)).uppercased()
+                    fallbackMonogram: String(model.displayName.prefix(1)).uppercased(),
+                    frameless: true
                 )
 
                 // 模型显示名与厂商标签
