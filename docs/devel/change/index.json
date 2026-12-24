@@ -9,7 +9,9 @@
     },
     "MenuBarIndicator": {
       "design_doc": "docs/devel/design/03-菜单栏状态与多风格原生渲染.md",
-      "changes": []
+      "changes": [
+        "C283"
+      ]
     },
     "PricingEngine": {
       "design_doc": "docs/devel/design/04-设置中心与价格校准交互.md",
@@ -127,6 +129,14 @@
       "branch": "fix/C282-model-distribution-gemini-colon",
       "file": "docs/devel/change/C282.json",
       "topic": "AgentAnalytics"
+    },
+    "C283": {
+      "status": "in_progress",
+      "title": "macOS 订阅卡片拖拽视觉手感打磨、悬停刷新按钮、三进度条单行与量条平滑更新",
+      "version": "0.21.0",
+      "branch": "fix/C283-subscription-card-polish-and-motion",
+      "file": "docs/devel/change/C283.json",
+      "topic": "MenuBarIndicator"
     }
   }
 }

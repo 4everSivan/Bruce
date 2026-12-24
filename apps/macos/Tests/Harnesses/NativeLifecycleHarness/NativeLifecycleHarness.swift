@@ -92,7 +92,8 @@ struct NativeLifecycleHarness {
         try hostTimezoneGuardStartupOrderSourceGuards()
         try subscriptionReorderEngineAndOverlayGuards()
         try subscriptionReorderDashboardIntegrationGuards()
-        print("Native lifecycle tests passed: 29")
+        try subscriptionCardPolishAndMotionGuards()
+        print("Native lifecycle tests passed: 30")
     }
 
     /// C271 / T50: 旧风格退役、主题取值口径、Tab 页标题上移与 Hero 静态辉光的源码守卫.
@@ -465,6 +466,65 @@ struct NativeLifecycleHarness {
         try expect(
             presentationPolicy.contains("static func reordered<T: Equatable>"),
             "T54: SubscriptionPresentationPolicy.reordered 必须保留兼容"
+        )
+    }
+
+    /// C283: 订阅卡外观 B 同心几何、12% 羽化蓄力条、浮出对称内边距、刷新按钮悬停折叠、
+    /// 三进度条紧凑单行与受门控轻量刷新动画源码守卫。
+    private static func subscriptionCardPolishAndMotionGuards() throws {
+        let macos = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+
+        func source(_ relativePath: String) throws -> String {
+            try String(contentsOf: macos.appendingPathComponent(relativePath), encoding: .utf8)
+        }
+
+        let card = try source("Sources/BruceApp/Views/SubscriptionCard.swift")
+        let components = try source("Sources/BruceApp/Views/SubscriptionCardComponents.swift")
+        let section = try source("Sources/BruceApp/Views/SubscriptionProviderSectionView.swift")
+        let engine = try source("Sources/BruceApp/SubscriptionReorderEngine.swift")
+        let overlay = try source("Sources/BruceApp/SubscriptionDragOverlayController.swift")
+
+        try expect(
+            card.contains("theme.dragMotion.slotCornerRadius")
+                && card.contains("SubscriptionReorderPolicy.slotHorizontalOutset")
+                && card.contains("SubscriptionReorderPolicy.slotVerticalInset")
+                && card.contains("SubscriptionReorderPolicy.tabFirstItemTopOutset")
+                && card.contains("hidesDividerForHover(")
+                && card.contains("SubscriptionLandedSlotFlash("),
+            "C283: SubscriptionCard 必须使用同心 slotCornerRadius、外扩/内缩几何、悬停淡隐分隔线与着陆微光"
+        )
+        try expect(
+            overlay.contains("horizontalPadding: CGFloat")
+                && overlay.contains(".padding(.horizontal, horizontalPadding)")
+                && overlay.contains("state.isSettling"),
+            "C283: SubscriptionDragOverlayController 必须为浮出卡片补齐对称水平内边距并在落位期间渐融描边阴影"
+        )
+        try expect(
+            engine.contains("SubscriptionReorderPolicy.armEdgeFadeFraction")
+                && engine.contains(".mask(")
+                && engine.contains("isArmCompleteHold")
+                && engine.contains("landedFlashID"),
+            "C283: SubscriptionReorderEngine 必须提供两端羽化蓄力条、满格确认与着陆微光状态"
+        )
+        try expect(
+            section.contains("showsRefreshSlot(for:")
+                && section.contains("ThreeColumns")
+                && section.contains("SubscriptionCardPolicy.compactWindowLabel(")
+                && section.contains("RollingPercentText(")
+                && section.contains("isReorderExcluded: showsRefresh"),
+            "C283: SubscriptionProviderSectionView 必须实现悬停折叠刷新按钮、三进度条紧凑单行与受门控百分比过渡"
+        )
+        try expect(
+            components.contains("static let compactThreeColumnGap: CGFloat = 8")
+                && components.contains("static let thirdSegments = 13")
+                && components.contains("panelVisible && !motionSuppressed")
+                && !components.contains(".repeatForever(")
+                && !components.contains("Timer("),
+            "C283: SubscriptionCardComponents 必须定义三列段数/间距并在 panelVisible && !motionSuppressed 下执行轻量刷新过渡"
         )
     }
 

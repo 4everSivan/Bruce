@@ -65,20 +65,47 @@ enum SubscriptionCardPolicyCases {
     // MARK: 用例
 
     private static func windowsPairUpAndKeepOwnRows() throws {
+        // C283: 连续 3 个非 ownRow 窗口排入单行 3 列，其余两两成行，ownRow 仍独占整行.
         let mixed = SubscriptionCardPolicy.windowLines([
             window("每 5 小时", 1), window("每周", 2), window("每月", 3),
             window("赠送额度", 4, ownRow: true), window("加量包", 5, ownRow: true), window("其他", 6),
         ], soleSpansFullWidth: true)
         try expect(
             mixed.map { $0.rows.map(\.label) }
-                == [["每 5 小时", "每周"], ["每月"], ["赠送额度"], ["加量包"], ["其他"]],
-            "窗口应两两成行且 ownRow 独占: \(mixed.map { $0.rows.map(\.label) })"
+                == [["每 5 小时", "每周", "每月"], ["赠送额度"], ["加量包"], ["其他"]],
+            "连续 3 个非 ownRow 窗口应排入单行 3 列且 ownRow 独占: \(mixed.map { $0.rows.map(\.label) })"
         )
         try expect(
-            mixed.map(\.spansFullWidth) == [false, false, true, true, false],
+            mixed.map(\.spansFullWidth) == [false, true, true, false],
             "只有 ownRow 占满整行, 末行单格保持半宽"
         )
         try expect(Set(mixed.map(\.id)).count == mixed.count, "行身份应唯一")
+
+        // 2 / 3 / 4 / 5 连续非 ownRow 窗口排布矩阵
+        let two = SubscriptionCardPolicy.windowLines([window("5h", 1), window("周", 2)], soleSpansFullWidth: true)
+        try expect(two.map { $0.rows.count } == [2], "2 窗口应为单行 2 列")
+        let three = SubscriptionCardPolicy.windowLines(
+            [window("每 5 小时", 1), window("每周", 2), window("每月", 3)],
+            soleSpansFullWidth: true
+        )
+        try expect(three.map { $0.rows.count } == [3] && !three[0].spansFullWidth, "3 窗口应为单行 3 列")
+        let four = SubscriptionCardPolicy.windowLines(
+            [window("a", 1), window("b", 2), window("c", 3), window("d", 4)],
+            soleSpansFullWidth: true
+        )
+        try expect(four.map { $0.rows.count } == [2, 2], "4 窗口应为 2+2")
+        let five = SubscriptionCardPolicy.windowLines(
+            [window("a", 1), window("b", 2), window("c", 3), window("d", 4), window("e", 5)],
+            soleSpansFullWidth: true
+        )
+        try expect(five.map { $0.rows.count } == [2, 3], "5 窗口应拆为 2+3 避免末行孤项留白")
+
+        // C283: 三列紧凑短标签规则
+        try expect(SubscriptionCardPolicy.compactWindowLabel("每 5 小时") == "5小时", "每 5 小时 -> 5小时")
+        try expect(SubscriptionCardPolicy.compactWindowLabel("每5小时") == "5小时", "每5小时 -> 5小时")
+        try expect(SubscriptionCardPolicy.compactWindowLabel("每 12 小时") == "12小时", "每 12 小时 -> 12小时")
+        try expect(SubscriptionCardPolicy.compactWindowLabel("每周") == "每周", "每周保持不变")
+        try expect(SubscriptionCardPolicy.compactWindowLabel("每月") == "每月", "每月保持不变")
 
         let sole = [window("每月", 3)]
         try expect(

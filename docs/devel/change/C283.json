@@ -1,0 +1,170 @@
+{
+  "$schema": "adflow-change-card-v1",
+  "id": "C283",
+  "title": "macOS 订阅卡片拖拽视觉手感打磨、悬停刷新按钮、三进度条单行与量条平滑更新",
+  "version": "0.21.0",
+  "created": "2026-12-24",
+  "type": "Enhancement",
+  "status": "in_progress",
+  "branch": "fix/C283-subscription-card-polish-and-motion",
+  "is_hotfix": false,
+  "handoff": {
+    "tested": {
+      "snapshot": "af0b7097aca20faf16a390f29334325b35a41a16975e00a05c7c977a066de6c1",
+      "run_id": "local-20261224-214715",
+      "checks": "358f8eb29a2c66cd19cea9d915d9234ab39d2df5552baab05a77d4bb603d6292",
+      "head": "01d29b9dd8e34dba05f23c3eae27b235b464516f"
+    },
+    "next_action": "等待用户决定是否授权构建安装 /Applications/Bruce.app 进行真机视觉与交互验收，确认后再流转 verified、回写 design/03 与 CHANGELOG.md 并收口 closed",
+    "blockers": [],
+    "unverified": [
+      "macOS 真机视觉与交互验收（四套主题×深浅同心槽圆角与分隔线淡隐、356pt 浮出卡片无裁切、300ms+55ms 两端 12% 羽化蓄力条、210/23 柔韧落槽+微压回弹+描边阴影融隐+着陆微光、刷新按钮悬停收拢显隐、OpenCode 三进度条紧凑单行、刷新后连续/分段进度条平滑更新与百分比同步滚动）"
+    ],
+    "ruled_out": [
+      "Swift 6 并发隔离报错 — InterpolatedPercentLabel 补充 @MainActor Animatable 后全量构建通过",
+      "300ms 蓄力边界 IEEE 754 浮点误差 — SubscriptionReorderPhysics.tick 补充 1e-9 容差后 PanelViewModelHarness 76/76 全部通过"
+    ],
+    "pending_decisions": [
+      "是否授权执行 zsh scripts/build-test-app.sh --universal --install 构建并安装 /Applications/Bruce.app 以进行真机验收"
+    ],
+    "checkpoint": {
+      "branch": "main",
+      "head": "01d29b9dd8e34dba05f23c3eae27b235b464516f",
+      "snapshot": "af0b7097aca20faf16a390f29334325b35a41a16975e00a05c7c977a066de6c1"
+    }
+  },
+  "target": {
+    "module": "apps/macos（BruceGlassSurfaceCore 拖拽动效色板与同心圆角；BruceAppCore 订阅排序策略/物理内核与三列窗口布局；BruceApp 订阅卡/浮出承载/量条平滑更新；DashboardGlassSurfaceHarness / PanelViewModelHarness / NativeLifecycleHarness）",
+    "design_doc": "docs/devel/design/03-菜单栏状态与多风格原生渲染.md",
+    "design_topic": "MenuBarIndicator",
+    "design_version": {
+      "commit": "91f6607e85b4da405b9fee2b8e52c6f66c72103f",
+      "date": "2026-12-24"
+    }
+  },
+  "implements": [
+    "design/03 规则 34 仪表盘订阅卡片长按浮出拖拽排序与主题动效色板",
+    "design/03 规则 32 订阅用量卡并列版式与刷新失败分级（macOS）",
+    "design/03 规则 13 看板只保留基础动效（白名单修订：恢复轻量量条平滑更新）"
+  ],
+  "related": [
+    {
+      "id": "T53",
+      "reason": "提供订阅拖拽排序策略、四主题动效色板与 120Hz 弹簧引擎基础，本卡优化蓄力/落位参数、同心槽位圆角与浮出卡内边距/融隐"
+    },
+    {
+      "id": "T54",
+      "reason": "仪表盘订阅卡首次接入长按排序时暴露的浮出卡左右零内边距裁切与悬停遮罩大圆角问题，本卡一并打磨"
+    },
+    {
+      "id": "C233",
+      "reason": "曾整体移除额度条更新动效，本卡按用户确认在规则 13 白名单中恢复轻量平滑更新与百分比同步过渡"
+    }
+  ],
+  "why": "用户在真机验收 T54 并通过交互原型（local/subscription-card-polish-demo.html）最终确认了全套定稿参数：修复拖拽浮出卡左右被裁剪感、收紧悬停浅色遮罩为同心圆角并平衡边距、将长按蓄力进度条改为左→右满宽两端淡入淡出+满格停顿确认、放柔松手落槽与兄弟 FLIP 弹簧并融隐描边阴影、未触碰卡片时隐藏刷新按钮、三进度条（如 OpenCode）压缩为单行三列展示，并恢复刷新完成后的轻量进度条平滑更新动画。",
+  "not_doing": [
+    "不恢复 C233 退役的装饰性动效（扫光 sheenPhase、首次入场生长 animateEntrance、柱体生长、Hero 呼吸、状态灯脉冲与标题横移）",
+    "不改动 Windows 端订阅卡片版式与拖拽逻辑（跨端差异继续登记 TD-016 / TD-017）",
+    "不改动 DashboardGlassPanelController 的 rootView.layer.masksToBounds 裁切行为（守护 T50 原生玻璃焦点圆角）"
+  ],
+  "changes": [
+    {
+      "scope": "浮出卡片与悬停/蓄力/虚影槽同心视觉（外观 B）",
+      "before": "浮出卡片宽 336pt 且左右 0pt 内边距导致图标与右侧百分比/量条贴边被切；悬停/蓄力/虚影沿用 floatCornerRadius (= cardRadius) 与外框非同心、左右外扩 8pt、上下 0 内收、Tab 首项顶距 11pt 且压在 1px 分隔线上",
+      "after": "浮出卡片与槽位统一左右 10pt 内边距/外扩（总宽 356pt，距外框侧距 4pt，四边 10pt 等距），浮出圆角保持 cardRadius（12/11/10/8pt）；槽位圆角新增 slotCornerRadius = max(4, cardRadius - 4)（8/7/6/4pt 严格同心），上下内收 1.5pt、Tab 首项顶部外扩 5pt（顶距 6pt），悬停时自动淡隐紧邻 1px 分隔线",
+      "impact": "macOS 仪表盘订阅卡四套主题 × 深/浅（Tab 与栈模式）"
+    },
+    {
+      "scope": "长按蓄力进度条动画（LTR + 300ms + 55ms 满格微闪 + 12% 两端羽化）",
+      "before": "220ms 中心展开窄条（缩在 320pt 内、无底轨），到达 100% 同帧卸载导致人眼感觉只加载到一半且两端与圆角间有硬缺口",
+      "after": "铺满槽位全宽并置于同圆角裁切壳内，叠加淡色底轨与两端 12% 透明渐变淡入淡出遮罩；从左向右平滑充能 300ms 走满 100%，随后保持 55ms 满格微闪与槽位柔光确认（motionSuppressed 跳过停顿），再弹起浮出",
+      "impact": "macOS 订阅卡片长按浮出交互"
+    },
+    {
+      "scope": "松手落位与兄弟 FLIP 物理手感（柔韧磁吸落槽）",
+      "before": "位置弹簧 460/36、缩放 460/34 过硬且无落槽微压，浮出卡描边与底色在最后一帧硬切销毁，观感接近瞬间完成",
+      "after": "位置弹簧 210/23、缩放 230/19（带 -0.58 初速形成 1.036→~0.995→1.0 落槽轻压回弹）、兄弟 FLIP 220/24、海拔弹簧 175/22；落位期间阴影、顶部高光、浮出描边与浮出底色随 elevation 平滑融回卡片表面，落定后目标槽位播放 360ms 极轻主题微光确认（motionSuppressed 下直接落终值）",
+      "impact": "macOS 订阅卡片拖拽松手与取消回弹"
+    },
+    {
+      "scope": "刷新按钮悬停显隐（hover-collapse）",
+      "before": "每个订阅卡片右上角常驻定向刷新按钮",
+      "after": "未触碰卡片且非刷新中时收拢隐藏刷新按钮（宽 0、零占位），使「上次成功」直接右对齐进度条右缘；悬停该卡片（独立于排序项数，单段亦生效）或该服务定向刷新进行中时平滑滑出并保持转圈可见；拖拽/浮出态下不显示非刷新中的按钮",
+      "impact": "macOS SubscriptionProviderSectionView 头部栏"
+    },
+    {
+      "scope": "三进度条单行紧凑排布（compact）",
+      "before": "SubscriptionCardPolicy.windowLines 仅按 2 列折行，3 个周期窗口（如 OpenCode、火山引擎、Kimi 周期窗）拆成 2+1 两行且第二行右侧空洞",
+      "after": "连续 3 个非 ownRow 窗口归为单行 3 列（5 个时为 2+3 避免尾行孤项），3 列紧凑样式采用 8pt 列距、每列约 89pt、短标签（「每 5 小时」精简为「5小时」，完整文案保留于 tooltip 与无障碍）、分段量条取 13 段以保持与 2 列 20 段 / 整宽 42 段等段宽",
+      "impact": "BruceAppCore SubscriptionCardPolicy 与 macOS SubscriptionProviderSectionView"
+    },
+    {
+      "scope": "恢复刷新后进度条轻量平滑更新与百分比同步滚动（smooth）",
+      "before": "C233 起所有量条与百分比数值变化直接瞬跳终值，无任何过渡",
+      "after": "在 panelVisible && !motionSuppressed 且已挂载量条数值实际变化时（首次挂载/展开不从 0 生长，无扫光与循环动画），原生连续量条以 0.38s 零过冲曲线（0.22, 1, 0.36, 1）平滑过渡宽度与档位色，分段量条仅对增减格子按 18ms 阶梯柔和点亮/熄灭，百分比数字同步平滑递增/递减至新值",
+      "impact": "macOS MeterBar / ContinuousMeter / SegmentedMeter / MeterCell 与 design/03 规则 13"
+    }
+  ],
+  "design": {
+    "modified": true,
+    "rule_diff": {
+      "before": "design/03 规则 34：浮出卡圆角与槽位共用 floatCornerRadius、长按 220ms 中心展开无满格停顿、落位弹簧 460/36；规则 32：周期窗口仅两两成行、定向刷新按钮常驻；规则 13：额度条与百分比数值直接落终值不挂过渡",
+      "after": "design/03 规则 34：浮出与槽位统一 10pt 对称水平边距（宽 356pt）、槽位采用同心 slotCornerRadius = max(4, cardRadius - 4)、上下 1.5pt 内收、Tab 首项顶外扩 5pt、悬停淡隐分隔线、长按 300ms 左→右满宽两端 12% 羽化 + 55ms 满格微闪、落位 210/23 + 落槽轻压回弹 + 描边阴影融隐 + 360ms 着陆微光；规则 32：连续 3 窗口单行三列紧凑排布（13 段等宽）、刷新按钮未悬停收拢隐藏（悬停或刷新中显现）；规则 13：白名单恢复受 panelVisible/motionSuppressed 门控的轻量量条平滑更新（0.38s 零过冲连续条、18ms 阶梯分段、百分比同步滚数，仍禁扫光/入场生长/循环动画）"
+    }
+  },
+  "verification": {
+    "result": null,
+    "run_id": "local-20261224-214715",
+    "user_quote": "",
+    "signoff": "",
+    "signoff_run_id": "",
+    "checks": [
+      {
+        "item": "全量测试",
+        "true_if": "zsh scripts/verify-local.sh 全部通过（Exit 0），含本卡新增及更新的 XCTest 回归用例",
+        "false_if": "存在任何构建、单测、clippy 或门禁脚本失败",
+        "evidence": "zsh scripts/verify-local.sh 全部通过 (Exit 0, 日志 local/C283-verify-local.log): Rust fmt/test/clippy 通过; Collector fixture 53 文件 0 泄密; macOS 全部 20 个 XCTest 套件通过 (含 DashboardGlassSurfaceHarness 12/12, PanelViewModelHarness 76/76, NativeLifecycleHarness 30/30, BruceOnboardingCoreHarness 188/188); Node 契约单测 36/36 通过",
+        "result": true
+      },
+      {
+        "rule": "design/03 规则 34",
+        "item": "拖拽浮出卡片对称边距、悬停同心圆角、蓄力进度条与落位物理单测与真机核对",
+        "true_if": "DashboardGlassSurfaceHarness 锁定四套主题 slotCornerRadius = max(4, cardRadius - 4) 与 armTrack 等色板完整（石墨零彩噪、Nothing 静态零回归）；PanelViewModelHarness 覆盖 300ms 蓄力 + 55ms 满格停顿、柔韧落位弹簧与 motionSuppressed 跳过停顿/微压；真机确认浮出卡左右无裁剪、悬停同心圆角与分隔线淡隐自然、蓄力条两端淡入淡出走满再浮出、松手落槽丝滑融隐",
+        "false_if": "浮出卡仍贴边裁切、遮罩圆角仍非同心、进度条两端有硬缺口或提前消失、松手瞬间硬切或测试失败",
+        "evidence": "自动化回归已通过 (DashboardGlassSurfaceHarness 12/12 锁定 4 主题 slotCornerRadius=4/8/6/7 与石墨纯单色; PanelViewModelHarness 76/76 验证 300ms+55ms 满格停顿、210/23 柔韧落位、微压回弹、着陆微光 ID 及 motionSuppressed 跳过; NativeLifecycleHarness 30/30 源码守卫通过); 真机视觉与手感待用户在 Bruce.app 实机验收",
+        "result": null
+      },
+      {
+        "rule": "design/03 规则 32",
+        "item": "刷新按钮悬停收拢显隐与三进度条单行紧凑排布",
+        "true_if": "PanelViewModelHarness 断言 windowLines 将连续 3 窗口合并为单行 3 列（2/4/ownRow 保持正确）且 compactWindowLabel 正确精简；真机确认未触碰卡片隐藏刷新按钮且上次成功贴右对齐、悬停单段/多段平滑显现、刷新中移开鼠标仍保持转圈、OpenCode 三进度条单行整齐无截断",
+        "false_if": "单段无法显示刷新按钮、悬停刷新按钮闪烁、刷新中移开消失、OpenCode 仍折两行或文字截断",
+        "evidence": "自动化回归已通过 (PanelViewModelHarness 验证 2/3/4/5 连续窗口与 ownRow 排布及 compactWindowLabel; NativeLifecycleHarness 锁定 showsRefreshSlot / isReorderExcluded / ThreeColumns / thirdSegments=13); 真机视觉与悬停交互待用户在 Bruce.app 实机验收",
+        "result": null
+      },
+      {
+        "rule": "design/03 规则 13",
+        "item": "刷新后进度条平滑更新与数字同步滚动（零装饰回流与门控守卫）",
+        "true_if": "NativeLifecycleHarness 保持禁止扫光/入场生长/循环呼吸等退役装饰动效且仅底栏刷新图标使用 repeatForever；真机确认刷新完成后连续条 0.38s 平滑更新、分段条变化格 18ms 阶梯过渡、百分比同步滚动、首次打开/展开不从 0 生长，且动效关闭时直接落终值",
+        "false_if": "刷新后仍瞬间跳变、首次打开异常从 0 生长、动效关闭时仍播动画或引入未授权循环动画",
+        "evidence": "自动化回归已通过 (NativeLifecycleHarness 30/30 确认 C233 退役装饰动效零回流、仅底栏刷新图标使用 repeatForever、panelVisible && !motionSuppressed 门控生效); 真机刷新过渡视觉效果待用户在 Bruce.app 实机验收",
+        "result": null
+      }
+    ]
+  },
+  "sync": {
+    "design_pinned": false,
+    "commit": "",
+    "tag": ""
+  },
+  "seal": {
+    "contract": 1
+  },
+  "gate": {
+    "tool": "adflow-verify",
+    "version": "1.11.0",
+    "ran_at": "",
+    "exit_code": null
+  },
+  "owner": "antigravity"
+}

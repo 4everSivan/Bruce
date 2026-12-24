@@ -20,10 +20,19 @@ struct SubscriptionProviderSectionView: View {
     var onOpenSettings: () -> Void = {}
     /// 面板可见性: 隐藏时刷新指示回退静态图标, 不挂 ProgressView (C044).
     var panelVisible: Bool = true
+    /// C283: 列表存在任一卡片处于拖动/落位态时为 true，隐藏非刷新中卡片的悬停刷新按钮.
+    var isDraggingAny: Bool = false
+    /// C283: 当前视图是否渲染在瞬态浮出子 NSPanel 中 (浮出副本不响应悬停展开刷新按钮).
+    var isFloatingPreview: Bool = false
+    /// C283: 指针落在本段左右 10pt 同心外扩区时由外层同步悬停态，保证整槽悬停无死区.
+    var isExternallyHovered: Bool = false
+    /// C283: 向外层卡片同步本段悬停状态，联动隐去相邻分隔线与维持悬停底色.
+    var onHoverChange: (Bool) -> Void = { _ in }
 
     @Environment(\.theme) private var theme
     @Environment(\.motionSuppressed) private var motionSuppressed
     @State private var expanded: Bool
+    @State private var isSectionHovered: Bool = false
     /// T54: 多账号展开态可由外层持有 (仪表盘订阅卡可据此渲染一致的浮出副本);
     /// nil 时退回内部 `@State`.
     private let expandedBinding: Binding<Bool>?
@@ -40,7 +49,11 @@ struct SubscriptionProviderSectionView: View {
         onOpenSettings: @escaping () -> Void = {},
         panelVisible: Bool = true,
         initiallyExpanded: Bool = false,
-        expandedBinding: Binding<Bool>? = nil
+        expandedBinding: Binding<Bool>? = nil,
+        isDraggingAny: Bool = false,
+        isFloatingPreview: Bool = false,
+        isExternallyHovered: Bool = false,
+        onHoverChange: @escaping (Bool) -> Void = { _ in }
     ) {
         self.section = section
         self.isFirst = isFirst
@@ -49,6 +62,10 @@ struct SubscriptionProviderSectionView: View {
         self.onOpenSettings = onOpenSettings
         self.panelVisible = panelVisible
         self.expandedBinding = expandedBinding
+        self.isDraggingAny = isDraggingAny
+        self.isFloatingPreview = isFloatingPreview
+        self.isExternallyHovered = isExternallyHovered
+        self.onHoverChange = onHoverChange
         _expanded = State(initialValue: initiallyExpanded)
     }
 
@@ -150,12 +167,37 @@ struct SubscriptionProviderSectionView: View {
         }
         .padding(.top, isFirst || !isTinted ? 10 : 6)
         .padding(.bottom, isTinted ? 6 : 10)
+        .contentShape(Rectangle())
+        .onHover { hovering in
+            guard !isFloatingPreview else { return }
+            isSectionHovered = hovering
+            onHoverChange(hovering)
+        }
+        .onChange(of: panelVisible) { _, visible in
+            if !visible, isSectionHovered {
+                isSectionHovered = false
+                onHoverChange(false)
+            }
+        }
+    }
+
+    /// C283: 悬停折叠显隐 — 刷新进行中常显（移开鼠标也保持可见直到完成），
+    /// 其余仅在非浮出、非拖动且悬停本卡时展开，未触碰时宽收为 0 不留尾空隙.
+    private func showsRefreshSlot(for control: ProviderRefreshControl) -> Bool {
+        if control.presentation.showsProgress {
+            return true
+        }
+        guard !isFloatingPreview, !isDraggingAny else { return false }
+        return isSectionHovered || isExternallyHovered
     }
 
     // MARK: 头部
 
     private var head: some View {
-        HStack(spacing: 6) {
+        let lastSuccessText = SubscriptionCardPolicy.headerLastSuccessText(
+            for: section, isExpanded: isExpanded
+        )
+        return HStack(spacing: 6) {
             nameControl
             // 余额 (Credits / 货币) 仅在非纯余额型时作为头部元数据胶囊呈现.
             if !isBalanceBased, let balance = section.balance {
@@ -180,18 +222,28 @@ struct SubscriptionProviderSectionView: View {
                     .lineLimit(1)
             }
             Spacer(minLength: 6)
-            // C224 / T49: 旧数据的时间紧邻刷新按钮, 展开后的账号行放在同一位置.
-            if let text = SubscriptionCardPolicy.headerLastSuccessText(
-                for: section, isExpanded: isExpanded
-            ) {
-                LastSuccessLabel(text: text)
-            }
-            if let refreshControl {
-                ProviderRefreshButton(
-                    presentation: refreshControl.presentation,
-                    action: refreshControl.action,
-                    panelVisible: panelVisible
-                )
+            // C224 / T49 / C283: 未悬停且未刷新时刷新按钮宽度收为 0，旧数据时间直接右齐量条右缘.
+            HStack(spacing: 0) {
+                if let text = lastSuccessText {
+                    LastSuccessLabel(text: text)
+                }
+                if let refreshControl {
+                    let showsRefresh = showsRefreshSlot(for: refreshControl)
+                    let leadingGap: CGFloat = (showsRefresh && lastSuccessText != nil) ? 6 : 0
+                    ProviderRefreshButton(
+                        presentation: refreshControl.presentation,
+                        action: refreshControl.action,
+                        panelVisible: panelVisible,
+                        isReorderExcluded: showsRefresh
+                    )
+                    .padding(.leading, leadingGap)
+                    .frame(width: showsRefresh ? (14 + leadingGap) : 0, alignment: .trailing)
+                    .opacity(showsRefresh ? 1 : 0)
+                    .clipped()
+                    .allowsHitTesting(showsRefresh)
+                    .accessibilityHidden(!showsRefresh)
+                    .animation(motionSuppressed ? nil : .easeOut(duration: 0.16), value: showsRefresh)
+                }
             }
         }
         .frame(minHeight: 16)
@@ -257,7 +309,8 @@ struct SubscriptionProviderSectionView: View {
             WindowGrid(
                 windows: section.windows,
                 soleSpansFullWidth: true,
-                isStale: section.lastSuccessText != nil
+                isStale: section.lastSuccessText != nil,
+                panelVisible: panelVisible
             )
         }
     }
@@ -273,7 +326,11 @@ struct SubscriptionProviderSectionView: View {
                     .transition(.opacity.animation(motionSuppressed ? nil : .easeOut(duration: 0.20)))
             } else {
                 CellGrid(items: SubscriptionCardPolicy.accountDigest(section.accounts)) { item in
-                    AccountDigestCell(digest: item, marksFailure: !isFullyDown)
+                    AccountDigestCell(
+                        digest: item,
+                        marksFailure: !isFullyDown,
+                        panelVisible: panelVisible
+                    )
                 }
                 .readingNaturalHeight(into: $digestHeight)
                 .transition(.opacity.animation(motionSuppressed ? nil : .easeOut(duration: 0.20)))
@@ -310,7 +367,8 @@ struct SubscriptionProviderSectionView: View {
                     isTinted: isTintedRow,
                     reason: reasonIDs.contains(account.id)
                         ? SubscriptionCardPolicy.failureReason(for: account)
-                        : nil
+                        : nil,
+                    panelVisible: panelVisible
                 )
                 .padding(.top, isTintedRow ? 1 : 7)
                 .padding(.bottom, isLast ? 0 : (isTintedRow ? 1 : 8))
@@ -482,11 +540,30 @@ private struct TwoColumns<Leading: View, Trailing: View>: View {
     }
 }
 
-/// 一组周期窗口: 两两并排, 独占窗口占满整行.
+/// 等宽三列紧凑单行 (C283): 连续 3 个周期窗口 (如 OpenCode 5h/周/月) 排入同一行，间距 8pt.
+private struct ThreeColumns<First: View, Second: View, Third: View>: View {
+    @ViewBuilder let first: First
+    @ViewBuilder let second: Second
+    @ViewBuilder let third: Third
+
+    var body: some View {
+        HStack(alignment: .top, spacing: SubscriptionCardLayout.compactThreeColumnGap) {
+            VStack(spacing: 0) { first }
+                .frame(maxWidth: .infinity, alignment: .leading)
+            VStack(spacing: 0) { second }
+                .frame(maxWidth: .infinity, alignment: .leading)
+            VStack(spacing: 0) { third }
+                .frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+}
+
+/// 一组周期窗口: 连续 3 个非独占窗口单行 3 列，其余两两并排，独占窗口占满整行 (C283).
 private struct WindowGrid: View {
     let windows: [SubscriptionWindowRow]
     let soleSpansFullWidth: Bool
     let isStale: Bool
+    var panelVisible: Bool = true
 
     var body: some View {
         VStack(alignment: .leading, spacing: SubscriptionCardLayout.rowGap) {
@@ -497,14 +574,49 @@ private struct WindowGrid: View {
                     WindowCell(
                         row: line.rows[0],
                         segmentCount: SubscriptionCardLayout.fullSegments,
-                        isStale: isStale
+                        isStale: isStale,
+                        panelVisible: panelVisible
                     )
+                } else if line.rows.count == 3 {
+                    ThreeColumns {
+                        WindowCell(
+                            row: line.rows[0],
+                            segmentCount: SubscriptionCardLayout.thirdSegments,
+                            isStale: isStale,
+                            compact: true,
+                            panelVisible: panelVisible
+                        )
+                    } second: {
+                        WindowCell(
+                            row: line.rows[1],
+                            segmentCount: SubscriptionCardLayout.thirdSegments,
+                            isStale: isStale,
+                            compact: true,
+                            panelVisible: panelVisible
+                        )
+                    } third: {
+                        WindowCell(
+                            row: line.rows[2],
+                            segmentCount: SubscriptionCardLayout.thirdSegments,
+                            isStale: isStale,
+                            compact: true,
+                            panelVisible: panelVisible
+                        )
+                    }
                 } else {
                     TwoColumns {
-                        WindowCell(row: line.rows[0], isStale: isStale)
+                        WindowCell(
+                            row: line.rows[0],
+                            isStale: isStale,
+                            panelVisible: panelVisible
+                        )
                     } trailing: {
                         if line.rows.count > 1 {
-                            WindowCell(row: line.rows[1], isStale: isStale)
+                            WindowCell(
+                                row: line.rows[1],
+                                isStale: isStale,
+                                panelVisible: panelVisible
+                            )
                         }
                     }
                 }
@@ -521,6 +633,8 @@ private struct MeterCell<Label: View>: View {
     var segmentCount: Int = SubscriptionCardLayout.halfSegments
     let isStale: Bool
     var amountDetailText: String? = nil
+    var compact: Bool = false
+    var panelVisible: Bool = true
     @ViewBuilder let label: Label
 
     @Environment(\.theme) private var theme
@@ -528,20 +642,28 @@ private struct MeterCell<Label: View>: View {
     var body: some View {
         // usedPercent 是已用比例, 量条从 0 向 100 填充已用量 (消耗式), 与百分比文字语义一致.
         let level = MeterLevel(usedPercent: percent ?? 0)
+        let percentFont: Font = compact
+            ? theme.font(
+                level == .normal || isStale ? .microNumber : .microNumberStrong,
+                instrument: NothingFont.mono(10, weight: .bold)
+            )
+            : theme.font(
+                level == .normal || isStale ? .valueQuiet : .value,
+                instrument: NothingFont.mono(11.5, weight: .bold)
+            )
+        let percentColor = isStale || percent == nil ? theme.secondary : theme.levelInk(level)
+
         VStack(alignment: .leading, spacing: 2) {
-            HStack(alignment: .firstTextBaseline, spacing: 3) {
+            HStack(alignment: .firstTextBaseline, spacing: compact ? 2 : 3) {
                 label
-                Spacer(minLength: 2)
-                Text(percentText)
-                    .font(theme.font(
-                        level == .normal || isStale ? .valueQuiet : .value,
-                        instrument: NothingFont.mono(11.5, weight: .bold)
-                    ))
-                    .monospacedDigit()
-                    .foregroundStyle(
-                        isStale || percent == nil ? theme.secondary : theme.levelInk(level)
-                    )
-                    .fixedSize()
+                Spacer(minLength: compact ? 1 : 2)
+                RollingPercentText(
+                    percent: percent,
+                    fallbackText: percentText,
+                    font: percentFont,
+                    color: percentColor,
+                    panelVisible: panelVisible
+                )
             }
             .lineLimit(1)
             .fixedSize(horizontal: false, vertical: true)
@@ -550,25 +672,128 @@ private struct MeterCell<Label: View>: View {
                 level: level,
                 segmentCount: segmentCount,
                 isStale: isStale,
-                amountDetailText: amountDetailText
+                amountDetailText: amountDetailText,
+                panelVisible: panelVisible
             )
         }
         .accessibilityElement(children: .combine)
     }
 }
 
+/// 轻量百分比原位插值文本 (C283): 仅在已挂载视图的百分比数值变化且 `panelVisible && !motionSuppressed`
+/// 时平滑插值过渡到新整数；首次挂载与隐藏/抑制态直出终值，零循环动画。
+private struct RollingPercentText: View {
+    let percent: Double?
+    let fallbackText: String
+    let font: Font
+    let color: Color
+    let panelVisible: Bool
+
+    @Environment(\.motionSuppressed) private var motionSuppressed
+    @State private var displayedValue: Double
+
+    init(
+        percent: Double?,
+        fallbackText: String,
+        font: Font,
+        color: Color,
+        panelVisible: Bool
+    ) {
+        self.percent = percent
+        self.fallbackText = fallbackText
+        self.font = font
+        self.color = color
+        self.panelVisible = panelVisible
+        _displayedValue = State(initialValue: percent ?? 0)
+    }
+
+    private var allowsUpdateAnimation: Bool {
+        panelVisible && !motionSuppressed
+    }
+
+    var body: some View {
+        Group {
+            if percent != nil {
+                InterpolatedPercentLabel(value: displayedValue, font: font, color: color)
+            } else {
+                Text(fallbackText)
+                    .font(font)
+                    .monospacedDigit()
+                    .foregroundStyle(color)
+            }
+        }
+        .animation(allowsUpdateAnimation ? .easeOut(duration: 0.32) : nil, value: color)
+        .fixedSize()
+        .onChange(of: percent) { oldValue, newValue in
+            guard let target = newValue else { return }
+            if oldValue != nil, allowsUpdateAnimation {
+                withAnimation(.timingCurve(0.22, 1.0, 0.36, 1.0, duration: 0.36)) {
+                    displayedValue = target
+                }
+            } else {
+                snap(to: target)
+            }
+        }
+        .onChange(of: panelVisible) { _, visible in
+            if !visible, let target = percent {
+                snap(to: target)
+            }
+        }
+    }
+
+    private func snap(to value: Double) {
+        var transaction = Transaction()
+        transaction.disablesAnimations = true
+        withTransaction(transaction) {
+            displayedValue = value
+        }
+    }
+}
+
+private struct InterpolatedPercentLabel: View, @MainActor Animatable {
+    var value: Double
+    let font: Font
+    let color: Color
+
+    var animatableData: Double {
+        get { value }
+        set { value = newValue }
+    }
+
+    private var formattedPercent: String {
+        let normalized = abs(value) < 0.5 ? 0 : value
+        return String(format: "%.0f%%", normalized)
+    }
+
+    var body: some View {
+        Text(formattedPercent)
+            .font(font)
+            .monospacedDigit()
+            .foregroundStyle(color)
+    }
+}
+
 /// 「·」后的次要信息. 分隔点用系统字体: 等宽字体里点与空格各占一整格, 会显得断开.
 private struct CellSuffix: View {
     let text: String
+    var compact: Bool = false
 
     @Environment(\.theme) private var theme
 
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 0) {
-            Text(" · ")
-                .font(theme.font(.micro, instrument: .system(size: 9)))
-            theme.number(text, size: 10)
-                .font(theme.font(.microNumber, instrument: NothingFont.mono(9)))
+            Text(compact ? "·" : " · ")
+                .font(
+                    compact
+                        ? theme.font(.caption, instrument: .system(size: 8.5))
+                        : theme.font(.micro, instrument: .system(size: 9))
+                )
+            theme.number(text, size: compact ? 8.5 : 10)
+                .font(
+                    compact
+                        ? theme.font(.captionNumber, instrument: NothingFont.mono(8.5))
+                        : theme.font(.microNumber, instrument: NothingFont.mono(9))
+                )
         }
         .foregroundStyle(theme.tertiary)
         .fixedSize()
@@ -580,23 +805,48 @@ private struct WindowCell: View {
     let row: SubscriptionWindowRow
     var segmentCount: Int = SubscriptionCardLayout.halfSegments
     let isStale: Bool
+    var compact: Bool = false
+    var panelVisible: Bool = true
 
     @Environment(\.theme) private var theme
 
+    private var displayLabel: String {
+        compact ? SubscriptionCardPolicy.compactWindowLabel(row.label) : row.label
+    }
+
+    private var fullAccessibilityAndTooltipText: String {
+        "\(row.label) \(row.percentText)" + (row.resetText.isEmpty ? "" : " · \(row.resetText)")
+    }
+
     var body: some View {
-        MeterCell(
+        let cell = MeterCell(
             percent: row.usedPercent,
             percentText: row.percentText,
             segmentCount: segmentCount,
             isStale: isStale,
-            amountDetailText: row.amountDetailText
+            amountDetailText: row.amountDetailText,
+            compact: compact,
+            panelVisible: panelVisible
         ) {
             HStack(alignment: .firstTextBaseline, spacing: 0) {
-                Text(row.label)
-                    .font(theme.font(.micro, instrument: NothingFont.mono(9.5)))
+                Text(displayLabel)
+                    .font(
+                        compact
+                            ? theme.font(.caption, instrument: NothingFont.mono(8.5))
+                            : theme.font(.micro, instrument: NothingFont.mono(9.5))
+                    )
                     .foregroundStyle(theme.secondary)
-                if !row.resetText.isEmpty { CellSuffix(text: row.resetText) }
+                if !row.resetText.isEmpty {
+                    CellSuffix(text: row.resetText, compact: compact)
+                }
             }
+        }
+        if compact {
+            cell
+                .help(fullAccessibilityAndTooltipText)
+                .accessibilityLabel(fullAccessibilityAndTooltipText)
+        } else {
+            cell
         }
     }
 }
@@ -608,6 +858,7 @@ private struct AccountDigestCell: View {
     let digest: SubscriptionCardPolicy.AccountDigest
     /// 只坏一部分账号时, 在失败账号的格子上加感叹号; 整个服务失败时由段级告警统一说明.
     let marksFailure: Bool
+    var panelVisible: Bool = true
 
     @Environment(\.theme) private var theme
 
@@ -617,7 +868,8 @@ private struct AccountDigestCell: View {
         MeterCell(
             percent: digest.peak?.usedPercent,
             percentText: digest.peak?.percentText ?? "--",
-            isStale: account.lastSuccessText != nil
+            isStale: account.lastSuccessText != nil,
+            panelVisible: panelVisible
         ) {
             if marksFailure, SubscriptionCardPolicy.isFailed(account) {
                 Image(systemName: "exclamationmark.circle.fill")
@@ -653,6 +905,7 @@ private struct AccountRow: View {
     let isTinted: Bool
     /// 该账号自己的失败原因; nil 表示不需要逐行说明.
     let reason: String?
+    var panelVisible: Bool = true
 
     @Environment(\.theme) private var theme
 
@@ -684,7 +937,8 @@ private struct AccountRow: View {
                 WindowGrid(
                     windows: account.windows,
                     soleSpansFullWidth: false,
-                    isStale: account.lastSuccessText != nil
+                    isStale: account.lastSuccessText != nil,
+                    panelVisible: panelVisible
                 )
                 .padding(.top, 3)
             }

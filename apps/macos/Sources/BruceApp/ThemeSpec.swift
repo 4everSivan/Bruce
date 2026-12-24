@@ -76,6 +76,7 @@ struct DragMotionThemeSpec {
     var insertionCapShape: DashboardDragCapShape { palette.insertionCapShape }
     var insertionCapRadius: CGFloat { CGFloat(palette.insertionCapRadius) }
     var floatCornerRadius: CGFloat { CGFloat(palette.floatCornerRadius) }
+    var slotCornerRadius: CGFloat { CGFloat(palette.slotCornerRadius) }
     var showsFloatSpecular: Bool { palette.showsFloatSpecular }
     var ghostContentOpacity: Double { palette.ghostContentOpacity(for: appearance) }
 
@@ -92,10 +93,14 @@ struct DragMotionThemeSpec {
         )
     }
 
-    /// 长按蓄力顶部进度条填充样式 (边→中→边对称流光).
+    /// 长按蓄力顶部左→右充能条填充样式 (C283; Nothing 三色同值退化为纯实色条).
     var armBarStyle: LinearGradient {
         LinearGradient(
-            colors: [self.armBarEdge, self.armBarCenter, self.armBarEdge],
+            stops: [
+                .init(color: self.armBarEdge, location: 0.0),
+                .init(color: self.armBarCenter, location: 0.68),
+                .init(color: self.armBarTip, location: 1.0),
+            ],
             startPoint: .leading,
             endPoint: .trailing
         )

@@ -46,6 +46,8 @@ struct SubscriptionCard: View {
     @State private var expandedHeight: CGFloat = 0
     /// T54: 多账号展开态由卡片统一持有, 浮出副本可读取一致状态.
     @State private var expandedSectionIDs: Set<String>? = nil
+    /// C283: 由各 provider 段上报的实时悬停 ID (含单段卡片及鼠标移入刷新按钮期间, 防高亮闪烁).
+    @State private var hoveredSectionID: String? = nil
 
     @StateObject private var reorderEngine = SubscriptionReorderEngine()
     @StateObject private var reorderRegistry = SubscriptionReorderGeometryRegistry()
@@ -82,7 +84,10 @@ struct SubscriptionCard: View {
                     : DashboardSwapHeight.target(measured: expandedHeight),
                 alignment: .top
             )
-            .clipShape(SideRelaxedClip(dx: SubscriptionCardLayout.tintOutset, dy: reorderClipRelaxY))
+            .clipShape(SideRelaxedClip(
+                dx: max(SubscriptionCardLayout.tintOutset, SubscriptionReorderPolicy.slotHorizontalOutset),
+                dy: max(reorderClipRelaxY, !showsHeader ? SubscriptionReorderPolicy.tabFirstItemTopOutset : 0)
+            ))
         }
         .coordinateSpace(.named(reorderRegistry.coordinateSpaceName))
         .environment(\.subscriptionReorderRegistry, reorderRegistry)
@@ -97,6 +102,9 @@ struct SubscriptionCard: View {
             }
         }
         .onChange(of: panelVisible, initial: true) { _, visible in
+            if !visible {
+                hoveredSectionID = nil
+            }
             reorderEngine.updateGating(
                 panelVisible: visible,
                 motionSuppressed: motionSuppressed
@@ -109,9 +117,16 @@ struct SubscriptionCard: View {
             )
         }
         .onChange(of: isCollapsed) { _, _ in
+            hoveredSectionID = nil
             reorderEngine.cancel()
         }
+        .onChange(of: reorderEngine.phase) { _, phase in
+            if phase != .idle {
+                hoveredSectionID = nil
+            }
+        }
         .onDisappear {
+            hoveredSectionID = nil
             reorderEngine.cancel()
         }
     }
@@ -140,14 +155,14 @@ struct SubscriptionCard: View {
             VStack(alignment: .leading, spacing: 0) {
                 ForEach(Array(sections.enumerated()), id: \.element.id) { index, section in
                     if index > 0 {
+                        let hides = hidesDivider(above: index, outage: outage)
+                            || reorderEngine.hidesDividerAbove(index: index, axis: .vertical)
+                            || hidesDividerForHover(above: index)
                         Rectangle()
                             .fill(theme.border)
                             .frame(height: 1)
-                            .opacity(
-                                hidesDivider(above: index, outage: outage)
-                                    || reorderEngine.hidesDividerAbove(index: index, axis: .vertical)
-                                    ? 0 : 1
-                            )
+                            .opacity(hides ? 0 : 1)
+                            .animation(motionSuppressed ? nil : .easeOut(duration: 0.14), value: hides)
                     }
                     verticalSectionItem(section: section, index: index, outage: outage)
                 }
@@ -175,6 +190,20 @@ struct SubscriptionCard: View {
             SubscriptionCardPolicy.isFullyDown(section)
                 && outage?.sectionIDs.contains(section.id) != true
         }
+    }
+
+    /// C283: 空闲态悬停某张卡片时，自动淡隐紧邻其上下两侧的 1px 分隔线，
+    /// 避免实线切入悬停底色圆角外缘。
+    private var activeHoveredSectionID: String? {
+        guard reorderEngine.phase == .idle else { return nil }
+        return reorderEngine.hoveredItemID ?? hoveredSectionID
+    }
+
+    private func hidesDividerForHover(above index: Int) -> Bool {
+        guard let hoveredID = activeHoveredSectionID else { return false }
+        let sections = viewModel.sections
+        guard index > 0, index < sections.count else { return false }
+        return sections[index].id == hoveredID || sections[index - 1].id == hoveredID
     }
 
     // MARK: 拖拽排序接入 (design/03 规则 34 · T54)
@@ -251,7 +280,7 @@ struct SubscriptionCard: View {
         )
     }
 
-    /// 纵向列表展开态单项: 原位虚影槽 / 蓄力微沉与进度条 / 阶梯避让位移 / 悬停反馈.
+    /// 纵向列表展开态单项: 原位虚影槽 / 蓄力微沉与进度条 / 阶梯避让位移 / 同心悬停反馈 (C283).
     @ViewBuilder
     private func verticalSectionItem(
         section: SubscriptionProviderSection,
@@ -262,15 +291,33 @@ struct SubscriptionCard: View {
         let isGhost = reorderEngine.isSourceGhost(id)
         let isHidden = reorderEngine.hiddenLandedID == id
         let isArming = reorderEngine.isArming(id)
-        let isHovered = reorderEngine.phase == .idle && reorderEngine.hoveredItemID == id
+        let isArmHold = isArming && reorderEngine.isArmCompleteHold
+        let isExternallyHovered = reorderEngine.phase == .idle && reorderEngine.hoveredItemID == id
+        let isHovered = reorderEngine.phase == .idle && (isExternallyHovered || hoveredSectionID == id)
+        let isDraggingAny = reorderEngine.phase == .dragging || reorderEngine.phase == .settling
+        let isLandedFlash = !motionSuppressed && reorderEngine.landedFlashID == id
         let displacement = reorderEngine.displacement(for: id)
-        let cornerRadius = theme.dragMotion.floatCornerRadius
+        let slotCornerRadius = theme.dragMotion.slotCornerRadius
+        let horizontalOutset = SubscriptionReorderPolicy.slotHorizontalOutset
+        let topInset: CGFloat = (!showsHeader && index == 0 && outage == nil)
+            ? -SubscriptionReorderPolicy.tabFirstItemTopOutset
+            : SubscriptionReorderPolicy.slotVerticalInset
+        let bottomInset: CGFloat = SubscriptionReorderPolicy.slotVerticalInset
 
         verticalSectionView(
             section: section,
             index: index,
             outage: outage,
-            expandedBinding: expandedBinding(for: id)
+            expandedBinding: expandedBinding(for: id),
+            isDraggingAny: isDraggingAny,
+            isExternallyHovered: isExternallyHovered,
+            onHoverChange: { hovering in
+                if hovering {
+                    hoveredSectionID = id
+                } else if hoveredSectionID == id {
+                    hoveredSectionID = nil
+                }
+            }
         )
         .onGeometryChange(for: CGSize.self, of: { $0.size }) { size in
             reorderRegistry.updateVerticalSize(size, for: id)
@@ -282,25 +329,48 @@ struct SubscriptionCard: View {
                 isGhost: isGhost,
                 isHovered: isHovered,
                 isArming: isArming,
-                cornerRadius: cornerRadius,
-                horizontalOutset: SubscriptionCardLayout.tintOutset
+                isArmHold: isArmHold,
+                cornerRadius: slotCornerRadius,
+                horizontalOutset: horizontalOutset,
+                topInset: topInset,
+                bottomInset: bottomInset
             )
         }
-        .overlay(alignment: .top) {
+        .overlay {
             if isArming {
-                SubscriptionArmingProgressBar(progress: reorderEngine.armingProgress)
-                    .padding(.horizontal, 8)
-                    .padding(.top, 1)
+                ZStack(alignment: .top) {
+                    Color.clear
+                    SubscriptionArmingProgressBar(
+                        progress: reorderEngine.armingProgress,
+                        isCompleteHold: isArmHold
+                    )
+                }
+                .clipShape(RoundedRectangle(cornerRadius: slotCornerRadius, style: .continuous))
+                .padding(.top, topInset)
+                .padding(.bottom, bottomInset)
+                .padding(.horizontal, -horizontalOutset)
+                .allowsHitTesting(false)
             }
         }
         .overlay {
             if isGhost {
-                RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+                RoundedRectangle(cornerRadius: slotCornerRadius, style: .continuous)
                     .strokeBorder(
                         theme.dragMotion.ghostBorder,
                         style: StrokeStyle(lineWidth: 1, dash: [4, 3])
                     )
-                    .padding(.horizontal, -SubscriptionCardLayout.tintOutset)
+                    .padding(.top, topInset)
+                    .padding(.bottom, bottomInset)
+                    .padding(.horizontal, -horizontalOutset)
+                    .allowsHitTesting(false)
+            }
+        }
+        .overlay {
+            if isLandedFlash {
+                SubscriptionLandedSlotFlash(cornerRadius: slotCornerRadius)
+                    .padding(.top, topInset)
+                    .padding(.bottom, bottomInset)
+                    .padding(.horizontal, -horizontalOutset)
                     .allowsHitTesting(false)
             }
         }
@@ -313,7 +383,10 @@ struct SubscriptionCard: View {
         section: SubscriptionProviderSection,
         index: Int,
         outage: SubscriptionCardPolicy.SharedOutage?,
-        expandedBinding: Binding<Bool>
+        expandedBinding: Binding<Bool>,
+        isDraggingAny: Bool,
+        isExternallyHovered: Bool,
+        onHoverChange: @escaping (Bool) -> Void
     ) -> some View {
         SubscriptionProviderSectionView(
             section: section,
@@ -323,7 +396,11 @@ struct SubscriptionCard: View {
             onOpenSettings: onOpenSubscriptionSettings,
             panelVisible: panelVisible,
             initiallyExpanded: false,
-            expandedBinding: expandedBinding
+            expandedBinding: expandedBinding,
+            isDraggingAny: isDraggingAny,
+            isFloatingPreview: false,
+            isExternallyHovered: isExternallyHovered,
+            onHoverChange: onHoverChange
         )
     }
 
@@ -332,19 +409,31 @@ struct SubscriptionCard: View {
         isGhost: Bool,
         isHovered: Bool,
         isArming: Bool,
+        isArmHold: Bool = false,
         cornerRadius: CGFloat,
-        horizontalOutset: CGFloat
+        horizontalOutset: CGFloat,
+        topInset: CGFloat = 0,
+        bottomInset: CGFloat = 0
     ) -> some View {
         let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
         if isGhost {
             shape.fill(theme.dragMotion.ghostFill)
+                .padding(.top, topInset)
+                .padding(.bottom, bottomInset)
                 .padding(.horizontal, -horizontalOutset)
         } else if isArming {
             shape.fill(theme.dragMotion.armBackground)
-                .overlay { shape.strokeBorder(theme.dragMotion.armRing, lineWidth: 1) }
+                .overlay {
+                    shape.strokeBorder(theme.dragMotion.armRing, lineWidth: 1)
+                        .brightness(isArmHold ? 0.16 : 0)
+                }
+                .padding(.top, topInset)
+                .padding(.bottom, bottomInset)
                 .padding(.horizontal, -horizontalOutset)
         } else if isHovered {
             shape.fill(theme.dragMotion.hoverTint)
+                .padding(.top, topInset)
+                .padding(.bottom, bottomInset)
                 .padding(.horizontal, -horizontalOutset)
         }
     }
@@ -419,6 +508,7 @@ struct SubscriptionCard: View {
         let isGhost = reorderEngine.isSourceGhost(id)
         let isHidden = reorderEngine.hiddenLandedID == id
         let isArming = reorderEngine.isArming(id)
+        let isArmHold = isArming && reorderEngine.isArmCompleteHold
         let isHovered = reorderEngine.phase == .idle && reorderEngine.hoveredItemID == id
         let displacement = reorderEngine.displacement(for: id)
         let cornerRadius = theme.tagRadius + 2
@@ -439,14 +529,22 @@ struct SubscriptionCard: View {
                 isGhost: isGhost,
                 isHovered: isHovered,
                 isArming: isArming,
+                isArmHold: isArmHold,
                 cornerRadius: cornerRadius,
                 horizontalOutset: 0
             )
         }
-        .overlay(alignment: .top) {
+        .overlay {
             if isArming {
-                SubscriptionArmingProgressBar(progress: reorderEngine.armingProgress)
-                    .padding(.horizontal, 2)
+                ZStack(alignment: .top) {
+                    Color.clear
+                    SubscriptionArmingProgressBar(
+                        progress: reorderEngine.armingProgress,
+                        isCompleteHold: isArmHold
+                    )
+                }
+                .clipShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
+                .allowsHitTesting(false)
             }
         }
         .overlay {
@@ -483,7 +581,8 @@ struct SubscriptionCard: View {
             if let peak = section.collapsedPeakWindow {
                 MiniMeterBar(
                     usedFraction: peak.usedPercent / 100,
-                    isStale: SubscriptionCardPolicy.isFullyDown(section)
+                    isStale: SubscriptionCardPolicy.isFullyDown(section),
+                    panelVisible: panelVisible
                 )
             }
         }
@@ -523,7 +622,9 @@ struct SubscriptionCard: View {
                     onOpenSettings: {},
                     panelVisible: panelVisible,
                     initiallyExpanded: false,
-                    expandedBinding: .constant(effectiveExpandedSectionIDs.contains(id))
+                    expandedBinding: .constant(effectiveExpandedSectionIDs.contains(id)),
+                    isDraggingAny: true,
+                    isFloatingPreview: true
                 )
             )
         case .horizontal:
@@ -558,6 +659,31 @@ struct SubscriptionCard: View {
             presentation: presentation,
             action: { onRefreshProvider(provider) }
         )
+    }
+}
+
+// MARK: - 落位着陆瞬态微光 (C283)
+
+/// 拖拽提交落位收口瞬间在目标槽位闪过一次 360ms 淡出主题强调微光，确认新位置落定；
+/// 零循环动画、零 Timer，动效抑制态外层不挂载。
+private struct SubscriptionLandedSlotFlash: View {
+    let cornerRadius: CGFloat
+
+    @Environment(\.theme) private var theme
+    @State private var glowIntensity: Double = 1
+
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+        shape
+            .fill(theme.accent.opacity(0.14 * glowIntensity))
+            .overlay {
+                shape.strokeBorder(theme.accent.opacity(0.42 * glowIntensity), lineWidth: 1)
+            }
+            .onAppear {
+                withAnimation(.easeOut(duration: SubscriptionReorderPolicy.landedFlashDuration)) {
+                    glowIntensity = 0
+                }
+            }
     }
 }
 

@@ -21,23 +21,64 @@ package enum SubscriptionCardPolicy: Sendable {
         package var id: String { rows.map(\.label).joined(separator: "\u{1F}") }
     }
 
-    /// 窗口按原顺序两两成行; ownRow 独占整行.
+    /// 窗口排布 (design/03 规则 32 · C283 修订):
+    /// - `ownRow` 独占整行；
+    /// - 连续 3 个非 `ownRow` 窗口（如 OpenCode 的 5h / 每周 / 每月）排入单行 3 列，避免 2+1 折行留白；
+    /// - 连续 5 个非 `ownRow` 窗口拆为 2 + 3，其余按两两成行。
     /// - Parameter soleSpansFullWidth: 只有一个窗口时是否占满整行 (单账号段为 true,
     ///   账号行为 false, 保证同一段内各账号的量条等长可比).
     package static func windowLines(
         _ windows: [SubscriptionWindowRow],
         soleSpansFullWidth: Bool
     ) -> [WindowLine] {
-        var lines: [[SubscriptionWindowRow]] = []
-        for window in windows {
-            if !window.ownRow, let last = lines.last, last.count == 1, !last[0].ownRow {
-                lines[lines.count - 1].append(window)
+        var lines: [WindowLine] = []
+        var run: [SubscriptionWindowRow] = []
+
+        func flushRun() {
+            guard !run.isEmpty else { return }
+            let count = run.count
+            if count == 3 {
+                lines.append(WindowLine(rows: run, spansFullWidth: false))
+            } else if count == 5 {
+                lines.append(WindowLine(rows: Array(run[0..<2]), spansFullWidth: false))
+                lines.append(WindowLine(rows: Array(run[2..<5]), spansFullWidth: false))
             } else {
-                lines.append([window])
+                var idx = 0
+                while idx < count {
+                    let end = min(idx + 2, count)
+                    let chunk = Array(run[idx..<end])
+                    let isSole = windows.count == 1 && soleSpansFullWidth
+                    lines.append(WindowLine(rows: chunk, spansFullWidth: isSole))
+                    idx = end
+                }
+            }
+            run.removeAll(keepingCapacity: true)
+        }
+
+        for window in windows {
+            if window.ownRow {
+                flushRun()
+                lines.append(WindowLine(rows: [window], spansFullWidth: true))
+            } else {
+                run.append(window)
             }
         }
-        let isSole = windows.count == 1 && soleSpansFullWidth
-        return lines.map { WindowLine(rows: $0, spansFullWidth: $0[0].ownRow || isSole) }
+        flushRun()
+        return lines
+    }
+
+    /// 三列紧凑单行模式下的短标签 (C283): 380pt 面板三列每列约 89pt，
+    /// 将「每 5 小时」精简为「5小时」以保留重置时间与百分比不截断；完整文案保留在 tooltip 与无障碍中.
+    package static func compactWindowLabel(_ label: String) -> String {
+        let trimmed = label.trimmingCharacters(in: .whitespaces)
+        if trimmed == "每 5 小时" || trimmed == "每5小时" {
+            return "5小时"
+        }
+        if trimmed.hasPrefix("每 "), trimmed.hasSuffix(" 小时") {
+            let inner = trimmed.dropFirst(2).dropLast(3).trimmingCharacters(in: .whitespaces)
+            if !inner.isEmpty { return "\(inner)小时" }
+        }
+        return trimmed
     }
 
     // MARK: 多账号摘要

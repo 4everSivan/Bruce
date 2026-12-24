@@ -64,18 +64,33 @@ package struct SubscriptionReorderSpringParameters: Equatable, Sendable {
 /// - 紧挨插入线 `n = 0` 起算的 `±10pt × 0.7^n` 位移与 `24ms × n` 延迟表；
 /// - 可见段重排后回写至完整 `subscriptionProviderOrder` 的无损合并（未知/重复段 fail-closed）。
 package enum SubscriptionReorderPolicy: Sendable {
-    // MARK: 交互与物理常量 (与 local/subscription-reorder-demo.html 严格一致)
+    // MARK: 交互与物理常量 (C283 定稿参数，与 local/subscription-card-polish-demo.html 一致)
 
-    /// 长按蓄力时长 (秒): 220ms.
-    package static let longPressDuration: TimeInterval = 0.22
+    /// 长按蓄力时长 (秒): 300ms (C283: 让左→右充能条肉眼完整走满 100%).
+    package static let longPressDuration: TimeInterval = 0.30
+    /// 蓄力走满 100% 后的满格确认微闪停顿 (秒): 55ms (motionSuppressed 时跳过).
+    package static let armHoldDuration: TimeInterval = 0.055
+    /// 满宽蓄力条左右两端淡入淡出羽化占比 (12%，消除圆角与直线间硬缺口).
+    package static let armEdgeFadeFraction: Double = 0.12
     /// 蓄力期取消位移阈值 (pt): 指针移动严格大于 8pt 即取消蓄力，避免与滚动/短点冲突.
     package static let armCancelMovementThreshold: CGFloat = 8.0
-    /// 纵向卡片蓄力微沉缩放比例.
-    package static let armScaleVertical: CGFloat = 0.986
-    /// 横向卡片/迷你项蓄力微沉缩放比例.
+    /// 纵向卡片蓄力微沉缩放比例 / 满格确认微压比例.
+    package static let armScaleVertical: CGFloat = 0.984
+    package static let armHoldScaleVertical: CGFloat = 0.980
+    /// 横向卡片/迷你项蓄力微沉缩放比例 / 满格确认微压比例.
     package static let armScaleHorizontal: CGFloat = 0.965
+    package static let armHoldScaleHorizontal: CGFloat = 0.958
     /// 浮出抬升缩放比例.
     package static let liftedScale: CGFloat = 1.036
+    /// 展开态纵向卡片的槽位水平外扩与浮出对称水平内边距 (pt):
+    /// 卡片内边距 14pt - 10pt = 4pt 外框侧距，浮出总宽 336 + 2×10 = 356pt (外观 B).
+    package static let slotHorizontalOutset: CGFloat = 10.0
+    /// 展开态悬停/蓄力/虚影槽上下微收内距 (pt)，与 1px 分隔线拉开呼吸缝隙.
+    package static let slotVerticalInset: CGFloat = 1.5
+    /// Tab 模式无卡头时首项遮罩顶部外扩 (pt): 11pt - 5pt = 6pt 顶距，平衡左右 4pt 侧距.
+    package static let tabFirstItemTopOutset: CGFloat = 5.0
+    /// 卡片松手落定后的槽位着陆微光持续时长 (秒).
+    package static let landedFlashDuration: TimeInterval = 0.36
     /// 水平速度微倾最大角度 (度).
     package static let maxTiltDegrees: Double = 1.6
     /// 水平速度映射为微倾角度的系数 (deg / (pt/s)).
@@ -91,9 +106,11 @@ package enum SubscriptionReorderPolicy: Sendable {
     /// 逐层避让延迟步长 (ms, `24 × n`).
     package static let rippleStepDelayMilliseconds: Double = 24.0
     /// 松手惯性速度继承比例.
-    package static let releaseVelocityScale: Double = 0.55
+    package static let releaseVelocityScale: Double = 0.42
     /// 松手惯性速度限幅 (pt/s，防高速甩飞).
     package static let releaseVelocityClamp: Double = 1100.0
+    /// 松手落槽缩放微压初速 (1.036 → ~0.995 → 1.0 实体轻按感; motionSuppressed 时为 0).
+    package static let settleScaleInitialVelocity: Double = -0.58
     /// 指针静止后速度衰减的判定窗口 (秒).
     package static let velocityDecayIdleThreshold: TimeInterval = 0.035
     /// 指针静止每秒速度衰减底数 (`v *= pow(0.06, dt)`).
@@ -101,7 +118,7 @@ package enum SubscriptionReorderPolicy: Sendable {
     /// 横向插入线首尾外扩偏移 (pt，与原型 `±3px` 一致).
     package static let horizontalInsertionEdgeOutset: CGFloat = 3.0
 
-    // MARK: 弹簧参数表
+    // MARK: 弹簧参数表 (C283: 柔韧磁吸落槽 ~380ms)
 
     /// 两侧元素阶梯避让弹簧 (`ζ ≈ 0.764`，丝滑克制无生硬顿挫).
     package static let rippleSpring = SubscriptionReorderSpringParameters(stiffness: 360, damping: 29)
@@ -112,19 +129,21 @@ package enum SubscriptionReorderPolicy: Sendable {
     /// 插入线回原位/超界收起弹簧.
     package static let insertionCollapseSpring = SubscriptionReorderSpringParameters(stiffness: 620, damping: 38)
     /// 插入线松手落位收起弹簧.
-    package static let insertionSettleCollapseSpring = SubscriptionReorderSpringParameters(stiffness: 650, damping: 38)
-    /// 浮出卡片落位位置弹簧.
-    package static let floatPositionSpring = SubscriptionReorderSpringParameters(stiffness: 460, damping: 36)
+    package static let insertionSettleCollapseSpring = SubscriptionReorderSpringParameters(stiffness: 560, damping: 36)
+    /// 浮出卡片落位位置弹簧 (C283: k=210, c=23, ζ≈0.79，轨迹清晰顺滑无多余晃动).
+    package static let floatPositionSpring = SubscriptionReorderSpringParameters(stiffness: 210, damping: 23)
     /// 浮出卡片弹升缩放弹簧.
-    package static let floatLiftScaleSpring = SubscriptionReorderSpringParameters(stiffness: 420, damping: 25)
-    /// 浮出卡片落位缩放弹簧.
-    package static let floatSettleScaleSpring = SubscriptionReorderSpringParameters(stiffness: 460, damping: 34)
+    package static let floatLiftScaleSpring = SubscriptionReorderSpringParameters(stiffness: 420, damping: 24)
+    /// 浮出卡片落位缩放弹簧 (C283: k=230, c=19, 搭配微压初速产生轻柔落槽缓冲).
+    package static let floatSettleScaleSpring = SubscriptionReorderSpringParameters(stiffness: 230, damping: 19)
     /// 浮出卡片速度微倾弹簧.
-    package static let floatTiltSpring = SubscriptionReorderSpringParameters(stiffness: 210, damping: 22)
-    /// 浮出卡片阴影海拔弹簧.
-    package static let floatElevationSpring = SubscriptionReorderSpringParameters(stiffness: 360, damping: 28)
-    /// 松手后兄弟卡片 FLIP 弹簧.
-    package static let siblingFlipSpring = SubscriptionReorderSpringParameters(stiffness: 440, damping: 34)
+    package static let floatTiltSpring = SubscriptionReorderSpringParameters(stiffness: 260, damping: 22)
+    /// 浮出卡片弹升阴影海拔弹簧.
+    package static let floatLiftElevationSpring = SubscriptionReorderSpringParameters(stiffness: 360, damping: 26)
+    /// 浮出卡片落位海拔/描边融隐弹簧 (C283: k=175, c=22，让描边与阴影柔和融回卡面).
+    package static let floatElevationSpring = SubscriptionReorderSpringParameters(stiffness: 175, damping: 22)
+    /// 松手后兄弟卡片 FLIP 弹簧 (C283: k=220, c=24，与浮出卡片同频让位).
+    package static let siblingFlipSpring = SubscriptionReorderSpringParameters(stiffness: 220, damping: 24)
 
     // MARK: 门控与手势边界
 
@@ -138,6 +157,14 @@ package enum SubscriptionReorderPolicy: Sendable {
         switch axis {
         case .vertical: armScaleVertical
         case .horizontal: armScaleHorizontal
+        }
+    }
+
+    /// 对应主轴的满格确认微压缩放比例.
+    package static func armHoldScale(for axis: SubscriptionReorderAxis) -> CGFloat {
+        switch axis {
+        case .vertical: armHoldScaleVertical
+        case .horizontal: armHoldScaleHorizontal
         }
     }
 

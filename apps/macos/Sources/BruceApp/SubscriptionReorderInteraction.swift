@@ -137,6 +137,7 @@ extension EnvironmentValues {
 }
 
 private struct SubscriptionReorderInteractiveRegionModifier: ViewModifier {
+    let isActive: Bool
     @Environment(\.subscriptionReorderRegistry) private var registry
     @State private var token = UUID()
 
@@ -144,9 +145,18 @@ private struct SubscriptionReorderInteractiveRegionModifier: ViewModifier {
         let spaceName = registry?.coordinateSpaceName ?? "SubscriptionReorderCard"
         content
             .onGeometryChange(for: CGRect.self, of: { proxy in
-                proxy.frame(in: .named(spaceName))
+                isActive ? proxy.frame(in: .named(spaceName)) : .zero
             }) { rect in
-                registry?.updateControlRect(rect, token: token)
+                if isActive {
+                    registry?.updateControlRect(rect, token: token)
+                } else {
+                    registry?.removeControlRect(token: token)
+                }
+            }
+            .onChange(of: isActive) { _, active in
+                if !active {
+                    registry?.removeControlRect(token: token)
+                }
             }
             .onDisappear {
                 registry?.removeControlRect(token: token)
@@ -156,8 +166,8 @@ private struct SubscriptionReorderInteractiveRegionModifier: ViewModifier {
 
 extension View {
     /// 标记一个卡内独立交互控件 (按钮 / 可点击量条), 长按排序手势命中该区域时交还常规交互.
-    func subscriptionReorderExcludeControl() -> some View {
-        modifier(SubscriptionReorderInteractiveRegionModifier())
+    func subscriptionReorderExcludeControl(isActive: Bool = true) -> some View {
+        modifier(SubscriptionReorderInteractiveRegionModifier(isActive: isActive))
     }
 }
 
@@ -386,8 +396,12 @@ struct SubscriptionReorderInteractionHost: NSViewRepresentable {
                   !registry.containsControl(at: point),
                   let snapshot = registry.itemRects(itemIDs: itemIDs, axis: configuration.axis)
             else { return nil }
-            for (index, rect) in snapshot.rects.enumerated() where rect.contains(point) {
-                return itemIDs[index]
+            let horizontalOutset = configuration.axis == .vertical
+                ? SubscriptionReorderPolicy.slotHorizontalOutset : 0
+            for (index, rect) in snapshot.rects.enumerated() {
+                if rect.insetBy(dx: -horizontalOutset, dy: 0).contains(point) {
+                    return itemIDs[index]
+                }
             }
             return nil
         }
@@ -395,10 +409,14 @@ struct SubscriptionReorderInteractionHost: NSViewRepresentable {
         private func handleMouseDown(timestamp: TimeInterval, at point: CGPoint) -> Bool {
             guard engine.phase == .idle || engine.phase == .settling else { return false }
             let itemIDs = configuration.itemIDs
+            let horizontalOutset = configuration.axis == .vertical
+                ? SubscriptionReorderPolicy.slotHorizontalOutset : 0
             guard SubscriptionReorderPolicy.canReorder(sectionCount: itemIDs.count),
                   !registry.containsControl(at: point),
                   let snapshot = registry.itemRects(itemIDs: itemIDs, axis: configuration.axis),
-                  let sourceIndex = snapshot.rects.firstIndex(where: { $0.contains(point) })
+                  let sourceIndex = snapshot.rects.firstIndex(where: {
+                      $0.insetBy(dx: -horizontalOutset, dy: 0).contains(point)
+                  })
             else { return false }
 
             let itemID = itemIDs[sourceIndex]
@@ -422,6 +440,7 @@ struct SubscriptionReorderInteractionHost: NSViewRepresentable {
                 hostWindow: hostWindow,
                 theme: theme,
                 colorScheme: colorScheme,
+                floatingHorizontalPadding: horizontalOutset,
                 containerToScreenRect: { [weak registry] rect in
                     registry?.containerToScreenRect(rect) ?? .zero
                 },

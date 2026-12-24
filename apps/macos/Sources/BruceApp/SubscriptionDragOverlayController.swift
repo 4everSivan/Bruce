@@ -48,6 +48,7 @@ private final class SubscriptionDragOverlayState: ObservableObject {
     @Published var tiltDegrees: Double = 0.0
     @Published var elevation: Double = 0.0
     @Published var isOutsideCancel: Bool = false
+    @Published var isSettling: Bool = false
 
     func apply(_ renderState: SubscriptionFloatingCardRenderState) {
         if cardSize != renderState.size {
@@ -57,6 +58,7 @@ private final class SubscriptionDragOverlayState: ObservableObject {
         tiltDegrees = renderState.tiltDegrees
         elevation = renderState.elevation
         isOutsideCancel = renderState.isOutsideCancel
+        isSettling = renderState.isSettling
     }
 }
 
@@ -65,6 +67,7 @@ private final class SubscriptionDragOverlayState: ObservableObject {
 private struct SubscriptionFloatingCardChrome<Content: View>: View {
     @ObservedObject var state: SubscriptionDragOverlayState
     let shadowPadding: CGFloat
+    let horizontalPadding: CGFloat
     let content: Content
 
     @Environment(\.theme) private var theme
@@ -73,6 +76,11 @@ private struct SubscriptionFloatingCardChrome<Content: View>: View {
         let drag = theme.dragMotion
         let cornerRadius = drag.floatCornerRadius
         let cardShape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+        let visualWidth = state.cardSize.width + horizontalPadding * 2
+        let clampedElevation = min(max(state.elevation, 0.0), 1.0)
+        // C283: 松手落位期间描边、顶部高光与浮出底色随 elevation 平滑融回列表表面，避免最后瞬间硬切.
+        let chromeAlpha = state.isSettling ? clampedElevation : 1.0
+        let fillAlpha = state.isSettling ? (0.15 + 0.85 * pow(clampedElevation, 0.55)) : 1.0
 
         ZStack {
             // 预渲染 GPU 阴影层：仅由 elevation 驱动 opacity，120Hz 拖动零阴影重绘。
@@ -84,18 +92,20 @@ private struct SubscriptionFloatingCardChrome<Content: View>: View {
                 cardShape
                     .strokeBorder(drag.floatShadowRing, lineWidth: 1)
             }
-            .opacity(state.elevation)
+            .opacity(clampedElevation)
             .allowsHitTesting(false)
 
-            // 卡片主体与内容
+            // 卡片主体与内容（纵向浮出对称补齐左右 10pt 内边距，避免内容贴边被圆角/描边裁切）
             content
                 .frame(width: state.cardSize.width, height: state.cardSize.height)
-                .background(drag.floatFill, in: cardShape)
+                .padding(.horizontal, horizontalPadding)
+                .background(drag.floatFill.opacity(fillAlpha), in: cardShape)
                 .overlay(alignment: .top) {
                     if drag.showsFloatSpecular {
                         Rectangle()
                             .fill(drag.floatSpecular)
                             .frame(height: 1)
+                            .opacity(chromeAlpha)
                             .allowsHitTesting(false)
                     }
                 }
@@ -106,6 +116,7 @@ private struct SubscriptionFloatingCardChrome<Content: View>: View {
                             state.isOutsideCancel ? drag.outsideCancelBorder : drag.floatBorder,
                             lineWidth: 1
                         )
+                        .opacity(state.isOutsideCancel ? 1.0 : chromeAlpha)
                         .allowsHitTesting(false)
                 }
                 .overlay(alignment: .topTrailing) {
@@ -125,7 +136,7 @@ private struct SubscriptionFloatingCardChrome<Content: View>: View {
                     }
                 }
         }
-        .frame(width: state.cardSize.width, height: state.cardSize.height)
+        .frame(width: visualWidth, height: state.cardSize.height)
         .scaleEffect(state.scale)
         .rotationEffect(.degrees(state.tiltDegrees))
         .opacity(state.isOutsideCancel ? 0.72 : 1.0)
@@ -135,7 +146,7 @@ private struct SubscriptionFloatingCardChrome<Content: View>: View {
 
 // MARK: - SubscriptionDragOverlayController
 
-/// 瞬态无焦点浮出子 `NSPanel` 控制器 (design/03 规则 34 · T53-3).
+/// 瞬态无焦点浮出子 `NSPanel` 控制器 (design/03 规则 34 · T53-3 / C283).
 ///
 /// 负责在长按浮出瞬间创建并挂载子面板、在 120Hz 物理帧中同步位置与弹簧形变、
 /// 以及在落位完成/取消/面板隐藏/释放时立即卸载销毁，保证空闲态零窗口残留。
@@ -148,6 +159,7 @@ final class SubscriptionDragOverlayController {
     private var panel: SubscriptionDragOverlayPanel?
     private var hostingView: NSHostingView<AnyView>?
     private let overlayState = SubscriptionDragOverlayState()
+    private var activeHorizontalPadding: CGFloat = 0
 
     /// 子 `NSPanel` 当前是否处于挂载展示状态.
     private(set) var isMounted: Bool = false
@@ -163,17 +175,20 @@ final class SubscriptionDragOverlayController {
         content: Content,
         parentWindow: NSWindow?,
         cardScreenRect: CGRect,
+        horizontalPadding: CGFloat = 0,
         theme: ResolvedTheme,
         colorScheme: ColorScheme?,
         renderState: SubscriptionFloatingCardRenderState
     ) {
         dismiss()
+        activeHorizontalPadding = horizontalPadding
         overlayState.apply(renderState)
 
         let overlayPanel = SubscriptionDragOverlayPanel()
         let chrome = SubscriptionFloatingCardChrome(
             state: overlayState,
             shadowPadding: Self.shadowPadding,
+            horizontalPadding: horizontalPadding,
             content: content
         )
         .environment(\.BruceResolvedTheme, theme)
@@ -185,7 +200,7 @@ final class SubscriptionDragOverlayController {
         hosting.wantsLayer = true
         hosting.layer?.backgroundColor = NSColor.clear.cgColor
 
-        let frame = Self.paddedScreenRect(for: cardScreenRect)
+        let frame = Self.paddedScreenRect(for: cardScreenRect, horizontalPadding: horizontalPadding)
         hosting.frame = CGRect(origin: .zero, size: frame.size)
         overlayPanel.contentView = hosting
         overlayPanel.setFrame(frame, display: true)
@@ -208,7 +223,10 @@ final class SubscriptionDragOverlayController {
     ) {
         guard isMounted, let panel else { return }
         overlayState.apply(renderState)
-        let targetFrame = Self.paddedScreenRect(for: cardScreenRect)
+        let targetFrame = Self.paddedScreenRect(
+            for: cardScreenRect,
+            horizontalPadding: activeHorizontalPadding
+        )
         if panel.frame.size == targetFrame.size {
             panel.setFrameOrigin(targetFrame.origin)
         } else {
@@ -228,11 +246,17 @@ final class SubscriptionDragOverlayController {
         panel = nil
         hostingView = nil
         parentWindow = nil
+        activeHorizontalPadding = 0
         isMounted = false
     }
 
-    /// 为浮出卡片屏幕矩形添加四周透明阴影扩边。
-    static func paddedScreenRect(for cardScreenRect: CGRect) -> CGRect {
-        cardScreenRect.insetBy(dx: -shadowPadding, dy: -shadowPadding)
+    /// 为浮出卡片屏幕矩形添加对称水平内边距与四周透明阴影扩边。
+    static func paddedScreenRect(
+        for cardScreenRect: CGRect,
+        horizontalPadding: CGFloat = 0
+    ) -> CGRect {
+        cardScreenRect
+            .insetBy(dx: -horizontalPadding, dy: 0)
+            .insetBy(dx: -shadowPadding, dy: -shadowPadding)
     }
 }
