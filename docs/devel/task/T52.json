@@ -5,7 +5,7 @@
   "version": "0.21.0",
   "created": "2026-12-24",
   "milestone": "M26-用量台账时区一致性与宿主时区防护",
-  "status": "in_progress",
+  "status": "completed",
   "branch": "feat/T52-macos-host-timezone-guard",
   "depends_on": [],
   "handoff": {
@@ -15,19 +15,16 @@
       "checks": "844d64e41d00d3a70e4c95ade19668c86b07a8fe271f1decc65c6f59f7240b72",
       "head": "a6f6d6fdd0bdcf7cf929679cb635c0c76d362ca8"
     },
-    "next_action": "等待用户对 T52 进行验收确认；确认后记录原话并执行 --sync completed，按授权合入 main",
+    "next_action": "已获用户验收；收口记录合入本地 main，推送与发版另行授权",
     "blockers": [],
     "unverified": [
       "在打包后的正式 Bruce.app GUI 进程中从 TZ=America/New_York 终端启动并实机修改 macOS 系统设置时区观察下一轮刷新"
     ],
     "ruled_out": [],
-    "pending_decisions": [
-      "是否验收 T52",
-      "验收后是否合入本地 main 并重新打包安装测试包"
-    ],
+    "pending_decisions": [],
     "checkpoint": {
       "branch": "feat/T52-macos-host-timezone-guard",
-      "head": "a6f6d6fdd0bdcf7cf929679cb635c0c76d362ca8",
+      "head": "f892111222804790bb809164dc2c6228cd9203b4",
       "snapshot": "bf3e61644e2fb551e1fcec4878ab8ffc94e09cb0972ce89ba09b57beba1cb68b"
     }
   },
@@ -93,11 +90,11 @@
     }
   ],
   "acceptance": {
-    "result": null,
+    "result": true,
     "run_id": "local-20261224-1535",
-    "user_quote": "",
-    "signoff": "",
-    "signoff_run_id": "",
+    "user_quote": "确认验收",
+    "signoff": "sivan (AI代签)",
+    "signoff_run_id": "local-20261224-1535",
     "checks": [
       {
         "rule": "design/01 规则 3 宿主时区解析与防 TZ 污染（T52）",
@@ -133,17 +130,24 @@
     ]
   },
   "sync": {
-    "commit": "",
+    "commit": "a6f6d6fdd0bdcf7cf929679cb635c0c76d362ca8",
     "tag": ""
   },
   "seal": {
-    "contract": 1
+    "contract": 1,
+    "status": "completed",
+    "at": "2026-12-24",
+    "rejections": 0,
+    "digest": "c0c8659db0d7ef5a8f9c0b98651c08cd5e90290c88d9d9bdf2507fb936f2ab1b"
   },
   "gate": {
     "tool": "adflow-verify",
     "version": "1.11.0",
-    "ran_at": "",
-    "exit_code": null
-  },
-  "owner": "antigravity"
+    "ran_at": "2026-12-24",
+    "exit_code": 0,
+    "from_status": "in_progress",
+    "target_status": "completed",
+    "input_digest": "cc5641fd5d129cb04be7a5a772d552501eb8250b6c220fea14d1b296c9c9d92f",
+    "snapshot": "bf3e61644e2fb551e1fcec4878ab8ffc94e09cb0972ce89ba09b57beba1cb68b"
+  }
 }
