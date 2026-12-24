@@ -8,7 +8,29 @@
   "status": "in_progress",
   "branch": "feat/T53-subscription-reorder-core-macos",
   "depends_on": [],
-  "handoff": {},
+  "handoff": {
+    "tested": {
+      "snapshot": "ec19fc2d024a640eb3028ad830daee486aef2580b2bfc6de14d2ddbf6330b355",
+      "run_id": "local-20261224-1658",
+      "checks": "cc65455c2f9d536b51d24fc1d7ecfa9387e85c83ebd1f60a475f79c41180c6ac",
+      "head": "b26a5d077d26ba29511c62574eab863d16da1eef"
+    },
+    "next_action": "等待用户对 T53 进行人工验收确认；确认后记录原话并执行 --to completed --record / --sync，按授权合入 main 并继续推进 T54",
+    "blockers": [],
+    "unverified": [
+      "本卡按边界不接入 SubscriptionCard / MenuBarViews 生产视图（归 T54），因此 CADisplayLink 真机 120Hz 逐帧拖拽手感、瞬态子 NSPanel 越出 380pt 面板观感、NSCursor 跨窗口光标切换与四主题 × 深/浅真机渲染视觉对比尚未在正式 Bruce.app GUI 进程中交互实测，当前由确定性物理内核单测、色板对比度断言与源码守卫覆盖，完整真机交互验证将在 T54 接入后执行"
+    ],
+    "ruled_out": [],
+    "pending_decisions": [
+      "是否验收确认 T53 并执行状态收口（completed）",
+      "验收后是否授权合入本地 main 并开启 T54"
+    ],
+    "checkpoint": {
+      "branch": "feat/T53-subscription-reorder-core-macos",
+      "head": "b26a5d077d26ba29511c62574eab863d16da1eef",
+      "snapshot": "ec19fc2d024a640eb3028ad830daee486aef2580b2bfc6de14d2ddbf6330b355"
+    }
+  },
   "target": {
     "module": "apps/macos（BruceAppCore 订阅排序纯策略；BruceGlassSurfaceCore 四主题拖拽动效色板；BruceApp 120Hz 弹簧引擎与子 NSPanel 浮出承载；PanelViewModelHarness / DashboardGlassSurfaceHarness）",
     "design_doc": "docs/devel/design/03-菜单栏状态与多风格原生渲染.md",
@@ -83,7 +105,7 @@
       "rules": [
         "design/03 规则 34 仪表盘订阅卡片长按浮出拖拽排序与主题动效色板"
       ],
-      "done": false
+      "done": true
     },
     {
       "id": "T53-2",
@@ -93,7 +115,7 @@
         "design/03 规则 34 仪表盘订阅卡片长按浮出拖拽排序与主题动效色板",
         "design/03 规则 33 看板多主题 Nothing / 原生 / 石墨 / 松绿（macOS）"
       ],
-      "done": false
+      "done": true
     },
     {
       "id": "T53-3",
@@ -104,12 +126,12 @@
         "design/03 规则 13 看板只保留基础动效（白名单修订）",
         "design/03 规则 33 看板多主题 Nothing / 原生 / 石墨 / 松绿（macOS）"
       ],
-      "done": false
+      "done": true
     }
   ],
   "acceptance": {
     "result": null,
-    "run_id": "",
+    "run_id": "local-20261224-1658",
     "user_quote": "",
     "signoff": "",
     "signoff_run_id": "",
@@ -119,31 +141,31 @@
         "item": "SubscriptionReorderPolicy 命中、波浪避让与无损合并单测",
         "true_if": "PanelViewModelHarness 表驱动断言覆盖：纵/横双轴静态中线命中、原位相邻缝隙返回 nil（no-op）、n=0..5 位移精确为 ±10×0.7ⁿ 与延迟 24×n ms（motionSuppressed 时延迟为 0）、合并重排保留未展示/禁用/未验证/纯余额 Provider 相对顺序、未知 section ID fail-closed 返回 nil",
         "false_if": "任一边界公式漂移、隐藏 Provider 被截断丢失顺序、原位误判触发重排或未知段改写顺序",
-        "evidence": "",
-        "result": null
+        "evidence": "2026-12-24 实测（提交 b26a5d07，local/T53-verify-local.log）：PanelViewModelHarnessTests 全部通过（76 passed），新增 SubscriptionReorderPolicyCases 表驱动覆盖：纵/横双轴静态中线命中与原位相邻缝隙返回 nil（含首/中/末项与段数 ≤ 1 禁用）；蓄力位移 > 8pt 取消与移出范围（垂轴 > 260pt / 主轴 > 180pt）取消边界；纵/横双轴插入线锚点坐标；n = 0..5 前后两侧位移精确 ±10 × 0.7ⁿ pt、延迟 24 × n ms（motionSuppressed=true 延迟归零且目标位移不变）；mergedProviderOrder 无损保留未展示（grok）、禁用/未验证（claude）、临时屏蔽（jev）与收起条隐藏的纯余额（deepseek）Provider 槽位与相对顺序，兼容空/部分 existingOrder 及 kimi_coding/codex_acc_1 归一化；未知段、空段、重复归一化 Provider、原位与越界均 fail-closed 返回 nil。",
+        "result": true
       },
       {
         "rule": "design/03 规则 33 看板多主题 Nothing / 原生 / 石墨 / 松绿（macOS）",
         "item": "四套主题 × 深/浅拖拽动效色板与 Nothing 静态零回归",
         "true_if": "DashboardGlassSurfaceHarness 断言四套主题 × 深/浅 8 组动效色板字段完整，Nothing 为方形端帽与 0pt 线圆角，石墨插入线/端帽/浮出描边均为纯单色（零饱和度），原生与松绿具备对应主题主色与对比度；Nothing 非拖拽静止态与接入前无变化",
         "false_if": "任一主题缺色板或走硬编码分支、石墨出现彩色噪点、Nothing 端帽变圆或静止态外观变化",
-        "evidence": "",
-        "result": null
+        "evidence": "2026-12-24 实测（提交 b26a5d07，local/T53-verify-local.log）：DashboardGlassSurfaceHarnessTests 全部通过（12 passed），覆盖四套主题 × 深/浅 8 组 DashboardDragMotionPalette 全部字段均为固定 sRGB 值且非透明；Nothing 断言 insertionCapShape == .square、insertionBarRadius == 0、insertionCapRadius == 1、无高光且全部既有静止态颜色/形状/零阴影基线逐项零回归；石墨断言插入线/端帽/浮出描边及全部非告警动效字段保持中性单色（red == green 且 chroma ≤ 0.035，沿用石墨苹果中性灰基线，零彩噪，对比度 ≥ 4.5:1）；原生（系统蓝/冰蓝）与松绿（深松绿/翡翠绿）断言圆形端帽、顶部高光与卡片底色图形对比度 ≥ 3:1；NativeLifecycleHarness 源码守卫锁定 ThemeSpec / SubscriptionReorderEngine / SubscriptionDragOverlayController 零主题名分支。",
+        "result": true
       },
       {
         "rule": "design/03 规则 13 看板只保留基础动效（白名单修订）",
         "item": "120Hz 弹簧引擎、瞬态子 NSPanel 与零空转/动效抑制门控",
         "true_if": "引擎在空闲/面板隐藏/取消后立即停止 CADisplayLink 并卸载子 NSPanel，不引入任何 repeatForever 或后台 Timer；不修改 DashboardGlassPanelController.masksToBounds；motionSuppressed=true 时跳过弹簧过冲与延迟但保留排序功能",
         "false_if": "空闲或隐藏面板仍驱动逐帧回调、子 NSPanel 残留或抢焦点、关闭主面板圆角裁切，或动效关闭时无法排序",
-        "evidence": "",
-        "result": null
+        "evidence": "2026-12-24 实测（提交 b26a5d07，local/T53-verify-local.log）：BruceApp 编译零告警通过，NativeLifecycleHarnessTests 全部通过（28 passed，含 subscriptionReorderEngineAndOverlayGuards）且 PanelViewModelHarness 含 SubscriptionReorderSessionKernel 确定性测试：验证空闲/panelVisible=false/取消/落位收敛后 shouldRunDisplayLink 与 shouldMountOverlay 立即归 false 且恢复默认光标；验证 220ms 蓄力微沉与 > 8pt 移动取消、横纵双轴速度连续弹簧跟移、无畸变端帽几何（独立等比 capUniformScale）、移出取消不改序与落位尾帧即时收口；验证 motionSuppressed=true 跳过弹簧过冲、微倾与层级延迟但仍正常提交排序；源码守卫锁定 SubscriptionReorderEngine 使用 CADisplayLink + invalidate、NSCursor.pointingHand/closedHand、Esc(53)/失焦取消、零 repeatForever 与零 Timer；锁定 SubscriptionDragOverlayController 使用 [.borderless, .nonactivatingPanel]、ignoresMouseEvents=true、level=.statusBar+1、canBecomeKey/Main=false 与 addChildWindow/removeChildWindow；锁定 DashboardGlassPanelController.swift 未作任何改动（masksToBounds=true 完整保留）。",
+        "result": true
       },
       {
         "item": "全量测试",
         "true_if": "zsh scripts/verify-local.sh 全部通过（Exit 0），新增与既有 XCTest 均绿",
         "false_if": "存在任何构建、单测、clippy 或门禁脚本失败",
-        "evidence": "",
-        "result": null
+        "evidence": "2026-12-24 实测（提交 b26a5d07）：zsh scripts/verify-local.sh 退出码 0（local/T53-verify-local.log；Python 资产门禁 7 项自检通过，Rust workspace fmt/test/clippy 全绿，Windows 语法与权限检查全绿，Swift build 与全部 20 个 XCTest Harness 含 PanelViewModelHarness 76 项 / DashboardGlassSurfaceHarness 12 项 / NativeLifecycleHarness 28 项 / BruceOnboardingCore 188 项全绿，fixture 53 文件零敏感项，Widget 5 项、品牌/价卡/官网/总账检查全绿，顶层 Node 契约 36/36 全绿）。",
+        "result": true
       }
     ]
   },
