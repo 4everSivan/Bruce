@@ -1,3 +1,4 @@
+import BruceAppCore
 import SwiftUI
 
 /// 设置中心统一悬浮错误胶囊 (C111)
@@ -37,6 +38,15 @@ struct SettingsFloatingToastView: View {
             case .danger: return SettingsDemoTokens.danger
             case .ok: return SettingsDemoTokens.ok
             case .info: return SettingsDemoTokens.accent
+            }
+        }
+
+        init(_ tone: FeedbackToastTone) {
+            switch tone {
+            case .ok: self = .ok
+            case .info: self = .info
+            case .warn: self = .warn
+            case .danger: self = .danger
             }
         }
     }

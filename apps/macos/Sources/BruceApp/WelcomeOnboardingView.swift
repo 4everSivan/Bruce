@@ -157,6 +157,8 @@ struct WelcomeOnboardingView: View {
 
     @State private var currentStep: WelcomeWizardStep = .environmentScan
     @State private var importedSources: Set<String> = []
+    /// C287: Step 2 一键导入乐观失败回滚与 6px 行抖动状态.
+    @State private var importFailures: [String: OptimisticRowFailure] = [:]
 
     private static let sidebarWidth: CGFloat = 224
     private static let defaultHotkey = GlobalHotkey(
@@ -415,10 +417,20 @@ struct WelcomeOnboardingView: View {
                             (readyCount > 0 ? SettingsDemoTokens.ok : SettingsDemoTokens.text3).opacity(0.14),
                             in: Capsule()
                         )
-                    Button(WelcomeCopy.step1RescanButton) {
+                    Button {
                         coordinator.rescan()
+                    } label: {
+                        HStack(spacing: 5) {
+                            FullTurnSpinningIcon(
+                                systemName: "arrow.clockwise",
+                                isSpinning: model.busyModules.contains(.agentUsage),
+                                font: .system(size: 11, weight: .medium)
+                            )
+                            Text(WelcomeCopy.step1RescanButton)
+                        }
                     }
                     .fluentButton()
+                    .disabled(model.busyModules.contains(.agentUsage))
                 }
             }
 
@@ -582,7 +594,7 @@ struct WelcomeOnboardingView: View {
         let provider: SubscriptionProviderID
         let title: String
         let subtitle: String
-        let action: @MainActor () -> Void
+        let action: @MainActor (@escaping (Bool) -> Void) -> Void
     }
 
     private var discoveredCredentials: [DiscoveredLocalCredential] {
@@ -593,7 +605,7 @@ struct WelcomeOnboardingView: View {
                 provider: .codex,
                 title: "ChatGPT / Codex CLI",
                 subtitle: "检测到 ~/.codex/auth.json 登录态",
-                action: { coordinator.importCodexFromLocalCLI() }
+                action: { completion in coordinator.importCodexFromLocalCLI(completion: completion) }
             ))
         } else if coordinator.codexCCAccountsFileExists() {
             items.append(DiscoveredLocalCredential(
@@ -601,7 +613,7 @@ struct WelcomeOnboardingView: View {
                 provider: .codex,
                 title: "Codex (CC Switch 账号池)",
                 subtitle: "检测到本机 CC Switch Codex 凭据",
-                action: { coordinator.importCodexFromCCSwitch() }
+                action: { completion in coordinator.importCodexFromCCSwitch(completion: completion) }
             ))
         }
         if model.claudeLocalAvailable {
@@ -610,7 +622,7 @@ struct WelcomeOnboardingView: View {
                 provider: .claude,
                 title: "Claude Code CLI",
                 subtitle: "检测到本机 Claude OAuth 凭据 (静默只读)",
-                action: { coordinator.importClaudeFromLocal() }
+                action: { completion in coordinator.importClaudeFromLocal(completion: completion) }
             ))
         }
         if model.grokLocalAvailable {
@@ -619,7 +631,7 @@ struct WelcomeOnboardingView: View {
                 provider: .grok,
                 title: "Grok CLI",
                 subtitle: "检测到本机 ~/.grok 登录凭据",
-                action: { coordinator.importGrokFromLocal() }
+                action: { completion in coordinator.importGrokFromLocal(completion: completion) }
             ))
         }
         if coordinator.ccSwitchDatabaseExists() {
@@ -628,7 +640,7 @@ struct WelcomeOnboardingView: View {
                 provider: .volcengine,
                 title: "火山引擎 (CC Switch)",
                 subtitle: "检测到 ~/.cc-switch/cc-switch.db 凭据",
-                action: { coordinator.importVolcengineFromCCSwitch() }
+                action: { completion in coordinator.importVolcengineFromCCSwitch(completion: completion) }
             ))
         }
         return items
@@ -694,14 +706,18 @@ struct WelcomeOnboardingView: View {
                                     .background(SettingsDemoTokens.ok.opacity(0.14), in: Capsule())
                             } else {
                                 Button(WelcomeCopy.step2ImportButton) {
-                                    importedSources.insert(item.id)
-                                    item.action()
+                                    performOptimisticWelcomeImport(item)
                                 }
                                 .fluentButton(.primary)
                             }
                         }
                         .padding(.horizontal, 12)
                         .padding(.vertical, 8)
+                        .optimisticRowFeedback(
+                            failure: importFailures[item.id],
+                            onRetry: { performOptimisticWelcomeImport(item) },
+                            onDismiss: { importFailures.removeValue(forKey: item.id) }
+                        )
                         .background(
                             SettingsDemoTokens.surface,
                             in: RoundedRectangle(cornerRadius: 8, style: .continuous)
@@ -737,6 +753,24 @@ struct WelcomeOnboardingView: View {
                 ForEach(providers, id: \.rawValue) { provider in
                     providerQuickTile(provider)
                 }
+            }
+        }
+    }
+
+    private func performOptimisticWelcomeImport(_ item: DiscoveredLocalCredential) {
+        importedSources.insert(item.id)
+        importFailures.removeValue(forKey: item.id)
+        item.action { success in
+            if !success {
+                importedSources.remove(item.id)
+                let reason = model.subscriptionErrorMessages[item.provider]
+                    ?? model.settingsErrorMessage
+                    ?? "导入失败，请检查本机登录态"
+                let nextGen = (importFailures[item.id]?.shakeGeneration ?? 0) + 1
+                importFailures[item.id] = OptimisticRowFailure(
+                    reason: reason,
+                    shakeGeneration: nextGen
+                )
             }
         }
     }

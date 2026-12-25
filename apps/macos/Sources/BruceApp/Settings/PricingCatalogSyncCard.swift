@@ -11,11 +11,40 @@ private enum PricingCardTokens {
 
 /// 三行 (自动同步 / 当前价格表 / 同步价格表) + 底部状态区 (pricing-sync-stage).
 struct PricingCatalogSyncCard: View {
+    @EnvironmentObject var model: AppModel
     @EnvironmentObject var pricingSync: PricingCatalogSyncService
+    /// C287: 同步中状态区遵守 300ms 门槛 + 500ms 最短保持, 避免卡片底部闪跳.
+    @StateObject private var stageLoadingGate = DelayedLoadingGateObserver()
+    @State private var manualSyncPending = false
 
     var body: some View {
         TimelineView(.everyMinute) { context in
             card(now: context.date)
+        }
+        .onAppear {
+            stageLoadingGate.update(isLoading: pricingSync.stage == .syncing)
+        }
+        .onChange(of: pricingSync.stage) { _, next in
+            stageLoadingGate.update(isLoading: next == .syncing)
+            guard manualSyncPending, next != .syncing else { return }
+            manualSyncPending = false
+            switch next {
+            case .upToDate(let updatedAt, let count):
+                model.postSettingsToast("模型价格表已是最新 · \(updatedAt)（\(count) 款）", tone: .ok)
+            case .updated(let updatedAt, _, let added, let adjusted):
+                model.postSettingsToast(
+                    "价格表已更新至 \(updatedAt)（新增 \(added) / 调价 \(adjusted)）",
+                    tone: .ok
+                )
+            case .restored(let updatedAt, _):
+                model.postSettingsToast("已恢复内置基准价格表 · \(updatedAt)", tone: .info)
+            case .idle, .syncing, .failed:
+                // 失败已由 PricingCatalogSyncService 经 settingsErrorMessage 派发 Toast, 不重复.
+                break
+            }
+        }
+        .onDisappear {
+            stageLoadingGate.reset()
         }
     }
 
@@ -57,7 +86,7 @@ struct PricingCatalogSyncCard: View {
                 }
             }
 
-            // 行 3: 同步价格表
+            // 行 3: 同步价格表 (C287: 按下即转 640ms 整圈 + 结束 Toast)
             FluentRow(
                 PricingCopy.syncCatalogTitle,
                 sub: PricingCatalogPresentation.lastSyncSubtitle(
@@ -67,8 +96,18 @@ struct PricingCatalogSyncCard: View {
                 ),
                 divided: true
             ) {
-                Button(PricingCopy.syncButton) {
+                Button {
+                    manualSyncPending = true
                     pricingSync.syncNow()
+                } label: {
+                    HStack(spacing: 5) {
+                        FullTurnSpinningIcon(
+                            systemName: "arrow.clockwise",
+                            isSpinning: pricingSync.stage == .syncing,
+                            font: .system(size: 11, weight: .medium)
+                        )
+                        Text(PricingCopy.syncButton)
+                    }
                 }
                 .fluentButton()
                 .disabled(!PricingCatalogPresentation.isSyncButtonEnabled(for: pricingSync.stage))
@@ -82,8 +121,27 @@ struct PricingCatalogSyncCard: View {
     @ViewBuilder
     private func stage() -> some View {
         let display = PricingCatalogPresentation.stageDisplay(for: pricingSync.stage)
-        if display != .hidden {
+        let shouldShow: Bool = switch display {
+        case .hidden:
+            false
+        case .spinner:
+            stageLoadingGate.showsLoading
+        case .confirmation, .failure:
+            !stageLoadingGate.showsLoading
+        }
+        if shouldShow {
             stageBody(display)
+                .font(.system(size: 12))
+                .foregroundStyle(SettingsDemoTokens.text2)
+                .padding(.horizontal, 14)
+                .padding(.top, 10)
+                .padding(.bottom, 12)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .overlay(alignment: .top) {
+                    SettingsDemoTokens.separator.frame(height: 1)
+                }
+        } else if stageLoadingGate.showsLoading {
+            stageBody(.spinner(text: PricingCopy.syncingText))
                 .font(.system(size: 12))
                 .foregroundStyle(SettingsDemoTokens.text2)
                 .padding(.horizontal, 14)

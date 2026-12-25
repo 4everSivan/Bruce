@@ -154,6 +154,11 @@ package final class AppModel: ObservableObject {
     /// (配置存储不可用, 导入通用错误等); 有 provider 归属的错误走
     /// `subscriptionErrorMessages`, 就地渲染在设置页对应 provider 行下方.
     @Published package private(set) var settingsErrorMessage: String?
+    /// 设置中心四态悬浮 Toast 通知 (C287): 支持 ok / info / warn / danger,
+    /// `setSettingsError(_:)` 自动联动派发 warn 提示, 保持既有错误契约 100% 兼容.
+    @Published package private(set) var settingsToast: FeedbackToastNotification?
+    /// 菜单栏看板手动刷新完成后的轻量 Toast 通知 (C287): 仅用户主动触发刷新后发布, 后台自动刷新保持静默.
+    @Published package private(set) var dashboardToast: FeedbackToastNotification?
     /// 按订阅 provider 归集的错误, 就地渲染在设置页对应行下方.
     /// 新动作开始 (busy 置真) 即自动消解, 避免旧错误滞留误导.
     @Published package private(set) var subscriptionErrorMessages:
@@ -418,6 +423,39 @@ package final class AppModel: ObservableObject {
 
     package func setSettingsError(_ message: String?) {
         settingsErrorMessage = message
+        if let message {
+            settingsToast = FeedbackToastNotification(message: message, tone: .warn)
+        } else if settingsToast?.tone == .warn || settingsToast?.tone == .danger {
+            settingsToast = nil
+        }
+    }
+
+    /// 在设置中心弹出轻量悬浮 Toast (C287); 传 `.warn`/`.danger` 时同步更新 `settingsErrorMessage` 以便兼容观测.
+    package func postSettingsToast(
+        _ message: String,
+        tone: FeedbackToastTone = .ok
+    ) {
+        settingsToast = FeedbackToastNotification(message: message, tone: tone)
+        if tone == .ok || tone == .info {
+            settingsErrorMessage = nil
+        }
+    }
+
+    package func clearSettingsToast() {
+        settingsToast = nil
+        settingsErrorMessage = nil
+    }
+
+    /// 在菜单栏看板弹出手动刷新结果轻提示 (C287).
+    package func postDashboardToast(
+        _ message: String,
+        tone: FeedbackToastTone = .ok
+    ) {
+        dashboardToast = FeedbackToastNotification(message: message, tone: tone)
+    }
+
+    package func clearDashboardToast() {
+        dashboardToast = nil
     }
 
     /// 记录某个订阅 provider 的错误; 传 nil 表示消解.

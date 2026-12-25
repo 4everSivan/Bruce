@@ -437,18 +437,19 @@ struct ProviderRefreshControl {
 }
 
 /// Provider 头部行尾的定向刷新按钮 (设计契约): 常态 arrow.clockwise;
-/// 目标 Provider 刷新中替换为小型进度指示并禁用; 全量刷新中 / 未配置 /
-/// 未启用 / 模块不可运行时禁用. 固定内容框, 状态切换不引发布局抖动.
+/// 目标 Provider 刷新中图标原地按 640ms 整圈旋转并禁用 (C287, 至少转满一圈并停在整圈);
+/// 全量刷新中 / 未配置 / 未启用 / 模块不可运行时禁用. 固定内容框, 状态切换不引发布局抖动.
 /// 呈现快照由 SubscriptionRefreshControlPolicy 计算, 本组件不含业务判断.
 ///
-/// C044: 面板隐藏时不挂载 `ProgressView` (系统不确定进度逐帧驱动,
-/// 定向刷新最长 90s, 隐藏面板会持续逐帧布局), 门控判定归 DashboardPanelAnimationPolicy.
+/// C044: 面板隐藏时不执行旋转动画 (见 DashboardPanelAnimationPolicy).
 struct ProviderRefreshButton: View {
     let presentation: SubscriptionRefreshControlPresentation
     let action: () -> Void
     var panelVisible: Bool = true
     /// C283: 折叠隐藏期间关闭拖拽排除区登记，避免卡片右上角残留不可见拖拽死区.
     var isReorderExcluded: Bool = true
+    /// C287: 上报视觉整圈收尾状态, 让悬停显隐槽保持可见直到整圈停稳.
+    var onVisualSpinningChange: ((Bool) -> Void)? = nil
 
     @Environment(\.theme) private var theme
 
@@ -459,21 +460,19 @@ struct ProviderRefreshButton: View {
 
     var body: some View {
         Button(action: action) {
-            Group {
-                if showsProgress {
-                    ProgressView()
-                        .controlSize(.small)
-                } else {
-                    Image(systemName: "arrow.clockwise")
-                        .font(.system(size: 10, weight: .semibold))
-                }
-            }
+            FullTurnSpinningIcon(
+                systemName: "arrow.clockwise",
+                isSpinning: showsProgress,
+                panelVisible: panelVisible,
+                font: .system(size: 10, weight: .semibold),
+                onVisualSpinningChange: onVisualSpinningChange
+            )
             .frame(width: 14, height: 14)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .foregroundStyle(theme.quiet)
-        // 进行中保留进度指示原色; 其余禁用态降透明度给出明确不可点反馈.
+        // 进行中保留图标原色; 其余禁用态降透明度给出明确不可点反馈.
         .opacity(presentation.isEnabled || presentation.showsProgress ? 1 : 0.45)
         .disabled(!presentation.isEnabled)
         .accessibilityLabel(presentation.accessibilityLabel)

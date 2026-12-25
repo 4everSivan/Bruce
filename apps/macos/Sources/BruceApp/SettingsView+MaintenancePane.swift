@@ -31,16 +31,6 @@ extension SettingsView {
                     .fluentButton()
                     .accessibilityHint("选择位置保存 token 用量与花费统计 CSV")
                 }
-                if let dataActionMessage {
-                    Text(dataActionMessage)
-                        .font(.system(size: 11.5))
-                        .foregroundStyle(SettingsDemoTokens.text2)
-                        .padding(.horizontal, 14)
-                        .padding(.vertical, 10)
-                        .overlay(alignment: .top) {
-                            SettingsDemoTokens.separator.frame(height: 1)
-                        }
-                }
             }
 
             paneCaption("诊断")
@@ -56,6 +46,7 @@ extension SettingsView {
                         }
                     }
                     .fluentButton()
+                    .disabled(diagnosticExportActive)
                     .accessibilityHint("显示导出前的脱敏 JSON 内容")
                 }
                 FluentRow("导出诊断包", sub: "不含凭证与业务数据", divided: true) {
@@ -63,7 +54,13 @@ extension SettingsView {
                         exportDiagnostics()
                     }
                     .fluentButton()
+                    .disabled(diagnosticExportActive)
                     .accessibilityHint("选择位置保存不含业务数据的 ZIP 文件")
+                }
+                if diagnosticExportActive,
+                   let snapshot = diagnosticExportSnapshot,
+                   snapshot.isVisible {
+                    diagnosticExportProgressStage(snapshot)
                 }
             }
         }
@@ -84,10 +81,8 @@ extension SettingsView {
     func clearCache() {
         do {
             try coordinator.clearSnapshotCaches()
-            dataActionMessage = "缓存已清理"
-            model.setSettingsError(nil)
+            model.postSettingsToast("用量快照缓存已清理", tone: .ok)
         } catch {
-            dataActionMessage = nil
             model.setSettingsError("缓存清理失败")
         }
     }
@@ -112,10 +107,8 @@ extension SettingsView {
                 atomically: true,
                 encoding: .utf8
             )
-            dataActionMessage = "账单已导出"
-            model.setSettingsError(nil)
+            model.postSettingsToast("账单已导出 · \(destination.lastPathComponent)", tone: .ok)
         } catch {
-            dataActionMessage = nil
             model.setSettingsError("账单导出失败")
         }
     }
@@ -154,7 +147,45 @@ extension SettingsView {
         .frame(minWidth: 640, minHeight: 460)
     }
 
+    /// C287: 诊断包后台分阶段导出进度条 (开始 0.5s 后显现, 1s 后给出剩余时间).
+    private func diagnosticExportProgressStage(_ snapshot: ProgressETASnapshot) -> some View {
+        let percent = Int((snapshot.fraction * 100).rounded())
+        let stageTitle = diagnosticExportProgress?.stageTitle ?? "正在生成诊断包…"
+        let meta: String = if let remaining = snapshot.remainingText, !remaining.isEmpty {
+            "\(stageTitle) · \(percent)% · \(remaining)"
+        } else {
+            "\(stageTitle) · \(percent)%"
+        }
+        return VStack(alignment: .leading, spacing: 6) {
+            GeometryReader { proxy in
+                ZStack(alignment: .leading) {
+                    Color.primary.opacity(0.10)
+                    SettingsDemoTokens.accent
+                        .frame(width: proxy.size.width * snapshot.fraction)
+                        .animation(
+                            motionSuppressed ? nil : .easeOut(duration: 0.25),
+                            value: snapshot.fraction
+                        )
+                }
+                .clipShape(RoundedRectangle(cornerRadius: 2, style: .continuous))
+            }
+            .frame(height: 4)
+            Text(meta)
+                .font(.system(size: 11.5, design: .monospaced))
+                .monospacedDigit()
+                .foregroundStyle(SettingsDemoTokens.text2)
+        }
+        .padding(.horizontal, 14)
+        .padding(.top, 10)
+        .padding(.bottom, 12)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .overlay(alignment: .top) {
+            SettingsDemoTokens.separator.frame(height: 1)
+        }
+    }
+
     func exportDiagnostics() {
+        guard !diagnosticExportActive else { return }
         let panel = NSSavePanel()
         panel.allowedContentTypes = [.zip]
         panel.canCreateDirectories = true
@@ -163,12 +194,51 @@ extension SettingsView {
         guard panel.runModal() == .OK, let destination = panel.url else {
             return
         }
-        do {
-            try diagnostics.export(to: destination)
-            model.setSettingsError(nil)
-            announce("诊断包已导出")
-        } catch {
-            model.setSettingsError("诊断包导出失败, 未写入业务数据")
+        let start = ProcessInfo.processInfo.systemUptime
+        diagnosticExportActive = true
+        diagnosticExportProgress = DiagnosticExportProgress(fraction: 0.05, stageTitle: "准备导出诊断包…")
+        diagnosticExportETACalculator.reset(startedAt: start)
+        diagnosticExportSnapshot = diagnosticExportETACalculator.update(fraction: 0.05, at: start)
+
+        diagnosticExportTickTask?.cancel()
+        diagnosticExportTickTask = Task { @MainActor in
+            while !Task.isCancelled && diagnosticExportActive {
+                do {
+                    try await Task.sleep(for: .milliseconds(250))
+                } catch {
+                    break
+                }
+                guard diagnosticExportActive else { break }
+                let now = ProcessInfo.processInfo.systemUptime
+                let fraction = diagnosticExportProgress?.fraction ?? 0.05
+                diagnosticExportSnapshot = diagnosticExportETACalculator.update(
+                    fraction: fraction,
+                    at: now
+                )
+            }
+        }
+
+        Task { @MainActor in
+            defer {
+                diagnosticExportTickTask?.cancel()
+                diagnosticExportTickTask = nil
+                diagnosticExportActive = false
+                diagnosticExportProgress = nil
+                diagnosticExportSnapshot = nil
+            }
+            do {
+                try await diagnostics.exportWithProgress(to: destination) { progress in
+                    diagnosticExportProgress = progress
+                    let now = ProcessInfo.processInfo.systemUptime
+                    diagnosticExportSnapshot = diagnosticExportETACalculator.update(
+                        fraction: progress.fraction,
+                        at: now
+                    )
+                }
+                model.postSettingsToast("诊断包已导出 · \(destination.lastPathComponent)", tone: .ok)
+            } catch {
+                model.postSettingsToast("诊断包导出失败，未写入业务数据", tone: .danger)
+            }
         }
     }
 

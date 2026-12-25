@@ -60,6 +60,16 @@ private struct DiagnosticReport: Codable {
     let snapshots: [DiagnosticSnapshotSummary]
 }
 
+package struct DiagnosticExportProgress: Equatable, Sendable {
+    package let fraction: Double
+    package let stageTitle: String
+
+    package init(fraction: Double, stageTitle: String) {
+        self.fraction = min(max(fraction, 0), 1)
+        self.stageTitle = stageTitle
+    }
+}
+
 package enum DiagnosticExportError: Error, Equatable {
     case sensitiveContent
     case archiveFailed
@@ -70,6 +80,12 @@ package enum DiagnosticExportError: Error, Equatable {
 protocol DiagnosticArchiving {
     func archive(directory: URL, to destination: URL) throws
     func expand(archive: URL, to destination: URL) throws
+}
+
+/// 供 `exportWithProgress` 将串行归档任务转移到后台线程的 Sendable 包装.
+/// 安全性: 生产实现 `SystemDiagnosticArchiver` 为无状态值类型, 测试替身仅由单次导出任务串行访问.
+private struct UncheckedArchiverBox: @unchecked Sendable {
+    let value: any DiagnosticArchiving
 }
 
 struct SystemDiagnosticArchiver: DiagnosticArchiving {
@@ -242,6 +258,48 @@ package final class DiagnosticService: ObservableObject {
     }
 
     package func export(to destination: URL) throws {
+        let report = try reportData()
+        try Self.writeAndVerifyArchive(
+            report: report,
+            destination: destination,
+            fileManager: fileManager,
+            archiver: archiver
+        )
+    }
+
+    /// 后台分阶段导出诊断包 (C287): 保持与同步 `export(to:)` 同等脱敏与回检契约,
+    /// 将文件打包与解包回检移出主线程并回调阶段进度, 避免主线程卡顿.
+    package func exportWithProgress(
+        to destination: URL,
+        onProgress: @escaping @MainActor (DiagnosticExportProgress) -> Void
+    ) async throws {
+        onProgress(DiagnosticExportProgress(fraction: 0.12, stageTitle: "正在汇总模块与快照状态…"))
+        let report = try reportData()
+        onProgress(DiagnosticExportProgress(fraction: 0.35, stageTitle: "正在执行脱敏检查与归档…"))
+        let archiverBox = UncheckedArchiverBox(value: self.archiver)
+        try await Task.detached(priority: .userInitiated) {
+            try Self.writeAndVerifyArchive(
+                report: report,
+                destination: destination,
+                fileManager: .default,
+                archiver: archiverBox.value,
+                onStage: { fraction, title in
+                    Task { @MainActor in
+                        onProgress(DiagnosticExportProgress(fraction: fraction, stageTitle: title))
+                    }
+                }
+            )
+        }.value
+        onProgress(DiagnosticExportProgress(fraction: 1.0, stageTitle: "诊断包导出完成"))
+    }
+
+    private nonisolated static func writeAndVerifyArchive(
+        report: Data,
+        destination: URL,
+        fileManager: FileManager,
+        archiver: any DiagnosticArchiving,
+        onStage: ((Double, String) -> Void)? = nil
+    ) throws {
         guard destination.isFileURL,
               destination.pathExtension.lowercased() == "zip" else {
             throw DiagnosticExportError.invalidDestination
@@ -266,7 +324,6 @@ package final class DiagnosticService: ObservableObject {
                 withIntermediateDirectories: true,
                 attributes: [.posixPermissions: 0o700]
             )
-            let report = try reportData()
             let readme = Data(
                 """
                 Bruce 诊断包
@@ -278,12 +335,17 @@ package final class DiagnosticService: ObservableObject {
             guard !DiagnosticContentPolicy.containsSensitiveContent(readme) else {
                 throw DiagnosticExportError.sensitiveContent
             }
-            try writePrivate(report, to: packageURL.appendingPathComponent(
-                "report.json"
-            ))
-            try writePrivate(readme, to: packageURL.appendingPathComponent(
-                "README.txt"
-            ))
+            try writePrivateStatic(
+                report,
+                to: packageURL.appendingPathComponent("report.json"),
+                fileManager: fileManager
+            )
+            try writePrivateStatic(
+                readme,
+                to: packageURL.appendingPathComponent("README.txt"),
+                fileManager: fileManager
+            )
+            onStage?(0.60, "正在压缩诊断归档…")
             try archiver.archive(
                 directory: packageURL,
                 to: temporaryArchive
@@ -291,6 +353,7 @@ package final class DiagnosticService: ObservableObject {
             guard fileManager.fileExists(atPath: temporaryArchive.path) else {
                 throw DiagnosticExportError.archiveFailed
             }
+            onStage?(0.82, "正在解包回检脱敏完整性…")
             let verificationURL = temporaryRoot.appendingPathComponent(
                 "verification",
                 isDirectory: true
@@ -304,7 +367,7 @@ package final class DiagnosticService: ObservableObject {
                 archive: temporaryArchive,
                 to: verificationURL
             )
-            try validateExpandedArchive(at: verificationURL)
+            try validateExpandedArchiveStatic(at: verificationURL, fileManager: fileManager)
             if fileManager.fileExists(atPath: destination.path) {
                 _ = try fileManager.replaceItemAt(
                     destination,
@@ -402,7 +465,11 @@ package final class DiagnosticService: ObservableObject {
         return data
     }
 
-    private func writePrivate(_ data: Data, to url: URL) throws {
+    private nonisolated static func writePrivateStatic(
+        _ data: Data,
+        to url: URL,
+        fileManager: FileManager
+    ) throws {
         try data.write(to: url, options: .atomic)
         try fileManager.setAttributes(
             [.posixPermissions: 0o600],
@@ -410,7 +477,10 @@ package final class DiagnosticService: ObservableObject {
         )
     }
 
-    private func validateExpandedArchive(at root: URL) throws {
+    private nonisolated static func validateExpandedArchiveStatic(
+        at root: URL,
+        fileManager: FileManager
+    ) throws {
         guard let enumerator = fileManager.enumerator(
             at: root,
             includingPropertiesForKeys: [

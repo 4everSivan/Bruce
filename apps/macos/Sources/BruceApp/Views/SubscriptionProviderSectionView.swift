@@ -33,6 +33,8 @@ struct SubscriptionProviderSectionView: View {
     @Environment(\.motionSuppressed) private var motionSuppressed
     @State private var expanded: Bool
     @State private var isSectionHovered: Bool = false
+    /// C287: 刷新图标正在补完最后一圈 (640ms) 期间保持悬停槽展开, 避免转到一半收起裁切.
+    @State private var isRefreshVisuallySpinning: Bool = false
     /// T54: 多账号展开态可由外层持有 (仪表盘订阅卡可据此渲染一致的浮出副本);
     /// nil 时退回内部 `@State`.
     private let expandedBinding: Binding<Bool>?
@@ -189,10 +191,10 @@ struct SubscriptionProviderSectionView: View {
         }
     }
 
-    /// C283: 悬停折叠显隐 — 刷新进行中常显（移开鼠标也保持可见直到完成），
+    /// C283 / C287: 悬停折叠显隐 — 刷新进行中或整圈收尾期间常显（移开鼠标也保持可见直到停稳），
     /// 其余仅在非浮出、非拖动且悬停本卡时展开，未触碰时宽收为 0 不留尾空隙.
     private func showsRefreshSlot(for control: ProviderRefreshControl) -> Bool {
-        if control.presentation.showsProgress {
+        if control.presentation.showsProgress || isRefreshVisuallySpinning {
             return true
         }
         guard !isFloatingPreview, !isDraggingAny else { return false }
@@ -241,7 +243,10 @@ struct SubscriptionProviderSectionView: View {
                         presentation: refreshControl.presentation,
                         action: refreshControl.action,
                         panelVisible: panelVisible,
-                        isReorderExcluded: showsRefresh
+                        isReorderExcluded: showsRefresh,
+                        onVisualSpinningChange: { spinning in
+                            isRefreshVisuallySpinning = spinning
+                        }
                     )
                     .padding(.leading, leadingGap)
                     .frame(width: showsRefresh ? (14 + leadingGap) : 0, alignment: .trailing)

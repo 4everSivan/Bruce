@@ -1,0 +1,155 @@
+{
+  "$schema": "adflow-change-card-v1",
+  "id": "C287",
+  "title": "macOS 前端异步反馈与加载交互选择性优化（Spinner/Skeleton/Progress/Optimistic）",
+  "version": "0.21.0",
+  "created": "2026-12-25",
+  "type": "Enhancement",
+  "status": "closed",
+  "branch": "fix/C287-frontend-async-feedback-patterns",
+  "is_hotfix": false,
+  "handoff": {
+    "tested": {
+      "snapshot": "0debb5c6335e6a2411f784f8c25ee26ae997a4fabcc2b4fa0f9d2772c3fc58f2",
+      "run_id": "local-20261225-124739",
+      "checks": "b8b8600055fd174b6cea694bb956b4115f18741eca70421f71b93ee6ecbe55c8",
+      "head": "1988264c545d0a6405c03bd12817acf56372eaa6"
+    },
+    "next_action": "同步 verified、回写 CHANGELOG、同步 closed 并合入本地 main",
+    "blockers": [],
+    "unverified": [],
+    "ruled_out": [
+      "Swift 6 strict concurrency 与 Result Failure 约束 — 引入 OptimisticSaveError 与 UncheckedArchiverBox 后全量构建零新增警告",
+      "看板 repeatForever 守卫回归 — FullTurnSpinningIcon 以有限 640ms 整圈步进替代原 repeatForever，看板循环动画降为 0",
+      "看板底栏 Toast 遮挡底卡内容 — 已迁至 actionFooter 正中空位 (maxWidth: 204pt, .overlay(alignment: .center)) 并加源码守卫"
+    ],
+    "pending_decisions": [],
+    "checkpoint": {
+      "branch": "fix/C287-frontend-async-feedback-patterns",
+      "head": "288d75cc1e8ad1d6fbba63818566ba680fc1bdd6",
+      "snapshot": "0debb5c6335e6a2411f784f8c25ee26ae997a4fabcc2b4fa0f9d2772c3fc58f2"
+    },
+    "retired_run_ids": [
+      "local-20261225-121807"
+    ],
+    "accepted": "fae6a49172215b1a2dcf3b82e192b39a05542939736d1db2c49efc5324cf20a1"
+  },
+  "target": {
+    "module": "apps/macos（BruceAppCore 异步反馈策略内核/Toast 通道/诊断阶段导出；BruceApp 统一反馈原语、菜单栏看板刷新按钮与轻 Toast、设置中心请求日志骨架屏/维护页进度与 ETA/出口探测/价格同步/工作台重扫/订阅与通用开关乐观更新；NativeLifecycleHarness）",
+    "design_doc": "docs/devel/design/00-系统总体设计.md",
+    "design_topic": "SystemOverview",
+    "design_version": {
+      "commit": "0dc079d913a1312bb13d1a80dcee2e3940c84dc9",
+      "date": "2026-12-25"
+    }
+  },
+  "related": [
+    {
+      "id": "C111",
+      "reason": "奠定设置中心统一悬浮胶囊 SettingsFloatingToastView 规格，本卡打通其 ok/info/warn/danger 全语义通道"
+    },
+    {
+      "id": "C233",
+      "reason": "确立看板禁装饰动效与门控原则，本卡用有限整圈 640ms 旋转替代最后残留的 repeatForever，保持零装饰回流"
+    },
+    {
+      "id": "C283",
+      "reason": "确立订阅卡悬停刷新按钮与平滑量条动效，本卡升级按钮图标为按下即转、至少 640ms 整圈落定并协同悬停显隐"
+    }
+  ],
+  "why": "全量扫描 Bruce 前端交互后，存在以下典型异步反馈缺口：刷新/同步/探测按钮或直接换为裸 ProgressView 或停在任意角度硬切，且手动完成后缺乏轻量 Toast 反馈；请求日志表加载 0ms 即白屏闪现 ProgressView；软件更新下载与诊断包导出缺乏 0.5s 延迟门控与 1s 剩余时间估算（诊断导出还在主线程同步阻塞）；部分高成功率可回退的设置开关失败时缺乏整行轻抖与原地重试。按四模式（Spinner/Skeleton/Progress/Optimistic）及推荐时间参数做选择性落地，同时严守 fail-closed 安全边界与双端对拍契约。",
+  "not_doing": [
+    "不对菜单栏看板卡片、模型用量工作台图表等基于内存缓存 0 延迟渲染的区域强加骨架屏（避免无谓闪动并守住 C233 看板禁扫光守卫）",
+    "不对凭据保存/验证、OAuth/PKCE 登录、移除服务/账号、授权与隐私、清理缓存及 setInterfaceStyle（T50 先落盘再发布守卫）使用乐观更新（严格保持 fail-closed）",
+    "不改动 Windows 前端（apps/win/src）、被动展示型 Web 小组件（apps/widget/index.html）及静态官网（website/），但严格保持双端共享 parity fixture（update-copy-parity / pricing-sync-parity / u_settings_copy）100% 兼容"
+  ],
+  "changes": [
+    {
+      "scope": "BruceAppCore 异步反馈策略内核、多语义 Toast 通道与诊断异步分阶段导出",
+      "before": "各视图各自硬编码 ProgressView 或 1s repeatForever，无统一 300ms/500ms 加载门槛、640ms 整圈停止、0.5s/1s 进度 ETA 与 6px 乐观失败抖动策略；AppModel 只有 settingsErrorMessage 警告通道；DiagnosticService.export 仅同步执行且无阶段进度回调",
+      "after": "新增 FeedbackMotionPolicy（常量单一真源、LoadingVisibilityGate 300ms 门槛+500ms 最短保持、SpinnerTurnPolicy 640ms 整圈计算、ProgressETACalculator 0.5s 显露+1s 后 EMA 剩余时间估算、OptimisticShakeCurve 6px 阻尼水平抖动）；AppModel 保留 settingsErrorMessage 兼容并新增四语义 settingsToast 与手动刷新 dashboardToast；DiagnosticService 保留同步 export(to:) 并新增后台分阶段 exportWithProgress",
+      "impact": "BruceAppCore 与全部 macOS 视图层"
+    },
+    {
+      "scope": "Spinner + Toast（看板与设置中心短时刷新/同步/探测）",
+      "before": "底栏刷新使用 repeatForever 停在任意角度；订阅卡定向刷新、Agent 卡刷新、出口线路探测将按钮替换为裸 ProgressView；请求日志刷新、工作台重新检查、价格表同步与软件更新检查按钮无原地旋转，手动操作完成后缺少轻量 Toast（工作台导出使用阻塞 Alert，维护页硬插文字撑高卡片）",
+      "after": "统一接入 FullTurnSpinningIcon（按下即转、至少转满 1 圈 640ms、精准停在 360° 整圈，零 repeatForever/Timer，遵守 panelVisible 与 motionSuppressed 门控）；手动操作完成后通过四语义悬浮 Toast（SettingsFloatingToastView / 看板底栏正中空位 DashboardFloatingToastPill，不遮挡上方卡片且零高度抖动）轻量告知结果，后台自动刷新仍保持静默；替换工作台导出 Alert 与维护页撑高文案",
+      "impact": "MenuBarViews、SubscriptionCardComponents、SubscriptionProviderSectionView、HourlyLineCard、RequestLogView、PricingCatalogSyncCard、EgressSettingsCard、AgentUsageWorkbenchView、SoftwareUpdateCard、WelcomeOnboardingView"
+    },
+    {
+      "scope": "Skeleton（设置中心请求日志明细/供应商汇总/模型汇总三页签）",
+      "before": "首次加载或空表重查在 0ms 即整块切为裸 ProgressView(\"正在加载…\")，快查闪屏且列表出现生硬",
+      "after": "仅用户触发查询接入 300ms 门槛 + 500ms 最短保持的同列宽 34pt 行高骨架屏（1.2s 平滑扫光，motionSuppressed 下静态占位），真实内容到达后可视区按 40ms 间隔逐行原位替换，后台静默刷新不触发骨架屏",
+      "impact": "RequestLogView、RequestLogStatsTableView、RequestLogViewModel"
+    },
+    {
+      "scope": "Progress（软件更新下载与诊断包导出 0.5s 显现 + 1s 剩余时间）",
+      "before": "软件更新下载 0ms 立即显露进度条且无剩余时间估算；诊断包导出在主线程同步阻塞且无进度/完成视觉反馈",
+      "after": "软件更新下载与诊断包导出共用 ProgressETACalculator：开始约 0.5s 后才展开进度区，满 1s 后平滑附加「剩余约 X 秒/分」估算（严格不改变 UpdatePresentation.downloadMeta 双端对拍输出）；诊断包导出移至后台分阶段执行并在完成后弹 Toast",
+      "impact": "SoftwareUpdateCard、SettingsView+MaintenancePane、Diagnostics"
+    },
+    {
+      "scope": "Optimistic（高成功率可回退开关：订阅启用、开机自启动、仅显示图标与欢迎页一键导入）",
+      "before": "切换开关失败时直接硬弹回原态并仅在窗口顶部提示，对应行无局部反馈和原地重试；欢迎页导入按钮盲目置已导入无回退",
+      "after": "点击即刻显示目标状态并在后台落盘/调用系统 API；失败时自动退回原态、触发整行 6px 轻微水平抖动（motionSuppressed 下跳过抖动）并在该行原地展示原因与「重试」按钮",
+      "impact": "SettingsView+SubscriptionPane、SettingsView+GeneralPane、WelcomeOnboardingView、OnboardingCoordinator、SubscriptionService"
+    }
+  ],
+  "design": {
+    "modified": false
+  },
+  "verification": {
+    "result": true,
+    "run_id": "local-20261225-124739",
+    "user_quote": "确认验收合并到本地主分支，并清理分支，清理掉打包产生的所有缓存文件和临时文件，以及demo文件",
+    "signoff": "antigravity",
+    "signoff_run_id": "local-20261225-124739",
+    "checks": [
+      {
+        "item": "全量自动化验证",
+        "true_if": "zsh scripts/verify-local.sh 退出码 0，Rust/Swift 20 个 XCTest 套件/Fixture/双端文案与对拍测试全部通过，包含本卡新增的异步反馈策略单元测试与源码守卫",
+        "false_if": "任一构建、单测、clippy、双端对拍或文案门禁失败",
+        "evidence": "2026-12-25 12:47 执行 zsh scripts/verify-local.sh Exit 0（RUN_ID=local-20261225-124739，日志 local/C287-verify-local-r2.log）：Rust fmt/test/clippy 通过；Collector fixture 53 文件 0 泄密；Windows 前端 142/142 与对拍测试通过；Swift 构建 0 新增警告且 20 个 XCTest 套件全绿（含 NativeLifecycleHarness 33/33、SoftwareUpdateHarness 52/52、PricingCatalogSyncHarness 13/13、DiagnosticsHarness 8/8、PanelViewModelHarness 76/76、BruceOnboardingCoreHarness 188/188）；Widget 性能 5/5；顶层 Node 契约 36/36 全绿",
+        "result": true
+      },
+      {
+        "item": "四模式参数与状态机精确单元测试",
+        "true_if": "NativeLifecycleHarness 覆盖 300ms/500ms 加载门槛状态机、640ms 整圈停止计算、1.2s 扫光/40ms 逐行替换参数、0.5s/1s 进度显露与 ETA 格式化、6px 阻尼抖动曲线、四态 Toast 通道与零 repeatForever 看板源码守卫",
+        "false_if": "任一边界断言失败或看板引入未授权循环动画/装饰动效",
+        "evidence": "NativeLifecycleHarness 33/33 全部通过（local/C287-verify-local-r2.log）：asyncFeedbackMotionAndIntegrationGuards 验证了全部 9 项推荐参数常量、LoadingVisibilityGate 300ms 门槛/500ms 最短保持与代次隔离、SpinnerTurnPolicy 640ms 整圈停止计划、SkeletonRevealPolicy 40ms 错峰与 12 行上限、ProgressETACalculator 0.5s 显现/1.0s ETA 与格式化、OptimisticShakeCurve ±6px 首峰归零曲线、AppModel 四态 Toast 兼容、看板底栏正中空位 Toast 挂载守卫与全部视图源码集成守卫；decorativeDashboardMotionStaysRemoved 确认看板视图零 repeatForever",
+        "result": true
+      },
+      {
+        "item": "相邻功能、安全边界与双端对拍不回归",
+        "true_if": "UpdatePresentation.downloadMeta 与 PricingCatalogPresentation 双端对拍测试全绿；settingsErrorMessage 与 DiagnosticsHarness 原有行为兼容；T50 setInterfaceStyle 先落盘再发布、C278 凭据配置 fail-closed 与 C281 文案消噪测试全部保持通过",
+        "false_if": "任一既有对拍用例、fail-closed 安全守卫或文案回归失败",
+        "evidence": "SoftwareUpdateHarness 52/52（42 项 parity 断言全绿）、PricingCatalogSyncHarness 13/13（51 项 parity 断言全绿）、DiagnosticsHarness 8/8、SubscriptionCredentialsHarness 43/43、NativeLifecycleHarness T50/C233/C283/C284/T55 全部源码守卫通过、tests/unit/u_settings_copy.test.mjs UT-settings_copy-001/002/003 全绿",
+        "result": true
+      }
+    ]
+  },
+  "sync": {
+    "design_pinned": false,
+    "commit": "ba495ae83bcfa9984cf5fb6c9a4872616c68d28d",
+    "tag": ""
+  },
+  "seal": {
+    "contract": 1,
+    "status": "closed",
+    "at": "2026-12-25",
+    "rejections": 0,
+    "digest": "8734be5b06741190df2fe7bbc596ef30b018544bb3f6262343955b1b56fa9d20"
+  },
+  "gate": {
+    "tool": "adflow-verify",
+    "version": "1.11.0",
+    "ran_at": "2026-12-25",
+    "exit_code": 0,
+    "from_status": "verified",
+    "target_status": "closed",
+    "signed_quote": "确认验收合并到本地主分支，并清理分支，清理掉打包产生的所有缓存文件和临时文件，以及demo文件",
+    "signed_rejection_count": 0,
+    "input_digest": "fe0478753b28694a16a9cbbf009139f819734f7b5c91e389750460c0ba1b9ed3",
+    "snapshot": "3122915072613cb1434c8096a5c674742f61fc570db5486d0738dfed9cc4d94f"
+  }
+}

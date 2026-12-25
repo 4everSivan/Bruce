@@ -6,7 +6,8 @@
     "SystemOverview": {
       "design_doc": "docs/devel/design/00-系统总体设计.md",
       "changes": [
-        "C286"
+        "C286",
+        "C287"
       ]
     },
     "MenuBarIndicator": {
@@ -163,6 +164,14 @@
       "version": "0.21.0",
       "branch": "fix/C286-collector-sqlite-foundation",
       "file": "docs/devel/change/C286.json",
+      "topic": "SystemOverview"
+    },
+    "C287": {
+      "status": "closed",
+      "title": "macOS 前端异步反馈与加载交互选择性优化（Spinner/Skeleton/Progress/Optimistic）",
+      "version": "0.21.0",
+      "branch": "fix/C287-frontend-async-feedback-patterns",
+      "file": "docs/devel/change/C287.json",
       "topic": "SystemOverview"
     }
   }

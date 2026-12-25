@@ -41,24 +41,7 @@ extension AppearancePreference {
     }
 }
 
-/// 刷新进行中的旋转指示. 仅在刷新时挂载, onAppear 启动无限旋转,
-/// 刷新结束视图移除即停止.
-private struct SpinningRefreshIcon: View {
-    @Environment(\.motionSuppressed) private var motionSuppressed
-    @State private var rotation = 0.0
-
-    var body: some View {
-        Image(systemName: "arrow.clockwise")
-            .rotationEffect(.degrees(rotation))
-            .onAppear {
-                // C145: 抑制动效时停在静态图标, 不挂无限循环.
-                guard !motionSuppressed else { return }
-                withAnimation(.linear(duration: 1).repeatForever(autoreverses: false)) {
-                    rotation = 360
-                }
-            }
-    }
-}
+// C287: 底栏与卡内刷新图标统一收口至 `FullTurnSpinningIcon` (640ms/圈, 至少转满一圈并停在整圈, 零 repeatForever).
 
 /// 菜单栏看板面板: 纵向卡片 (按 PanelViewModel 非 nil 渲染) + 底栏.
 /// 卡片栈包 ScrollView: 内容超出屏幕可用高度时封顶出滚动条, 不足时高度自适应;
@@ -776,13 +759,13 @@ struct MenuBarDashboardView: View {
                 Label {
                     Text("刷新")
                 } icon: {
-                    // 面板隐藏期间不渲染旋转图标: repeatForever 动画在
-                    // orderOut 的窗口里仍逐帧驱动 (见 panelVisible 注释).
-                    if refreshing, model.dashboardPanelVisible {
-                        SpinningRefreshIcon()
-                    } else {
-                        Image(systemName: "arrow.clockwise")
-                    }
+                    // C287: 按下即转, 至少转满 640ms 整圈并停在整圈; 面板隐藏或抑制动效时不转.
+                    FullTurnSpinningIcon(
+                        systemName: "arrow.clockwise",
+                        isSpinning: refreshing,
+                        panelVisible: model.dashboardPanelVisible,
+                        font: .system(size: 12, weight: .medium)
+                    )
                 }
             }
             .keyboardShortcut("r", modifiers: .command)
@@ -816,6 +799,24 @@ struct MenuBarDashboardView: View {
         .padding(.horizontal, 10)
         .padding(.vertical, 8)
         .panelGlassButtonStyle()
+        .overlay(alignment: .center) {
+            // C287: 手动刷新完成提示居中置于底栏左右按钮中间空位, 完全不遮挡卡片内容且零高度抖动.
+            if let toast = model.dashboardToast, model.dashboardPanelVisible {
+                DashboardFloatingToastPill(
+                    notification: toast,
+                    panelVisible: model.dashboardPanelVisible,
+                    onDismiss: {
+                        withAnimation(motionSuppressed ? nil : .easeOut(duration: 0.18)) {
+                            model.clearDashboardToast()
+                        }
+                    }
+                )
+                .id(toast.id)
+                .frame(maxWidth: 204)
+                .transition(.opacity.combined(with: .scale(scale: 0.94)))
+            }
+        }
+        .animation(motionSuppressed ? nil : .easeOut(duration: 0.18), value: model.dashboardToast?.id)
     }
 }
 

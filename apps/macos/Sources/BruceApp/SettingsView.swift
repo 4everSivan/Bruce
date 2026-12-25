@@ -40,11 +40,26 @@ struct SettingsView: View {
     @State var didEvaluateKeychainAccessGuide = false
     // 外部 CLI 来源由独立 sheet 管理, 避免在通用页内堆叠两个开关.
     @State var showsExternalKeychainSourceManager = false
-    // 数据管理: 清理确认与操作反馈
+    // 数据管理: 清理确认
     @State var showsClearCacheConfirm = false
-    @State var dataActionMessage: String?
-    /// 统一悬浮错误胶囊状态 (C111: 零抖动、4s倒计时、手动✕关闭、Tab切换自动失效)
-    @State private var activeToastMessage: String?
+    /// 维护页诊断包异步导出进度状态 (C287: 0.5s 显露 + 1s 剩余时间)
+    @State var diagnosticExportProgress: DiagnosticExportProgress?
+    @State var diagnosticExportSnapshot: ProgressETASnapshot?
+    @State var diagnosticExportActive = false
+    @State var diagnosticExportETACalculator = ProgressETACalculator()
+    @State var diagnosticExportTickTask: Task<Void, Never>?
+    /// 通用页 / 订阅页乐观更新行级失败反馈 (C287: 6px 水平轻抖 + 原地重试)
+    @State var subscriptionToggleOverrides: [SubscriptionProviderID: Bool] = [:]
+    @State var subscriptionToggleFailures: [SubscriptionProviderID: OptimisticRowFailure] = [:]
+    @State var subscriptionToggleRetryTargets: [SubscriptionProviderID: Bool] = [:]
+    @State var launchAtLoginOptimistic: Bool?
+    @State var launchAtLoginFailure: OptimisticRowFailure?
+    @State var launchAtLoginRetryTarget: Bool?
+    @State var menuBarIconOnlyOptimistic: Bool?
+    @State var menuBarIconOnlyFailure: OptimisticRowFailure?
+    @State var menuBarIconOnlyRetryTarget: Bool?
+    /// 统一悬浮胶囊状态 (C111 / C287: 零抖动、4s倒计时、四语义 tone、Tab切换自动失效)
+    @State private var activeToast: FeedbackToastNotification?
     @State var highlightEgressSettings = false
 
     /// 侧边栏分类由 BruceAppCore.SettingsCategory 提供 (C157: 空态 CTA 深链复用).
@@ -77,18 +92,19 @@ struct SettingsView: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .background(SettingsDemoTokens.window)
                 .overlay(alignment: .top) {
-                    // 统一悬浮极客高斯胶囊 (C111: 绝对 0px 布局抖动，8pt圆角 + 42pt高 + 420pt固定宽)
-                    if let message = activeToastMessage {
+                    // 统一悬浮极客高斯胶囊 (C111 / C287: 绝对 0px 布局抖动，四语义 tone + 4s 环形倒计时)
+                    if let toast = activeToast {
                         SettingsFloatingToastView(
-                            message: message,
-                            tone: .warn,
+                            message: toast.message,
+                            tone: SettingsFloatingToastView.ToastTone(toast.tone),
                             onDismiss: {
                                 withAnimation(motionSuppressed ? nil : .easeInOut(duration: 0.2)) {
-                                    activeToastMessage = nil
-                                    model.setSettingsError(nil)
+                                    activeToast = nil
+                                    model.clearSettingsToast()
                                 }
                             }
                         )
+                        .id(toast.id)
                         .padding(.top, 14)
                         .transition(.asymmetric(
                             insertion: .move(edge: .top).combined(with: .opacity),
@@ -116,24 +132,24 @@ struct SettingsView: View {
         .sheet(isPresented: $showsDiagnosticsPreview) {
             diagnosticsPreviewSheet
         }
-        .onChange(of: model.settingsErrorMessage) { _, message in
-            if let message {
-                announce(message)
+        .onChange(of: model.settingsToast) { _, toast in
+            if let toast {
+                announce(toast.message)
                 withAnimation(motionSuppressed ? nil : .spring(response: 0.35, dampingFraction: 0.75)) {
-                    activeToastMessage = message
+                    activeToast = toast
                 }
             } else {
                 withAnimation(motionSuppressed ? nil : .easeInOut(duration: 0.2)) {
-                    activeToastMessage = nil
+                    activeToast = nil
                 }
             }
         }
         .onChange(of: category) { _, _ in
             // Tab 切换自动清除当前页面的瞬时提示，杜绝跨 Tab 污染 (C111)
-            if activeToastMessage != nil {
+            if activeToast != nil {
                 withAnimation(motionSuppressed ? nil : .easeInOut(duration: 0.15)) {
-                    activeToastMessage = nil
-                    model.setSettingsError(nil)
+                    activeToast = nil
+                    model.clearSettingsToast()
                 }
             }
         }
@@ -150,8 +166,10 @@ struct SettingsView: View {
             consumeRequestedCategory()
             presentKeychainAccessGuideIfNeeded()
             coordinator.refreshLaunchAtLoginStatus()
-            if let initialError = model.settingsErrorMessage {
-                activeToastMessage = initialError
+            if let initialToast = model.settingsToast {
+                activeToast = initialToast
+            } else if let initialError = model.settingsErrorMessage {
+                activeToast = FeedbackToastNotification(message: initialError, tone: .warn)
             }
         }
     }

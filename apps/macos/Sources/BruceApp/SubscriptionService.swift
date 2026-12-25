@@ -984,18 +984,55 @@ final class SubscriptionService {
 
     /// enabled 开关: 只有凭证已配置才允许开启; 保存失败不变更 (fail-closed).
     func setSubscriptionProviderEnabled(
-    _ id: SubscriptionProviderID, _ enabled: Bool
+        _ id: SubscriptionProviderID, _ enabled: Bool
     ) {
+        _ = setSubscriptionProviderEnabledResult(id, enabled)
+    }
+
+    /// C287: 返回结构化结果供设置行乐观更新回滚与原地重试使用 (底层仍严守 fail-closed).
+    @discardableResult
+    func setSubscriptionProviderEnabledResult(
+        _ id: SubscriptionProviderID,
+        _ enabled: Bool,
+        postErrorToModel: Bool = true
+    ) -> Result<Void, OptimisticSaveError> {
         if enabled {
             guard credentialConfigured(id) else {
-                model.setSettingsError("请先配置 \(id.displayName) 凭证再启用", for: id)
-                return
+                let reason = "请先配置 \(id.displayName) 凭证再启用"
+                if postErrorToModel {
+                    model.setSettingsError(reason, for: id)
+                }
+                return .failure(OptimisticSaveError(reason))
             }
         }
-        guard persistSubscription(id, mutate: { $0.enabled = enabled }) else {
-            return
+        guard let configStore else {
+            let reason = "配置存储不可用，无法保存开关状态"
+            if postErrorToModel {
+                model.setSettingsError(reason, for: id)
+            }
+            return .failure(OptimisticSaveError(reason))
         }
-        model.setSettingsError(nil)
+        var config = configStore.load() ?? OnboardingConfiguration()
+        guard var entry = config.subscriptionProviders[id.rawValue] else {
+            return .failure(OptimisticSaveError("\(id.displayName) 条目已移除"))
+        }
+        entry.enabled = enabled
+        config.subscriptionProviders[id.rawValue] = entry
+        do {
+            try configStore.save(config)
+        } catch {
+            let reason = "\(id.displayName) 开关保存失败"
+            if postErrorToModel {
+                model.setSettingsError(reason, for: id)
+            }
+            return .failure(OptimisticSaveError(reason))
+        }
+        publishSubscriptionProviders(from: config)
+        model.setSettingsError(nil, for: id)
+        if postErrorToModel {
+            model.setSettingsError(nil)
+        }
+        return .success(())
     }
 
     /// 用户调整订阅 provider 展示顺序: 持久化并发布.

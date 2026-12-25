@@ -138,6 +138,18 @@ extension SettingsView {
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 9)
+        .optimisticRowFeedback(
+            failure: subscriptionToggleFailures[id],
+            onRetry: {
+                let target = subscriptionToggleRetryTargets[id]
+                    ?? !(model.subscriptionProviders[id]?.enabled ?? false)
+                performOptimisticSubscriptionToggle(id, enabled: target)
+            },
+            onDismiss: {
+                subscriptionToggleFailures.removeValue(forKey: id)
+                subscriptionToggleRetryTargets.removeValue(forKey: id)
+            }
+        )
         .overlay(alignment: .top) {
             if divided {
                 SettingsDemoTokens.separator.frame(height: 1)
@@ -190,13 +202,16 @@ extension SettingsView {
             .foregroundStyle(tint)
     }
 
-    /// demo .r-tog: 启用开关 (绑定 Coordinator.setSubscriptionProviderEnabled).
+    /// demo .r-tog: 启用开关 (C287 乐观更新: 立即切换显示, 后台保存失败回滚 + 整行 6px 抖动 + 原地重试).
     func subscriptionEnabledToggle(_ id: SubscriptionProviderID) -> some View {
         let configured = model.subscriptionCredentialConfigured[id] ?? false
         let binding = Binding<Bool>(
-            get: { model.subscriptionProviders[id]?.enabled ?? false },
+            get: {
+                subscriptionToggleOverrides[id]
+                    ?? (model.subscriptionProviders[id]?.enabled ?? false)
+            },
             set: { enabled in
-                coordinator.setSubscriptionProviderEnabled(id, enabled)
+                performOptimisticSubscriptionToggle(id, enabled: enabled)
             }
         )
         return Toggle("", isOn: binding)
@@ -204,6 +219,35 @@ extension SettingsView {
             .controlSize(.small)
             .disabled(!configured)
             .accessibilityLabel("\(id.displayName) 启用开关")
+    }
+
+    private func performOptimisticSubscriptionToggle(
+        _ id: SubscriptionProviderID,
+        enabled: Bool
+    ) {
+        subscriptionToggleOverrides[id] = enabled
+        subscriptionToggleFailures.removeValue(forKey: id)
+        Task { @MainActor in
+            await Task.yield()
+            let result = coordinator.setSubscriptionProviderEnabledResult(
+                id,
+                enabled,
+                postErrorToModel: false
+            )
+            subscriptionToggleOverrides.removeValue(forKey: id)
+            switch result {
+            case .success:
+                subscriptionToggleRetryTargets.removeValue(forKey: id)
+                subscriptionToggleFailures.removeValue(forKey: id)
+            case .failure(let error):
+                let nextGen = (subscriptionToggleFailures[id]?.shakeGeneration ?? 0) + 1
+                subscriptionToggleRetryTargets[id] = enabled
+                subscriptionToggleFailures[id] = OptimisticRowFailure(
+                    reason: error.reason,
+                    shakeGeneration: nextGen
+                )
+            }
+        }
     }
 
     // MARK: - 统一配置弹窗 (C278)

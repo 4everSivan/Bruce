@@ -95,7 +95,8 @@ struct NativeLifecycleHarness {
         try subscriptionCardPolishAndMotionGuards()
         try egressFlagCornerBadgeSourceGuards()
         try tokenCardRedesignAndWorkbenchGuards()
-        print("Native lifecycle tests passed: 32")
+        try asyncFeedbackMotionAndIntegrationGuards()
+        print("Native lifecycle tests passed: 33")
     }
 
     /// C271 / T50: 旧风格退役、主题取值口径、Tab 页标题上移与 Hero 静态辉光的源码守卫.
@@ -979,15 +980,15 @@ struct NativeLifecycleHarness {
                 )
             }
         }
-        // 看板里唯一允许的循环动画是底栏刷新图标.
+        // C287: 底栏与卡内刷新均已升级为有限整圈 (640ms) 旋转, 看板内零 repeatForever.
         let loops = try files.reduce(into: [String: Int]()) { counts, file in
             let source = try String(contentsOf: file, encoding: .utf8)
             let count = source.components(separatedBy: ".repeatForever(").count - 1
             if count > 0 { counts[file.lastPathComponent] = count }
         }
         try expect(
-            loops == ["MenuBarViews.swift": 1],
-            "only the footer refresh spinner may loop: \(loops)"
+            loops.isEmpty,
+            "dashboard views must contain zero repeatForever loops: \(loops)"
         )
     }
 
@@ -1846,6 +1847,160 @@ struct NativeLifecycleHarness {
                 && timelineCard.contains("%.0fB")
                 && !timelineCard.contains("ScrollView(.horizontal, showsIndicators: false)"),
             "T55: TimelineChartCard 窄双栏必须采用多行折行图例、边缘防裁切防碰撞 X 轴刻度与 B 级紧凑 Y 轴刻度"
+        )
+    }
+
+    /// C287: 四模式异步反馈策略参数、状态机边界、四态 Toast 通道与选择性接入源码守卫.
+    private static func asyncFeedbackMotionAndIntegrationGuards() throws {
+        // 1. 推荐参数常量单一真源校验
+        try expect(abs(FeedbackMotionConstants.loadingDelay - 0.30) < 1e-9, "loadingDelay must be 300ms")
+        try expect(abs(FeedbackMotionConstants.loadingMinimumDisplay - 0.50) < 1e-9, "loadingMinimumDisplay must be 500ms")
+        try expect(abs(FeedbackMotionConstants.spinnerTurnDuration - 0.64) < 1e-9, "spinnerTurnDuration must be 640ms")
+        try expect(abs(FeedbackMotionConstants.skeletonDelay - 0.30) < 1e-9, "skeletonDelay must be 300ms")
+        try expect(abs(FeedbackMotionConstants.skeletonShimmerPeriod - 1.20) < 1e-9, "skeletonShimmerPeriod must be 1.2s")
+        try expect(abs(FeedbackMotionConstants.skeletonRowStagger - 0.04) < 1e-9, "skeletonRowStagger must be 40ms")
+        try expect(abs(FeedbackMotionConstants.progressRevealDelay - 0.50) < 1e-9, "progressRevealDelay must be 0.5s")
+        try expect(abs(FeedbackMotionConstants.progressETADelay - 1.00) < 1e-9, "progressETADelay must be 1.0s")
+        try expect(abs(FeedbackMotionConstants.optimisticShakeAmplitude - 6.0) < 1e-9, "optimisticShakeAmplitude must be 6px")
+
+        // 2. LoadingVisibilityGate: 300ms 门槛 + 500ms 最短保持 + 代次隔离
+        var gate = LoadingVisibilityGate()
+        let g1 = gate.begin(at: 10.0)
+        try expect(!gate.evaluateDelayElapsed(at: 10.29, generation: g1), "must not show before 300ms")
+        let quickHold = gate.end(at: 10.25, generation: g1)
+        try expect(quickHold == 0 && !gate.isVisible, "loading <300ms must never display or hold")
+
+        let g2 = gate.begin(at: 20.0)
+        try expect(gate.evaluateDelayElapsed(at: 20.30, generation: g2), "must show at 300ms")
+        try expect(gate.isVisible, "gate must be visible after 300ms")
+        // 旧代次结束调用不得影响新周期
+        try expect(gate.end(at: 20.40, generation: g1) == 0 && gate.isVisible, "stale generation must be ignored")
+        // 显现仅 150ms 就加载完毕 -> 剩余保持 350ms
+        let hold = gate.end(at: 20.45, generation: g2)
+        try expect(abs(hold - 0.35) < 1e-6 && gate.isVisible, "must hold remaining 350ms to reach 500ms minimum, got \(hold)")
+        try expect(!gate.finishHold(at: 20.75, generation: g2) && gate.isVisible, "must stay visible before 500ms")
+        try expect(gate.finishHold(at: 20.80, generation: g2) && !gate.isVisible, "must hide once 500ms elapsed")
+
+        let g3 = gate.begin(at: 30.0)
+        try expect(gate.evaluateDelayElapsed(at: 30.30, generation: g3), "g3 shows at 300ms")
+        let zeroHold = gate.end(at: 30.90, generation: g3)
+        try expect(zeroHold == 0 && !gate.isVisible, "visible >=500ms must hide immediately")
+
+        // 3. SpinnerTurnPolicy: 640ms/圈, 至少转满一圈并停在整圈
+        let p0 = SpinnerTurnPolicy.completionPlan(elapsed: 0.0)
+        try expect(p0.totalTurns == 1 && p0.targetDegrees == 360.0 && abs(p0.remainingDuration - 0.64) < 1e-6, "0ms -> 1 full turn")
+        let pFast = SpinnerTurnPolicy.completionPlan(elapsed: 0.12)
+        try expect(pFast.totalTurns == 1 && pFast.targetDegrees == 360.0 && abs(pFast.remainingDuration - 0.52) < 1e-6, "120ms -> finish first turn")
+        let pExact = SpinnerTurnPolicy.completionPlan(elapsed: 0.64)
+        try expect(pExact.totalTurns == 1 && pExact.targetDegrees == 360.0 && pExact.remainingDuration < 1e-6, "640ms -> stop on exact 1st turn")
+        let pSecond = SpinnerTurnPolicy.completionPlan(elapsed: 0.80)
+        try expect(pSecond.totalTurns == 2 && pSecond.targetDegrees == 720.0 && abs(pSecond.remainingDuration - 0.48) < 1e-6, "800ms -> finish 2nd turn")
+
+        // 4. SkeletonRevealPolicy: 40ms 逐行错峰 + 12 行上限 + 动效抑制归零
+        try expect(SkeletonRevealPolicy.rowDelay(index: 0, motionSuppressed: false) == 0, "row 0 has 0 delay")
+        try expect(abs(SkeletonRevealPolicy.rowDelay(index: 3, motionSuppressed: false) - 0.12) < 1e-9, "row 3 has 120ms delay")
+        try expect(abs(SkeletonRevealPolicy.rowDelay(index: 25, motionSuppressed: false) - 0.48) < 1e-9, "rows beyond cap clamp to 480ms")
+        try expect(SkeletonRevealPolicy.rowDelay(index: 5, motionSuppressed: true) == 0, "motionSuppressed zeroes stagger")
+
+        // 5. ProgressETACalculator: 0.5s 显露 + 1.0s 后给出平滑剩余时间
+        var tracker = ProgressETACalculator()
+        tracker.reset(startedAt: 100.0)
+        let early = tracker.update(fraction: 0.10, at: 100.25)
+        try expect(!early.isVisible && early.remainingText == nil, "progress must stay hidden before 0.5s")
+        let halfSec = tracker.update(fraction: 0.20, at: 100.55)
+        try expect(halfSec.isVisible && halfSec.remainingText == nil, "progress shows at 0.5s without ETA before 1s")
+        let oneSec = tracker.update(fraction: 0.25, at: 101.0)
+        try expect(oneSec.isVisible && oneSec.remainingSeconds != nil && oneSec.remainingText != nil, "ETA appears at 1.0s")
+        try expect(ProgressETACalculator.formatRemaining(0.4) == "即将完成", "sub-second ETA")
+        try expect(ProgressETACalculator.formatRemaining(12.2) == "剩余约 13 秒", "seconds ETA")
+        try expect(ProgressETACalculator.formatRemaining(120.0) == "剩余约 2 分钟", "exact minutes ETA")
+        try expect(ProgressETACalculator.formatRemaining(85.0) == "剩余约 1 分 25 秒", "minutes + seconds ETA")
+
+        // 6. OptimisticShakeCurve: 起点/终点归零, 首峰精确 ±6px, 全程有界
+        try expect(OptimisticShakeCurve.offset(progress: 0) == 0, "shake starts at 0")
+        try expect(OptimisticShakeCurve.offset(progress: 1) == 0, "shake ends at 0")
+        let firstPeak = OptimisticShakeCurve.offset(progress: 1.0 / 12.0)
+        try expect(abs(firstPeak - 6.0) < 1e-6, "shake first peak must be +6px, got \(firstPeak)")
+        for step in 0...100 {
+            let v = OptimisticShakeCurve.offset(progress: Double(step) / 100.0)
+            try expect(abs(v) <= 6.0 + 1e-9, "shake must stay within ±6px, got \(v)")
+        }
+
+        // 7. AppModel 四语义 Toast 通道与 settingsErrorMessage 向后兼容
+        let toastModel = AppModel()
+        toastModel.setSettingsError("测试警告")
+        try expect(
+            toastModel.settingsErrorMessage == "测试警告"
+                && toastModel.settingsToast?.message == "测试警告"
+                && toastModel.settingsToast?.tone == .warn,
+            "setSettingsError must populate both settingsErrorMessage and warn toast"
+        )
+        toastModel.postSettingsToast("保存完成", tone: .ok)
+        try expect(
+            toastModel.settingsErrorMessage == nil
+                && toastModel.settingsToast?.message == "保存完成"
+                && toastModel.settingsToast?.tone == .ok,
+            "ok toast must clear error message and publish ok tone"
+        )
+        toastModel.postDashboardToast("全部数据已刷新", tone: .ok)
+        try expect(toastModel.dashboardToast?.message == "全部数据已刷新", "dashboard toast must publish")
+        toastModel.clearDashboardToast()
+        try expect(toastModel.dashboardToast == nil, "clearDashboardToast must clear state")
+
+        // 8. 源码集成守卫
+        let macos = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+        func source(_ rel: String) throws -> String {
+            try String(contentsOf: macos.appendingPathComponent(rel), encoding: .utf8)
+        }
+        let feedbackComponents = try source("Sources/BruceApp/AsyncFeedbackComponents.swift")
+        for forbidden in [".repeatForever(", "Timer.scheduledTimer", "Timer(", "interfaceStyle ==", "case .nothing", "case .native", "case .graphite", "case .pine"] {
+            try expect(!feedbackComponents.contains(forbidden), "C287: AsyncFeedbackComponents 不得包含 \(forbidden)")
+        }
+
+        let requestLog = try source("Sources/BruceApp/Settings/RequestLogView.swift")
+        let requestLogStats = try source("Sources/BruceApp/Settings/RequestLogStatsTableView.swift")
+        try expect(
+            !requestLog.contains("ProgressView(\"正在加载…\")")
+                && !requestLogStats.contains("ProgressView(\"正在加载…\")")
+                && requestLog.contains("DelayedLoadingGateObserver")
+                && requestLog.contains("entriesSkeletonList")
+                && requestLog.contains(".skeletonRowReveal(")
+                && requestLogStats.contains("statsSkeletonList")
+                && requestLogStats.contains(".skeletonRowReveal("),
+            "C287: 请求日志三页签必须用 300ms/500ms 骨架屏与 40ms 逐行替换取代裸 ProgressView"
+        )
+
+        let updateCard = try source("Sources/BruceApp/Settings/SoftwareUpdateCard.swift")
+        let settingsRoot = try source("Sources/BruceApp/SettingsView.swift")
+        let maintenance = try source("Sources/BruceApp/SettingsView+MaintenancePane.swift")
+        try expect(
+            updateCard.contains("ProgressETACalculator")
+                && settingsRoot.contains("ProgressETACalculator")
+                && maintenance.contains("diagnosticExportETACalculator")
+                && maintenance.contains("exportWithProgress("),
+            "C287: 软件更新下载与诊断导出必须接入 0.5s/1s ProgressETACalculator"
+        )
+
+        let menuBarSrc = try source("Sources/BruceApp/MenuBarViews.swift")
+        let footerSection = menuBarSrc.components(separatedBy: "private var actionFooter:").dropFirst().first ?? ""
+        try expect(
+            footerSection.contains("DashboardFloatingToastPill(")
+                && footerSection.contains(".overlay(alignment: .center)"),
+            "C287: 看板刷新完成提示胶囊必须居中挂在 actionFooter 空位，不遮挡上方卡片"
+        )
+
+        let subPane = try source("Sources/BruceApp/SettingsView+SubscriptionPane.swift")
+        let genPane = try source("Sources/BruceApp/SettingsView+GeneralPane.swift")
+        let welcome = try source("Sources/BruceApp/WelcomeOnboardingView.swift")
+        try expect(
+            subPane.contains(".optimisticRowFeedback(")
+                && genPane.contains(".optimisticRowFeedback(")
+                && welcome.contains(".optimisticRowFeedback("),
+            "C287: 选择性高成功率开关与导入行必须接入 optimisticRowFeedback (6px 轻抖 + 原地重试)"
         )
     }
 }

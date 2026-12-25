@@ -54,11 +54,12 @@ final class ApplicationBootstrap {
     func startIfNeeded() async -> Bool {
         guard !started else { return false }
         started = true
-        scheduler.onStatusChange = { [weak model] module, runState, detail in
+        scheduler.onStatusChange = { [weak model, weak coordinator] module, runState, detail in
             model?.setStatus(
                 ModuleStatus(state: runState, detail: detail),
                 for: DashboardModule(module)
             )
+            coordinator?.handleDashboardModuleStatusChange(state: runState, detail: detail)
         }
         // C261: 复用 publish/载入时已校验解码的对象, 紧随其后的 onArtifactChange
         // 直接命中 AppModel 缓存, 避免主线程二次编码 + 解码。
@@ -72,7 +73,7 @@ final class ApplicationBootstrap {
         // AppModel 的 UI seam (setSubscriptionRefreshing). 只传 Bool 刷新标记,
         // 不把凭证、token 或 artifact 原始 JSON 带入 UI; 状态收敛由 AppModel
         // 的 refreshingSubscriptionProviders 集合负责 (started 进入, 终态移出).
-        scheduler.onSubscriptionRefreshState = { [weak model] provider, state in
+        scheduler.onSubscriptionRefreshState = { [weak model, weak coordinator] provider, state in
             let refreshing: Bool
             switch state {
             case .started:
@@ -81,6 +82,7 @@ final class ApplicationBootstrap {
                 refreshing = false
             }
             model?.setSubscriptionRefreshing(refreshing, for: provider)
+            coordinator?.handleSubscriptionRefreshStateChange(provider: provider, state: state)
         }
         // credentialUpdates 由 RefreshScheduler 注入的 CredentialUpdateCoordinator
         // 在 RefreshExecutionPipeline 中于 publish 前应用; 写回失败降级为 partial + 诊断.
