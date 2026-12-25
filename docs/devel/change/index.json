@@ -200,6 +200,13 @@
       "branch": "feat/C290-workbench-l1-trend-hover-card",
       "file": "docs/devel/change/C290.json",
       "topic": "AgentAnalytics"
+    },
+    "C291": {
+      "status": "closed",
+      "title": "macOS 订阅服务顶栏移除启用勾选框并协调按钮布局",
+      "version": "0.21.0",
+      "branch": "fix/C291-subscription-header-toolbar",
+      "file": "docs/devel/change/C291.json"
     }
   }
 }

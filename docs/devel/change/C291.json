@@ -1,0 +1,76 @@
+{
+  "$schema": "adflow-change-card-v1",
+  "id": "C291",
+  "title": "macOS 订阅服务顶栏移除启用勾选框并协调按钮布局",
+  "version": "0.21.0",
+  "created": "2026-12-25",
+  "type": "Enhancement",
+  "status": "closed",
+  "branch": "fix/C291-subscription-header-toolbar",
+  "handoff": {
+    "base": "b7ff6cf24ee9ecace1078157cc05b65810e6f770",
+    "tested": {
+      "snapshot": "73f56497570747665bdf4c819b45095e8395aa577708bd707cea68ea221ddf21",
+      "run_id": "local-20261225-230328",
+      "checks": "2a3432203a79e8175227f10874eddf82ac1ef44f52f8c795bb123fb7121edf22",
+      "head": "fb6aa603d8b7534ea1b24b40f23bcd22437440fb"
+    },
+    "next_action": "已关闭轻量卡 C291 并生成回执，等待用户确认合入本地 main 或按需打包安装 Bruce.app 实机目检",
+    "blockers": [],
+    "unverified": [
+      "macOS Bruce.app 安装态真机界面中订阅服务顶栏（有账号/无账号、直连/已选国旗、浅/深色外观）的最终视觉呈现尚未人工目视复核"
+    ],
+    "ruled_out": [
+      "移除订阅顶栏启用开关破坏后端 enabled 逻辑或现有测试 — 后端 applyingVerification 与 verifyProviderCredentials 仍自动维护启用态，21 个 Swift XCTest 套件（含 SubscriptionCredentials 43 项、RefreshScheduler 139 项、BruceOnboardingCore 189 项、NativeLifecycle 33 项）与 43/43 顶层 Node 契约测试全绿",
+      "改动影响 Windows 设置页或超出轻量卡 100 行范围 — git diff 仅涉及 macOS 3 个源码/测试文件共 99 行（+16/-83）及 CHANGELOG.md"
+    ],
+    "pending_decisions": [],
+    "checkpoint": {
+      "branch": "fix/C291-subscription-header-toolbar",
+      "head": "fb6aa603d8b7534ea1b24b40f23bcd22437440fb",
+      "snapshot": "73f56497570747665bdf4c819b45095e8395aa577708bd707cea68ea221ddf21"
+    }
+  },
+  "target": {},
+  "why": "macOS 设置页「订阅服务」详情顶栏最右侧的蓝色启用勾选框冗余且与相邻图标按钮/出口路线胶囊比例不协调（图标偏大、胶囊 22pt 偏矮、分隔线左右留白不对称），需移除该勾选框并统一其余控件的尺寸与间距。",
+  "changes": [
+    {
+      "before": "macOS 设置页「订阅服务」详情顶栏右侧依次排布 14pt 校验/移除图标（24×24pt，间距 4pt）、14pt 分隔线（水平内距 4pt）、22pt 出口路线胶囊（14pt 圆旗）与蓝色启用勾选框（Toggle small + 乐观更新回退状态）",
+      "after": "移除顶栏最右侧蓝色启用勾选框及相关未用乐观切换状态/方法；将校验与移除图标统一为 13pt（对齐下方账号行操作图标，24×24pt，间距 3pt），调整分隔线左右视觉留白对称（各约 11pt），并将出口路线胶囊升至 24pt 同高（16pt 同心圆旗 + 4pt 均匀留白 / 11.5pt 直连文案）；同步更新 NativeLifecycleHarness 源码守卫回归断言"
+    }
+  ],
+  "verification": {
+    "result": true,
+    "run_id": "local-20261225-230328",
+    "checks": [
+      {
+        "item": "全量验证与订阅顶栏回归守卫",
+        "true_if": "zsh scripts/verify-local.sh 全部通过（Exit 0），含 NativeLifecycleHarness 校验订阅服务顶栏已移除 subscriptionEnabledToggle 且其余测试全绿",
+        "false_if": "存在任何构建、测试、clippy 或门禁失败，或顶栏仍残留启用勾选框",
+        "evidence": "2026-12-25 23:03 在同实现树提交 fb6aa603（3 文件净改动 99 行）执行 zsh scripts/verify-local.sh 返回 Exit 0（日志 local/C291-verify-local.log，末行「Bruce 本地验证全部通过」）：Python 资产门禁 7 项自检通过、fixture 54 文件无敏感项、Windows 前端测试 142/142 通过、Rust workspace fmt/test/clippy 通过、Swift 全量构建与全部 21 个 XCTest Harness 通过（含 NativeLifecycleHarness 33 项验证订阅页不含 subscriptionEnabledToggle 且通用/引导页保留 optimisticRowFeedback，SettingsWindowMetrics 7 项、BruceOnboardingCore 189 项）、变更总账一致、顶层 Node 契约单测 43/43 通过。",
+        "result": true
+      }
+    ]
+  },
+  "sync": {
+    "commit": "fb6aa603d8b7534ea1b24b40f23bcd22437440fb"
+  },
+  "seal": {
+    "contract": 1,
+    "status": "closed",
+    "at": "2026-12-25",
+    "rejections": 0,
+    "digest": "485cb14a8d023960a1c187ab653af9f7ecb29525784e5d01bacf9908a17ed001"
+  },
+  "gate": {
+    "tool": "adflow-verify",
+    "version": "1.11.0",
+    "ran_at": "2026-12-25",
+    "exit_code": 0,
+    "from_status": "in_progress",
+    "target_status": "closed",
+    "input_digest": "e70d7a08b996b880a3efd670ca5feba0e218260a63c7313e4ff0da414b34f714",
+    "snapshot": "73f56497570747665bdf4c819b45095e8395aa577708bd707cea68ea221ddf21"
+  },
+  "lane": "light"
+}
