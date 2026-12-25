@@ -167,7 +167,7 @@
       "topic": "SystemOverview"
     },
     "C287": {
-      "status": "in_progress",
+      "status": "verified",
       "title": "macOS 前端异步反馈与加载交互选择性优化（Spinner/Skeleton/Progress/Optimistic）",
       "version": "0.21.0",
       "branch": "fix/C287-frontend-async-feedback-patterns",

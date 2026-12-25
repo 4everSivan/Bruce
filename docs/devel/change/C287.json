@@ -5,7 +5,7 @@
   "version": "0.21.0",
   "created": "2026-12-25",
   "type": "Enhancement",
-  "status": "in_progress",
+  "status": "verified",
   "branch": "fix/C287-frontend-async-feedback-patterns",
   "is_hotfix": false,
   "handoff": {
@@ -15,11 +15,9 @@
       "checks": "b8b8600055fd174b6cea694bb956b4115f18741eca70421f71b93ee6ecbe55c8",
       "head": "1988264c545d0a6405c03bd12817acf56372eaa6"
     },
-    "next_action": "请用户实机复测看板底栏正中刷新提示胶囊位置及四模式反馈并确认验收",
+    "next_action": "同步 verified、回写 CHANGELOG、同步 closed 并合入本地 main",
     "blockers": [],
-    "unverified": [
-      "macOS Bruce.app r2 真机实测待用户确认（已打包安装至 /Applications/Bruce.app，PID 44244）"
-    ],
+    "unverified": [],
     "ruled_out": [
       "Swift 6 strict concurrency 与 Result Failure 约束 — 引入 OptimisticSaveError 与 UncheckedArchiverBox 后全量构建零新增警告",
       "看板 repeatForever 守卫回归 — FullTurnSpinningIcon 以有限 640ms 整圈步进替代原 repeatForever，看板循环动画降为 0",
@@ -28,12 +26,13 @@
     "pending_decisions": [],
     "checkpoint": {
       "branch": "fix/C287-frontend-async-feedback-patterns",
-      "head": "1988264c545d0a6405c03bd12817acf56372eaa6",
+      "head": "288d75cc1e8ad1d6fbba63818566ba680fc1bdd6",
       "snapshot": "0debb5c6335e6a2411f784f8c25ee26ae997a4fabcc2b4fa0f9d2772c3fc58f2"
     },
     "retired_run_ids": [
       "local-20261225-121807"
-    ]
+    ],
+    "accepted": "fae6a49172215b1a2dcf3b82e192b39a05542939736d1db2c49efc5324cf20a1"
   },
   "target": {
     "module": "apps/macos（BruceAppCore 异步反馈策略内核/Toast 通道/诊断阶段导出；BruceApp 统一反馈原语、菜单栏看板刷新按钮与轻 Toast、设置中心请求日志骨架屏/维护页进度与 ETA/出口探测/价格同步/工作台重扫/订阅与通用开关乐观更新；NativeLifecycleHarness）",
@@ -100,11 +99,11 @@
     "modified": false
   },
   "verification": {
-    "result": null,
+    "result": true,
     "run_id": "local-20261225-124739",
-    "user_quote": "",
-    "signoff": "",
-    "signoff_run_id": "",
+    "user_quote": "确认验收合并到本地主分支，并清理分支，清理掉打包产生的所有缓存文件和临时文件，以及demo文件",
+    "signoff": "antigravity",
+    "signoff_run_id": "local-20261225-124739",
     "checks": [
       {
         "item": "全量自动化验证",
@@ -135,13 +134,23 @@
     "tag": ""
   },
   "seal": {
-    "contract": 1
+    "contract": 1,
+    "status": "verified",
+    "at": "2026-12-25",
+    "rejections": 0,
+    "digest": "b6cb05d6d6240f124e4910f65e3154b0541da1e4bf7ebb3756d8c3204b8430b9"
   },
   "gate": {
     "tool": "adflow-verify",
     "version": "1.11.0",
-    "ran_at": "",
-    "exit_code": null
+    "ran_at": "2026-12-25",
+    "exit_code": 0,
+    "from_status": "in_progress",
+    "target_status": "verified",
+    "signed_quote": "确认验收合并到本地主分支，并清理分支，清理掉打包产生的所有缓存文件和临时文件，以及demo文件",
+    "signed_rejection_count": 0,
+    "input_digest": "857faf756d0c002618da45ca5a40506913695994d02d79b7f3075d0efc5f47d1",
+    "snapshot": "0debb5c6335e6a2411f784f8c25ee26ae997a4fabcc2b4fa0f9d2772c3fc58f2"
   },
   "owner": "antigravity"
 }
