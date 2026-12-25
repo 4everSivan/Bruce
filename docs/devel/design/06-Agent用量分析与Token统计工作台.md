@@ -2,7 +2,7 @@
 
 <!-- @topic: AgentAnalytics -->
 > **文档ID**: DESIGN-ANALYTICS ｜ **状态**: 现行基线
-> **最后更新**: 2026-12-24 ｜ **所属总体**: [00-系统总体设计.md](00-系统总体设计.md) ｜ **对应 Topic**: `AgentAnalytics`
+> **最后更新**: 2026-12-25 ｜ **所属总体**: [00-系统总体设计.md](00-系统总体设计.md) ｜ **对应 Topic**: `AgentAnalytics`
 
 ---
 
@@ -209,6 +209,21 @@ C070 前工作台多处数值为估算 (今日逐小时固定按 42/18/40 拆输
 - **macOS** Agent 用量页属于设置中心配置页，页内 Agent / 模型品牌徽章统一按 [04-设置中心与价格校准交互.md](04-设置中心与价格校准交互.md) §5.1 规则 11 的「配置页统一规格」执行：**18×18pt、无系列色外圈、无基底描边**，只保留图标本体（位图或品牌底色 + 图形 / 字标）。Windows 端按用户 2026-12-24 决定「不做win端」，不调整本页徽章。
 - 尺寸收敛：Agent 表现行首 20→18pt、展开后主要消耗模型 chip 12→18pt、归并模型行 18→18pt、时序图例 13→18pt；图例/占比条等非徽章元素仍使用系列色点 / 色块，不改为品牌色。
 - 2026-12-24 由 T47 在 macOS 实施并完成验收（completed）；Windows 端不做。
+
+### 4.4 模型用量排行双栏融合与探针折叠摘要（L1 + S3 · T55，macOS）
+
+- **定稿来源**：2026-12-25 交互原型（`local/token-card-redesign-demo.html`）确认：从菜单栏 Token 用量卡移出的模型用量排行不再以第二张独立卡片堆叠，而是与本页既有 `CanonicalModelAnalyticsCard` 融合升级，同时将底部 12 行纵向探针卡片大幅精简。
+- **L1 黄金双栏融合（`AgentUsageWorkbenchView` + `CanonicalModelAnalyticsCard` + `TimelineChartCard`）**：
+  - 4 格核心 KPI 下方改为首屏等高双栏主区（左 ~57% `TimelineChartCard` 决定行高，右 ~43% 升级版 `CanonicalModelAnalyticsCard`「模型用量排行」严格锁定同高并采用内部垂直滚动，避免「展开全部」或展开多渠道撑破双栏结构），无需滚动外页即可同屏对照趋势与模型排行；列表滚动区永久压制原生粗滚动条（`scrollerStyle = .overlay` + `hasVerticalScroller = false` 零占位），并在右侧留白槽以 `3.5pt` 极细悬浮胶囊滑块仅在悬停卡片且可滚动时淡入（支持拖拽），显隐全程零布局抖动伸缩；
+  - `TimelineChartCard` 在双栏窄宽下全面做防截断适配：头部工具条紧凑双行排布（第一行：标题 + 缩放 + 折线/面积；第二行：4 维度分段器）；图例区由横向裁切滚动改为多行 `WrappingFlowLayout` 自适应折行（全部 5 项主模型或全部 Agent 完整展示）；Y 轴大额 Token 自动按 `B` / 整数 `M` 紧凑格式化（如 `20B` 替代 `20000.0M` 释放横向绘区）；X 轴以共享 `timelineAxisTicks` 为候选集在呈现层按实测宽度做边缘锚定（`.topLeading` / `.topTrailing` 消除末点峰值胶囊右侧裁切）与像素级防碰撞过滤（峰值胶囊优先）；底部摘要/悬停条保持单行恒定高度防双栏跳动；
+  - 「模型用量排行」卡仅保留 `WorkbenchModelRankingPeriod` 三档独立周期（`本月` / `近 3 月` / `近 6 月`，不含「同步上方」），在不改动 `AnalyticsTimeRange.allCases`（守护 `PanelParityHarness` 与 Windows 双端对拍）的前提下，通过 `WorkbenchAnalytics.modelRanking(artifact:period:)` 完整承接原 Token 卡的月度/多月排行能力（真实读取 `monthModels`，旧 artifact 缺明细时按 `modelMonths` 退化展示纯 Token 排行且不估算费用）；
+  - 去除冗余次要徽章与描述（如卡头「N 款」胶囊与「渠道」字样），排行行以「名次徽章（#1/#2/#3 主题色阶）+ 18pt 品牌徽章 + 模型名 + 极简多渠道计数指示 + 份额色条 + Token/占比/费用」自解释，点击多渠道行在固定高度滚动区内直接展开/收起来源树，保留「合并 / 原始」切换。
+- **S3 折叠摘要条（`SessionProbeCompactFooter`）**：
+  - 取代原 12 行纵向 `FluentRow` 探针列表（~560pt → 收起态 ~44pt / 展开态 ~165pt）；
+  - 常态收起为极简单行摘要栏：状态灯 + `会话来源` + 至多 6 个就绪来源的 18pt 叠层品牌图标 + 紧凑比例 `N/M` + `详情 ▾` 与 `重新检查` 按钮（不堆砌冗余次要描述）；
+  - 任一探针为未授权、Rust Collector 不可用或存在可见告警时，自动高亮琥珀提示并自动展开，不掩盖异常；
+  - 展开后在分隔线下方以 **3 列紧凑微格矩阵**展示全部会话源（保留未安装置灰项，含 18pt 品牌图标、来源名与状态点/状态词），并附告警条。
+- **平台范围**：仅 macOS（由 `T55` 交付）；Windows 端继续保留原有单列布局与双端对拍契约（差异登记 `docs/devel/todo/future.md` `TD-018`）。
 
 ---
 

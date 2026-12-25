@@ -1,0 +1,174 @@
+{
+  "$schema": "adflow-task-card-v1",
+  "id": "T55",
+  "title": "macOS Token 用量卡重设计与设置页模型用量双栏/探针精简",
+  "version": "0.21.0",
+  "created": "2026-12-25",
+  "milestone": "M28-Token用量卡与模型用量工作台重设计",
+  "status": "in_progress",
+  "branch": "feat/T55-token-card-workbench-redesign",
+  "depends_on": [],
+  "handoff": {
+    "tested": {
+      "snapshot": "2efa704ec3fac082c717edea2bacfe4eb0c51af9d01af13cf2ef86d307186e4f",
+      "run_id": "local-20261225-114630",
+      "checks": "3b5754b11341f2c2355c47352f27dca0b988a7dde001b5eb0815809d84de2a04",
+      "head": "edf4c28f309a638d8c69b8446b4e0bd79af04c43"
+    },
+    "next_action": "已按用户指令合入本地 main（不重新打包），待用户确认验收后收口 T55 completed，并按清单确认是否清理 local/ 下本批临时与打包产物",
+    "blockers": [],
+    "unverified": [
+      "按用户「不打包」要求，r4 两项修复（时序趋势窄双栏多行图例/X轴防裁切防碰撞/B级Y轴 + 热力图四边 3.5pt edgeInset 防首末列描边裁切）已通过全量自动化测试与源码守卫，尚未打新包真机目视复检"
+    ],
+    "ruled_out": [
+      "原生深色 Lv.0 静默底色与 Lv.5 熔岩底色对比度不足 4.5:1 — 调至 #929AAD (4.75:1) 与 #FF665A (4.65:1) 后 DashboardGlassSurfaceHarness 13/13 全绿",
+      "AnalyticsTimeRange 扩充破坏 Windows 双端对拍 — 改为独立 WorkbenchModelRankingPeriod，PanelParityHarness 与 Windows 黄金对拍全绿",
+      "移除 S3 折叠条「仅本机分析」触发 UT-settings_copy-002 — 将「仅本机分析」下沉至 S3 展开态底部隐私注脚，Node 契约 36/36 全绿",
+      "macOS 26 / 外接鼠标原生 legacy 粗滚动条占宽 17pt 引发抖动 — SlimRankingScrollBridge 永久压制原生 scroller 并用右侧 14pt 留白槽内 3.5pt 悬浮胶囊仅悬停淡入",
+      "窄双栏时序趋势图例裁切与 X 轴峰值胶囊碰撞溢出 — 改为 WrappingFlowLayout 折行图例 + 呈现层边缘锚定防碰撞 displayedXAxisTicks + B 级紧凑 Y 轴，不改动跨端对拍函数",
+      "UsageHeroCard 外层 .clipped() 裁切热力图首末列悬停描边 — HeatmapGridLayout 与 HeatmapLayerView 新增四边对称 3.5pt edgeInset 并收敛今日脉动至 1.70x"
+    ],
+    "pending_decisions": [
+      "确认是否收口 T55 completed（如接受 r4 未打新包缺口或后续打包复检后收口）",
+      "确认待清理的 local/ 内本批临时文件与打包产物清单"
+    ],
+    "checkpoint": {
+      "branch": "feat/T55-token-card-workbench-redesign",
+      "head": "edf4c28f309a638d8c69b8446b4e0bd79af04c43",
+      "snapshot": "2efa704ec3fac082c717edea2bacfe4eb0c51af9d01af13cf2ef86d307186e4f"
+    },
+    "retired_run_ids": [
+      "local-20261225-105139",
+      "local-20261225-111330",
+      "local-20261225-112600"
+    ]
+  },
+  "target": {
+    "module": "apps/macos（BruceGlassSurfaceCore 非 Nothing 主题升温色板与 Space Grotesk 字阶；BruceAppCore 热力图明细与模型排行多周期纯逻辑；BruceApp UsageHeroCard / MenuBarViews / ThemeSpec / AgentUsageWorkbenchView / CanonicalModelAnalyticsCard / TimelineChartCard；DashboardGlassSurfaceHarness / PanelViewModelHarness / NativeLifecycleHarness）",
+    "design_doc": "docs/devel/design/03-菜单栏状态与多风格原生渲染.md",
+    "design_topic": "MenuBarIndicator",
+    "design_version": {
+      "commit": "e4ec028e08e03d5b209b744de175a03f0dc1d894",
+      "date": "2026-12-25"
+    }
+  },
+  "implements": [
+    "design/03 规则 35 Token 用量卡重设计（非 Nothing Space Grotesk / H1 平衡双栏 / T1 用量升温 / 热力图 P1+A1 / 移除卡内模型排行与按月去点击）",
+    "design/03 规则 15 用量热力图图层承载与交互动效",
+    "design/03 规则 33 看板多主题 Nothing / 原生 / 石墨 / 松绿（macOS）",
+    "design/06 §4.4 模型用量排行双栏融合与探针折叠摘要（L1 + S3）"
+  ],
+  "goal": "按用户 2026-12-25 定稿方案落地 macOS Token 用量卡重设计（非 Nothing 主题启用已内置 Space Grotesk 大数字、H1 平衡双栏无左上眉标与 T1 主题专属 5 档升温色板；Nothing 锁定 Doto 不变；全主题热力图支持 P1 悬停详细浮泡与 A1 波浪入场/今日脉动；按月芯片改为纯静态并移出卡内模型排行、增加「模型排行 →」深链）以及设置中心「模型用量」页升级（L1 黄金双栏融合模型排行与时序趋势 + S3 折叠摘要条探针）。",
+  "not_doing": [
+    "不改动 Nothing 主题的大数字字体（Doto）、方形小数点、双层氛围辉光与既有 Hero 单色排版",
+    "不改动 AnalyticsTimeRange.allCases，保障 PanelParityHarness 与 Windows 双端黄金对拍零破坏",
+    "不改动 Windows 端看板与设置页（跨端差异登记 docs/devel/todo/future.md TD-018）",
+    "不移除 BruceAppCore 中既有 UsageHeroViewModel.models 与 makeUsageModels 映射契约"
+  ],
+  "prototype": "local/token-card-redesign-demo.html",
+  "decisions": [
+    {
+      "decision": "非 Nothing 主题大数字字体选用仓库已内置零增包的 Space Grotesk（Nothing 锁定 Doto 不变）",
+      "date": "2026-12-25"
+    },
+    {
+      "decision": "非 Nothing Hero 采用 H1 平衡双栏（纵向栈与 Tab 双模式均去掉左上「今日消耗」眉标），配 T1 主题专属 5 档升温色板（原生冰蓝→绯红 / 石墨冷银→徕卡红 / 松绿翡翠→枫红）",
+      "date": "2026-12-25"
+    },
+    {
+      "decision": "热力图采用 P1 详细浮泡悬停详情 + A1 对角波浪入场与仅今日末格轻脉动（保留单 CALayer 宿主与零 SwiftUI repeatForever）",
+      "date": "2026-12-25"
+    },
+    {
+      "decision": "按月 · 近 6 个月改为纯静态展示去掉点击；卡内模型用量排行移出并按 L1 黄金双栏融合进设置中心「模型用量」，同页「会话来源与采集探针」压缩为 S3 折叠摘要条（保留未安装置灰项）",
+      "date": "2026-12-25"
+    }
+  ],
+  "tasks": [
+    {
+      "id": "T55-1",
+      "title": "非 Nothing 主题 T1 升温色板、Space Grotesk 字阶与数据层扩展（BruceGlassSurfaceCore + BruceAppCore）",
+      "capability": "在 DashboardThemePalette 增补 DashboardHeroThermalPalette（5 档 UsageTier 升温渐变色板，覆盖原生/石墨/松绿深浅高对比色值，Nothing 为 nil）与非 Nothing Hero 字体角色；在 UsageHeatmapCell 增补当日真实明细字段（input/output/cacheRead/cacheHitRateText/costText）并由 makeUsageHeatmap 真实聚合；在 WorkbenchAnalytics 增补独立于 AnalyticsTimeRange 的 WorkbenchModelRankingPeriod 与 modelRanking(artifact:period:globalRange:) 纯函数。",
+      "rules": [
+        "design/03 规则 35 Token 用量卡重设计（非 Nothing Space Grotesk / H1 平衡双栏 / T1 用量升温 / 热力图 P1+A1 / 移除卡内模型排行与按月去点击）",
+        "design/03 规则 33 看板多主题 Nothing / 原生 / 石墨 / 松绿（macOS）",
+        "design/06 §4.4 模型用量排行双栏融合与探针折叠摘要（L1 + S3）"
+      ],
+      "done": true
+    },
+    {
+      "id": "T55-2",
+      "title": "macOS Token 用量卡重设计（UsageHeroCard + ThemeSpec + MenuBarViews）",
+      "capability": "在 ThemeSpec 接入已内置 Space Grotesk 大数字与按总量取 T1 升温色/热晕（零主题名分支，Nothing 保持 Doto 与既有双层辉光不变）；UsageHeroCard 落地 H1 平衡双栏（双模式无左上眉标，右侧双行费用 + 环比/省费胶囊）、静态不可点击按月芯片、移除卡内模型排行并在热力图标题右侧新增「模型排行 →」深链（MenuBarViews 三处装配点同步传入 openModelUsageSettings 与 panelVisible）；HeatmapLayerView 增加 NSTrackingArea 悬停追踪、P1 自适应防裁切详情浮泡、图例档位联动高亮与受 panelVisible/motionSuppressed 门控的 A1 Core Animation 对角波浪入场与今日末格脉动。",
+      "rules": [
+        "design/03 规则 35 Token 用量卡重设计（非 Nothing Space Grotesk / H1 平衡双栏 / T1 用量升温 / 热力图 P1+A1 / 移除卡内模型排行与按月去点击）",
+        "design/03 规则 15 用量热力图图层承载与交互动效",
+        "design/03 规则 33 看板多主题 Nothing / 原生 / 石墨 / 松绿（macOS）"
+      ],
+      "done": true
+    },
+    {
+      "id": "T55-3",
+      "title": "设置中心「模型用量」L1 双栏融合与 S3 折叠探针摘要（Settings）",
+      "capability": "重构 AgentUsageWorkbenchView：4 格 KPI 下方改为左时序趋势 + 右升级版「模型用量排行」卡的 L1 首屏双栏（TimelineChartCard 适配紧凑双行顶栏防窄宽挤压；CanonicalModelAnalyticsCard 融合名次徽章、同步上方/本月/近3月/近6月切换、合并视图/原始渠道与多渠道下钻）；将底部 12 行纵向 sessionProbeFooterCard 重构为 S3 折叠摘要条（常态单行状态+叠层品牌图标+展开/重检，遇异常自动高亮展开，展开后为 3 列紧凑微格矩阵并保留未安装置灰项）。",
+      "rules": [
+        "design/06 §4.4 模型用量排行双栏融合与探针折叠摘要（L1 + S3）"
+      ],
+      "done": true
+    }
+  ],
+  "acceptance": {
+    "result": null,
+    "run_id": "local-20261225-114630",
+    "user_quote": "",
+    "signoff": "",
+    "signoff_run_id": "",
+    "checks": [
+      {
+        "rule": "design/03 规则 35 Token 用量卡重设计（非 Nothing Space Grotesk / H1 平衡双栏 / T1 用量升温 / 热力图 P1+A1 / 移除卡内模型排行与按月去点击）",
+        "item": "非 Nothing Space Grotesk、H1 双栏无眉标、T1 5 档升温色板对比度与 Nothing 基线锁定",
+        "true_if": "DashboardGlassSurfaceHarness 断言原生/石墨/松绿深浅全部 6 档（Lv.0–5）升温色板均为固定 sRGB、满足高对比度且按 UsageTier 精确映射，Nothing heroThermal 为 nil 且静止基线零回归；NativeLifecycleHarness 守卫看板视图零主题名分支、UsageHeroCard 移除卡内模型排行与按月点击并保留 Nothing 双层 heroGlow 参数；Space Grotesk 大数字与 H1 右侧双行正常渲染且双模式无左上「今日消耗」眉标",
+        "false_if": "任一主题出现视图硬编码分支、升温色对比度不达标、Nothing 外观变化、卡内残留模型排行或按月仍可点击",
+        "evidence": "2026-12-25 r4 实测（edf4c28f，run_id local-20261225-114630）：DashboardGlassSurfaceHarness 13/13 通过，断言原生/石墨/松绿深浅全部 6 档（Lv.0–5）升温色均为固定 sRGB、对各自卡片底色对比度均 ≥ 4.5:1、精确对齐 UsageTier 边界、Nothing heroThermal == nil 且静止基线零回归；NativeLifecycleHarness 32/32 通过，锁定看板视图零主题名分支、UsageHeroCard 无「今日消耗」/modelUsageSection/按月点击联动并保留 Nothing 双层 heroGlow 参数。",
+        "result": true
+      },
+      {
+        "rule": "design/03 规则 15 用量热力图图层承载与交互动效",
+        "item": "热力图当日真实明细聚合、P1 悬停详情浮泡与 A1 轻动效门控",
+        "true_if": "PanelViewModelHarness 验证 makeUsageHeatmap 真实聚合每日 input/output/cacheRead/cacheHitRateText/costText（缺定价为 nil 不估算）；UsageHeroCard 仍保持单 CALayer 宿主且 Views/ 零 SwiftUI repeatForever，HeatmapLayerView 支持 NSTrackingArea 悬停回调、P1 防裁切浮泡与图例联动高亮，四边预留对称安全留白防首末列悬停描边被裁切，A1 波浪入场与今日脉动受 panelVisible && !motionSuppressed 门控并在隐藏或关闭动效时清空动画",
+        "false_if": "热力图退回逐格 SwiftUI 视图、引入 SwiftUI repeatForever、明细字段估算或缺失、首末列悬停描边被裁切、隐藏/禁用动效时仍残留动画",
+        "evidence": "2026-12-25 r4 实测（edf4c28f，run_id local-20261225-114630）：PanelViewModelHarness 全部通过（含 usageHeatmapPopulatesDailyDetailsAndCost，验证每日原始输入扣除缓存、命中率与 dailyModels 真实费用汇总，未定价与缺拆分严格为 nil 不估算）；NativeLifecycleHarness 32/32 通过，锁定单 HeatmapLayerView（CALayer）+ NSTrackingArea + 四边 3.5pt edgeInset 防首末列悬停描边/今日光环裁切、Views/ 零 SwiftUI repeatForever、A1 波浪入场/今日脉动门控；P1 浮泡已移除多余 Lv.X 次要标签。",
+        "result": true
+      },
+      {
+        "rule": "design/06 §4.4 模型用量排行双栏融合与探针折叠摘要（L1 + S3）",
+        "item": "设置页 L1 等高双栏融合模型排行、窄双栏时序趋势防裁切、零抖动极细悬停滚动条与 S3 折叠探针摘要",
+        "true_if": "PanelViewModelHarness 验证 WorkbenchAnalytics.modelRanking 覆盖本月/近3月/近6月（不含同步上方，含 monthModels 真实计价与旧 artifact modelMonths 退化）且 PanelParityHarness 与 Windows 黄金对拍全绿；AgentUsageWorkbenchView 实现左时序趋势定高（窄双栏多行折行图例、B 级紧凑 Y 轴、边缘防裁切防碰撞 X 轴刻度与恒高底部摘要条）、右模型用量排行严格等高内滚动（永久压制原生粗滚动条并改为悬停显隐的极细悬浮滚动条，显隐零抖动伸缩；移除展开全部撑破结构问题）与去噪 S3 折叠摘要条，且 MenuBarViews 三处 UsageHeroCard 均接入「模型排行 →」深链",
+        "false_if": "破坏 AnalyticsTimeRange.allCases 双端对拍、时序趋势图例或 X 轴峰值胶囊被裁切重叠、残留原生粗滚动条或悬停显隐引起卡片抖动伸缩、残留同步上方或展开全部破坏双栏高度、探针仍为 12 行纵向长列表或异常态未自动展开",
+        "evidence": "2026-12-25 r4 实测（edf4c28f，run_id local-20261225-114630）：PanelViewModelHarness 验证 WorkbenchModelRankingPeriod.allCases == [.thisMonth, .threeMonths, .sixMonths] 与跨源归并/退化；PanelParityHarness 与 Windows 黄金对拍全绿；NativeLifecycleHarness 32/32 锁定 DualColumnSplitLayout 左右等高 lockedHeight、TimelineChartCard 多行 WrappingFlowLayout 图例/边缘锚定防碰撞 displayedXAxisTicks/B 级紧凑 Y 轴、CanonicalModelAnalyticsCard 压制原生 scroller（scrollerStyle = .overlay / hasVerticalScroller = false / .scrollIndicators(.hidden) / 零 Timer）并挂载悬停显隐 SlimOverlayScrollbar 且无「同步上方」「展开全部」、S3 probesExpanded || hasIssues 折叠探针与三处深链；UT-settings_copy 3/3 全绿。",
+        "result": true
+      },
+      {
+        "item": "全量测试",
+        "true_if": "zsh scripts/verify-local.sh 全部通过（Exit 0），含新增与既有 XCTest / Rust / Node 契约检查",
+        "false_if": "存在任何构建、单测、clippy 或门禁脚本失败",
+        "evidence": "2026-12-25 r4 实测（edf4c28f，run_id local-20261225-114630）：zsh scripts/verify-local.sh 退出码 0（Python 资产门禁 7 项自检通过，Rust workspace fmt/test/clippy 全绿，Windows 语法与权限全绿，Collector fixture 53 文件零敏感项，Swift build 与全部 20 个 XCTest 套件含 DashboardGlassSurfaceHarness 13/13、PanelViewModelHarness 76+2、NativeLifecycleHarness 32/32、BruceOnboardingCore 188/188 全绿，Widget/品牌/价卡/总账/官网同步通过，顶层 Node 契约 36/36 全绿）；按用户指令本轮未重新打包。",
+        "result": true
+      }
+    ]
+  },
+  "sync": {
+    "commit": "",
+    "tag": ""
+  },
+  "seal": {
+    "contract": 1
+  },
+  "gate": {
+    "tool": "adflow-verify",
+    "version": "1.11.0",
+    "ran_at": "",
+    "exit_code": null
+  },
+  "owner": "antigravity"
+}

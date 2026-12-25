@@ -314,13 +314,44 @@ extension PanelViewModelMapper {
     /// 仅统计近 182 天内的数据.
     /// 日期解析与网格使用 mapper 注入的 calendar 时区, 保证测试可替换.
     func makeUsageHeatmap(_ artifact: AgentUsageArtifact, now: Date) -> [UsageHeatmapWeek] {
-        var totalsByDate: [String: Int] = [:]
+        struct DayAccumulator {
+            var total = 0
+            var rawInput = 0
+            var displayInput = 0
+            var output = 0
+            var cacheRead = 0
+            var cacheCreation = 0
+            var hasCacheSplit = true
+            var sawEntry = false
+        }
+
+        var byDate: [String: DayAccumulator] = [:]
+        var costByDate: [String: Double] = [:]
+        var hasCostByDate: Set<String> = []
+
         for agent in artifact.agents {
             for day in agent.daily {
-                totalsByDate[day.date, default: 0] += day.total
+                var acc = byDate[day.date] ?? DayAccumulator()
+                acc.sawEntry = true
+                acc.total += day.total
+                acc.displayInput += day.input
+                acc.output += day.output
+                if let read = day.cacheRead, let creation = day.cacheCreation {
+                    acc.rawInput += max(0, day.input - read - creation)
+                    acc.cacheRead += read
+                    acc.cacheCreation += creation
+                } else if day.total > 0 {
+                    acc.hasCacheSplit = false
+                }
+                byDate[day.date] = acc
+            }
+            for detail in agent.dailyModels ?? [] {
+                guard let date = detail.date, let cost = detail.costUsd else { continue }
+                costByDate[date, default: 0] += cost
+                hasCostByDate.insert(date)
             }
         }
-        let dates = totalsByDate.keys.sorted()
+        let dates = byDate.keys.sorted()
         let gridCalendar = calendar
         let formatter = dayKeyFormatter()
         guard let first = dates.first,
@@ -353,11 +384,29 @@ extension PanelViewModelMapper {
                     continue
                 }
                 let key = formatter.string(from: date)
-                let total = totalsByDate[key] ?? 0
+                let acc = byDate[key] ?? DayAccumulator()
+                let total = acc.total
+                let input = acc.hasCacheSplit ? acc.rawInput : acc.displayInput
+                let cacheBase = acc.rawInput + acc.cacheRead + acc.cacheCreation
+                let hitRateText: String? = if acc.sawEntry, acc.hasCacheSplit, cacheBase > 0 {
+                    String(format: "%.0f%%", Double(acc.cacheRead) / Double(cacheBase) * 100.0)
+                } else {
+                    nil
+                }
+                let costText: String? = if hasCostByDate.contains(key), let usd = costByDate[key], usd > 0 {
+                    PanelFormat.costText(usd)
+                } else {
+                    nil
+                }
                 cells.append(UsageHeatmapCell(
                     date: key,
                     total: total,
-                    level: Self.heatmapLevel(total: total)
+                    level: Self.heatmapLevel(total: total),
+                    input: input,
+                    output: acc.output,
+                    cacheRead: acc.cacheRead,
+                    cacheHitRateText: hitRateText,
+                    costText: costText
                 ))
             }
             weeks.append(UsageHeatmapWeek(cells: cells))

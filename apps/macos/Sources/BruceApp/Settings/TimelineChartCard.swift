@@ -10,6 +10,8 @@ struct TimelineChartCard: View {
     let avgSummary: String
     let availableAgents: [AnalyticsAgentCardItem]
     let availableModels: [CanonicalModelSummary]
+    /// T55 L1 双栏窄宽时使用双行紧凑顶栏, 避免工具条挤压截断.
+    var compactHeader: Bool = false
 
     @State private var mode: AnalyticsChartSeriesMode = .byAgent
     @State private var displayType: AnalyticsChartDisplayType = .line
@@ -39,31 +41,59 @@ struct TimelineChartCard: View {
         FluentCard {
             // 顶部标题与控制栏
             VStack(alignment: .leading, spacing: 12) {
-                HStack(alignment: .center, spacing: 10) {
-                    Text("时序趋势")
-                        .font(.system(size: 13.5, weight: .semibold))
-                        .foregroundStyle(SettingsDemoTokens.text)
-                        .lineLimit(1)
+                if compactHeader {
+                    VStack(alignment: .leading, spacing: 8) {
+                        HStack(alignment: .center, spacing: 8) {
+                            Text("时序趋势")
+                                .font(.system(size: 13.5, weight: .semibold))
+                                .foregroundStyle(SettingsDemoTokens.text)
+                                .lineLimit(1)
 
-                    Spacer(minLength: 8)
+                            Spacer(minLength: 6)
 
-                    // 缩放控制条 (C163)
-                    zoomControls
+                            zoomControls
 
-                    // 形态切换: 折线 vs 面积
-                    FluentSegmentedPicker(
-                        options: [
-                            ("折线", AnalyticsChartDisplayType.line),
-                            ("面积", AnalyticsChartDisplayType.area)
-                        ],
-                        selection: $displayType
-                    )
+                            FluentSegmentedPicker(
+                                options: [
+                                    ("折线", AnalyticsChartDisplayType.line),
+                                    ("面积", AnalyticsChartDisplayType.area)
+                                ],
+                                selection: $displayType
+                            )
+                        }
 
-                    // 维度选择器
-                    FluentSegmentedPicker(
-                        options: AnalyticsChartSeriesMode.allCases.map { ($0.displayName, $0) },
-                        selection: $mode
-                    )
+                        FluentSegmentedPicker(
+                            options: AnalyticsChartSeriesMode.allCases.map { ($0.displayName, $0) },
+                            selection: $mode
+                        )
+                    }
+                } else {
+                    HStack(alignment: .center, spacing: 10) {
+                        Text("时序趋势")
+                            .font(.system(size: 13.5, weight: .semibold))
+                            .foregroundStyle(SettingsDemoTokens.text)
+                            .lineLimit(1)
+
+                        Spacer(minLength: 8)
+
+                        // 缩放控制条 (C163)
+                        zoomControls
+
+                        // 形态切换: 折线 vs 面积
+                        FluentSegmentedPicker(
+                            options: [
+                                ("折线", AnalyticsChartDisplayType.line),
+                                ("面积", AnalyticsChartDisplayType.area)
+                            ],
+                            selection: $displayType
+                        )
+
+                        // 维度选择器
+                        FluentSegmentedPicker(
+                            options: AnalyticsChartSeriesMode.allCases.map { ($0.displayName, $0) },
+                            selection: $mode
+                        )
+                    }
                 }
 
                 // 图例条
@@ -89,42 +119,50 @@ struct TimelineChartCard: View {
         }
     }
 
-    // MARK: - 图例条
+    // MARK: - 图例条 (多行自适应折行, 窄栏不裁切)
 
     private var legendStrip: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 12) {
-                ForEach(activeSeriesMeta) { meta in
-                    HStack(spacing: 5) {
-                        // 有品牌素材才换徽章; token 类型 / 未知系列保留原色点。
-                        if let asset = seriesAsset(for: meta.key) {
-                            AgentBrandBadge(
-                                asset: asset,
-                                seriesHex: meta.colorHex,
-                                size: AgentBrandBadge.configurationSize,
-                                followsTheme: false,
-                                frameless: true
-                            )
-                        } else {
-                            Circle()
-                                .fill(Color(hex: meta.colorHex))
-                                .frame(width: 7, height: 7)
-                        }
-                        Text(meta.name)
-                            .font(.system(size: 11, weight: .medium))
-                            .foregroundStyle(SettingsDemoTokens.text2)
+        WrappingFlowLayout(horizontalSpacing: 10, verticalSpacing: 6) {
+            ForEach(activeSeriesMeta) { meta in
+                HStack(spacing: 5) {
+                    // 有品牌素材才换徽章; token 类型 / 未知系列保留原色点。
+                    if let asset = seriesAsset(for: meta.key) {
+                        AgentBrandBadge(
+                            asset: asset,
+                            seriesHex: meta.colorHex,
+                            size: AgentBrandBadge.configurationSize,
+                            followsTheme: false,
+                            frameless: true
+                        )
+                    } else {
+                        Circle()
+                            .fill(Color(hex: meta.colorHex))
+                            .frame(width: 7, height: 7)
                     }
+                    Text(meta.name)
+                        .font(.system(size: 11, weight: .medium))
+                        .foregroundStyle(SettingsDemoTokens.text2)
+                        .lineLimit(1)
+                        .truncationMode(.tail)
                 }
             }
-            .padding(.vertical, 2)
         }
+        .padding(.vertical, 2)
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     // MARK: - Swift Charts 主图
 
+    private struct DisplayedAxisTick: Identifiable {
+        let label: String
+        let isPeak: Bool
+        let anchor: UnitPoint
+        var id: String { label }
+    }
+
     private var chartView: some View {
-        let ticks = xAxisTicks
-        let peakLabel = ticks.first(where: \.isPeak)?.label
+        let ticks = displayedXAxisTicks
+        let tickByLabel = Dictionary(uniqueKeysWithValues: ticks.map { ($0.label, $0) })
         let peakColor = peakHighlightColor
         return Chart {
             ForEach(chartPoints) { item in
@@ -236,9 +274,13 @@ struct TimelineChartCard: View {
             AxisMarks(values: ticks.map(\.label)) { value in
                 AxisGridLine(stroke: StrokeStyle(lineWidth: 0.5, dash: [2, 3]))
                     .foregroundStyle(SettingsDemoTokens.separator.opacity(0.6))
-                if let label = value.as(String.self) {
-                    AxisValueLabel {
-                        if label == peakLabel {
+                if let label = value.as(String.self), let tick = tickByLabel[label] {
+                    AxisValueLabel(
+                        centered: true,
+                        anchor: tick.anchor,
+                        collisionResolution: .disabled
+                    ) {
+                        if tick.isPeak {
                             Text("🔥 \(label)")
                                 .font(.system(size: 10, weight: .semibold, design: .monospaced))
                                 .foregroundStyle(peakColor)
@@ -257,6 +299,7 @@ struct TimelineChartCard: View {
                             Text(label)
                                 .font(.system(size: 10, design: .monospaced))
                                 .foregroundStyle(SettingsDemoTokens.text3)
+                                .padding(.vertical, 1.5)
                                 .fixedSize()
                         }
                     }
@@ -274,6 +317,7 @@ struct TimelineChartCard: View {
                 }
             }
         }
+        .padding(.trailing, 4)
     }
 
     private var emptyChartPlaceholder: some View {
@@ -293,91 +337,112 @@ struct TimelineChartCard: View {
         )
     }
 
-    // MARK: - 底部探针 / 均线条
+    // MARK: - 底部探针 / 均线条 (保持单行恒定高度, 悬停不引起双栏跳动)
 
     private var bottomSummaryStrip: some View {
-        HStack(spacing: 12) {
+        HStack(spacing: 8) {
             if let selected = selectedPoint {
-                HStack(spacing: 8) {
+                HStack(spacing: 6) {
                     Text("📍 \(selected.label)")
-                        .font(.system(size: 11.5, weight: .semibold, design: .monospaced))
+                        .font(.system(size: 11, weight: .semibold, design: .monospaced))
                         .foregroundStyle(SettingsDemoTokens.accent)
+                        .fixedSize()
 
                     if mode == .cost {
                         Text(String(format: "$%.4f", selected.costUsd))
-                            .font(.system(size: 11.5, weight: .semibold, design: .monospaced))
+                            .font(.system(size: 11, weight: .semibold, design: .monospaced))
                             .foregroundStyle(SettingsDemoTokens.ok)
+                            .fixedSize()
                     } else {
-                        Text("\(PanelFormat.tokenCount(selected.totalTokens)) Tokens")
-                            .font(.system(size: 11.5, weight: .semibold, design: .monospaced))
+                        Text(compactHeader
+                             ? PanelFormat.tokenCount(selected.totalTokens)
+                             : "\(PanelFormat.tokenCount(selected.totalTokens)) Tokens")
+                            .font(.system(size: 11, weight: .semibold, design: .monospaced))
                             .foregroundStyle(SettingsDemoTokens.text)
+                            .fixedSize()
                     }
 
-                    // 展示当前模式下的细分数据泡
+                    // 展示当前模式下的细分数据泡 (窄栏优雅截断并在悬停提示中展示完整明细)
                     selectedBreakdownSummary(selected)
                 }
+                .lineLimit(1)
+                .help(selectedTooltipText(selected))
             } else {
                 let summaries = summaryTexts
                 Text(parseMarkdownSnippet(summaries.peak))
                     .font(.system(size: 11.5))
                     .foregroundStyle(SettingsDemoTokens.text2)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.85)
 
-                Spacer()
+                Spacer(minLength: 6)
 
                 Text(parseMarkdownSnippet(summaries.average))
                     .font(.system(size: 11.5))
                     .foregroundStyle(SettingsDemoTokens.text3)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.85)
             }
         }
+        .frame(maxWidth: .infinity, minHeight: 18, alignment: .leading)
         .padding(.horizontal, 10)
         .padding(.vertical, 7)
-        .frame(maxWidth: .infinity, alignment: .leading)
         .background(
             SettingsDemoTokens.bg.opacity(0.55),
             in: RoundedRectangle(cornerRadius: 5, style: .continuous)
         )
     }
 
+    private func selectedBreakdownItems(_ point: AnalyticsTimelinePoint) -> [(text: String, color: Color)] {
+        switch mode {
+        case .byAgent:
+            return availableAgents.prefix(3).compactMap { agent in
+                guard let val = point.seriesValues[agent.agentID], val > 0 else { return nil }
+                return ("\(agent.name): \(PanelFormat.tokenCount(val))", Color(hex: agent.colorHex))
+            }
+        case .byModel:
+            return availableModels.prefix(3).compactMap { model in
+                guard let val = point.seriesValues["model_" + model.canonicalKey], val > 0 else { return nil }
+                return ("\(model.displayName): \(PanelFormat.tokenCount(val))", Color(hex: model.colorHex))
+            }
+        case .byTokenType:
+            var items: [(String, Color)] = []
+            if let input = point.seriesValues["type_input"], input > 0 {
+                items.append(("输入: \(PanelFormat.tokenCount(input))", Color(hex: "4C9CFF")))
+            }
+            if let output = point.seriesValues["type_output"], output > 0 {
+                items.append(("输出: \(PanelFormat.tokenCount(output))", Color(hex: "A855F7")))
+            }
+            if let cache = point.seriesValues["type_cache"], cache > 0 {
+                items.append(("缓存: \(PanelFormat.tokenCount(cache))", Color(hex: "10B981")))
+            }
+            return items
+        case .cost:
+            return []
+        }
+    }
+
+    private func selectedTooltipText(_ point: AnalyticsTimelinePoint) -> String {
+        let head = mode == .cost
+            ? "\(point.label) · \(String(format: "$%.4f", point.costUsd))"
+            : "\(point.label) · \(PanelFormat.tokenCount(point.totalTokens)) Tokens"
+        let parts = selectedBreakdownItems(point).map(\.text)
+        return parts.isEmpty ? head : "\(head)\n\(parts.joined(separator: "  ·  "))"
+    }
+
     @ViewBuilder
     private func selectedBreakdownSummary(_ point: AnalyticsTimelinePoint) -> some View {
-        HStack(spacing: 8) {
-            switch mode {
-            case .byAgent:
-                ForEach(availableAgents.prefix(3)) { agent in
-                    if let val = point.seriesValues[agent.agentID], val > 0 {
-                        Text("\(agent.name): \(PanelFormat.tokenCount(val))")
-                            .font(.system(size: 10.5))
-                            .foregroundStyle(Color(hex: agent.colorHex))
-                    }
-                }
-            case .byModel:
-                ForEach(availableModels.prefix(3)) { model in
-                    if let val = point.seriesValues["model_" + model.canonicalKey], val > 0 {
-                        Text("\(model.displayName): \(PanelFormat.tokenCount(val))")
-                            .font(.system(size: 10.5))
-                            .foregroundStyle(Color(hex: model.colorHex))
-                    }
-                }
-            case .byTokenType:
-                if let input = point.seriesValues["type_input"], input > 0 {
-                    Text("输入: \(PanelFormat.tokenCount(input))")
-                        .font(.system(size: 10.5))
-                        .foregroundStyle(Color(hex: "4C9CFF"))
-                }
-                if let output = point.seriesValues["type_output"], output > 0 {
-                    Text("输出: \(PanelFormat.tokenCount(output))")
-                        .font(.system(size: 10.5))
-                        .foregroundStyle(Color(hex: "A855F7"))
-                }
-                if let cache = point.seriesValues["type_cache"], cache > 0 {
-                    Text("缓存: \(PanelFormat.tokenCount(cache))")
-                        .font(.system(size: 10.5))
-                        .foregroundStyle(Color(hex: "10B981"))
-                }
-            case .cost:
-                EmptyView()
+        let items = selectedBreakdownItems(point)
+        HStack(spacing: 6) {
+            ForEach(Array(items.enumerated()), id: \.offset) { _, item in
+                Text(item.text)
+                    .font(.system(size: 10.5))
+                    .foregroundStyle(item.color)
+                    .lineLimit(1)
+                    .truncationMode(.tail)
             }
         }
+        .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
     }
 
     // MARK: - 视口与缩放计算 (C163 视口切片 / C165 纯值视口与锚定 LOD)
@@ -422,6 +487,100 @@ struct TimelineChartCard: View {
         WorkbenchAnalytics.timelineAxisTicks(for: points, visible: viewport.visibleRange, peakIndex: peakIndex)
     }
 
+    /// 呈现层防碰撞与边缘锚定刻度:
+    /// - 以共享对拍的 `WorkbenchAnalytics.timelineAxisTicks` 为候选集, 不改动双端纯逻辑契约;
+    /// - 结合实测 `chartWidth`, 将左右边界会溢出的刻度自动切换 `.topLeading` / `.topTrailing` 锚点
+    ///   (消除末点 `🔥 2026-12` 等峰值胶囊右侧裁切);
+    /// - 严格优先保留峰值刻度与首末刻度, 按像素间距过滤相互重叠的邻近普通刻度.
+    private var displayedXAxisTicks: [DisplayedAxisTick] {
+        let rawTicks = xAxisTicks
+        guard !rawTicks.isEmpty else { return [] }
+
+        let visibleCount = max(1, visiblePoints.count)
+        let indexByLabel = Dictionary(
+            uniqueKeysWithValues: visiblePoints.enumerated().map { ($0.element.label, $0.offset) }
+        )
+        let yAxisReserve: CGFloat = mode == .cost ? 48 : 38
+        let plotWidth = max(180, (chartWidth > 0 ? chartWidth : 406) - yAxisReserve)
+        let minGap: CGFloat = 6
+
+        struct Candidate {
+            let index: Int
+            let label: String
+            let isPeak: Bool
+            let anchor: UnitPoint
+            let minX: CGFloat
+            let maxX: CGFloat
+        }
+
+        let candidates: [Candidate] = rawTicks.compactMap { tick in
+            guard let idx = indexByLabel[tick.label] else { return nil }
+            let center = plotWidth * (CGFloat(idx) + 0.5) / CGFloat(visibleCount)
+            let width = CGFloat(tick.label.count) * 6.4 + (tick.isPeak ? 28 : 4)
+            let anchor: UnitPoint
+            let minX: CGFloat
+            let maxX: CGFloat
+            if center - width / 2 < 0 {
+                anchor = .topLeading
+                minX = center
+                maxX = center + width
+            } else if center + width / 2 > plotWidth {
+                anchor = .topTrailing
+                minX = center - width
+                maxX = center
+            } else {
+                anchor = .top
+                minX = center - width / 2
+                maxX = center + width / 2
+            }
+            return Candidate(
+                index: idx,
+                label: tick.label,
+                isPeak: tick.isPeak,
+                anchor: anchor,
+                minX: minX,
+                maxX: maxX
+            )
+        }
+
+        guard candidates.count > 1 else {
+            return candidates.map {
+                DisplayedAxisTick(label: $0.label, isPeak: $0.isPeak, anchor: $0.anchor)
+            }
+        }
+
+        func collides(_ lhs: Candidate, _ rhs: Candidate) -> Bool {
+            lhs.minX < rhs.maxX + minGap && rhs.minX < lhs.maxX + minGap
+        }
+
+        var kept: [Candidate] = []
+        func tryKeep(_ candidate: Candidate) {
+            if kept.contains(where: { $0.label == candidate.label }) { return }
+            if kept.contains(where: { collides($0, candidate) }) { return }
+            kept.append(candidate)
+        }
+
+        // 1. 峰值胶囊绝对优先
+        if let peak = candidates.first(where: \.isPeak) {
+            kept.append(peak)
+        }
+        // 2. 首末刻度次优先 (只要不撞峰值胶囊)
+        if let first = candidates.first {
+            tryKeep(first)
+        }
+        if let last = candidates.last {
+            tryKeep(last)
+        }
+        // 3. 其余普通刻度按时间顺序无碰撞填入
+        for candidate in candidates {
+            tryKeep(candidate)
+        }
+
+        return kept
+            .sorted { $0.index < $1.index }
+            .map { DisplayedAxisTick(label: $0.label, isPeak: $0.isPeak, anchor: $0.anchor) }
+    }
+
     private var peakHighlightColor: Color {
         Color(hex: WorkbenchAnalytics.peakDominantColorHex(
             point: peakIndex.map { points[$0] },
@@ -443,12 +602,20 @@ struct TimelineChartCard: View {
     private func yAxisValue(from axisValue: AxisValue) -> String? {
         if mode == .cost {
             guard let val = axisValue.as(Double.self) else { return nil }
+            if val == 0 { return "$0" }
+            if val >= 100 { return String(format: "$%.0f", val) }
             return String(format: "$%.2f", val)
         } else {
             guard let val = axisValue.as(Double.self) else { return nil }
-            let intVal = Int(val)
-            if intVal >= 1_000_000 {
-                return String(format: "%.1fM", Double(intVal) / 1_000_000.0)
+            let intVal = Int(val.rounded())
+            if intVal >= 1_000_000_000 {
+                let billions = Double(intVal) / 1_000_000_000.0
+                let isWhole = abs(billions - billions.rounded()) < 0.05
+                return isWhole ? String(format: "%.0fB", billions) : String(format: "%.1fB", billions)
+            } else if intVal >= 1_000_000 {
+                let millions = Double(intVal) / 1_000_000.0
+                let isWhole = abs(millions - millions.rounded()) < 0.05
+                return isWhole ? String(format: "%.0fM", millions) : String(format: "%.1fM", millions)
             } else if intVal >= 1_000 {
                 return String(format: "%.0fK", Double(intVal) / 1_000.0)
             } else {
@@ -667,6 +834,63 @@ struct TimelineChartCard: View {
         if let monitor = scrollMonitor {
             NSEvent.removeMonitor(monitor)
             scrollMonitor = nil
+        }
+    }
+}
+
+// MARK: - 多行流式折行布局 (窄栏图例防水平裁切)
+
+private struct WrappingFlowLayout: Layout {
+    let horizontalSpacing: CGFloat
+    let verticalSpacing: CGFloat
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let maxWidth = proposal.width ?? .infinity
+        var rowWidth: CGFloat = 0
+        var rowHeight: CGFloat = 0
+        var totalHeight: CGFloat = 0
+        var maxRowWidth: CGFloat = 0
+
+        for subview in subviews {
+            let natural = subview.sizeThatFits(.unspecified)
+            let itemWidth = min(natural.width, maxWidth)
+            let itemHeight = natural.height
+            if rowWidth > 0 && rowWidth + horizontalSpacing + itemWidth > maxWidth {
+                totalHeight += rowHeight + verticalSpacing
+                maxRowWidth = max(maxRowWidth, rowWidth)
+                rowWidth = itemWidth
+                rowHeight = itemHeight
+            } else {
+                rowWidth = rowWidth > 0 ? (rowWidth + horizontalSpacing + itemWidth) : itemWidth
+                rowHeight = max(rowHeight, itemHeight)
+            }
+        }
+        maxRowWidth = max(maxRowWidth, rowWidth)
+        totalHeight += rowHeight
+        return CGSize(width: proposal.width ?? maxRowWidth, height: totalHeight)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        var x = bounds.minX
+        var y = bounds.minY
+        var rowHeight: CGFloat = 0
+
+        for subview in subviews {
+            let natural = subview.sizeThatFits(.unspecified)
+            let itemWidth = min(natural.width, bounds.width)
+            let itemHeight = natural.height
+            if x > bounds.minX && x + itemWidth > bounds.maxX {
+                x = bounds.minX
+                y += rowHeight + verticalSpacing
+                rowHeight = 0
+            }
+            subview.place(
+                at: CGPoint(x: x, y: y),
+                anchor: .topLeading,
+                proposal: ProposedViewSize(width: itemWidth, height: itemHeight)
+            )
+            x += itemWidth + horizontalSpacing
+            rowHeight = max(rowHeight, itemHeight)
         }
     }
 }

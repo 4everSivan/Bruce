@@ -37,7 +37,8 @@ struct DashboardGlassSurfaceHarness {
         try dragMotionNothingShapeAndStaticZeroRegression()
         try dragMotionGraphiteIsStrictlyMonochrome()
         try dragMotionNativeAndPineKeepThemeAccentAndContrast()
-        print("DashboardGlassSurfaceHarness: 全部通过 (12)")
+        try heroThermalPalettesCoverNonNothingAndKeepContrast()
+        print("DashboardGlassSurfaceHarness: 全部通过 (13)")
     }
 
     private static let newStyles: [InterfaceStylePreference] = [.native, .graphite, .pine]
@@ -467,5 +468,87 @@ struct DashboardGlassSurfaceHarness {
                 )
             }
         }
+    }
+
+    // MARK: T55 非 Nothing 大数字字体与 T1 5 档升温色板
+
+    private static func heroThermalPalettesCoverNonNothingAndKeepContrast() throws {
+        // Nothing 保持锁定基线: heroThermal 为 nil, typography 为 .instrument
+        let nothing = palette(.nothing)
+        try expect(nothing.heroThermal == nil, "T55: Nothing 主题 heroThermal 必须保持 nil 锁定基线")
+        try expect(nothing.typography == .instrument, "T55: Nothing 主题字体必须保持 .instrument")
+
+        var failures: [String] = []
+        for style in newStyles {
+            let theme = palette(style)
+            guard case .system(_, _, heroSuffixFollowsHero: true, heroFont: .spaceGrotesk) = theme.typography else {
+                throw SurfaceTestFailure.expectation("T55: \(style.rawValue) 非 Nothing 大数字必须使用 Space Grotesk")
+            }
+            guard let thermal = theme.heroThermal else {
+                throw SurfaceTestFailure.expectation("T55: \(style.rawValue) 缺少 heroThermal T1 升温色板")
+            }
+            try expect(thermal.levels.count == 5, "T55: \(style.rawValue) 必须提供 5 档 UsageTier 升温色")
+
+            // 边界阈值映射精确对齐 UsageTier (0 / <100M / <200M / <300M / <400M / >=400M)
+            try expect(thermal.stop(for: 0) == thermal.idle, "\(style.rawValue) 0 应落入 idle")
+            try expect(thermal.stop(for: 1) == thermal.levels[0], "\(style.rawValue) 1 应落入 Lv.1")
+            try expect(thermal.stop(for: 99_999_999) == thermal.levels[0], "\(style.rawValue) <100M 应落入 Lv.1")
+            try expect(thermal.stop(for: 100_000_000) == thermal.levels[1], "\(style.rawValue) 100M 应落入 Lv.2")
+            try expect(thermal.stop(for: 199_999_999) == thermal.levels[1], "\(style.rawValue) <200M 应落入 Lv.2")
+            try expect(thermal.stop(for: 200_000_000) == thermal.levels[2], "\(style.rawValue) 200M 应落入 Lv.3")
+            try expect(thermal.stop(for: 299_999_999) == thermal.levels[2], "\(style.rawValue) <300M 应落入 Lv.3")
+            try expect(thermal.stop(for: 300_000_000) == thermal.levels[3], "\(style.rawValue) 300M 应落入 Lv.4")
+            try expect(thermal.stop(for: 399_999_999) == thermal.levels[3], "\(style.rawValue) <400M 应落入 Lv.4")
+            try expect(thermal.stop(for: 400_000_000) == thermal.levels[4], "\(style.rawValue) >=400M 应落入 Lv.5")
+            try expect(thermal.stop(for: 1_280_000_000) == thermal.levels[4], "\(style.rawValue) 1.28B 应落入 Lv.5")
+
+            let allStops: [(String, DashboardHeroThermalStop)] = [
+                ("Lv0", thermal.idle),
+                ("Lv1", thermal.levels[0]),
+                ("Lv2", thermal.levels[1]),
+                ("Lv3", thermal.levels[2]),
+                ("Lv4", thermal.levels[3]),
+                ("Lv5", thermal.levels[4]),
+            ]
+            for appearance in DashboardAppearance.allCases {
+                let panel = theme.colors.panelFill.token(for: appearance) ?? .clear
+                let card = (theme.colors.cardFill.token(for: appearance) ?? .clear).composited(over: panel)
+                for (name, stop) in allStops {
+                    guard let topToken = stop.top.token(for: appearance),
+                          let bottomToken = stop.bottom.token(for: appearance) else {
+                        failures.append("\(style.rawValue) \(appearance.rawValue) \(name) 必须为固定 sRGB")
+                        continue
+                    }
+                    let topRatio = topToken.contrast(with: card)
+                    let botRatio = bottomToken.contrast(with: card)
+                    if topRatio < 4.5 {
+                        failures.append("\(style.rawValue) \(appearance.rawValue) \(name).top \(String(format: "%.2f", topRatio))")
+                    }
+                    if botRatio < 4.5 {
+                        failures.append("\(style.rawValue) \(appearance.rawValue) \(name).bottom \(String(format: "%.2f", botRatio))")
+                    }
+                }
+            }
+        }
+
+        // 石墨 200M 以下 (Lv.0-2) 保持低彩噪金属中性灰, Lv.3-5 升温出现暖金/铜/红
+        let graphiteThermal = palette(.graphite).heroThermal!
+        for appearance in DashboardAppearance.allCases {
+            for (idx, stop) in [graphiteThermal.idle, graphiteThermal.levels[0], graphiteThermal.levels[1]].enumerated() {
+                for token in [stop.top.token(for: appearance)!, stop.bottom.token(for: appearance)!] {
+                    try expect(
+                        token.chroma <= 0.05,
+                        "T55: 石墨 \(appearance.rawValue) Lv.\(idx) 应保持低饱和中性灰, chroma=\(token.chroma)"
+                    )
+                }
+            }
+            let lv5 = graphiteThermal.levels[4].bottom.token(for: appearance)!
+            try expect(
+                lv5.red > lv5.green && lv5.red > lv5.blue && lv5.chroma > 0.35,
+                "T55: 石墨 \(appearance.rawValue) Lv.5 应呈高饱和徕卡朱红"
+            )
+        }
+
+        try expect(failures.isEmpty, "T55 升温色板对比度不足 4.5: \(failures.joined(separator: "; "))")
     }
 }

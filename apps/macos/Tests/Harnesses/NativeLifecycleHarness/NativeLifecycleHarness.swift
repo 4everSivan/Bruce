@@ -94,7 +94,8 @@ struct NativeLifecycleHarness {
         try subscriptionReorderDashboardIntegrationGuards()
         try subscriptionCardPolishAndMotionGuards()
         try egressFlagCornerBadgeSourceGuards()
-        print("Native lifecycle tests passed: 31")
+        try tokenCardRedesignAndWorkbenchGuards()
+        print("Native lifecycle tests passed: 32")
     }
 
     /// C271 / T50: 旧风格退役、主题取值口径、Tab 页标题上移与 Hero 静态辉光的源码守卫.
@@ -1772,5 +1773,79 @@ struct NativeLifecycleHarness {
                 "menuBarPreviewMetricsText mismatch"
             )
         }
+    }
+
+    /// T55: Token 用量卡重设计（H1 无左上眉标 / T1 升温 / 静态按月 / 移除卡内模型排行 / 热力图 P1+A1）
+    /// 与设置中心「模型用量」L1 双栏融合 + S3 折叠探针摘要的源码守卫.
+    private static func tokenCardRedesignAndWorkbenchGuards() throws {
+        let macos = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+
+        let hero = try String(
+            contentsOf: macos.appendingPathComponent("Sources/BruceApp/Views/UsageHeroCard.swift"),
+            encoding: .utf8
+        )
+        try expect(!hero.contains("今日消耗"), "T55: UsageHeroCard 双模式不得渲染「今日消耗」眉标")
+        try expect(!hero.contains("modelUsageSection"), "T55: UsageHeroCard 不得残留卡内模型用量排行区块")
+        try expect(!hero.contains("点击查看该月模型用量"), "T55: 按月芯片必须为纯静态只读，不得含点击联动")
+        try expect(hero.contains("heroStyle(for: viewModel.totalTokens)"), "T55: Hero 必须走 ThemeSpec T1 升温色样式")
+        try expect(hero.contains("NSTrackingArea"), "T55: 热力图必须经单宿主 NSTrackingArea 追踪悬停")
+        try expect(hero.contains("static let edgeInset: CGFloat"), "T55: 热力图必须保留四边安全留白防首末列悬停描边被裁切")
+        try expect(hero.contains("playWaveEntrance") && hero.contains("updateTodayPulse"), "T55: 热力图必须接入 A1 波浪入场与今日脉动")
+        try expect(hero.contains("panelVisible") && hero.contains("!motionSuppressed"), "T55: 热力图动效必须受 panelVisible 与 motionSuppressed 门控")
+        try expect(hero.contains("onOpenModelUsage") && hero.contains("模型排行"), "T55: Token 卡必须保留「模型排行 →」深链入口")
+
+        let menuBar = try String(
+            contentsOf: macos.appendingPathComponent("Sources/BruceApp/MenuBarViews.swift"),
+            encoding: .utf8
+        )
+        try expect(
+            menuBar.components(separatedBy: "onOpenModelUsage: openModelUsageSettings").count - 1 == 3,
+            "T55: MenuBarViews 全部三处 UsageHeroCard 装配点均须接入 openModelUsageSettings 深链"
+        )
+
+        let workbench = try String(
+            contentsOf: macos.appendingPathComponent("Sources/BruceApp/Settings/AgentUsageWorkbenchView.swift"),
+            encoding: .utf8
+        )
+        try expect(workbench.contains("DualColumnSplitLayout") && workbench.contains("lockedHeight = bounds.height"), "T55: 设置页「模型用量」必须采用左右等高 L1 首屏双栏融合布局")
+        try expect(workbench.contains("analyticsModelRanking(period: rankingPeriod)"), "T55: 设置页模型排行必须接入独立周期纯函数")
+        try expect(workbench.contains("probesExpanded || hasIssues"), "T55: S3 会话探针必须常态折叠并在异常时自动展开")
+
+        let modelCard = try String(
+            contentsOf: macos.appendingPathComponent("Sources/BruceApp/Settings/CanonicalModelAnalyticsCard.swift"),
+            encoding: .utf8
+        )
+        try expect(
+            modelCard.contains("模型用量排行")
+                && modelCard.contains("WorkbenchModelRankingPeriod")
+                && modelCard.contains("ScrollView(.vertical, showsIndicators: false)")
+                && modelCard.contains(".scrollIndicators(.hidden)")
+                && modelCard.contains("scrollView.scrollerStyle = .overlay")
+                && modelCard.contains("scrollView.hasVerticalScroller = false")
+                && modelCard.contains("SlimOverlayScrollbar")
+                && modelCard.contains(".onHover")
+                && !modelCard.contains("Timer.")
+                && !modelCard.contains("showsIndicators: true")
+                && !modelCard.contains("同步上方")
+                && !modelCard.contains("展开全部"),
+            "T55: CanonicalModelAnalyticsCard 必须采用零抖动极细悬停悬浮滚动条，压制原生粗滚动条并移除同步上方与展开全部按钮"
+        )
+
+        let timelineCard = try String(
+            contentsOf: macos.appendingPathComponent("Sources/BruceApp/Settings/TimelineChartCard.swift"),
+            encoding: .utf8
+        )
+        try expect(
+            timelineCard.contains("WrappingFlowLayout")
+                && timelineCard.contains("displayedXAxisTicks")
+                && timelineCard.contains("anchor = .topTrailing")
+                && timelineCard.contains("%.0fB")
+                && !timelineCard.contains("ScrollView(.horizontal, showsIndicators: false)"),
+            "T55: TimelineChartCard 窄双栏必须采用多行折行图例、边缘防裁切防碰撞 X 轴刻度与 B 级紧凑 Y 轴刻度"
+        )
     }
 }

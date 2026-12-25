@@ -159,6 +159,9 @@ struct BruceApp: App {
             openSubscriptionSettings: { [settingsController] in
                 settingsController.present(category: .subscription)
             },
+            openModelUsageSettings: { [settingsController] in
+                settingsController.present(category: .agentUsage)
+            },
             terminateApplication: {
                 NSApplication.shared.terminate(nil)
             }

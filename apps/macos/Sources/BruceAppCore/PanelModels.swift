@@ -436,18 +436,42 @@ package enum UsageTier: String, Equatable, Sendable {
 
 // MARK: - 用量热力图
 
-/// 热力图格子: date + 当日总量 + 绝对用量档位.
+/// 热力图格子: date + 当日总量 + 绝对用量档位 + 真实日明细 (T55 P1 悬停浮泡).
 package struct UsageHeatmapCell: Equatable, Sendable {
     package let date: String
     package let total: Int
     /// 0 = 无量; 1-5 按当日绝对总量 100M 步进分档,
     /// 与 UsageTier sage/moss/fern/pine/forest 一一对应.
     package let level: Int
+    /// 当日输入 token (原始口径; 缺缓存拆分时回退展示输入).
+    package let input: Int
+    /// 当日输出 token.
+    package let output: Int
+    /// 当日缓存读取 token.
+    package let cacheRead: Int
+    /// 当日缓存命中率文案 ("XX%"); 缺缓存拆分或分母为 0 时为 nil.
+    package let cacheHitRateText: String?
+    /// 当日已定价模型汇总费用文案 ("≈ ¥XX.XX"); 缺明细或未定价时为 nil (不估算).
+    package let costText: String?
 
-    package init(date: String, total: Int, level: Int) {
+    package init(
+        date: String,
+        total: Int,
+        level: Int,
+        input: Int = 0,
+        output: Int = 0,
+        cacheRead: Int = 0,
+        cacheHitRateText: String? = nil,
+        costText: String? = nil
+    ) {
         self.date = date
         self.total = total
         self.level = level
+        self.input = input
+        self.output = output
+        self.cacheRead = cacheRead
+        self.cacheHitRateText = cacheHitRateText
+        self.costText = costText
     }
 }
 
