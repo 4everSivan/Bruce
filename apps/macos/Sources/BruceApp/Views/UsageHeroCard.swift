@@ -121,9 +121,9 @@ struct UsageHeroCard: View {
                 heatmapHeaderRow
                     .padding(.top, 13)
                 heatmapView
-                    .padding(.top, 5)
+                    .padding(.top, 1.5)
                 heatmapFooter
-                    .padding(.top, 6)
+                    .padding(.top, 2.5)
             }
         }
     }
@@ -567,7 +567,7 @@ struct UsageHeroCard: View {
         .accessibilityLabel("用量热力图")
     }
 
-    /// 底部单行: 起始日期居左 · 程度图例水平居中 · 截止日期居右 (C202).
+    /// 底部单行: 起始日期居左 · 程度图例水平居中 · 截止日期居右 (C202), 水平对齐热力图起止列.
     private var heatmapFooter: some View {
         ZStack {
             HStack(spacing: 0) {
@@ -577,6 +577,7 @@ struct UsageHeroCard: View {
             }
             heatmapLegend
         }
+        .padding(.horizontal, HeatmapLayerView.edgeInset)
         .font(theme.font(.microNumber, instrument: NothingFont.mono(9)))
         .foregroundStyle(theme.tertiary)
     }
@@ -653,7 +654,12 @@ private struct HeatmapGridView: View {
     @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
-        HeatmapGridLayout(columns: weeks.count, rows: 7, spacing: HeatmapLayerView.spacing) {
+        HeatmapGridLayout(
+            columns: weeks.count,
+            rows: 7,
+            spacing: HeatmapLayerView.spacing,
+            edgeInset: HeatmapLayerView.edgeInset
+        ) {
             HeatmapLayerGrid(
                 weeks: weeks,
                 theme: theme,
@@ -840,17 +846,22 @@ private struct HeatmapLayerGrid: NSViewRepresentable {
 
 // MARK: - 热力图网格尺寸
 
-/// 热力图网格尺寸 (C179): 宽度撑满, 高度由宽度推出 —— 列等宽正方形格 × 行数 + 行间距.
+/// 热力图网格尺寸 (C179 / T55): 宽度撑满, 内含对称 edgeInset 容纳首末列悬停放大描边与今日脉动光环不被卡片 .clipped() 裁切.
 private struct HeatmapGridLayout: Layout {
     let columns: Int
     let rows: Int
     let spacing: CGFloat
+    let edgeInset: CGFloat
 
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
         guard columns > 0, rows > 0 else { return .zero }
-        let width = proposal.width ?? CGFloat(columns) * 10 + spacing * CGFloat(columns - 1)
-        let side = max(0, (width - spacing * CGFloat(columns - 1)) / CGFloat(columns))
-        return CGSize(width: width, height: side * CGFloat(rows) + spacing * CGFloat(rows - 1))
+        let width = proposal.width ?? (CGFloat(columns) * 10 + spacing * CGFloat(columns - 1) + edgeInset * 2)
+        let usableWidth = max(0, width - edgeInset * 2)
+        let side = max(0, (usableWidth - spacing * CGFloat(columns - 1)) / CGFloat(columns))
+        return CGSize(
+            width: width,
+            height: side * CGFloat(rows) + spacing * CGFloat(rows - 1) + edgeInset * 2
+        )
     }
 
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
@@ -875,6 +886,9 @@ private final class HeatmapLayerView: NSView {
     }
 
     static let spacing: CGFloat = 3
+    /// 四边内部安全留白: 容纳首末列/首末行 1.32x 悬停描边 (约 1.5pt) 与今日 1.70x 脉动光环 (约 3.3pt),
+    /// 彻底避免被外层 UsageHeroCard.clipped() 裁切右边框或左边框.
+    static let edgeInset: CGFloat = 3.5
 
     var onHoverChange: ((HoveredHeatmapCell?) -> Void)?
 
@@ -1016,14 +1030,16 @@ private final class HeatmapLayerView: NSView {
     override func layout() {
         super.layout()
         guard columns > 0, cellLayers.count == cells.count else { return }
+        let gridRect = bounds.insetBy(dx: Self.edgeInset, dy: Self.edgeInset)
+        guard gridRect.width > 0, gridRect.height > 0 else { return }
         let scale = max(window?.backingScaleFactor ?? 2, 1)
-        let side = (bounds.width - Self.spacing * CGFloat(columns - 1)) / CGFloat(columns)
+        let side = (gridRect.width - Self.spacing * CGFloat(columns - 1)) / CGFloat(columns)
         func snap(_ value: CGFloat) -> CGFloat { (value * scale).rounded() / scale }
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         for (cellLayer, cell) in zip(cellLayers, cells) {
-            let x = CGFloat(cell.column) * (side + Self.spacing)
-            let y = CGFloat(cell.row) * (side + Self.spacing)
+            let x = gridRect.minX + CGFloat(cell.column) * (side + Self.spacing)
+            let y = gridRect.minY + CGFloat(cell.row) * (side + Self.spacing)
             let frame = CGRect(
                 x: snap(x),
                 y: snap(y),
@@ -1048,16 +1064,17 @@ private final class HeatmapLayerView: NSView {
     // MARK: 悬停命中与图层高亮
 
     private func updateHover(at point: NSPoint) {
-        guard columns > 0, !cells.isEmpty, bounds.width > 0 else {
+        let gridRect = bounds.insetBy(dx: Self.edgeInset, dy: Self.edgeInset)
+        guard columns > 0, !cells.isEmpty, gridRect.width > 0, gridRect.height > 0, gridRect.contains(point) else {
             clearHover()
             return
         }
-        let side = (bounds.width - Self.spacing * CGFloat(columns - 1)) / CGFloat(columns)
+        let side = (gridRect.width - Self.spacing * CGFloat(columns - 1)) / CGFloat(columns)
         let pitch = side + Self.spacing
         guard pitch > 0 else { return }
 
-        let col = Int(floor(point.x / pitch))
-        let row = Int(floor(point.y / pitch))
+        let col = Int(floor((point.x - gridRect.minX) / pitch))
+        let row = Int(floor((point.y - gridRect.minY) / pitch))
         guard col >= 0, col < columns, row >= 0, row < 7 else {
             clearHover()
             return
@@ -1163,7 +1180,7 @@ private final class HeatmapLayerView: NSView {
 
         let scale = CABasicAnimation(keyPath: "transform.scale")
         scale.fromValue = 1.0
-        scale.toValue = 1.95
+        scale.toValue = 1.70
 
         let opacity = CABasicAnimation(keyPath: "opacity")
         opacity.fromValue = 0.52

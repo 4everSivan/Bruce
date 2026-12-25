@@ -215,7 +215,7 @@ C070 前工作台多处数值为估算 (今日逐小时固定按 42/18/40 拆输
 - **定稿来源**：2026-12-25 交互原型（`local/token-card-redesign-demo.html`）确认：从菜单栏 Token 用量卡移出的模型用量排行不再以第二张独立卡片堆叠，而是与本页既有 `CanonicalModelAnalyticsCard` 融合升级，同时将底部 12 行纵向探针卡片大幅精简。
 - **L1 黄金双栏融合（`AgentUsageWorkbenchView` + `CanonicalModelAnalyticsCard` + `TimelineChartCard`）**：
   - 4 格核心 KPI 下方改为首屏等高双栏主区（左 ~57% `TimelineChartCard` 决定行高，右 ~43% 升级版 `CanonicalModelAnalyticsCard`「模型用量排行」严格锁定同高并采用内部垂直滚动，避免「展开全部」或展开多渠道撑破双栏结构），无需滚动外页即可同屏对照趋势与模型排行；列表滚动区永久压制原生粗滚动条（`scrollerStyle = .overlay` + `hasVerticalScroller = false` 零占位），并在右侧留白槽以 `3.5pt` 极细悬浮胶囊滑块仅在悬停卡片且可滚动时淡入（支持拖拽），显隐全程零布局抖动伸缩；
-  - `TimelineChartCard` 头部工具条在双栏宽度下采用紧凑双行排布（第一行：标题 + 缩放 + 折线/面积；第二行：4 维度分段器），确保 980–1000pt 窗口宽度下零截断、零挤压；
+  - `TimelineChartCard` 在双栏窄宽下全面做防截断适配：头部工具条紧凑双行排布（第一行：标题 + 缩放 + 折线/面积；第二行：4 维度分段器）；图例区由横向裁切滚动改为多行 `WrappingFlowLayout` 自适应折行（全部 5 项主模型或全部 Agent 完整展示）；Y 轴大额 Token 自动按 `B` / 整数 `M` 紧凑格式化（如 `20B` 替代 `20000.0M` 释放横向绘区）；X 轴以共享 `timelineAxisTicks` 为候选集在呈现层按实测宽度做边缘锚定（`.topLeading` / `.topTrailing` 消除末点峰值胶囊右侧裁切）与像素级防碰撞过滤（峰值胶囊优先）；底部摘要/悬停条保持单行恒定高度防双栏跳动；
   - 「模型用量排行」卡仅保留 `WorkbenchModelRankingPeriod` 三档独立周期（`本月` / `近 3 月` / `近 6 月`，不含「同步上方」），在不改动 `AnalyticsTimeRange.allCases`（守护 `PanelParityHarness` 与 Windows 双端对拍）的前提下，通过 `WorkbenchAnalytics.modelRanking(artifact:period:)` 完整承接原 Token 卡的月度/多月排行能力（真实读取 `monthModels`，旧 artifact 缺明细时按 `modelMonths` 退化展示纯 Token 排行且不估算费用）；
   - 去除冗余次要徽章与描述（如卡头「N 款」胶囊与「渠道」字样），排行行以「名次徽章（#1/#2/#3 主题色阶）+ 18pt 品牌徽章 + 模型名 + 极简多渠道计数指示 + 份额色条 + Token/占比/费用」自解释，点击多渠道行在固定高度滚动区内直接展开/收起来源树，保留「合并 / 原始」切换。
 - **S3 折叠摘要条（`SessionProbeCompactFooter`）**：

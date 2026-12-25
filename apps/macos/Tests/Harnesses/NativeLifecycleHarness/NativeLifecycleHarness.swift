@@ -1793,6 +1793,7 @@ struct NativeLifecycleHarness {
         try expect(!hero.contains("点击查看该月模型用量"), "T55: 按月芯片必须为纯静态只读，不得含点击联动")
         try expect(hero.contains("heroStyle(for: viewModel.totalTokens)"), "T55: Hero 必须走 ThemeSpec T1 升温色样式")
         try expect(hero.contains("NSTrackingArea"), "T55: 热力图必须经单宿主 NSTrackingArea 追踪悬停")
+        try expect(hero.contains("static let edgeInset: CGFloat"), "T55: 热力图必须保留四边安全留白防首末列悬停描边被裁切")
         try expect(hero.contains("playWaveEntrance") && hero.contains("updateTodayPulse"), "T55: 热力图必须接入 A1 波浪入场与今日脉动")
         try expect(hero.contains("panelVisible") && hero.contains("!motionSuppressed"), "T55: 热力图动效必须受 panelVisible 与 motionSuppressed 门控")
         try expect(hero.contains("onOpenModelUsage") && hero.contains("模型排行"), "T55: Token 卡必须保留「模型排行 →」深链入口")
@@ -1832,6 +1833,19 @@ struct NativeLifecycleHarness {
                 && !modelCard.contains("同步上方")
                 && !modelCard.contains("展开全部"),
             "T55: CanonicalModelAnalyticsCard 必须采用零抖动极细悬停悬浮滚动条，压制原生粗滚动条并移除同步上方与展开全部按钮"
+        )
+
+        let timelineCard = try String(
+            contentsOf: macos.appendingPathComponent("Sources/BruceApp/Settings/TimelineChartCard.swift"),
+            encoding: .utf8
+        )
+        try expect(
+            timelineCard.contains("WrappingFlowLayout")
+                && timelineCard.contains("displayedXAxisTicks")
+                && timelineCard.contains("anchor = .topTrailing")
+                && timelineCard.contains("%.0fB")
+                && !timelineCard.contains("ScrollView(.horizontal, showsIndicators: false)"),
+            "T55: TimelineChartCard 窄双栏必须采用多行折行图例、边缘防裁切防碰撞 X 轴刻度与 B 级紧凑 Y 轴刻度"
         )
     }
 }
