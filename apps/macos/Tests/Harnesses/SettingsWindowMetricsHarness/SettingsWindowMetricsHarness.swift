@@ -1,7 +1,8 @@
 import CoreGraphics
 import Foundation
 
-import BruceAppCore
+@testable import BruceAppCore
+import BruceOnboardingCore
 
 /// 设置窗口比例锁定规则 (C152) 的边界测试:
 /// 默认尺寸下的侧栏/面板宽度, 缩放时比例恒定, 长标签不挤压的下限兜底,
@@ -33,7 +34,9 @@ struct SettingsWindowMetricsHarness {
         try narrowerThanLegacy()
         try monotonicGrowth()
         try degenerateInputs()
-        print("SettingsWindowMetrics tests passed: 5")
+        try subscriptionCategoryTitleAndSettingsPolicy()
+        try subscriptionAccountPlanAndQuotaDigest()
+        print("SettingsWindowMetrics tests passed: 7")
     }
 
     /// 默认 1000pt 内容宽度: 侧栏 176pt, 右侧面板保持 823pt.
@@ -115,5 +118,209 @@ struct SettingsWindowMetricsHarness {
             SettingsWindowMetrics.paneWidth(forContentWidth: 100) == 0,
             "窄于侧栏下限时面板宽度不应为负"
         )
+    }
+
+    /// C288: macOS 设置分类更名（「订阅服务」）、三态单选状态机与出口状态映射断言.
+    private static func subscriptionCategoryTitleAndSettingsPolicy() throws {
+        try expect(
+            SettingsCategory.subscription.title == "订阅服务",
+            "macOS 订阅设置分类应更名为「订阅服务」, 实际 \(SettingsCategory.subscription.title)"
+        )
+        try expect(
+            SettingsCategory.general.title == "通用"
+                && SettingsCategory.agentUsage.title == "模型用量"
+                && SettingsCategory.requestLog.title == "请求日志"
+                && SettingsCategory.modelPricing.title == "模型计费",
+            "同级设置分类名称不应受影响"
+        )
+
+        // 三态单选状态机: 空态下由出口校验切到添加服务必须保持互斥, 不得被强制回退.
+        try expect(
+            SubscriptionSettingsPolicy.reconcileSelection(.addService, visibleProviders: []) == .addService,
+            "空态选中「添加服务」应保持 .addService"
+        )
+        try expect(
+            SubscriptionSettingsPolicy.reconcileSelection(.egress, visibleProviders: []) == .egress,
+            "空态选中「出口校验」应保持 .egress"
+        )
+        try expect(
+            SubscriptionSettingsPolicy.reconcileSelection(.provider(.claude), visibleProviders: [.codex, .deepseek])
+                == .provider(.codex),
+            "当前选中服务被移除后应自动回落到首个可见服务"
+        )
+
+        // 出口通道精简状态映射 (去冗余前缀与多行提示)
+        let okStatus = SubscriptionSettingsPolicy.channelStatus(
+            testing: false,
+            routeResult: nil,
+            persistedResult: "线路探测匹配 · 198.44.***.*** (US)",
+            port: 7897
+        )
+        try expect(okStatus.level == .ok && !okStatus.isFailed && okStatus.text == "198.44.***.*** (US)", "匹配态文案应去前缀")
+
+        let mismatchStatus = SubscriptionSettingsPolicy.channelStatus(
+            testing: false,
+            routeResult: nil,
+            persistedResult: "出口国家不匹配 · 预期 JP，实测 SG (45.121.***.***)",
+            port: 18081
+        )
+        try expect(
+            mismatchStatus.level == .danger && mismatchStatus.isFailed && mismatchStatus.failureTitle == "出口 IP 泄漏",
+            "国家不匹配应判定失败并给出「出口 IP 泄漏」标题"
+        )
+
+        let pendingStatus = SubscriptionSettingsPolicy.channelStatus(
+            testing: false,
+            routeResult: nil,
+            persistedResult: nil,
+            port: 7897
+        )
+        try expect(pendingStatus.level == .off && !pendingStatus.isFailed && pendingStatus.text == "待探测", "修改端口后应展示精简「待探测」")
+
+        let noPortStatus = SubscriptionSettingsPolicy.channelStatus(
+            testing: false,
+            routeResult: nil,
+            persistedResult: nil,
+            port: nil
+        )
+        try expect(noPortStatus.level == .warn && noPortStatus.isFailed && noPortStatus.text == "未填端口", "空端口应判定失败并展示「未填端口」")
+
+        // 服务级出口角标判定 (结合通道测试与运行时 Collector blocked)
+        var groups = EgressCountryGroups()
+        try groups.addCountry("US")
+        try groups.setProxyPort(7897, for: "US")
+        try groups.assign(.codex, to: "US")
+        groups.setLastTestResult("线路探测匹配 · 198.44.***.*** (US)", for: "US")
+
+        try groups.addCountry("JP")
+        try groups.setProxyPort(18081, for: "JP")
+        try groups.assign(.opencodeGo, to: "JP")
+        groups.setLastTestResult("出口国家不匹配 · 预期 JP，实测 SG (45.121.***.***)", for: "JP")
+
+        let directState = SubscriptionSettingsPolicy.serviceEgressState(
+            for: .deepseek, groups: groups, runtimeEgress: nil
+        )
+        try expect(directState == .direct, "未分配服务应返回 .direct")
+
+        let usState = SubscriptionSettingsPolicy.serviceEgressState(
+            for: .codex, groups: groups, runtimeEgress: nil
+        )
+        if case .protectedOK(let code, _) = usState {
+            try expect(code == "US", "US 受保护服务应返回 .protectedOK(US)")
+        } else {
+            throw SettingsWindowMetricsFailure.expectation("US 受保护服务状态异常: \(usState)")
+        }
+
+        let jpState = SubscriptionSettingsPolicy.serviceEgressState(
+            for: .opencodeGo, groups: groups, runtimeEgress: nil
+        )
+        if case .failed(let code, let title, _) = jpState {
+            try expect(code == "JP" && title == "出口 IP 泄漏", "JP 失败服务应返回 .failed 触发 ! 角标")
+        } else {
+            throw SettingsWindowMetricsFailure.expectation("JP 失败服务状态异常: \(jpState)")
+        }
+
+        let runtimeBlocked = EgressPresentationInfo(
+            status: .blocked,
+            reason: "EGRESS_COUNTRY_MISMATCH",
+            expected: "US",
+            observed: "CN",
+            maskedIp: "114.80.***.***"
+        )
+        let runtimeFailState = SubscriptionSettingsPolicy.serviceEgressState(
+            for: .codex, groups: groups, runtimeEgress: runtimeBlocked
+        )
+        try expect(runtimeFailState.isFailed, "运行时 Collector 出口阻断必须覆盖通道历史通过态并触发失败")
+    }
+
+    /// C288: 账号去前缀、单账号套餐标签精确匹配与纯文字额度摘要 (窗口型 / 余额型 / 阻断快照).
+    private static func subscriptionAccountPlanAndQuotaDigest() throws {
+        try expect(
+            SubscriptionSettingsPolicy.compactAccountName(from: "Codex · 主账号", provider: .codex) == "主账号",
+            "应剥离重复 Provider 前缀"
+        )
+
+        let fixedNow = ISO8601DateFormatter().date(from: "2026-12-25T14:00:00+08:00")!
+        let codexMain = AgentServiceItem(
+            id: "codex:main",
+            name: "Codex · 主账号",
+            status: "ok",
+            windows: [
+                .object(["label": .string("5小时窗口"), "usedPercent": .double(24), "windowMinutes": .integer(300)]),
+                .object(["label": .string("每周窗口"), "usedPercent": .double(68), "windowMinutes": .integer(10080)]),
+            ],
+            kind: "windows",
+            plan: "plus",
+            provider: "codex"
+        )
+        let codexBackup = AgentServiceItem(
+            id: "codex:backup",
+            name: "Codex · 备用号",
+            status: "ok",
+            windows: [
+                .object(["label": .string("5小时窗口"), "usedPercent": .double(85), "windowMinutes": .integer(300)]),
+            ],
+            kind: "windows",
+            plan: "pro",
+            provider: "codex"
+        )
+        let deepseekBalance = AgentServiceItem(
+            id: "deepseek:1",
+            name: "DeepSeek · 账号 1",
+            status: "ok",
+            windows: [],
+            kind: "balance",
+            balance: 42.8,
+            currency: "CNY",
+            provider: "deepseek"
+        )
+        let opencodeBlocked = AgentServiceItem(
+            id: "opencode:1",
+            name: "OpenCode · 主工作区",
+            status: "ok",
+            windows: [
+                .object(["label": .string("5h"), "usedPercent": .double(38)]),
+            ],
+            kind: "windows",
+            freshness: "stale",
+            provider: "opencodeGo",
+            egress: EgressPresentationInfo(
+                status: .blocked, reason: "EGRESS_COUNTRY_MISMATCH",
+                expected: "JP", observed: "SG", maskedIp: "45.121.***.***"
+            )
+        )
+        let services = [codexMain, codexBackup, deepseekBalance, opencodeBlocked]
+
+        let mainMatch = SubscriptionSettingsPolicy.matchingService(
+            for: .codex, accountDisplayName: "Codex · 主账号", totalAccountCount: 2, in: services
+        )
+        let backupMatch = SubscriptionSettingsPolicy.matchingService(
+            for: .codex, accountDisplayName: "Codex · 备用号", totalAccountCount: 2, in: services
+        )
+        try expect(mainMatch?.plan == "plus" && backupMatch?.plan == "pro", "多账号套餐标签应精确归属到各自账号")
+
+        let mainDigest = SubscriptionSettingsPolicy.accountQuotaDigest(from: codexMain, now: fixedNow)
+        try expect(mainDigest?.windows.count == 2, "Codex 主账号应输出 2 个窗口摘要")
+        try expect(
+            mainDigest?.windows[0].label == "5h"
+                && mainDigest?.windows[0].usedPercent == 24
+                && mainDigest?.windows[0].level == AccountQuotaWindowDigest.Level.normal,
+            "24% 应为 normal 色阶"
+        )
+        try expect(
+            mainDigest?.windows[1].label == "每周"
+                && mainDigest?.windows[1].usedPercent == 68
+                && mainDigest?.windows[1].level == AccountQuotaWindowDigest.Level.warning,
+            "68% 应为 warning 色阶"
+        )
+
+        let backupDigest = SubscriptionSettingsPolicy.accountQuotaDigest(from: codexBackup, now: fixedNow)
+        try expect(backupDigest?.windows[0].level == AccountQuotaWindowDigest.Level.critical, "85% 应为 critical 色阶")
+
+        let dsDigest = SubscriptionSettingsPolicy.accountQuotaDigest(from: deepseekBalance, now: fixedNow)
+        try expect(dsDigest?.balanceText == "¥42.80" && (dsDigest?.windows.isEmpty ?? false), "DeepSeek 应返回余额纯文字摘要")
+
+        let ocDigest = SubscriptionSettingsPolicy.accountQuotaDigest(from: opencodeBlocked, now: fixedNow)
+        try expect(ocDigest?.isStaleSnapshot == true && (ocDigest?.tooltip.contains("已拦截") ?? false), "出口阻断快照应标记 isStaleSnapshot 并提示已拦截")
     }
 }

@@ -364,6 +364,62 @@ final class OnboardingCoordinator: ObservableObject {
         Task { await subscriptions.reverify(id) }
     }
 
+    /// C288: 服务顶栏校验凭据按钮入口 (带轻量通过 Toast).
+    func verifyProviderCredentials(_ id: SubscriptionProviderID) {
+        Task { await subscriptions.verifyProviderCredentials(id) }
+    }
+
+    /// C288: 读取单账号非敏感脱敏配置摘要 (供编辑页展示, 不暴露明文密钥).
+    func accountCredentialPreview(
+        for id: SubscriptionProviderID,
+        accountID: String
+    ) -> AccountCredentialPreview {
+        subscriptions.accountCredentialPreview(for: id, accountID: accountID)
+    }
+
+    /// C288: 新建账号后写入可选自定义名称.
+    func applyCustomLabelForNewAccount(
+        provider: SubscriptionProviderID,
+        accountID: String,
+        label: String
+    ) {
+        subscriptions.applyCustomLabelForNewAccount(
+            provider: provider,
+            accountID: accountID,
+            label: label
+        )
+    }
+
+    /// C288: 原地编辑已配置账号 (名称/站点/Workspace ID/替换密钥或粘贴凭证).
+    func updateAccountConfiguration(
+        provider: SubscriptionProviderID,
+        accountID: String,
+        label: String,
+        newAPIKey: String,
+        newSecretKey: String,
+        workspaceId: String,
+        zhipuSiteIsCN: Bool,
+        cliPaste: String,
+        completion: @escaping (Bool) -> Void
+    ) {
+        subscriptions.updateAccountConfiguration(
+            provider: provider,
+            accountID: accountID,
+            label: label,
+            newAPIKey: newAPIKey,
+            newSecretKey: newSecretKey,
+            workspaceId: workspaceId,
+            zhipuSiteIsCN: zhipuSiteIsCN,
+            cliPaste: cliPaste,
+            completion: completion
+        )
+    }
+
+    /// C288: 单账号凭据校验 (供配置账号页底栏「校验此账号」使用).
+    func verifyAccount(accountID: String, from id: SubscriptionProviderID) {
+        Task { await subscriptions.verifyAccount(accountID: accountID, from: id) }
+    }
+
     func importCodexFromLocalCLI(completion: @escaping (Bool) -> Void = { _ in }) {
         subscriptions.importCodexFromLocalCLI(completion: completion)
     }

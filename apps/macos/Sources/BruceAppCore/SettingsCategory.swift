@@ -13,7 +13,7 @@ package enum SettingsCategory: String, CaseIterable, Identifiable, Sendable {
         case .agentUsage: return "模型用量"
         case .requestLog: return "请求日志"
         case .modelPricing: return "模型计费"
-        case .subscription: return "订阅额度"
+        case .subscription: return "订阅服务"
         case .consent: return "授权与隐私"
         case .maintenance: return "维护"
         }

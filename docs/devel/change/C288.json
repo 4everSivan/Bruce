@@ -1,0 +1,180 @@
+{
+  "$schema": "adflow-change-card-v1",
+  "id": "C288",
+  "title": "macOS 设置页「订阅服务」左右分栏改版、出口校验整合与账号配置页重构",
+  "version": "0.21.0",
+  "created": "2026-12-25",
+  "type": "Enhancement",
+  "status": "closed",
+  "branch": "fix/C288-macos-subscription-settings-redesign",
+  "is_hotfix": false,
+  "handoff": {
+    "tested": {
+      "snapshot": "47e243ea02bade30f893eed63284da697165c7714ab22d13cf968c0372d079e1",
+      "run_id": "local-20261225-152900",
+      "checks": "daf71bed864cc69749592c89a9b1e87feef90c238c26fe0f66a8a80f388e5b03",
+      "head": "3e96f678fab2805e81b8dbe686a4437e86020f93"
+    },
+    "next_action": "同步 verified、回写设计文档 02 与 CHANGELOG、同步 closed 并合入本地 main",
+    "blockers": [],
+    "unverified": [],
+    "ruled_out": [
+      "Windows 设置页未受影响 — git status -- apps/win 为空且 u_settings_copy.test.mjs 4/4 与 Windows 前端冒烟全绿",
+      "左栏叠层微图标内描边挤压与裁切感叹号 — 已改用外扩 1.5pt 背景透空环并重跑全量 verify-local.sh（Exit 0）"
+    ],
+    "pending_decisions": [],
+    "checkpoint": {
+      "branch": "fix/C288-macos-subscription-settings-redesign",
+      "head": "3e96f678fab2805e81b8dbe686a4437e86020f93",
+      "snapshot": "47e243ea02bade30f893eed63284da697165c7714ab22d13cf968c0372d079e1"
+    },
+    "retired_run_ids": [
+      "local-20261225-151417"
+    ],
+    "accepted": "475ac33f66fd4cfff133e49df3c489cd97222ae51f473a0574508b6e788eeb05"
+  },
+  "target": {
+    "module": "macOS 设置中心（BruceAppCore 分类命名与订阅分栏/出口呈现策略；BruceOnboardingCore 脱敏凭据配置快照与账号编辑；BruceApp 订阅服务分栏工作台、出口校验嵌入页与精简新增/编辑账号弹窗）",
+    "design_doc": "docs/devel/design/02-订阅额度与凭据安全存储.md",
+    "design_topic": "SubscriptionQuota",
+    "design_version": {
+      "commit": "91f6607e85b4da405b9fee2b8e52c6f66c72103f",
+      "date": "2026-12-24"
+    }
+  },
+  "implements": [
+    "design/02 规则 7（套餐名归属账号级展示）与 C278 统一账号配置弹窗",
+    "design/04 规则 11/12/13（macOS 设置中心 Fluent 平面布局与文案消噪）",
+    "design/11 §3.1/§3.2（macOS 出口校验整合、圆形国旗角标与失败态呈现）"
+  ],
+  "related": [
+    {
+      "id": "C278",
+      "reason": "前序统一了三类 Provider 配置弹窗外框，本卡在 macOS 端将账号列表、校验与移除前置至右侧主详情区，弹窗收敛为精简「添加账号」与「配置账号」双态"
+    },
+    {
+      "id": "C281",
+      "reason": "延续设置中心文案消噪基线，在 macOS 订阅服务页进一步去除冗余副标题、计数与底部长说明，让布局自解释"
+    },
+    {
+      "id": "C284",
+      "reason": "复刻并复用仪表盘 14pt 柔化圆形国旗（EgressCircularFlagView）与橙底深墨 ! 告警角标（IssueBadge）至 macOS 设置页左栏与出口校验"
+    }
+  ],
+  "why": "现行 macOS 设置中心「订阅额度」采用单列长列表加下方独立「出口IP检查」双卡堆叠，账号管理深埋于「配置」弹窗、套餐标签错挂在服务顶层且「订阅额度」易与看板「订阅用量」混淆。经多轮交互原型确认，将 macOS 端分类更名为「订阅服务」，重构为左栏单选三态（服务详情 / 添加服务 / 出口校验）分栏工作台，整合 1:1 看板圆标国旗与失败警示，并支持点击已配置账号编辑按钮直接查看脱敏凭据及更新配置。",
+  "not_doing": [
+    "不改动 Windows 端设置页布局、分类命名或出口校验 UI（用户明确要求仅做 macOS 端）",
+    "不改动 Rust Collector 采集、凭证存储格式与网络出口探测逻辑",
+    "不改动菜单栏仪表盘订阅用量卡自身版式与拖拽排序（仍按 C283/C284/T54 既定规范）"
+  ],
+  "changes": [
+    {
+      "scope": "macOS 设置分类更名",
+      "before": "SettingsCategory.subscription.title 返回「订阅额度」，与看板「订阅用量」心智易混淆",
+      "after": "macOS SettingsCategory.subscription.title 更名为「订阅服务」，侧栏与页面主标题同步生效；Windows 保持原状",
+      "impact": "macOS 设置侧栏、页面主标题与仪表盘空态深链目标页"
+    },
+    {
+      "scope": "macOS 订阅服务左右分栏工作台与三态单选状态机",
+      "before": "单列堆叠服务行（带「配置」按钮与服务级套餐标签）+ 底部「添加服务」下拉选框 + 独立「出口IP检查」卡片",
+      "after": "采用左右分栏容器（无左竖线高亮条，改用柔和高亮底面 + 细内描边），左栏单选状态机互斥驱动右侧三视图：已添加服务详情 / 「添加服务」3 列搜索图标网格 / 「出口校验」通道配置区；左栏空态垂直居中展示栈图标与「暂无服务」，底部依次为「添加服务」（右侧叠层展示前 3 个待添加服务 16pt 微图标）、细分隔线与「出口校验」（右侧叠层展示 15pt 圆形国旗与失败态橙色 !）",
+      "impact": "BruceAppCore.SubscriptionSettingsPolicy、SettingsView+SubscriptionPane 及独立分栏组件"
+    },
+    {
+      "scope": "服务详情顶栏、路线选择（A3-a）与出口失败呈现",
+      "before": "服务顶栏无出口选择，套餐标签与「配置」按钮堆叠在列表行，出口校验失败仅在底部独立卡片体现",
+      "after": "服务详情顶栏左侧纯净展示 28pt 品牌图标与服务名（去副标题、去角标防重复）；右侧按「[校验(无框 checkmark.seal)] [移除(无框 trash)] | [出口路线胶囊] [启用开关]」统一 14pt 视觉中轴排列；出口胶囊已选国家时仅展示纯净 14pt 圆标国旗 + ▾，点击弹出 A3-a 轻量菜单仅选「直连」或已配置国家；左栏服务图标右下角正常展示圆标国旗、出口失败切换为 1:1 看板橙底深墨 ! IssueBadge，并在受影响服务详情顶部展示单行不换行警示条直达「出口校验」",
+      "impact": "macOS 设置中心服务详情视图与出口状态呈现"
+    },
+    {
+      "scope": "出口校验通道卡片精简与 1:1 圆标国旗",
+      "before": "出口卡片顶部含长描述与计数、通道行用裸 Emoji 国旗与 44pt 宽 PORT 框、新建弹窗带编号步骤与冗余提示",
+      "after": "出口校验视图内嵌至分栏右侧工作区；移除冗余标题副文案、底部长脚注与「受保护服务」文字标签；通道卡片采用 24pt 柔化圆形国旗（失败右下角叠 !）、单行精简状态（正常脱敏 IP / 失败预期与实测对比 / 修改端口后浅灰「待探测」）、精简 22pt 高 PORT 胶囊（无重复 7897 扫描胶囊）、无框探测波束与垃圾桶图标，底部直接排列 24pt 纯品牌图标 + 虚线「＋」按钮；新建弹窗改用圆标国旗并精简表单标签",
+      "impact": "EgressSettingsCard 及出口通道内嵌工作区"
+    },
+    {
+      "scope": "账号列表去重、纯文字额度摘要与新增/编辑账号配置页",
+      "before": "账号管理藏在配置弹窗内，列表行含重复 Provider 前缀，无法在设置页直接查看单账号额度，点击编辑仅能重命名而无法查看已配内容",
+      "after": "账号列表前置至服务详情主视图，剥离重复 Provider 前缀，套餐标签（plus/pro/lite 等）归属到具体账号；已配置账号第二行状态旁以细竖线内联展示纯文字额度摘要（无进度条，窗口型如「5h 已用 24% · 每周 已用 16%」按仪表盘 50%/80% 阈值着色、悬停提示重置时间，余额型如「余额 ¥42.80」，出口拦截快照标注「快照」）；「＋ 添加账号」打开精简新增表单（去重复状态横幅/账号列表/服务级页脚，支持选填账号名称）；点击已配置账号「✎」直接打开完整「配置账号」页，展示脱敏已保存密钥（内联行尾）、Workspace ID、Z.ai 站点、CLI 来源或 OAuth 脱敏身份，支持改名、留空保留原密钥、替换凭据、单账号校验与重新授权",
+      "impact": "BruceOnboardingCore 脱敏配置快照、BruceAppCore 账号级套餐与额度摘要解析、SubscriptionService 账号编辑/校验能力与 ProviderConfigSheet"
+    }
+  ],
+  "design": {
+    "modified": true,
+    "rule_diff": {
+      "before": "design/02（C278）与 design/04/11：macOS 设置页分类名为「订阅额度」，采用单列服务列表 + 独立「出口IP检查」双卡，套餐标签挂在服务行，点击「配置」弹窗集中管理账号与凭据，账号编辑仅支持改名",
+      "after": "design/02、design/04 与 design/11（macOS）：设置分类更名为「订阅服务」，改用左右分栏三态单选工作台（服务详情 / 添加服务 / 出口校验）；套餐标签与纯文字额度摘要（无进度条、沿用仪表盘阈值着色）归属具体账号；服务内路线选择只选直连或已配置国家（A3-a 顶栏胶囊 + 弹层）；左栏与出口校验复用 1:1 仪表盘圆形国旗与橙色 ! 失败角标；账号编辑按钮直达完整「配置账号」页（展示脱敏凭据与站点/工作区/授权状态并支持原地更新）"
+    }
+  },
+  "verification": {
+    "result": true,
+    "run_id": "local-20261225-152900",
+    "user_quote": "确认验收，合并到主分支，清理掉打包构建产生的所有缓存和临时文件以及demo，最后提交",
+    "signoff": "antigravity",
+    "signoff_run_id": "local-20261225-152900",
+    "checks": [
+      {
+        "item": "全量测试",
+        "true_if": "zsh scripts/verify-local.sh 全部通过（Exit 0），含本卡新增的分栏状态机、出口角标/文案映射、账号脱敏快照与设置文案回归测试",
+        "false_if": "存在任何构建、单测、clippy 或门禁脚本失败",
+        "evidence": "2026-12-25 执行 zsh scripts/verify-local.sh（同实现树提交 3e96f678，日志 local/C288-verify-local.log）返回 Exit 0：Python 资产门禁 7 项自检通过、fixture 53 文件无敏感项、Rust collector/win 全绿、Swift 构建及全部 20 个 XCTest Harness 通过、顶层 Node 契约单测 37/37 通过",
+        "result": true
+      },
+      {
+        "rule": "design/04 规则 12 & 设置分类更名",
+        "item": "SettingsCategory.subscription.title 更名为「订阅服务」且文案消噪单测通过",
+        "true_if": "SettingsWindowMetricsHarness 断言 SettingsCategory.subscription.title == \"订阅服务\"，且 node --test tests/unit/u_settings_copy.test.mjs 通过（Windows 文案未改动）",
+        "false_if": "标题仍为「订阅额度」、误改 Windows 文件或文案门禁失败",
+        "evidence": "SettingsWindowMetrics tests passed: 7（断言 SettingsCategory.subscription.title == \"订阅服务\"）；tests/unit/u_settings_copy.test.mjs 4/4 通过（含新增 UT-settings_copy-004 校验 macOS 订阅服务页减法文案）；git status -- apps/win 为空，Windows 未改动（local/C288-verify-local.log）",
+        "result": true
+      },
+      {
+        "rule": "design/11 §3.1/§3.2 & 分栏状态机",
+        "item": "三态单选状态机、左栏/服务内出口失败角标与通道精简状态映射",
+        "true_if": "单元测试覆盖：空态由「出口校验」切换「添加服务」正确互斥并恢复右侧添加网格；正常受保护服务返回圆标国旗、出口失败（运行态 blocked 或通道探测不匹配/缺端口）返回 ! 失败态与单行摘要；端口修改清空旧结果后返回「待探测」",
+        "false_if": "任一边界状态出现双选中、空态死锁或状态/颜色不匹配",
+        "evidence": "SettingsWindowMetrics tests passed: 7（覆盖 SubscriptionSettingsPolicy.initialSelection/reconcileSelection 空态与三态互斥切换、serviceEgressState 正常国旗与 blocked/mismatch/missingPort 失败态及单行摘要、channelStatus 正常 IP/不匹配/错误/缺端口/修改端口后「待探测」状态映射，日志 local/C288-verify-local.log）",
+        "result": true
+      },
+      {
+        "rule": "design/02 规则 7 & 凭据脱敏安全",
+        "item": "账号级套餐与纯文字额度摘要匹配、已配置账号脱敏配置快照解析",
+        "true_if": "单元测试覆盖：AppModel 按账号返回独立套餐标签与纯文字额度摘要（窗口型已用比例+阈值分级/余额型/出口快照/无数据静默）；BruceOnboardingCoreHarness 覆盖 API Key / 火山 AK-SK / Z.ai 站点 / OpenCode Workspace ID / StepFun / CLI / Codex OAuth 脱敏快照解析，绝不向 UI 暴露明文密钥；保留原密钥修改名称/站点/Workspace ID 正常落盘",
+        "false_if": "套餐标签误归属其他账号、泄露完整密钥或保留原密钥更新失败",
+        "evidence": "SettingsWindowMetrics tests passed: 7（覆盖 AppModel.subscriptionPlan 与 subscriptionQuotaDigest 账号级独立套餐、窗口已用比例与 50%/80% 阈值分级、余额型紧凑金额、出口拦截快照与无数据静默）；BruceOnboardingCore tests passed: 189（覆盖 AccountCredentialPreview 全凭据形态脱敏解析不露明文，以及 ProviderAccountStore 保留原密钥修改自定义名称/Z.ai 站点/OpenCode Workspace ID 落盘与回读，日志 local/C288-verify-local.log）",
+        "result": true
+      },
+      {
+        "item": "macOS 真机构建与视觉/交互复核",
+        "true_if": "在本机启动新构建 Bruce.app 实测深/浅色外观下「订阅服务」左右分栏、三态切换、路线胶囊、失败角标、新增与编辑账号配置页及出口校验通道无挤压错位",
+        "false_if": "构建失败、界面存在遮挡错位或未完成真机目检（若用户接受跳过则记为已知缺口）",
+        "evidence": "2026-12-25 执行 zsh scripts/build-test-app.sh --universal --install（日志 local/build-C288.log，Exit 0）打包 Universal 2 并安装至 /Applications/Bruce.app（SHA256 c10adc74a54ce83cf3b9ce89e1ed90069fa936171aacac3ba6eb6ce5c768225b，diff -rq 一致，codesign 通过），启动 BruceApp（PID 76671，见 local/deploy_report.md）后经用户本机实测确认验收",
+        "result": true
+      }
+    ]
+  },
+  "sync": {
+    "design_pinned": true,
+    "commit": "421d389d3c3e2a6adb67069d49e98932ddb92bfa",
+    "tag": ""
+  },
+  "seal": {
+    "contract": 1,
+    "status": "closed",
+    "at": "2026-12-25",
+    "rejections": 0,
+    "digest": "f76dad119f39d88c8fe5f3fa9bbb9039b3ca16d19f39ae0da3ed5e0fe0d16ded"
+  },
+  "gate": {
+    "tool": "adflow-verify",
+    "version": "1.11.0",
+    "ran_at": "2026-12-25",
+    "exit_code": 0,
+    "from_status": "verified",
+    "target_status": "closed",
+    "signed_quote": "确认验收，合并到主分支，清理掉打包构建产生的所有缓存和临时文件以及demo，最后提交",
+    "signed_rejection_count": 0,
+    "input_digest": "7ae1809213caf6d665f905f8a38e19106a084cd45e0a5483eb5457a354a834a8",
+    "snapshot": "00b0a37baf599f0458170cca27f7df50a38bc7eec6869ee2da7e03d7e790beef"
+  }
+}

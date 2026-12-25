@@ -4,82 +4,51 @@ import BruceOnboardingCore
 import SwiftUI
 
 extension SettingsView {
-    // MARK: - 订阅额度面板
+    // MARK: - 订阅服务面板 (C288: 方案 A3 左右分栏三态单选工作台)
 
-    /// 订阅 provider 的标签式管理: 顶部 Picker 只列未配置的 provider,
-    /// 点击添加后其管理组出现在下方列表 (默认收起为一行).
-    /// 读取本机文件和真实网络验证都只由用户点击触发;
-    /// 失败经 model.settingsErrorMessage 提示 (fail-closed).
     var subscriptionPane: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            FluentCard {
-                VStack(alignment: .leading, spacing: 0) {
-                    ForEach(Array(visibleSubscriptionProviders.enumerated()), id: \.element) { index, id in
-                        subscriptionProviderRow(id, divided: index > 0)
-                    }
-                    if visibleSubscriptionProviders.isEmpty {
-                        FluentRow("尚未配置任何订阅 Provider", sub: "从下方添加服务")
-                    }
-                }
-                .animation(
-                    motionSuppressed ? nil : .spring(response: 0.25, dampingFraction: 0.8),
-                    value: visibleSubscriptionProviders
+        HStack(spacing: 0) {
+            subscriptionLeftRail
+            Rectangle()
+                .fill(SettingsDemoTokens.separator)
+                .frame(width: 1)
+            subscriptionRightPane
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(SettingsDemoTokens.surface)
+        .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 8, style: .continuous)
+                .strokeBorder(SettingsDemoTokens.separator, lineWidth: 1)
+        )
+        .overlay {
+            if let confirmation = subscriptionMainConfirmation {
+                SubscriptionConfirmationOverlay(
+                    request: confirmation,
+                    busy: confirmationBusy(confirmation),
+                    onCancel: { subscriptionMainConfirmation = nil },
+                    onConfirm: { performMainConfirmation(confirmation) }
                 )
-                HStack(spacing: 10) {
-                    Text("添加服务")
-                        .font(.system(size: 13))
-                        .foregroundStyle(SettingsDemoTokens.text)
-                    Spacer()
-                    // C026: 同一原生 NSPopUpButton 控件, 每个选项前带该 provider 的品牌图形。
-                    ProviderPopUpPicker(
-                        providers: unconfiguredSubscriptionProviders,
-                        placeholder: "选择 Provider",
-                        hint: "只列出尚未配置的订阅 Provider",
-                        selection: $providerToAdd
-                    )
-                    .fixedSize()
-                    .accessibilityHint("只列出尚未配置的订阅 Provider")
-                    Button("添加…") {
-                        guard let id = providerToAdd else { return }
-                        // Phase 4: 持久化"已添加"状态, 跨会话保持
-                        coordinator.addSubscriptionProvider(id)
-                        addedSubscriptionProviders.insert(id)
-                        pendingNewSubscriptionProvider = id
-                        configuringProvider = id
-                        providerToAdd = nil
-                    }
-                    .fluentButton(.primary)
-                    .disabled(providerToAdd == nil)
-                    .accessibilityHint("将所选 Provider 加入上方列表并打开配置窗口")
-                }
-                .padding(.horizontal, 14)
-                .padding(.vertical, 10)
             }
-            .accessibilityElement(children: .contain)
-            // T40: Grok Bot 改走在线 OAuth 出站查额, 与其他出站 Provider 一并纳入出口国家保护。
-            EgressSettingsCard(
-                coordinator: coordinator,
-                providers: visibleSubscriptionProviders
-            )
-                .id("egress-settings")
-                .overlay {
-                    RoundedRectangle(cornerRadius: 8)
-                        .strokeBorder(Color.accentColor.opacity(highlightEgressSettings ? 0.7 : 0), lineWidth: 2)
-                        .allowsHitTesting(false)
-                }
         }
         .onAppear {
             coordinator.refreshOfficialLocalAvailability()
+            reconcileSubscriptionSelection(preferInitial: true)
         }
+        .onChange(of: visibleSubscriptionProviders) { _, _ in
+            reconcileSubscriptionSelection(preferInitial: false)
+        }
+        .accessibilityElement(children: .contain)
     }
 
-    /// 当前在设置中心向用户展示并允许配置的 Provider 集合（Jev 因官方未开放查额 API 暂作界面屏蔽，底层完整保留）.
+    // MARK: - Provider 集合与选中态协调
+
+    /// 当前在设置中心向用户展示并允许配置的 Provider 集合（Jev 因官方未开放查额 API 暂作界面屏蔽）.
     var availableSubscriptionProviders: [SubscriptionProviderID] {
         SubscriptionProviderID.allCases.filter { $0 != .jev }
     }
 
-    /// 已在列表中展示的 provider: 配置中已添加 (持久化) 或本次会话刚添加.
-    /// Phase 4: 未手动添加不显示 (与"全部手动添加"决策一致).
+    /// 已在列表中展示的 provider: 按 `subscriptionProviderOrder` 只读对齐仪表盘.
     var visibleSubscriptionProviders: [SubscriptionProviderID] {
         let order = model.subscriptionProviderOrder.filter { $0 != .jev }
         let inOrder = Set(order)
@@ -95,114 +64,1048 @@ extension SettingsView {
         return ordered + unordered
     }
 
-    /// 尚未进入列表的 provider, 供添加 Picker 选择.
+    /// 尚未添加的 provider, 供「添加服务」页与左栏 3 微图标叠层预览使用.
     var unconfiguredSubscriptionProviders: [SubscriptionProviderID] {
         availableSubscriptionProviders.filter {
             !visibleSubscriptionProviders.contains($0)
         }
     }
 
-    /// 单个 provider 行 (design/04 规则 13): 行首由 26pt 品牌徽章起排, 顺序按
-    /// `subscriptionProviderOrder` 只读对齐仪表盘 (排序唯一入口在仪表盘订阅卡长按拖拽);
-    /// 名称/副标题 + 状态尾件 + 配置按钮 + 启用开关; 点击「配置」弹出独立配置窗口 (sheet).
-    func subscriptionProviderRow(
-        _ id: SubscriptionProviderID,
-        divided: Bool
-    ) -> some View {
-        HStack(spacing: 10) {
-            // 品牌图形徽章 (C026 方案 A): 26pt 品牌色瓷砖 + 白色图形, 与仪表盘同图形语言;
-            // 未收录图形的 provider (Jev) 回退首字母。
-            ProviderBrandBadge(providerID: id.rawValue, name: id.displayName, size: 26)
-                .accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: 1) {
-                Text(id.displayName)
-                    .font(.system(size: 13))
-                    .foregroundStyle(SettingsDemoTokens.text)
-                Text(subscriptionRowSubtitle(id))
-                    .font(.system(size: 11.5))
-                    .foregroundStyle(SettingsDemoTokens.text2)
+    private func reconcileSubscriptionSelection(preferInitial: Bool) {
+        if preferInitial {
+            if case .provider(let id) = subscriptionRailSelection,
+               visibleSubscriptionProviders.contains(id) {
+                return
             }
-            Spacer(minLength: 8)
-            // 套餐标签 (C024): 由仪表盘移入设置中心, 与凭证形态/状态同排展示.
-            if let plan = model.subscriptionPlan(for: id) {
-                SubscriptionPlanTag(text: plan)
+            if subscriptionRailSelection == .egress || subscriptionRailSelection == .addService {
+                return
             }
-            subscriptionStatusTail(id)
-            Button("配置") {
-                pendingNewSubscriptionProvider = nil
-                configuringProvider = id
-            }
-            .fluentButton()
-            .accessibilityHint("打开 \(id.displayName) 的配置窗口")
-            subscriptionEnabledToggle(id)
+            subscriptionRailSelection = SubscriptionSettingsPolicy.initialSelection(
+                visibleProviders: visibleSubscriptionProviders
+            )
+            return
         }
-        .padding(.horizontal, 14)
-        .padding(.vertical, 9)
-        .optimisticRowFeedback(
-            failure: subscriptionToggleFailures[id],
-            onRetry: {
-                let target = subscriptionToggleRetryTargets[id]
-                    ?? !(model.subscriptionProviders[id]?.enabled ?? false)
-                performOptimisticSubscriptionToggle(id, enabled: target)
-            },
-            onDismiss: {
-                subscriptionToggleFailures.removeValue(forKey: id)
-                subscriptionToggleRetryTargets.removeValue(forKey: id)
-            }
+        subscriptionRailSelection = SubscriptionSettingsPolicy.reconcileSelection(
+            subscriptionRailSelection,
+            visibleProviders: visibleSubscriptionProviders
         )
-        .overlay(alignment: .top) {
-            if divided {
+    }
+
+    // MARK: - 左栏 (服务列表 + 居中空态 + 底部「添加服务」/ 分隔线 /「出口校验」)
+
+    private var subscriptionLeftRail: some View {
+        VStack(spacing: 0) {
+            if visibleSubscriptionProviders.isEmpty {
+                railEmptyState
+            } else {
+                ScrollView {
+                    VStack(spacing: 2) {
+                        ForEach(visibleSubscriptionProviders, id: \.self) { id in
+                            subscriptionRailServiceItem(id)
+                        }
+                    }
+                    .padding(.horizontal, 6)
+                    .padding(.vertical, 7)
+                }
+            }
+
+            // 左栏底部固定入口: 添加服务 + 分隔线 + 出口校验
+            VStack(spacing: 2) {
+                railAddServiceEntry
+
+                Rectangle()
+                    .fill(SettingsDemoTokens.separator)
+                    .frame(height: 1)
+                    .padding(.horizontal, 4)
+                    .padding(.vertical, 3)
+
+                railEgressEntry
+            }
+            .padding(6)
+            .overlay(alignment: .top) {
                 SettingsDemoTokens.separator.frame(height: 1)
             }
         }
-        .accessibilityElement(children: .contain)
+        .frame(width: 214)
+        .frame(maxHeight: .infinity)
+        .background(SettingsDemoTokens.surfaceSoft)
     }
 
-    /// demo .r-sub: 凭证形态 + 账号数摘要.
-    func subscriptionRowSubtitle(_ id: SubscriptionProviderID) -> String {
-        let kind: String
-        switch id {
-        case .kimi: kind = "Web 令牌"
-        case .deepseek, .volcengine, .zhipu, .jev, .cline, .stepfun, .opencodeGo, .ollama: kind = "API Key"
-        case .codex: kind = "OAuth 设备码"
-        case .claude, .grok: kind = "CLI 登录态"
-        case .grokBot: kind = "OAuth 登录"
+    private var railEmptyState: some View {
+        VStack(spacing: 8) {
+            ZStack {
+                RoundedRectangle(cornerRadius: 9, style: .continuous)
+                    .fill(SettingsDemoTokens.window)
+                    .frame(width: 32, height: 32)
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 9, style: .continuous)
+                            .strokeBorder(
+                                SettingsDemoTokens.borderStrong,
+                                style: StrokeStyle(lineWidth: 1, dash: [3, 2])
+                            )
+                    )
+                Image(systemName: "square.3.layers.3d")
+                    .font(.system(size: 13.5, weight: .regular))
+                    .foregroundStyle(SettingsDemoTokens.text3)
+            }
+            .opacity(0.85)
+            .accessibilityHidden(true)
+
+            Text("暂无服务")
+                .font(.system(size: 11.5))
+                .foregroundStyle(SettingsDemoTokens.text3)
         }
-        let count = model.providerAccountSummaries[id]?.count ?? 0
-        return count > 1 ? "\(kind) · \(count) 个账号" : kind
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
-    /// demo .r-tail: 纯文字状态, ok 绿 / warn 黄 / 其他灰.
-    func subscriptionStatusTail(_ id: SubscriptionProviderID) -> some View {
-        let configured = model.subscriptionCredentialConfigured[id] ?? false
-        let status = model.subscriptionProviders[id]?.verificationStatus ?? .none
-        let text: String
-        let tint: Color
-        if !configured {
-            text = "未配置"
-            tint = SettingsDemoTokens.text3
-        } else {
-            switch status {
-            case .ok:
-                text = "已配置"
-                tint = SettingsDemoTokens.ok
-            case .failed:
-                text = "验证失败"
-                tint = SettingsDemoTokens.warn
-            case .needsRelogin:
-                text = "需重新登录"
-                tint = SettingsDemoTokens.warn
-            case .none:
-                text = "已配置"
-                tint = SettingsDemoTokens.ok
+    private func subscriptionRailServiceItem(_ id: SubscriptionProviderID) -> some View {
+        let isSelected = subscriptionRailSelection == .provider(id)
+        let accounts = accountItems(for: id)
+        let egressState = egressState(for: id)
+        let hasWarn = accounts.contains { $0.authorizationState != .connected || $0.storageBlocked }
+        let dotLevel: FluentStatusDot.Level = egressState.isFailed
+            ? .warn
+            : (accounts.isEmpty ? .off : (hasWarn ? .warn : .ok))
+
+        return Button {
+            subscriptionRailSelection = .provider(id)
+            showsRoutePopover = false
+        } label: {
+            HStack(spacing: 9) {
+                ProviderBrandBadge(providerID: id.rawValue, name: id.displayName, size: 24)
+                    .modifier(SettingsProviderCornerBadgeModifier(egressState: egressState, badgeDiameter: 12))
+                Text(id.displayName)
+                    .font(.system(size: 12.5, weight: isSelected ? .semibold : .medium))
+                    .foregroundStyle(SettingsDemoTokens.text)
+                    .lineLimit(1)
+                Spacer(minLength: 4)
+                HStack(spacing: 5) {
+                    if accounts.count > 1 {
+                        Text("\(accounts.count)")
+                            .font(.system(size: 10.5))
+                            .foregroundStyle(SettingsDemoTokens.text3)
+                    }
+                    FluentStatusDot(level: dotLevel)
+                }
+            }
+            .padding(.horizontal, 9)
+            .padding(.vertical, 7)
+            .background(
+                RoundedRectangle(cornerRadius: 6, style: .continuous)
+                    .fill(isSelected ? SettingsDemoTokens.railSelected : Color.clear)
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: 6, style: .continuous)
+                    .strokeBorder(
+                        isSelected ? SettingsDemoTokens.railSelectedBorder : Color.clear,
+                        lineWidth: 1
+                    )
+            )
+            .contentShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
+    }
+
+    private var railAddServiceEntry: some View {
+        let isSelected = subscriptionRailSelection == .addService
+        let preview = Array(unconfiguredSubscriptionProviders.prefix(3))
+        let cutoutBg = isSelected ? SettingsDemoTokens.railSelected : SettingsDemoTokens.surfaceSoft
+
+        return Button {
+            addServiceSearchQuery = ""
+            subscriptionRailSelection = .addService
+            showsRoutePopover = false
+        } label: {
+            HStack(spacing: 8) {
+                ZStack {
+                    RoundedRectangle(cornerRadius: 5, style: .continuous)
+                        .fill(SettingsDemoTokens.accent.opacity(0.14))
+                        .frame(width: 22, height: 22)
+                    Image(systemName: "plus")
+                        .font(.system(size: 11.5, weight: .semibold))
+                        .foregroundStyle(SettingsDemoTokens.accent)
+                }
+                Text("添加服务")
+                    .font(.system(size: 12.5, weight: isSelected ? .semibold : .medium))
+                    .foregroundStyle(SettingsDemoTokens.text)
+                    .lineLimit(1)
+                Spacer(minLength: 4)
+                if !preview.isEmpty {
+                    HStack(spacing: -5) {
+                        ForEach(preview, id: \.self) { pid in
+                            ProviderBrandBadge(providerID: pid.rawValue, name: pid.displayName, size: 16)
+                                .background(
+                                    RoundedRectangle(cornerRadius: 5, style: .continuous)
+                                        .fill(cutoutBg)
+                                        .padding(-1.5)
+                                )
+                        }
+                    }
+                    .accessibilityHidden(true)
+                }
+            }
+            .padding(.horizontal, 9)
+            .padding(.vertical, 7)
+            .background(
+                RoundedRectangle(cornerRadius: 6, style: .continuous)
+                    .fill(isSelected ? SettingsDemoTokens.railSelected : Color.clear)
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: 6, style: .continuous)
+                    .strokeBorder(
+                        isSelected ? SettingsDemoTokens.railSelectedBorder : Color.clear,
+                        lineWidth: 1
+                    )
+            )
+            .contentShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
+    }
+
+    private var railEgressEntry: some View {
+        let isSelected = subscriptionRailSelection == .egress
+        let groups = coordinator.egressGroups.groups
+        let cutoutBg = isSelected ? SettingsDemoTokens.railSelected : SettingsDemoTokens.surfaceSoft
+
+        return Button {
+            subscriptionRailSelection = .egress
+            showsRoutePopover = false
+        } label: {
+            HStack(spacing: 8) {
+                ZStack {
+                    RoundedRectangle(cornerRadius: 5, style: .continuous)
+                        .fill(SettingsDemoTokens.accent.opacity(0.14))
+                        .frame(width: 22, height: 22)
+                    Image(systemName: "shield")
+                        .font(.system(size: 11.5, weight: .medium))
+                        .foregroundStyle(SettingsDemoTokens.accent)
+                }
+                Text("出口校验")
+                    .font(.system(size: 12.5, weight: isSelected ? .semibold : .medium))
+                    .foregroundStyle(SettingsDemoTokens.text)
+                    .lineLimit(1)
+                Spacer(minLength: 4)
+                if !groups.isEmpty {
+                    HStack(spacing: 4) {
+                        HStack(spacing: -4) {
+                            ForEach(Array(groups.prefix(3)), id: \.country) { group in
+                                let failed = channelIsFailed(group)
+                                EgressCircularFlagWithStatusView(
+                                    countryCode: group.country,
+                                    diameter: 15,
+                                    hasIssue: failed
+                                )
+                                .background(
+                                    Circle()
+                                        .fill(cutoutBg)
+                                        .padding(-1.5)
+                                )
+                            }
+                        }
+                        if groups.count > 3 {
+                            Text("+\(groups.count - 3)")
+                                .font(.system(size: 10))
+                                .foregroundStyle(SettingsDemoTokens.text3)
+                        }
+                    }
+                    .accessibilityHidden(true)
+                }
+            }
+            .padding(.horizontal, 9)
+            .padding(.vertical, 7)
+            .background(
+                RoundedRectangle(cornerRadius: 6, style: .continuous)
+                    .fill(isSelected ? SettingsDemoTokens.railSelected : Color.clear)
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: 6, style: .continuous)
+                    .strokeBorder(
+                        isSelected ? SettingsDemoTokens.railSelectedBorder : Color.clear,
+                        lineWidth: 1
+                    )
+            )
+            .contentShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
+    }
+
+    // MARK: - 右侧三态互斥工作区
+
+    private var subscriptionRightPane: some View {
+        Group {
+            switch subscriptionRailSelection {
+            case .egress:
+                EgressWorkspaceView(
+                    coordinator: coordinator,
+                    providers: visibleSubscriptionProviders
+                )
+            case .addService:
+                addServiceWorkspace
+            case .provider(let id):
+                if visibleSubscriptionProviders.contains(id) {
+                    serviceDetailWorkspace(id)
+                } else if let first = visibleSubscriptionProviders.first {
+                    serviceDetailWorkspace(first)
+                } else {
+                    emptyWorkspaceState
+                }
             }
         }
-        return Text(text)
-            .font(.system(size: 11.5))
-            .foregroundStyle(tint)
+        .padding(.horizontal, 18)
+        .padding(.vertical, 16)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
     }
 
-    /// demo .r-tog: 启用开关 (C287 乐观更新: 立即切换显示, 后台保存失败回滚 + 整行 6px 抖动 + 原地重试).
+    // MARK: 右侧 1: 空态工作区
+
+    private var emptyWorkspaceState: some View {
+        VStack(spacing: 10) {
+            ZStack {
+                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                    .fill(SettingsDemoTokens.window)
+                    .frame(width: 44, height: 44)
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 12, style: .continuous)
+                            .strokeBorder(
+                                SettingsDemoTokens.borderStrong,
+                                style: StrokeStyle(lineWidth: 1.2, dash: [4, 3])
+                            )
+                    )
+                Image(systemName: "creditcard")
+                    .font(.system(size: 18, weight: .regular))
+                    .foregroundStyle(SettingsDemoTokens.text3)
+            }
+            .accessibilityHidden(true)
+
+            Text("暂无订阅服务")
+                .font(.system(size: 13.5, weight: .semibold))
+                .foregroundStyle(SettingsDemoTokens.text)
+
+            Button("＋ 添加服务") {
+                addServiceSearchQuery = ""
+                subscriptionRailSelection = .addService
+            }
+            .fluentButton(.primary)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
+    // MARK: 右侧 2:「添加服务」3 列搜索网格
+
+    private var addServiceWorkspace: some View {
+        let unconfigured = unconfiguredSubscriptionProviders
+        let q = addServiceSearchQuery.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        let filtered = unconfigured.filter { id in
+            guard !q.isEmpty else { return true }
+            return id.displayName.lowercased().contains(q) || id.rawValue.lowercased().contains(q)
+        }
+
+        return VStack(alignment: .leading, spacing: 14) {
+            HStack(spacing: 10) {
+                ZStack {
+                    RoundedRectangle(cornerRadius: 7, style: .continuous)
+                        .fill(SettingsDemoTokens.accent.opacity(0.14))
+                        .frame(width: 28, height: 28)
+                    Image(systemName: "plus")
+                        .font(.system(size: 14, weight: .semibold))
+                        .foregroundStyle(SettingsDemoTokens.accent)
+                }
+                Text("添加服务")
+                    .font(.system(size: 15, weight: .semibold))
+                    .foregroundStyle(SettingsDemoTokens.text)
+                Spacer()
+                if !unconfigured.isEmpty {
+                    TextField("搜索服务…", text: $addServiceSearchQuery)
+                        .textFieldStyle(.roundedBorder)
+                        .font(.system(size: 11.5))
+                        .frame(width: 176)
+                }
+            }
+            .padding(.bottom, 12)
+            .overlay(alignment: .bottom) {
+                SettingsDemoTokens.separator.frame(height: 1)
+            }
+
+            if unconfigured.isEmpty {
+                VStack(spacing: 10) {
+                    ZStack {
+                        RoundedRectangle(cornerRadius: 12, style: .continuous)
+                            .fill(SettingsDemoTokens.window)
+                            .frame(width: 44, height: 44)
+                            .overlay(
+                                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                                    .strokeBorder(
+                                        SettingsDemoTokens.borderStrong,
+                                        style: StrokeStyle(lineWidth: 1.2, dash: [4, 3])
+                                    )
+                            )
+                        Image(systemName: "checkmark.seal")
+                            .font(.system(size: 18))
+                            .foregroundStyle(SettingsDemoTokens.text3)
+                    }
+                    Text("全部服务已添加")
+                        .font(.system(size: 13.5, weight: .semibold))
+                        .foregroundStyle(SettingsDemoTokens.text)
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else if filtered.isEmpty {
+                VStack {
+                    Text("无匹配服务")
+                        .font(.system(size: 13))
+                        .foregroundStyle(SettingsDemoTokens.text2)
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else {
+                ScrollView {
+                    LazyVGrid(
+                        columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 3),
+                        spacing: 8
+                    ) {
+                        ForEach(filtered, id: \.self) { id in
+                            AddServiceGridCard(provider: id) {
+                                coordinator.addSubscriptionProvider(id)
+                                addedSubscriptionProviders.insert(id)
+                                addServiceSearchQuery = ""
+                                subscriptionRailSelection = .provider(id)
+                                model.postSettingsToast("已添加 \(id.displayName)", tone: .ok)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+    }
+
+    // MARK: 右侧 3: 服务详情 (顶栏 + 单行出口失败警示 + 账号列表/空态)
+
+    private func serviceDetailWorkspace(_ id: SubscriptionProviderID) -> some View {
+        let accounts = accountItems(for: id)
+        let hasAccounts = !accounts.isEmpty
+        let busy = model.busySubscriptionProviders.contains(id)
+        let egress = egressState(for: id)
+
+        return VStack(alignment: .leading, spacing: 13) {
+            // 顶栏: 左纯净图标+名称; 右 [校验] [删除] | [出口路线胶囊] [开关]
+            HStack(spacing: 10) {
+                HStack(spacing: 10) {
+                    ProviderBrandBadge(providerID: id.rawValue, name: id.displayName, size: 28)
+                        .accessibilityHidden(true)
+                    Text(id.displayName)
+                        .font(.system(size: 15, weight: .semibold))
+                        .foregroundStyle(SettingsDemoTokens.text)
+                        .lineLimit(1)
+                }
+
+                Spacer(minLength: 8)
+
+                HStack(spacing: 4) {
+                    if hasAccounts {
+                        if busy {
+                            ProgressView()
+                                .controlSize(.mini)
+                                .scaleEffect(0.85)
+                                .frame(width: 24, height: 24)
+                        } else {
+                            FluentGhostIconButton(
+                                systemName: "checkmark.seal",
+                                iconSize: 14,
+                                helpText: "校验凭据",
+                                accessibilityLabelText: "校验 \(id.displayName) 凭据"
+                            ) {
+                                coordinator.verifyProviderCredentials(id)
+                            }
+                        }
+                    }
+
+                    FluentGhostIconButton(
+                        systemName: "trash",
+                        iconSize: 14,
+                        isDestructive: true,
+                        isDisabled: busy,
+                        helpText: "移除服务",
+                        accessibilityLabelText: "移除 \(id.displayName) 服务"
+                    ) {
+                        subscriptionMainConfirmation = .removeService(id)
+                    }
+
+                    Rectangle()
+                        .fill(SettingsDemoTokens.separator)
+                        .frame(width: 1, height: 14)
+                        .padding(.horizontal, 4)
+
+                    HStack(spacing: 8) {
+                        serviceRouteCapsule(for: id, egressState: egress)
+                        subscriptionEnabledToggle(id)
+                    }
+                }
+            }
+            .padding(.bottom, 12)
+            .optimisticRowFeedback(
+                failure: subscriptionToggleFailures[id],
+                onRetry: {
+                    let target = subscriptionToggleRetryTargets[id]
+                        ?? !(model.subscriptionProviders[id]?.enabled ?? false)
+                    performOptimisticSubscriptionToggle(id, enabled: target)
+                },
+                onDismiss: {
+                    subscriptionToggleFailures.removeValue(forKey: id)
+                    subscriptionToggleRetryTargets.removeValue(forKey: id)
+                }
+            )
+            .overlay(alignment: .bottom) {
+                SettingsDemoTokens.separator.frame(height: 1)
+            }
+
+            // 单行出口校验失败警示条 (仅受保护服务校验失败/阻断时展示)
+            if case let .failed(_, title, detail) = egress {
+                serviceEgressIssueBar(title: title, detail: detail)
+            }
+
+            SubscriptionInlineErrorView(provider: id)
+
+            // 账号列表或空态
+            if hasAccounts {
+                HStack {
+                    Text("账号")
+                        .font(.system(size: 11.5, weight: .semibold))
+                        .foregroundStyle(SettingsDemoTokens.text2)
+                    Spacer()
+                    Button("＋ 添加账号") {
+                        openAddAccountSheet(for: id)
+                    }
+                    .fluentButton(.plain)
+                    .disabled(busy)
+                }
+
+                ScrollView {
+                    VStack(spacing: 7) {
+                        ForEach(accounts) { account in
+                            accountRowCard(
+                                provider: id,
+                                account: account,
+                                totalCount: accounts.count,
+                                busy: busy
+                            )
+                        }
+                    }
+                }
+            } else {
+                VStack(spacing: 10) {
+                    ZStack {
+                        RoundedRectangle(cornerRadius: 12, style: .continuous)
+                            .fill(SettingsDemoTokens.window)
+                            .frame(width: 44, height: 44)
+                            .overlay(
+                                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                                    .strokeBorder(
+                                        SettingsDemoTokens.borderStrong,
+                                        style: StrokeStyle(lineWidth: 1.2, dash: [4, 3])
+                                    )
+                            )
+                        Image(systemName: "key")
+                            .font(.system(size: 18, weight: .regular))
+                            .foregroundStyle(SettingsDemoTokens.text3)
+                    }
+                    .accessibilityHidden(true)
+
+                    Text("尚未配置账号")
+                        .font(.system(size: 13.5, weight: .semibold))
+                        .foregroundStyle(SettingsDemoTokens.text)
+
+                    Button("＋ 添加账号") {
+                        openAddAccountSheet(for: id)
+                    }
+                    .fluentButton(.primary)
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+    }
+
+    // MARK: 顶栏 A3-a 出口路线胶囊 + 轻量弹层菜单
+
+    private func serviceRouteCapsule(
+        for id: SubscriptionProviderID,
+        egressState: SubscriptionServiceEgressState
+    ) -> some View {
+        let boundCode = egressState.countryCode
+        let tooltip: String
+        switch egressState {
+        case .direct:
+            tooltip = "当前：直连 — 点击切换查额出口"
+        case let .protectedOK(code, tip):
+            tooltip = "当前出口：\(code) · \(tip) — 点击切换"
+        case let .failed(code, title, detail):
+            tooltip = "当前出口：\(code) · \(title) · \(detail) — 点击切换"
+        }
+
+        return Button {
+            showsRoutePopover.toggle()
+        } label: {
+            HStack(spacing: 4) {
+                if let code = boundCode {
+                    // 顶栏胶囊已选国家时仅展示纯净 14pt 圆形国旗 + ▾（不显示国家文字、不叠感叹号）
+                    EgressCircularFlagView(countryCode: code, diameter: 14)
+                } else {
+                    Image(systemName: "globe")
+                        .font(.system(size: 11))
+                        .foregroundStyle(SettingsDemoTokens.text2)
+                    Text("直连")
+                        .font(.system(size: 11, weight: .medium))
+                        .foregroundStyle(SettingsDemoTokens.text2)
+                }
+                Image(systemName: "chevron.down")
+                    .font(.system(size: 8.5, weight: .semibold))
+                    .foregroundStyle(SettingsDemoTokens.text2.opacity(0.75))
+            }
+            .padding(.leading, boundCode != nil ? 4 : 6)
+            .padding(.trailing, 6)
+            .frame(height: 22)
+            .background(SettingsDemoTokens.window)
+            .clipShape(Capsule())
+            .overlay(
+                Capsule().strokeBorder(
+                    egressState.isFailed
+                        ? SettingsDemoTokens.issueBadge.opacity(0.55)
+                        : (boundCode != nil ? SettingsDemoTokens.borderStrong : SettingsDemoTokens.separator),
+                    lineWidth: 1
+                )
+            )
+            .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+        .help(tooltip)
+        .accessibilityLabel(boundCode.map { "\(id.displayName) 出口国家 \($0)" } ?? "\(id.displayName) 直连")
+        .popover(isPresented: $showsRoutePopover, arrowEdge: .bottom) {
+            routeMenuPopover(for: id, boundCode: boundCode)
+        }
+    }
+
+    private func routeMenuPopover(
+        for id: SubscriptionProviderID,
+        boundCode: String?
+    ) -> some View {
+        let groups = coordinator.egressGroups.groups
+        return VStack(alignment: .leading, spacing: 2) {
+            routeMenuRow(
+                isSelected: boundCode == nil,
+                action: {
+                    coordinator.updateEgressGroups { $0.remove(id) }
+                    showsRoutePopover = false
+                    model.postSettingsToast("\(id.displayName) 已切换为直连", tone: .ok)
+                }
+            ) {
+                Image(systemName: "globe")
+                    .font(.system(size: 12.5))
+                    .foregroundStyle(SettingsDemoTokens.text2)
+                    .frame(width: 15)
+                Text("直连")
+                    .font(.system(size: 12))
+                    .foregroundStyle(SettingsDemoTokens.text)
+            }
+
+            SettingsDemoTokens.separator.frame(height: 1).padding(.vertical, 3)
+
+            if groups.isEmpty {
+                Text("暂无出口通道")
+                    .font(.system(size: 11))
+                    .foregroundStyle(SettingsDemoTokens.text3)
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 6)
+            } else {
+                ForEach(groups, id: \.country) { group in
+                    let isSel = boundCode == group.country.uppercased()
+                    let failed = channelIsFailed(group)
+                    let name = Locale.current.localizedString(forRegionCode: group.country) ?? group.country
+                    routeMenuRow(
+                        isSelected: isSel,
+                        action: {
+                            coordinator.updateEgressGroups { try $0.assign(id, to: group.country) }
+                            showsRoutePopover = false
+                            model.postSettingsToast("\(id.displayName) 已切换至 \(name) (\(group.country))", tone: .ok)
+                        }
+                    ) {
+                        EgressCircularFlagWithStatusView(
+                            countryCode: group.country,
+                            diameter: 15,
+                            hasIssue: failed
+                        )
+                        Text("\(name) (\(group.country))")
+                            .font(.system(size: 12))
+                            .foregroundStyle(SettingsDemoTokens.text)
+                        Spacer(minLength: 8)
+                        if failed {
+                            Text("校验失败")
+                                .font(.system(size: 10.5, weight: .semibold))
+                                .foregroundStyle(SettingsDemoTokens.issueBadge)
+                        }
+                    }
+                }
+            }
+
+            SettingsDemoTokens.separator.frame(height: 1).padding(.vertical, 3)
+
+            Button {
+                showsRoutePopover = false
+                subscriptionRailSelection = .egress
+            } label: {
+                HStack {
+                    Text("出口校验")
+                        .font(.system(size: 11.5, weight: .medium))
+                        .foregroundStyle(SettingsDemoTokens.accent)
+                    Spacer()
+                    Image(systemName: "arrow.right")
+                        .font(.system(size: 10, weight: .semibold))
+                        .foregroundStyle(SettingsDemoTokens.accent)
+                }
+                .padding(.horizontal, 9)
+                .padding(.vertical, 6)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+        }
+        .padding(6)
+        .frame(minWidth: 210)
+    }
+
+    private func routeMenuRow<Label: View>(
+        isSelected: Bool,
+        action: @escaping () -> Void,
+        @ViewBuilder label: () -> Label
+    ) -> some View {
+        Button(action: action) {
+            HStack(spacing: 8) {
+                Text(isSelected ? "✓" : "")
+                    .font(.system(size: 11.5, weight: .bold))
+                    .foregroundStyle(SettingsDemoTokens.accent)
+                    .frame(width: 13)
+                label()
+                Spacer(minLength: 0)
+            }
+            .padding(.horizontal, 8)
+            .padding(.vertical, 6)
+            .background(
+                RoundedRectangle(cornerRadius: 5, style: .continuous)
+                    .fill(isSelected ? SettingsDemoTokens.accent.opacity(0.14) : Color.clear)
+            )
+            .contentShape(RoundedRectangle(cornerRadius: 5, style: .continuous))
+        }
+        .buttonStyle(.plain)
+    }
+
+    // MARK: 单行出口校验失败警示条
+
+    private func serviceEgressIssueBar(title: String, detail: String) -> some View {
+        HStack(spacing: 10) {
+            HStack(spacing: 7) {
+                SettingsIssueBadgeCircle(diameter: 14)
+                Text(title)
+                    .font(.system(size: 11.5, weight: .semibold))
+                    .foregroundStyle(SettingsDemoTokens.issueBadge)
+                    .fixedSize()
+                Rectangle()
+                    .fill(SettingsDemoTokens.separator)
+                    .frame(width: 1, height: 11)
+                Text(detail)
+                    .font(.system(size: 11.5))
+                    .foregroundStyle(SettingsDemoTokens.text2)
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+
+            Button("排查 →") {
+                subscriptionRailSelection = .egress
+            }
+            .buttonStyle(.plain)
+            .font(.system(size: 11.5, weight: .medium))
+            .foregroundStyle(SettingsDemoTokens.accent)
+            .fixedSize()
+        }
+        .padding(.horizontal, 10)
+        .frame(height: 32)
+        .background(SettingsDemoTokens.issueBadge.opacity(0.11))
+        .clipShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 7, style: .continuous)
+                .strokeBorder(SettingsDemoTokens.issueBadge.opacity(0.34), lineWidth: 1)
+        )
+        .help("\(title) · \(detail)")
+    }
+
+    // MARK: 账号卡片 (含账号级套餐标签 + 纯文字额度描述)
+
+    private func accountRowCard(
+        provider: SubscriptionProviderID,
+        account: ProviderConfigAccountItem,
+        totalCount: Int,
+        busy: Bool
+    ) -> some View {
+        let shortName = SubscriptionSettingsPolicy.compactAccountName(
+            from: account.displayName,
+            provider: provider
+        )
+        let plan = model.subscriptionPlan(
+            for: provider,
+            accountDisplayName: account.displayName,
+            totalAccountCount: totalCount
+        )
+        let digest = account.authorizationState == .connected
+            ? model.subscriptionQuotaDigest(
+                for: provider,
+                accountDisplayName: account.displayName,
+                totalAccountCount: totalCount
+            )
+            : nil
+        let healthy = account.authorizationState == .connected && !account.storageBlocked
+        let statusText = accountStatusNote(provider: provider, account: account)
+
+        return HStack(spacing: 10) {
+            ZStack {
+                Circle()
+                    .fill(SettingsDemoTokens.surfaceHover)
+                    .frame(width: 24, height: 24)
+                Image(systemName: "person")
+                    .font(.system(size: 11.5, weight: .medium))
+                    .foregroundStyle(SettingsDemoTokens.text2)
+            }
+            .accessibilityHidden(true)
+
+            VStack(alignment: .leading, spacing: 2.5) {
+                HStack(spacing: 6) {
+                    Text(shortName)
+                        .font(.system(size: 12.5, weight: .medium))
+                        .foregroundStyle(SettingsDemoTokens.text)
+                        .lineLimit(1)
+                    if let plan, !plan.isEmpty {
+                        SubscriptionPlanTag(text: plan)
+                    }
+                }
+
+                HStack(spacing: 6) {
+                    FluentStatusDot(level: healthy ? .ok : .warn)
+                    Text(statusText)
+                        .font(.system(size: 11))
+                        .foregroundStyle(healthy ? SettingsDemoTokens.ok : SettingsDemoTokens.warn)
+                        .fixedSize()
+
+                    if let digest, !digest.isEmpty {
+                        Rectangle()
+                            .fill(SettingsDemoTokens.separator)
+                            .frame(width: 1, height: 10)
+                        accountQuotaInlineView(digest)
+                    }
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+
+            HStack(spacing: 3) {
+                if account.needsReauthorization {
+                    if provider == .codex {
+                        Button("重新授权") {
+                            coordinator.loginCodexNewAccount()
+                        }
+                        .fluentButton(.plain)
+                        .disabled(busy)
+                    } else if provider == .grokBot {
+                        Button("重新授权") {
+                            coordinator.loginGrokBotNewAccount()
+                        }
+                        .fluentButton(.plain)
+                        .disabled(busy)
+                    }
+                }
+
+                FluentGhostIconButton(
+                    systemName: "pencil",
+                    iconSize: 13,
+                    isDisabled: busy,
+                    helpText: "查看与编辑账号配置",
+                    accessibilityLabelText: "配置账号 \(shortName)"
+                ) {
+                    if account.isVirtualLocalCLI {
+                        openAddAccountSheet(for: provider)
+                    } else {
+                        accountSheetMode = .editAccount(
+                            provider: provider,
+                            accountID: account.accountID,
+                            displayName: account.displayName
+                        )
+                    }
+                }
+
+                if !account.isVirtualLocalCLI {
+                    FluentGhostIconButton(
+                        systemName: "trash",
+                        iconSize: 13,
+                        isDestructive: true,
+                        isDisabled: busy,
+                        helpText: "移除账号",
+                        accessibilityLabelText: "移除账号 \(shortName)"
+                    ) {
+                        subscriptionMainConfirmation = .removeAccount(
+                            provider: provider,
+                            accountID: account.accountID,
+                            displayName: shortName
+                        )
+                    }
+                }
+            }
+        }
+        .padding(.horizontal, 11)
+        .padding(.vertical, 9)
+        .background(SettingsDemoTokens.window)
+        .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 6, style: .continuous)
+                .strokeBorder(SettingsDemoTokens.separator, lineWidth: 1)
+        )
+    }
+
+    @ViewBuilder
+    private func accountQuotaInlineView(_ digest: AccountQuotaDigest) -> some View {
+        HStack(spacing: 5) {
+            if let balanceText = digest.balanceText {
+                HStack(spacing: 3) {
+                    Text("余额")
+                        .foregroundStyle(SettingsDemoTokens.text2)
+                    Text(balanceText)
+                        .fontWeight(.medium)
+                        .foregroundStyle(SettingsDemoTokens.text)
+                }
+            } else {
+                ForEach(Array(digest.windows.enumerated()), id: \.offset) { index, window in
+                    if index > 0 {
+                        Text("·")
+                            .foregroundStyle(SettingsDemoTokens.text3)
+                    }
+                    HStack(spacing: 2) {
+                        Text("\(window.label) 已用")
+                            .foregroundStyle(SettingsDemoTokens.text2)
+                        Text("\(window.usedPercent)%")
+                            .fontWeight(.medium)
+                            .foregroundStyle(quotaValueColor(window.level))
+                    }
+                }
+                if digest.isStaleSnapshot {
+                    Text("快照")
+                        .font(.system(size: 10.5))
+                        .foregroundStyle(SettingsDemoTokens.text3)
+                }
+            }
+        }
+        .font(.system(size: 11).monospacedDigit())
+        .lineLimit(1)
+        .truncationMode(.tail)
+        .help(digest.tooltip)
+    }
+
+    private func quotaValueColor(_ level: AccountQuotaWindowDigest.Level) -> Color {
+        switch level {
+        case .normal: return SettingsDemoTokens.text
+        case .warning: return SettingsDemoTokens.warn
+        case .critical: return SettingsDemoTokens.danger
+        }
+    }
+
+    private func accountStatusNote(
+        provider: SubscriptionProviderID,
+        account: ProviderConfigAccountItem
+    ) -> String {
+        switch account.authorizationState {
+        case .connected:
+            if account.storageBlocked {
+                return "存储异常"
+            }
+            if provider == .zhipu {
+                let preview = coordinator.accountCredentialPreview(for: .zhipu, accountID: account.accountID)
+                if let isCN = preview.zhipuSiteIsCN {
+                    return isCN ? "国内站" : "国外站"
+                }
+            }
+            return "已连接"
+        case .needsReauthorization:
+            return "需重新授权"
+        case .revoked:
+            return "已撤销"
+        }
+    }
+
+    // MARK: - 账号与出口数据汇总 Helper
+
+    func accountItems(for id: SubscriptionProviderID) -> [ProviderConfigAccountItem] {
+        if id == .codex {
+            return model.codexAccountStatuses.map { status in
+                let state: ProviderAccountAuthorizationState
+                switch status.authorizationState {
+                case .connected: state = .connected
+                case .needsReauthorization: state = .needsReauthorization
+                case .revoked: state = .revoked
+                }
+                return ProviderConfigAccountItem(
+                    accountID: status.accountID,
+                    displayName: status.displayName,
+                    authorizationState: state,
+                    storageBlocked: status.storageBlocked
+                )
+            }
+        }
+        let stored = (model.providerAccountSummaries[id] ?? []).map { summary in
+            ProviderConfigAccountItem(
+                accountID: summary.accountID,
+                displayName: summary.displayName,
+                authorizationState: summary.authorizationState,
+                storageBlocked: false
+            )
+        }
+        if !stored.isEmpty {
+            return stored
+        }
+        // Claude / Grok 零配置本机 CLI 自动跟随时, 在主视图呈现一条只读跟随账号行而非误导性空态.
+        let localReady = (id == .claude && model.claudeLocalAvailable)
+            || (id == .grok && model.grokLocalAvailable)
+        if localReady && (model.subscriptionCredentialConfigured[id] ?? false) {
+            let needsRelogin = model.subscriptionProviders[id]?.verificationStatus == .needsRelogin
+            return [
+                ProviderConfigAccountItem(
+                    accountID: "local-cli-auto",
+                    displayName: "本机 CLI",
+                    authorizationState: needsRelogin ? .needsReauthorization : .connected,
+                    storageBlocked: false,
+                    isVirtualLocalCLI: true
+                )
+            ]
+        }
+        return []
+    }
+
+    private func egressState(for id: SubscriptionProviderID) -> SubscriptionServiceEgressState {
+        SubscriptionSettingsPolicy.serviceEgressState(
+            for: id,
+            groups: coordinator.egressGroups,
+            runtimeEgress: model.subscriptionEgressInfo(for: id)
+        )
+    }
+
+    private func channelIsFailed(_ group: EgressCountryGroup) -> Bool {
+        if group.providers.contains(where: { model.subscriptionEgressInfo(for: $0)?.status == .blocked }) {
+            return true
+        }
+        return SubscriptionSettingsPolicy.channelStatus(
+            testing: false,
+            routeResult: nil,
+            persistedResult: group.lastTestResult,
+            port: group.proxyPort
+        ).isFailed
+    }
+
+    // MARK: - 启用开关 (C287 乐观更新保留)
+
     func subscriptionEnabledToggle(_ id: SubscriptionProviderID) -> some View {
         let configured = model.subscriptionCredentialConfigured[id] ?? false
         let binding = Binding<Bool>(
@@ -250,9 +1153,14 @@ extension SettingsView {
         }
     }
 
-    // MARK: - 统一配置弹窗 (C278)
+    // MARK: - 弹窗入口与配置保存 (C288 新增 / 编辑账号双态)
 
-    /// 三类内容壳: API Key / 本机 CLI / OAuth 登录.
+    private func openAddAccountSheet(for id: SubscriptionProviderID) {
+        configDrafts[id] = ProviderConfigDraft()
+        configConfirmation = nil
+        accountSheetMode = .addAccount(id)
+    }
+
     func providerConfigKind(_ id: SubscriptionProviderID) -> ProviderConfigKind {
         switch id {
         case .kimi, .deepseek, .volcengine, .zhipu, .stepfun, .jev, .cline, .opencodeGo, .ollama:
@@ -264,193 +1172,70 @@ extension SettingsView {
         }
     }
 
-    /// 统一配置弹窗: 共用标题 / 状态横幅 / 账号区 / 确认层 / 页脚.
-    func providerConfigSheet(_ id: SubscriptionProviderID) -> some View {
-        let draft = draftBinding(for: id)
-        let kind = providerConfigKind(id)
-        return ProviderConfigSheet(
-            id: id,
-            kind: kind,
-            draft: draft,
-            confirmation: $configConfirmation,
-            renameRequest: $configRenameRequest,
-            showsSave: kind != .oauthLogin,
-            canSave: canSaveProviderConfig(id),
-            onSave: { completion in
-                saveProviderConfig(id, completion: completion)
-            },
-            onReverify: {
-                coordinator.reverify(id)
-            },
-            onRemoveService: { completion in
-                coordinator.removeSubscriptionProvider(id, completion: completion)
-            },
-            onRemoveAccount: { accountID, completion in
-                coordinator.removeAccount(
-                    accountID: accountID,
-                    from: id,
-                    completion: completion
-                )
-            },
-            onImportVolcengine: { completion in
-                coordinator.importVolcengineFromCCSwitch(completion: completion)
-            },
-            onDiscoverCodex: {
-                coordinator.importCodexFromCCSwitch()
-            },
-            onClose: {
-                configuringProvider = nil
-            },
-            content: {
-                providerConfigContent(id, draft: draft)
-            }
-        )
+    @ViewBuilder
+    func subscriptionAccountSheet(_ mode: SubscriptionAccountSheetMode) -> some View {
+        switch mode {
+        case .addAccount(let id):
+            let draft = draftBinding(for: id)
+            let link = consoleLink(for: id)
+            AddSubscriptionAccountSheet(
+                id: id,
+                kind: providerConfigKind(id),
+                draft: draft,
+                confirmation: $configConfirmation,
+                fields: apiKeyFields(for: id),
+                consoleLinkTitle: link?.title,
+                consoleLinkURL: link?.url,
+                canSave: canSaveProviderConfig(id),
+                onSave: { completion in
+                    saveProviderConfig(id, completion: completion)
+                },
+                onImportVolcengine: { completion in
+                    coordinator.importVolcengineFromCCSwitch(completion: completion)
+                },
+                onDiscoverCodex: {
+                    coordinator.importCodexFromCCSwitch()
+                },
+                onClose: {
+                    accountSheetMode = nil
+                }
+            )
+        case .editAccount(let provider, let accountID, let displayName):
+            let accounts = accountItems(for: provider)
+            let matched = accounts.first { $0.accountID == accountID }
+            let plan = model.subscriptionPlan(
+                for: provider,
+                accountDisplayName: matched?.displayName ?? displayName,
+                totalAccountCount: max(1, accounts.count)
+            )
+            EditSubscriptionAccountSheet(
+                provider: provider,
+                accountID: accountID,
+                initialDisplayName: matched?.displayName ?? displayName,
+                kind: providerConfigKind(provider),
+                accountState: matched?.authorizationState ?? .connected,
+                planTag: plan,
+                onClose: {
+                    accountSheetMode = nil
+                }
+            )
+        }
     }
 
-    /// Provider 专属内容 (字段/引导/附加区), 由统一配置壳包裹.
-    @ViewBuilder
-    func providerConfigContent(
-        _ id: SubscriptionProviderID,
-        draft: Binding<ProviderConfigDraft>
-    ) -> some View {
+    private func consoleLink(for id: SubscriptionProviderID) -> (title: String, url: URL)? {
         switch id {
-        case .kimi:
-            ProviderAPIKeyFormContent(
-                id: .kimi,
-                fields: apiKeyFields(for: .kimi),
-                draft: draft,
-                guide: ProviderCredentialGuide(
-                    summary: "在 kimi.com/code 申请 Kimi For Coding API key",
-                    linkTitle: nil,
-                    linkURL: nil
-                ),
-                footnote: nil,
-                extra: .none
-            )
-        case .deepseek:
-            ProviderAPIKeyFormContent(
-                id: .deepseek,
-                fields: apiKeyFields(for: .deepseek),
-                draft: draft,
-                guide: ProviderCredentialGuide(
-                    summary: "在 DeepSeek 平台获取 API key",
-                    linkTitle: nil,
-                    linkURL: nil
-                ),
-                footnote: nil,
-                extra: .none
-            )
-        case .volcengine:
-            ProviderAPIKeyFormContent(
-                id: .volcengine,
-                fields: apiKeyFields(for: .volcengine),
-                draft: draft,
-                guide: ProviderCredentialGuide(
-                    summary: "在火山引擎控制台获取 Access Key 与 Secret Key",
-                    linkTitle: nil,
-                    linkURL: nil
-                ),
-                footnote: "此处仅做本地格式校验, 完整额度试查由 Collector 运行时承担",
-                extra: .ccSwitchImport {
-                    configConfirmation = .importVolcengineFromCCSwitch
-                }
-            )
-        case .zhipu:
-            ProviderAPIKeyFormContent(
-                id: .zhipu,
-                fields: apiKeyFields(for: .zhipu),
-                draft: draft,
-                guide: ProviderCredentialGuide(
-                    summary: "在 Z.ai（BigModel）控制台获取 API key",
-                    linkTitle: nil,
-                    linkURL: nil
-                ),
-                footnote: "此处仅做本地格式校验, 完整额度试查由 Collector 运行时承担",
-                extra: .sitePicker(draft.zhipuSiteIsCN)
-            )
         case .stepfun:
-            ProviderAPIKeyFormContent(
-                id: .stepfun,
-                fields: apiKeyFields(for: .stepfun),
-                draft: draft,
-                guide: ProviderCredentialGuide(
-                    summary: "在 StepFun 开放平台获取官方 API Key",
-                    linkTitle: "打开 StepFun 控制台",
-                    linkURL: URL(string: "https://platform.stepfun.com")
-                ),
-                footnote: "Step Plan 套餐用量通过官方 API Key 在线查询; 仅支持国内站",
-                extra: .none
-            )
-        case .jev:
-            ProviderAPIKeyFormContent(
-                id: .jev,
-                fields: apiKeyFields(for: .jev),
-                draft: draft,
-                guide: ProviderCredentialGuide(
-                    summary: "在 TypeSafe 控制台获取 Jev API Key 与充值余额",
-                    linkTitle: "打开 TypeSafe 控制台",
-                    linkURL: URL(string: "https://console.typesafe.ai/keys")
-                ),
-                footnote: "由于 TypeSafe 暂未开放余额查询接口, 填写充值余额可在看板统一展示余额胶囊",
-                extra: .none
-            )
+            return URL(string: "https://platform.stepfun.com").map { ("打开 StepFun 控制台", $0) }
         case .cline:
-            ProviderAPIKeyFormContent(
-                id: .cline,
-                fields: apiKeyFields(for: .cline),
-                draft: draft,
-                guide: ProviderCredentialGuide(
-                    summary: "在 Cline 控制台 Settings > API Keys 创建 API Key",
-                    linkTitle: "打开 Cline 控制台",
-                    linkURL: URL(string: "https://app.cline.bot")
-                ),
-                footnote: "ClinePass 三窗口额度 (5h / 7d / 30d) 由采集端读取账户计划与逐单台账自动计算",
-                extra: .none
-            )
+            return URL(string: "https://app.cline.bot").map { ("打开 Cline 控制台", $0) }
         case .opencodeGo:
-            ProviderAPIKeyFormContent(
-                id: .opencodeGo,
-                fields: apiKeyFields(for: .opencodeGo),
-                draft: draft,
-                guide: ProviderCredentialGuide(
-                    summary: "在 OpenCode Console 获取 API Key",
-                    linkTitle: "打开 OpenCode Console",
-                    linkURL: URL(string: "https://opencode.ai/console")
-                ),
-                footnote: "Workspace ID 仅多工作区账号需要; 留空时由服务端按 Key 推断",
-                extra: .none
-            )
+            return URL(string: "https://opencode.ai/console").map { ("打开 OpenCode Console", $0) }
         case .ollama:
-            ProviderAPIKeyFormContent(
-                id: .ollama,
-                fields: apiKeyFields(for: .ollama),
-                draft: draft,
-                guide: ProviderCredentialGuide(
-                    summary: "在 Ollama 控制台创建 API Key",
-                    linkTitle: "打开 Ollama 控制台",
-                    linkURL: URL(string: "https://ollama.com/settings/keys")
-                ),
-                footnote: "API Key 不过期; 套餐额度与充值余额通过 Ollama 云端接口在线查询",
-                extra: .none
-            )
-        case .claude:
-            ClaudeProviderSettingsSection(
-                claudePasteText: draft.pasteText,
-                claudeEditing: draft.editing
-            )
-        case .grok:
-            GrokProviderSettingsSection(
-                grokPasteText: draft.pasteText,
-                grokEditing: draft.editing
-            )
-        case .codex:
-            CodexProviderSettingsSection(
-                onRequestCCSwitchDiscovery: {
-                    configConfirmation = .discoverCodexFromCCSwitch
-                }
-            )
-        case .grokBot:
-            GrokBotProviderSettingsSection()
+            return URL(string: "https://ollama.com/settings/keys").map { ("打开 Ollama 控制台", $0) }
+        case .jev:
+            return URL(string: "https://console.typesafe.ai/keys").map { ("打开 TypeSafe 控制台", $0) }
+        default:
+            return nil
         }
     }
 
@@ -459,50 +1244,50 @@ extension SettingsView {
         case .kimi:
             return [APIKeyFieldDescriptor(
                 id: "apiKey", label: "API Key",
-                placeholder: "sk-•••••••••••••••• (输入后不回显)",
+                placeholder: "输入 Kimi API Key",
                 accessibilityLabel: "Kimi For Coding API key"
             )]
         case .deepseek:
             return [APIKeyFieldDescriptor(
                 id: "apiKey", label: "API Key",
-                placeholder: "sk-•••••••••••••••• (输入后不回显)",
+                placeholder: "输入 DeepSeek API Key",
                 accessibilityLabel: "DeepSeek API key"
             )]
         case .volcengine:
             return [
                 APIKeyFieldDescriptor(
                     id: "accessKey", label: "Access Key",
-                    placeholder: "AK•••••••• (输入后不回显)",
+                    placeholder: "Access Key",
                     accessibilityLabel: "火山引擎 Access Key"
                 ),
                 APIKeyFieldDescriptor(
                     id: "secretKey", label: "Secret Key",
-                    placeholder: "SK•••••••• (输入后不回显)",
+                    placeholder: "Secret Key",
                     accessibilityLabel: "火山引擎 Secret Key"
                 ),
             ]
         case .zhipu:
             return [APIKeyFieldDescriptor(
                 id: "apiKey", label: "API Key",
-                placeholder: "•••••••• (输入后不回显)",
+                placeholder: "输入 Z.ai API Key",
                 accessibilityLabel: "Z.ai API key"
             )]
         case .stepfun:
             return [APIKeyFieldDescriptor(
                 id: "apiKey", label: "API Key",
-                placeholder: "•••••••• (输入后不回显)",
+                placeholder: "输入 StepFun API Key",
                 accessibilityLabel: "StepFun API Key"
             )]
         case .jev:
             return [
                 APIKeyFieldDescriptor(
                     id: "apiKey", label: "API Key",
-                    placeholder: "•••••••• (输入后不回显)",
+                    placeholder: "输入 Jev API Key",
                     accessibilityLabel: "TypeSafe Jev API Key"
                 ),
                 APIKeyFieldDescriptor(
-                    id: "balance", label: "账户余额 (USD，选填)",
-                    placeholder: "输入在控制台充值的当前余额 (如 10.00)",
+                    id: "balance", label: "账户余额 (USD)",
+                    placeholder: "选填（如 10.00）",
                     accessibilityLabel: "TypeSafe Jev 账户余额",
                     isOptional: true
                 ),
@@ -510,19 +1295,19 @@ extension SettingsView {
         case .cline:
             return [APIKeyFieldDescriptor(
                 id: "apiKey", label: "API Key",
-                placeholder: "•••••••• (输入后不回显)",
+                placeholder: "输入 Cline API Key",
                 accessibilityLabel: "Cline API Key"
             )]
         case .opencodeGo:
             return [
                 APIKeyFieldDescriptor(
                     id: "apiKey", label: "API Key",
-                    placeholder: "oc_sk-•••••••• (输入后不回显)",
+                    placeholder: "oc_sk_...",
                     accessibilityLabel: "OpenCode Console API Key"
                 ),
                 APIKeyFieldDescriptor(
-                    id: "workspaceId", label: "Workspace ID (选填)",
-                    placeholder: "wrk_... (多工作区账号填写, 留空按 Key 推断)",
+                    id: "workspaceId", label: "Workspace ID",
+                    placeholder: "wrk_...（选填）",
                     accessibilityLabel: "OpenCode Workspace ID",
                     isOptional: true
                 ),
@@ -530,7 +1315,7 @@ extension SettingsView {
         case .ollama:
             return [APIKeyFieldDescriptor(
                 id: "apiKey", label: "API Key",
-                placeholder: "•••••••• (输入后不回显)",
+                placeholder: "输入 Ollama API Key",
                 accessibilityLabel: "Ollama API Key"
             )]
         case .claude, .grok, .codex, .grokBot:
@@ -561,50 +1346,82 @@ extension SettingsView {
     ) {
         let draft = configDrafts[id] ?? ProviderConfigDraft()
         let values = draft.values
+        let customLabel = draft.accountLabel.trimmingCharacters(in: .whitespacesAndNewlines)
+
+        let finishWithLabel: (String?) -> ((Bool) -> Void) = { derivedAccountID in
+            { success in
+                if success, let derivedAccountID, !customLabel.isEmpty {
+                    coordinator.applyCustomLabelForNewAccount(
+                        provider: id,
+                        accountID: derivedAccountID,
+                        label: customLabel
+                    )
+                }
+                completion(success)
+            }
+        }
+
         switch id {
         case .kimi:
-            coordinator.saveAndVerifyKimi(apiKey: values["apiKey"] ?? "", completion: completion)
+            let key = (values["apiKey"] ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+            coordinator.saveAndVerifyKimi(
+                apiKey: key,
+                completion: finishWithLabel(ProviderAccountIDGenerator.kimiAccountID(apiKey: key))
+            )
         case .deepseek:
-            coordinator.saveAndVerifyDeepSeek(apiKey: values["apiKey"] ?? "", completion: completion)
+            let key = (values["apiKey"] ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+            coordinator.saveAndVerifyDeepSeek(
+                apiKey: key,
+                completion: finishWithLabel(ProviderAccountIDGenerator.deepseekAccountID(apiKey: key))
+            )
         case .volcengine:
+            let ak = (values["accessKey"] ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
             coordinator.saveAndVerifyVolcengine(
-                accessKey: values["accessKey"] ?? "",
+                accessKey: ak,
                 secretKey: values["secretKey"] ?? "",
-                completion: completion
+                completion: finishWithLabel(ProviderAccountIDGenerator.volcengineAccountID(accessKey: ak))
             )
         case .zhipu:
+            let key = (values["apiKey"] ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
             coordinator.saveAndVerifyZhipu(
-                apiKey: values["apiKey"] ?? "",
+                apiKey: key,
                 baseURL: draft.zhipuSiteIsCN
                     ? "https://open.bigmodel.cn/api/paas/v4"
                     : "https://api.z.ai/api/paas/v4",
-                completion: completion
+                completion: finishWithLabel(ProviderAccountIDGenerator.zhipuAccountID(apiKey: key))
             )
         case .stepfun:
+            let key = (values["apiKey"] ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
             coordinator.saveAndVerifyStepFun(
-                apiKey: values["apiKey"] ?? "",
-                completion: completion
+                apiKey: key,
+                completion: finishWithLabel(ProviderAccountIDGenerator.stepfunAccountID(apiKey: key))
             )
         case .jev:
-            let balanceText = (values["balance"] ?? "")
-                .trimmingCharacters(in: .whitespacesAndNewlines)
+            let key = (values["apiKey"] ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+            let balanceText = (values["balance"] ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
             coordinator.saveAndVerifyJev(
-                apiKey: values["apiKey"] ?? "",
+                apiKey: key,
                 balance: Double(balanceText),
-                completion: completion
+                completion: finishWithLabel(ProviderAccountIDGenerator.jevAccountID(apiKey: key))
             )
         case .cline:
-            coordinator.saveAndVerifyCline(apiKey: values["apiKey"] ?? "", completion: completion)
+            let key = (values["apiKey"] ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+            coordinator.saveAndVerifyCline(
+                apiKey: key,
+                completion: finishWithLabel(ProviderAccountIDGenerator.clineAccountID(apiKey: key))
+            )
         case .opencodeGo:
+            let key = (values["apiKey"] ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
             coordinator.saveAndVerifyOpenCodeGo(
-                apiKey: (values["apiKey"] ?? "").trimmingCharacters(in: .whitespacesAndNewlines),
+                apiKey: key,
                 workspaceId: (values["workspaceId"] ?? "").trimmingCharacters(in: .whitespacesAndNewlines),
-                completion: completion
+                completion: finishWithLabel(ProviderAccountIDGenerator.opencodeGoAccountID(apiKey: key))
             )
         case .ollama:
+            let key = (values["apiKey"] ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
             coordinator.saveAndVerifyOllama(
-                apiKey: values["apiKey"] ?? "",
-                completion: completion
+                apiKey: key,
+                completion: finishWithLabel(ProviderAccountIDGenerator.ollamaAccountID(apiKey: key))
             )
         case .claude:
             coordinator.importClaudeFromPaste(draft.pasteText, completion: completion)
@@ -626,18 +1443,53 @@ extension SettingsView {
         )
     }
 
-    /// 配置窗关闭后的统一收尾: 复位草稿/确认层, 并对未保存凭据的新添加项回滚空条目.
     func finalizeProviderConfigClose() {
         configDrafts.removeAll()
         configConfirmation = nil
         configRenameRequest = nil
-        if let pending = pendingNewSubscriptionProvider {
-            _ = coordinator.rollbackAddedSubscriptionProviderIfUnconfigured(pending)
-            pendingNewSubscriptionProvider = nil
+    }
+
+    // MARK: - 主视图删除确认执行
+
+    private func confirmationBusy(_ request: ProviderConfigConfirmation) -> Bool {
+        switch request {
+        case .removeService(let p):
+            return model.busySubscriptionProviders.contains(p)
+        case .removeAccount(let p, _, _):
+            return model.busySubscriptionProviders.contains(p)
+        case .importVolcengineFromCCSwitch:
+            return model.busySubscriptionProviders.contains(.volcengine)
+        case .discoverCodexFromCCSwitch:
+            return model.busySubscriptionProviders.contains(.codex)
         }
     }
 
-    /// 订阅套餐标签 (C024): 套餐名从仪表盘移入设置中心后的小型描边标签.
+    private func performMainConfirmation(_ request: ProviderConfigConfirmation) {
+        switch request {
+        case .removeService(let provider):
+            coordinator.removeSubscriptionProvider(provider) { success in
+                subscriptionMainConfirmation = nil
+                if success {
+                    addedSubscriptionProviders.remove(provider)
+                    coordinator.updateEgressGroups { $0.remove(provider) }
+                    reconcileSubscriptionSelection(preferInitial: false)
+                    model.postSettingsToast("已移除 \(provider.displayName)", tone: .ok)
+                }
+            }
+        case .removeAccount(let provider, let accountID, let displayName):
+            coordinator.removeAccount(accountID: accountID, from: provider) { success in
+                subscriptionMainConfirmation = nil
+                if success {
+                    model.postSettingsToast("已移除「\(displayName)」", tone: .ok)
+                }
+            }
+        case .importVolcengineFromCCSwitch, .discoverCodexFromCCSwitch:
+            subscriptionMainConfirmation = nil
+        }
+    }
+
+    // MARK: - 账号级订阅套餐标签 (C024 / C288)
+
     struct SubscriptionPlanTag: View {
         let text: String
 
@@ -658,5 +1510,50 @@ extension SettingsView {
                 )
                 .accessibilityLabel("订阅套餐 \(text)")
         }
+    }
+}
+
+// MARK: - 「添加服务」网格卡片
+
+private struct AddServiceGridCard: View {
+    let provider: SubscriptionProviderID
+    let action: () -> Void
+
+    @State private var isHovered = false
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 9) {
+                ProviderBrandBadge(
+                    providerID: provider.rawValue,
+                    name: provider.displayName,
+                    size: 26
+                )
+                Text(provider.displayName)
+                    .font(.system(size: 12.5, weight: .medium))
+                    .foregroundStyle(SettingsDemoTokens.text)
+                    .lineLimit(1)
+                Spacer(minLength: 0)
+            }
+            .padding(.horizontal, 11)
+            .padding(.vertical, 10)
+            .background(
+                isHovered
+                    ? SettingsDemoTokens.accent.opacity(0.14)
+                    : SettingsDemoTokens.window
+            )
+            .clipShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
+            .overlay(
+                RoundedRectangle(cornerRadius: 7, style: .continuous)
+                    .strokeBorder(
+                        isHovered ? SettingsDemoTokens.accent : SettingsDemoTokens.separator,
+                        lineWidth: 1
+                    )
+            )
+            .contentShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
+        }
+        .buttonStyle(.plain)
+        .onHover { isHovered = $0 }
+        .accessibilityLabel("添加 \(provider.displayName)")
     }
 }

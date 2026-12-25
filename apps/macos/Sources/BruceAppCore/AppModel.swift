@@ -695,14 +695,62 @@ package final class AppModel: ObservableObject {
     }
 
     /// 订阅套餐名 (取自最近一次采集的 artifact `service.plan`).
-    /// C024: 套餐名不再出现在仪表盘, 统一在设置中心「订阅额度」行内以标签展示,
-    /// 故由设置页按 Provider 反查最近一次采集结果.
+    /// C024: 套餐名不再出现在仪表盘, 统一在设置中心呈现;
+    /// C288: 保留 Provider 级反查兼容既有调用, 新增账号级精确反查.
     package func subscriptionPlan(for provider: SubscriptionProviderID) -> String? {
         guard let artifact = decodedAgentUsageArtifact() else { return nil }
         return artifact.services.first { service in
             SubscriptionPresentationPolicy.providerID(for: service)
                 == provider.rawValue
         }?.plan
+    }
+
+    /// 账号级套餐标签 (C288): 按 Provider 与账号显示名从最近一次采集快照精确匹配 `plan`.
+    package func subscriptionPlan(
+        for provider: SubscriptionProviderID,
+        accountDisplayName: String,
+        totalAccountCount: Int
+    ) -> String? {
+        guard let artifact = decodedAgentUsageArtifact() else { return nil }
+        return SubscriptionSettingsPolicy.matchingService(
+            for: provider,
+            accountDisplayName: accountDisplayName,
+            totalAccountCount: totalAccountCount,
+            in: artifact.services
+        )?.plan
+    }
+
+    /// 账号级纯文字额度摘要 (C288): 无进度条, 直接复用最近一次采集的窗口比例或余额.
+    package func subscriptionQuotaDigest(
+        for provider: SubscriptionProviderID,
+        accountDisplayName: String,
+        totalAccountCount: Int,
+        now: Date = Date()
+    ) -> AccountQuotaDigest? {
+        guard let artifact = decodedAgentUsageArtifact(),
+              let service = SubscriptionSettingsPolicy.matchingService(
+                  for: provider,
+                  accountDisplayName: accountDisplayName,
+                  totalAccountCount: totalAccountCount,
+                  in: artifact.services
+              ) else {
+            return nil
+        }
+        return SubscriptionSettingsPolicy.accountQuotaDigest(from: service, now: now)
+    }
+
+    /// Provider 运行时出口探测结果 (C288): 供设置页与通道测试结论联动展示 `!` 失败角标.
+    package func subscriptionEgressInfo(
+        for provider: SubscriptionProviderID
+    ) -> EgressPresentationInfo? {
+        guard let artifact = decodedAgentUsageArtifact() else { return nil }
+        let matched = artifact.services.filter {
+            SubscriptionPresentationPolicy.providerID(for: $0) == provider.rawValue
+        }
+        if let blocked = matched.first(where: { $0.egress?.status == .blocked })?.egress {
+            return blocked
+        }
+        return matched.compactMap(\.egress).first
     }
 
     /// 按验证状态过滤 services 后的 artifact; 无 artifact 返回 nil.

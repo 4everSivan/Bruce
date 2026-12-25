@@ -5,17 +5,21 @@ import SwiftUI
 
 // MARK: - ProviderConfigDraft
 
-/// 单个 Provider 配置弹窗的编辑草稿: 关闭弹窗时整体复位 (C278).
+/// 单个 Provider 配置弹窗的编辑草稿: 关闭弹窗时整体复位 (C278 / C288).
 struct ProviderConfigDraft {
     var values: [String: String] = [:]
     var pasteText: String = ""
     var editing: Bool = false
     var zhipuSiteIsCN: Bool = true
+    var accountLabel: String = ""
 
     var hasInput: Bool {
         if values.values.contains(where: {
             !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
         }) {
+            return true
+        }
+        if !accountLabel.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
             return true
         }
         return !pasteText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
@@ -24,7 +28,7 @@ struct ProviderConfigDraft {
 
 // MARK: - ProviderConfigConfirmation
 
-/// 配置弹窗内的模态确认层请求 (C278): 统一挂载在当前 sheet 内, 取消保留已填输入.
+/// 订阅服务页与弹窗内的统一模态确认请求 (C278 / C288).
 enum ProviderConfigConfirmation: Identifiable {
     case removeService(SubscriptionProviderID)
     case removeAccount(provider: SubscriptionProviderID, accountID: String, displayName: String)
@@ -47,26 +51,26 @@ enum ProviderConfigConfirmation: Identifiable {
     var title: String {
         switch self {
         case .removeService(let provider):
-            return "移除 \(provider.displayName) 服务?"
+            return "移除 \(provider.displayName) 服务？"
         case .removeAccount(_, _, let displayName):
-            return "移除 \(displayName) 账号?"
+            return "移除「\(displayName)」？"
         case .importVolcengineFromCCSwitch:
-            return "从 CC Switch 导入火山引擎凭证?"
+            return "从 CC Switch 导入火山引擎凭证？"
         case .discoverCodexFromCCSwitch:
-            return "从 CC Switch 发现 Codex 账号?"
+            return "从 CC Switch 发现 Codex 账号？"
         }
     }
 
     var message: String {
         switch self {
         case .removeService:
-            return "将删除该服务的全部账号凭证并停止查询; 重新添加需再次配置"
+            return "将删除该服务的全部账号凭证并停止查询；重新添加需再次配置。"
         case .removeAccount:
-            return "只删除 Bruce 本地保存的该账号凭证, 不会修改 CC Switch、Codex CLI 或第三方服务上的账号"
+            return "仅删除 Bruce 本地保存的该账号凭证，不会修改 CC Switch、CLI 或第三方服务上的账号。"
         case .importVolcengineFromCCSwitch:
-            return "只读访问 CC Switch 数据库, 不会修改 CC Switch 的任何数据"
+            return "只读访问 CC Switch 数据库，不会修改 CC Switch 的任何数据。"
         case .discoverCodexFromCCSwitch:
-            return "只读发现账号元数据. 不导入、不保存、不使用 CC Switch 持有的 Codex 登录令牌, 也不会回写 CC Switch"
+            return "只读发现账号元数据，不导入登录令牌，也不回写 CC Switch。"
         }
     }
 
@@ -93,19 +97,19 @@ enum ProviderConfigConfirmation: Identifiable {
     }
 }
 
-// MARK: - ProviderConfigAccountItem
+// MARK: - ProviderConfigAccountItem & Kind
 
 struct ProviderConfigAccountItem: Identifiable {
     let accountID: String
     let displayName: String
     let authorizationState: ProviderAccountAuthorizationState
     let storageBlocked: Bool
+    /// true 表示 Claude / Grok 零配置本机 CLI 自动跟随产生的只读虚拟行（无持久账号记录）.
+    var isVirtualLocalCLI: Bool = false
 
     var id: String { accountID }
     var needsReauthorization: Bool { authorizationState == .needsReauthorization }
 }
-
-// MARK: - ProviderConfigKind
 
 enum ProviderConfigKind {
     case apiKey
@@ -113,15 +117,34 @@ enum ProviderConfigKind {
     case oauthLogin
 }
 
-// MARK: - ProviderConfigSheet
+// MARK: - C288 精简「添加账号」/ 完整「配置账号」弹窗模式
 
-/// C278 统一订阅配置弹窗外框: 标题 / 状态横幅 / 账号区 / 内容壳 / 页脚 / 确认层.
-/// 三类内容壳 (API Key / 本机 CLI / OAuth 登录) 共用同一外框与状态机:
-/// - 移除服务、移除账号、CC Switch 导入/发现确认挂在当前 sheet 内;
-/// - 取消确认只关确认层, 保留已填输入;
-/// - 保存并验证成功才关闭, 失败保留输入与错误;
-/// - 移除成功关闭, 失败留窗重试; busy 时禁用移除/验证/账号操作.
-struct ProviderConfigSheet<Content: View>: View {
+enum SubscriptionAccountSheetMode: Identifiable, Equatable {
+    case addAccount(SubscriptionProviderID)
+    case editAccount(provider: SubscriptionProviderID, accountID: String, displayName: String)
+
+    var id: String {
+        switch self {
+        case .addAccount(let provider):
+            return "add:\(provider.rawValue)"
+        case .editAccount(let provider, let accountID, _):
+            return "edit:\(provider.rawValue):\(accountID)"
+        }
+    }
+
+    var provider: SubscriptionProviderID {
+        switch self {
+        case .addAccount(let p): return p
+        case .editAccount(let p, _, _): return p
+        }
+    }
+}
+
+// MARK: - 统一精简「添加账号」弹窗 (C288)
+
+/// 去除重复的服务状态横幅、已配置账号列表与服务级移除/重验页脚，
+/// 专注当前 Provider 的新增账号凭据录入（API Key / 本机 CLI / OAuth 登录）.
+struct AddSubscriptionAccountSheet: View {
     @EnvironmentObject private var model: AppModel
     @EnvironmentObject private var coordinator: OnboardingCoordinator
 
@@ -129,309 +152,854 @@ struct ProviderConfigSheet<Content: View>: View {
     let kind: ProviderConfigKind
     @Binding var draft: ProviderConfigDraft
     @Binding var confirmation: ProviderConfigConfirmation?
-    @Binding var renameRequest: AccountRenameRequest?
-    let showsSave: Bool
+    let fields: [APIKeyFieldDescriptor]
+    let consoleLinkTitle: String?
+    let consoleLinkURL: URL?
     let canSave: Bool
     let onSave: (@escaping (Bool) -> Void) -> Void
-    let onReverify: () -> Void
-    let onRemoveService: (@escaping (Bool) -> Void) -> Void
-    let onRemoveAccount: (String, @escaping (Bool) -> Void) -> Void
     let onImportVolcengine: (@escaping (Bool) -> Void) -> Void
     let onDiscoverCodex: () -> Void
     let onClose: () -> Void
-    let content: () -> Content
 
     private var busy: Bool {
         model.busySubscriptionProviders.contains(id)
     }
 
-    private var configured: Bool {
-        model.subscriptionCredentialConfigured[id] ?? false
-    }
-
-    private var accounts: [ProviderConfigAccountItem] {
-        if id == .codex {
-            return model.codexAccountStatuses.map { status in
-                let state: ProviderAccountAuthorizationState
-                switch status.authorizationState {
-                case .connected: state = .connected
-                case .needsReauthorization: state = .needsReauthorization
-                case .revoked: state = .revoked
-                }
-                return ProviderConfigAccountItem(
-                    accountID: status.accountID,
-                    displayName: status.displayName,
-                    authorizationState: state,
-                    storageBlocked: status.storageBlocked
-                )
-            }
-        }
-        return (model.providerAccountSummaries[id] ?? []).map { summary in
-            ProviderConfigAccountItem(
-                accountID: summary.accountID,
-                displayName: summary.displayName,
-                authorizationState: summary.authorizationState,
-                storageBlocked: false
-            )
-        }
-    }
-
     var body: some View {
         ZStack {
             VStack(alignment: .leading, spacing: 0) {
-                // dg-head
-                HStack(spacing: 8) {
-                    ProviderBrandBadge(providerID: id.rawValue, name: id.displayName, size: 20)
-                        .accessibilityHidden(true)
-                    Text("配置 \(id.displayName)")
-                        .font(.system(size: 15, weight: .semibold))
-                }
-                .padding(.horizontal, 20)
-                .padding(.top, 16)
+                header
+                SettingsDemoTokens.separator.frame(height: 1)
 
-                // dg-body
                 ScrollView {
                     VStack(alignment: .leading, spacing: 12) {
-                        ProviderStatusBanner(
-                            configured: configured,
-                            status: model.subscriptionProviders[id]?.verificationStatus ?? .none,
-                            lastVerifiedAt: model.subscriptionProviders[id]?.lastVerifiedAt
-                        )
-                        if !accounts.isEmpty {
-                            accountArea
+                        switch kind {
+                        case .apiKey:
+                            apiKeyForm
+                        case .localCLI:
+                            localCLIForm
+                        case .oauthLogin:
+                            oauthForm
                         }
-                        content()
                         SubscriptionInlineErrorView(provider: id)
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.horizontal, 20)
-                    .padding(.top, 14)
-                    .padding(.bottom, 4)
+                    .padding(.horizontal, 18)
+                    .padding(.vertical, 15)
                 }
 
+                SettingsDemoTokens.separator.frame(height: 1)
                 footer
             }
-            .frame(width: 460, height: 480)
+            .frame(width: 450)
+            .frame(minHeight: 260, maxHeight: 460)
+            .background(SettingsDemoTokens.surface)
 
             if let confirmation {
-                confirmationOverlay(confirmation)
-            }
-        }
-        .sheet(item: $renameRequest) { request in
-            AccountRenameSheet(request: request)
-        }
-    }
-
-    // MARK: 账号区 (唯一实现)
-
-    private var accountArea: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Text("已配置账号 (\(accounts.count))")
-                .font(.system(size: 11.5, weight: .semibold))
-                .foregroundStyle(.secondary)
-            ForEach(accounts) { account in
-                HStack(spacing: 8) {
-                    Image(systemName: "person.crop.circle")
-                        .foregroundStyle(.secondary)
-                        .font(.system(size: 12))
-                    Text(account.displayName)
-                        .font(.system(size: 12))
-                        .lineLimit(1)
-                    Spacer()
-                    accountStateLabel(account)
-                    if account.needsReauthorization {
-                        if id == .codex {
-                            Button("重新授权") {
-                                coordinator.loginCodexNewAccount()
-                            }
-                            .font(.caption)
-                            .disabled(busy)
-                        } else if id == .grokBot {
-                            Button("重新登录") {
-                                coordinator.loginGrokBotNewAccount()
-                            }
-                            .font(.caption)
-                            .disabled(busy)
-                        }
-                    }
-                    Button {
-                        renameRequest = AccountRenameRequest(
-                            provider: id,
-                            accountID: account.accountID,
-                            displayName: account.displayName,
-                            existingDisplayNames: accounts.map(\.displayName)
-                        )
-                    } label: {
-                        Image(systemName: "pencil")
-                            .font(.system(size: 11))
-                            .foregroundStyle(.secondary)
-                    }
-                    .buttonStyle(.borderless)
-                    .disabled(busy)
-                    .accessibilityLabel("重命名账号 \(account.displayName)")
-                    Button {
-                        confirmation = .removeAccount(
-                            provider: id,
-                            accountID: account.accountID,
-                            displayName: account.displayName
-                        )
-                    } label: {
-                        Image(systemName: "trash")
-                            .font(.system(size: 11))
-                            .foregroundStyle(.secondary)
-                    }
-                    .buttonStyle(.borderless)
-                    .disabled(busy)
-                    .accessibilityLabel("移除账号 \(account.displayName)")
-                }
-                .padding(.horizontal, 10)
-                .padding(.vertical, 6)
-                .background(
-                    Color(NSColor.controlBackgroundColor),
-                    in: RoundedRectangle(cornerRadius: 6, style: .continuous)
+                SubscriptionConfirmationOverlay(
+                    request: confirmation,
+                    busy: busy,
+                    onCancel: { self.confirmation = nil },
+                    onConfirm: { performConfirmation(confirmation) }
                 )
             }
         }
     }
 
-    private func accountStateLabel(_ account: ProviderConfigAccountItem) -> some View {
-        let (text, icon): (String, String)
-        switch account.authorizationState {
-        case .connected:
-            if account.storageBlocked {
-                text = "存储异常, 正在重试"
-                icon = "exclamationmark.triangle.fill"
-            } else {
-                text = "已连接"
-                icon = "checkmark.circle.fill"
+    private var header: some View {
+        HStack(spacing: 9) {
+            ProviderBrandBadge(providerID: id.rawValue, name: id.displayName, size: 20)
+                .accessibilityHidden(true)
+            Text("添加 \(id.displayName) 账号")
+                .font(.system(size: 14, weight: .semibold))
+                .foregroundStyle(SettingsDemoTokens.text)
+            Spacer()
+            FluentGhostIconButton(systemName: "xmark", iconSize: 11, helpText: "关闭") {
+                onClose()
             }
-        case .needsReauthorization:
-            text = id == .codex ? "需要重新授权" : "需要重新登录"
-            icon = "exclamationmark.triangle.fill"
-        case .revoked:
-            text = "已撤销"
-            icon = "xmark.circle.fill"
         }
-        let healthy = account.authorizationState == .connected && !account.storageBlocked
-        return Label(text, systemImage: icon)
-            .font(.caption)
-            .foregroundStyle(healthy ? Color.secondary : Color.orange)
-            .accessibilityLabel("\(account.displayName) 状态: \(text)")
+        .padding(.horizontal, 18)
+        .padding(.vertical, 13)
+    }
+
+    // MARK: API Key 精简表单
+
+    @ViewBuilder
+    private var apiKeyForm: some View {
+        ForEach(fields) { field in
+            VStack(alignment: .leading, spacing: 5) {
+                HStack {
+                    Text(field.label)
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundStyle(SettingsDemoTokens.text2)
+                    Spacer()
+                    if field.id == "apiKey", let linkTitle = consoleLinkTitle, let linkURL = consoleLinkURL {
+                        Link("\(linkTitle) ↗", destination: linkURL)
+                            .font(.system(size: 11))
+                    }
+                }
+                if field.id == "workspaceId" || field.id == "balance" {
+                    TextField(field.placeholder, text: fieldBinding(for: field.id))
+                        .textFieldStyle(.roundedBorder)
+                        .disabled(busy)
+                        .accessibilityLabel(field.accessibilityLabel)
+                } else {
+                    SecureField(field.placeholder, text: fieldBinding(for: field.id))
+                        .textFieldStyle(.roundedBorder)
+                        .disabled(busy)
+                        .accessibilityLabel(field.accessibilityLabel)
+                }
+            }
+        }
+
+        if id == .zhipu {
+            VStack(alignment: .leading, spacing: 5) {
+                Text("站点")
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(SettingsDemoTokens.text2)
+                Picker("站点", selection: $draft.zhipuSiteIsCN) {
+                    Text("国内站 (open.bigmodel.cn)").tag(true)
+                    Text("国外站 (api.z.ai)").tag(false)
+                }
+                .labelsHidden()
+                .pickerStyle(.radioGroup)
+                .disabled(busy)
+            }
+        }
+
+        VStack(alignment: .leading, spacing: 5) {
+            Text("账号名称")
+                .font(.system(size: 12, weight: .semibold))
+                .foregroundStyle(SettingsDemoTokens.text2)
+            TextField("例如：主账号（选填）", text: $draft.accountLabel)
+                .textFieldStyle(.roundedBorder)
+                .disabled(busy)
+                .accessibilityLabel("账号名称（选填）")
+        }
+    }
+
+    // MARK: 本机 CLI 精简表单 (Claude / Grok)
+
+    private var localCLIForm: some View {
+        let available = id == .claude ? model.claudeLocalAvailable : model.grokLocalAvailable
+        return VStack(alignment: .leading, spacing: 11) {
+            HStack(spacing: 8) {
+                FluentStatusDot(level: available ? .ok : .off)
+                Text(available ? "本机 \(id.displayName) CLI 已就绪" : "未检测到本机 \(id.displayName) CLI 登录态")
+                    .font(.system(size: 12))
+                    .foregroundStyle(SettingsDemoTokens.text)
+                Spacer()
+                Button("重新检测") {
+                    coordinator.refreshOfficialLocalAvailability()
+                }
+                .fluentButton(.plain)
+                .disabled(busy)
+            }
+            .padding(.horizontal, 11)
+            .padding(.vertical, 8)
+            .background(SettingsDemoTokens.window)
+            .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
+            .overlay(
+                RoundedRectangle(cornerRadius: 6, style: .continuous)
+                    .strokeBorder(SettingsDemoTokens.separator, lineWidth: 1)
+            )
+
+            Button("从本机导入") {
+                if id == .claude {
+                    coordinator.importClaudeFromLocal { success in
+                        if success { onClose() }
+                    }
+                } else {
+                    coordinator.importGrokFromLocal { success in
+                        if success { onClose() }
+                    }
+                }
+            }
+            .fluentButton(.primary)
+            .disabled(busy)
+
+            DisclosureGroup(isExpanded: $draft.editing) {
+                TextEditor(text: $draft.pasteText)
+                    .font(.system(size: 11, design: .monospaced))
+                    .frame(minHeight: 58, maxHeight: 88)
+                    .padding(4)
+                    .background(SettingsDemoTokens.window)
+                    .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 6, style: .continuous)
+                            .strokeBorder(SettingsDemoTokens.separator, lineWidth: 1)
+                    )
+                    .disabled(busy)
+                    .padding(.top, 4)
+            } label: {
+                Text("粘贴凭证")
+                    .font(.system(size: 12, weight: .medium))
+                    .foregroundStyle(SettingsDemoTokens.text2)
+            }
+        }
+    }
+
+    // MARK: OAuth 登录精简表单 (Codex / Grok Bot)
+
+    @ViewBuilder
+    private var oauthForm: some View {
+        if id == .codex {
+            VStack(alignment: .leading, spacing: 10) {
+                HStack(spacing: 8) {
+                    Button("设备码登录") {
+                        coordinator.loginCodexNewAccount()
+                    }
+                    .fluentButton(.primary)
+                    .disabled(busy)
+
+                    if coordinator.codexCLIAuthFileExists() {
+                        Button("导入本机 CLI") {
+                            coordinator.importCodexFromLocalCLI { ok in
+                                if ok { onClose() }
+                            }
+                        }
+                        .fluentButton(.plain)
+                        .disabled(busy)
+                    }
+
+                    if coordinator.codexCCAccountsFileExists() {
+                        Button("导入 CC Switch") {
+                            confirmation = .discoverCodexFromCCSwitch
+                        }
+                        .fluentButton(.plain)
+                        .disabled(busy)
+                    }
+                }
+
+                if let login = coordinator.codexDeviceLogin {
+                    CodexDeviceLoginProgressBox(
+                        login: login,
+                        onOpenPage: { coordinator.reopenCodexLoginPage() },
+                        onCancel: { coordinator.cancelCodexLogin() }
+                    )
+                }
+            }
+        } else {
+            VStack(alignment: .leading, spacing: 10) {
+                Button("浏览器登录") {
+                    coordinator.loginGrokBotNewAccount()
+                }
+                .fluentButton(.primary)
+                .disabled(busy)
+
+                if let login = coordinator.grokBotLogin {
+                    GrokBotLoginProgressBox(
+                        login: login,
+                        onOpenPage: { coordinator.reopenGrokBotLoginPage() },
+                        onCancel: { coordinator.cancelGrokBotLogin() }
+                    )
+                }
+            }
+        }
     }
 
     // MARK: 页脚
 
     private var footer: some View {
         HStack(spacing: 8) {
-            if SubscriptionPresentationPolicy.showsProviderRemoval(
-                isAdded: model.subscriptionProviders[id] != nil,
-                isConfigured: configured
-            ) {
-                Button("移除服务", role: .destructive) {
-                    confirmation = .removeService(id)
+            if id == .volcengine && coordinator.ccSwitchDatabaseExists() {
+                Button("从 CC Switch 导入") {
+                    confirmation = .importVolcengineFromCCSwitch
                 }
-                .buttonStyle(.borderless)
-                .foregroundStyle(.secondary)
+                .fluentButton(.plain)
                 .disabled(busy)
-                .accessibilityHint("移除 \(id.displayName) 的列表条目与全部凭证")
             }
-            if configured {
-                Button("重新验证") {
-                    onReverify()
-                }
-                .buttonStyle(.borderless)
-                .disabled(busy)
-                .accessibilityHint("用已保存凭证重新校验 \(id.displayName)")
-            }
+
             Spacer()
+
             if busy {
                 ProgressView().controlSize(.small)
             }
+
             Button(draft.hasInput ? "取消" : "关闭") {
                 onClose()
             }
+            .fluentButton(.plain)
             .keyboardShortcut(.cancelAction)
-            if showsSave {
-                Button("保存并验证") {
+
+            if kind == .apiKey || (kind == .localCLI && draft.editing) {
+                Button("保存并校验") {
                     onSave { success in
-                        if success {
-                            onClose()
-                        }
+                        if success { onClose() }
                     }
                 }
-                .keyboardShortcut(.defaultAction)
-                .buttonStyle(.borderedProminent)
+                .fluentButton(.primary)
                 .disabled(busy || !canSave)
-                .accessibilityHint("保存到本机凭据文件并验证")
+                .keyboardShortcut(.defaultAction)
             }
         }
-        .padding(.horizontal, 20)
-        .padding(.vertical, 14)
+        .padding(.horizontal, 18)
+        .padding(.vertical, 12)
     }
 
-    // MARK: 确认层
-
-    private func confirmationOverlay(
-        _ request: ProviderConfigConfirmation
-    ) -> some View {
-        ZStack {
-            Color.black.opacity(0.35)
-                .ignoresSafeArea()
-            VStack(alignment: .leading, spacing: 10) {
-                Text(request.title)
-                    .font(.system(size: 14, weight: .semibold))
-                Text(request.message)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-                HStack(spacing: 8) {
-                    Spacer()
-                    Button("取消") {
-                        confirmation = nil
-                    }
-                    .keyboardShortcut(.cancelAction)
-                    Button(request.confirmTitle) {
-                        perform(request)
-                    }
-                    .keyboardShortcut(.defaultAction)
-                    .buttonStyle(.borderedProminent)
-                    .disabled(busy)
-                }
-            }
-            .padding(18)
-            .frame(width: 360)
-            .background(Color(NSColor.windowBackgroundColor))
-            .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
-            .shadow(radius: 12)
-        }
+    private func fieldBinding(for key: String) -> Binding<String> {
+        Binding(
+            get: { draft.values[key] ?? "" },
+            set: { draft.values[key] = $0 }
+        )
     }
 
-    private func perform(_ request: ProviderConfigConfirmation) {
+    private func performConfirmation(_ request: ProviderConfigConfirmation) {
         switch request {
-        case .removeService:
-            onRemoveService { success in
-                confirmation = nil
-                if success {
-                    onClose()
-                }
-            }
-        case .removeAccount(_, let accountID, _):
-            onRemoveAccount(accountID) { success in
-                confirmation = nil
-                if success {
-                    // 账号区由 model 摘要驱动自动更新; 保持弹窗与输入.
-                }
-            }
         case .importVolcengineFromCCSwitch:
             onImportVolcengine { success in
                 confirmation = nil
-                if success {
-                    onClose()
-                }
+                if success { onClose() }
             }
         case .discoverCodexFromCCSwitch:
             confirmation = nil
             onDiscoverCodex()
+        case .removeService, .removeAccount:
+            confirmation = nil
         }
+    }
+}
+
+// MARK: - C288 完整「配置账号」编辑弹窗 (已配置账号点击 ✎ 直达)
+
+/// 展示已配置账号的脱敏凭据摘要（绝不回显明文密钥）、站点、Workspace ID、CLI 来源或 OAuth 授权详情，
+/// 并支持原地改名、留空保持原密钥、输入替换新密钥、单账号校验与页内重新授权。
+struct EditSubscriptionAccountSheet: View {
+    @EnvironmentObject private var model: AppModel
+    @EnvironmentObject private var coordinator: OnboardingCoordinator
+
+    let provider: SubscriptionProviderID
+    let accountID: String
+    let initialDisplayName: String
+    let kind: ProviderConfigKind
+    let accountState: ProviderAccountAuthorizationState
+    let planTag: String?
+    let onClose: () -> Void
+
+    @State private var preview = AccountCredentialPreview()
+    @State private var label: String = ""
+    @State private var newAPIKey: String = ""
+    @State private var newSecretKey: String = ""
+    @State private var workspaceId: String = ""
+    @State private var zhipuSiteIsCN: Bool = true
+    @State private var cliPasteOpen: Bool = false
+    @State private var cliPaste: String = ""
+
+    private var busy: Bool {
+        model.busySubscriptionProviders.contains(provider)
+    }
+
+    private var isWarn: Bool {
+        accountState != .connected
+    }
+
+    private var statusBannerText: String {
+        let stateLabel: String
+        switch accountState {
+        case .connected:
+            stateLabel = provider == .zhipu ? (zhipuSiteIsCN ? "国内站 · 已连接" : "国外站 · 已连接") : "已连接"
+        case .needsReauthorization:
+            stateLabel = "需重新授权"
+        case .revoked:
+            stateLabel = "已撤销"
+        }
+        if let updated = preview.updatedAt {
+            let formatter = DateFormatter()
+            formatter.locale = Locale(identifier: "zh_CN")
+            formatter.dateFormat = "M月d日 HH:mm"
+            return "\(stateLabel) · \(formatter.string(from: updated))"
+        }
+        return stateLabel
+    }
+
+    private var canSave: Bool {
+        !label.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(spacing: 9) {
+                ProviderBrandBadge(providerID: provider.rawValue, name: provider.displayName, size: 20)
+                    .accessibilityHidden(true)
+                Text("配置 \(provider.displayName) 账号")
+                    .font(.system(size: 14, weight: .semibold))
+                    .foregroundStyle(SettingsDemoTokens.text)
+                Spacer()
+                FluentGhostIconButton(systemName: "xmark", iconSize: 11, helpText: "关闭") {
+                    onClose()
+                }
+            }
+            .padding(.horizontal, 18)
+            .padding(.vertical, 13)
+
+            SettingsDemoTokens.separator.frame(height: 1)
+
+            ScrollView {
+                VStack(alignment: .leading, spacing: 12) {
+                    statusBanner
+
+                    VStack(alignment: .leading, spacing: 5) {
+                        Text("账号名称")
+                            .font(.system(size: 12, weight: .semibold))
+                            .foregroundStyle(SettingsDemoTokens.text2)
+                        TextField("账号名称", text: $label)
+                            .textFieldStyle(.roundedBorder)
+                            .disabled(busy)
+                    }
+
+                    switch kind {
+                    case .apiKey:
+                        apiKeyEditFields
+                    case .localCLI:
+                        localCLIEditFields
+                    case .oauthLogin:
+                        oauthEditFields
+                    }
+
+                    SubscriptionInlineErrorView(provider: provider)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, 18)
+                .padding(.vertical, 15)
+            }
+
+            SettingsDemoTokens.separator.frame(height: 1)
+
+            HStack(spacing: 8) {
+                Button("校验此账号") {
+                    coordinator.verifyAccount(accountID: accountID, from: provider)
+                }
+                .fluentButton(.plain)
+                .disabled(busy)
+
+                Spacer()
+
+                if busy {
+                    ProgressView().controlSize(.small)
+                }
+
+                Button("取消") {
+                    onClose()
+                }
+                .fluentButton(.plain)
+                .keyboardShortcut(.cancelAction)
+
+                Button("保存更改") {
+                    saveEdits()
+                }
+                .fluentButton(.primary)
+                .disabled(busy || !canSave)
+                .keyboardShortcut(.defaultAction)
+            }
+            .padding(.horizontal, 18)
+            .padding(.vertical, 12)
+        }
+        .frame(width: 450)
+        .frame(minHeight: 300, maxHeight: 500)
+        .background(SettingsDemoTokens.surface)
+        .onAppear {
+            loadExistingConfiguration()
+        }
+    }
+
+    private var statusBanner: some View {
+        let tint = isWarn ? SettingsDemoTokens.warn : SettingsDemoTokens.ok
+        return HStack(spacing: 8) {
+            FluentStatusDot(level: isWarn ? .warn : .ok)
+            Text(statusBannerText)
+                .font(.system(size: 11.5))
+                .foregroundStyle(tint)
+                .lineLimit(1)
+            Spacer()
+            if let planTag, !planTag.isEmpty {
+                SettingsView.SubscriptionPlanTag(text: planTag)
+            }
+        }
+        .padding(.horizontal, 10)
+        .padding(.vertical, 7)
+        .background(tint.opacity(0.11))
+        .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 6, style: .continuous)
+                .strokeBorder(tint.opacity(0.28), lineWidth: 1)
+        )
+    }
+
+    @ViewBuilder
+    private var apiKeyEditFields: some View {
+        if provider == .volcengine {
+            VStack(alignment: .leading, spacing: 5) {
+                HStack {
+                    Text("Access Key")
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundStyle(SettingsDemoTokens.text2)
+                    Spacer()
+                    if let maskedAK = preview.maskedAccessKey {
+                        Text(maskedAK)
+                            .font(.system(size: 11, design: .monospaced))
+                            .foregroundStyle(SettingsDemoTokens.text3)
+                    }
+                }
+                SecureField("留空保持不变，输入即替换", text: $newAPIKey)
+                    .textFieldStyle(.roundedBorder)
+                    .disabled(busy)
+            }
+            VStack(alignment: .leading, spacing: 5) {
+                HStack {
+                    Text("Secret Key")
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundStyle(SettingsDemoTokens.text2)
+                    Spacer()
+                    if preview.hasSecretKey {
+                        Text("已保存")
+                            .font(.system(size: 11))
+                            .foregroundStyle(SettingsDemoTokens.text3)
+                    }
+                }
+                SecureField("留空保持不变，输入即替换", text: $newSecretKey)
+                    .textFieldStyle(.roundedBorder)
+                    .disabled(busy)
+            }
+        } else {
+            VStack(alignment: .leading, spacing: 5) {
+                HStack {
+                    Text("API Key")
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundStyle(SettingsDemoTokens.text2)
+                    Spacer()
+                    if let masked = preview.maskedAPIKey {
+                        Text(masked)
+                            .font(.system(size: 11, design: .monospaced))
+                            .foregroundStyle(SettingsDemoTokens.text3)
+                    }
+                }
+                SecureField("留空保持不变，输入新密钥以替换", text: $newAPIKey)
+                    .textFieldStyle(.roundedBorder)
+                    .disabled(busy)
+            }
+        }
+
+        if provider == .opencodeGo {
+            VStack(alignment: .leading, spacing: 5) {
+                Text("Workspace ID")
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(SettingsDemoTokens.text2)
+                TextField("wrk_...（选填）", text: $workspaceId)
+                    .textFieldStyle(.roundedBorder)
+                    .disabled(busy)
+            }
+        }
+
+        if provider == .zhipu {
+            VStack(alignment: .leading, spacing: 5) {
+                Text("站点")
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(SettingsDemoTokens.text2)
+                Picker("站点", selection: $zhipuSiteIsCN) {
+                    Text("国内站 (open.bigmodel.cn)").tag(true)
+                    Text("国外站 (api.z.ai)").tag(false)
+                }
+                .labelsHidden()
+                .pickerStyle(.radioGroup)
+                .disabled(busy)
+            }
+        }
+    }
+
+    private var localCLIEditFields: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            kvCard(rows: [
+                ("来源", preview.cliSourceSummary ?? "本机 \(provider.displayName) CLI", false)
+            ])
+
+            HStack(spacing: 8) {
+                Button("从本机同步") {
+                    if provider == .claude {
+                        coordinator.importClaudeFromLocal { _ in
+                            loadExistingConfiguration()
+                        }
+                    } else {
+                        coordinator.importGrokFromLocal { _ in
+                            loadExistingConfiguration()
+                        }
+                    }
+                }
+                .fluentButton(.plain)
+                .disabled(busy)
+
+                Button("重新检测") {
+                    coordinator.refreshOfficialLocalAvailability()
+                }
+                .fluentButton(.plain)
+                .disabled(busy)
+            }
+
+            DisclosureGroup(isExpanded: $cliPasteOpen) {
+                TextEditor(text: $cliPaste)
+                    .font(.system(size: 11, design: .monospaced))
+                    .frame(minHeight: 56, maxHeight: 84)
+                    .padding(4)
+                    .background(SettingsDemoTokens.window)
+                    .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 6, style: .continuous)
+                            .strokeBorder(SettingsDemoTokens.separator, lineWidth: 1)
+                    )
+                    .disabled(busy)
+                    .padding(.top, 4)
+            } label: {
+                Text("粘贴凭证")
+                    .font(.system(size: 12, weight: .medium))
+                    .foregroundStyle(SettingsDemoTokens.text2)
+            }
+        }
+    }
+
+    private var oauthEditFields: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            kvCard(rows: [
+                ("授权", provider == .codex ? "设备码 OAuth" : "浏览器 PKCE", false),
+                ("账号", preview.oauthIdentity ?? String(accountID.prefix(8)), true),
+            ])
+
+            if provider == .codex {
+                if let login = coordinator.codexDeviceLogin {
+                    CodexDeviceLoginProgressBox(
+                        login: login,
+                        onOpenPage: { coordinator.reopenCodexLoginPage() },
+                        onCancel: { coordinator.cancelCodexLogin() }
+                    )
+                } else {
+                    Button(isWarn ? "重新授权" : "刷新授权") {
+                        coordinator.loginCodexNewAccount()
+                    }
+                    .fluentButton(isWarn ? .primary : .plain)
+                    .disabled(busy)
+                }
+            } else {
+                if let login = coordinator.grokBotLogin {
+                    GrokBotLoginProgressBox(
+                        login: login,
+                        onOpenPage: { coordinator.reopenGrokBotLoginPage() },
+                        onCancel: { coordinator.cancelGrokBotLogin() }
+                    )
+                } else {
+                    Button(isWarn ? "重新授权" : "刷新授权") {
+                        coordinator.loginGrokBotNewAccount()
+                    }
+                    .fluentButton(isWarn ? .primary : .plain)
+                    .disabled(busy)
+                }
+            }
+        }
+    }
+
+    private func kvCard(rows: [(String, String, Bool)]) -> some View {
+        VStack(spacing: 7) {
+            ForEach(Array(rows.enumerated()), id: \.offset) { _, row in
+                HStack(spacing: 10) {
+                    Text(row.0)
+                        .font(.system(size: 11.5))
+                        .foregroundStyle(SettingsDemoTokens.text3)
+                    Spacer()
+                    Text(row.1)
+                        .font(row.2 ? .system(size: 11, design: .monospaced) : .system(size: 11.5, weight: .medium))
+                        .foregroundStyle(row.2 ? SettingsDemoTokens.text2 : SettingsDemoTokens.text)
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                }
+            }
+        }
+        .padding(.horizontal, 11)
+        .padding(.vertical, 9)
+        .background(SettingsDemoTokens.window)
+        .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 6, style: .continuous)
+                .strokeBorder(SettingsDemoTokens.separator, lineWidth: 1)
+        )
+    }
+
+    private func loadExistingConfiguration() {
+        let loaded = coordinator.accountCredentialPreview(for: provider, accountID: accountID)
+        preview = loaded
+        label = SubscriptionSettingsPolicy.compactAccountName(
+            from: initialDisplayName,
+            provider: provider
+        )
+        workspaceId = loaded.workspaceId ?? ""
+        zhipuSiteIsCN = loaded.zhipuSiteIsCN ?? true
+    }
+
+    private func saveEdits() {
+        coordinator.updateAccountConfiguration(
+            provider: provider,
+            accountID: accountID,
+            label: label,
+            newAPIKey: newAPIKey,
+            newSecretKey: newSecretKey,
+            workspaceId: workspaceId,
+            zhipuSiteIsCN: zhipuSiteIsCN,
+            cliPaste: cliPaste
+        ) { success in
+            if success {
+                onClose()
+            }
+        }
+    }
+}
+
+// MARK: - 公共确认覆盖层 & OAuth 进度卡片
+
+struct SubscriptionConfirmationOverlay: View {
+    let request: ProviderConfigConfirmation
+    let busy: Bool
+    let onCancel: () -> Void
+    let onConfirm: () -> Void
+
+    var body: some View {
+        ZStack {
+            Color.black.opacity(0.38)
+                .ignoresSafeArea()
+            VStack(alignment: .leading, spacing: 11) {
+                Text(request.title)
+                    .font(.system(size: 14, weight: .semibold))
+                    .foregroundStyle(SettingsDemoTokens.text)
+                Text(request.message)
+                    .font(.system(size: 12))
+                    .foregroundStyle(SettingsDemoTokens.text2)
+                    .fixedSize(horizontal: false, vertical: true)
+                HStack(spacing: 8) {
+                    Spacer()
+                    Button("取消", action: onCancel)
+                        .fluentButton(.plain)
+                        .keyboardShortcut(.cancelAction)
+                    Button(request.confirmTitle, action: onConfirm)
+                        .fluentButton(request.destructive ? .danger : .primary)
+                        .disabled(busy)
+                        .keyboardShortcut(.defaultAction)
+                }
+            }
+            .padding(18)
+            .frame(width: 360)
+            .background(SettingsDemoTokens.surface)
+            .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+            .overlay(
+                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                    .strokeBorder(SettingsDemoTokens.separator, lineWidth: 1)
+            )
+            .shadow(color: Color.black.opacity(0.32), radius: 16, y: 8)
+        }
+    }
+}
+
+private struct CodexDeviceLoginProgressBox: View {
+    let login: DeviceLoginPresentation
+    let onOpenPage: () -> Void
+    let onCancel: () -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 7) {
+            Text("在浏览器输入验证码")
+                .font(.system(size: 11))
+                .foregroundStyle(SettingsDemoTokens.text2)
+            Text(login.userCode)
+                .font(.system(size: 18, weight: .bold, design: .monospaced))
+                .tracking(2)
+                .foregroundStyle(SettingsDemoTokens.text)
+                .textSelection(.enabled)
+            HStack(spacing: 8) {
+                Button("打开登录页", action: onOpenPage)
+                    .fluentButton(.primary)
+                Button(login.stage == .waitingAuthorization || login.stage == .finishing ? "取消" : "关闭", action: onCancel)
+                    .fluentButton(.plain)
+            }
+            stageLabel
+        }
+        .padding(11)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(SettingsDemoTokens.accent.opacity(0.10))
+        .clipShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 7, style: .continuous)
+                .strokeBorder(SettingsDemoTokens.accent.opacity(0.32), lineWidth: 1)
+        )
+    }
+
+    @ViewBuilder
+    private var stageLabel: some View {
+        switch login.stage {
+        case .waitingAuthorization:
+            Label("等待浏览器授权…", systemImage: "clock")
+                .font(.caption)
+                .foregroundStyle(SettingsDemoTokens.text2)
+        case .finishing:
+            Label("正在保存凭据…", systemImage: "arrow.triangle.2.circlepath")
+                .font(.caption)
+                .foregroundStyle(SettingsDemoTokens.text2)
+        case .succeeded:
+            Label("登录成功", systemImage: "checkmark.circle.fill")
+                .font(.caption)
+                .foregroundStyle(SettingsDemoTokens.ok)
+        case .failed(let reason):
+            Label("登录失败：\(reason)", systemImage: "exclamationmark.triangle.fill")
+                .font(.caption)
+                .foregroundStyle(SettingsDemoTokens.warn)
+        case .timedOut:
+            Label("授权超时，请重试", systemImage: "exclamationmark.triangle.fill")
+                .font(.caption)
+                .foregroundStyle(SettingsDemoTokens.warn)
+        }
+    }
+}
+
+private struct GrokBotLoginProgressBox: View {
+    let login: GrokBotLoginPresentation
+    let onOpenPage: () -> Void
+    let onCancel: () -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 7) {
+            HStack(spacing: 6) {
+                switch login.stage {
+                case .waitingAuthorization:
+                    ProgressView().controlSize(.small)
+                    Text("等待浏览器授权…")
+                        .font(.caption)
+                        .foregroundStyle(SettingsDemoTokens.text2)
+                case .finishing:
+                    ProgressView().controlSize(.small)
+                    Text("正在保存凭据…")
+                        .font(.caption)
+                        .foregroundStyle(SettingsDemoTokens.text2)
+                case .succeeded:
+                    Label("登录成功", systemImage: "checkmark.circle.fill")
+                        .font(.caption)
+                        .foregroundStyle(SettingsDemoTokens.ok)
+                case .failed(let reason):
+                    Label("登录失败：\(reason)", systemImage: "exclamationmark.triangle.fill")
+                        .font(.caption)
+                        .foregroundStyle(SettingsDemoTokens.warn)
+                case .timedOut:
+                    Label("授权超时，请重试", systemImage: "exclamationmark.triangle.fill")
+                        .font(.caption)
+                        .foregroundStyle(SettingsDemoTokens.warn)
+                }
+            }
+            HStack(spacing: 8) {
+                Button("打开登录页", action: onOpenPage)
+                    .fluentButton(.primary)
+                Button(login.stage == .waitingAuthorization || login.stage == .finishing ? "取消" : "关闭", action: onCancel)
+                    .fluentButton(.plain)
+            }
+        }
+        .padding(11)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(SettingsDemoTokens.accent.opacity(0.10))
+        .clipShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 7, style: .continuous)
+                .strokeBorder(SettingsDemoTokens.accent.opacity(0.32), lineWidth: 1)
+        )
     }
 }

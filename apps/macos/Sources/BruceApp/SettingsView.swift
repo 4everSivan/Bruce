@@ -21,17 +21,19 @@ struct SettingsView: View {
     @State var category = SettingsCategory.general
     @State var diagnosticsPreview = ""
     @State var showsDiagnosticsPreview = false
-    // 订阅额度配置弹窗编辑草稿与确认层状态 (C278: 关闭配置窗时整体复位)
+    // 订阅服务配置弹窗编辑草稿与确认层状态 (C278 / C288: 关闭弹窗时整体复位)
     @State var configDrafts: [SubscriptionProviderID: ProviderConfigDraft] = [:]
     @State var configConfirmation: ProviderConfigConfirmation?
     @State var configRenameRequest: AccountRenameRequest?
-    /// C278: 本次「添加…」新建、尚未落盘任何凭据的 provider; 未保存即关闭时回滚空条目.
-    @State var pendingNewSubscriptionProvider: SubscriptionProviderID?
-    // 订阅额度标签式管理: 本次会话点击添加的 provider 与 P2 配置 sheet 目标
+    /// C288: 「订阅服务」左栏三态单选 (服务详情 / 添加服务 / 出口校验), 统一驱动右侧工作区.
+    @State var subscriptionRailSelection: SubscriptionRailSelection = .provider(.claude)
+    @State var addServiceSearchQuery = ""
+    @State var showsRoutePopover = false
+    /// C288: 主视图移除服务/移除账号确认层.
+    @State var subscriptionMainConfirmation: ProviderConfigConfirmation?
+    // 本次会话新添加的 provider 与新增/编辑账号 sheet 目标
     @State var addedSubscriptionProviders: Set<SubscriptionProviderID> = []
-    /// 当前在配置 sheet 中打开的 provider (P2 对话框).
-    @State var configuringProvider: SubscriptionProviderID?
-    @State var providerToAdd: SubscriptionProviderID?
+    @State var accountSheetMode: SubscriptionAccountSheetMode?
     // C209: 系统通知授权探针随「额度预警气泡」开关退役一并删除 —— 气泡投递不依赖系统通知权限。
     // 首次启动时引导配置 Bruce 自有 Keychain 访问权限
     @State var showsKeychainAccessGuide = false
@@ -74,20 +76,30 @@ struct SettingsView: View {
                     .fill(SettingsDemoTokens.separator)
                     .frame(width: 1)
                     .frame(maxHeight: .infinity)
-                ScrollViewReader { scroll in
-                    ScrollView {
+                Group {
+                    if category == .subscription {
                         VStack(alignment: .leading, spacing: 14) {
                             paneTitle(category.title)
-                            paneContent
+                            subscriptionPane
                         }
                         .padding(.horizontal, 24)
                         .padding(.vertical, 18)
-                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                    } else {
+                        ScrollView {
+                            VStack(alignment: .leading, spacing: 14) {
+                                paneTitle(category.title)
+                                paneContent
+                            }
+                            .padding(.horizontal, 24)
+                            .padding(.vertical, 18)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                        }
                     }
-                    .onAppear { navigateToEgressIfRequested(scroll) }
-                    .onChange(of: coordinator.requestedEgressSettings) { _, _ in
-                        navigateToEgressIfRequested(scroll)
-                    }
+                }
+                .onAppear { navigateToEgressIfRequested() }
+                .onChange(of: coordinator.requestedEgressSettings) { _, _ in
+                    navigateToEgressIfRequested()
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .background(SettingsDemoTokens.window)
@@ -112,19 +124,11 @@ struct SettingsView: View {
                         ))
                     }
                 }
-                // P2 配置对话框: 挂在右侧内容 ScrollView 上, 与 body 根的
-                // showsDiagnosticsPreview sheet 错开挂载点, 避免同视图双 sheet 冲突.
-                .sheet(isPresented: Binding(
-                    get: { configuringProvider != nil },
-                    set: { isPresented in
-                        if !isPresented { configuringProvider = nil }
-                    }
-                ), onDismiss: {
+                // C288: 精简「添加账号」/ 完整「配置账号」sheet, 与 body 根 sheet 错开挂载点.
+                .sheet(item: $accountSheetMode, onDismiss: {
                     finalizeProviderConfigClose()
-                }) {
-                    if let id = configuringProvider {
-                        providerConfigSheet(id)
-                    }
+                }) { mode in
+                    subscriptionAccountSheet(mode)
                 }
             }
         }
@@ -174,19 +178,11 @@ struct SettingsView: View {
         }
     }
 
-    private func navigateToEgressIfRequested(_ scroll: ScrollViewProxy) {
+    private func navigateToEgressIfRequested() {
         guard coordinator.requestedEgressSettings else { return }
         category = .subscription
+        subscriptionRailSelection = .egress
         coordinator.requestedEgressSettings = false
-        DispatchQueue.main.async {
-            withAnimation(motionSuppressed ? nil : .easeInOut(duration: 0.25)) {
-                scroll.scrollTo("egress-settings", anchor: .center)
-                highlightEgressSettings = true
-            }
-            DispatchQueue.main.asyncAfter(deadline: .now() + 2) {
-                highlightEgressSettings = false
-            }
-        }
     }
 
     /// C157: 消费仪表盘空态卡发起的分类深链; 只取一次, 读完清空.
