@@ -1,0 +1,210 @@
+{
+  "$schema": "adflow-task-card-v1",
+  "id": "T58",
+  "title": "macOS 计费协调层、多账号汇总与退役手动改价 pricingOverrides",
+  "version": "0.21.0",
+  "created": "2026-12-25",
+  "milestone": "M29-模型计费与CodingPlan月度账单",
+  "status": "pending",
+  "branch": "feat/T58-macos-billing-store-and-override-retire",
+  "depends_on": [
+    "T56",
+    "T57"
+  ],
+  "handoff": {},
+  "target": {
+    "module": "apps/macos/Sources/BruceOnboardingCore/（OnboardingConfiguration、BillingUserPreferences、BuiltinModelPricingCatalog）、apps/macos/Sources/BruceAppCore/（CollectorRunInput、MonthlyBillingStore、BillingPresentationPolicy）、apps/macos/Sources/BruceApp/OnboardingCoordinator.swift",
+    "design_doc": "docs/devel/design/18-模型计费与CodingPlan月度账单.md",
+    "design_topic": "MonthlyBilling",
+    "design_version": {
+      "commit": "992288595579e50e1bfd50bb791bea75bd131bc1",
+      "date": "2026-12-25"
+    }
+  },
+  "implements": [
+    "R4.2",
+    "R4.3",
+    "R5.1",
+    "R5.2",
+    "R6.1",
+    "R6.2",
+    "R6.3",
+    "R7.5",
+    "R8"
+  ],
+  "goal": "在 macOS 端彻底退役手动模型改价（保留旧配置宽容读取），落地 BillingUserPreferences 持久化与「订阅服务」单向自动加载/取消解耦/多账号汇总策略，并构建 MonthlyBillingStore 驱动实时消耗增量脉冲、币种折算与 Markdown 月报导出。",
+  "why": "将数据协调、多账号计费规则、实时差值计算与旧配置兼容收口至 BruceOnboardingCore 与 BruceAppCore，确保视图层纯声明式渲染且逻辑可被 XCTest 完整覆盖。",
+  "not_doing": [
+    "不实现三页签 SwiftUI 视觉界面重构（归 T59；本卡仅保证既有 ModelPricingSettingsView 在过渡期可编译或以精简只读态适配）",
+    "不改动 Rust collector-billing 或 Bridge 协议（已由 T57 交付）",
+    "不改 Windows 端配置模型或前端代码（登记 TD-019）"
+  ],
+  "shared": {
+    "uses": [
+      {
+        "interface": "BruceOnboardingCore::BuiltinCodingPlanCatalog 与双表同步 PricingCatalogSyncService",
+        "from": "T56"
+      },
+      {
+        "interface": "Bridge module=\"billing\"（queryMonthly / syncMonthSnapshot / recordManualTopup）",
+        "from": "T57"
+      }
+    ],
+    "provides": [
+      {
+        "interface": "BruceOnboardingCore::BillingUserPreferences（含 CodingPlanVendorSelection 与解耦排除标记 userExcludedExplicitly）",
+        "to": "T59"
+      },
+      {
+        "interface": "BruceAppCore::MonthlyBillingStore 与 BillingPresentationPolicy（6 个月响应式账单快照、方案 1 取消+撤销、多账号汇总、增量脉冲 deltaCny、CNY/USD 折算与 Markdown 导出）",
+        "to": "T59"
+      }
+    ]
+  },
+  "decisions": [
+    {
+      "decision": "macOS 端彻底移除手动改价写入与 CollectorRunInput 的 pricingOverrides 注入，旧版 onboarding-v1.json 遗留的 pricingOverrides 键静默忽略不报错",
+      "date": "2026-12-25"
+    },
+    {
+      "decision": "Coding Plan 取消计费仅置 included=false + userExcludedExplicitly=true，绝不改动「订阅服务」启用开关；单厂商多账号时余额类自动汇总，订阅类支持识别活跃账号份数并允许实付总额覆盖",
+      "date": "2026-12-25"
+    }
+  ],
+  "tasks": [
+    {
+      "id": "T58-1",
+      "title": "退役 macOS 手动改价并保持旧配置宽容兼容",
+      "capability": "移除 CollectorRunInput 的 context.pricingOverrides 注入与 OnboardingCoordinator 的改价写入口，计费与展示收敛为 Synced > Builtin 两层；OnboardingConfiguration 反序列化宽容忽略历史 pricingOverrides 键不报错且写盘不再输出",
+      "rules": [
+        "R5.1",
+        "R5.2"
+      ],
+      "done": false
+    },
+    {
+      "id": "T58-2",
+      "title": "落地 BillingUserPreferences、订阅服务解耦联动与多账号汇总策略",
+      "capability": "在 BruceOnboardingCore 与 BruceAppCore 实现 BillingUserPreferences 持久化、订阅服务启用自动计入与自动匹配 plan、Coding Plan 取消仅置 included=false + userExcludedExplicitly=true（不动订阅监控）以及余额多账号汇总与订阅多账号份数/总额实付优先级策略",
+      "rules": [
+        "R6.1",
+        "R6.2",
+        "R6.3"
+      ],
+      "done": false
+    },
+    {
+      "id": "T58-3",
+      "title": "实现 MonthlyBillingStore、实时消耗增量检测与月报导出",
+      "capability": "通过 CollectorRunner 调用 Bridge module=\"billing\"（queryMonthly / syncMonthSnapshot / recordManualTopup），随 AppModel artifactRevision 自动刷新，计算实付增量 deltaCny 驱动 UI 脉冲提示、CNY/USD 无漂移折算与纯文本 Markdown 月报格式化",
+      "rules": [
+        "R4.2",
+        "R4.3",
+        "R7.5",
+        "R8"
+      ],
+      "done": false
+    }
+  ],
+  "acceptance": {
+    "result": null,
+    "run_id": "",
+    "user_quote": "",
+    "signoff": "",
+    "signoff_run_id": "",
+    "checks": [
+      {
+        "rule": "R5.1",
+        "item": "macOS 停止注入 pricingOverrides 且移除改价写入口",
+        "true_if": "CollectorRunInput 不再产出 context.pricingOverrides；OnboardingCoordinator 不再暴露 setPricingOverride / removePricingOverride / resetAllPricingOverrides",
+        "false_if": "采集请求仍携带 pricingOverrides 或残留手动改价写路径",
+        "evidence": "",
+        "result": null
+      },
+      {
+        "rule": "R5.2",
+        "item": "含历史 pricingOverrides 的旧版 onboarding-v1.json 宽容加载",
+        "true_if": "加载带非空 pricingOverrides 字段的旧 JSON 成功解码且其余配置无损，重新保存后不再写出 pricingOverrides",
+        "false_if": "旧配置文件解码失败报错或写盘回写废弃字段",
+        "evidence": "",
+        "result": null
+      },
+      {
+        "rule": "R6.1",
+        "item": "BillingUserPreferences 0600 原子持久化与字段完整性",
+        "true_if": "displayCurrency / codingPlanCycleView / vendorSelections 完整读写往返，自定义实付、份数与 userExcludedExplicitly 重启保留",
+        "false_if": "字段丢失、权限异常或未走原子替换",
+        "evidence": "",
+        "result": null
+      },
+      {
+        "rule": "R6.2",
+        "item": "与「订阅服务」单向自动加载与取消计费完全解耦",
+        "true_if": "订阅服务新启用自动计入并尝试匹配 detectedTier；Coding Plan 取消计费后 subscriptionProviders[id].enabled 保持 true 且下次刷新不会自动重新拉回；撤销或重选档位即恢复计入",
+        "false_if": "取消计费关闭了订阅监控，或下轮刷新强行把用户取消的服务拉回账单",
+        "evidence": "",
+        "result": null
+      },
+      {
+        "rule": "R6.3",
+        "item": "多账号同厂商汇总口径（余额合并 + 订阅份数/总额优先）",
+        "true_if": "2 个 DeepSeek 账号自动合并余额与当月消耗；2 个 Claude 订阅账号默认按 ×2 核算并允许 customMonthlyPrice 覆盖总额",
+        "false_if": "多账号只算首个账号或自定义总额被自动份数覆盖",
+        "evidence": "",
+        "result": null
+      },
+      {
+        "rule": "R4.2",
+        "item": "MonthlyBillingStore 完整驱动 Bridge billing 读写操作",
+        "true_if": "queryMonthly / syncMonthSnapshot / recordManualTopup 端到端往返成功并刷新内存态，查询失败保留上次快照且输出可诊断错误",
+        "false_if": "操作失败清空已有账单或未同步更新当月快照",
+        "evidence": "",
+        "result": null
+      },
+      {
+        "rule": "R4.3",
+        "item": "CNY/USD 无漂移折算与空值安全导出",
+        "true_if": "切换币种基于统一 fxUsdCny 折算且 Markdown 导出包含全部当月活跃服务、占比与净省，零数据月不出现 NaN",
+        "false_if": "来回切币种产生舍入漂移或导出报 NaN",
+        "evidence": "",
+        "result": null
+      },
+      {
+        "rule": "R7.5",
+        "item": "实时消耗增量脉冲检测",
+        "true_if": "连续两轮 artifactRevision 刷新中当月实付增加时，MonthlyBillingStore 准确产出正数 deltaCny 与变动供应商 id；无增加或切换历史月时不误触发脉冲",
+        "false_if": "切月份误弹消耗增量标或真实消耗增加未触发",
+        "evidence": "",
+        "result": null
+      },
+      {
+        "rule": "R8",
+        "item": "纯策略下沉 BruceAppCore 且遵守 C053 规模边界",
+        "true_if": "新增文件职责单一、单文件 ≤1,500 行、跨模块类型显式 import 零源码编译告警",
+        "false_if": "业务逻辑堆入 SwiftUI View 或引入源码编译告警",
+        "evidence": "",
+        "result": null
+      },
+      {
+        "item": "全量测试",
+        "true_if": "zsh scripts/verify-local.sh 全部通过，退出码为 0",
+        "false_if": "存在任何测试失败或报错",
+        "evidence": "",
+        "result": null
+      }
+    ]
+  },
+  "sync": {
+    "commit": "",
+    "tag": ""
+  },
+  "seal": {
+    "contract": 1
+  },
+  "gate": {
+    "tool": "adflow-verify",
+    "version": "1.11.0",
+    "ran_at": "",
+    "exit_code": null
+  }
+}

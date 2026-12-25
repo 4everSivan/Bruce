@@ -1,0 +1,225 @@
+{
+  "$schema": "adflow-task-card-v1",
+  "id": "T56",
+  "title": "供应商 Coding Plan 目录契约、品牌图标资产与双表热同步基座",
+  "version": "0.21.0",
+  "created": "2026-12-25",
+  "milestone": "M29-模型计费与CodingPlan月度账单",
+  "status": "pending",
+  "branch": "feat/T56-coding-plan-catalog-extensibility",
+  "depends_on": [],
+  "handoff": {},
+  "target": {
+    "module": "config/coding-plans.json、docs/assets/provider-icons/、scripts/gen-coding-plans.mjs、scripts/gen-provider-glyphs.mjs、scripts/verify-local.sh、core/collector/crates/collector-{domain,policy}/、apps/macos/Sources/Bruce{OnboardingCore,AppCore}/、tests/fixtures/coding-plan-billing-parity/、tests/unit/",
+    "design_doc": "docs/devel/design/18-模型计费与CodingPlan月度账单.md",
+    "design_topic": "MonthlyBilling",
+    "design_version": {
+      "commit": "992288595579e50e1bfd50bb791bea75bd131bc1",
+      "date": "2026-12-25"
+    }
+  },
+  "implements": [
+    "R1.1",
+    "R1.2",
+    "R1.3",
+    "R1.4",
+    "R1.5",
+    "R1.6",
+    "R2.1",
+    "R2.2",
+    "R2.3"
+  ],
+  "goal": "落地声明式 config/coding-plans.json 单一事实源、gen-coding-plans.mjs 编译期守门、5 家缺失供应商官方矢量图标与色板、collector-domain/policy 双表校验/防倒退/声明式归因匹配器及 macOS 双表 GitHub 热同步，为后续新增供应商提供零散落扩展契约。",
+  "why": "当前供应商信息散落在模型价卡、品牌色板、图标脚本与硬编码分支中；且 pricing-catalog.json 的 CatalogModel 含 deny_unknown_fields 须保持 v1 兼容，需先建成正交可扩展的数据与同步基座，再承接账单台账与 UI。",
+  "not_doing": [
+    "不改动 config/pricing-catalog.json 的 schemaVersion 与 CatalogModel 字段集合（守护已发版 v0.20.0 与 Windows 端兼容）",
+    "不新建 collector-billing SQLite 台账或 Bridge module=\"billing\"（归 T57）",
+    "不移除 macOS 手动改价 UI 或重构 ModelPricingSettingsView（分归 T58 / T59）",
+    "不改造 Windows 端前端代码（对齐登记 docs/devel/todo/future.md TD-019）"
+  ],
+  "shared": {
+    "uses": [
+      {
+        "interface": "config/pricing-catalog.json 与 collector-domain::pricing::CatalogFile / PricingCatalogSyncService（design/09）",
+        "from": "T19"
+      }
+    ],
+    "provides": [
+      {
+        "interface": "config/coding-plans.json（schemaVersion=1）与 collector-domain::coding_plans::{CodingPlanCatalogFile, VendorAttributionMatcher}",
+        "to": "T57"
+      },
+      {
+        "interface": "collector-policy::coding_plans::{validate_catalog, resolve_plan_tier} 与黄金夹具 tests/fixtures/coding-plan-billing-parity/cases.json",
+        "to": "T57"
+      },
+      {
+        "interface": "BruceOnboardingCore::BuiltinCodingPlanCatalog、扩展后的 PricingCatalogSyncService（双表同步）与全量 17 家官方矢量图形/品牌色兜底",
+        "to": "T58"
+      }
+    ]
+  },
+  "decisions": [
+    {
+      "decision": "新增独立 config/coding-plans.json 反向声明 modelMatching/planAliases/brandColor/fxRates，严禁向 pricing-catalog.json 的 CatalogModel 添加新字段以防破坏旧端 deny_unknown_fields",
+      "date": "2026-12-25"
+    },
+    {
+      "decision": "Claude 套餐价目严格仅采自第三方公开比价渠道，严禁在配置、文档或代码中引用或抓取 anthropic.com / claude.ai / claude.com",
+      "date": "2026-12-25"
+    },
+    {
+      "decision": "Coding Plan 分类取消「其他」，全部 16 家按 domestic（7 家）/ overseas（9 家）划分，并补齐 bailian/minimax/tencent/copilot/cursor 5 家官方 SVG 图标",
+      "date": "2026-12-25"
+    }
+  ],
+  "tasks": [
+    {
+      "id": "T56-1",
+      "title": "建立 config/coding-plans.json 与生成/门禁脚本",
+      "capability": "新增仓库顶层 config/coding-plans.json（schemaVersion=1、fxRates、16 家 Coding Plan 与 DeepSeek 余额型声明，Claude 仅采自第三方比价）及 scripts/gen-coding-plans.mjs（生成 BuiltinCodingPlanCatalog+Data.swift 并接入 verify-local.sh --check 与域名红线契约单测）",
+      "rules": [
+        "R1.1",
+        "R1.2",
+        "R1.4",
+        "R1.6"
+      ],
+      "done": false
+    },
+    {
+      "id": "T56-2",
+      "title": "补齐 5 家供应商官方矢量图标与动态品牌色兜底",
+      "capability": "在 docs/assets/provider-icons/ 登记并入库 bailian/minimax/tencentcloud/githubcopilot/cursor 官方 SVG 与 SOURCES.json，更新 gen-provider-glyphs.mjs（支持 fill-rule 校验）与 ProviderBrandPalette，支持远端新增未内置图标的供应商按 brandColor + 首字母降级渲染",
+      "rules": [
+        "R1.4",
+        "R1.5"
+      ],
+      "done": false
+    },
+    {
+      "id": "T56-3",
+      "title": "实现 Rust 领域校验、防倒退与声明式归因匹配器",
+      "capability": "在 collector-domain 新增 CodingPlanCatalogFile 严格校验与 VendorAttributionMatcher（四级优先级归因），在 collector-policy 新增 coding_plans::validate_catalog 防倒退与 resolve_plan_tier 自动档位识别，并补齐黄金契约夹具 tests/fixtures/coding-plan-billing-parity/cases.json",
+      "rules": [
+        "R1.2",
+        "R1.3",
+        "R1.5",
+        "R2.1",
+        "R2.2",
+        "R2.3"
+      ],
+      "done": false
+    },
+    {
+      "id": "T56-4",
+      "title": "扩展 macOS PricingCatalogSyncService 双表协同热同步",
+      "capability": "BruceOnboardingCore 实现 BuiltinCodingPlanCatalog（0600 原子落盘 + 防倒退清理 + 内置兜底），PricingCatalogSyncService 一次同步协同拉取 pricing-catalog.json 与 coding-plans.json 且双表故障解耦",
+      "rules": [
+        "R1.3",
+        "R1.4"
+      ],
+      "done": false
+    }
+  ],
+  "acceptance": {
+    "result": null,
+    "run_id": "",
+    "user_quote": "",
+    "signoff": "",
+    "signoff_run_id": "",
+    "checks": [
+      {
+        "rule": "R1.1",
+        "item": "pricing-catalog.json 向前兼容校验",
+        "true_if": "config/pricing-catalog.json 保持 schemaVersion=1 且既有 CatalogFile::parse_and_validate 与 gen-pricing-catalog.mjs --check 零改动通过",
+        "false_if": "向 CatalogModel 注入未声明字段或导致旧版校验/生成脚本失败",
+        "evidence": "",
+        "result": null
+      },
+      {
+        "rule": "R1.2",
+        "item": "config/coding-plans.json 结构与 16+1 供应商目录完备性",
+        "true_if": "通过 CodingPlanCatalogFile::parse_and_validate，覆盖 7 家 domestic + 9 家 overseas Coding Plan 与 1 家 DeepSeek balance 声明，非法 region/currency/负价/重复 id 均被拒绝",
+        "false_if": "缺任一厂商、分类口径错配或校验放行非法字段",
+        "evidence": "",
+        "result": null
+      },
+      {
+        "rule": "R1.3",
+        "item": "双表协同热同步、防倒退与单表容错解耦",
+        "true_if": "PricingCatalogSyncService 一次同步可更新两份目录并 0600 原子写盘；远端 updatedAt 早于内置基线时拒绝降级并清理旧副本；coding-plans.json 拉取失败不阻断 pricing-catalog.json 生效",
+        "false_if": "允许降级覆盖、文件权限非 0600 或单表网络异常导致双表同时失败",
+        "evidence": "",
+        "result": null
+      },
+      {
+        "rule": "R1.4",
+        "item": "代码生成守门与全部 17 家官方矢量图标入库",
+        "true_if": "gen-coding-plans.mjs --check 与 gen-provider-glyphs.mjs --check 均接入 verify-local.sh 并通过；5 家新 SVG 完整登记 SOURCES.json 且无字母回退；未内置图标的远端新供应商回落 brandColor + 首字母",
+        "false_if": "任一生成文件漂移、缺失 SOURCES.json 登记或新供应商渲染崩溃/灰框",
+        "evidence": "",
+        "result": null
+      },
+      {
+        "rule": "R1.5",
+        "item": "新供应商零改代码扩展验证（纯数据新增用例）",
+        "true_if": "测试向 CodingPlanCatalogFile 注入虚构新供应商与 modelMatching/planAliases，归因匹配、档位识别、品牌色回落与分类筛选无需改业务代码即可全部命中",
+        "false_if": "新增供应商须修改硬编码 switch 才能完成归因或展示",
+        "evidence": "",
+        "result": null
+      },
+      {
+        "rule": "R1.6",
+        "item": "Claude 价格来源合规红线守卫",
+        "true_if": "u_coding_plans_contract.test.mjs 断言 config/coding-plans.json 不含 anthropic.com / claude.ai / claude.com 且 Claude priceSource 明确为第三方比价",
+        "false_if": "出现官方域名或缺少红线断言",
+        "evidence": "",
+        "result": null
+      },
+      {
+        "rule": "R2.1",
+        "item": "VendorAttributionMatcher 四级优先级归因确定性",
+        "true_if": "专属/聚合 Agent、pricing-catalog vendor、modelPrefixes 与未归属模型四类用例结果确定且与字典遍历顺序无关",
+        "false_if": "跨渠道模型误归属或未归属模型被强行塞入某套餐虚增回本",
+        "evidence": "",
+        "result": null
+      },
+      {
+        "rule": "R2.2",
+        "item": "resolve_plan_tier 自动匹配 7 家返回 plan 与 3 家空值回落",
+        "true_if": "Codex/Z.ai/StepFun/火山/Ollama/Cline/GrokBot 别名均可准确命中 autoDetected=true；Claude/Kimi/OpenCode Go plan=null 稳定返回 None",
+        "false_if": "大小写/分隔符差异导致误判或空值崩溃",
+        "evidence": "",
+        "result": null
+      },
+      {
+        "rule": "R2.3",
+        "item": "跨端黄金契约夹具双侧对拍",
+        "true_if": "tests/fixtures/coding-plan-billing-parity/cases.json 在 Rust（collector-policy）与 Swift（BruceOnboardingCoreHarness）双侧加载并通过全量用例",
+        "false_if": "仅单侧校验或任一夹具用例不一致",
+        "evidence": "",
+        "result": null
+      },
+      {
+        "item": "全量测试",
+        "true_if": "zsh scripts/verify-local.sh 全部通过，退出码为 0",
+        "false_if": "存在任何 Rust/Swift/Node/脚本门禁失败或报错",
+        "evidence": "",
+        "result": null
+      }
+    ]
+  },
+  "sync": {
+    "commit": "",
+    "tag": ""
+  },
+  "seal": {
+    "contract": 1
+  },
+  "gate": {
+    "tool": "adflow-verify",
+    "version": "1.11.0",
+    "ran_at": "",
+    "exit_code": null
+  }
+}

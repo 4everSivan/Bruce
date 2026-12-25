@@ -1,0 +1,211 @@
+{
+  "$schema": "adflow-task-card-v1",
+  "id": "T57",
+  "title": "通用余额消耗台账 collector-billing 与 Bridge 月度账单聚合引擎",
+  "version": "0.21.0",
+  "created": "2026-12-25",
+  "milestone": "M29-模型计费与CodingPlan月度账单",
+  "status": "pending",
+  "branch": "feat/T57-billing-ledger-and-bridge",
+  "depends_on": [
+    "T56"
+  ],
+  "handoff": {},
+  "target": {
+    "module": "core/collector/crates/collector-billing/、core/collector/crates/collector-application/、core/collector/crates/collector-bridge/、core/collector/schemas/request-v1.schema.json",
+    "design_doc": "docs/devel/design/18-模型计费与CodingPlan月度账单.md",
+    "design_topic": "MonthlyBilling",
+    "design_version": {
+      "commit": "992288595579e50e1bfd50bb791bea75bd131bc1",
+      "date": "2026-12-25"
+    }
+  },
+  "implements": [
+    "R3.1",
+    "R3.2",
+    "R3.3",
+    "R3.4",
+    "R3.5",
+    "R4.1",
+    "R4.2",
+    "R4.3",
+    "R8",
+    "R9"
+  ],
+  "goal": "基于 collector-sqlite 新建独立财务台账 crate collector-billing（billing-ledger-v1.sqlite），通用支持所有 kind==\"balance\" 供应商的余额差分/充值识别、手动补录充值与不可变历史月套餐快照，并在 collector-bridge 新增 module=\"billing\" 一次性聚合近 6 个月账单指标。",
+  "why": "usage-history-v1.sqlite 属可重建会话缓存，不能承载不可重算的余额消耗与历史月套餐快照；将财务台账与聚合下沉至 Rust 核心层可保证口径唯一、零 N+1 查库并兼容多账号与后续新增余额供应商。",
+  "not_doing": [
+    "不改动 usage-history-v1.sqlite 或 request-log-v1.sqlite 的表结构与迁移版本",
+    "不删除 collector-bridge 对 context.pricingOverrides 的向后兼容接受（守护未改造 Windows 端）",
+    "不实现 macOS Swift 协调层或设置页 UI（分归 T58 / T59）"
+  ],
+  "shared": {
+    "uses": [
+      {
+        "interface": "collector-domain::coding_plans::{CodingPlanCatalogFile, VendorAttributionMatcher} 与 collector-policy::coding_plans",
+        "from": "T56"
+      }
+    ],
+    "provides": [
+      {
+        "interface": "Bridge module=\"billing\" 协议（operations: queryMonthly / syncMonthSnapshot / recordManualTopup）与 billing-ledger-v1.sqlite 持久化契约",
+        "to": "T58"
+      }
+    ]
+  },
+  "decisions": [
+    {
+      "decision": "余额快照与历史月套餐快照独立落盘 billing-ledger-v1.sqlite（基于 collector-sqlite C286），与可重建缓存 usage-history-v1.sqlite 和「清理用量缓存」彻底隔离",
+      "date": "2026-12-25"
+    },
+    {
+      "decision": "余额表按通用 (provider_id, account_id, currency) 建模并显式过滤 currency==credits，不写死 DeepSeek，后续新增余额型供应商零改表直接接管",
+      "date": "2026-12-25"
+    }
+  ],
+  "tasks": [
+    {
+      "id": "T57-1",
+      "title": "新建 collector-billing crate 与 billing-ledger-v1.sqlite schema v1",
+      "capability": "按 C053 分模块（schema/store/ledger/aggregate/tests）构建 #![deny(unsafe_code)] crate，复用 collector-sqlite（0700/0600、WAL、RAII BEGIN IMMEDIATE 迁移），建表 balance_snapshots / balance_ledger_events / monthly_plan_snapshots 并隔离清理缓存路径",
+      "rules": [
+        "R3.1",
+        "R3.2",
+        "R8"
+      ],
+      "done": false
+    },
+    {
+      "id": "T57-2",
+      "title": "实现通用余额自动差分、充值识别、手动补录与月快照持久化",
+      "capability": "实现过滤 currency==credits、首次快照仅建基线、下降记 spend / 上升记 topup、多账号多币种隔离、manual_topup 写入及当前月套餐 upsert 与历史月冻结不篡改",
+      "rules": [
+        "R3.3",
+        "R3.4",
+        "R3.5"
+      ],
+      "done": false
+    },
+    {
+      "id": "T57-3",
+      "title": "接入 agent-usage 旁路写库与 Bridge module=\"billing\" 聚合协议",
+      "capability": "collector-application 在额度采集后旁路落库余额快照（失败降级诊断不阻断主快照）；collector-bridge 新增 module=\"billing\"（queryMonthly / syncMonthSnapshot / recordManualTopup），单次聚合近 6 月 usage-history agent_month_model 与 billing-ledger 全指标，并同步锁定 request-v1.schema.json 与 schema_contract.rs",
+      "rules": [
+        "R4.1",
+        "R4.2",
+        "R4.3",
+        "R9"
+      ],
+      "done": false
+    }
+  ],
+  "acceptance": {
+    "result": null,
+    "run_id": "",
+    "user_quote": "",
+    "signoff": "",
+    "signoff_run_id": "",
+    "checks": [
+      {
+        "rule": "R3.1",
+        "item": "独立台账权限、WAL 并发安全与未知版本保护",
+        "true_if": "billing-ledger-v1.sqlite 经 collector-sqlite 以 0700/0600 + WAL + RAII 迁移打开；遇更高 user_version 返回结构化错误且不覆写文件；不受清理用量缓存路径影响",
+        "false_if": "权限宽松、并发打开报 SQLITE_BUSY 或重建覆盖未知版本库",
+        "evidence": "",
+        "result": null
+      },
+      {
+        "rule": "R3.2",
+        "item": "通用多供应商多账号表结构覆盖",
+        "true_if": "除 DeepSeek 外，对任意虚构 kind==\"balance\" 供应商与多账号均可直接落盘并按 provider_id 汇总",
+        "false_if": "SQL 或逻辑硬编码 \"deepseek\" 导致其他余额供应商无法写入或聚合",
+        "evidence": "",
+        "result": null
+      },
+      {
+        "rule": "R3.3",
+        "item": "余额差分、充值识别、credits 过滤与抖动防噪",
+        "true_if": "首次快照不生成虚耗；余额下降记 spend、上升记 topup 不扣减已耗；currency==\"credits\" 被跳过；跨币种重建基线；|delta|<0.005 不写噪音行",
+        "false_if": "首轮记消耗、充值被算成负花费或 Codex credits 混入现金消费",
+        "evidence": "",
+        "result": null
+      },
+      {
+        "rule": "R3.4",
+        "item": "手动补录充值写入与校验",
+        "true_if": "recordManualTopup 校验正数金额/合法日期/币种并写入 manual_topup 事件，非法金额（≤0/NaN）拒绝写入",
+        "false_if": "接受负数/零元补录或污染既有 auto_diff 原始记录",
+        "evidence": "",
+        "result": null
+      },
+      {
+        "rule": "R3.5",
+        "item": "历史月份套餐快照冻结不篡改",
+        "true_if": "修改当前月（如 2026-12）套餐快照后，历史已落盘月份（如 2026-08/2026-11）实付保持原样；无快照旧月诚实为空不伪造",
+        "false_if": "改当月套餐连带改写历史月账单或倒推伪造历史订阅费",
+        "evidence": "",
+        "result": null
+      },
+      {
+        "rule": "R4.1",
+        "item": "agent-usage 旁路余额写库故障隔离",
+        "true_if": "quota.services 含余额快照时自动写入台账；模拟台账路径不可写时仅附加非致命诊断，agent-usage 主快照仍正常产出",
+        "false_if": "台账写失败导致整轮采集失败或丢弃主快照",
+        "evidence": "",
+        "result": null
+      },
+      {
+        "rule": "R4.2",
+        "item": "Bridge module=\"billing\" 三项操作与 schema 契约锁死",
+        "true_if": "queryMonthly / syncMonthSnapshot / recordManualTopup 经 collector-bridge 往返通过，request-v1.schema.json 与 schema_contract.rs 同步锁定所有新增字段与操作",
+        "false_if": "白名单漏字段、未知字段未拦截或 schema_contract.rs 漂移",
+        "evidence": "",
+        "result": null
+      },
+      {
+        "rule": "R4.3",
+        "item": "6 个月聚合指标公式与零值安全",
+        "true_if": "totalActualCny/equivApiCny/netSavedCny/roiRatio/blendedPer1MCny/cacheSavingsCny/cacheHitRate/dailySpendCny/projectedMonthCny 与手工算例精确一致，分母为 0 时输出 null 且无 NaN/Infinity",
+        "false_if": "存在 NaN/Infinity、丢弃 rate_splits 峰谷价或出现跨币种舍入漂移",
+        "evidence": "",
+        "result": null
+      },
+      {
+        "rule": "R8",
+        "item": "collector-billing 模块拆分与安全注解",
+        "true_if": "按 schema/store/ledger/aggregate/tests 拆分子模块，每文件 ≤1,500 行，crate 声明 #![deny(unsafe_code)] 且 clippy -D warnings 零告警",
+        "false_if": "堆砌巨型单文件或出现 unsafe / clippy 告警",
+        "evidence": "",
+        "result": null
+      },
+      {
+        "rule": "R9",
+        "item": "共享依赖锁与跨端构建兼容",
+        "true_if": "cargo test --workspace 与 scripts/check-cargo-lock-parity.mjs 通过，未破坏 apps/win/viewmodel 编译与既有 Bridge 测试",
+        "false_if": "Cargo.lock 漂移或破坏 Windows 共享 crate 构建",
+        "evidence": "",
+        "result": null
+      },
+      {
+        "item": "全量测试",
+        "true_if": "zsh scripts/verify-local.sh 全部通过，退出码为 0",
+        "false_if": "存在任何测试失败或报错",
+        "evidence": "",
+        "result": null
+      }
+    ]
+  },
+  "sync": {
+    "commit": "",
+    "tag": ""
+  },
+  "seal": {
+    "contract": 1
+  },
+  "gate": {
+    "tool": "adflow-verify",
+    "version": "1.11.0",
+    "ran_at": "",
+    "exit_code": null
+  }
+}

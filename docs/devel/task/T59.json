@@ -1,0 +1,206 @@
+{
+  "$schema": "adflow-task-card-v1",
+  "id": "T59",
+  "title": "macOS 设置页「模型计费」三页签高保真原生实现与全量回归",
+  "version": "0.21.0",
+  "created": "2026-12-25",
+  "milestone": "M29-模型计费与CodingPlan月度账单",
+  "status": "pending",
+  "branch": "feat/T59-macos-model-pricing-ui-redesign",
+  "depends_on": [
+    "T58"
+  ],
+  "handoff": {},
+  "target": {
+    "module": "apps/macos/Sources/BruceApp/Settings/ModelPricing/、apps/macos/Sources/BruceApp/Settings/SettingsView.swift、apps/macos/Tests/MonthlyBillingHarness/、apps/macos/Package.swift、tests/unit/u_settings_copy.test.mjs",
+    "design_doc": "docs/devel/design/18-模型计费与CodingPlan月度账单.md",
+    "design_topic": "MonthlyBilling",
+    "design_version": {
+      "commit": "992288595579e50e1bfd50bb791bea75bd131bc1",
+      "date": "2026-12-25"
+    }
+  },
+  "implements": [
+    "R5.1",
+    "R7.1",
+    "R7.2",
+    "R7.3",
+    "R7.4",
+    "R7.5",
+    "R8",
+    "R9"
+  ],
+  "goal": "按 C053 拆分子视图 1:1 落地定稿原型的 macOS「模型计费」三页签（月度账单 / Coding Plan / 模型单价），实现默认 1000×680 全高铺满、Hero 悬停显现品牌胶囊、方案 1 零常驻控件取消计费与撤销、全量 SwiftUI 微动效与实时滚数，并通过新增 MonthlyBillingHarness 与 verify-local.sh 全量门禁。",
+  "why": "用原生 SwiftUI 完整交付经用户确认的高保真原型体验，同时替换旧版手动校准页面，守住 C053 单文件内聚、C152 窗口比例、C281 消噪与减弱动效无障碍纪律。",
+  "not_doing": [
+    "不改动菜单栏/仪表盘主题渲染或侧栏原生「订阅服务」配置页结构",
+    "不在设置页引入月预算追踪、超支提醒或优化建议模块",
+    "不改造 Windows 端 settings-pricing.js（登记 TD-019）"
+  ],
+  "shared": {
+    "uses": [
+      {
+        "interface": "BruceOnboardingCore::BillingUserPreferences 与 BruceAppCore::{MonthlyBillingStore, BillingPresentationPolicy, PricingCatalogSyncService}",
+        "from": "T58"
+      }
+    ],
+    "provides": [
+      {
+        "interface": "macOS 设置中心「模型计费」三页签生产视图（Settings/ModelPricing/）与 MonthlyBillingHarness XCTest 回归套件",
+        "to": "M29 阶段验收与发布"
+      }
+    ]
+  },
+  "prototype": "local/model-pricing-monthly-billing-demo.html",
+  "decisions": [
+    {
+      "decision": "默认 1000×680 设置窗口下三页签均全高弹性铺满零底部留白，仅各页内部列表/表格独立滚动且保留滚动位置",
+      "date": "2026-12-25"
+    },
+    {
+      "decision": "Hero 占比条下方零常驻品牌文字，悬停颜色段平滑浮现磨砂品牌胶囊，移开自动消隐；不区分订阅/DeepSeek，去掉预算与优化建议",
+      "date": "2026-12-25"
+    },
+    {
+      "decision": "Coding Plan 取消计费采用方案 1（再点已选档位 + 悬停行末 × + 悬浮 Toast 4 秒一键撤销），分类为全部/已接入/国内/国外（去掉其他与订阅服务跳转入口）",
+      "date": "2026-12-25"
+    }
+  ],
+  "tasks": [
+    {
+      "id": "T59-1",
+      "title": "重构 ModelPricing/ 外壳与默认 1000×680 全高铺满容器",
+      "capability": "按 C053 拆分 ModelPricingSettingsView.swift 至 Settings/ModelPricing/ 子目录；实现单行顶栏、SwiftUI matchedGeometryEffect 滑动分段器与 CNY/USD 切换，去掉外层 ScrollView 使三页签在 1000×680 下 100% 铺满无底部留白",
+      "rules": [
+        "R7.1",
+        "R8"
+      ],
+      "done": false
+    },
+    {
+      "id": "T59-2",
+      "title": "实现 Tab 1「月度账单」与实时滚数/悬停品牌胶囊/6 月堆叠柱图",
+      "capability": "实现无预算/无优化建议的 Hero 卡（右上角月份步进器 + 导出、色条下方零常驻文字且悬停浮现磨砂品牌胶囊、消耗脉冲 +¥x.xx 浮标）、4 格 KPI、57:43 双栏（近 6 月品牌色堆叠柱图 + 可选 API 等价虚线 + 统一当月明细与余额流水抽屉/补录充值 Sheet），支持 numericText 滚数与减弱动效退化",
+      "rules": [
+        "R7.2",
+        "R7.5"
+      ],
+      "done": false
+    },
+    {
+      "id": "T59-3",
+      "title": "实现 Tab 2「Coding Plan」与 Tab 3 只读「模型单价」",
+      "capability": "实现全部/已接入/国内/国外 4 分类（无「其他」与「订阅服务 ›」入口）、18pt 无框官方矢量徽章、已计入/未计入分组、方案 1 取消计费（再点高亮档位 + 悬停行末 × + Toast 4 秒撤销）及实付/份数调整 Sheet；实现只读模型单价表（搜索/全部/有用量/分档筛选、行展开详情、底部双表同步栏，彻底移除编辑列与底部 JSON 预览）",
+      "rules": [
+        "R5.1",
+        "R7.3",
+        "R7.4",
+        "R7.5"
+      ],
+      "done": false
+    },
+    {
+      "id": "T59-4",
+      "title": "补齐 MonthlyBillingHarness XCTest 套件与全量门禁回归",
+      "capability": "新增 MonthlyBillingHarness testTarget 覆盖双表同步、防倒退、归因匹配、余额差分、多账号汇总、方案 1 取消/撤销与旧配置兼容，更新既有 PricingCatalog / NativeLifecycle / Copy 守卫，通过 zsh scripts/verify-local.sh 全量门禁",
+      "rules": [
+        "R8",
+        "R9"
+      ],
+      "done": false
+    }
+  ],
+  "acceptance": {
+    "result": null,
+    "run_id": "",
+    "user_quote": "",
+    "signoff": "",
+    "signoff_run_id": "",
+    "checks": [
+      {
+        "rule": "R5.1",
+        "item": "旧版手动校准界面与底部 JSON 预览彻底移除",
+        "true_if": "源码与运行界面不再存在 ModelPricingCalibrationSheet、「已校准」筛选、「编辑」按钮与底部 onboarding-v1.json 预览卡",
+        "false_if": "残留任一手动改价弹窗、编辑入口或配置文件 JSON 预览",
+        "evidence": "",
+        "result": null
+      },
+      {
+        "rule": "R7.1",
+        "item": "默认 1000×680 窗口三页签全高铺满与滑动分段器",
+        "true_if": "月度账单/Coding Plan/模型单价三页签在 1000×680 下紧贴底边零大块留白，无外层双滚动条，分段浮岛使用 matchedGeometryEffect 平滑滑动",
+        "false_if": "出现底部大块空白、外层与内层双滚动条冲突或侧栏比例偏离 17.6%",
+        "evidence": "",
+        "result": null
+      },
+      {
+        "rule": "R7.2",
+        "item": "Tab 1「月度账单」视觉结构与悬停交互",
+        "true_if": "无预算、无优化建议、不割裂订阅/余额；月份步进器位于 Hero 右上角；进度条下方零常驻品牌名，悬停色段平滑浮现磨砂品牌胶囊、移开消隐；6 月堆叠柱图与当月明细双向联动且支持余额流水展开与补录充值",
+        "false_if": "进度条下方常驻品牌名、残留预算/优化建议或悬停胶囊不消隐",
+        "evidence": "",
+        "result": null
+      },
+      {
+        "rule": "R7.3",
+        "item": "Tab 2「Coding Plan」分类、图标与方案 1 取消计费",
+        "true_if": "仅展示全部/已接入/国内/国外 4 分类，无「其他」与「订阅服务 ›」入口；16 家全部呈现 18pt 无框矢量徽章；再点已选档位与悬停行末 × 均可一键取消计费且 Toast 提供 4 秒撤销，不改动订阅监控开关",
+        "false_if": "残留「其他」/跳转入口、行内存在常驻开关/移除图标或取消后误关订阅监控",
+        "evidence": "",
+        "result": null
+      },
+      {
+        "rule": "R7.4",
+        "item": "Tab 3「模型单价」只读表与双表同步底栏",
+        "true_if": "支持搜索与全部/有用量/分档筛选，点击行展开分档与缓存写倍率详情，底栏可触发 GitHub 双表同步并显示最新 updatedAt",
+        "false_if": "表格存在编辑列、搜索输入失焦跳动或无法查看峰谷/长上下文详情",
+        "evidence": "",
+        "result": null
+      },
+      {
+        "rule": "R7.5",
+        "item": "实时消耗动态滚数动效与减弱动效无障碍适配",
+        "true_if": "切月/切币种/消耗增量刷新时触发 numericText 滚数、柱高平滑增长与 +¥x.xx 增量浮标；关闭界面动效或系统开启减弱动效时全部动画退化为无动画瞬时更新",
+        "false_if": "数值硬跳无缓动、悬停被打断或关闭动效开关后仍有动画",
+        "evidence": "",
+        "result": null
+      },
+      {
+        "rule": "R8",
+        "item": "ModelPricing/ 子目录按 C053 拆分且文案遵守 C281",
+        "true_if": "ModelPricing/ 下各子文件均 ≤500 行、职责清晰，u_settings_copy.test.mjs 通过且无冗余次要文案",
+        "false_if": "单文件膨胀超线或触发文案消噪门禁失败",
+        "evidence": "",
+        "result": null
+      },
+      {
+        "rule": "R9",
+        "item": "MonthlyBillingHarness 接入 Package.swift 与 XCTest 守卫",
+        "true_if": "MonthlyBillingHarness 具备对应 XCTestCase 并被 verify-local.sh 自动发现执行，全量测试通过",
+        "false_if": "Harness 未接入或漏跑自检失败",
+        "evidence": "",
+        "result": null
+      },
+      {
+        "item": "全量测试",
+        "true_if": "zsh scripts/verify-local.sh 全部通过，退出码为 0",
+        "false_if": "存在任何 Rust/Swift/Node/脚本门禁失败或报错",
+        "evidence": "",
+        "result": null
+      }
+    ]
+  },
+  "sync": {
+    "commit": "",
+    "tag": ""
+  },
+  "seal": {
+    "contract": 1
+  },
+  "gate": {
+    "tool": "adflow-verify",
+    "version": "1.11.0",
+    "ran_at": "",
+    "exit_code": null
+  }
+}
