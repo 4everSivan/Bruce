@@ -1,6 +1,28 @@
 import Foundation
 import BruceOnboardingCore
 
+/// 设置页「模型用量排行」卡独立周期切片 (design/06 §4.4 · T55).
+///
+/// 独立于 `AnalyticsTimeRange` 以守护 `PanelParityHarness` 与 Windows 双端黄金对拍;
+/// 默认 `.followGlobal` 跟随页面顶栏时间切片, 同时支持原 Token 卡迁入的本月 / 近 3 月 / 近 6 月排行。
+package enum WorkbenchModelRankingPeriod: String, CaseIterable, Identifiable, Sendable {
+    case followGlobal
+    case thisMonth
+    case threeMonths
+    case sixMonths
+
+    package var id: String { rawValue }
+
+    package var displayName: String {
+        switch self {
+        case .followGlobal: return "同步上方"
+        case .thisMonth: return "本月"
+        case .threeMonths: return "近 3 月"
+        case .sixMonths: return "近 6 月"
+        }
+    }
+}
+
 /// Agent 用量工作台的唯一计算入口 (design 06 §4.2, C070).
 ///
 /// 纯函数: 只读 artifact, 不估算 —— 所有数值都可追溯到 artifact 字段或采集端计价结果;
@@ -8,6 +30,91 @@ import BruceOnboardingCore
 /// 排序全部带显式次序键, 结果与字典遍历顺序无关. Windows `apps/win/viewmodel/src/analytics.rs`
 /// 逐条镜像, 由 `AnalyticsParityHarness` 产出的 golden 对拍锁定.
 package enum WorkbenchAnalytics {
+    /// 按独立排行周期归并模型排行 (design/06 §4.4 · T55):
+    /// - `.followGlobal`: 直接复用 `make(artifact:range:).models` 口径;
+    /// - `.thisMonth` / `.threeMonths` / `.sixMonths`: 优先读取 `monthModels` 真实明细 (含单价表费用),
+    ///   旧 artifact 缺 `monthModels` 时回退读取 `modelMonths` (费用保持 nil, 零估算).
+    package static func modelRanking(
+        artifact: AgentUsageArtifact?,
+        period: WorkbenchModelRankingPeriod,
+        globalRange: AnalyticsTimeRange
+    ) -> [CanonicalModelSummary] {
+        guard let artifact else { return [] }
+        if period == .followGlobal {
+            return make(artifact: artifact, range: globalRange).models
+        }
+
+        let agents = artifact.agents
+        let windowDates = Array(Set(agents.flatMap { $0.daily.map(\.date) })).sorted()
+        let today = windowDates.last ?? String(artifact.generatedAt.prefix(10))
+        let currentMonth = String(today.prefix(7))
+
+        let hasMonthModels = agents.contains { !($0.monthModels ?? []).isEmpty }
+        if hasMonthModels {
+            let allMonths = Array(
+                Set(agents.flatMap { ($0.monthModels ?? []).compactMap(\.month) })
+            ).sorted()
+            let targetMonths: Set<String>
+            switch period {
+            case .followGlobal:
+                targetMonths = []
+            case .thisMonth:
+                targetMonths = Set([currentMonth])
+            case .threeMonths:
+                targetMonths = Set(allMonths.suffix(3))
+            case .sixMonths:
+                targetMonths = Set(allMonths.suffix(6))
+            }
+
+            var entries: [Entry] = []
+            for (index, agent) in agents.enumerated() {
+                for detail in agent.monthModels ?? [] {
+                    guard let month = detail.month, targetMonths.contains(month) else { continue }
+                    entries.append(Entry(agentIndex: index, detail: detail))
+                }
+            }
+            return canonicalModels(entries: entries, agents: agents)
+        }
+
+        // 旧 artifact 回退: 仅从 modelMonths 归并纯 Token (无费用估算)
+        let allLegacyMonths = Array(
+            Set(agents.flatMap { ($0.modelMonths ?? [:]).keys })
+        ).sorted()
+        let targetMonths: Set<String>
+        switch period {
+        case .followGlobal:
+            targetMonths = []
+        case .thisMonth:
+            targetMonths = Set([currentMonth])
+        case .threeMonths:
+            targetMonths = Set(allLegacyMonths.suffix(3))
+        case .sixMonths:
+            targetMonths = Set(allLegacyMonths.suffix(6))
+        }
+        var entries: [Entry] = []
+        for (index, agent) in agents.enumerated() {
+            for (month, models) in agent.modelMonths ?? [:] where targetMonths.contains(month) {
+                for (model, total) in models.sorted(by: { $0.key < $1.key }) where total > 0 {
+                    entries.append(Entry(
+                        agentIndex: index,
+                        detail: AgentModelDetail(
+                            month: month,
+                            model: model,
+                            input: 0,
+                            output: 0,
+                            cacheRead: 0,
+                            cacheCreation: 0,
+                            total: total,
+                            costUsd: nil,
+                            cacheSavingsUsd: nil
+                        )
+                    ))
+                }
+            }
+        }
+        return canonicalModels(entries: entries, agents: agents)
+    }
+
     package struct Snapshot: Equatable, Sendable {
         package let range: AnalyticsTimeRange
         package let kpi: AnalyticsKPISummary

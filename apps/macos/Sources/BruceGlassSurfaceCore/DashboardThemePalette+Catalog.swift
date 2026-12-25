@@ -247,7 +247,7 @@ extension DashboardThemePalette {
             meter: .continuous, dayColumn: .solid, agentBadge: .filled, cardEdge: .hairline,
             showsDotGrid: false, castsWindowShadow: true
         ),
-        typography: .system(rounded: false, heroWeight: .semibold, heroSuffixFollowsHero: false),
+        typography: .system(rounded: false, heroWeight: .semibold, heroSuffixFollowsHero: true, heroFont: .spaceGrotesk),
         series: DashboardThemeSeries(
             // 堆叠图里相邻的颜色在常见色觉缺陷下仍可区分; 徽章与名称始终同时给出身份.
             agents: .perAgent([
@@ -341,6 +341,43 @@ extension DashboardThemePalette {
             slotCornerRadius: 8,
             showsFloatSpecular: true
         ),
+        // 原生 T1 升温色板: 冰川蓝 → 澄空蓝 → 暖阳琥珀 → 炽热橘 → 熔岩绯红 (深浅均 ≥ 4.5:1)
+        heroThermal: DashboardHeroThermalPalette(
+            idle: DashboardHeroThermalStop(
+                top: .hex(0x666D7A, 0x969EB0),
+                bottom: .hex(0x585F6B, 0x929AAD)
+            ),
+            levels: [
+                DashboardHeroThermalStop(
+                    top: .hex(0x2563EB, 0xEBF5FF),
+                    bottom: .hex(0x1D4ED8, 0x93C9FF)
+                ),
+                DashboardHeroThermalStop(
+                    top: .hex(0x0060D6, 0x7CC7FF),
+                    bottom: .hex(0x004BB0, 0x499BFF),
+                    glow: .fixed(light: .clear, dark: DashboardColorToken(0x3D97FF, alpha: 0.22)),
+                    glowRadius: 10
+                ),
+                DashboardHeroThermalStop(
+                    top: .hex(0xA35200, 0xFFE394),
+                    bottom: .hex(0x854000, 0xFFA726),
+                    glow: .fixed(light: .clear, dark: DashboardColorToken(0xFFA726, alpha: 0.28)),
+                    glowRadius: 12
+                ),
+                DashboardHeroThermalStop(
+                    top: .hex(0xC2410C, 0xFFB56B),
+                    bottom: .hex(0x9A3008, 0xFF7538),
+                    glow: .fixed(light: .clear, dark: DashboardColorToken(0xFF6828, alpha: 0.34)),
+                    glowRadius: 14
+                ),
+                DashboardHeroThermalStop(
+                    top: .hex(0xC81E1E, 0xFFA090),
+                    bottom: .hex(0x991B1B, 0xFF665A),
+                    glow: .fixed(light: .clear, dark: DashboardColorToken(0xFF3B30, alpha: 0.38)),
+                    glowRadius: 16
+                ),
+            ]
+        ),
         glassTint: .fixed(
             light: DashboardColorToken(0xF1F2F4, alpha: 0.58),
             dark: DashboardColorToken(0x15161A, alpha: 0.72)
@@ -423,7 +460,7 @@ extension DashboardThemePalette {
             meter: .segmented, dayColumn: .dots, agentBadge: .filled, cardEdge: .hairline,
             showsDotGrid: false, castsWindowShadow: true
         ),
-        typography: .system(rounded: false, heroWeight: .medium, heroSuffixFollowsHero: false),
+        typography: .system(rounded: false, heroWeight: .semibold, heroSuffixFollowsHero: true, heroFont: .spaceGrotesk),
         series: DashboardThemeSeries(
             agents: .ramp([
                 .hex(0x1D1D1F, 0xF2F2F5), .hex(0x4F4F55, 0xBDBDC4), .hex(0x737379, 0x929299),
@@ -503,6 +540,41 @@ extension DashboardThemePalette {
             floatCornerRadius: 10,
             slotCornerRadius: 6,
             showsFloatSpecular: true
+        ),
+        // 石墨 T1 升温色板: 200M 以下保持冷霜银/钛白纯金属中性灰, 200M 起受热渐显暖钛金 → 熔铜橙 → 徕卡朱红
+        heroThermal: DashboardHeroThermalPalette(
+            idle: DashboardHeroThermalStop(
+                top: .hex(0x6A6A70, 0x9898A0),
+                bottom: .hex(0x5B5B60, 0x8A8A92)
+            ),
+            levels: [
+                DashboardHeroThermalStop(
+                    top: .hex(0x52525B, 0xD8D8DF),
+                    bottom: .hex(0x3A3A40, 0xA8A8B2)
+                ),
+                DashboardHeroThermalStop(
+                    top: .hex(0x1C1C1F, 0xFFFFFF),
+                    bottom: .hex(0x111113, 0xD6D6DE)
+                ),
+                DashboardHeroThermalStop(
+                    top: .hex(0x8A5D0E, 0xF7E4BA),
+                    bottom: .hex(0x6B4707, 0xD4A146),
+                    glow: .fixed(light: .clear, dark: DashboardColorToken(0xD4A146, alpha: 0.24)),
+                    glowRadius: 11
+                ),
+                DashboardHeroThermalStop(
+                    top: .hex(0xB5460E, 0xFFBE7E),
+                    bottom: .hex(0x8F3206, 0xEB7C38),
+                    glow: .fixed(light: .clear, dark: DashboardColorToken(0xE56E29, alpha: 0.30)),
+                    glowRadius: 13
+                ),
+                DashboardHeroThermalStop(
+                    top: .hex(0xC42020, 0xFF988E),
+                    bottom: .hex(0x941616, 0xF05B5F),
+                    glow: .fixed(light: .clear, dark: DashboardColorToken(0xE5484D, alpha: 0.36)),
+                    glowRadius: 15
+                ),
+            ]
         )
     )
 
@@ -582,7 +654,7 @@ extension DashboardThemePalette {
             meter: .segmented, dayColumn: .dots, agentBadge: .filled, cardEdge: .hairline,
             showsDotGrid: false, castsWindowShadow: true
         ),
-        typography: .system(rounded: true, heroWeight: .semibold, heroSuffixFollowsHero: true),
+        typography: .system(rounded: true, heroWeight: .semibold, heroSuffixFollowsHero: true, heroFont: .spaceGrotesk),
         series: DashboardThemeSeries(
             agents: .ramp([
                 .hex(0x0C3F20, 0xB4F0CD), .hex(0x1C6B39, 0x6FD99C), .hex(0x2F8F52, 0x3FAE6E),
@@ -668,6 +740,43 @@ extension DashboardThemePalette {
             floatCornerRadius: 11,
             slotCornerRadius: 7,
             showsFloatSpecular: true
+        ),
+        // 松绿 T1 升温色板: 晨露薄荷 → 翡翠松绿 → 暖阳金苔 → 落日松珀 → 枫叶赤陶
+        heroThermal: DashboardHeroThermalPalette(
+            idle: DashboardHeroThermalStop(
+                top: .hex(0x5E6D64, 0x8DA096),
+                bottom: .hex(0x4F5E55, 0x7E9187)
+            ),
+            levels: [
+                DashboardHeroThermalStop(
+                    top: .hex(0x237F46, 0xCFF7E0),
+                    bottom: .hex(0x176234, 0x7DE0A5)
+                ),
+                DashboardHeroThermalStop(
+                    top: .hex(0x218649, 0x86E8AF),
+                    bottom: .hex(0x125C30, 0x3FBF77),
+                    glow: .fixed(light: .clear, dark: DashboardColorToken(0x3FBF77, alpha: 0.22)),
+                    glowRadius: 10
+                ),
+                DashboardHeroThermalStop(
+                    top: .hex(0x7F6B0B, 0xEAEF8C),
+                    bottom: .hex(0x615004, 0xC9B93B),
+                    glow: .fixed(light: .clear, dark: DashboardColorToken(0xC9B93B, alpha: 0.26)),
+                    glowRadius: 12
+                ),
+                DashboardHeroThermalStop(
+                    top: .hex(0xB5570A, 0xFFCA7A),
+                    bottom: .hex(0x8F4104, 0xF0892E),
+                    glow: .fixed(light: .clear, dark: DashboardColorToken(0xF0892E, alpha: 0.32)),
+                    glowRadius: 14
+                ),
+                DashboardHeroThermalStop(
+                    top: .hex(0xBC3222, 0xFFA485),
+                    bottom: .hex(0x8E2014, 0xF06454),
+                    glow: .fixed(light: .clear, dark: DashboardColorToken(0xEA5645, alpha: 0.36)),
+                    glowRadius: 16
+                ),
+            ]
         )
     )
 }

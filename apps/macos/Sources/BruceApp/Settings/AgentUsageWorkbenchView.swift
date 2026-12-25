@@ -4,17 +4,23 @@ import BruceAppCore
 import BruceOnboardingCore
 import UniformTypeIdentifiers
 
-/// Agent 用量分析与 Token 统计工作台顶层视图
+/// Agent 用量分析与 Token 统计工作台顶层视图 (design/06 §4.4 · T55 L1 双栏融合 + S3 折叠探针).
 struct AgentUsageWorkbenchView: View {
     @EnvironmentObject private var model: AppModel
     @EnvironmentObject private var coordinator: OnboardingCoordinator
+    @Environment(\.motionSuppressed) private var motionSuppressed
 
     @State private var timeRange: AnalyticsTimeRange = .sevenDays
+    /// T55 L1: 「模型用量排行」独立周期切片, 默认跟随顶栏全局范围.
+    @State private var rankingPeriod: WorkbenchModelRankingPeriod = .followGlobal
+    /// T55 S3: 底部会话探针展开状态 (默认收起为单行摘要条; 遇异常自动展开).
+    @State private var probesExpanded: Bool = false
     @State private var exportMessage: String? = nil
     @State private var showsExportAlert: Bool = false
 
     var body: some View {
         let snapshot = model.analyticsSnapshot(range: timeRange)
+        let rankedModels = model.analyticsModelRanking(period: rankingPeriod, globalRange: timeRange)
 
         return VStack(alignment: .leading, spacing: 14) {
             // 顶部时间切片与导出工具条
@@ -23,18 +29,24 @@ struct AgentUsageWorkbenchView: View {
             // 4 格核心 KPI 磁贴
             kpiTilesGrid(snapshot.kpi)
 
-            // 时序趋势折线分析
-            TimelineChartCard(
-                points: snapshot.timeline.points,
-                granularity: snapshot.timeline.granularity,
-                peakSummary: snapshot.timeline.peakSummary,
-                avgSummary: snapshot.timeline.avgSummary,
-                availableAgents: snapshot.agents,
-                availableModels: snapshot.models
-            )
+            // T55 L1 黄金双栏主区: 左 57% 时序趋势 + 右 43% 融合模型用量排行
+            DualColumnSplitLayout(leftRatio: 0.57, spacing: 12) {
+                TimelineChartCard(
+                    points: snapshot.timeline.points,
+                    granularity: snapshot.timeline.granularity,
+                    peakSummary: snapshot.timeline.peakSummary,
+                    avgSummary: snapshot.timeline.avgSummary,
+                    availableAgents: snapshot.agents,
+                    availableModels: snapshot.models,
+                    compactHeader: true
+                )
 
-            // 全域模型跨源归并大盘
-            CanonicalModelAnalyticsCard(canonicalModels: snapshot.models)
+                CanonicalModelAnalyticsCard(
+                    canonicalModels: rankedModels,
+                    rankingPeriod: $rankingPeriod,
+                    compactColumn: true
+                )
+            }
 
             // 多 Agent 协同矩阵与工程下钻
             AgentComparisonMatrixCard(agents: snapshot.agents)
@@ -45,7 +57,7 @@ struct AgentUsageWorkbenchView: View {
                 hourlyTokens: snapshot.todayHourlyTokens
             )
 
-            // 底部会话探针与数据管理
+            // T55 S3 底部会话探针折叠摘要条 (遇异常自动展开, 展开为 3 列紧凑微格)
             sessionProbeFooterCard
         }
         .alert(
@@ -64,7 +76,6 @@ struct AgentUsageWorkbenchView: View {
 
     private var headerToolbar: some View {
         HStack(alignment: .center, spacing: 10) {
-            // 时间范围分段选择器
             FluentSegmentedPicker(
                 options: AnalyticsTimeRange.allCases.map { ($0.displayName, $0) },
                 selection: $timeRange
@@ -72,14 +83,12 @@ struct AgentUsageWorkbenchView: View {
 
             Spacer()
 
-            // 导出 CSV 账单
             Button("导出 CSV 账单") {
                 exportCSV()
             }
             .fluentButton()
             .help("导出归一化模型与 Token 账单 CSV")
 
-            // 导出 JSON 明细
             Button("导出 JSON 明细") {
                 exportJSON()
             }
@@ -92,7 +101,6 @@ struct AgentUsageWorkbenchView: View {
 
     private func kpiTilesGrid(_ kpi: AnalyticsKPISummary) -> some View {
         HStack(spacing: 10) {
-            // 1. 总 Token
             kpiTile(
                 title: "总 Token",
                 value: kpi.totalTokensText,
@@ -101,7 +109,6 @@ struct AgentUsageWorkbenchView: View {
                 color: SettingsDemoTokens.accent
             )
 
-            // 2. 费用 (采集端按单价表逐桶计价, 未定价部分不计入)
             kpiTile(
                 title: "费用",
                 value: kpi.costText,
@@ -110,7 +117,6 @@ struct AgentUsageWorkbenchView: View {
                 color: SettingsDemoTokens.ok
             )
 
-            // 3. Prompt Cache 收益
             kpiTile(
                 title: "缓存收益",
                 value: kpi.cacheHitRateText,
@@ -119,7 +125,6 @@ struct AgentUsageWorkbenchView: View {
                 color: Color(hex: "10B981")
             )
 
-            // 4. 活跃 Agent 与最活跃者占比
             kpiTile(
                 title: "活跃 Agent",
                 value: "\(kpi.activeAgentsCount) 个",
@@ -174,7 +179,7 @@ struct AgentUsageWorkbenchView: View {
         )
     }
 
-    // MARK: - 底部会话探针与数据源健康度
+    // MARK: - 底部会话探针折叠摘要条 (T55 S3: 常态单行摘要 + 异常自动展开 + 3 列微格矩阵)
 
     private var sessionProbeFooterCard: some View {
         let result = model.moduleResults[.agentUsage]
@@ -182,88 +187,83 @@ struct AgentUsageWorkbenchView: View {
             .filter { $0.kind == .sessionDirectory }
         let busy = model.busyModules.contains(.agentUsage)
         let rustAvailable = coordinator.collectorRuntimeStatus == .rustAvailable
+        let readyProbes = sessionProbes.filter { $0.status == .available }
+        let unauthorizedProbes = sessionProbes.filter { $0.status != .available && $0.status != .missing }
+        let missingSessionNames = Set(
+            sessionProbes
+                .filter { $0.status == .missing }
+                .compactMap { $0.detail }
+        )
+        let warnings = visibleAgentUsageWarnings(
+            result?.warnings ?? [],
+            missingSessionNames: missingSessionNames
+        )
+        let hasIssues = !rustAvailable || !unauthorizedProbes.isEmpty || !warnings.isEmpty
+        let isExpanded = probesExpanded || hasIssues
 
-        return VStack(alignment: .leading, spacing: 6) {
-            Text("会话来源与采集探针")
-                .font(.system(size: 11, weight: .semibold))
-                .tracking(0.4)
-                .foregroundStyle(SettingsDemoTokens.text3)
-                .padding(.leading, 2)
+        let summaryHeadline: String = if !rustAvailable {
+            "采集探针：Rust Collector 不可用"
+        } else if !unauthorizedProbes.isEmpty {
+            "采集探针：\(unauthorizedProbes.count) 项未授权需处理"
+        } else if !warnings.isEmpty {
+            "采集探针：\(warnings.count) 条采集告警"
+        } else if sessionProbes.isEmpty {
+            "会话来源与采集探针 · 尚未检查"
+        } else {
+            "采集探针正常 · \(readyProbes.count) 个来源就绪"
+        }
 
-            FluentCard {
-                FluentRow("Rust Collector") {
-                    HStack(spacing: 6) {
-                        FluentStatusDot(level: rustAvailable ? .ok : .warn)
-                        Text(rustAvailable ? "可用" : "不可用")
-                            .font(.system(size: 12.5))
-                            .foregroundStyle(
-                                rustAvailable ? SettingsDemoTokens.text2 : SettingsDemoTokens.warn
-                            )
-                    }
-                }
+        return FluentCard {
+            VStack(alignment: .leading, spacing: 0) {
+                // 单行折叠摘要条
+                HStack(spacing: 10) {
+                    FluentStatusDot(level: hasIssues ? .warn : .ok)
 
-                if sessionProbes.isEmpty {
-                    FluentRow("尚未检查", divided: true)
-                } else {
-                    ForEach(Array(sessionProbes.enumerated()), id: \.offset) { _, probe in
-                        FluentRow(
-                            probe.detail ?? "会话源",
-                            divided: true
-                        ) {
-                            HStack(spacing: 6) {
-                                let isAvailable = probe.status == .available
-                                let isMissing = probe.status == .missing
-                                if !isMissing {
-                                    FluentStatusDot(level: isAvailable ? .ok : .warn)
-                                }
-                                Text(isAvailable ? "就绪" : isMissing ? "未安装" : "未授权")
-                                    .font(.system(size: 12.5))
-                                    .foregroundStyle(
-                                        isAvailable
-                                            ? SettingsDemoTokens.text2
-                                            : isMissing ? SettingsDemoTokens.text3 : SettingsDemoTokens.warn
+                    Text(summaryHeadline)
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundStyle(hasIssues ? SettingsDemoTokens.warn : SettingsDemoTokens.text)
+                        .lineLimit(1)
+
+                    if !readyProbes.isEmpty {
+                        HStack(spacing: -5) {
+                            ForEach(Array(readyProbes.prefix(6).enumerated()), id: \.offset) { _, probe in
+                                probeBrandBadge(for: probe.detail ?? "会话源")
+                                    .overlay(
+                                        RoundedRectangle(cornerRadius: 4.5, style: .continuous)
+                                            .strokeBorder(SettingsDemoTokens.surface, lineWidth: 1.5)
                                     )
                             }
                         }
+                        .accessibilityHidden(true)
                     }
-                }
 
-                let missingSessionNames = Set(
-                    sessionProbes
-                        .filter { $0.status == .missing }
-                        .compactMap { $0.detail }
-                )
-                ForEach(
-                    visibleAgentUsageWarnings(
-                        result?.warnings ?? [],
-                        missingSessionNames: missingSessionNames
-                    ),
-                    id: \.self
-                ) { warning in
-                    HStack(spacing: 6) {
-                        Image(systemName: "exclamationmark.triangle")
-                            .foregroundStyle(SettingsDemoTokens.warn)
-                        Text(warning)
-                            .font(.system(size: 11.5))
-                            .foregroundStyle(SettingsDemoTokens.text2)
-                    }
-                    .padding(.horizontal, 14)
-                    .padding(.vertical, 10)
-                    .overlay(alignment: .top) {
-                        SettingsDemoTokens.separator.frame(height: 1)
-                    }
-                }
-
-                HStack {
-                    Text("仅本机分析")
-                        .font(.system(size: 11))
+                    Text("\(rustAvailable ? "Rust Collector 可用" : "采集器待就绪") · 仅本机分析")
+                        .font(.system(size: 10.5))
                         .foregroundStyle(SettingsDemoTokens.text3)
+                        .lineLimit(1)
 
-                    Spacer()
+                    Spacer(minLength: 6)
 
                     if busy {
                         ProgressView()
                             .controlSize(.small)
+                    }
+
+                    if !sessionProbes.isEmpty {
+                        Button {
+                            withAnimation(motionSuppressed ? nil : .easeInOut(duration: 0.18)) {
+                                probesExpanded.toggle()
+                            }
+                        } label: {
+                            HStack(spacing: 3) {
+                                Text(isExpanded ? "收起明细" : "展开 \(sessionProbes.count) 项")
+                                Image(systemName: isExpanded ? "chevron.up" : "chevron.down")
+                                    .font(.system(size: 9, weight: .semibold))
+                            }
+                        }
+                        .fluentButton()
+                        .disabled(hasIssues)
+                        .help(hasIssues ? "存在异常探针时自动保持展开" : (isExpanded ? "收起探针列表" : "展开全部会话源"))
                     }
 
                     Button("重新检查") {
@@ -275,10 +275,161 @@ struct AgentUsageWorkbenchView: View {
                 }
                 .padding(.horizontal, 14)
                 .padding(.vertical, 10)
-                .overlay(alignment: .top) {
+
+                // 展开态: 3 列紧凑微格矩阵 (保留未安装置灰项)
+                if isExpanded {
                     SettingsDemoTokens.separator.frame(height: 1)
+
+                    VStack(alignment: .leading, spacing: 8) {
+                        LazyVGrid(
+                            columns: Array(repeating: GridItem(.flexible(), spacing: 6), count: 3),
+                            spacing: 6
+                        ) {
+                            collectorProbeGridCell(rustAvailable: rustAvailable)
+                            ForEach(Array(sessionProbes.enumerated()), id: \.offset) { _, probe in
+                                sessionProbeGridCell(probe)
+                            }
+                        }
+
+                        ForEach(warnings, id: \.self) { warning in
+                            HStack(spacing: 6) {
+                                Image(systemName: "exclamationmark.triangle")
+                                    .font(.system(size: 11))
+                                    .foregroundStyle(SettingsDemoTokens.warn)
+                                Text(warning)
+                                    .font(.system(size: 11))
+                                    .foregroundStyle(SettingsDemoTokens.text2)
+                            }
+                            .padding(.horizontal, 8)
+                            .padding(.vertical, 6)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .background(
+                                SettingsDemoTokens.warn.opacity(0.10),
+                                in: RoundedRectangle(cornerRadius: 6, style: .continuous)
+                            )
+                        }
+                    }
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 10)
                 }
             }
+        }
+    }
+
+    private func collectorProbeGridCell(rustAvailable: Bool) -> some View {
+        HStack(spacing: 7) {
+            ZStack {
+                RoundedRectangle(cornerRadius: 4.5, style: .continuous)
+                    .fill((rustAvailable ? SettingsDemoTokens.ok : SettingsDemoTokens.warn).opacity(0.16))
+                Image(systemName: "cpu")
+                    .font(.system(size: 10, weight: .semibold))
+                    .foregroundStyle(rustAvailable ? SettingsDemoTokens.ok : SettingsDemoTokens.warn)
+            }
+            .frame(width: AgentBrandBadge.configurationSize, height: AgentBrandBadge.configurationSize)
+
+            Text("Rust Collector")
+                .font(.system(size: 11.5, weight: .medium))
+                .foregroundStyle(SettingsDemoTokens.text)
+                .lineLimit(1)
+
+            Spacer(minLength: 4)
+
+            HStack(spacing: 4) {
+                FluentStatusDot(level: rustAvailable ? .ok : .warn)
+                Text(rustAvailable ? "可用" : "不可用")
+                    .font(.system(size: 10.5))
+                    .foregroundStyle(rustAvailable ? SettingsDemoTokens.text2 : SettingsDemoTokens.warn)
+            }
+            .fixedSize()
+        }
+        .padding(.horizontal, 9)
+        .padding(.vertical, 6.5)
+        .background(
+            (rustAvailable ? SettingsDemoTokens.bg.opacity(0.55) : SettingsDemoTokens.warn.opacity(0.10)),
+            in: RoundedRectangle(cornerRadius: 6, style: .continuous)
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 6, style: .continuous)
+                .strokeBorder(
+                    rustAvailable ? SettingsDemoTokens.separator.opacity(0.65) : SettingsDemoTokens.warn.opacity(0.5),
+                    lineWidth: 1
+                )
+        )
+    }
+
+    private func sessionProbeGridCell(_ probe: DependencyProbe) -> some View {
+        let name = probe.detail ?? "会话源"
+        let isAvailable = probe.status == .available
+        let isMissing = probe.status == .missing
+        let isWarn = !isAvailable && !isMissing
+
+        return HStack(spacing: 7) {
+            probeBrandBadge(for: name)
+
+            Text(name)
+                .font(.system(size: 11.5))
+                .foregroundStyle(SettingsDemoTokens.text)
+                .lineLimit(1)
+                .truncationMode(.tail)
+                .help(name)
+
+            Spacer(minLength: 4)
+
+            HStack(spacing: 4) {
+                if !isMissing {
+                    FluentStatusDot(level: isAvailable ? .ok : .warn)
+                }
+                Text(isAvailable ? "就绪" : isMissing ? "未安装" : "未授权")
+                    .font(.system(size: 10.5, weight: isWarn ? .semibold : .regular))
+                    .foregroundStyle(
+                        isAvailable
+                            ? SettingsDemoTokens.text2
+                            : isMissing ? SettingsDemoTokens.text3 : SettingsDemoTokens.warn
+                    )
+            }
+            .fixedSize()
+        }
+        .padding(.horizontal, 9)
+        .padding(.vertical, 6.5)
+        .background(
+            (isWarn ? SettingsDemoTokens.warn.opacity(0.10) : SettingsDemoTokens.bg.opacity(0.55)),
+            in: RoundedRectangle(cornerRadius: 6, style: .continuous)
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 6, style: .continuous)
+                .strokeBorder(
+                    isWarn ? SettingsDemoTokens.warn.opacity(0.55) : SettingsDemoTokens.separator.opacity(0.65),
+                    lineWidth: 1
+                )
+        )
+        .opacity(isMissing ? 0.52 : 1.0)
+    }
+
+    private func probeBrandBadge(for displayName: String) -> some View {
+        let meta = Self.probeAgentMeta(for: displayName)
+        return AgentBrandBadge(
+            asset: meta.agentID.flatMap { AgentBrandPalette.asset(forAgent: $0) },
+            seriesHex: meta.colorHex,
+            size: AgentBrandBadge.configurationSize,
+            followsTheme: false,
+            fallbackMonogram: String(displayName.prefix(1)).uppercased(),
+            frameless: true
+        )
+    }
+
+    private static func probeAgentMeta(for displayName: String) -> (agentID: String?, colorHex: String) {
+        switch displayName {
+        case "Claude Code": return ("claude-code", "#D97757")
+        case "Codex CLI": return ("codex", "#10A37F")
+        case "Kimi Code CLI": return ("kimi-code-cli", "#4C9CFF")
+        case "Kimi Work": return ("kimi-work", "#4C9CFF")
+        case "OpenCode": return ("opencode", "#A855F7")
+        case "ZCode": return ("zcode", "#6366F1")
+        case "CodeBuddy": return ("codebuddy", "#5B3DF5")
+        case "Pi": return ("pi", "#EC4899")
+        case "DSH": return ("dsh", "#4D6BFE")
+        case "Antigravity CLI", "Antigravity IDE": return ("antigravity", "#6366F1")
+        default: return (nil, "#64748B")
         }
     }
 
@@ -289,7 +440,6 @@ struct AgentUsageWorkbenchView: View {
         var csv = "CanonicalModel,Vendor,TotalTokens,EstimatedCostUSD,SharePercent,SourceCount\n"
         let quoted = { (text: String) in "\"" + text.replacingOccurrences(of: "\"", with: "\"\"") + "\"" }
         for m in canonicalModels {
-            // 未定价模型留空, 不写 0 冒充免费; 列与 Windows `runtime_core::workbench_csv` 一致
             let cost = m.estimatedCostUsd.map { String(format: "%.4f", $0) } ?? ""
             csv += "\(quoted(m.displayName)),\(quoted(m.vendor)),\(m.totalTokens),\(cost),\(String(format: "%.2f", m.sharePercent)),\(m.sources.count)\n"
         }
@@ -343,5 +493,45 @@ struct AgentUsageWorkbenchView: View {
             }
             return !duplicatesMissingSource
         }
+    }
+}
+
+// MARK: - 比例双栏布局 (不依赖 GeometryReader, 滚动容器内高度零塌陷)
+
+private struct DualColumnSplitLayout: Layout {
+    let leftRatio: CGFloat
+    let spacing: CGFloat
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        guard subviews.count == 2 else {
+            return subviews.first?.sizeThatFits(proposal) ?? .zero
+        }
+        let totalWidth = proposal.width ?? 800
+        let usable = max(0, totalWidth - spacing)
+        let leftWidth = (usable * leftRatio).rounded(.down)
+        let rightWidth = max(0, usable - leftWidth)
+        let leftSize = subviews[0].sizeThatFits(ProposedViewSize(width: leftWidth, height: nil))
+        let rightSize = subviews[1].sizeThatFits(ProposedViewSize(width: rightWidth, height: nil))
+        return CGSize(width: totalWidth, height: max(leftSize.height, rightSize.height))
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        guard subviews.count == 2 else {
+            subviews.first?.place(at: bounds.origin, proposal: proposal)
+            return
+        }
+        let usable = max(0, bounds.width - spacing)
+        let leftWidth = (usable * leftRatio).rounded(.down)
+        let rightWidth = max(0, usable - leftWidth)
+        subviews[0].place(
+            at: CGPoint(x: bounds.minX, y: bounds.minY),
+            anchor: .topLeading,
+            proposal: ProposedViewSize(width: leftWidth, height: nil)
+        )
+        subviews[1].place(
+            at: CGPoint(x: bounds.minX + leftWidth + spacing, y: bounds.minY),
+            anchor: .topLeading,
+            proposal: ProposedViewSize(width: rightWidth, height: nil)
+        )
     }
 }

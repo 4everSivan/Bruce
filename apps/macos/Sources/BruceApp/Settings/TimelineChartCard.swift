@@ -10,6 +10,8 @@ struct TimelineChartCard: View {
     let avgSummary: String
     let availableAgents: [AnalyticsAgentCardItem]
     let availableModels: [CanonicalModelSummary]
+    /// T55 L1 双栏窄宽时使用双行紧凑顶栏, 避免工具条挤压截断.
+    var compactHeader: Bool = false
 
     @State private var mode: AnalyticsChartSeriesMode = .byAgent
     @State private var displayType: AnalyticsChartDisplayType = .line
@@ -39,31 +41,59 @@ struct TimelineChartCard: View {
         FluentCard {
             // 顶部标题与控制栏
             VStack(alignment: .leading, spacing: 12) {
-                HStack(alignment: .center, spacing: 10) {
-                    Text("时序趋势")
-                        .font(.system(size: 13.5, weight: .semibold))
-                        .foregroundStyle(SettingsDemoTokens.text)
-                        .lineLimit(1)
+                if compactHeader {
+                    VStack(alignment: .leading, spacing: 8) {
+                        HStack(alignment: .center, spacing: 8) {
+                            Text("时序趋势")
+                                .font(.system(size: 13.5, weight: .semibold))
+                                .foregroundStyle(SettingsDemoTokens.text)
+                                .lineLimit(1)
 
-                    Spacer(minLength: 8)
+                            Spacer(minLength: 6)
 
-                    // 缩放控制条 (C163)
-                    zoomControls
+                            zoomControls
 
-                    // 形态切换: 折线 vs 面积
-                    FluentSegmentedPicker(
-                        options: [
-                            ("折线", AnalyticsChartDisplayType.line),
-                            ("面积", AnalyticsChartDisplayType.area)
-                        ],
-                        selection: $displayType
-                    )
+                            FluentSegmentedPicker(
+                                options: [
+                                    ("折线", AnalyticsChartDisplayType.line),
+                                    ("面积", AnalyticsChartDisplayType.area)
+                                ],
+                                selection: $displayType
+                            )
+                        }
 
-                    // 维度选择器
-                    FluentSegmentedPicker(
-                        options: AnalyticsChartSeriesMode.allCases.map { ($0.displayName, $0) },
-                        selection: $mode
-                    )
+                        FluentSegmentedPicker(
+                            options: AnalyticsChartSeriesMode.allCases.map { ($0.displayName, $0) },
+                            selection: $mode
+                        )
+                    }
+                } else {
+                    HStack(alignment: .center, spacing: 10) {
+                        Text("时序趋势")
+                            .font(.system(size: 13.5, weight: .semibold))
+                            .foregroundStyle(SettingsDemoTokens.text)
+                            .lineLimit(1)
+
+                        Spacer(minLength: 8)
+
+                        // 缩放控制条 (C163)
+                        zoomControls
+
+                        // 形态切换: 折线 vs 面积
+                        FluentSegmentedPicker(
+                            options: [
+                                ("折线", AnalyticsChartDisplayType.line),
+                                ("面积", AnalyticsChartDisplayType.area)
+                            ],
+                            selection: $displayType
+                        )
+
+                        // 维度选择器
+                        FluentSegmentedPicker(
+                            options: AnalyticsChartSeriesMode.allCases.map { ($0.displayName, $0) },
+                            selection: $mode
+                        )
+                    }
                 }
 
                 // 图例条

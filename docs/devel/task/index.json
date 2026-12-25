@@ -218,6 +218,12 @@
         "T53",
         "T54"
       ]
+    },
+    "M28-Token用量卡与模型用量工作台重设计": {
+      "status": "pending",
+      "tasks": [
+        "T55"
+      ]
     }
   },
   "topics": {
@@ -300,7 +306,8 @@
         "T49",
         "T50",
         "T53",
-        "T54"
+        "T54",
+        "T55"
       ]
     },
     "TokenUsage": {
@@ -516,6 +523,16 @@
       "depends_on": [
         "T53"
       ]
+    },
+    "T55": {
+      "status": "in_progress",
+      "title": "macOS Token 用量卡重设计与设置页模型用量双栏/探针精简",
+      "version": "0.21.0",
+      "branch": "feat/T55-token-card-workbench-redesign",
+      "file": "docs/devel/task/T55.json",
+      "topic": "MenuBarIndicator",
+      "milestone": "M28-Token用量卡与模型用量工作台重设计",
+      "depends_on": []
     }
   }
 }

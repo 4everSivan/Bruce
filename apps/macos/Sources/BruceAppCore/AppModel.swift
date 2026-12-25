@@ -770,4 +770,19 @@ package final class AppModel: ObservableObject {
         cachedAnalytics = (artifactRevision, range, snapshot)
         return snapshot
     }
+
+    /// 设置页「模型用量排行」独立周期切片 (T55 · L1).
+    package func analyticsModelRanking(
+        period: WorkbenchModelRankingPeriod,
+        globalRange: AnalyticsTimeRange
+    ) -> [CanonicalModelSummary] {
+        if period == .followGlobal {
+            return analyticsSnapshot(range: globalRange).models
+        }
+        return WorkbenchAnalytics.modelRanking(
+            artifact: decodedAgentUsageArtifact(),
+            period: period,
+            globalRange: globalRange
+        )
+    }
 }

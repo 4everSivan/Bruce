@@ -16,6 +16,7 @@ final class MenuBarStatusItemController: NSObject, NSWindowDelegate, AppearanceT
     private let coordinator: OnboardingCoordinator
     private let openSettings: @MainActor () -> Void
     private let openSubscriptionSettings: @MainActor () -> Void
+    private let openModelUsageSettings: @MainActor () -> Void
     private let terminateApplication: @MainActor () -> Void
     /// 关闭/重开面板时取消在途的外观渐变覆层 (C274).
     var onCancelAppearanceTransition: @MainActor () -> Void = {}
@@ -89,12 +90,14 @@ final class MenuBarStatusItemController: NSObject, NSWindowDelegate, AppearanceT
         coordinator: OnboardingCoordinator,
         openSettings: @escaping @MainActor () -> Void,
         openSubscriptionSettings: @escaping @MainActor () -> Void,
+        openModelUsageSettings: @escaping @MainActor () -> Void = {},
         terminateApplication: @escaping @MainActor () -> Void
     ) {
         self.model = model
         self.coordinator = coordinator
         self.openSettings = openSettings
         self.openSubscriptionSettings = openSubscriptionSettings
+        self.openModelUsageSettings = openModelUsageSettings
         self.terminateApplication = terminateApplication
         super.init()
         // C211: 面板成为 key 窗口时拦截 ⌘1/2/3, 经 model 交给 SwiftUI 消费.
@@ -203,6 +206,10 @@ final class MenuBarStatusItemController: NSObject, NSWindowDelegate, AppearanceT
             openSubscriptionSettings: { [weak self] in
                 self?.closeDashboard(restorePreviousFrontmostApp: false)
                 self?.openSubscriptionSettings()
+            },
+            openModelUsageSettings: { [weak self] in
+                self?.closeDashboard(restorePreviousFrontmostApp: false)
+                self?.openModelUsageSettings()
             },
             terminateApplication: terminateApplication,
             onContentSizeChange: { [weak self] size in

@@ -196,7 +196,7 @@ extension ThemeSpec {
 
     /// 取某个角色的字体; Nothing 的字号与字体逐处不同, 由调用处给出.
     func font(_ role: FontRole, instrument: @autoclosure () -> Font) -> Font {
-        guard case let .system(isRounded, heroWeight, _) = palette.typography else {
+        guard case let .system(isRounded, heroWeight, _, heroFont) = palette.typography else {
             return instrument()
         }
         func text(_ size: CGFloat, _ weight: Font.Weight = .regular) -> Font {
@@ -205,12 +205,20 @@ extension ThemeSpec {
         func number(_ size: CGFloat, _ weight: Font.Weight = .regular) -> Font {
             .system(size: size, weight: weight, design: .monospaced)
         }
+        func hero(_ size: CGFloat, _ weight: Font.Weight) -> Font {
+            switch heroFont {
+            case .monospaced:
+                return number(size, weight)
+            case .spaceGrotesk:
+                return NothingFont.ui(size, weight: weight)
+            }
+        }
         let heroFontWeight: Font.Weight = heroWeight == .medium ? .medium : .semibold
         return switch role {
-        case .hero: number(44, heroFontWeight)
-        case .heroSuffix: number(28, heroFontWeight)
-        case .heroUnit: text(12)
-        case .cost: number(15)
+        case .hero: hero(46, heroFontWeight)
+        case .heroSuffix: hero(25, heroFontWeight)
+        case .heroUnit: text(11.5, .medium)
+        case .cost: number(15, .semibold)
         case .summary: number(16, .semibold)
         case .title: text(13, .semibold)
         case .name: text(12, .medium)
@@ -235,13 +243,19 @@ extension ThemeSpec {
     /// Nothing 的仪器字体: 字距放宽、英文标签大写、终端式状态词.
     var usesInstrumentType: Bool { palette.typography == .instrument }
 
+    /// 非 Nothing 主题使用 Space Grotesk 大数字时不需要 SF Mono 的小数点收紧补丁.
+    var usesGroteskHero: Bool {
+        if case .system(_, _, _, .spaceGrotesk) = palette.typography { return true }
+        return false
+    }
+
     func tracking(_ instrument: CGFloat) -> CGFloat { usesInstrumentType ? instrument : 0 }
 
     var labelCase: Text.Case? { usesInstrumentType ? .uppercase : nil }
 
     /// 明细行名称的字距: 固定列宽内收紧, 减少截断.
     var nestedTracking: CGFloat {
-        guard case let .system(isRounded, _, _) = palette.typography else { return 0 }
+        guard case let .system(isRounded, _, _, _) = palette.typography else { return 0 }
         return isRounded ? -0.42 : -0.1
     }
 
@@ -276,9 +290,44 @@ extension ThemeSpec {
     }
 
     var heroSuffixStyle: AnyShapeStyle {
-        guard case .system(_, _, heroSuffixFollowsHero: true) = palette.typography else {
+        guard case .system(_, _, heroSuffixFollowsHero: true, _) = palette.typography else {
             return AnyShapeStyle(self.secondary)
         }
         return heroStyle
+    }
+
+    /// T55 T1 主题专属 5 档升温主色样式; Nothing (`heroThermal == nil`) 原样回退 `heroStyle`.
+    func heroStyle(for totalTokens: Int) -> AnyShapeStyle {
+        guard let thermal = palette.heroThermal else {
+            return heroStyle
+        }
+        let stop = thermal.stop(for: totalTokens)
+        let topColor = color(stop.top)
+        let bottomColor = color(stop.bottom)
+        return stop.top == stop.bottom
+            ? AnyShapeStyle(topColor)
+            : AnyShapeStyle(LinearGradient(
+                colors: [topColor, bottomColor], startPoint: .top, endPoint: .bottom
+            ))
+    }
+
+    /// T55 T1 升温单位后缀样式; Nothing 原样回退 `heroSuffixStyle`.
+    func heroSuffixStyle(for totalTokens: Int) -> AnyShapeStyle {
+        guard palette.heroThermal != nil else {
+            return heroSuffixStyle
+        }
+        return heroStyle(for: totalTokens)
+    }
+
+    /// T55 T1 深色高热档柔和热晕; 浅色、低载与 Nothing 均为 clear/0.
+    func heroThermalGlow(for totalTokens: Int) -> (color: Color, radius: CGFloat) {
+        guard let thermal = palette.heroThermal else {
+            return (.clear, 0)
+        }
+        let stop = thermal.stop(for: totalTokens)
+        guard let token = stop.glow.token(for: appearance), token.alpha > 0, stop.glowRadius > 0 else {
+            return (.clear, 0)
+        }
+        return (Color(token), CGFloat(stop.glowRadius))
     }
 }

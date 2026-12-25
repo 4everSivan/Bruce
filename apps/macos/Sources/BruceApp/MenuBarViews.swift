@@ -79,6 +79,8 @@ struct MenuBarDashboardView: View {
     let openSettings: @MainActor () -> Void
     /// C157: 空态卡「添加订阅」直达设置「订阅额度」页.
     let openSubscriptionSettings: @MainActor () -> Void
+    /// T55: Token 用量卡「模型排行 →」直达设置「模型用量」页.
+    var openModelUsageSettings: @MainActor () -> Void = {}
     let terminateApplication: @MainActor () -> Void
 
     /// 面板理想尺寸变化回调 (宿主控制器据此跟随调整承载窗口尺寸).
@@ -447,6 +449,8 @@ struct MenuBarDashboardView: View {
                         viewModel: usage,
                         isCollapsed: false,
                         showsHeader: false,
+                        panelVisible: model.dashboardPanelVisible,
+                        onOpenModelUsage: openModelUsageSettings,
                         onToggleCollapse: {}
                     )
                 }
@@ -513,6 +517,8 @@ struct MenuBarDashboardView: View {
                     viewModel: usage,
                     isCollapsed: false,
                     showsHeader: false,
+                    panelVisible: model.dashboardPanelVisible,
+                    onOpenModelUsage: openModelUsageSettings,
                     onToggleCollapse: {}
                 )
             }
@@ -628,6 +634,8 @@ struct MenuBarDashboardView: View {
                     UsageHeroCard(
                         viewModel: usage,
                         isCollapsed: model.isCardCollapsed(.usage),
+                        panelVisible: model.dashboardPanelVisible,
+                        onOpenModelUsage: openModelUsageSettings,
                         onToggleCollapse: { model.toggleCardCollapsed(.usage) }
                     )
                 }

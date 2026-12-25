@@ -161,10 +161,22 @@ public enum DashboardTypography: Equatable, Sendable {
         case semibold
     }
 
+    public enum SystemHeroFont: Equatable, Sendable {
+        case monospaced
+        /// 仓库已内置几何无衬线字体 (Space Grotesk, T55 非 Nothing 大数字定稿).
+        case spaceGrotesk
+    }
+
     /// Nothing 仪器面板: Doto / Space Mono / Space Grotesk, 字距放宽, 英文标签大写.
     case instrument
-    /// 系统字体, 数字为 SF Mono. `heroSuffixFollowsHero` 决定总量单位与数字同色还是降为次级墨色.
-    case system(rounded: Bool, heroWeight: HeroWeight, heroSuffixFollowsHero: Bool)
+    /// 系统字体, 正文数字为 SF Mono; Hero 大数字由 `heroFont` 决定.
+    /// `heroSuffixFollowsHero` 决定总量单位与数字同色还是降为次级墨色.
+    case system(
+        rounded: Bool,
+        heroWeight: HeroWeight,
+        heroSuffixFollowsHero: Bool,
+        heroFont: SystemHeroFont = .spaceGrotesk
+    )
 }
 
 /// 一套主题的系列色 (每个 Agent 一个稳定颜色).
@@ -290,6 +302,50 @@ public struct DashboardDragMotionPalette: Equatable, Sendable {
     }
 }
 
+/// Token 用量卡大数字单个升温档位的渐变起止色与可选热晕 (design/03 规则 35 · T55).
+public struct DashboardHeroThermalStop: Equatable, Sendable {
+    public let top: DashboardThemeColor
+    public let bottom: DashboardThemeColor
+    public let glow: DashboardThemeColor
+    public let glowRadius: Double
+
+    public init(
+        top: DashboardThemeColor,
+        bottom: DashboardThemeColor,
+        glow: DashboardThemeColor = .clear,
+        glowRadius: Double = 0
+    ) {
+        self.top = top
+        self.bottom = bottom
+        self.glow = glow
+        self.glowRadius = glowRadius
+    }
+}
+
+/// Token 用量卡大数字按用量逐级升温的 6 档色板 (Lv.0 静默 + UsageTier 1-5 档, T55).
+///
+/// 全部采用固定 `.fixed` sRGB 色值, 深浅所有档位在各自卡片底色上满足 WCAG ≥ 4.5:1 对比度;
+/// Nothing 主题此字段为 nil, 保持既有 Doto 单色与双层辉光回归基线.
+public struct DashboardHeroThermalPalette: Equatable, Sendable {
+    /// 0 token 静默档.
+    public let idle: DashboardHeroThermalStop
+    /// 5 档升温色阶, 依次对应 UsageTier sage (<100M) / moss (<200M) / fern (<300M) / pine (<400M) / forest (≥400M).
+    public let levels: [DashboardHeroThermalStop]
+
+    public init(idle: DashboardHeroThermalStop, levels: [DashboardHeroThermalStop]) {
+        precondition(levels.count == 5, "DashboardHeroThermalPalette 必须提供 5 档 UsageTier 升温色")
+        self.idle = idle
+        self.levels = levels
+    }
+
+    /// 按当日 token 总量返回对应升温色档; 0 或负值落入 `idle`, 其余严格对齐 `UsageTier.forTotal`.
+    public func stop(for totalTokens: Int) -> DashboardHeroThermalStop {
+        guard totalTokens > 0 else { return idle }
+        let index = min(max(UsageTier.forTotal(totalTokens).heatmapLevel - 1, 0), levels.count - 1)
+        return levels[index]
+    }
+}
+
 /// 一套完整主题. 用引用类型承载, 经 SwiftUI Environment 传递时不复制整张表.
 public final class DashboardThemePalette: Sendable {
     public let style: InterfaceStylePreference
@@ -299,6 +355,8 @@ public final class DashboardThemePalette: Sendable {
     public let series: DashboardThemeSeries
     /// 订阅卡片拖拽排序动效色板与形状 (design/03 规则 34 · T53-2).
     public let dragMotion: DashboardDragMotionPalette
+    /// Token 大数字按用量升温色板 (design/03 规则 35 · T55); Nothing 为 nil.
+    public let heroThermal: DashboardHeroThermalPalette?
     /// 系统玻璃上的中性衬底, 保证小字对比度; nil 表示该主题只用实色面板.
     public let glassTint: DashboardThemeColor?
 
@@ -309,6 +367,7 @@ public final class DashboardThemePalette: Sendable {
         typography: DashboardTypography,
         series: DashboardThemeSeries,
         dragMotion: DashboardDragMotionPalette,
+        heroThermal: DashboardHeroThermalPalette? = nil,
         glassTint: DashboardThemeColor? = nil
     ) {
         self.style = style
@@ -317,6 +376,7 @@ public final class DashboardThemePalette: Sendable {
         self.typography = typography
         self.series = series
         self.dragMotion = dragMotion
+        self.heroThermal = heroThermal
         self.glassTint = glassTint
     }
 
