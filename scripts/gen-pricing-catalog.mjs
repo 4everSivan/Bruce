@@ -44,6 +44,25 @@ function render(catalog) {
       fields.push(`defaultNote: ${swiftString(entry.note)}`);
       return `        BuiltinModelPricing(\n            ${fields.join(",\n            ")}\n        ),`;
     });
+  const aliasRows = catalog.models
+    .filter(
+      (entry) =>
+        entry.listed === false &&
+        typeof entry.aliasOf === "string" &&
+        entry.aliasOf.trim().length > 0,
+    )
+    .map(
+      (entry) =>
+        `        ${swiftString(entry.model.trim().toLowerCase())}: ${swiftString(entry.aliasOf.trim().toLowerCase())},`,
+    );
+  const aliasBlock =
+    aliasRows.length === 0
+      ? ["    public static let builtinModelAliases: [String: String] = [:]"]
+      : [
+          "    public static let builtinModelAliases: [String: String] = [",
+          ...aliasRows,
+          "    ]",
+        ];
   return [
     "// 本文件由 scripts/gen-pricing-catalog.mjs 生成, 请勿手改 (C108, T19)。",
     "// 事实源: config/pricing-catalog.json (采集端计费同源);",
@@ -55,6 +74,7 @@ function render(catalog) {
     "    public static let builtinModels: [BuiltinModelPricing] = [",
     ...rows,
     "    ]",
+    ...aliasBlock,
     "}",
     "",
   ].join("\n");

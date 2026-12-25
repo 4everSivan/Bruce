@@ -275,7 +275,8 @@
       "output": 0.6,
       "cacheRead": 0.003,
       "note": "官方 API 旧命名 (与 V4 Flash 同档)",
-      "listed": false
+      "listed": false,
+      "aliasOf": "deepseek-v4-flash"
     },
     {
       "model": "deepseek-v4-pro",

@@ -98,21 +98,20 @@ flowchart TD
 
 ### 4.1 模型智能归一化算法规范 (`ModelNormalizer`)
 
-#### 1. 规范键 (Canonical Key) —— C070 修订
-归一化只做「同一型号的不同写法」收敛, **不做跨型号别名合并** (C070 前的子串别名表会把 `glm-4.5` 记为 GLM 5.3、把任何含 `opus` 的模型记为 Claude Opus 5.5、把 `deepseek-chat` 并入 `deepseek-v4.1-flash`, 不同单价的模型被混算):
-1. 转小写、去首尾空白;
-2. 截去第一个 `[` 起的标记 (如 `[thinking]`);
-3. 以最后一个 `/` 为界剥离渠道 / 厂商前缀 (如 `cline-pass/`, `zhipu/`, `anthropic/`);
-4. 剥离尾部冒号部署 / 路由标签 `:<tag>` (如 `deepseek-v4.1-flash:1214-cloud` → `deepseek-v4.1-flash`、`gemini-4-neon:free` → `gemini-4-neon`), **仅当冒号前部分精确等于价格目录已收录模型名**; 目录外名称保留, 避免把 `llama3:8b` / `llama3:70b` 等参数标签合并成跨型号别名 (C282);
-5. 剥离尾部快照日期 `-YYYYMMDD` (8 位), 其次 `-MMDD` (4 位); 剥离尾部 `-latest`;
-6. `-preview` / `-flash` / `-pro` / `-chat` 等为不同型号, 保留。
+#### 1. 规范键 (Canonical Key) —— C070 / C282 / C289 修订（ModelNormalizer v2）
+归一化只做「同一型号的不同写法」收敛, **不做跨型号/跨版本模糊合并** (C070 前的子串别名表会把 `glm-4.5` 记为 GLM 5.3、把任何含 `opus` 的模型记为 Claude Opus 5.5、把 `deepseek-chat` 并入 `deepseek-v4.1-flash`, 不同单价的模型被混算)。自 C289 起升级为四阶段确定性幂等归并管道（Swift `ModelNormalizer.swift` 与 Windows `apps/win/viewmodel/src/analytics.rs` 逐条镜像）：
+1. **文本与通道清洗**：转小写、去首尾空白；截去 `[...]`；仅当尾部 `(...)` 内全为已知部署/加速/推理/日期修饰词时剥离（保留 `Orchestrator (Neon)` 等含型号身份词的括号）；以最后一个 `/` 剥离渠道前缀，并剥离已知云平台点分前缀（如 `us.anthropic.`、`anthropic.`）；截去 `@` 版本/路由后缀；无保留括号时将空白与 `_` 统一为 `-` 并折叠连续 `--`；
+2. **冒号标签智能分类**：若 `:<tag>` 以参数规模开头（如 `:8b`、`:70b`、`:8x7b`、`:1.5b`），保留参数规模（纯量化/修饰尾标如 `llama3:8b-q4_k_m` 收敛为 `llama3:8b`，不合并不同参数量）；其余所有非参数部署/路由标签（`:cloud`、`:1214-cloud`、`:fast`、`:free`、`:nitro`、`:online`、`:0` 等）**无论模型是否在价格目录中一律剥离**；
+3. **迭代剥离尾部非型号修饰词 + 显式 `aliasOf`**：构建目录「点/横杠版本中性键」索引与显式别名表（**仅限** `config/pricing-catalog.json` 中 `listed: false` 且显式声明 `aliasOf` 指向同目录 `listed` 目标的条目，如 `deepseek-flash` → `deepseek-v4-flash`，经 `pricingValidate` 拦截非法/链式引用）；每轮前置目录精确命中与 `aliasOf` 短路保护，未命中时从右向左迭代剥离日期快照（`-YYYY-MM-DD`/`-YYYYMMDD`/`-YYYYMM`/`-MMDD`）、前有数字版本时的通道尾标（`-v1`/`-v2`）与部署/路由/加速/模式/推理强度修饰词（`cloud`/`fast`/`tiered`/`free`/`vip`/`nitro`/`thinking`/`high`/`latest`/`1m` 等），并受短名护栏保护（剥离后须命中目录、含数字或 ≥2 段，避免误伤 `mistral-medium`）；
+4. **目录最长连字符边界前缀锚定**：若仍未命中目录，在目录/别名锚点中按最长优先匹配 `M + "-"`，仅当尾段不含型号身份词（`pro`/`flash`/`mini`/`lite`/`nano`/`preview`/`opus`/`sonnet`/`codex`/`chat` 等）、参数规模、独立上下文分档或 1–3 位子版本号（防止未来 `claude-opus-5-7` 或 `deepseek-v4.1-flash-lite` 误并）时锚定至 `M`，兜底 `-cpass`/`-hk`/`-cn2` 等自定义渠道尾标；
+5. **未入目录新模型版本分隔符规范化**：尚未收录的新模型，对 `claude-*` 保留 `-`（如 `claude-opus-6.1` → `claude-opus-6-1`），其余系列统一收敛为小数点（如 `glm-5-4` → `glm-5.4`、`gpt-6-3-astra` → `gpt-6.3-astra`）。
 
 #### 2. 展示元数据
 - **展示名 / 厂商**: 规范键与内置价格目录 (`BuiltinModelPricingCatalog` / Windows `model_catalog.rs`, 与采集端 `PricingTable` 同表) 的模型名**按同一规则归一后精确相等**时取目录的展示名与厂商; 否则展示名即规范键, 厂商按前缀表推断 (`claude`→Anthropic, `gpt`/`o`→OpenAI, `deepseek`→DeepSeek, `glm`→智谱, `kimi`/`k`→Moonshot …), 未知为「其他」;
 - **配色**: 按规范键前缀取品牌色 (纯展示, 不参与统计)。
 
 #### 3. 费用归属
-费用不在客户端估算: 采集端对每个 `dailyModels` / `monthModels` / `hourModels` 桶以 `PricingTable` (内置 + 用户 `pricingOverrides`) 计价并写入 `costUsd` / `cacheSavingsUsd`; 渠道前缀与 `[标记]` 由 `PricingTable` 自身剥离 (`cline-pass/deepseek-v4.1-flash` 命中 `deepseek-v4.1-flash`)。前缀匹配存在多个候选时取**最长**的目录键 (最具体), 结果与进程无关 (C070 前遍历 HashMap 取首个命中, 跨进程可能落到不同单价)。无匹配单价的桶 `costUsd` 为 null, 工作台计为「未定价 tokens」而不是按平均单价折算。
+费用不在客户端估算: 采集端对每个 `dailyModels` / `monthModels` / `hourModels` 桶以 `PricingTable` (内置 + 用户 `pricingOverrides`) 计价并写入 `costUsd` / `cacheSavingsUsd`; C289 同步升级 `PricingTable::normalize_model_name`（小写、空白/`_`、修饰括号、`/` 与云点前缀、`@` 与非参数冒号标签）与连字符边界/点横杠版本匹配，使归并后的各类写法变体稳定继承基准单价并拦截跨定位档/未来子版本误套单价。前缀匹配存在多个候选时取**最长**的目录键 (最具体), 结果与进程无关。无匹配单价的桶 `costUsd` 为 null, 工作台计为「未定价 tokens」而不是按平均单价折算。
 
 #### 4. 双层数据结构契约
 ```swift

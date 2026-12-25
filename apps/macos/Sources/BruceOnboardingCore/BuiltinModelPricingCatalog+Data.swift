@@ -932,4 +932,7 @@ extension BuiltinModelPricingCatalog {
             defaultNote: "极低成本高吞吐补全"
         ),
     ]
+    public static let builtinModelAliases: [String: String] = [
+        "deepseek-flash": "deepseek-v4-flash",
+    ]
 }

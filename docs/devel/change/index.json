@@ -41,7 +41,8 @@
     "AgentAnalytics": {
       "design_doc": "docs/devel/design/06-Agent用量分析与Token统计工作台.md",
       "changes": [
-        "C282"
+        "C282",
+        "C289"
       ]
     },
     "SoftwareUpdate": {
@@ -182,6 +183,14 @@
       "branch": "fix/C288-macos-subscription-settings-redesign",
       "file": "docs/devel/change/C288.json",
       "topic": "SubscriptionQuota"
+    },
+    "C289": {
+      "status": "closed",
+      "title": "升级 ModelNormalizer v2 四阶段模型归并、aliasOf 显式别名与采集端/双端对拍同步",
+      "version": "0.21.0",
+      "branch": "feat/C289-model-normalizer-v2",
+      "file": "docs/devel/change/C289.json",
+      "topic": "AgentAnalytics"
     }
   }
 }
