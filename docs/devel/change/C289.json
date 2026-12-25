@@ -1,0 +1,154 @@
+{
+  "$schema": "adflow-change-card-v1",
+  "id": "C289",
+  "title": "升级 ModelNormalizer v2 四阶段模型归并、aliasOf 显式别名与采集端/双端对拍同步",
+  "version": "0.21.0",
+  "created": "2026-12-25",
+  "type": "Enhancement",
+  "status": "closed",
+  "branch": "feat/C289-model-normalizer-v2",
+  "is_hotfix": false,
+  "handoff": {
+    "tested": {
+      "snapshot": "5b83f0bc44c3053f1feb3b396fa91864cf1a76f30a337ae3b6bd9b5a3e8722d3",
+      "run_id": "local-20261225-161102",
+      "checks": "8e8fe39e9b4774fe178cfdbe5f3cb6a1ec101a73fa407af31c7e2dccfb40ed43",
+      "head": "c5f51a316e85f75bdb484a0dad5f9b601a5251cf"
+    },
+    "next_action": "请用户复核 C289 归并规则、采集端计价联动与跨端对拍实测证据，确认后记录人工原话并推进 verified -> 回写设计/CHANGELOG -> closed",
+    "blockers": [],
+    "unverified": [
+      "macOS Bruce.app 实机真实本机快照下的模型归并效果尚未目视复核（自动化单测与双端 golden 对拍已全绿）",
+      "Windows 真机 UI 未运行（已同步 Rust viewmodel/src-tauri 单测、analytics_parity 逐字段对拍与 142/142 前端契约测试）"
+    ],
+    "ruled_out": [
+      "新增 aliasOf 破坏设置页价格表展示行集 — gen-pricing-catalog --check 与 catalog_rows_are_the_listed_collector_rows 确认仍为 103 listed rows",
+      "四阶段归并导致未来新版本或不同定位档误合并 — Swift/Rust 单测实测 claude-opus-5-7、deepseek-v4.1-flash-lite、gpt-5.4-mini、llama3:8b/70b、mistral-medium、Orchestrator (Neon) 全部保持独立",
+      "双端归并结果漂移 — PanelParityHarnessTests 与 apps/win/viewmodel analytics_parity.rs 逐字段对拍零差异"
+    ],
+    "pending_decisions": [],
+    "checkpoint": {
+      "branch": "feat/C289-model-normalizer-v2",
+      "head": "c5f51a316e85f75bdb484a0dad5f9b601a5251cf",
+      "snapshot": "5b83f0bc44c3053f1feb3b396fa91864cf1a76f30a337ae3b6bd9b5a3e8722d3"
+    },
+    "accepted": "52b809067ac2248a886f19a17d13dc9bdb58d6613af1a35cef42a986655e6345"
+  },
+  "target": {
+    "module": "config/pricing-catalog.json, scripts/gen-pricing-catalog.mjs, core/collector/crates/collector-domain, apps/macos/Sources/BruceOnboardingCore, apps/macos/Sources/BruceAppCore, apps/win/viewmodel",
+    "design_doc": "docs/devel/design/06-Agent用量分析与Token统计工作台.md",
+    "design_topic": "AgentAnalytics",
+    "design_version": {
+      "commit": "edf4c28f309a638d8c69b8446b4e0bd79af04c43",
+      "date": "2026-12-25"
+    }
+  },
+  "related": [
+    {
+      "id": "C070",
+      "reason": "确立 ModelNormalizer 规范键基础规则与不做跨型号误合并原则"
+    },
+    {
+      "id": "C282",
+      "reason": "此前仅针对价格目录内模型剥离冒号部署标签，未覆盖连字符修饰词与目录外新模型"
+    },
+    {
+      "id": "C290",
+      "reason": "配套设置页模型用量 L1 双栏重设计，消费升级后的规范归并结果"
+    }
+  ],
+  "why": "多代理与中转渠道为同一底层模型追加大小写、空格/下划线、云平台点前缀及 cloud/fast/tiered/free/high 等部署加速后缀（含尚未入价格目录的新模型如 glm-5.4:cloud、gpt-6.3-astra-fast），旧规则仅做目录内冒号截断，导致同一模型在排行与时序中分裂且部分变体漏命单价。",
+  "not_doing": [
+    "不调整设置页时序趋势图与模型排行卡片 UI 布局（归 C290 独立验收）",
+    "不做跨型号/跨版本模糊合并（如 claude-opus-5-5 与 5-6、gpt-5.4 与 gpt-5.4-mini、llama3:8b 与 llama3:70b 严格保持独立）",
+    "不对未标 listed: false 或未显式声明 aliasOf 的目录模型做硬编码别名折叠"
+  ],
+  "changes": [
+    {
+      "scope": "价格目录显式别名字段 aliasOf（config/pricing-catalog.json、collector-domain、BruceOnboardingCore、Windows model_catalog）",
+      "before": "listed: false 条目（如 deepseek-flash）只参与采集端计价，客户端无显式别名声明，仍独立按 raw key 展示",
+      "after": "CatalogModel 新增可选 aliasOf 字段并纳入 pricingValidate 校验（仅允许 listed: false 条目指向同目录中已 listed 的目标且禁止链式/环状引用）；deepseek-flash 显式声明 aliasOf: deepseek-v4-flash；Swift 生成器/热更新解析与 Windows model_catalog 同步导出 aliasMap",
+      "impact": "config/pricing-catalog.json、gen-pricing-catalog.mjs、collector-domain/pricing.rs、BruceOnboardingCore、apps/win/viewmodel/model_catalog.rs"
+    },
+    {
+      "scope": "ModelNormalizer v2 四阶段归并管道（Swift 与 Windows Rust 逐条镜像）",
+      "before": "仅处理小写、截 `[`、截 `/`、目录内精确命中截 `:`、8/4 位日期与 `-latest`；无法处理空格/下划线、云平台点前缀、`(...)` 修饰词、目录外冒号路由标签、连字符部署/加速/分档后缀、点/横杠版本号差异及未知渠道后缀",
+      "after": "实现四阶段确定性幂等归并：1) 文本与通道清洗（大小写、仅含修饰词的尾部 `(...)`、`[...]`、`/` 与已知云平台点前缀、`@`、空白/下划线归一，保留 Orchestrator (Neon) 等含型号身份词的括号）；2) 冒号标签分类（保留参数规模如 :8b/:70b/:8x7b 并收敛量化后缀，剥离一切非参数部署路由标签如 :cloud/:fast/:free/:0，无论是否入目录）；3) 从右向左迭代剥离日期/部署/路由/加速/推理强度修饰词，带目录精确命中短路、显式 aliasOf 映射、短名护栏（保护 mistral-medium）及版本点/横杠规范化（目录内按目录规范写法，目录外 claude-* 保留 `-` 其余统一 `.`）；4) 目录最长连字符边界前缀锚定（带型号身份词防线，兜底 -cpass/-hk/-aws 等自定义渠道尾标且绝不吞并 -mini/-lite/-flash/-pro 等独立型号）",
+      "impact": "BruceAppCore/ModelNormalizer.swift、apps/win/viewmodel/src/analytics.rs、WorkbenchAnalytics 及全部跨端对拍产物"
+    },
+    {
+      "scope": "Rust 采集端计价归一化联动（core/collector/crates/collector-domain/src/pricing.rs）",
+      "before": "PricingTable::normalize_model_name 仅处理小写、`[`、`/`，空格/下划线、云点前缀、点横杠版本号变体无法命中单价",
+      "after": "升级采集端前置清洗与连字符边界/点横杠版本匹配（防止反向前缀误命中不同定位档位），使归并后的各类写法变体稳定继承基准单价",
+      "impact": "core/collector 计价引擎与 pricing 单测"
+    }
+  ],
+  "design": {
+    "modified": true,
+    "rule_diff": {
+      "before": "design/06 §4.1 仅定义 6 条线性清洗规则与目录内精确冒号截断（C070 / C282），不含 aliasOf 与四阶段修饰词/边界锚定规范",
+      "after": "design/06 §4.1 升级为 ModelNormalizer v2 四阶段归并规范（含参数/部署冒号分类、迭代修饰词剥离与短名护栏、claude-* 保留连字符其余统一小数点的版本口径、目录最长边界锚定身份词防线，以及仅限 listed:false 且显式声明 aliasOf 的别名归并）"
+    }
+  },
+  "verification": {
+    "result": true,
+    "run_id": "local-20261225-161102",
+    "user_quote": "合并到本地主分支，清理掉分支，以及打包产生的临时文件和缓存文件以及旧的安装包，备份的也清理掉。",
+    "signoff": "sivan (AI代签)",
+    "signoff_run_id": "local-20261225-161102",
+    "checks": [
+      {
+        "item": "全量自动化验证与跨端对拍",
+        "true_if": "zsh scripts/verify-local.sh 退出码 0（含 Rust fmt/test/clippy、Windows viewmodel 与 analytics_parity 逐字段对拍、Swift build 与全部 XCTest、gen-pricing-catalog --check、顶层 Node 契约测试）且 node --test apps/win/tests/frontend.test.mjs 全绿",
+        "false_if": "任一构建、单测、clippy、对拍或脚本自检失败",
+        "evidence": "2026-12-25 16:11 执行 zsh scripts/verify-local.sh + node --test apps/win/tests/frontend.test.mjs 退出码 0（日志 local/C289-verify-local.log，末行「Bruce 本地验证全部通过」+ 142/142）：Rust fmt/test/clippy -D warnings（core/collector、apps/win/viewmodel 含 analytics_parity.rs、apps/win/src-tauri 含 workbench_analytics_coverage.rs）、Swift build 与全部 20 个 testTarget（PanelViewModelHarnessTests 76 项、PanelParityHarnessTests 通过）、gen-pricing-catalog --check（103 listed rows）、顶层 Node 契约 37/37 与 Windows 前端测试 142/142 全绿。",
+        "result": true
+      },
+      {
+        "item": "ModelNormalizer v2 四阶段归并、不误合并与幂等性",
+        "true_if": "Swift 与 Windows Rust 同步单测验证：DeepSeek-V4.1-Flash 大小写/空格/下划线/:1214-cloud/-cloud-fast/-hk-vip 归并至 deepseek-v4.1-flash；gemini-4-hydrogen-tiered 归并至 gemini-4-hydrogen；未入目录新模型 GLM-5.4/glm-5-4/glm-5.4:cloud/glm-5.4-fast-1214 归并至 glm-5.4；claude-opus-5.5 归并至 claude-opus-5-5；未入目录 claude-opus-6.1 保留 claude-opus-6-1；llama3:8b/70b、claude-opus-5-5/5-6、gpt-5.4/gpt-5.4-mini、deepseek-v4.1-flash/deepseek-v4.1-flash-lite、mistral-medium、Orchestrator (Neon) 严格不误合并；所有用例满足 f(f(x)) == f(x)",
+        "false_if": "任一归并用例未收敛、出现跨型号/跨版本误合并、或双端结果不一致",
+        "evidence": "Swift PanelViewModelHarnessTests.modelNormalizerCanonicalKeyContracts 与 Windows apps/win/viewmodel analytics::tests::canonical_key_strips_channel_snapshot_and_marker_but_never_aliases 逐条断言上述全部正反用例及 f(f(x)) == f(x) 幂等性，均通过；PanelParityHarnessTests 与 analytics_parity.rs 逐字段对拍零差异。",
+        "result": true
+      },
+      {
+        "item": "listed: false + aliasOf 显式别名与 pricingValidate 校验",
+        "true_if": "deepseek-flash（listed: false + aliasOf: deepseek-v4-flash）在 Swift 与 Rust 双端均归并至 deepseek-v4-flash 且展示名取 DeepSeek V4 Flash；未声明 aliasOf 的 listed: false 条目（如 claude-mythos-5-2）保持自身规范键；pricingValidate 拦截 listed: true 声明 aliasOf、指向不存在/非 listed 目标及链式别名",
+        "false_if": "aliasOf 未生效、误合并未声明 aliasOf 的条目、或 pricingValidate 漏放非法 aliasOf",
+        "evidence": "config/pricing-catalog.json 为 deepseek-flash 添加 aliasOf: deepseek-v4-flash；gen-pricing-catalog.mjs 同步生成 builtinModelAliases 并通过 --check；Swift/Rust 单测断言 deepseek-flash 与 deepseek-flash-cloud → deepseek-v4-flash（DeepSeek V4 Flash）、claude-mythos-5-2 保持不变、model_catalog 热更新同步 aliases()；collector-domain pricing::tests::c289_catalog_validates_alias_of_rules 实测拦截 listed:true/缺失目标/链式引用全部通过。",
+        "result": true
+      },
+      {
+        "item": "采集端计价联动与相邻功能不回归",
+        "true_if": "Rust collector PricingTable 对 DeepSeek V4.1 Flash、deepseek_v4.1_flash、deepseek-v4.1-flash-cloud-fast、claude-opus-5.5、us.anthropic.claude-opus-5-5-20251101-v1:0 命中精确基准单价，且不将未入库轻量档（如 gpt-5.4-lite/deepseek-v4.1-flash-lite）误套高价主模型单价；原有设置页价格展示行集与计价契约不回归",
+        "false_if": "变体漏命单价、发生跨定位档错价、或既有计价/价格同步单测回归",
+        "evidence": "collector-domain pricing::tests::c289_pricing_resolves_normalized_variants_without_cross_tier_leak 与既有 pricing/rate_class/cline_pass 全套单测通过；model_catalog::tests::catalog_rows_are_the_listed_collector_rows 与 PricingCatalogSyncHarnessTests 确认展示行集仍为 103 listed rows 不回归。",
+        "result": true
+      }
+    ]
+  },
+  "sync": {
+    "design_pinned": true,
+    "commit": "043cbcd4",
+    "tag": ""
+  },
+  "seal": {
+    "contract": 1,
+    "status": "closed",
+    "at": "2026-12-25",
+    "rejections": 0,
+    "digest": "22b7e720b02de77326ae0e640704aa768023a0ed0ced945663e4e973aba61cb6"
+  },
+  "gate": {
+    "tool": "adflow-verify",
+    "version": "1.11.0",
+    "ran_at": "2026-12-25",
+    "exit_code": 0,
+    "from_status": "verified",
+    "target_status": "closed",
+    "signed_quote": "合并到本地主分支，清理掉分支，以及打包产生的临时文件和缓存文件以及旧的安装包，备份的也清理掉。",
+    "signed_rejection_count": 0,
+    "input_digest": "c68ff106572f11af46d95ab2f696b63aa2e56ce6551aa6647382a6ff34f9b808",
+    "snapshot": "23756919dfa6c5744994d1de486b9123569c62f96c0550dbd9389782e4b45620"
+  }
+}
