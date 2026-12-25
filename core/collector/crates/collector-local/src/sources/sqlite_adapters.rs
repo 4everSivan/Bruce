@@ -17,7 +17,6 @@ use collector_domain::{
 use collector_runtime::CancellationToken;
 use rusqlite::types::ValueRef;
 use rusqlite::Connection;
-use rusqlite::OpenFlags;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use sha2::{Digest, Sha256};
@@ -33,10 +32,7 @@ fn sqlite_error(window: &CollectionWindow, message: &str) -> SourceScan {
 
 #[cfg(test)]
 fn open_read_only(path: &Path) -> rusqlite::Result<Connection> {
-    Connection::open_with_flags(
-        path,
-        OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_URI,
-    )
+    collector_sqlite::open_read_only(path, std::time::Duration::from_millis(250))
 }
 
 fn sqlite_schema_error(message: impl Into<String>) -> SourceScanError {
@@ -908,13 +904,9 @@ fn scan_zcode_requests(
     if !path.is_file() {
         return Ok(RequestRows::default());
     }
-    let connection = Connection::open_with_flags(
-        path,
-        OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX,
-    )
-    .map_err(|_| sqlite_query_error("zcode request log open failed"))?;
-    // C257: 外部应用正在写库时短暂等待，避免瞬时锁冲突被误报为读取失败。
-    let _ = connection.busy_timeout(std::time::Duration::from_millis(250));
+    // C257/C286: 统一走 collector_sqlite::open_read_only，避免瞬时锁冲突被误报为读取失败。
+    let connection = collector_sqlite::open_read_only(path, std::time::Duration::from_millis(250))
+        .map_err(|_| sqlite_query_error("zcode request log open failed"))?;
     let cutoff = request_log_cutoff_millis(window.now.timestamp_millis());
     let optional_columns = ZCodeOptionalColumns::detect(&connection)?;
     let optional_projection = optional_columns.projection();

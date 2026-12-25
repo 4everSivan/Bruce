@@ -199,7 +199,7 @@ name = "collector-history"
 version = "0.1.0"
 dependencies = [
  "collector-domain",
- "collector-secure-fs",
+ "collector-sqlite",
  "rusqlite",
  "serde_json",
 ]
@@ -211,6 +211,7 @@ dependencies = [
  "collector-domain",
  "collector-runtime",
  "collector-secure-fs",
+ "collector-sqlite",
  "memchr",
  "rusqlite",
  "ruzstd",
@@ -255,7 +256,7 @@ name = "collector-request-log"
 version = "0.1.0"
 dependencies = [
  "collector-domain",
- "collector-secure-fs",
+ "collector-sqlite",
  "rusqlite",
  "serde",
  "serde_json",
@@ -268,6 +269,14 @@ version = "0.1.0"
 [[package]]
 name = "collector-secure-fs"
 version = "0.1.0"
+
+[[package]]
+name = "collector-sqlite"
+version = "0.1.0"
+dependencies = [
+ "collector-secure-fs",
+ "rusqlite",
+]
 
 [[package]]
 name = "core-foundation-sys"

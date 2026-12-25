@@ -1,15 +1,16 @@
 #![deny(unsafe_code)]
 
-//! Request-log connection lifecycle and schema-version handling (C053 split).
+//! Request-log connection lifecycle and schema-version handling (C053 split, C286 `collector-sqlite`).
 
-use collector_secure_fs::{restrict_database_files, restrict_directory};
+use collector_sqlite::{
+    open_in_memory, open_owned_wal, open_read_only, schema_version, DEFAULT_BUSY_TIMEOUT,
+};
 use rusqlite::Connection;
 use std::path::Path;
 
 use crate::error::RequestLogError;
 use crate::schema::{
-    ensure_schema, schema_version, BUSY_TIMEOUT, LEGACY_SCHEMA_VERSION_V1,
-    LEGACY_SCHEMA_VERSION_V2, SCHEMA_VERSION,
+    ensure_schema, LEGACY_SCHEMA_VERSION_V1, LEGACY_SCHEMA_VERSION_V2, SCHEMA_VERSION,
 };
 
 pub struct RequestLogStore {
@@ -20,24 +21,13 @@ pub struct RequestLogStore {
 
 impl RequestLogStore {
     pub fn open(path: &Path) -> Result<Self, RequestLogError> {
-        if let Some(parent) = path.parent() {
-            if !parent.as_os_str().is_empty() {
-                std::fs::create_dir_all(parent)?;
-                restrict_directory(parent);
-            }
-        }
-        let connection = Connection::open(path)?;
-        connection.busy_timeout(BUSY_TIMEOUT)?;
-        connection.pragma_update(None, "journal_mode", "WAL")?;
-        restrict_database_files(path);
+        let connection = open_owned_wal(path, DEFAULT_BUSY_TIMEOUT)?;
         let (schema_version, migrated) = ensure_schema(&connection)?;
-        let store = Self {
+        Ok(Self {
             connection,
             schema_version,
             migrated,
-        };
-        restrict_database_files(path);
-        Ok(store)
+        })
     }
 
     /// Read-only open for the Bridge query path: never creates the database,
@@ -45,11 +35,7 @@ impl RequestLogStore {
     /// supported for reads with `provider_id` (and v1 `timing_source`) projected
     /// as NULL.
     pub fn open_read_only(path: &Path) -> Result<Self, RequestLogError> {
-        let connection = Connection::open_with_flags(
-            path,
-            rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY | rusqlite::OpenFlags::SQLITE_OPEN_NO_MUTEX,
-        )?;
-        connection.busy_timeout(BUSY_TIMEOUT)?;
+        let connection = open_read_only(path, DEFAULT_BUSY_TIMEOUT)?;
         let version = schema_version(&connection)?;
         if version != SCHEMA_VERSION
             && version != LEGACY_SCHEMA_VERSION_V2
@@ -65,8 +51,7 @@ impl RequestLogStore {
     }
 
     pub fn open_in_memory() -> Result<Self, RequestLogError> {
-        let connection = Connection::open_in_memory()?;
-        connection.busy_timeout(BUSY_TIMEOUT)?;
+        let connection = open_in_memory(DEFAULT_BUSY_TIMEOUT)?;
         let (schema_version, migrated) = ensure_schema(&connection)?;
         Ok(Self {
             connection,
@@ -82,19 +67,6 @@ impl RequestLogStore {
     }
 
     pub fn schema_version(&self) -> Result<i64, RequestLogError> {
-        schema_version(&self.connection)
-    }
-
-    /// 写后重新收紧主库与 -wal/-shm 权限 (C257)。
-    pub(crate) fn restrict_sidecar_files(&self) {
-        let Ok(path) = self
-            .connection
-            .query_row("PRAGMA database_list", [], |row| row.get::<_, String>(2))
-        else {
-            return;
-        };
-        if !path.is_empty() {
-            restrict_database_files(Path::new(&path));
-        }
+        Ok(schema_version(&self.connection)?)
     }
 }

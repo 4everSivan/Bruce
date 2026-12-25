@@ -50,6 +50,15 @@ impl From<std::io::Error> for HistoryError {
     }
 }
 
+impl From<collector_sqlite::SqliteError> for HistoryError {
+    fn from(error: collector_sqlite::SqliteError) -> Self {
+        match error {
+            collector_sqlite::SqliteError::Io(io_err) => Self::Io(io_err),
+            collector_sqlite::SqliteError::Sqlite(sql_err) => Self::Sqlite(sql_err),
+        }
+    }
+}
+
 impl From<serde_json::Error> for HistoryError {
     fn from(error: serde_json::Error) -> Self {
         Self::Serialize(error)
