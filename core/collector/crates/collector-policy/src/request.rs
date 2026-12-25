@@ -13,6 +13,10 @@ use serde::Deserialize;
 use serde_json::{json, Map, Value};
 
 use crate::alerts::{decide, AlertState};
+use crate::coding_plans::{
+    attribute_model, resolve_plan_tier, validate_catalog as validate_coding_plan_catalog,
+    CodingPlanCatalogDecision,
+};
 use crate::pricing::{validate_catalog, CatalogDecision};
 use crate::quota::{annotate_services, merge, plan, provider_of_id, PlanInput, QuotaRunPolicy};
 use crate::refresh::{
@@ -27,7 +31,7 @@ pub const POLICY_SCHEMA_VERSION: u64 = 1;
 /// 请求上限: 与采集请求同为 4 MiB (正常请求只含 services, 约数 KB)。
 pub const MAX_POLICY_REQUEST_BYTES: usize = 4 * 1024 * 1024;
 
-const OPERATIONS: [&str; 11] = [
+const OPERATIONS: [&str; 14] = [
     "quotaPlan",
     "quotaMerge",
     "quotaAnnotate",
@@ -36,6 +40,9 @@ const OPERATIONS: [&str; 11] = [
     "backoff",
     "alertDecide",
     "pricingValidate",
+    "codingPlansValidate",
+    "codingPlanResolveTier",
+    "vendorAttributeModel",
     "updateDecide",
     "updateCatchup",
     "providerOfId",
@@ -132,6 +139,41 @@ struct PricingValidateRequest {
     /// 缺省取 domain 内置基线; 显式注入便于测试与双端对拍。
     #[serde(default)]
     builtin_updated_at: Option<String>,
+}
+
+/// T56: Coding Plan 目录校验/防降级 (远端清单 ↔ 内置基线)。
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct CodingPlansValidateRequest {
+    catalog: Value,
+    #[serde(default)]
+    builtin_updated_at: Option<String>,
+}
+
+/// T56: Coding Plan 档位自动识别 (R2.2)。
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct CodingPlanResolveTierRequest {
+    vendor_id: String,
+    #[serde(default)]
+    plan: Option<String>,
+    #[serde(default)]
+    catalog: Option<Value>,
+}
+
+/// T56: 声明式模型/Agent 归因匹配 (R2.1)。
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct VendorAttributeModelRequest {
+    #[serde(default)]
+    agent_id: Option<String>,
+    model: String,
+    #[serde(default)]
+    active_vendor_ids: Vec<String>,
+    #[serde(default)]
+    coding_plans: Option<Value>,
+    #[serde(default)]
+    pricing_catalog: Option<Value>,
 }
 
 /// C263: 软件更新纯决策 (清单可信 / 跳过恢复 / 本地追平)。
@@ -353,6 +395,111 @@ fn run(operation: &str, fields: Value) -> Result<Value, Failure> {
                 &baseline,
             )))
         }
+        "codingPlansValidate" => {
+            let request: CodingPlansValidateRequest = parse(fields)?;
+            let baseline = request.builtin_updated_at.unwrap_or_else(|| {
+                collector_domain::coding_plans::builtin_coding_plan_updated_at().to_owned()
+            });
+            Ok(coding_plan_decision_json(validate_coding_plan_catalog(
+                &request.catalog,
+                &baseline,
+            )))
+        }
+        "codingPlanResolveTier" => {
+            let request: CodingPlanResolveTierRequest = parse(fields)?;
+            let parsed_catalog = match request.catalog {
+                Some(raw) => {
+                    let bytes = serde_json::to_vec(&raw).map_err(|error| {
+                        Failure::new(
+                            "POLICY_INVALID_REQUEST",
+                            format!("codingPlanResolveTier.catalog 无效: {error}"),
+                        )
+                    })?;
+                    Some(
+                        collector_domain::coding_plans::CodingPlanCatalogFile::parse_and_validate(
+                            &bytes,
+                        )
+                        .map_err(|error| {
+                            Failure::new(
+                                "POLICY_INVALID_REQUEST",
+                                format!("codingPlanResolveTier.catalog 校验失败: {error}"),
+                            )
+                        })?,
+                    )
+                }
+                None => None,
+            };
+            let catalog = parsed_catalog.as_ref().unwrap_or_else(|| {
+                collector_domain::coding_plans::builtin_coding_plan_catalog_file()
+            });
+            let resolved = resolve_plan_tier(catalog, &request.vendor_id, request.plan.as_deref());
+            Ok(json!({
+                "matched": resolved.matched,
+                "vendorId": resolved.vendor_id,
+                "tierId": resolved.tier_id,
+                "tierName": resolved.tier_name,
+                "autoDetected": resolved.auto_detected,
+            }))
+        }
+        "vendorAttributeModel" => {
+            let request: VendorAttributeModelRequest = parse(fields)?;
+            let parsed_plans = match request.coding_plans {
+                Some(raw) => {
+                    let bytes = serde_json::to_vec(&raw).map_err(|error| {
+                        Failure::new(
+                            "POLICY_INVALID_REQUEST",
+                            format!("vendorAttributeModel.codingPlans 无效: {error}"),
+                        )
+                    })?;
+                    Some(
+                        collector_domain::coding_plans::CodingPlanCatalogFile::parse_and_validate(
+                            &bytes,
+                        )
+                        .map_err(|error| {
+                            Failure::new(
+                                "POLICY_INVALID_REQUEST",
+                                format!("vendorAttributeModel.codingPlans 校验失败: {error}"),
+                            )
+                        })?,
+                    )
+                }
+                None => None,
+            };
+            let parsed_pricing = match request.pricing_catalog {
+                Some(raw) => {
+                    let bytes = serde_json::to_vec(&raw).map_err(|error| {
+                        Failure::new(
+                            "POLICY_INVALID_REQUEST",
+                            format!("vendorAttributeModel.pricingCatalog 无效: {error}"),
+                        )
+                    })?;
+                    Some(
+                        collector_domain::pricing::CatalogFile::parse_and_validate(&bytes)
+                            .map_err(|error| {
+                                Failure::new(
+                                    "POLICY_INVALID_REQUEST",
+                                    format!(
+                                        "vendorAttributeModel.pricingCatalog 校验失败: {error}"
+                                    ),
+                                )
+                            })?,
+                    )
+                }
+                None => None,
+            };
+            let active_ids: BTreeSet<String> = request.active_vendor_ids.into_iter().collect();
+            let attributed = attribute_model(
+                request.agent_id.as_deref(),
+                &request.model,
+                &active_ids,
+                parsed_plans.as_ref(),
+                parsed_pricing.as_ref(),
+            );
+            Ok(json!({
+                "vendorId": attributed.vendor_id,
+                "matchedBy": attributed.matched_by,
+            }))
+        }
         "updateDecide" => {
             let request: UpdateDecideRequest = parse(fields)?;
             let clear_skip_on_catchup = request.local_version.as_deref().is_some_and(|local| {
@@ -428,6 +575,28 @@ fn pricing_decision_json(decision: CatalogDecision) -> Value {
             "accepted": false,
             "updatedAt": null,
             "modelCount": null,
+            "code": code,
+            "message": message,
+        }),
+    }
+}
+
+fn coding_plan_decision_json(decision: CodingPlanCatalogDecision) -> Value {
+    match decision {
+        CodingPlanCatalogDecision::Accept {
+            updated_at,
+            vendor_count,
+        } => json!({
+            "accepted": true,
+            "updatedAt": updated_at,
+            "vendorCount": vendor_count,
+            "code": null,
+            "message": null,
+        }),
+        CodingPlanCatalogDecision::Reject { code, message } => json!({
+            "accepted": false,
+            "updatedAt": null,
+            "vendorCount": null,
             "code": code,
             "message": message,
         }),

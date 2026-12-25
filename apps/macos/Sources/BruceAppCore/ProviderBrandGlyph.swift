@@ -3,10 +3,17 @@ import Foundation
 
 // MARK: - ProviderBrandGlyph
 
-/// 单个图形子路径 + 填充不透明度 (volcengine 的品牌图形含 50% 层次的辅助面)。
+/// 单个图形子路径 + 填充不透明度 + 奇偶填充标志 (volcengine 含 50% 辅助面, bailian/tencentcloud 含 evenodd)。
 package struct ProviderBrandGlyphShape {
     package let path: CGPath
     package let opacity: Double
+    package let eoFill: Bool
+
+    package init(path: CGPath, opacity: Double, eoFill: Bool = false) {
+        self.path = path
+        self.opacity = opacity
+        self.eoFill = eoFill
+    }
 }
 
 /// 订阅 Provider 品牌图形的解析与画布适配 (C026)。
@@ -65,7 +72,7 @@ package enum ProviderBrandGlyph {
                   let fitted = path.copy(using: &transform) else {
                 return nil
             }
-            resolved.append(ProviderBrandGlyphShape(path: fitted, opacity: shape.opacity))
+            resolved.append(ProviderBrandGlyphShape(path: fitted, opacity: shape.opacity, eoFill: shape.eoFill))
         }
         return resolved.isEmpty ? nil : resolved
     }

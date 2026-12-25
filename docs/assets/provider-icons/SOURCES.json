@@ -86,6 +86,36 @@
       "library": "Simple Icons",
       "license": "CC0-1.0",
       "url": "https://cdn.simpleicons.org/ollama"
+    },
+    "bailian": {
+      "file": "bailian.svg",
+      "library": "LobeHub Static SVG (@lobehub/icons-static-svg)",
+      "license": "MIT",
+      "url": "https://unpkg.com/@lobehub/icons-static-svg@latest/icons/bailian.svg"
+    },
+    "minimax": {
+      "file": "minimax.svg",
+      "library": "theSVG (Iconify set: thesvg)",
+      "license": "MIT",
+      "url": "https://api.iconify.design/thesvg/minimax.svg"
+    },
+    "tencent": {
+      "file": "tencentcloud.svg",
+      "library": "LobeHub Static SVG (@lobehub/icons-static-svg)",
+      "license": "MIT",
+      "url": "https://unpkg.com/@lobehub/icons-static-svg@latest/icons/tencentcloud.svg"
+    },
+    "copilot": {
+      "file": "githubcopilot.svg",
+      "library": "Simple Icons (Iconify set: simple-icons)",
+      "license": "CC0-1.0",
+      "url": "https://api.iconify.design/simple-icons/githubcopilot.svg"
+    },
+    "cursor": {
+      "file": "cursor.svg",
+      "library": "Simple Icons (Iconify set: simple-icons)",
+      "license": "CC0-1.0",
+      "url": "https://api.iconify.design/simple-icons/cursor.svg"
     }
   },
   "agent_icons": {

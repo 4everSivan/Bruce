@@ -184,7 +184,13 @@ fn policy_schemas_cover_alert_decide() {
             .any(|case| { case["properties"]["operation"]["const"] == "alertDecide" }),
         "policy-request 缺 alertDecide"
     );
-    for operation in ["pricingValidate", "updateDecide"] {
+    for operation in [
+        "pricingValidate",
+        "codingPlansValidate",
+        "codingPlanResolveTier",
+        "vendorAttributeModel",
+        "updateDecide",
+    ] {
         assert!(
             cases
                 .iter()
@@ -195,7 +201,14 @@ fn policy_schemas_cover_alert_decide() {
 
     let response = schema("policy-response-v1.schema.json");
     let operations = strings(&response["properties"]["operation"]["enum"]);
-    for operation in ["alertDecide", "pricingValidate", "updateDecide"] {
+    for operation in [
+        "alertDecide",
+        "pricingValidate",
+        "codingPlansValidate",
+        "codingPlanResolveTier",
+        "vendorAttributeModel",
+        "updateDecide",
+    ] {
         assert!(operations.contains(&operation.to_owned()));
     }
     let results = response["properties"]["result"]["oneOf"]

@@ -19,6 +19,9 @@
         "backoff",
         "alertDecide",
         "pricingValidate",
+        "codingPlansValidate",
+        "codingPlanResolveTier",
+        "vendorAttributeModel",
         "updateDecide",
         "updateCatchup",
         "providerOfId",
@@ -88,6 +91,39 @@
             "modelCount": { "type": ["integer", "null"] },
             "code": { "type": ["string", "null"] },
             "message": { "type": ["string", "null"] }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["accepted", "updatedAt", "vendorCount", "code", "message"],
+          "properties": {
+            "accepted": { "type": "boolean" },
+            "updatedAt": { "type": ["string", "null"] },
+            "vendorCount": { "type": ["integer", "null"] },
+            "code": { "type": ["string", "null"] },
+            "message": { "type": ["string", "null"] }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["matched", "vendorId", "tierId", "tierName", "autoDetected"],
+          "properties": {
+            "matched": { "type": "boolean" },
+            "vendorId": { "type": "string" },
+            "tierId": { "type": ["string", "null"] },
+            "tierName": { "type": ["string", "null"] },
+            "autoDetected": { "type": "boolean" }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["vendorId", "matchedBy"],
+          "properties": {
+            "vendorId": { "type": ["string", "null"] },
+            "matchedBy": { "enum": ["agent", "pricingCatalogVendor", "modelPrefix", "unattributed"] }
           }
         },
         {

@@ -20,6 +20,10 @@ struct ProviderBrandBadge: View {
     /// 配置弹窗标题 20pt; 圆角与首字母字号按比例缩放, 15pt 保持既有定稿值。
     var size: CGFloat = 15
 
+    /// 远端动态新增未内置供应商时的声明品牌色兜底 (T56, design/18 R1.4)。
+    var fallbackLightHex: String? = nil
+    var fallbackDarkHex: String? = nil
+
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.theme) private var theme
 
@@ -47,7 +51,7 @@ struct ProviderBrandBadge: View {
                 // 图形已按目标尺寸适配; Path 自身即 Shape, 直接按子路径不透明度填充。
                 ForEach(Array(shapes.enumerated()), id: \.offset) { _, shape in
                     Path(shape.path)
-                        .fill(glyphColor)
+                        .fill(glyphColor, style: FillStyle(eoFill: shape.eoFill))
                         .opacity(shape.opacity)
                 }
             }
@@ -64,17 +68,15 @@ struct ProviderBrandBadge: View {
         nothingBrandColor.opacity(colorScheme == .dark ? 0.16 : 0.12)
     }
 
-    private var brandColor: Color {
-        Color(hex: ProviderBrandPalette.hex(for: providerID))
-    }
-
-    /// Nothing 分支深色兜底: grok #111111 / zhipu #2D2D2D / cline #18181b
-    /// 在深色表面不可读, 退回 secondary 灰; grokBot 保持纯白球体 #FFFFFF。
+    /// Nothing 分支深色兜底 + 远端新增供应商动态品牌色回落 (T56, R1.4)。
     private var nothingBrandColor: Color {
-        if colorScheme == .dark,
-           let darkHex = ProviderBrandPalette.nothingDarkHex(for: providerID) {
-            return Color(hex: darkHex)
-        }
-        return brandColor
+        Color(
+            hex: ProviderBrandPalette.resolvedHex(
+                for: providerID,
+                isDark: colorScheme == .dark,
+                fallbackLightHex: fallbackLightHex,
+                fallbackDarkHex: fallbackDarkHex
+            )
+        )
     }
 }

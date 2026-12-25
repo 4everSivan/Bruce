@@ -555,7 +555,7 @@
       "depends_on": []
     },
     "T56": {
-      "status": "pending",
+      "status": "in_progress",
       "title": "供应商 Coding Plan 目录契约、品牌图标资产与双表热同步基座",
       "version": "0.21.0",
       "branch": "feat/T56-coding-plan-catalog-extensibility",

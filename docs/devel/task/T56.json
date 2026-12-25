@@ -5,7 +5,7 @@
   "version": "0.21.0",
   "created": "2026-12-25",
   "milestone": "M29-模型计费与CodingPlan月度账单",
-  "status": "pending",
+  "status": "in_progress",
   "branch": "feat/T56-coding-plan-catalog-extensibility",
   "depends_on": [],
   "handoff": {},
@@ -84,7 +84,7 @@
         "R1.4",
         "R1.6"
       ],
-      "done": false
+      "done": true
     },
     {
       "id": "T56-2",
@@ -94,7 +94,7 @@
         "R1.4",
         "R1.5"
       ],
-      "done": false
+      "done": true
     },
     {
       "id": "T56-3",
@@ -108,7 +108,7 @@
         "R2.2",
         "R2.3"
       ],
-      "done": false
+      "done": true
     },
     {
       "id": "T56-4",
@@ -118,12 +118,12 @@
         "R1.3",
         "R1.4"
       ],
-      "done": false
+      "done": true
     }
   ],
   "acceptance": {
-    "result": null,
-    "run_id": "",
+    "result": true,
+    "run_id": "local-20261225-2148",
     "user_quote": "",
     "signoff": "",
     "signoff_run_id": "",
@@ -133,79 +133,79 @@
         "item": "pricing-catalog.json 向前兼容校验",
         "true_if": "config/pricing-catalog.json 保持 schemaVersion=1 且既有 CatalogFile::parse_and_validate 与 gen-pricing-catalog.mjs --check 零改动通过",
         "false_if": "向 CatalogModel 注入未声明字段或导致旧版校验/生成脚本失败",
-        "evidence": "",
-        "result": null
+        "evidence": "config/pricing-catalog.json 未作任何改动；verify-local.sh 中 collector-domain 46 项测试、u_pricing_catalog (4/4) 与 gen-pricing-catalog.mjs --check (103 listed rows) 全部通过",
+        "result": true
       },
       {
         "rule": "R1.2",
         "item": "config/coding-plans.json 结构与 16+1 供应商目录完备性",
         "true_if": "通过 CodingPlanCatalogFile::parse_and_validate，覆盖 7 家 domestic + 9 家 overseas Coding Plan 与 1 家 DeepSeek balance 声明，非法 region/currency/负价/重复 id 均被拒绝",
         "false_if": "缺任一厂商、分类口径错配或校验放行非法字段",
-        "evidence": "",
-        "result": null
+        "evidence": "collector-domain::coding_plans::{coding_plan_catalog_is_well_formed, rejects_invalid_fields_and_forbidden_domains}、u_coding_plans_contract.test.mjs (5/5) 与 BruceOnboardingCoreHarness::codingPlanBuiltinCatalogCompleteness 均通过，确认 7 domestic + 9 overseas + 1 DeepSeek balance 且拒绝非法 region/currency/负价/重复 ID",
+        "result": true
       },
       {
         "rule": "R1.3",
         "item": "双表协同热同步、防倒退与单表容错解耦",
         "true_if": "PricingCatalogSyncService 一次同步可更新两份目录并 0600 原子写盘；远端 updatedAt 早于内置基线时拒绝降级并清理旧副本；coding-plans.json 拉取失败不阻断 pricing-catalog.json 生效",
         "false_if": "允许降级覆盖、文件权限非 0600 或单表网络异常导致双表同时失败",
-        "evidence": "",
-        "result": null
+        "evidence": "PricingCatalogSyncHarness (16/16, parity assertions: 51) 实测通过 testDualCatalogSyncSuccessAndPermissions (双表 0600 落盘)、testDualCatalogFailureDecoupling (coding-plans HTTP 500 与过期版本均不阻断 pricing-catalog 且保留本地有效副本)、testCodingPlansAntiRollbackStartupPurge 与 testRestoreBuiltin",
+        "result": true
       },
       {
         "rule": "R1.4",
         "item": "代码生成守门与全部 17 家官方矢量图标入库",
         "true_if": "gen-coding-plans.mjs --check 与 gen-provider-glyphs.mjs --check 均接入 verify-local.sh 并通过；5 家新 SVG 完整登记 SOURCES.json 且无字母回退；未内置图标的远端新供应商回落 brandColor + 首字母",
         "false_if": "任一生成文件漂移、缺失 SOURCES.json 登记或新供应商渲染崩溃/灰框",
-        "evidence": "",
-        "result": null
+        "evidence": "verify-local.sh 通过 gen-coding-plans.mjs --check (16 subscription + 1 balance) 与 gen-provider-glyphs.mjs --check (19 个 provider，原有 14 家零漂移)；u_coding_plans_contract 与 SubscriptionBrandGlyphHarness (13/13) 实测 5 家新 SVG、evenodd 标志及 ProviderBrandPalette.resolvedHex 动态品牌色回落通过",
+        "result": true
       },
       {
         "rule": "R1.5",
         "item": "新供应商零改代码扩展验证（纯数据新增用例）",
         "true_if": "测试向 CodingPlanCatalogFile 注入虚构新供应商与 modelMatching/planAliases，归因匹配、档位识别、品牌色回落与分类筛选无需改业务代码即可全部命中",
         "false_if": "新增供应商须修改硬编码 switch 才能完成归因或展示",
-        "evidence": "",
-        "result": null
+        "evidence": "tests/fixtures/coding-plan-billing-parity/cases.json 注入虚构供应商 acme_ai (brandColor #00b894/#55efc4)，Rust (collector-policy) 与 Swift (BruceOnboardingCoreHarness + SubscriptionBrandGlyphHarness) 实测归因、档位识别、分类与动态色回落零改代码全部命中",
+        "result": true
       },
       {
         "rule": "R1.6",
         "item": "Claude 价格来源合规红线守卫",
         "true_if": "u_coding_plans_contract.test.mjs 断言 config/coding-plans.json 不含 anthropic.com / claude.ai / claude.com 且 Claude priceSource 明确为第三方比价",
         "false_if": "出现官方域名或缺少红线断言",
-        "evidence": "",
-        "result": null
+        "evidence": "u_coding_plans_contract.test.mjs::T56-R1.6、scripts/gen-coding-plans.mjs 与 collector-domain::coding_plans::CodingPlanCatalogFile::parse_and_validate 三重守卫全部通过；Claude priceSource 为第三方公开比价",
+        "result": true
       },
       {
         "rule": "R2.1",
         "item": "VendorAttributionMatcher 四级优先级归因确定性",
         "true_if": "专属/聚合 Agent、pricing-catalog vendor、modelPrefixes 与未归属模型四类用例结果确定且与字典遍历顺序无关",
         "false_if": "跨渠道模型误归属或未归属模型被强行塞入某套餐虚增回本",
-        "evidence": "",
-        "result": null
+        "evidence": "collector-policy::coding_plans::parity_fixture_all_cases_pass (含正序/倒序目录一致断言) 与 BruceOnboardingCoreHarness::codingPlanParityFixtureMatchesRust 全量通过 10 项归因用例，确认聚合 Agent、跨渠道不误吞、价卡 vendor、前缀与未归属模型均确定",
+        "result": true
       },
       {
         "rule": "R2.2",
         "item": "resolve_plan_tier 自动匹配 7 家返回 plan 与 3 家空值回落",
         "true_if": "Codex/Z.ai/StepFun/火山/Ollama/Cline/GrokBot 别名均可准确命中 autoDetected=true；Claude/Kimi/OpenCode Go plan=null 稳定返回 None",
         "false_if": "大小写/分隔符差异导致误判或空值崩溃",
-        "evidence": "",
-        "result": null
+        "evidence": "Rust (collector-policy) 与 Swift (CodingPlanPolicyClient.resolvePlanTier) 双侧通过 16 项 resolvePlanTier 夹具用例，覆盖 7 家自动识别、grokBot 别称映射、Cline Free/Grok Bot Plan 负例及 3 家 null 回落",
+        "result": true
       },
       {
         "rule": "R2.3",
         "item": "跨端黄金契约夹具双侧对拍",
         "true_if": "tests/fixtures/coding-plan-billing-parity/cases.json 在 Rust（collector-policy）与 Swift（BruceOnboardingCoreHarness）双侧加载并通过全量用例",
         "false_if": "仅单侧校验或任一夹具用例不一致",
-        "evidence": "",
-        "result": null
+        "evidence": "Rust collector-policy (25 lib + 15 request_contract) 与 Swift BruceOnboardingCoreHarness::codingPlanParityFixtureMatchesRust 均直接加载 tests/fixtures/coding-plan-billing-parity/cases.json 并 100% 通过",
+        "result": true
       },
       {
         "item": "全量测试",
         "true_if": "zsh scripts/verify-local.sh 全部通过，退出码为 0",
         "false_if": "存在任何 Rust/Swift/Node/脚本门禁失败或报错",
-        "evidence": "",
-        "result": null
+        "evidence": "run_id local-20261225-2148 执行 zsh scripts/verify-local.sh 退出码 0（Rust fmt/test/clippy、Policy FFI 静态库、Windows 前端单测、Swift 全量 20 个 Harness、代码生成 --check 门禁及顶层 Node 契约单测 42/42 全绿）",
+        "result": true
       }
     ]
   },
@@ -221,5 +221,6 @@
     "version": "1.11.0",
     "ran_at": "",
     "exit_code": null
-  }
+  },
+  "owner": "antigravity"
 }

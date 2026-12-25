@@ -39,7 +39,11 @@ extension ProviderBrandGlyph {
             for shape in shapes {
                 context.addPath(shape.path)
                 context.setFillColor(NSColor.white.withAlphaComponent(CGFloat(shape.opacity)).cgColor)
-                context.fillPath()
+                if shape.eoFill {
+                    context.fillPath(using: .evenOdd)
+                } else {
+                    context.fillPath()
+                }
             }
             return true
         }

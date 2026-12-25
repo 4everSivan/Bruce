@@ -437,3 +437,56 @@ fn provider_of_id_normalizes_service_ids() {
         assert_eq!(response["result"]["provider"], expected, "id={id}");
     }
 }
+
+/// T56: Coding Plan 目录校验/防降级、档位识别与声明式模型归因经共享策略入口。
+#[test]
+fn coding_plan_policy_operations_follow_contract() {
+    let valid_catalog =
+        serde_json::to_value(collector_domain::coding_plans::builtin_coding_plan_catalog_file())
+            .unwrap();
+
+    let accepted = call(&json!({
+        "schemaVersion": 1,
+        "operation": "codingPlansValidate",
+        "catalog": valid_catalog,
+        "builtinUpdatedAt": "2026-12-25.1",
+    }));
+    assert_eq!(accepted["status"], "success", "{accepted}");
+    assert_eq!(accepted["result"]["accepted"], true);
+    assert_eq!(accepted["result"]["vendorCount"], 17);
+
+    let rolled_back = call(&json!({
+        "schemaVersion": 1,
+        "operation": "codingPlansValidate",
+        "catalog": valid_catalog,
+        "builtinUpdatedAt": "2099-01-01.1",
+    }));
+    assert_eq!(rolled_back["status"], "success", "{rolled_back}");
+    assert_eq!(rolled_back["result"]["accepted"], false);
+    assert_eq!(
+        rolled_back["result"]["code"],
+        "CODING_PLANS_OLDER_THAN_BUILTIN"
+    );
+
+    let tier = call(&json!({
+        "schemaVersion": 1,
+        "operation": "codingPlanResolveTier",
+        "vendorId": "stepfun",
+        "plan": "Token-Plus-月付-官方原价",
+    }));
+    assert_eq!(tier["status"], "success", "{tier}");
+    assert_eq!(tier["result"]["matched"], true);
+    assert_eq!(tier["result"]["tierId"], "plus");
+    assert_eq!(tier["result"]["autoDetected"], true);
+
+    let attributed = call(&json!({
+        "schemaVersion": 1,
+        "operation": "vendorAttributeModel",
+        "agentId": "opencode",
+        "model": "glm-5.4",
+        "activeVendorIds": ["opencodeGo"],
+    }));
+    assert_eq!(attributed["status"], "success", "{attributed}");
+    assert_eq!(attributed["result"]["vendorId"], "opencodeGo");
+    assert_eq!(attributed["result"]["matchedBy"], "agent");
+}

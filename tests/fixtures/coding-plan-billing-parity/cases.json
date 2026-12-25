@@ -1,0 +1,290 @@
+{
+  "description": "T56 黄金契约夹具 (design/18 R1.2/R1.3/R1.5/R2.1/R2.2/R2.3): Rust (collector-policy) 与 Swift (BruceOnboardingCoreHarness) 双侧对拍 Coding Plan 目录校验、防降级、档位自动识别与声明式四级归因。",
+  "syntheticVendor": {
+    "id": "acme_ai",
+    "displayName": "Acme AI",
+    "region": "overseas",
+    "currency": "USD",
+    "billingKind": "subscription",
+    "integratedProviderId": "acme",
+    "aliasProviderIds": ["acmeBot"],
+    "brandIconId": "acme_custom_missing_glyph",
+    "brandColor": {
+      "light": "#00b894",
+      "dark": "#55efc4"
+    },
+    "modelMatching": {
+      "vendors": ["Acme Labs"],
+      "modelPrefixes": ["acme-", "ac-"],
+      "agentIds": ["acme-cli"]
+    },
+    "planAliases": {
+      "starter": ["starter", "acme_starter"],
+      "enterprise": ["enterprise", "acme_ent", "acme enterprise"]
+    },
+    "quotaRule": "月度共享池",
+    "priceSource": "第三方公开比价",
+    "tiers": [
+      {
+        "id": "starter",
+        "name": "Starter",
+        "monthly": 15,
+        "annualMonthly": 12,
+        "note": "入门档"
+      },
+      {
+        "id": "enterprise",
+        "name": "Enterprise",
+        "monthly": 120,
+        "annualMonthly": 99,
+        "note": "重度团队档"
+      }
+    ]
+  },
+  "catalogValidation": [
+    {
+      "name": "accept_equal_or_newer_catalog",
+      "builtinUpdatedAt": "2026-12-25.1",
+      "catalog": {
+        "schemaVersion": 1,
+        "updatedAt": "2026-12-26.1",
+        "fxRates": { "USD_CNY": 7.25 },
+        "vendors": [
+          {
+            "id": "demo_vendor",
+            "displayName": "Demo Vendor",
+            "region": "domestic",
+            "currency": "CNY",
+            "billingKind": "subscription",
+            "integratedProviderId": null,
+            "brandIconId": "claude",
+            "brandColor": { "light": "#123456", "dark": "#abcdef" },
+            "modelMatching": { "vendors": [], "modelPrefixes": ["demo-"], "agentIds": [] },
+            "planAliases": {},
+            "quotaRule": "月池",
+            "priceSource": "第三方比价",
+            "tiers": [
+              { "id": "pro", "name": "Pro", "monthly": 99, "annualMonthly": 79, "note": "" }
+            ]
+          }
+        ]
+      },
+      "expectedAccepted": true,
+      "expectedUpdatedAt": "2026-12-26.1"
+    },
+    {
+      "name": "reject_older_than_builtin_anti_rollback",
+      "builtinUpdatedAt": "2026-12-25.2",
+      "catalog": {
+        "schemaVersion": 1,
+        "updatedAt": "2026-12-25.1",
+        "fxRates": { "USD_CNY": 7.2 },
+        "vendors": [
+          {
+            "id": "demo_vendor",
+            "displayName": "Demo Vendor",
+            "region": "overseas",
+            "currency": "USD",
+            "billingKind": "balance",
+            "integratedProviderId": "deepseek",
+            "brandIconId": "deepseek",
+            "brandColor": { "light": "#4d6bfe", "dark": "#4d6bfe" },
+            "modelMatching": { "vendors": [], "modelPrefixes": [], "agentIds": [] },
+            "planAliases": {},
+            "quotaRule": "",
+            "priceSource": "",
+            "tiers": []
+          }
+        ]
+      },
+      "expectedAccepted": false,
+      "expectedCode": "CODING_PLANS_OLDER_THAN_BUILTIN"
+    },
+    {
+      "name": "reject_unsupported_schema_version",
+      "builtinUpdatedAt": "2026-12-25.1",
+      "catalog": {
+        "schemaVersion": 2,
+        "updatedAt": "2026-12-26.1",
+        "fxRates": { "USD_CNY": 7.2 },
+        "vendors": []
+      },
+      "expectedAccepted": false,
+      "expectedCode": "CODING_PLANS_INVALID_SCHEMA_VERSION"
+    },
+    {
+      "name": "reject_invalid_fx_rate_zero",
+      "builtinUpdatedAt": "2026-12-25.1",
+      "catalog": {
+        "schemaVersion": 1,
+        "updatedAt": "2026-12-26.1",
+        "fxRates": { "USD_CNY": 0 },
+        "vendors": []
+      },
+      "expectedAccepted": false,
+      "expectedCode": "CODING_PLANS_INVALID_FX_RATE"
+    },
+    {
+      "name": "reject_negative_tier_price",
+      "builtinUpdatedAt": "2026-12-25.1",
+      "catalog": {
+        "schemaVersion": 1,
+        "updatedAt": "2026-12-26.1",
+        "fxRates": { "USD_CNY": 7.2 },
+        "vendors": [
+          {
+            "id": "bad_price",
+            "displayName": "Bad Price",
+            "region": "domestic",
+            "currency": "CNY",
+            "billingKind": "subscription",
+            "integratedProviderId": null,
+            "brandIconId": "kimi",
+            "brandColor": { "light": "#0a84ff", "dark": "#0a84ff" },
+            "modelMatching": { "vendors": [], "modelPrefixes": [], "agentIds": [] },
+            "planAliases": {},
+            "quotaRule": "",
+            "priceSource": "",
+            "tiers": [
+              { "id": "pro", "name": "Pro", "monthly": -1, "annualMonthly": 10, "note": "" }
+            ]
+          }
+        ]
+      },
+      "expectedAccepted": false,
+      "expectedCode": "CODING_PLANS_INVALID_VENDOR"
+    },
+    {
+      "name": "reject_forbidden_claude_official_domain",
+      "builtinUpdatedAt": "2026-12-25.1",
+      "catalog": {
+        "schemaVersion": 1,
+        "updatedAt": "2026-12-26.1",
+        "fxRates": { "USD_CNY": 7.2 },
+        "vendors": [
+          {
+            "id": "claude",
+            "displayName": "Claude",
+            "region": "overseas",
+            "currency": "USD",
+            "billingKind": "subscription",
+            "integratedProviderId": "claude",
+            "brandIconId": "claude",
+            "brandColor": { "light": "#d97757", "dark": "#d97757" },
+            "modelMatching": { "vendors": ["Anthropic"], "modelPrefixes": ["claude-"], "agentIds": ["claude-code"] },
+            "planAliases": {},
+            "quotaRule": "",
+            "priceSource": "claude.ai/pricing",
+            "tiers": [
+              { "id": "pro", "name": "Pro", "monthly": 20, "annualMonthly": 17, "note": "" }
+            ]
+          }
+        ]
+      },
+      "expectedAccepted": false,
+      "expectedCode": "CODING_PLANS_FORBIDDEN_DOMAIN"
+    }
+  ],
+  "resolvePlanTier": [
+    { "name": "codex_plus", "vendorId": "codex", "plan": "plus", "expectedTierId": "plus", "expectedAutoDetected": true },
+    { "name": "codex_pro_maps_to_pro200", "vendorId": "codex", "plan": "Pro", "expectedTierId": "pro200", "expectedAutoDetected": true },
+    { "name": "codex_pro_100_separator", "vendorId": "codex", "plan": "Pro-100", "expectedTierId": "pro100", "expectedAutoDetected": true },
+    { "name": "zhipu_pro", "vendorId": "zhipu", "plan": "pro", "expectedTierId": "pro", "expectedAutoDetected": true },
+    { "name": "zhipu_glm_max", "vendorId": "zhipu", "plan": "GLM_Max", "expectedTierId": "max", "expectedAutoDetected": true },
+    { "name": "stepfun_token_plus_cn", "vendorId": "stepfun", "plan": "Token-Plus-月付-官方原价", "expectedTierId": "plus", "expectedAutoDetected": true },
+    { "name": "volcengine_coding_plan_pro", "vendorId": "volcengine", "plan": "Coding Plan Pro", "expectedTierId": "pro", "expectedAutoDetected": true },
+    { "name": "ollama_cloud_pro", "vendorId": "ollama", "plan": "pro", "expectedTierId": "pro", "expectedAutoDetected": true },
+    { "name": "cline_pass_monthly", "vendorId": "cline", "plan": "Cline Pass (Monthly)", "expectedTierId": "pass", "expectedAutoDetected": true },
+    { "name": "cline_free_not_matched", "vendorId": "cline", "plan": "Cline Free", "expectedTierId": null, "expectedAutoDetected": false },
+    { "name": "grok_bot_premium_via_alias_provider", "vendorId": "grokBot", "plan": "Premium+", "expectedTierId": "premium", "expectedAutoDetected": true },
+    { "name": "grok_bot_generic_label_not_matched", "vendorId": "grokBot", "plan": "Grok Bot Plan", "expectedTierId": null, "expectedAutoDetected": false },
+    { "name": "claude_null_fallback", "vendorId": "claude", "plan": null, "expectedTierId": null, "expectedAutoDetected": false },
+    { "name": "kimi_null_fallback", "vendorId": "kimi", "plan": null, "expectedTierId": null, "expectedAutoDetected": false },
+    { "name": "opencode_null_fallback", "vendorId": "opencodeGo", "plan": null, "expectedTierId": null, "expectedAutoDetected": false },
+    { "name": "synthetic_vendor_zero_code_change", "vendorId": "acme_ai", "plan": "ACME-ENT (Annual)", "useSyntheticVendor": true, "expectedTierId": "enterprise", "expectedAutoDetected": true }
+  ],
+  "attribution": [
+    {
+      "name": "aggregator_agent_active_wins",
+      "agentId": "opencode",
+      "model": "glm-5.3",
+      "activeVendorIds": ["opencodeGo"],
+      "expectedVendorId": "opencodeGo",
+      "expectedMatchedBy": "agent"
+    },
+    {
+      "name": "aggregator_agent_inactive_falls_back_to_catalog_vendor",
+      "agentId": "opencode",
+      "model": "glm-5.3",
+      "activeVendorIds": ["zhipu"],
+      "expectedVendorId": "zhipu",
+      "expectedMatchedBy": "pricingCatalogVendor"
+    },
+    {
+      "name": "cross_channel_model_not_stolen_by_claude_code",
+      "agentId": "claude-code",
+      "model": "deepseek-v4.1-flash",
+      "activeVendorIds": ["claude", "deepseek"],
+      "expectedVendorId": "deepseek",
+      "expectedMatchedBy": "pricingCatalogVendor"
+    },
+    {
+      "name": "dedicated_claude_agent_matches_own_model",
+      "agentId": "claude-code",
+      "model": "claude-opus-5-6",
+      "activeVendorIds": ["claude"],
+      "expectedVendorId": "claude",
+      "expectedMatchedBy": "agent"
+    },
+    {
+      "name": "pricing_catalog_vendor_exact_without_agent",
+      "agentId": null,
+      "model": "gpt-6.1-sol",
+      "activeVendorIds": [],
+      "expectedVendorId": "codex",
+      "expectedMatchedBy": "pricingCatalogVendor"
+    },
+    {
+      "name": "unlisted_future_model_falls_back_to_longest_prefix",
+      "agentId": null,
+      "model": "glm-6.5-future-preview",
+      "activeVendorIds": [],
+      "expectedVendorId": "zhipu",
+      "expectedMatchedBy": "modelPrefix"
+    },
+    {
+      "name": "unmapped_catalog_vendor_stays_unattributed_even_in_active_agent",
+      "agentId": "claude-code",
+      "model": "mimo-v2.5-pro",
+      "activeVendorIds": ["claude"],
+      "expectedVendorId": null,
+      "expectedMatchedBy": "unattributed"
+    },
+    {
+      "name": "unknown_model_without_agent_stays_unattributed",
+      "agentId": null,
+      "model": "completely-unknown-llm-99",
+      "activeVendorIds": ["claude", "codex"],
+      "expectedVendorId": null,
+      "expectedMatchedBy": "unattributed"
+    },
+    {
+      "name": "synthetic_vendor_prefix_zero_code_change",
+      "agentId": null,
+      "model": "acme-coder-3-pro",
+      "activeVendorIds": ["acme_ai"],
+      "useSyntheticVendor": true,
+      "expectedVendorId": "acme_ai",
+      "expectedMatchedBy": "modelPrefix"
+    },
+    {
+      "name": "synthetic_vendor_dedicated_agent_zero_code_change",
+      "agentId": "acme-cli",
+      "model": "acme-internal-beta",
+      "activeVendorIds": ["acme_ai"],
+      "useSyntheticVendor": true,
+      "expectedVendorId": "acme_ai",
+      "expectedMatchedBy": "agent"
+    }
+  ]
+}

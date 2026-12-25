@@ -43,10 +43,11 @@ struct SubscriptionBrandGlyphHarness {
         try agentBrandPaletteCoverage()
         try agentBrandAssetFiles()
         try agentBrandPaletteMatchesSharedParityFixture()
+        try codingPlanVendorGlyphsAndDynamicFallback()
         if let directory = exportDirectory() {
             try exportMenuIcons(to: directory)
         }
-        print("SubscriptionBrandGlyph tests passed: 12")
+        print("SubscriptionBrandGlyph tests passed: 13")
     }
 
     /// 开发期导出开关 (不参与断言): `--write-icons <dir>` 把菜单图标导出为 PNG,
@@ -466,5 +467,69 @@ struct SubscriptionBrandGlyphHarness {
             )
         }
         print("Agent 位图入库校验通过: \(iconDirectory.path)")
+    }
+
+    /// T56 (design/18 R1.4/R1.5): 新增 5 家供应商官方 SVG 与 evenodd 标志均入库且可渲染，
+    /// 未内置图形的远端动态新供应商自动回落声明的 brandColor，不回退中性灰。
+    private static func codingPlanVendorGlyphsAndDynamicFallback() throws {
+        let addedVendors = ["bailian", "minimax", "tencent", "copilot", "cursor"]
+        for vendorID in addedVendors {
+            guard let glyph = ProviderBrandGlyphData.glyphs[vendorID] else {
+                throw SubscriptionBrandGlyphFailure.expectation("缺少新增供应商图标: \(vendorID)")
+            }
+            try expect(!glyph.source.isEmpty, "\(vendorID) 图标缺少来源审计")
+            guard let shapes = ProviderBrandGlyph.resolvedShapes(for: vendorID, size: 18) else {
+                throw SubscriptionBrandGlyphFailure.expectation("\(vendorID) 图形解析失败")
+            }
+            try expect(!shapes.isEmpty, "\(vendorID) 图形形状为空")
+            let union = shapes.reduce(CGRect.null) { $0.union($1.path.boundingBoxOfPath) }
+            try expect(
+                union.width > 2 && union.height > 2
+                    && union.minX >= -0.001 && union.minY >= -0.001
+                    && union.maxX <= 18.001 && union.maxY <= 18.001,
+                "\(vendorID) 图形包围盒越界或退化 (bbox \(union))"
+            )
+            try expect(
+                ProviderBrandPalette.hex(for: vendorID) != ProviderBrandPalette.neutralFallbackHex,
+                "\(vendorID) 缺少专属品牌色"
+            )
+        }
+
+        // bailian / tencentcloud 声明了 fill-rule="evenodd"
+        let tencentShapes = ProviderBrandGlyph.resolvedShapes(for: "tencent", size: 18) ?? []
+        try expect(tencentShapes.allSatisfy(\.eoFill), "tencent 图标须保留 evenodd 填充标志")
+
+        // 远端新供应商动态品牌色回落 (R1.4/R1.5)
+        try expect(
+            ProviderBrandGlyph.resolvedShapes(for: "acme_custom_missing_glyph", size: 18) == nil,
+            "未内置图标的新供应商应返回 nil 以便视图退回品牌色首字母"
+        )
+        try expect(
+            ProviderBrandPalette.resolvedHex(
+                for: "acme_ai",
+                isDark: false,
+                fallbackLightHex: "#00b894",
+                fallbackDarkHex: "#55efc4"
+            ) == "#00b894",
+            "浅色模式新供应商须采用声明的 light brandColor"
+        )
+        try expect(
+            ProviderBrandPalette.resolvedHex(
+                for: "acme_ai",
+                isDark: true,
+                fallbackLightHex: "#00b894",
+                fallbackDarkHex: "#55efc4"
+            ) == "#55efc4",
+            "深色模式新供应商须采用声明的 dark brandColor"
+        )
+        try expect(
+            ProviderBrandPalette.resolvedHex(
+                for: "acme_ai",
+                isDark: true,
+                fallbackLightHex: "invalid",
+                fallbackDarkHex: nil
+            ) == ProviderBrandPalette.neutralFallbackHex,
+            "非法十六进制回退色须 fail-closed 退回中性灰"
+        )
     }
 }

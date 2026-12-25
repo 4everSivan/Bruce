@@ -21,13 +21,18 @@ struct HarnessFailure: Error, CustomStringConvertible {
 
 final class MockPricingTransport: PricingCatalogTransport, @unchecked Sendable {
     var result: Result<Data, Error>
+    var codingPlansResult: Result<Data, Error>?
 
-    init(result: Result<Data, Error>) {
+    init(result: Result<Data, Error>, codingPlansResult: Result<Data, Error>? = nil) {
         self.result = result
+        self.codingPlansResult = codingPlansResult
     }
 
     func fetchCatalog(from url: URL) async throws -> Data {
-        try result.get()
+        if url.lastPathComponent == "coding-plans.json", let codingPlansResult {
+            return try codingPlansResult.get()
+        }
+        return try result.get()
     }
 }
 
@@ -128,6 +133,18 @@ struct PricingCatalogSyncHarness {
 
         try await run("自动同步在途：不显示同步中，手动同步不并发第二次拉取 (C256)") {
             try await testAutoSyncInFlightBlocksManualSyncSilently()
+        }
+
+        try await run("双表协同同步：pricing-catalog 与 coding-plans 同轮 0600 落盘 (T56)") {
+            try await testDualCatalogSyncSuccessAndPermissions()
+        }
+
+        try await run("双表容错解耦：coding-plans 拉取失败不阻断 pricing-catalog 且保留本地副本 (T56)") {
+            try await testDualCatalogFailureDecoupling()
+        }
+
+        try await run("Coding Plan 防倒退：过期本地文件启动自动清理并回退内置 (T56)") {
+            try testCodingPlansAntiRollbackStartupPurge()
         }
 
         var parityCount = 0
@@ -453,18 +470,25 @@ struct PricingCatalogSyncHarness {
         defer { try? FileManager.default.removeItem(at: tempDir) }
 
         let fileURL = tempDir.appendingPathComponent("pricing-catalog.json")
+        let codingPlansURL = tempDir.appendingPathComponent("coding-plans.json")
         try "dummy".write(to: fileURL, atomically: true, encoding: .utf8)
+        try "dummy".write(to: codingPlansURL, atomically: true, encoding: .utf8)
 
         var notified = false
-        let service = PricingCatalogSyncService(fileURL: fileURL)
+        let service = PricingCatalogSyncService(
+            fileURL: fileURL,
+            codingPlansFileURL: codingPlansURL
+        )
         service.onCatalogUpdated = { notified = true }
 
         service.restoreBuiltin()
         guard case .restored = service.stage else {
             throw HarnessFailure(message: "Expected restored stage")
         }
-        try expect(!FileManager.default.fileExists(atPath: fileURL.path), "已删除本地同步文件")
-        try expectEqual(BuiltinModelPricingCatalog.currentSource, .builtin, "已恢复为内置基线")
+        try expect(!FileManager.default.fileExists(atPath: fileURL.path), "已删除本地同步价卡文件")
+        try expect(!FileManager.default.fileExists(atPath: codingPlansURL.path), "已删除本地同步 Coding Plan 文件")
+        try expectEqual(BuiltinModelPricingCatalog.currentSource, .builtin, "模型价卡已恢复为内置基线")
+        try expectEqual(BuiltinCodingPlanCatalog.currentSource, .builtin, "Coding Plan 已恢复为内置基线")
         try expect(notified, "触发了刷新通知")
     }
 
@@ -569,7 +593,175 @@ struct PricingCatalogSyncHarness {
         guard case .updated = service.stage else {
             throw HarnessFailure(message: "Expected auto sync to finish as updated, got \(service.stage)")
         }
-        try expectEqual(transport.fetchCount, 1, "全程只拉取一次")
+        try expectEqual(transport.fetchCount, 2, "全程单轮双表只各拉取一次 (pricing + coding-plans)")
+    }
+
+    static func sampleCodingPlansJSON(updatedAt: String, usdCny: Double = 7.35) -> Data {
+        """
+        {
+          "schemaVersion": 1,
+          "updatedAt": "\(updatedAt)",
+          "fxRates": { "USD_CNY": \(usdCny) },
+          "vendors": [
+            {
+              "id": "claude",
+              "displayName": "Claude",
+              "region": "overseas",
+              "currency": "USD",
+              "billingKind": "subscription",
+              "integratedProviderId": "claude",
+              "brandIconId": "claude",
+              "brandColor": { "light": "#d97757", "dark": "#d97757" },
+              "modelMatching": { "vendors": ["Anthropic"], "modelPrefixes": ["claude-"], "agentIds": ["claude-code"] },
+              "planAliases": { "pro": ["pro"] },
+              "quotaRule": "5h 滚动",
+              "priceSource": "第三方公开比价",
+              "tiers": [
+                { "id": "pro", "name": "Pro", "monthly": 20, "annualMonthly": 17, "note": "" }
+              ]
+            },
+            {
+              "id": "deepseek",
+              "displayName": "DeepSeek",
+              "region": "domestic",
+              "currency": "CNY",
+              "billingKind": "balance",
+              "integratedProviderId": "deepseek",
+              "brandIconId": "deepseek",
+              "brandColor": { "light": "#4d6bfe", "dark": "#4d6bfe" },
+              "modelMatching": { "vendors": ["DeepSeek"], "modelPrefixes": ["deepseek-"], "agentIds": ["dsh"] },
+              "planAliases": {},
+              "quotaRule": "余额实扣",
+              "priceSource": "DeepSeek 开放平台",
+              "tiers": []
+            }
+          ]
+        }
+        """.data(using: .utf8)!
+    }
+
+    static func testDualCatalogSyncSuccessAndPermissions() async throws {
+        let tempDir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: tempDir, withIntermediateDirectories: true)
+        defer {
+            BuiltinModelPricingCatalog.resetToBuiltin()
+            BuiltinCodingPlanCatalog.resetToBuiltin()
+            try? FileManager.default.removeItem(at: tempDir)
+        }
+
+        let pricingFile = tempDir.appendingPathComponent("pricing-catalog.json")
+        let plansFile = tempDir.appendingPathComponent("coding-plans.json")
+        BuiltinModelPricingCatalog.resetToBuiltin(fileURL: pricingFile)
+        BuiltinCodingPlanCatalog.resetToBuiltin(fileURL: plansFile)
+
+        let pricingJSON = """
+        {
+          "schemaVersion": 1,
+          "updatedAt": "2099-05-01.1",
+          "models": [
+            {"model": "dual-sync-m1", "displayName": "Dual M1", "vendor": "Anthropic", "input": 3, "output": 15, "listed": true, "note": ""}
+          ]
+        }
+        """.data(using: .utf8)!
+        let plansJSON = sampleCodingPlansJSON(updatedAt: "2099-05-01.1", usdCny: 7.45)
+
+        let transport = MockPricingTransport(
+            result: .success(pricingJSON),
+            codingPlansResult: .success(plansJSON)
+        )
+        let service = PricingCatalogSyncService(
+            fileURL: pricingFile,
+            codingPlansFileURL: plansFile,
+            transport: transport
+        )
+
+        service.syncNow()
+        try await Task.sleep(nanoseconds: 80_000_000)
+
+        guard case .updated = service.stage else {
+            throw HarnessFailure(message: "双表同步应成功更新 pricing-catalog，实际 \(service.stage)")
+        }
+        try expectEqual(service.codingPlansSource, .synced, "coding-plans 应切换为 synced")
+        try expectEqual(service.codingPlansUpdatedAt, "2099-05-01.1", "coding-plans updatedAt 应更新")
+        try expectEqual(service.codingPlansVendorCount, 2, "coding-plans 供应商数应更新")
+        try expect(service.lastCodingPlansWarning == nil, "双表成功时不应有警告")
+        try expectEqual(BuiltinCodingPlanCatalog.currentFxRates.usdCny, 7.45, "汇率应热生效")
+
+        let pricingPerms = (try FileManager.default.attributesOfItem(atPath: pricingFile.path)[.posixPermissions] as? NSNumber)?.intValue ?? 0
+        let plansPerms = (try FileManager.default.attributesOfItem(atPath: plansFile.path)[.posixPermissions] as? NSNumber)?.intValue ?? 0
+        try expectEqual(pricingPerms, 0o600, "pricing-catalog.json 权限必须为 0600")
+        try expectEqual(plansPerms, 0o600, "coding-plans.json 权限必须为 0600")
+    }
+
+    static func testDualCatalogFailureDecoupling() async throws {
+        let tempDir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: tempDir, withIntermediateDirectories: true)
+        defer {
+            BuiltinModelPricingCatalog.resetToBuiltin()
+            BuiltinCodingPlanCatalog.resetToBuiltin()
+            try? FileManager.default.removeItem(at: tempDir)
+        }
+
+        let pricingFile = tempDir.appendingPathComponent("pricing-catalog.json")
+        let plansFile = tempDir.appendingPathComponent("coding-plans.json")
+
+        // 先设置一份已生效的本地 Coding Plan 目录
+        let goodPlans = sampleCodingPlansJSON(updatedAt: "2099-06-01.1", usdCny: 7.38)
+        let parsedGood = try BuiltinCodingPlanCatalog.validateAndParse(data: goodPlans, source: .synced)
+        BuiltinCodingPlanCatalog.setActiveCatalog(parsedGood)
+
+        let pricingJSON = """
+        {
+          "schemaVersion": 1,
+          "updatedAt": "2099-06-02.1",
+          "models": [
+            {"model": "decoupled-m1", "displayName": "Decoupled M1", "vendor": "Anthropic", "input": 2, "output": 10, "listed": true, "note": ""}
+          ]
+        }
+        """.data(using: .utf8)!
+
+        // coding-plans.json 返回 HTTP 500，不得阻断 pricing-catalog.json，且保留既有有效 Coding Plan 目录
+        let transport = MockPricingTransport(
+            result: .success(pricingJSON),
+            codingPlansResult: .failure(PricingSyncFailureReason.httpError(statusCode: 500))
+        )
+        let service = PricingCatalogSyncService(
+            fileURL: pricingFile,
+            codingPlansFileURL: plansFile,
+            transport: transport
+        )
+
+        service.syncNow()
+        try await Task.sleep(nanoseconds: 80_000_000)
+
+        guard case .updated(let updatedAt, _, _, _) = service.stage else {
+            throw HarnessFailure(message: "coding-plans 失败不应阻断 pricing-catalog 更新，实际 \(service.stage)")
+        }
+        try expectEqual(updatedAt, "2099-06-02.1")
+        try expect(service.lastCodingPlansWarning != nil, "应记录 coding-plans 非致命警告")
+        try expectEqual(BuiltinCodingPlanCatalog.currentUpdatedAt, "2099-06-01.1", "本地已生效 Coding Plan 副本须保留")
+
+        // 远端 coding-plans.json 低于内置基线时同样拒绝降级覆写
+        transport.codingPlansResult = .success(sampleCodingPlansJSON(updatedAt: "2020-01-01.1"))
+        service.syncNow()
+        try await Task.sleep(nanoseconds: 80_000_000)
+        try expectEqual(BuiltinCodingPlanCatalog.currentUpdatedAt, "2099-06-01.1", "远端过期 coding-plans 不得降级覆写")
+    }
+
+    static func testCodingPlansAntiRollbackStartupPurge() throws {
+        let tempDir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: tempDir, withIntermediateDirectories: true)
+        defer {
+            BuiltinCodingPlanCatalog.resetToBuiltin()
+            try? FileManager.default.removeItem(at: tempDir)
+        }
+
+        let plansFile = tempDir.appendingPathComponent("coding-plans.json")
+        try sampleCodingPlansJSON(updatedAt: "2020-01-01.1").write(to: plansFile)
+
+        BuiltinCodingPlanCatalog.reloadActiveCatalog(fileURL: plansFile)
+        try expectEqual(BuiltinCodingPlanCatalog.currentSource, .builtin, "过期 Coding Plan 启动自动回退内置基线")
+        try expect(!FileManager.default.fileExists(atPath: plansFile.path), "过期 Coding Plan 本地文件已被自动清理")
     }
 
     static func testParityWithFixture(repoRoot: URL) throws -> Int {

@@ -18,20 +18,25 @@
   "brand_registry_path": "config/brand-registry.json",
   "brand_registry_generated_path": "apps/win/src/brand-registry.generated.js",
   "expected_glyph_keys": [
+    "bailian",
     "claude",
     "cline",
     "codex",
+    "copilot",
+    "cursor",
     "deepseek",
     "gemini",
     "grok",
     "grokBot",
     "kimi",
+    "minimax",
     "ollama",
     "opencodeGo",
     "stepfun",
+    "tencent",
     "volcengine",
     "zcode",
     "zhipu"
   ],
-  "unknown_identifiers": ["unknown-agent", "cursor", "qwen3-coder"]
+  "unknown_identifiers": ["unknown-agent", "windsurf", "qwen3-coder"]
 }

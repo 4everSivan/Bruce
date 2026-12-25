@@ -15,9 +15,17 @@ pub const BRIDGE_SCHEMA_VERSION: u8 = 1;
 pub const AGENT_USAGE_SCHEMA_VERSION: u8 = 1;
 pub const AGENT_USAGE_MODULE: &str = "agent-usage";
 
+pub mod coding_plans;
 pub mod pricing;
 pub mod request_log;
 pub mod timing;
+pub use coding_plans::{
+    builtin_coding_plan_catalog_file, builtin_coding_plan_updated_at, resolve_plan_tier,
+    AttributionMatch, AttributionSource, CodingPlanBillingKind, CodingPlanBrandColor,
+    CodingPlanCatalogFile, CodingPlanCurrency, CodingPlanFxRates, CodingPlanModelMatching,
+    CodingPlanRegion, CodingPlanTier, CodingPlanValidationError, CodingPlanVendor,
+    VendorAttributionMatcher,
+};
 pub use pricing::{
     builtin_catalog, builtin_updated_at, CatalogFile, CatalogModel, CatalogValidationError,
     ModelPricing, ModelPricingOverride, PricingTable,

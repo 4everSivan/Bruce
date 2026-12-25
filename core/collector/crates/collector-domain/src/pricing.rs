@@ -546,7 +546,7 @@ impl PricingTable {
     /// Normalizes model identifier for pricing resolution (C289):
     /// lowercases, strips `[...]` and modifier-only trailing `(...)`, strips `/` & known cloud
     /// dot prefixes, strips `@...` and non-param `:<tag>`, and normalizes spaces/`_` to `-`.
-    fn normalize_model_name(name: &str) -> String {
+    pub fn normalize_model_name(name: &str) -> String {
         let mut s = name.trim().to_lowercase();
         if let Some(pos) = s.find('[') {
             s.truncate(pos);

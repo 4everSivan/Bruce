@@ -125,6 +125,46 @@
       }
     },
     {
+      "title": "codingPlansValidate: Coding Plan 目录校验与防降级 (T56, design/18)",
+      "additionalProperties": false,
+      "required": ["catalog"],
+      "properties": {
+        "schemaVersion": { "const": 1 },
+        "operation": { "const": "codingPlansValidate" },
+        "catalog": { "type": "object", "description": "远端 Coding Plan 目录 JSON (CodingPlanCatalogFile); 由 domain 严格校验" },
+        "builtinUpdatedAt": {
+          "type": "string",
+          "description": "内置基线 updatedAt; 缺省取 collector-domain 内置值"
+        }
+      }
+    },
+    {
+      "title": "codingPlanResolveTier: 套餐档位自动识别 (T56, design/18 R2.2)",
+      "additionalProperties": false,
+      "required": ["vendorId"],
+      "properties": {
+        "schemaVersion": { "const": 1 },
+        "operation": { "const": "codingPlanResolveTier" },
+        "vendorId": { "type": "string" },
+        "plan": { "type": ["string", "null"] },
+        "catalog": { "type": ["object", "null"] }
+      }
+    },
+    {
+      "title": "vendorAttributeModel: 声明式模型/Agent 归因匹配 (T56, design/18 R2.1)",
+      "additionalProperties": false,
+      "required": ["model"],
+      "properties": {
+        "schemaVersion": { "const": 1 },
+        "operation": { "const": "vendorAttributeModel" },
+        "agentId": { "type": ["string", "null"] },
+        "model": { "type": "string" },
+        "activeVendorIds": { "type": "array", "items": { "type": "string" } },
+        "codingPlans": { "type": ["object", "null"] },
+        "pricingCatalog": { "type": ["object", "null"] }
+      }
+    },
+    {
       "title": "updateDecide: 软件更新纯决策 (C263)",
       "additionalProperties": false,
       "required": ["offeredVersion", "manifestVersion", "downloadUrl"],

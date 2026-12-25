@@ -188,6 +188,8 @@ struct BruceOnboardingCoreHarness {
         try ollamaStoredCredentialParserRawKey()
         try pricingCatalogMatchesCollectorRows()
         try pricingOverrideSelectionMatchesCollector()
+        try codingPlanBuiltinCatalogCompleteness()
+        try codingPlanParityFixtureMatchesRust()
         try providerAccountNamingDefaultsAndValidation()
         try providerAccountStoreRenameAndUpsertPreservation()
         try stepfunCredentialShapeAndLegacyPurge()

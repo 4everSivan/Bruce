@@ -51,6 +51,12 @@ const ICONS = {
   cline: ["cline.svg", null, null],
   ollama: ["ollama.svg", null, null],
   zcode: ["zcode.svg", null, null],
+  // T56 (design/18 R1.4): 补齐 5 家 Coding Plan 供应商官方矢量图标
+  bailian: ["bailian.svg", null, null],
+  minimax: ["minimax.svg", null, null],
+  tencent: ["tencentcloud.svg", null, null],
+  copilot: ["githubcopilot.svg", null, null],
+  cursor: ["cursor.svg", null, null],
 };
 
 // Agent 真彩 App 图标 (C161): 源文件在 docs/assets/provider-icons/agent-icons/,
@@ -77,14 +83,58 @@ function fmt(value) {
   return text;
 }
 
-function tokenize(d) {
-  const tokens = [];
-  const pattern = /([MmLlHhVvCcSsQqTtAaZz])|([-+]?(?:\d*\.\d+|\d+\.?)(?:[eE][-+]?\d+)?)/g;
-  let match;
-  while ((match = pattern.exec(d)) !== null) {
-    tokens.push(match[1] ?? match[2]);
-  }
-  return tokens;
+// SVG 1.1 / SVG 2 路径词法扫描器: 支持紧凑小数 (.635.635) 与圆弧紧凑单比特标记
+// (a.635.635 0 00.006-1.1 中的 large-arc/sweep 两位紧邻无分隔符)。
+function createPathScanner(d) {
+  let pos = 0;
+  const len = d.length;
+  const skipWs = () => {
+    while (pos < len) {
+      const ch = d[pos];
+      if (ch === " " || ch === "\t" || ch === "\n" || ch === "\r" || ch === ",") {
+        pos += 1;
+      } else {
+        break;
+      }
+    }
+  };
+  return {
+    hasMore() {
+      skipWs();
+      return pos < len;
+    },
+    peekCommand() {
+      skipWs();
+      if (pos < len && COMMAND_RE.test(d[pos])) {
+        return d[pos];
+      }
+      return null;
+    },
+    readCommand() {
+      skipWs();
+      const ch = d[pos];
+      pos += 1;
+      return ch;
+    },
+    readNumber() {
+      skipWs();
+      const match = /^[-+]?(?:\d*\.\d+|\d+\.?)(?:[eE][-+]?\d+)?/.exec(d.slice(pos));
+      if (!match) {
+        throw new Error(`期望数字，但在偏移 ${pos} 处遇到: ${d.slice(pos, pos + 24)}`);
+      }
+      pos += match[0].length;
+      return Number(match[0]);
+    },
+    readFlag() {
+      skipWs();
+      const ch = d[pos];
+      if (ch !== "0" && ch !== "1") {
+        throw new Error(`期望圆弧标记 0/1，但在偏移 ${pos} 处遇到: ${d.slice(pos, pos + 16)}`);
+      }
+      pos += 1;
+      return ch === "1" ? 1 : 0;
+    },
+  };
 }
 
 // SVG 规范 F.6.5 端点参数化 -> 中心参数化, 再按 <=90° 分段转三次贝塞尔。
@@ -158,9 +208,8 @@ function arcToCubics(x0, y0, rx, ry, phiDeg, largeArc, sweep, x1, y1, out) {
 
 // 任意 SVG path -> 绝对 M/L/C/Z 命令列表 [[cmd, [args...]], ...]
 function normalizePath(d) {
-  const tokens = tokenize(d);
+  const scanner = createPathScanner(d);
   const out = [];
-  let i = 0;
   let cx = 0;
   let cy = 0;
   let start = [0, 0];
@@ -168,17 +217,12 @@ function normalizePath(d) {
   let prevQ = null;
   let lastCmd = null;
 
-  const num = () => {
-    const value = Number(tokens[i]);
-    i += 1;
-    return value;
-  };
+  const num = () => scanner.readNumber();
 
-  while (i < tokens.length) {
+  while (scanner.hasMore()) {
     let cmd;
-    if (COMMAND_RE.test(tokens[i])) {
-      cmd = tokens[i];
-      i += 1;
+    if (scanner.peekCommand() !== null) {
+      cmd = scanner.readCommand();
     } else {
       cmd = lastCmd === "M" ? "L" : lastCmd === "m" ? "l" : lastCmd;
       if (cmd === null || cmd === undefined) {
@@ -277,8 +321,8 @@ function normalizePath(d) {
       const rx = num();
       const ry = num();
       const rot = num();
-      const largeArc = Math.trunc(num());
-      const sweep = Math.trunc(num());
+      const largeArc = scanner.readFlag();
+      const sweep = scanner.readFlag();
       let x = num();
       let y = num();
       if (rel) {
@@ -323,6 +367,8 @@ function polygonToD(points) {
 // ---------------------------------------------------------------- 源文件解析
 
 function extractShapes(svgText, onlyClass) {
+  const rootOpen = svgText.match(/<svg\b([^>]*)>/)?.[1] ?? "";
+  const rootEvenOdd = /fill-rule="evenodd"/.test(rootOpen);
   const shapes = [];
   const pattern = /<(path|polygon)\b([^>]*?)\/?>/g;
   let match;
@@ -331,14 +377,16 @@ function extractShapes(svgText, onlyClass) {
     if (onlyClass && !attrs.includes(`class="${onlyClass}"`)) continue;
     const opacityMatch = attrs.match(/fill-opacity="([^"]+)"/);
     const opacity = opacityMatch ? Number(opacityMatch[1]) : 1;
+    const ruleMatch = attrs.match(/fill-rule="([^"]+)"/);
+    const eoFill = ruleMatch ? ruleMatch[1] === "evenodd" : rootEvenOdd;
     if (kind === "path") {
       const d = attrs.match(/\sd="([^"]+)"/);
       if (!d) throw new Error(`path 缺少 d 属性: ${attrs.slice(0, 60)}`);
-      shapes.push([d[1], opacity]);
+      shapes.push([d[1], opacity, eoFill]);
     } else {
       const points = attrs.match(/points="([^"]+)"/);
       if (!points) throw new Error(`polygon 缺少 points 属性: ${attrs.slice(0, 60)}`);
-      shapes.push([polygonToD(points[1]), opacity]);
+      shapes.push([polygonToD(points[1]), opacity, eoFill]);
     }
   }
   if (shapes.length === 0) throw new Error(`未提取到图形 (class=${onlyClass})`);
@@ -351,12 +399,12 @@ function buildIcons() {
   for (const [pid, [fileName, onlyClass, viewBoxOverride]] of Object.entries(ICONS)) {
     const svg = readFileSync(join(assetsDir, fileName), "utf8");
     const viewBox = viewBoxOverride ?? svg.match(/viewBox="([^"]+)"/)[1];
-    const shapes = extractShapes(svg, onlyClass).map(([raw, opacity]) => {
+    const shapes = extractShapes(svg, onlyClass).map(([raw, opacity, eoFill]) => {
       const d = pathToD(normalizePath(raw));
       if (/[^MLCZ0-9 .,+-]/.test(d)) {
         throw new Error(`${pid}: 归一化结果含非 M/L/C/Z 字符`);
       }
-      return { d, opacity };
+      return { d, opacity, eoFill };
     });
     icons[pid] = {
       viewBox,
@@ -383,6 +431,13 @@ function renderSwift(icons) {
     "    package struct Shape: Sendable {",
     "        package let path: String",
     "        package let opacity: Double",
+    "        package let eoFill: Bool",
+    "",
+    "        package init(path: String, opacity: Double, eoFill: Bool = false) {",
+    "            self.path = path",
+    "            self.opacity = opacity",
+    "            self.eoFill = eoFill",
+    "        }",
     "    }",
     "",
     "    package struct Glyph: Sendable {",
@@ -400,7 +455,8 @@ function renderSwift(icons) {
     lines.push(`            viewBox: CGRect(x: ${vx}, y: ${vy}, width: ${vw}, height: ${vh}),`);
     lines.push("            shapes: [");
     for (const shape of glyph.shapes) {
-      lines.push(`                Shape(path: "${shape.d}", opacity: ${shape.opacity}),`);
+      const eoArg = shape.eoFill ? ", eoFill: true" : "";
+      lines.push(`                Shape(path: "${shape.d}", opacity: ${shape.opacity}${eoArg}),`);
     }
     lines.push("            ],");
     lines.push(`            source: "${glyph.source}"`);

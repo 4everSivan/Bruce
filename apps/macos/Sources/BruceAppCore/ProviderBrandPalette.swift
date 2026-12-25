@@ -35,16 +35,31 @@ package enum ProviderBrandPalette {
             return "#18181b"
         case "ollama":
             return "#000000"
+        case "bailian":
+            return "#615ced"
+        case "minimax":
+            return "#f23f5e"
+        case "tencent":
+            return "#006eff"
+        case "copilot":
+            return "#24292f"
+        case "cursor":
+            return "#18181b"
+        case "google_ai", "gemini":
+            return "#4285f4"
         default:
             return "#8e8e93"
         }
     }
 
-    /// 深色品牌色 (grok / grokBot / zhipu / cline / ollama): Nothing 主题深色表面不可读,
-    /// `grokBot` 保持白色球体 `#FFFFFF`, 其余退回 secondary 灰 `#999999`。
+    /// 品牌色兜底中性灰常量。
+    package static let neutralFallbackHex = "#8e8e93"
+
+    /// 深色品牌色 (grok / grokBot / zhipu / cline / ollama / copilot / cursor): Nothing 主题深色表面不可读,
+    /// `grokBot` 保持白色球体 `#FFFFFF`, 其余按对应高对比浅色或 secondary 灰 `#999999` 兜底。
     package static func isDarkBrand(_ providerID: String) -> Bool {
         switch providerID {
-        case "grok", "grokBot", "zhipu", "cline", "ollama":
+        case "grok", "grokBot", "zhipu", "cline", "ollama", "copilot", "cursor":
             return true
         default:
             return false
@@ -54,6 +69,43 @@ package enum ProviderBrandPalette {
     /// Nothing 深色表面下的深色品牌前景色; 非深色品牌返回 nil (沿用品牌本色)。
     package static func nothingDarkHex(for providerID: String) -> String? {
         guard isDarkBrand(providerID) else { return nil }
-        return providerID == "grokBot" ? "#FFFFFF" : "#999999"
+        switch providerID {
+        case "grokBot":
+            return "#FFFFFF"
+        case "copilot":
+            return "#c9d1d9"
+        case "cursor":
+            return "#e4e4e7"
+        default:
+            return "#999999"
+        }
+    }
+
+    /// 供远端动态新增供应商使用的品牌色解析 (T56, design/18 R1.4):
+    /// 已内置 provider 走固定品牌色板 (深色模式取高对比色); 未内置的远端新供应商回落到
+    /// coding-plans.json 声明的 `fallbackLightHex` / `fallbackDarkHex`, 仍缺省才回退中性灰。
+    package static func resolvedHex(
+        for providerID: String,
+        isDark: Bool,
+        fallbackLightHex: String? = nil,
+        fallbackDarkHex: String? = nil
+    ) -> String {
+        let builtin = hex(for: providerID)
+        if builtin != neutralFallbackHex {
+            if isDark, let darkHex = nothingDarkHex(for: providerID) {
+                return darkHex
+            }
+            return builtin
+        }
+        let candidate = isDark ? (fallbackDarkHex ?? fallbackLightHex) : fallbackLightHex
+        if let candidate, isValidHexColor(candidate) {
+            return candidate
+        }
+        return neutralFallbackHex
+    }
+
+    private static func isValidHexColor(_ text: String) -> Bool {
+        guard text.count == 7, text.hasPrefix("#") else { return false }
+        return text.dropFirst().allSatisfy(\.isHexDigit)
     }
 }

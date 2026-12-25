@@ -59,6 +59,9 @@ package final class URLSessionPricingCatalogTransport: PricingCatalogTransport {
     package static let defaultRemoteURL = URL(
         string: "https://raw.githubusercontent.com/4everSivan/Bruce/main/config/pricing-catalog.json"
     )!
+    package static let defaultCodingPlansRemoteURL = URL(
+        string: "https://raw.githubusercontent.com/4everSivan/Bruce/main/config/coding-plans.json"
+    )!
     package static let maxCatalogBytes = 512 * 1024 // 512 KB
     package static let requestTimeout: TimeInterval = 10
 
@@ -132,6 +135,11 @@ package final class PricingCatalogSyncService: ObservableObject {
     @Published package private(set) var currentSource: PricingCatalogSource
     @Published package private(set) var currentUpdatedAt: String
     @Published package private(set) var currentModelCount: Int
+    @Published package private(set) var codingPlansSource: PricingCatalogSource
+    @Published package private(set) var codingPlansUpdatedAt: String
+    @Published package private(set) var codingPlansVendorCount: Int
+    /// T56 (R1.3): coding-plans.json 同步失败时不阻断 pricing-catalog.json，仅记录非致命诊断。
+    @Published package private(set) var lastCodingPlansWarning: String?
 
     package var onCatalogUpdated: (@MainActor () -> Void)?
 
@@ -139,6 +147,8 @@ package final class PricingCatalogSyncService: ObservableObject {
     private let transport: any PricingCatalogTransport
     private let remoteURL: URL
     private let fileURL: URL
+    private let codingPlansRemoteURL: URL
+    private let codingPlansFileURL: URL
     private let store: AtomicJSONStore
     private let now: () -> Date
     private weak var model: AppModel?
@@ -155,6 +165,8 @@ package final class PricingCatalogSyncService: ObservableObject {
     package init(
         remoteURL: URL = URLSessionPricingCatalogTransport.defaultRemoteURL,
         fileURL: URL = BuiltinModelPricingCatalog.defaultSyncedFileURL(),
+        codingPlansRemoteURL: URL = URLSessionPricingCatalogTransport.defaultCodingPlansRemoteURL,
+        codingPlansFileURL: URL = BuiltinCodingPlanCatalog.defaultSyncedFileURL(),
         preferences: PricingCatalogPreferences = PricingCatalogPreferences(),
         transport: any PricingCatalogTransport = URLSessionPricingCatalogTransport(),
         store: AtomicJSONStore = AtomicJSONStore(),
@@ -163,6 +175,8 @@ package final class PricingCatalogSyncService: ObservableObject {
     ) {
         self.remoteURL = remoteURL
         self.fileURL = fileURL
+        self.codingPlansRemoteURL = codingPlansRemoteURL
+        self.codingPlansFileURL = codingPlansFileURL
         self.preferences = preferences
         self.transport = transport
         self.store = store
@@ -174,6 +188,9 @@ package final class PricingCatalogSyncService: ObservableObject {
         currentSource = BuiltinModelPricingCatalog.currentSource
         currentUpdatedAt = BuiltinModelPricingCatalog.currentUpdatedAt
         currentModelCount = BuiltinModelPricingCatalog.currentModelCount
+        codingPlansSource = BuiltinCodingPlanCatalog.currentSource
+        codingPlansUpdatedAt = BuiltinCodingPlanCatalog.currentUpdatedAt
+        codingPlansVendorCount = BuiltinCodingPlanCatalog.currentVendorCount
     }
 
     // MARK: - 调度生命周期
@@ -255,7 +272,9 @@ package final class PricingCatalogSyncService: ObservableObject {
     package func restoreBuiltin() {
         guard stage != .syncing else { return }
         clearStatusLine()
+        lastCodingPlansWarning = nil
         BuiltinModelPricingCatalog.resetToBuiltin(fileURL: fileURL)
+        BuiltinCodingPlanCatalog.resetToBuiltin(fileURL: codingPlansFileURL)
         refreshCatalogState()
         stage = .restored(
             updatedAt: currentUpdatedAt,
@@ -307,6 +326,8 @@ package final class PricingCatalogSyncService: ObservableObject {
             lastSyncAt = syncDate
             preferences.lastSyncAt = syncDate
 
+            var didChangeAnyCatalog = false
+
             if isIdentical {
                 stage = .upToDate(
                     updatedAt: parsed.updatedAt,
@@ -337,7 +358,7 @@ package final class PricingCatalogSyncService: ObservableObject {
                 try store.prepareDirectory(at: fileURL.deletingLastPathComponent())
                 try store.write(data, to: fileURL)
                 BuiltinModelPricingCatalog.setActiveCatalog(parsed)
-                refreshCatalogState()
+                didChangeAnyCatalog = true
 
                 stage = .updated(
                     updatedAt: parsed.updatedAt,
@@ -345,6 +366,16 @@ package final class PricingCatalogSyncService: ObservableObject {
                     addedCount: added,
                     adjustedCount: adjusted
                 )
+            }
+
+            // T56 (R1.3): 协同同步 coding-plans.json，故障完全解耦（不阻断 pricing-catalog.json 生效，
+            // 远端失败/过期/非法时保留当前有效本地副本）。
+            if await syncCodingPlansCatalog() {
+                didChangeAnyCatalog = true
+            }
+
+            refreshCatalogState()
+            if didChangeAnyCatalog {
                 onCatalogUpdated?()
             }
             clearStatusLine()
@@ -369,10 +400,45 @@ package final class PricingCatalogSyncService: ObservableObject {
         }
     }
 
+    /// 独立拉取并热更新 `config/coding-plans.json`。返回是否发生了内容更新。
+    private func syncCodingPlansCatalog() async -> Bool {
+        do {
+            let data = try await transport.fetchCatalog(from: codingPlansRemoteURL)
+            let parsed = try BuiltinCodingPlanCatalog.validateAndParse(data: data, source: .synced)
+            lastCodingPlansWarning = nil
+
+            let current = BuiltinCodingPlanCatalog.activeCatalog
+            let isIdentical =
+                parsed.updatedAt == current.updatedAt
+                && parsed.fxRates == current.fxRates
+                && parsed.vendors == current.vendors
+            guard !isIdentical else {
+                return false
+            }
+
+            try store.prepareDirectory(at: codingPlansFileURL.deletingLastPathComponent())
+            try store.write(data, to: codingPlansFileURL)
+            BuiltinCodingPlanCatalog.setActiveCatalog(parsed)
+            return true
+        } catch let failure as PricingSyncFailureReason {
+            lastCodingPlansWarning = failure.statusLine
+            return false
+        } catch let catalogError as CodingPlanCatalogError {
+            lastCodingPlansWarning = String(describing: catalogError)
+            return false
+        } catch {
+            lastCodingPlansWarning = error.localizedDescription
+            return false
+        }
+    }
+
     private func refreshCatalogState() {
         currentSource = BuiltinModelPricingCatalog.currentSource
         currentUpdatedAt = BuiltinModelPricingCatalog.currentUpdatedAt
         currentModelCount = BuiltinModelPricingCatalog.currentModelCount
+        codingPlansSource = BuiltinCodingPlanCatalog.currentSource
+        codingPlansUpdatedAt = BuiltinCodingPlanCatalog.currentUpdatedAt
+        codingPlansVendorCount = BuiltinCodingPlanCatalog.currentVendorCount
     }
 
     private func postStatusLine(_ message: String) {

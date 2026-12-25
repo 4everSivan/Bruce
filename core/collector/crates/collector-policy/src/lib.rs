@@ -14,6 +14,7 @@
 mod provider_registry_generated;
 
 pub mod alerts;
+pub mod coding_plans;
 pub mod pricing;
 pub mod quota;
 pub mod refresh;
