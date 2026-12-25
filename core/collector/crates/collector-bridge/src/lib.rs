@@ -6,9 +6,9 @@ mod metrics;
 
 use chrono::{SecondsFormat, Utc};
 use collector_application::{
-    collect_agent_usage, query_request_log_artifact, validate_credential_outputs,
-    CollectionFailure, CollectionMetrics, CollectionOutput, CollectionScanStats,
-    SourcePerformanceMetric,
+    collect_agent_usage, execute_billing_module, query_request_log_artifact,
+    validate_credential_outputs, CollectionFailure, CollectionMetrics, CollectionOutput,
+    CollectionScanStats, SourcePerformanceMetric,
 };
 use collector_domain::{
     response_status, BridgeRequest, BridgeResponse, Diagnostic, ResponseStatus,
@@ -45,6 +45,11 @@ const ALLOWED_CONTEXT_FIELDS: &[&str] = &[
     "status",
     "page",
     "pageSize",
+    // billing 月度账单聚合与台账写操作 (T57, design/18)
+    "months",
+    "codingPlans",
+    "billingMonth",
+    "billingPayload",
 ];
 
 /// C123: `localPricing` 已移除 —— 计价恒随本机统计执行, 该能力从未被 collector 读取。
@@ -155,9 +160,14 @@ fn run_request(request: BridgeRequest) -> BridgeResponse {
         .flatten();
     let (response, stats, metrics, source_metrics) = match validate_request(&request) {
         Ok(()) => {
-            if request.module == "request-log" {
+            if request.module == "request-log" || request.module == "billing" {
                 let generated = generated_at();
-                let response = match query_request_log_artifact(&request, &generated) {
+                let outcome = if request.module == "request-log" {
+                    query_request_log_artifact(&request, &generated)
+                } else {
+                    execute_billing_module(&request, &generated)
+                };
+                let response = match outcome {
                     Ok(artifact) => BridgeResponse {
                         schema_version: BRIDGE_SCHEMA_VERSION,
                         run_id: request.run_id.clone(),
@@ -310,7 +320,10 @@ fn validate_request(request: &BridgeRequest) -> Result<(), Diagnostic> {
             "不支持的 Bridge schema 版本",
         ));
     }
-    if request.module != "agent-usage" && request.module != "request-log" {
+    if request.module != "agent-usage"
+        && request.module != "request-log"
+        && request.module != "billing"
+    {
         return Err(protocol_error("BRIDGE_UNKNOWN_MODULE", "不支持的采集模块"));
     }
     if Uuid::parse_str(&request.run_id).is_err() {
@@ -411,6 +424,31 @@ fn validate_request(request: &BridgeRequest) -> Result<(), Diagnostic> {
         let invalid = || protocol_error("BRIDGE_INVALID_REQUEST", "动态模型价格表结构无效");
         if !raw.is_object() {
             return Err(invalid());
+        }
+    }
+    if let Some(raw) = request.context.get("codingPlans") {
+        if !raw.is_object() {
+            return Err(protocol_error(
+                "BRIDGE_INVALID_REQUEST",
+                "动态 Coding Plan 目录结构无效",
+            ));
+        }
+    }
+    if let Some(months) = request.context.get("months") {
+        let valid = months.as_u64().map(|value| (1..=12).contains(&value));
+        if valid != Some(true) {
+            return Err(protocol_error(
+                "BRIDGE_INVALID_REQUEST",
+                "months 必须在 1 到 12 之间",
+            ));
+        }
+    }
+    if let Some(raw) = request.context.get("billingPayload") {
+        if !raw.is_object() {
+            return Err(protocol_error(
+                "BRIDGE_INVALID_REQUEST",
+                "billingPayload 必须是 JSON 对象",
+            ));
         }
     }
     if let Some(days) = request.context.get("days") {
@@ -1085,5 +1123,166 @@ mod tests {
         assert!(!serde_json::to_string(&error)
             .unwrap()
             .contains("raw-secret"));
+    }
+
+    /// T57 (R4.2/R4.3): Bridge module="billing" 三项操作往返与非法参数拦截。
+    #[test]
+    fn billing_module_round_trip_sync_topup_and_query() {
+        let dir = std::env::temp_dir().join(format!(
+            "bruce-bridge-billing-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        std::fs::create_dir_all(&dir).unwrap();
+        let billing_db = dir.join("billing-ledger-v1.sqlite");
+        let usage_db = dir.join("missing-usage-history.sqlite");
+
+        // 1. syncMonthSnapshot
+        let sync_req = json!({
+            "schemaVersion": 1,
+            "runId": "12345678-1234-4234-9234-123456789abc",
+            "module": "billing",
+            "timeouts": {"externalRequestSeconds": 5, "moduleSeconds": 30},
+            "context": {
+                "home": dir.to_string_lossy(),
+                "paths": {
+                    "billing_ledger_db": billing_db.to_string_lossy(),
+                    "usage_history_db": usage_db.to_string_lossy()
+                },
+                "operation": "syncMonthSnapshot",
+                "billingMonth": "2026-12",
+                "billingPayload": {
+                    "snapshots": [{
+                        "month": "2026-12",
+                        "vendorId": "claude",
+                        "tierId": "max",
+                        "cycle": "monthly",
+                        "accountCount": 1,
+                        "unitPrice": 100.0,
+                        "currency": "USD",
+                        "included": true,
+                        "autoDetected": false,
+                        "updatedAt": "2026-12-25T10:00:00Z"
+                    }]
+                }
+            },
+            "credentials": {}
+        })
+        .to_string();
+        let sync_resp = run_bytes(sync_req.as_bytes());
+        assert_eq!(sync_resp.status, ResponseStatus::Success);
+        assert_eq!(sync_resp.artifact.unwrap()["writtenCount"], 1);
+
+        // 2. recordManualTopup (正数通过，负数拒绝)
+        let topup_req = json!({
+            "schemaVersion": 1,
+            "runId": "12345678-1234-4234-9234-123456789abc",
+            "module": "billing",
+            "timeouts": {"externalRequestSeconds": 5, "moduleSeconds": 30},
+            "context": {
+                "home": dir.to_string_lossy(),
+                "paths": {"billing_ledger_db": billing_db.to_string_lossy()},
+                "operation": "recordManualTopup",
+                "billingPayload": {
+                    "providerId": "deepseek",
+                    "accountId": "deepseek_main",
+                    "occurredAt": "2026-12-20T10:00:00+08:00",
+                    "month": "2026-12",
+                    "amount": 200.0,
+                    "currency": "CNY",
+                    "note": "官方充值"
+                }
+            },
+            "credentials": {}
+        })
+        .to_string();
+        let topup_resp = run_bytes(topup_req.as_bytes());
+        assert_eq!(topup_resp.status, ResponseStatus::Success);
+        assert_eq!(
+            topup_resp.artifact.unwrap()["event"]["kind"],
+            "manual_topup"
+        );
+
+        let bad_topup = json!({
+            "schemaVersion": 1,
+            "runId": "12345678-1234-4234-9234-123456789abc",
+            "module": "billing",
+            "timeouts": {"externalRequestSeconds": 5, "moduleSeconds": 30},
+            "context": {
+                "home": dir.to_string_lossy(),
+                "paths": {"billing_ledger_db": billing_db.to_string_lossy()},
+                "operation": "recordManualTopup",
+                "billingPayload": {
+                    "providerId": "deepseek",
+                    "accountId": "deepseek_main",
+                    "occurredAt": "2026-12-20T10:00:00+08:00",
+                    "month": "2026-12",
+                    "amount": -10.0,
+                    "currency": "CNY"
+                }
+            },
+            "credentials": {}
+        })
+        .to_string();
+        assert_eq!(
+            run_bytes(bad_topup.as_bytes()).status,
+            ResponseStatus::Error
+        );
+
+        // 3. queryMonthly (6 个月，12 月包含 claude $100*7.2=720 与 deepseek 充值流水)
+        let query_req = json!({
+            "schemaVersion": 1,
+            "runId": "12345678-1234-4234-9234-123456789abc",
+            "module": "billing",
+            "timeouts": {"externalRequestSeconds": 5, "moduleSeconds": 30},
+            "context": {
+                "home": dir.to_string_lossy(),
+                "timezone": "Asia/Shanghai",
+                "now": "2026-12-25T10:00:00+08:00",
+                "months": 6,
+                "paths": {
+                    "billing_ledger_db": billing_db.to_string_lossy(),
+                    "usage_history_db": usage_db.to_string_lossy()
+                },
+                "operation": "queryMonthly"
+            },
+            "credentials": {}
+        })
+        .to_string();
+        let query_resp = run_bytes(query_req.as_bytes());
+        assert_eq!(query_resp.status, ResponseStatus::Success);
+        let artifact = query_resp.artifact.unwrap();
+        assert_eq!(artifact["module"], "billing");
+        assert_eq!(artifact["operation"], "queryMonthly");
+        let months = artifact["months"].as_array().unwrap();
+        assert_eq!(months.len(), 6);
+        let dec = &months[5];
+        assert_eq!(dec["month"], "2026-12");
+        assert_eq!(dec["totalActualCny"], 720.0);
+        let entries = dec["entries"].as_array().unwrap();
+        assert_eq!(entries.len(), 2);
+        assert_eq!(entries[0]["vendorId"], "claude");
+        assert_eq!(entries[1]["vendorId"], "deepseek");
+        assert_eq!(entries[1]["ledgerEvents"].as_array().unwrap().len(), 1);
+
+        // 4. months 越界拦截
+        let bad_months = json!({
+            "schemaVersion": 1,
+            "runId": "12345678-1234-4234-9234-123456789abc",
+            "module": "billing",
+            "timeouts": {"externalRequestSeconds": 5, "moduleSeconds": 30},
+            "context": {"home": dir.to_string_lossy(), "months": 99},
+            "credentials": {}
+        })
+        .to_string();
+        assert_eq!(
+            run_bytes(bad_months.as_bytes()).diagnostics[0].code,
+            "BRIDGE_INVALID_REQUEST"
+        );
+
+        std::fs::remove_dir_all(&dir).ok();
     }
 }

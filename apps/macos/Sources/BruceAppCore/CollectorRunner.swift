@@ -63,6 +63,7 @@ extension BridgeDiagnostic {
         "LOCAL_HISTORY_TIMEZONE_REBASED",
         "LOCAL_SOURCE_NOTICE",
         "LOCAL_REQUEST_LOG_UNAVAILABLE",
+        "LOCAL_BILLING_LEDGER_UNAVAILABLE",
     ]
 
     package var isInformational: Bool { Self.informationalCodes.contains(code) }

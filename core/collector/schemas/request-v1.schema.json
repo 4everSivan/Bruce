@@ -77,7 +77,8 @@
     "module": {
       "enum": [
         "agent-usage",
-        "request-log"
+        "request-log",
+        "billing"
       ]
     },
     "timeouts": {
@@ -215,6 +216,25 @@
           "type": "integer",
           "minimum": 1,
           "maximum": 200
+        },
+        "months": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 12,
+          "description": "billing.queryMonthly 查询的自然月数 (默认 6，T57)"
+        },
+        "codingPlans": {
+          "type": "object",
+          "description": "运行期从 GitHub 在线同步生效的供应商 Coding Plan 目录 (T57)"
+        },
+        "billingMonth": {
+          "type": "string",
+          "pattern": "^\\d{4}-\\d{2}$",
+          "description": "billing.syncMonthSnapshot 目标自然月 (YYYY-MM，T57)"
+        },
+        "billingPayload": {
+          "type": "object",
+          "description": "billing.syncMonthSnapshot / recordManualTopup 写操作负载 (T57)"
         },
         "egressRules": {
           "type": "object",

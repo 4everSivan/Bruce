@@ -851,6 +851,7 @@ pub const LOCAL_SOURCE_NOTICE: &str = "LOCAL_SOURCE_NOTICE";
 /// 信息级诊断码 (design/14): 请求日志库打开/写入失败只跳过明细, 不影响聚合
 /// artifact 与菜单栏刷新。
 pub const LOCAL_REQUEST_LOG_UNAVAILABLE: &str = "LOCAL_REQUEST_LOG_UNAVAILABLE";
+pub const LOCAL_BILLING_LEDGER_UNAVAILABLE: &str = "LOCAL_BILLING_LEDGER_UNAVAILABLE";
 
 /// 全部信息级诊断码 (C200): 宿主 (mac `BridgeDiagnostic.informationalCodes`) 取 partial 状态说明时
 /// 跳过这些码; 两侧清单由 `tests/fixtures/bridge/informational-diagnostics.json` 锁定。
@@ -859,6 +860,7 @@ pub const INFORMATIONAL_DIAGNOSTIC_CODES: &[&str] = &[
     LOCAL_HISTORY_TIMEZONE_REBASED,
     LOCAL_SOURCE_NOTICE,
     LOCAL_REQUEST_LOG_UNAVAILABLE,
+    LOCAL_BILLING_LEDGER_UNAVAILABLE,
 ];
 
 fn is_informational_diagnostic(code: &str) -> bool {

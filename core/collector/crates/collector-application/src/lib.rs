@@ -7,6 +7,7 @@
 //! protocol seam.
 
 mod account;
+mod billing;
 mod context;
 mod egress;
 mod execution;
@@ -50,6 +51,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use std::time::Instant;
 
+pub use billing::execute_billing_module;
 pub use collector_local::ScanStats as CollectionScanStats;
 pub use context::{CollectionMetrics, SourcePerformanceMetric};
 pub(crate) use request_log::persist_request_logs;
@@ -241,6 +243,7 @@ fn assemble(context: &RunContext<'_>, gathered: Gathered) -> Result<Assembled, C
     let mut diagnostics = local.diagnostics;
     let pricing_table = resolve_pricing_table(context.request);
     persist_request_logs(context, &local.agents, &pricing_table, &mut diagnostics);
+    billing::persist_balance_observations(context, &quota.services, &mut diagnostics);
     let agents = build_agents(context, &local.agents, &pricing_table);
     // C124: 未授予 externalQuotas (无订阅凭证 / 未同意授权) 或本轮只做本地统计时,
     // 额度 worker 不会启动, quota 为空: 不输出占位 service, 也不消费/产生额度诊断。
@@ -925,6 +928,7 @@ fn collect_quota_retry_only(
         QuotaExecution::default()
     };
     let mut diagnostics = quota.diagnostics;
+    billing::persist_balance_observations(context, &quota.services, &mut diagnostics);
     if quota.services.iter().any(|service| {
         matches!(
             service.get("status").and_then(Value::as_str),

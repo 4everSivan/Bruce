@@ -31,6 +31,10 @@ fn request_schema_covers_bridge_modules_context_and_credentials() {
         modules.contains(&"request-log".to_owned()),
         "request-log 模块必须可表达"
     );
+    assert!(
+        modules.contains(&"billing".to_owned()),
+        "billing 模块必须可表达"
+    );
 
     let context = request["properties"]["context"]["properties"]
         .as_object()
@@ -57,6 +61,10 @@ fn request_schema_covers_bridge_modules_context_and_credentials() {
         "status",
         "page",
         "pageSize",
+        "months",
+        "codingPlans",
+        "billingMonth",
+        "billingPayload",
     ] {
         assert!(
             context.contains_key(field),

@@ -5,7 +5,9 @@ edition.workspace = true
 license.workspace = true
 
 [dependencies]
+chrono.workspace = true
 collector-aggregate = { path = "../collector-aggregate" }
+collector-billing = { path = "../collector-billing" }
 collector-credential = { path = "../collector-credential" }
 collector-domain = { path = "../collector-domain" }
 collector-history = { path = "../collector-history" }

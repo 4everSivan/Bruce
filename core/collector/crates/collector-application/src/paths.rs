@@ -282,6 +282,29 @@ pub fn resolve_request_log_path(home: &Path) -> PathBuf {
     }
 }
 
+/// Resolve the independent financial ledger SQLite database (T57, design/18 R3.1).
+///
+/// Kept strictly separate from `usage-history-v1.sqlite` and cache directories so
+/// cache cleanup and timezone rebases never erase historical balances or snapshots.
+pub fn resolve_billing_ledger_path(home: &Path) -> PathBuf {
+    #[cfg(windows)]
+    {
+        let local_app_data = env_non_empty("LOCALAPPDATA");
+        let root = match local_app_data {
+            Some(value) => PathBuf::from(value).join("Bruce"),
+            None => home.join("AppData").join("Local").join("Bruce"),
+        };
+        root.join("billing-ledger-v1.sqlite")
+    }
+    #[cfg(not(windows))]
+    {
+        home.join("Library")
+            .join("Application Support")
+            .join("Bruce")
+            .join("billing-ledger-v1.sqlite")
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
