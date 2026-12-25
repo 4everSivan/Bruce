@@ -1821,10 +1821,17 @@ struct NativeLifecycleHarness {
         try expect(
             modelCard.contains("模型用量排行")
                 && modelCard.contains("WorkbenchModelRankingPeriod")
-                && modelCard.contains("ScrollView(.vertical")
+                && modelCard.contains("ScrollView(.vertical, showsIndicators: false)")
+                && modelCard.contains(".scrollIndicators(.hidden)")
+                && modelCard.contains("scrollView.scrollerStyle = .overlay")
+                && modelCard.contains("scrollView.hasVerticalScroller = false")
+                && modelCard.contains("SlimOverlayScrollbar")
+                && modelCard.contains(".onHover")
+                && !modelCard.contains("Timer.")
+                && !modelCard.contains("showsIndicators: true")
                 && !modelCard.contains("同步上方")
                 && !modelCard.contains("展开全部"),
-            "T55: CanonicalModelAnalyticsCard 必须移除同步上方与撑破高度的展开全部按钮，改为固定等高内滚动"
+            "T55: CanonicalModelAnalyticsCard 必须采用零抖动极细悬停悬浮滚动条，压制原生粗滚动条并移除同步上方与展开全部按钮"
         )
     }
 }
