@@ -22,7 +22,12 @@ const MAC_SETTINGS = [
   "apps/macos/Sources/BruceApp/Settings/CanonicalModelAnalyticsCard.swift",
   "apps/macos/Sources/BruceApp/Settings/AgentComparisonMatrixCard.swift",
   "apps/macos/Sources/BruceApp/Settings/TokenCompositionCard.swift",
-  "apps/macos/Sources/BruceApp/Settings/ModelPricingSettingsView.swift",
+  "apps/macos/Sources/BruceApp/Settings/ModelPricing/ModelPricingSettingsView.swift",
+  "apps/macos/Sources/BruceApp/Settings/ModelPricing/MonthlyBillView.swift",
+  "apps/macos/Sources/BruceApp/Settings/ModelPricing/MonthlyBillAnalysisPanels.swift",
+  "apps/macos/Sources/BruceApp/Settings/ModelPricing/CodingPlanMatrixView.swift",
+  "apps/macos/Sources/BruceApp/Settings/ModelPricing/ModelRateTableView.swift",
+  "apps/macos/Sources/BruceApp/Settings/ModelPricing/ModelPricingSheets.swift",
   "apps/macos/Sources/BruceApp/Settings/RequestLogView.swift",
   "apps/macos/Sources/BruceApp/Settings/EgressSettingsCard.swift",
   "apps/macos/Sources/BruceAppCore/SoftwareUpdatePresentation.swift",
@@ -118,7 +123,9 @@ test("UT-settings_copy-002: 双端设置源码保留清理后关键短文案", (
     ["apps/macos/Sources/BruceApp/SettingsView+GeneralPane.swift", ["订阅额度最快 3 分钟查询一次", "仅读取已开启来源，不保存凭证", "⌘1 用量 · ⌘2 订阅 · ⌘3 Agent 用量"]],
     ["apps/macos/Sources/BruceApp/SettingsView+ConsentPane.swift", ["只读扫描本机会话目录与 CC Switch 数据库", "查询已启用订阅的云端额度："]],
     ["apps/macos/Sources/BruceApp/SettingsView+MaintenancePane.swift", ["仅删除快照缓存", "不含凭证与业务数据"]],
-    ["apps/macos/Sources/BruceApp/Settings/ModelPricingSettingsView.swift", ["今日费用预估", "单价单位：USD / 1M Tokens", "留空按 10% 折算", "费用预估"]],
+    ["apps/macos/Sources/BruceApp/Settings/ModelPricing/ModelPricingSettingsView.swift", ["模型计费", "月度账单", "Coding Plan", "模型单价"]],
+    ["apps/macos/Sources/BruceApp/Settings/ModelPricing/CodingPlanMatrixView.swift", ["Claude 价目采自第三方"]],
+    ["apps/macos/Sources/BruceApp/Settings/ModelPricing/ModelRateTableView.swift", ["USD / 1M Tokens"]],
     ["apps/macos/Sources/BruceApp/Settings/RequestLogView.swift", ["本机会话日志 · 保留 30 天", ".help(\"基于本机会话日志，不包含未落盘的失败请求"]],
     ["apps/macos/Sources/BruceAppCore/SettingsCategory.swift", ["\"订阅服务\""]],
     ["apps/macos/Sources/BruceApp/Settings/AgentUsageWorkbenchView.swift", ["仅本机分析"]],
@@ -159,4 +166,28 @@ test("UT-settings_copy-004: macOS 订阅服务页减法与分类更名契约 (C2
 
   const subSrc = read("apps/macos/Sources/BruceApp/SettingsView+SubscriptionPane.swift");
   assert.ok(!subSrc.includes("尚未配置任何订阅 Provider"), "macOS 订阅服务页不应残留旧单列空态文案");
+});
+
+test("UT-settings_copy-005: macOS 模型计费已彻底退役手动校准与旧版分类文案 (T59)", () => {
+  const pricingFiles = [
+    "apps/macos/Sources/BruceApp/Settings/ModelPricing/ModelPricingSettingsView.swift",
+    "apps/macos/Sources/BruceApp/Settings/ModelPricing/MonthlyBillView.swift",
+    "apps/macos/Sources/BruceApp/Settings/ModelPricing/MonthlyBillAnalysisPanels.swift",
+    "apps/macos/Sources/BruceApp/Settings/ModelPricing/CodingPlanMatrixView.swift",
+    "apps/macos/Sources/BruceApp/Settings/ModelPricing/ModelRateTableView.swift",
+    "apps/macos/Sources/BruceApp/Settings/ModelPricing/ModelPricingSheets.swift",
+  ];
+  const retired = [
+    "ModelPricingCalibrationSheet",
+    "pricingOverrides",
+    "已人工校准",
+    "全部重置为基准",
+    "留空按 10% 折算",
+  ];
+  for (const file of pricingFiles) {
+    const src = read(file);
+    for (const token of retired) {
+      assert.ok(!src.includes(token), `${file} 不应残留已退役手动校准符号/文案: ${token}`);
+    }
+  }
 });

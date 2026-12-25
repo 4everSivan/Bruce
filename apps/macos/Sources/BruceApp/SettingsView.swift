@@ -12,6 +12,7 @@ struct SettingsView: View {
     @EnvironmentObject var diagnostics: DiagnosticService
     @EnvironmentObject var updates: SoftwareUpdateService
     @EnvironmentObject var pricingSync: PricingCatalogSyncService
+    @EnvironmentObject var billingStore: MonthlyBillingStore
     @Environment(\.colorScheme) var colorScheme
     @Environment(\.motionSuppressed) var motionSuppressed
 
@@ -85,6 +86,11 @@ struct SettingsView: View {
                         .padding(.horizontal, 24)
                         .padding(.vertical, 18)
                         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                    } else if category == .modelPricing {
+                        modelPricingPane
+                            .padding(.horizontal, 24)
+                            .padding(.vertical, 18)
+                            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
                     } else {
                         ScrollView {
                             VStack(alignment: .leading, spacing: 14) {
