@@ -1832,8 +1832,11 @@ struct NativeLifecycleHarness {
                 && !modelCard.contains("Timer.")
                 && !modelCard.contains("showsIndicators: true")
                 && !modelCard.contains("同步上方")
-                && !modelCard.contains("展开全部"),
-            "T55: CanonicalModelAnalyticsCard 必须采用零抖动极细悬停悬浮滚动条，压制原生粗滚动条并移除同步上方与展开全部按钮"
+                && !modelCard.contains("展开全部")
+                && !modelCard.contains("(\"合并\", true)")
+                && !modelCard.contains("(\"原始\", false)")
+                && !modelCard.contains("rawSourceRow"),
+            "T55/C290: CanonicalModelAnalyticsCard 必须移除合并/原始切换并将周期单行齐平顶栏，同时保持零抖动极细悬停悬浮滚动条"
         )
 
         let timelineCard = try String(
@@ -1841,12 +1844,22 @@ struct NativeLifecycleHarness {
             encoding: .utf8
         )
         try expect(
-            timelineCard.contains("WrappingFlowLayout")
-                && timelineCard.contains("displayedXAxisTicks")
+            timelineCard.contains("displayedXAxisTicks")
                 && timelineCard.contains("anchor = .topTrailing")
                 && timelineCard.contains("%.0fB")
+                && timelineCard.contains(".interpolationMethod(.monotone)")
+                && timelineCard.contains(".onContinuousHover")
+                && timelineCard.contains("TimelineHoverPresentation.computeCardPlacement")
+                && timelineCard.contains("TimelineHoverPresentation.resolveSeriesColorHexes")
+                && timelineCard.contains("plotAveragePill")
+                && timelineCard.contains(".allowsHitTesting(false)")
+                && !timelineCard.contains("WrappingFlowLayout")
+                && !timelineCard.contains("bottomSummaryStrip")
+                && !timelineCard.contains("(\"折线\"")
+                && !timelineCard.contains("(\"面积\"")
+                && !timelineCard.contains(".catmullRom")
                 && !timelineCard.contains("ScrollView(.horizontal, showsIndicators: false)"),
-            "T55: TimelineChartCard 窄双栏必须采用多行折行图例、边缘防裁切防碰撞 X 轴刻度与 B 级紧凑 Y 轴刻度"
+            "C290: TimelineChartCard 必须为单行零抖动顶栏、默认 monotone 面积图、无图例无底部条、含绘区右上角均值微标与图内悬浮用量卡"
         )
     }
 

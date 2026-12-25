@@ -135,6 +135,8 @@ struct FluentSegmentedPicker<Selection: Hashable>: View {
     let options: [(title: String, tag: Selection)]
     @Binding var selection: Selection
     var accessibilityHintText: String? = nil
+    var horizontalPadding: CGFloat = 9
+    var verticalPadding: CGFloat = 3.5
     @Environment(\.motionSuppressed) private var motionSuppressed
 
     var body: some View {
@@ -153,8 +155,8 @@ struct FluentSegmentedPicker<Selection: Hashable>: View {
                         .foregroundStyle(
                             isOn ? SettingsDemoTokens.segSelectedText : SettingsDemoTokens.text2
                         )
-                        .padding(.horizontal, 9)
-                        .padding(.vertical, 3.5)
+                        .padding(.horizontal, horizontalPadding)
+                        .padding(.vertical, verticalPadding)
                         .background {
                             if isOn {
                                 RoundedRectangle(cornerRadius: 4, style: .continuous)
