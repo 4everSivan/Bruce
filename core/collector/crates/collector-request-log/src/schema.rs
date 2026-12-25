@@ -3,16 +3,15 @@
 //! Request-log schema v3, migration and entry model (design/17 §4.2.1).
 
 use collector_domain::TimingSource;
+use collector_sqlite::{run_immediate_migration, DEFAULT_BUSY_TIMEOUT};
 use rusqlite::Connection;
 use serde::{Deserialize, Serialize};
-use std::time::Duration;
 
 use crate::error::RequestLogError;
 
 pub(crate) const SCHEMA_VERSION: i64 = 3;
 pub(crate) const LEGACY_SCHEMA_VERSION_V2: i64 = 2;
 pub(crate) const LEGACY_SCHEMA_VERSION_V1: i64 = 1;
-pub(crate) const BUSY_TIMEOUT: Duration = Duration::from_secs(3);
 
 pub(crate) const SCHEMA_SQL: &str = r#"
 CREATE TABLE IF NOT EXISTS request_log (
@@ -101,10 +100,6 @@ impl RequestLogEntry {
     }
 }
 
-pub(crate) fn schema_version(connection: &Connection) -> Result<i64, RequestLogError> {
-    Ok(connection.query_row("PRAGMA user_version", [], |row| row.get(0))?)
-}
-
 /// Create or migrate the schema inside a single `BEGIN IMMEDIATE` transaction.
 /// Version is re-read after taking the write lock so concurrent openers cannot
 /// run the non-idempotent `ALTER TABLE` twice.
@@ -113,29 +108,24 @@ pub(crate) fn schema_version(connection: &Connection) -> Result<i64, RequestLogE
 /// database came from v1 or v2 and must therefore be replayed to backfill
 /// `provider_id` (and `timing_source` for v1).
 pub(crate) fn ensure_schema(connection: &Connection) -> Result<(i64, bool), RequestLogError> {
-    let transaction =
-        rusqlite::Transaction::new_unchecked(connection, rusqlite::TransactionBehavior::Immediate)?;
-    let version: i64 = transaction.query_row("PRAGMA user_version", [], |row| row.get(0))?;
-    let (next, migrated) = match version {
-        0 => {
-            transaction.execute_batch(SCHEMA_SQL)?;
-            (SCHEMA_VERSION, false)
-        }
-        LEGACY_SCHEMA_VERSION_V1 => {
-            transaction.execute_batch("ALTER TABLE request_log ADD COLUMN timing_source TEXT")?;
-            transaction.execute_batch("ALTER TABLE request_log ADD COLUMN provider_id TEXT")?;
-            (SCHEMA_VERSION, true)
-        }
-        LEGACY_SCHEMA_VERSION_V2 => {
-            transaction.execute_batch("ALTER TABLE request_log ADD COLUMN provider_id TEXT")?;
-            (SCHEMA_VERSION, true)
-        }
-        SCHEMA_VERSION => (SCHEMA_VERSION, false),
-        other => return Err(RequestLogError::UnsupportedSchema(other)),
-    };
-    if next != version {
-        transaction.pragma_update(None, "user_version", next)?;
-    }
-    transaction.commit()?;
-    Ok((next, migrated))
+    run_immediate_migration(connection, DEFAULT_BUSY_TIMEOUT, |tx, version| {
+        let (next, migrated) = match version {
+            0 => {
+                tx.execute_batch(SCHEMA_SQL)?;
+                (SCHEMA_VERSION, false)
+            }
+            LEGACY_SCHEMA_VERSION_V1 => {
+                tx.execute_batch("ALTER TABLE request_log ADD COLUMN timing_source TEXT")?;
+                tx.execute_batch("ALTER TABLE request_log ADD COLUMN provider_id TEXT")?;
+                (SCHEMA_VERSION, true)
+            }
+            LEGACY_SCHEMA_VERSION_V2 => {
+                tx.execute_batch("ALTER TABLE request_log ADD COLUMN provider_id TEXT")?;
+                (SCHEMA_VERSION, true)
+            }
+            SCHEMA_VERSION => (SCHEMA_VERSION, false),
+            other => return Err(RequestLogError::UnsupportedSchema(other)),
+        };
+        Ok((next, (next, migrated)))
+    })
 }

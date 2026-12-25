@@ -16,7 +16,7 @@ use collector_domain::{
     CollectionWindow, RequestRecord, RequestTiming, UsageContributionBuilder, UsageSample,
 };
 use collector_runtime::CancellationToken;
-use rusqlite::{params_from_iter, types::Value as SqlValue, Connection, OpenFlags};
+use rusqlite::{params_from_iter, types::Value as SqlValue};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use sha2::{Digest, Sha256};
@@ -522,13 +522,9 @@ fn read_native_timing(
     if wanted_steps.is_empty() || !path.is_file() {
         return Ok(result);
     }
-    let Ok(connection) = Connection::open_with_flags(
-        path,
-        OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX,
-    ) else {
+    let Ok(connection) = collector_sqlite::open_read_only(path, Duration::from_millis(300)) else {
         return Ok(result);
     };
-    let _ = connection.busy_timeout(Duration::from_millis(300));
     let wanted: std::collections::HashSet<u64> = wanted_steps.iter().copied().collect();
     let mut generations = HashMap::new();
     if let Ok(mut statement) = connection.prepare("SELECT idx, metadata FROM steps") {
@@ -890,13 +886,9 @@ fn read_projects(brain_root: &Path) -> HashMap<String, String> {
     if !db.is_file() {
         return HashMap::new();
     }
-    let Ok(connection) = Connection::open_with_flags(
-        &db,
-        OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX,
-    ) else {
+    let Ok(connection) = collector_sqlite::open_read_only(&db, Duration::from_millis(300)) else {
         return HashMap::new();
     };
-    let _ = connection.busy_timeout(Duration::from_millis(300));
     let Ok(mut statement) =
         connection.prepare("SELECT conversation_id, workspace_uris FROM conversation_summaries")
     else {
@@ -1368,7 +1360,7 @@ mod tests {
     fn native_timing_reads_the_session_database() {
         let dir = temp_dir("native-timing");
         let path = dir.join("session.db");
-        let connection = Connection::open(&path).unwrap();
+        let connection = rusqlite::Connection::open(&path).unwrap();
         connection
             .execute_batch(
                 "CREATE TABLE steps (idx INTEGER PRIMARY KEY, metadata BLOB);
@@ -1405,7 +1397,7 @@ mod tests {
         let dir = temp_dir("native-timing-cache");
         let cache = temp_dir("native-timing-cache-dir");
         let path = dir.join("session.db");
-        let connection = Connection::open(&path).unwrap();
+        let connection = rusqlite::Connection::open(&path).unwrap();
         connection
             .execute_batch(
                 "CREATE TABLE steps (idx INTEGER PRIMARY KEY, metadata BLOB);

@@ -11,7 +11,7 @@ use crate::cache_util::{load_json_cache, write_json_atomic, CacheLoad};
 use crate::jsonl_cache::{UsageProbe, DATABASE_DRIFT_STREAK};
 use collector_domain::{CollectionWindow, UsageContribution};
 use collector_runtime::CancellationToken;
-use rusqlite::{Connection, OpenFlags};
+use rusqlite::Connection;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::fs;
@@ -218,12 +218,8 @@ pub(crate) fn scan_sqlite_cached<A: SqliteIncrementalAdapter>(
             ))
         }
     };
-    let connection = match Connection::open_with_flags(
-        path,
-        // C257: 普通文件路径不得附加 SQLITE_OPEN_URI（`?`/`#` 会被当成 URI 参数）；
-        // 外部 Agent 正在写库时用短 busy_timeout 等待，而不是立即报错。
-        OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX,
-    ) {
+    // C257/C286: 统一走 collector_sqlite::open_read_only（mode=ro、禁用 SQLITE_OPEN_URI、短 busy_timeout）。
+    let connection = match collector_sqlite::open_read_only(path, Duration::from_millis(250)) {
         Ok(connection) => connection,
         Err(_) => {
             return Ok(diagnostic_scan(
@@ -233,7 +229,6 @@ pub(crate) fn scan_sqlite_cached<A: SqliteIncrementalAdapter>(
             ))
         }
     };
-    let _ = connection.busy_timeout(Duration::from_millis(250));
     let schema_fingerprint = match adapter.schema_fingerprint(&connection) {
         Ok(fingerprint) => fingerprint,
         Err(SourceScanError::Runtime(error)) => return Err(error.into()),

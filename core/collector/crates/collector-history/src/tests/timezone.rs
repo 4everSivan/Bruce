@@ -115,6 +115,16 @@ fn unique_temp_db(label: &str) -> (std::path::PathBuf, std::path::PathBuf) {
     (directory, path)
 }
 
+fn create_v1_schema(connection: &Connection) {
+    let v1_schema = SCHEMA_SQL.replace(
+        ",\n    derivation_version INTEGER NOT NULL DEFAULT 1,\n    timezone TEXT,\n    needs_timezone_rebase INTEGER NOT NULL DEFAULT 0",
+        "",
+    );
+    assert_ne!(v1_schema, SCHEMA_SQL, "构造出不带 v2/v3 列的 v1 schema");
+    connection.execute_batch(&v1_schema).unwrap();
+    connection.pragma_update(None, "user_version", 1).unwrap();
+}
+
 fn create_v2_schema(connection: &Connection) {
     let v2_schema = SCHEMA_SQL.replace(
         ",\n    timezone TEXT,\n    needs_timezone_rebase INTEGER NOT NULL DEFAULT 0",
@@ -131,12 +141,7 @@ fn v1_ledger_migrates_sequentially_to_v3_with_multi_offset_detection() {
     let (directory, path) = unique_temp_db("v1-to-v3");
     {
         let connection = Connection::open(&path).unwrap();
-        let v1_schema = SCHEMA_SQL.replace(
-            ",\n    derivation_version INTEGER NOT NULL DEFAULT 1,\n    timezone TEXT,\n    needs_timezone_rebase INTEGER NOT NULL DEFAULT 0",
-            "",
-        );
-        connection.execute_batch(&v1_schema).unwrap();
-        connection.pragma_update(None, "user_version", 1).unwrap();
+        create_v1_schema(&connection);
         // mixed: +08:00 与 -05:00 混写（且无 agent_state 行，验证自动补建基线行）
         for (date, total, updated_at) in [
             ("2026-12-23", 500_i64, "2026-12-23T22:00:00+08:00"),
@@ -752,4 +757,65 @@ fn westward_month_boundary_rebase_purges_future_month_rows() {
         0,
         "西移跨月重基后未来月份 2026-12 必须清除"
     );
+}
+
+/// C286: 6 个线程经 Barrier 同步并发打开默认 DELETE 模式的旧 v1 / v2 台账，
+/// 不得触发 WAL 升级 SQLITE_BUSY，也不得因锁外读 user_version 触发 duplicate column name。
+#[test]
+fn concurrent_open_migrates_legacy_v1_and_v2_without_busy_or_duplicate_column() {
+    for (label, is_v1) in [("concurrent-v1", true), ("concurrent-v2", false)] {
+        let (directory, path) = unique_temp_db(label);
+        {
+            let connection = Connection::open(&path).unwrap();
+            if is_v1 {
+                create_v1_schema(&connection);
+            } else {
+                create_v2_schema(&connection);
+            }
+            for (date, total, updated_at) in [
+                ("2026-12-23", 400_i64, "2026-12-23T22:00:00+08:00"),
+                ("2026-12-24", 700_i64, "2026-12-24T01:00:00-05:00"),
+            ] {
+                connection
+                    .execute(
+                        "INSERT INTO agent_day (agent_id, date, total, bucket_json, updated_at)
+                         VALUES (?1, ?2, ?3, ?4, ?5)",
+                        params![
+                            AGENT,
+                            date,
+                            total,
+                            encode_bucket(&bucket(total as u64, 0, 0, 0)).unwrap(),
+                            updated_at
+                        ],
+                    )
+                    .unwrap();
+            }
+        }
+
+        let threads = 6;
+        let barrier = std::sync::Arc::new(std::sync::Barrier::new(threads));
+        let mut handles = Vec::with_capacity(threads);
+        for _ in 0..threads {
+            let db_path = path.clone();
+            let gate = std::sync::Arc::clone(&barrier);
+            handles.push(std::thread::spawn(move || {
+                gate.wait();
+                HistoryStore::open(&db_path).unwrap()
+            }));
+        }
+        let stores: Vec<HistoryStore> = handles
+            .into_iter()
+            .map(|handle| handle.join().unwrap())
+            .collect();
+        for store in &stores {
+            let version: i64 = store
+                .connection
+                .query_row("PRAGMA user_version", [], |row| row.get(0))
+                .unwrap();
+            assert_eq!(version, SCHEMA_VERSION);
+            assert_eq!(agent_state_row(store, AGENT), (1, None, 1));
+        }
+        drop(stores);
+        std::fs::remove_dir_all(&directory).ok();
+    }
 }

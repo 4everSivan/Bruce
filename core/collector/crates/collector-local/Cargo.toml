@@ -6,6 +6,7 @@ license.workspace = true
 
 [dependencies]
 collector-secure-fs = { path = "../collector-secure-fs" }
+collector-sqlite = { path = "../collector-sqlite" }
 collector-domain = { path = "../collector-domain" }
 collector-runtime = { path = "../collector-runtime" }
 memchr = { workspace = true }

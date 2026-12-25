@@ -520,8 +520,8 @@ impl HistoryStore {
         }
 
         transaction.commit()?;
-        // C257: 写后 -wal/-shm 可能已重建，重新收紧为 0600。
-        self.restrict_sidecar_files();
+        // C257/C286: 写后 -wal/-shm 可能已重建，经 collector-sqlite 重新收紧为 0600。
+        collector_sqlite::restrict_sidecar_files(&self.connection);
         Ok(stats)
     }
 }

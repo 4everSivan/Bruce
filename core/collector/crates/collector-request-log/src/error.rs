@@ -40,3 +40,12 @@ impl From<io::Error> for RequestLogError {
         Self::Io(error)
     }
 }
+
+impl From<collector_sqlite::SqliteError> for RequestLogError {
+    fn from(error: collector_sqlite::SqliteError) -> Self {
+        match error {
+            collector_sqlite::SqliteError::Io(io_err) => Self::Io(io_err),
+            collector_sqlite::SqliteError::Sqlite(sql_err) => Self::Sqlite(sql_err),
+        }
+    }
+}

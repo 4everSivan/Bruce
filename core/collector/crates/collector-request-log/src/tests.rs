@@ -433,16 +433,30 @@ fn schema_v1_migrates_in_transaction_and_reads_with_null_projections() {
     assert_eq!(page.stats.providers[0].provider_id, None);
     drop(read_only);
 
-    // Concurrent openers must serialize the non-idempotent ALTER TABLE.
-    let p1 = path.clone();
-    let p2 = path.clone();
-    let one = std::thread::spawn(move || RequestLogStore::open(&p1).unwrap());
-    let two = std::thread::spawn(move || RequestLogStore::open(&p2).unwrap());
-    let mut first = one.join().unwrap();
-    let second = two.join().unwrap();
-    assert!(first.migrated() || second.migrated());
-    assert_eq!(first.schema_version().unwrap(), SCHEMA_VERSION);
-    assert_eq!(second.schema_version().unwrap(), SCHEMA_VERSION);
+    // Concurrent openers on a rollback-journal v1 DB must survive simultaneous
+    // WAL mode activation and serialize the non-idempotent ALTER TABLE (C286).
+    let threads = 6;
+    let barrier = std::sync::Arc::new(std::sync::Barrier::new(threads));
+    let mut handles = Vec::with_capacity(threads);
+    for _ in 0..threads {
+        let db_path = path.clone();
+        let gate = std::sync::Arc::clone(&barrier);
+        handles.push(std::thread::spawn(move || {
+            gate.wait();
+            RequestLogStore::open(&db_path).unwrap()
+        }));
+    }
+    let mut stores: Vec<RequestLogStore> = handles
+        .into_iter()
+        .map(|handle| handle.join().unwrap())
+        .collect();
+    let migrated_count = stores.iter().filter(|store| store.migrated()).count();
+    assert_eq!(migrated_count, 1, "并发首开必须且只能有 1 个连接执行迁移");
+    for store in &stores {
+        assert_eq!(store.schema_version().unwrap(), SCHEMA_VERSION);
+    }
+    let mut first = stores.remove(0);
+    drop(stores);
 
     let mut native = timed_entry("legacy", 1, TimingSource::Native, 5_100, Some(250));
     native.agent_id = "antigravity".to_owned();

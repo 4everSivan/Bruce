@@ -1,0 +1,162 @@
+{
+  "$schema": "adflow-change-card-v1",
+  "id": "C286",
+  "title": "抽离 collector-sqlite 基础 crate 统一 WAL 并发重试、RAII 迁移与只读打开",
+  "version": "0.21.0",
+  "created": "2026-12-25",
+  "type": "BugFix",
+  "status": "closed",
+  "branch": "fix/C286-collector-sqlite-foundation",
+  "is_hotfix": false,
+  "handoff": {
+    "tested": {
+      "snapshot": "d92da7d0f5184f97c9799ff2752dbd5c5f1b73bcf4489e0df6490797ef7396b8",
+      "run_id": "local-20261225-085632",
+      "checks": "5942846fd40d1904d4904e917d808f3afd3c04dc29d57be4f94dba8ba1715e9a",
+      "head": "8ca28ee7ef47db2854c56d9a3efbd54da0eff83f"
+    },
+    "next_action": "同步 verified 后在本分支回写 design/00 §3.1 与 CHANGELOG.md，随后收口 closed 并合入 main 推送触发 CI 复验",
+    "blockers": [],
+    "unverified": [
+      "GitHub Actions Windows Runner 真机运行 cargo test --workspace 待验收合入推送后由 CI 复验（本机已完成 20 轮多线程 Barrier 并发压测与 apps/win/src-tauri 无桌面特性全量单测/Clippy）"
+    ],
+    "ruled_out": [
+      "collector-request-log 并发迁移测试偶发抖动 — 连续两轮 Windows CI 均在 0.45s 内（远小于 3s busy_timeout）报 DatabaseBusy(code 5)，确认为并发 PRAGMA journal_mode=WAL 的 SHARED->EXCLUSIVE 锁升级死锁跳过 busy_timeout 所致"
+    ],
+    "pending_decisions": [],
+    "checkpoint": {
+      "branch": "fix/C286-collector-sqlite-foundation",
+      "head": "8a217feaee108da9a86e25d0a390b5a02a631caa",
+      "snapshot": "d92da7d0f5184f97c9799ff2752dbd5c5f1b73bcf4489e0df6490797ef7396b8"
+    },
+    "accepted": "07550bc85902eaedad2d92f6d184904281eb2addbfcb21868bea8e74fe0cdaf1"
+  },
+  "target": {
+    "module": "core/collector",
+    "component": "collector-sqlite / collector-request-log / collector-history / collector-local",
+    "capability": "Owned SQLite WAL concurrent open, RAII schema migration & unified read-only open",
+    "design_doc": "docs/devel/design/00-系统总体设计.md",
+    "design_topic": "SystemOverview",
+    "design_version": {
+      "commit": "80c2696283002b3a355a5e90f8e305f01fadcaaa",
+      "date": "2026-12-23"
+    }
+  },
+  "related": [
+    {
+      "id": "C257",
+      "reason": "前序 SQLite WAL 并发事务与外部只读 busy_timeout 加固卡，遗留并发 PRAGMA journal_mode=WAL 升级竞争"
+    },
+    {
+      "id": "C269",
+      "reason": "确立 workspace 重复原语向单一基础 crate（如 collector-secure-fs）收敛的分层纪律"
+    },
+    {
+      "id": "T51",
+      "reason": "collector-history v3 迁移沿用锁外读 user_version 并在事务内直接 ALTER TABLE，需一并消除并发 TOCTOU 隐患"
+    }
+  ],
+  "why": "Windows CI 连续两次在 collector-request-log 并发首开迁移用例报 SQLITE_BUSY（database is locked），根因是并发 PRAGMA journal_mode=WAL 触发 SQLite 锁升级死锁并跳过 busy_timeout；同时全仓 SQLite 打开、权限收紧与迁移样板分散在 request-log、history、local 三个 crate，且 collector-history 的 ensure_schema 存在锁外读 user_version 的 TOCTOU 并发迁移隐患，应按 C269 分层纪律统一收敛为独立基础 crate collector-sqlite。",
+  "not_doing": [
+    "不把 apps/win/src-tauri 的 CC Switch 外部只读导入强绑 collector-sqlite，避免扩大 Windows 壳层直接依赖面",
+    "不改动任何 SQLite 表结构（schema v3）、采集口径、对外 Bridge JSON 契约或 UI 展示"
+  ],
+  "symptom": {
+    "description": "GitHub Actions Rust 验证 (Windows) 连续两次在 tests::schema_v1_migrates_in_transaction_and_reads_with_null_projections 失败：thread panicked with Sqlite(SqliteFailure(Error { code: DatabaseBusy, extended_code: 5 }, Some(\"database is locked\")))，且在 0.45s 内立即失败（未等待 3s busy_timeout）。",
+    "source": "GitHub Actions CI/CD Run #51604812021 (Job 159502201352) 与 Run #51606677267 (Job 159508433432)"
+  },
+  "reproduce": {
+    "steps": [
+      "构造默认回滚日志模式（DELETE）的 SQLite v1 库并关闭写连接",
+      "使用多线程（或 std::sync::Barrier 同步）同时调用 RequestLogStore::open(&path) 或 HistoryStore::open(&path)"
+    ],
+    "actual": "多个连接同时执行 PRAGMA journal_mode = WAL，在 SHARED -> EXCLUSIVE 升级时互锁，SQLite 跳过 busy_timeout 立即返回 SQLITE_BUSY (code 5)；HistoryStore 并发迁移 v1/v2 时还会因锁外读 user_version 触发 duplicate column name。",
+    "expected": "多线程并发首开非 WAL 库及并发迁移均稳定成功，无 SQLITE_BUSY 或重复加列错误，且有且仅有一个连接执行迁移。"
+  },
+  "root_cause": {
+    "cause": "(1) RequestLogStore::open 与 HistoryStore::open 无条件直接执行 pragma_update(None, \"journal_mode\", \"WAL\")，并发连接同时持 SHARED 锁升级 EXCLUSIVE 时触发 SQLite 锁升级死锁，引擎故意跳过 busy_timeout 立即报 SQLITE_BUSY；(2) HistoryStore::ensure_schema 在 BEGIN IMMEDIATE 之前读取 PRAGMA user_version，且手写事务控制字符串未用 RAII Transaction，并发迁移存在 TOCTOU；(3) SQLite 生命周期原语分散在三个 crate 重复实现。",
+    "confirmed_by": "CI 失败日志显示 BUSY_TIMEOUT=3s 但整组 22 项测试 0.45s 即报 DatabaseBusy (extended_code: 5)，证实跳过了 busy_timeout；源码核对确认 collector-request-log 与 collector-history 存在相同 WAL 升级路径及 collector-history 的锁外读 user_version 逻辑。"
+  },
+  "changes": [
+    {
+      "scope": "新增基础 crate collector-sqlite",
+      "before": "collector-request-log、collector-history、collector-local 各自重复实现父目录建库、3s BUSY_TIMEOUT、PRAGMA journal_mode=WAL、restrict_sidecar_files、BEGIN IMMEDIATE 迁移及外部只读打开。",
+      "after": "新增单一职责基础 crate collector-sqlite（仅依赖 collector-secure-fs 与工作区既有 rusqlite，#![deny(unsafe_code)]），统一提供 DEFAULT_BUSY_TIMEOUT、SqliteError、open_owned_wal（先查后升 + DatabaseBusy/DatabaseLocked 有界退避重试）、open_in_memory、open_read_only（统一 mode=ro + 禁 URI + busy_timeout）、restrict_sidecar_files、schema_version 与 run_immediate_migration（带重试获取 RAII BEGIN IMMEDIATE 并在锁内读 user_version）。",
+      "impact": "collector-request-log、collector-history、collector-local 共享同一套并发安全且权限一致的 SQLite 基础原语，并同步更新 core/collector 与 apps/win/src-tauri 的 Cargo.lock。"
+    },
+    {
+      "scope": "collector-history 与 collector-request-log 并发迁移收敛",
+      "before": "HistoryStore::ensure_schema 锁外读 user_version 并以裸 SQL 字符串手写 BEGIN IMMEDIATE / COMMIT / ROLLBACK；RequestLogStore 与 HistoryStore 各自维护 WAL 开启与 sidecar 权限收紧。",
+      "after": "两者均切换至 collector_sqlite::open_owned_wal / open_in_memory / run_immediate_migration / restrict_sidecar_files，HistoryStore 的 v1/v2->v3 迁移改在 RAII Transaction 锁内重读版本，彻底消除 WAL 升级死锁与 TOCTOU 重复加列风险。",
+      "impact": "对外公开结构体、方法签名与 schema v3 数据契约保持 100% 兼容。"
+    },
+    {
+      "scope": "collector-local 外部只读打开统一",
+      "before": "sqlite_cache、sqlite_adapters 与 antigravity 4 处外部只读打开手写 OpenFlags 与 busy_timeout，测试辅助函数残留 SQLITE_OPEN_URI。",
+      "after": "4 处生产外部只读打开统一调用 collector_sqlite::open_read_only，测试辅助函数同步对齐禁 URI 约束。",
+      "impact": "外部应用 SQLite 严格只读且全仓单一门禁，行为与既有 C257 规则保持一致。"
+    }
+  ],
+  "design": {
+    "modified": true,
+    "rule_diff": {
+      "before": "design/00 §3.1 仅记录 collector-secure-fs 收敛目录与 SQLite 文件权限，未将 SQLite 连接打开、WAL 并发升级与 RAII 迁移收敛为独立基础 crate。",
+      "after": "design/00 §3.1 补充基础 crate collector-sqlite 的分层职责：统一自有 WAL 台账并发打开重试、锁内读版本 RAII 迁移、sidecar 权限收紧及外部只读连接门禁，由 collector-history / collector-request-log / collector-local 共同复用。"
+    }
+  },
+  "regression_test": "collector-sqlite 多线程 Barrier 并发首开非 WAL 库与并发迁移压测、collector-request-log 并发 v1 迁移回归用例、collector-history 多线程 Barrier 并发 v1/v2 迁移回归用例及只读门禁单测。",
+  "verification": {
+    "result": true,
+    "run_id": "local-20261225-085632",
+    "user_quote": "确认",
+    "signoff": "antigravity",
+    "signoff_run_id": "local-20261225-085632",
+    "checks": [
+      {
+        "item": "全量本地验证与三端锁文件一致性",
+        "true_if": "zsh scripts/verify-local.sh 退出码为 0，含 Rust workspace fmt/test/clippy -D warnings、collector-sqlite / collector-request-log / collector-history 并发回归测试、Cargo.lock 共享依赖一致检查及全部 macOS XCTest 与 Node 契约测试。",
+        "false_if": "任一测试、clippy、fmt 或 Cargo.lock 一致性检查失败。",
+        "evidence": "2026-12-25 执行 zsh scripts/verify-local.sh 退出码 0：Rust workspace fmt / test / clippy -D warnings 全绿（含新增 collector-sqlite 4/4、collector-request-log 22/22、collector-history 23/23），三份 Cargo.lock 共享直接依赖版本一致，变更总账一致（cards=10 topics=16），全部 23 个 macOS XCTest 与 36/36 顶层 Node 契约测试通过。",
+        "result": true
+      },
+      {
+        "item": "多线程 Barrier 并发首开与并发迁移压测",
+        "true_if": "collector-sqlite、collector-request-log 与 collector-history 的 Barrier 同步并发打开非 WAL 库及并发 v1/v2 迁移测试稳定通过，无 SQLITE_BUSY 或 duplicate column name。",
+        "false_if": "任一并发压测用例失败、超时或重复迁移。",
+        "evidence": "连续 20 轮执行 cargo test -p collector-sqlite -p collector-request-log -p collector-history -- concurrent schema_v1_migrates_in_transaction_and_reads_with_null_projections 全部 20/20 通过，覆盖 8 线程 Barrier 并发 WAL 升级与迁移、6 线程 Barrier 并发 request-log v1 迁移、6 线程 Barrier 并发 history v1/v2 迁移及写锁退避与预算上限测试，零 SQLITE_BUSY / 零重复加列。",
+        "result": true
+      },
+      {
+        "item": "Windows Tauri 壳构建/Clippy/单测兼容与既有功能无回归",
+        "true_if": "apps/win/src-tauri 在 --no-default-features 下 cargo clippy -D warnings 与 cargo test 全绿，且三份 Cargo.lock 共享依赖版本一致；既有采集、查询、历史台账读写与外部只读扫描测试无回归。",
+        "false_if": "Windows 壳编译/clippy/单测失败、锁文件分叉或既有功能行为回归。",
+        "evidence": "执行 cargo clippy --manifest-path apps/win/src-tauri/Cargo.toml --no-default-features --all-targets -- -D warnings（0 告警）与 cargo test --manifest-path apps/win/src-tauri/Cargo.toml --no-default-features（13 个测试目标 289/289 通过）；node scripts/check-cargo-lock-parity.mjs 通过；collector-local 121 项及 collector-application 66 项测试全绿。",
+        "result": true
+      }
+    ]
+  },
+  "sync": {
+    "design_pinned": true,
+    "commit": "0dc079d913a1312bb13d1a80dcee2e3940c84dc9",
+    "tag": ""
+  },
+  "seal": {
+    "contract": 1,
+    "status": "closed",
+    "at": "2026-12-25",
+    "rejections": 0,
+    "digest": "40ef794c0b122b54d0426ee5acc6f34beabfbd2436e0548f83dd9de0d6dfb62b"
+  },
+  "gate": {
+    "tool": "adflow-verify",
+    "version": "1.11.0",
+    "ran_at": "2026-12-25",
+    "exit_code": 0,
+    "from_status": "verified",
+    "target_status": "closed",
+    "signed_quote": "确认",
+    "signed_rejection_count": 0,
+    "input_digest": "116b260c8b92e1ce908be05b6ab072f34e31c62fb659602f06057ef4a1df8491",
+    "snapshot": "c2a6de2fb540f059eda52f731d71054a5969dc5d26f8949d1fa11b2576ebdd01"
+  }
+}

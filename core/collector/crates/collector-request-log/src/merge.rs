@@ -72,8 +72,8 @@ impl RequestLogStore {
         let pruned =
             transaction.execute("DELETE FROM request_log WHERE occurred_at < ?1", [cutoff])?;
         transaction.commit()?;
-        // C257: -wal/-shm 可能在本轮写入时重建，权限随之漂移；写后重新收紧。
-        self.restrict_sidecar_files();
+        // C257/C286: -wal/-shm 可能在本轮写入时重建，权限随之漂移；写后经 collector-sqlite 重新收紧。
+        collector_sqlite::restrict_sidecar_files(&self.connection);
         Ok(MergeOutcome { written, pruned })
     }
 }

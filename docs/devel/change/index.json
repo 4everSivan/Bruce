@@ -1,11 +1,13 @@
 {
   "$schema": "adflow-change-index-v1",
   "version": "1.0",
-  "updated_at": "2026-12-24",
+  "updated_at": "2026-12-25",
   "topics": {
     "SystemOverview": {
       "design_doc": "docs/devel/design/00-系统总体设计.md",
-      "changes": []
+      "changes": [
+        "C286"
+      ]
     },
     "MenuBarIndicator": {
       "design_doc": "docs/devel/design/03-菜单栏状态与多风格原生渲染.md",
@@ -154,6 +156,14 @@
       "version": "0.21.0",
       "branch": "fix/C285-timezone-harness-utc-canonical",
       "file": "docs/devel/change/C285.json"
+    },
+    "C286": {
+      "status": "closed",
+      "title": "抽离 collector-sqlite 基础 crate 统一 WAL 并发重试、RAII 迁移与只读打开",
+      "version": "0.21.0",
+      "branch": "fix/C286-collector-sqlite-foundation",
+      "file": "docs/devel/change/C286.json",
+      "topic": "SystemOverview"
     }
   }
 }
