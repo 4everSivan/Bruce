@@ -74,6 +74,10 @@ pub struct CatalogModel {
     /// false 的行参与计费但不在设置页单列 (版本别名 / 受限型号)。
     #[serde(default = "listed_by_default")]
     pub listed: bool,
+    /// 显式归并目标规范模型名 (C289): 仅允许 `listed == false` 条目指向同目录中已 `listed`
+    /// 的基础模型 (禁止链式或环状引用); 客户端据此将旧官名归并到主模型。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub alias_of: Option<String>,
     /// 峰值档 (TD-002); 缺省表示单一费率。
     #[serde(default)]
     pub peak: Option<PeakPricing>,
@@ -189,6 +193,7 @@ impl CatalogFile {
             return Err(CatalogValidationError::InvalidModelCount);
         }
         let mut seen_keys = std::collections::HashSet::with_capacity(self.models.len());
+        let mut listed_keys = std::collections::HashSet::with_capacity(self.models.len());
         for (idx, entry) in self.models.iter().enumerate() {
             let model_key = entry.model.trim();
             if model_key.is_empty() {
@@ -207,8 +212,29 @@ impl CatalogFile {
                 )));
             }
             let lower_key = model_key.to_lowercase();
-            if !seen_keys.insert(lower_key) {
+            if !seen_keys.insert(lower_key.clone()) {
                 return Err(CatalogValidationError::DuplicateModel(entry.model.clone()));
+            }
+            if entry.listed {
+                listed_keys.insert(lower_key.clone());
+            }
+            if let Some(alias_of) = &entry.alias_of {
+                if entry.listed {
+                    return Err(CatalogValidationError::InvalidModel(format!(
+                        "模型 {model_key} 为 listed 条目，不允许声明 aliasOf"
+                    )));
+                }
+                let target = alias_of.trim();
+                if target.is_empty() {
+                    return Err(CatalogValidationError::InvalidModel(format!(
+                        "模型 {model_key} aliasOf 不能为空"
+                    )));
+                }
+                if target.eq_ignore_ascii_case(model_key) {
+                    return Err(CatalogValidationError::InvalidModel(format!(
+                        "模型 {model_key} aliasOf 不能指向自身"
+                    )));
+                }
             }
             if !entry.input.is_finite() || entry.input < 0.0 {
                 return Err(CatalogValidationError::InvalidModel(format!(
@@ -286,6 +312,18 @@ impl CatalogFile {
                 if long.threshold == 0 {
                     return Err(CatalogValidationError::InvalidModel(format!(
                         "模型 {model_key} longContext threshold 必须大于 0"
+                    )));
+                }
+            }
+        }
+        for entry in &self.models {
+            if let Some(alias_of) = &entry.alias_of {
+                let target_lower = alias_of.trim().to_lowercase();
+                if !listed_keys.contains(&target_lower) {
+                    return Err(CatalogValidationError::InvalidModel(format!(
+                        "模型 {} 的 aliasOf 目标 '{}' 必须是同目录中的 listed 模型",
+                        entry.model.trim(),
+                        alias_of.trim()
                     )));
                 }
             }
@@ -505,22 +543,71 @@ impl PricingTable {
         Some((key?, pricing?))
     }
 
-    /// Normalizes model identifier by lowercasing, stripping vendor/prefix, and bracketed tags.
+    /// Normalizes model identifier for pricing resolution (C289):
+    /// lowercases, strips `[...]` and modifier-only trailing `(...)`, strips `/` & known cloud
+    /// dot prefixes, strips `@...` and non-param `:<tag>`, and normalizes spaces/`_` to `-`.
     fn normalize_model_name(name: &str) -> String {
-        let mut s = name.to_lowercase();
+        let mut s = name.trim().to_lowercase();
         if let Some(pos) = s.find('[') {
             s.truncate(pos);
+            s = s.trim().to_string();
+        }
+        while s.ends_with(')') {
+            let Some(open) = s.rfind('(') else { break };
+            let inner = s[open + 1..s.len() - 1].trim();
+            if !is_pricing_modifier_group(inner) {
+                break;
+            }
+            s = s[..open].trim().to_string();
         }
         if let Some(pos) = s.rfind('/') {
-            s = s[pos + 1..].to_string();
+            s = s[pos + 1..].trim().to_string();
+        }
+        const CLOUD_DOT_PREFIXES: &[&str] = &[
+            "global.anthropic.",
+            "apac.anthropic.",
+            "us.anthropic.",
+            "eu.anthropic.",
+            "us.deepseek.",
+            "us.amazon.",
+            "eu.amazon.",
+            "us.meta.",
+            "eu.meta.",
+            "anthropic.",
+            "mistral.",
+            "amazon.",
+            "meta.",
+        ];
+        for prefix in CLOUD_DOT_PREFIXES {
+            if let Some(rest) = s.strip_prefix(prefix) {
+                let trimmed = rest.trim();
+                if !trimmed.is_empty() {
+                    s = trimmed.to_string();
+                    break;
+                }
+            }
+        }
+        if let Some(pos) = s.find('@') {
+            let base = s[..pos].trim();
+            if !base.is_empty() {
+                s = base.to_string();
+            }
+        }
+        if let Some(pos) = s.find(':') {
+            let base = s[..pos].trim();
+            let tag = s[pos + 1..].trim();
+            if !base.is_empty() && !starts_with_param_size(tag) {
+                s = base.to_string();
+            }
+        }
+        if !s.contains('(') && !s.contains(':') {
+            s = collapse_separators(&s);
         }
         s.trim().to_string()
     }
 
-    /// 前缀匹配多候选时的确定性选择 (C070): 遍历 HashMap 取首个命中会随进程哈希种子
-    /// 变化 (如 `gpt-5.4-mini-2026` 可能落到 `gpt-5.4` 而非 `gpt-5.4-mini` 的单价)。
-    /// 优先「目录键是模型名前缀」的候选并取最长 (最具体的基础型号); 其次「模型名是目录键
-    /// 前缀」的候选取最短; 同长按键名字典序。
+    /// 前缀匹配多候选时的确定性选择 (C070 / C289): 优先「目录键是模型名前缀」的候选并取最长
+    /// (最具体的基础型号); 按版本点/横杠等价形式比对; 同长按键名字典序。
     fn best_prefix_match<'a, V>(
         map: &'a HashMap<String, V>,
         normalized: &str,
@@ -535,19 +622,25 @@ impl PricingTable {
         normalized: &str,
         predicate: impl Fn(&V) -> bool,
     ) -> Option<(&'a String, &'a V)> {
+        let nm = pricing_version_neutral(normalized);
         map.iter()
             .filter(|(key, value)| predicate(value) && Self::model_matches(normalized, key))
             .map(|(key, value)| {
-                let target = Self::normalize_model_name(key);
-                let base_of_model = normalized.starts_with(&target);
-                // 排序键: (基础型号优先, 基础型号越长越好 / 扩展型号越短越好, 字典序)
+                let target = pricing_version_neutral(&Self::normalize_model_name(key));
+                let exact = nm == target;
+                let base_of_model = exact || nm.starts_with(&format!("{target}-"));
                 let length_rank = if base_of_model {
                     target.len() as i64
                 } else {
                     -(target.len() as i64)
                 };
                 (
-                    (base_of_model, length_rank, std::cmp::Reverse(key.clone())),
+                    (
+                        exact,
+                        base_of_model,
+                        length_rank,
+                        std::cmp::Reverse(key.clone()),
+                    ),
                     (key, value),
                 )
             })
@@ -574,9 +667,21 @@ impl PricingTable {
     fn model_matches(model: &str, target: &str) -> bool {
         let t = Self::normalize_model_name(target);
         // C253: 归一化后为空的模型名不得命中任意键 (`""` / `"openai/"` / `"[fast]"`)。
-        !model.is_empty()
-            && !t.is_empty()
-            && (model == t || model.starts_with(&t) || t.starts_with(model))
+        if model.is_empty() || t.is_empty() {
+            return false;
+        }
+        let nm = pricing_version_neutral(model);
+        let nt = pricing_version_neutral(&t);
+        if nm == nt {
+            return true;
+        }
+        // C289: 严格连字符边界前缀匹配, 且尾段不得含跨定位档位/子版本词
+        // (避免 `deepseek-v4.1-flash-lite` 误套 `deepseek-v4.1-flash` 单价,
+        // 或未来 `claude-opus-5-7` 误套 `claude-opus-5` 单价)。
+        if let Some(tail) = nm.strip_prefix(&format!("{nt}-")) {
+            return !tail.is_empty() && !tail.split('-').any(is_pricing_tier_or_version_token);
+        }
+        false
     }
 
     /// Calculates token cost in USD for a given bucket and pricing rule.
@@ -790,6 +895,217 @@ fn rate_class_from(
         (false, true) => Some("long"),
         (false, false) => None,
     }
+}
+
+fn pricing_version_neutral(s: &str) -> String {
+    let bytes = s.as_bytes();
+    let mut out = String::with_capacity(s.len());
+    for (i, ch) in s.char_indices() {
+        if ch == '.'
+            && i > 0
+            && i + 1 < bytes.len()
+            && bytes[i - 1].is_ascii_digit()
+            && bytes[i + 1].is_ascii_digit()
+        {
+            out.push('-');
+        } else {
+            out.push(ch);
+        }
+    }
+    out
+}
+
+fn collapse_separators(s: &str) -> String {
+    let mut out = String::with_capacity(s.len());
+    let mut prev_dash = false;
+    for ch in s.chars() {
+        if ch.is_whitespace() || ch == '_' || ch == '-' {
+            if !out.is_empty() && !prev_dash {
+                out.push('-');
+                prev_dash = true;
+            }
+        } else {
+            out.push(ch);
+            prev_dash = false;
+        }
+    }
+    if out.ends_with('-') {
+        out.pop();
+    }
+    out
+}
+
+fn starts_with_param_size(tag: &str) -> bool {
+    let first = tag
+        .split(|c: char| c == '-' || c == '_' || c.is_whitespace())
+        .next()
+        .unwrap_or("");
+    is_param_size_token(first)
+}
+
+fn is_param_size_token(tok: &str) -> bool {
+    let bytes = tok.as_bytes();
+    if bytes.len() < 2 {
+        return false;
+    }
+    let last = *bytes.last().unwrap();
+    if last != b'b' && last != b'm' {
+        return false;
+    }
+    let core = &tok[..tok.len() - 1];
+    let mut parts = core.split('x');
+    let Some(first) = parts.next() else {
+        return false;
+    };
+    let is_num = |p: &str| {
+        !p.is_empty()
+            && p.split('.').count() <= 2
+            && p.split('.')
+                .all(|seg| !seg.is_empty() && seg.bytes().all(|b| b.is_ascii_digit()))
+    };
+    if !is_num(first) {
+        return false;
+    }
+    match (parts.next(), parts.next()) {
+        (None, None) => true,
+        (Some(second), None) => is_num(second),
+        _ => false,
+    }
+}
+
+fn is_pricing_modifier_group(inner: &str) -> bool {
+    let tokens: Vec<&str> = inner
+        .split(|c: char| c.is_whitespace() || matches!(c, '-' | '_' | ',' | '/'))
+        .filter(|t| !t.is_empty())
+        .collect();
+    !tokens.is_empty() && tokens.iter().all(|t| is_pricing_operational_token(t))
+}
+
+fn is_pricing_operational_token(tok: &str) -> bool {
+    if (tok.len() == 8 || tok.len() == 4 || (tok.len() == 6 && tok.starts_with("20")))
+        && tok.bytes().all(|b| b.is_ascii_digit())
+    {
+        return true;
+    }
+    matches!(
+        tok,
+        "cloud"
+            | "local"
+            | "direct"
+            | "api"
+            | "online"
+            | "offline"
+            | "proxy"
+            | "relay"
+            | "vip"
+            | "svip"
+            | "free"
+            | "paid"
+            | "enterprise"
+            | "standard"
+            | "dedicated"
+            | "flex"
+            | "priority"
+            | "batch"
+            | "tiered"
+            | "nitro"
+            | "floor"
+            | "exacto"
+            | "byok"
+            | "fast"
+            | "faster"
+            | "speed"
+            | "instant"
+            | "thinking"
+            | "nothinking"
+            | "nonthinking"
+            | "extended"
+            | "reasoning"
+            | "search"
+            | "web"
+            | "latest"
+            | "current"
+            | "default"
+            | "stable"
+            | "beta"
+            | "alpha"
+            | "exp"
+            | "experimental"
+            | "1m"
+            | "200k"
+            | "minimal"
+            | "low"
+            | "medium"
+            | "med"
+            | "high"
+            | "xhigh"
+            | "effort"
+            | "mode"
+    )
+}
+
+fn is_pricing_tier_or_version_token(tok: &str) -> bool {
+    if is_param_size_token(tok) {
+        return true;
+    }
+    // 1-2 位纯数字通常是子版本号 (如 claude-opus-5-7 中的 7), 4/6/8 位数字是日期快照
+    if (1..=2).contains(&tok.len()) && tok.bytes().all(|b| b.is_ascii_digit()) {
+        return true;
+    }
+    if tok.ends_with('k')
+        && tok.len() >= 2
+        && tok[..tok.len() - 1].bytes().all(|b| b.is_ascii_digit())
+        && tok != "200k"
+    {
+        return true;
+    }
+    matches!(
+        tok,
+        "pro"
+            | "flash"
+            | "mini"
+            | "lite"
+            | "nano"
+            | "micro"
+            | "tiny"
+            | "small"
+            | "large"
+            | "air"
+            | "plus"
+            | "max"
+            | "ultra"
+            | "turbo"
+            | "long"
+            | "opus"
+            | "sonnet"
+            | "haiku"
+            | "fable"
+            | "mythos"
+            | "sol"
+            | "astra"
+            | "terra"
+            | "luna"
+            | "argon"
+            | "carbon"
+            | "hydrogen"
+            | "neon"
+            | "codex"
+            | "coder"
+            | "code"
+            | "chat"
+            | "reasoner"
+            | "instruct"
+            | "vision"
+            | "audio"
+            | "realtime"
+            | "embed"
+            | "embedding"
+            | "agent"
+            | "review"
+            | "lightning"
+            | "spark"
+            | "contributor"
+    )
 }
 
 #[cfg(test)]
@@ -1370,6 +1686,7 @@ mod tests {
                 cache_write: None,
                 note: "Synced".to_string(),
                 listed: true,
+                alias_of: None,
                 peak: None,
                 long_context: None,
             },
@@ -1383,6 +1700,7 @@ mod tests {
                 cache_write: None,
                 note: "Synced K3".to_string(),
                 listed: true,
+                alias_of: None,
                 peak: None,
                 long_context: None,
             },
@@ -1523,6 +1841,7 @@ mod tests {
             cache_write: None,
             note: "Synced".to_string(),
             listed: true,
+            alias_of: None,
             peak: Some(PeakPricing {
                 input: 2.0,
                 output: 4.0,
@@ -1573,5 +1892,104 @@ mod tests {
                 "{timestamp}"
             );
         }
+    }
+
+    /// C289: 采集端计价联动覆盖空格/下划线/云点前缀/点横杠版本号/部署修饰词, 并拦截跨档错价。
+    #[test]
+    fn c289_pricing_resolves_normalized_variants_without_cross_tier_leak() {
+        let table = PricingTable::default();
+        for variant in [
+            "DeepSeek V4.1 Flash",
+            "deepseek_v4.1_flash",
+            "deepseek-v4.1-flash:1214-cloud",
+            "deepseek-v4.1-flash-cloud-fast",
+            "DeepSeek V4.1 Flash (Cloud)",
+            "cline-pass/deepseek-v4-1-flash-hk-vip",
+        ] {
+            let rule = table
+                .resolve(variant)
+                .unwrap_or_else(|| panic!("{variant} 必须命中 deepseek-v4.1-flash 单价"));
+            assert_eq!(rule.input_price_per_million, 0.30, "{variant}");
+            assert_eq!(rule.output_price_per_million, 1.20, "{variant}");
+        }
+
+        for variant in [
+            "claude-opus-5.5",
+            "us.anthropic.claude-opus-5-5-20251101-v1:0",
+            "anthropic.claude-opus-5.5@20251101",
+            "claude-opus-5-5-fast",
+        ] {
+            let rule = table
+                .resolve(variant)
+                .unwrap_or_else(|| panic!("{variant} 必须命中 claude-opus-5-5 单价"));
+            let base = table.resolve("claude-opus-5-5").unwrap();
+            assert_eq!(rule.input_price_per_million, base.input_price_per_million);
+        }
+
+        // 未入库轻量档或未来子版本不得误套高价主模型单价
+        for unpriced in [
+            "deepseek-v4.1-flash-lite",
+            "gpt-5.4-lite",
+            "gpt-5.4-nano",
+            "claude-opus-5-7",
+        ] {
+            assert!(
+                table.resolve(unpriced).is_none(),
+                "{unpriced} 不得误套其他定位档单价"
+            );
+        }
+    }
+
+    /// C289: pricingValidate 校验 aliasOf 约束 (仅 listed=false 允许, 目标必须为 listed 模型)。
+    #[test]
+    fn c289_catalog_validates_alias_of_rules() {
+        let valid = r#"{
+            "schemaVersion": 1,
+            "updatedAt": "2026-12-25.1",
+            "models": [
+                {"model": "m-base", "displayName": "M Base", "vendor": "V", "input": 1, "output": 2, "cacheRead": null, "note": ""},
+                {"model": "m-old", "displayName": "M Old", "vendor": "V", "input": 1, "output": 2, "cacheRead": null, "note": "", "listed": false, "aliasOf": "m-base"}
+            ]
+        }"#;
+        assert!(CatalogFile::parse_and_validate(valid.as_bytes()).is_ok());
+
+        let listed_with_alias = r#"{
+            "schemaVersion": 1,
+            "updatedAt": "2026-12-25.1",
+            "models": [
+                {"model": "m-base", "displayName": "M Base", "vendor": "V", "input": 1, "output": 2, "cacheRead": null, "note": ""},
+                {"model": "m-bad", "displayName": "M Bad", "vendor": "V", "input": 1, "output": 2, "cacheRead": null, "note": "", "listed": true, "aliasOf": "m-base"}
+            ]
+        }"#;
+        assert!(matches!(
+            CatalogFile::parse_and_validate(listed_with_alias.as_bytes()),
+            Err(CatalogValidationError::InvalidModel(_))
+        ));
+
+        let missing_target = r#"{
+            "schemaVersion": 1,
+            "updatedAt": "2026-12-25.1",
+            "models": [
+                {"model": "m-old", "displayName": "M Old", "vendor": "V", "input": 1, "output": 2, "cacheRead": null, "note": "", "listed": false, "aliasOf": "m-missing"}
+            ]
+        }"#;
+        assert!(matches!(
+            CatalogFile::parse_and_validate(missing_target.as_bytes()),
+            Err(CatalogValidationError::InvalidModel(_))
+        ));
+
+        let chained_alias = r#"{
+            "schemaVersion": 1,
+            "updatedAt": "2026-12-25.1",
+            "models": [
+                {"model": "m-base", "displayName": "M Base", "vendor": "V", "input": 1, "output": 2, "cacheRead": null, "note": ""},
+                {"model": "m-mid", "displayName": "M Mid", "vendor": "V", "input": 1, "output": 2, "cacheRead": null, "note": "", "listed": false, "aliasOf": "m-base"},
+                {"model": "m-old", "displayName": "M Old", "vendor": "V", "input": 1, "output": 2, "cacheRead": null, "note": "", "listed": false, "aliasOf": "m-mid"}
+            ]
+        }"#;
+        assert!(matches!(
+            CatalogFile::parse_and_validate(chained_alias.as_bytes()),
+            Err(CatalogValidationError::InvalidModel(_))
+        ));
     }
 }

@@ -3058,7 +3058,7 @@ struct PanelViewModelHarness {
         try expect(ModelNormalizer.canonicalKey(for: "gpt-4o-latest") == "gpt-4o", "-latest 必须剔除")
         try expect(ModelNormalizer.canonicalKey(for: "deepseek-r1[thinking]") == "deepseek-r1", "[thinking] 必须剥离")
         try expect(ModelNormalizer.canonicalKey(for: "  ") == "unknown", "空名归为 unknown")
-        // C282: 冒号部署/路由标签仅对价格目录已知模型剥离，目录外参数标签保持独立
+        // C282 / C289: 冒号部署标签剥离 (含未入目录新模型), 参数规模保留
         try expect(
             ModelNormalizer.canonicalKey(for: "deepseek-v4.1-flash:1214-cloud") == "deepseek-v4.1-flash",
             "冒号部署标签必须剥离"
@@ -3067,8 +3067,49 @@ struct PanelViewModelHarness {
             ModelNormalizer.canonicalKey(for: "openrouter/gemini-4-neon:free") == "gemini-4-neon",
             "渠道前缀后的冒号路由标签必须剥离"
         )
+        // C289: 四阶段归并 — 大小写 / 空格 / 下划线 / 修饰括号 / 多层部署加速后缀 / 未知渠道尾标 / 点横杠版本
+        for raw in [
+            "DeepSeek-V4.1-Flash",
+            "DEEPSEEK V4.1 FLASH",
+            "deepseek_v4.1_flash",
+            "DeepSeek V4.1 Flash (Cloud)",
+            "deepseek-v4.1-flash-cloud",
+            "deepseek-v4.1-flash-fast",
+            "deepseek-v4.1-flash-cloud-fast",
+            "deepseek-v4.1-flash-1214-cloud",
+            "cline-pass/deepseek-v4-1-flash-hk-vip",
+            "deepseek-v4.1-flash-cpass",
+        ] {
+            let k = ModelNormalizer.canonicalKey(for: raw)
+            try expect(k == "deepseek-v4.1-flash", "\(raw) 必须归并至 deepseek-v4.1-flash: \(k)")
+            try expect(ModelNormalizer.canonicalKey(for: k) == k, "幂等性失败: \(raw)")
+        }
+        try expect(
+            ModelNormalizer.canonicalKey(for: "gemini-4-hydrogen-tiered") == "gemini-4-hydrogen",
+            "-tiered 分档后缀必须归并至基础模型"
+        )
+        for raw in [
+            "GLM-5.4",
+            "glm-5-4",
+            "zhipu/glm-5.4:cloud",
+            "glm-5.4-fast-1214",
+            "glm-5.4-cloud-fast",
+        ] {
+            let k = ModelNormalizer.canonicalKey(for: raw)
+            try expect(k == "glm-5.4", "未入目录新模型 \(raw) 必须归并至 glm-5.4: \(k)")
+            try expect(ModelNormalizer.canonicalKey(for: k) == k, "幂等性失败: \(raw)")
+        }
+        try expect(
+            ModelNormalizer.canonicalKey(for: "us.anthropic.claude-opus-5.5-20251101-v1:0") == "claude-opus-5-5",
+            "Bedrock 云点前缀 + 点版本号 + 日期 + v1:0 必须归并"
+        )
+        try expect(ModelNormalizer.canonicalKey(for: "claude-opus-5.5") == "claude-opus-5-5", "目录 claude 点版本收敛")
+        try expect(ModelNormalizer.canonicalKey(for: "claude-opus-6.1") == "claude-opus-6-1", "未入目录 claude-* 保留连字符")
+        try expect(ModelNormalizer.canonicalKey(for: "claude-opus-5-7") == "claude-opus-5-7", "未来子版本不得误锚定旧版")
+        try expect(ModelNormalizer.canonicalKey(for: "llama3:8b-q4_k_m") == "llama3:8b", "量化后缀收敛并保留参数规模")
+        try expect(ModelNormalizer.canonicalKey(for: "Orchestrator (Neon)") == "orchestrator (neon)", "含身份词括号保留")
         for raw in ["llama3:8b", "llama3:70b"] {
-            try expect(ModelNormalizer.canonicalKey(for: raw) == raw, "目录外冒号参数标签不得合并: \(raw)")
+            try expect(ModelNormalizer.canonicalKey(for: raw) == raw, "冒号参数规模标签不得合并: \(raw)")
         }
         try expect(
             WorkbenchAnalytics.modelDisplayName(for: "unknown") == "未标注模型",
@@ -3083,12 +3124,27 @@ struct PanelViewModelHarness {
             "目录模型仍使用策展显示名"
         )
 
-        // 3. 不做跨型号别名: 不同型号单价不同, 合并即混算
-        for raw in ["deepseek-flash", "glm-4.5", "gpt-5.4-preview", "claude-opus-4-1", "deepseek-chat"] {
-            try expect(ModelNormalizer.canonicalKey(for: raw) == raw, "\(raw) 不得被别名合并")
+        // 3. C289: 仅 listed:false 且显式声明 aliasOf 的条目归并; 未声明者与跨型号/跨版本严格保持独立
+        try expect(ModelNormalizer.canonicalKey(for: "deepseek-flash") == "deepseek-v4-flash", "listed:false + aliasOf 显式别名必须归并")
+        try expect(ModelNormalizer.canonicalKey(for: "deepseek-flash-cloud") == "deepseek-v4-flash", "显式别名带修饰后缀同样归并")
+        try expect(ModelNormalizer.displayName(for: "deepseek-v4-flash") == "DeepSeek V4 Flash", "归并后展示名取目标目录项")
+        for raw in [
+            "claude-mythos-5-2",
+            "glm-4.5",
+            "gpt-5.4-preview",
+            "gpt-5.4-mini",
+            "deepseek-v4.1-flash-lite",
+            "claude-opus-4-1",
+            "claude-opus-5-6",
+            "deepseek-chat",
+            "mistral-medium",
+        ] {
+            let k = ModelNormalizer.canonicalKey(for: raw)
+            try expect(k == raw, "\(raw) 不得被别名合并: \(k)")
+            try expect(ModelNormalizer.canonicalKey(for: k) == k, "幂等性失败: \(raw)")
         }
-        try expect(ModelNormalizer.displayName(for: "deepseek-flash") == "deepseek-flash", "目录未收录时展示名即规范键")
-        try expect(ModelNormalizer.vendor(for: "deepseek-flash") == "DeepSeek", "目录未收录时按前缀推断厂商")
+        try expect(ModelNormalizer.displayName(for: "glm-5.4") == "glm-5.4", "目录未收录时展示名即规范键")
+        try expect(ModelNormalizer.vendor(for: "glm-5.4") == "智谱 AI (Zhipu)", "目录未收录时按前缀推断厂商")
         try expect(ModelNormalizer.vendor(for: "acme-coder") == "其他", "未知厂商为「其他」")
 
         // 4. C282: 合并视图按冒号标签归并同一主模型，来源保留原始名
@@ -3233,8 +3289,8 @@ struct PanelViewModelHarness {
         try expect(week.kpi.costText == "$12.75", "近 7 天费用取逐日明细: \(week.kpi.costText)")
         try expect(week.kpi.topAgentText == "最活跃 Codex · 53.3%", week.kpi.topAgentText)
 
-        // 模型归并: token 降序, 来源保留原始名与 Agent
-        try expect(week.models.map(\.canonicalKey) == ["gpt-5.4", "claude-sonnet-5", "deepseek-flash"], "模型按量降序")
+        // 模型归并: token 降序, 来源保留原始名与 Agent (C289: deepseek-flash 经 aliasOf 归并至 deepseek-v4-flash)
+        try expect(week.models.map(\.canonicalKey) == ["gpt-5.4", "claude-sonnet-5", "deepseek-v4-flash"], "模型按量降序")
         let sonnet = week.models[1]
         try expect(sonnet.totalTokens == 2_800 && sonnet.costText == "$8.75", "模型费用为来源费用之和")
         try expect(sonnet.sources.map(\.rawModelName) == ["anthropic/claude-sonnet-5"], "来源为原始模型名")
@@ -3247,7 +3303,7 @@ struct PanelViewModelHarness {
         let claude = week.agents[1]
         try expect(claude.inputTokens + claude.outputTokens + claude.cacheReadTokens == claude.totalTokens, "比例条守恒")
         try expect(claude.costText == "$8.75" && claude.topProjects.isEmpty, "Agent 费用取自身明细; 项目仅今日")
-        try expect(claude.topModels.map(\.canonicalKey) == ["claude-sonnet-5", "deepseek-flash"], "Agent 模型下钻")
+        try expect(claude.topModels.map(\.canonicalKey) == ["claude-sonnet-5", "deepseek-v4-flash"], "Agent 模型下钻")
 
         // 逐日时序: 标签 MM-dd, 构成之和 = 当日总量, 峰值取首个最大日
         let timeline = week.timeline

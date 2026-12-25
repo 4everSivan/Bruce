@@ -584,6 +584,7 @@ fn finalize_local_agent_with_dynamic_catalog_and_overrides() {
         cache_write: None,
         note: "Dynamic".to_string(),
         listed: true,
+        alias_of: None,
         peak: None,
         long_context: None,
     }];

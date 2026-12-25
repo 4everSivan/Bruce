@@ -6,11 +6,13 @@ public enum PricingCatalogSource: String, Sendable, Equatable {
     case synced
 }
 
-/// 解析与校验后的模型价格表 (T20).
+/// 解析与校验后的模型价格表 (T20, C289).
 public struct ParsedPricingCatalogFile: Equatable, Sendable {
     public let schemaVersion: Int
     public let updatedAt: String
     public let models: [BuiltinModelPricing]
+    /// 仅包含 `listed == false` 且显式声明 `aliasOf` 的归一化别名映射 (key/target 均已小写去空白).
+    public let modelAliases: [String: String]
     public let source: PricingCatalogSource
     public let rawData: Data?
 
@@ -18,12 +20,14 @@ public struct ParsedPricingCatalogFile: Equatable, Sendable {
         schemaVersion: Int,
         updatedAt: String,
         models: [BuiltinModelPricing],
+        modelAliases: [String: String] = [:],
         source: PricingCatalogSource,
         rawData: Data? = nil
     ) {
         self.schemaVersion = schemaVersion
         self.updatedAt = updatedAt
         self.models = models
+        self.modelAliases = modelAliases
         self.source = source
         self.rawData = rawData
     }
@@ -143,6 +147,7 @@ public enum BuiltinModelPricingCatalog {
             schemaVersion: builtinSchemaVersion,
             updatedAt: builtinUpdatedAt,
             models: builtinModels,
+            modelAliases: builtinModelAliases,
             source: .builtin,
             rawData: nil
         )
@@ -177,6 +182,11 @@ public enum BuiltinModelPricingCatalog {
     /// 当前生效的所有模型行 (展示列表与 ModelNormalizer 共用).
     public static var allModels: [BuiltinModelPricing] {
         activeCatalog.models
+    }
+
+    /// 当前生效的显式模型别名映射 (仅限 `listed == false` 且声明 `aliasOf` 的条目, C289).
+    public static var modelAliases: [String: String] {
+        activeCatalog.modelAliases
     }
 
     /// 当前价格表生效来源.
@@ -264,6 +274,7 @@ public enum BuiltinModelPricingCatalog {
         let cacheWrite: [Double]?
         let note: String?
         let listed: Bool?
+        let aliasOf: String?
     }
 
     private struct RawCatalogFile: Decodable {
@@ -318,10 +329,21 @@ public enum BuiltinModelPricingCatalog {
             )
         }
 
+        var aliases: [String: String] = [:]
+        for entry in rawModels where entry.listed == false {
+            guard let rawTarget = entry.aliasOf?.trimmingCharacters(in: .whitespacesAndNewlines),
+                  !rawTarget.isEmpty else { continue }
+            let aliasKey = entry.model.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+            if !aliasKey.isEmpty {
+                aliases[aliasKey] = rawTarget.lowercased()
+            }
+        }
+
         return ParsedPricingCatalogFile(
             schemaVersion: schemaVersion,
             updatedAt: updatedAt,
             models: models,
+            modelAliases: aliases,
             source: source,
             rawData: data
         )

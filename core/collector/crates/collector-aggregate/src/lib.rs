@@ -379,6 +379,7 @@ mod tests {
             cache_write: None,
             note: "Free tier".to_string(),
             listed: true,
+            alias_of: None,
             peak: None,
             long_context: None,
         }];

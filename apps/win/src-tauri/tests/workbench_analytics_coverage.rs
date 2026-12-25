@@ -54,9 +54,10 @@ fn workbench_csv_lists_canonical_models_and_leaves_unpriced_cost_blank() {
             top.sources.len()
         )
     );
+    // C289: deepseek-flash 通过 listed:false + aliasOf 归并至 DeepSeek V4 Flash, 未定价桶费用列仍留空
     let unpriced = lines
         .iter()
-        .find(|line| line.starts_with("\"deepseek-flash\""))
+        .find(|line| line.starts_with("\"DeepSeek V4 Flash\""))
         .expect("未定价模型在列");
     assert_eq!(unpriced.split(',').nth(3), Some(""), "未定价费用列留空");
 

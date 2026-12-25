@@ -6,7 +6,7 @@
 //! 由 mac `PanelParityHarness` 产出的 `*.analytics.json` golden 逐字段对拍
 //! (`tests/analytics_parity.rs`)。
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -280,59 +280,559 @@ pub fn scaled_tokens(value: i64) -> String {
     value.to_string()
 }
 
-// MARK: - 模型名归一 (mac `ModelNormalizer`)
+// MARK: - 模型名归一 v2 (mac `ModelNormalizer` 逐条镜像, C070 / C282 / C289)
 
-/// 规范键: 1. 小写、去首尾空白; 2. 截去第一个 `[` 起的标记; 3. 以最后一个 `/` 为界剥离前缀;
-/// 4. 剥离尾部冒号部署/路由标签 (仅当冒号前精确命中价格目录模型名);
-/// 5. 剥离尾部 `-YYYYMMDD`, 其次 `-MMDD`; 6. 剥离尾部 `-latest`。不做跨型号别名合并。
-pub fn canonical_key(raw: &str) -> String {
-    let mut key = raw.to_lowercase().trim().to_owned();
-    if let Some(index) = key.find('[') {
-        key = key[..index].trim().to_owned();
+const CLOUD_DOT_PREFIXES: &[&str] = &[
+    "global.anthropic.",
+    "apac.anthropic.",
+    "us.anthropic.",
+    "eu.anthropic.",
+    "us.deepseek.",
+    "us.amazon.",
+    "eu.amazon.",
+    "us.meta.",
+    "eu.meta.",
+    "anthropic.",
+    "mistral.",
+    "amazon.",
+    "meta.",
+];
+
+fn is_operational_modifier(tok: &str) -> bool {
+    matches!(
+        tok,
+        "cloud"
+            | "local"
+            | "direct"
+            | "api"
+            | "online"
+            | "offline"
+            | "proxy"
+            | "relay"
+            | "vip"
+            | "svip"
+            | "free"
+            | "paid"
+            | "enterprise"
+            | "standard"
+            | "dedicated"
+            | "flex"
+            | "priority"
+            | "batch"
+            | "tiered"
+            | "nitro"
+            | "floor"
+            | "exacto"
+            | "byok"
+            | "fast"
+            | "faster"
+            | "speed"
+            | "instant"
+            | "thinking"
+            | "nothinking"
+            | "nonthinking"
+            | "extended"
+            | "reasoning"
+            | "search"
+            | "web"
+            | "latest"
+            | "current"
+            | "default"
+            | "stable"
+            | "beta"
+            | "alpha"
+            | "exp"
+            | "experimental"
+            | "1m"
+            | "200k"
+            | "minimal"
+            | "low"
+            | "medium"
+            | "med"
+            | "high"
+            | "xhigh"
+            | "effort"
+            | "mode"
+    )
+}
+
+fn is_identity_token(tok: &str) -> bool {
+    matches!(
+        tok,
+        "pro"
+            | "flash"
+            | "mini"
+            | "lite"
+            | "nano"
+            | "micro"
+            | "tiny"
+            | "small"
+            | "large"
+            | "air"
+            | "plus"
+            | "max"
+            | "ultra"
+            | "turbo"
+            | "long"
+            | "preview"
+            | "opus"
+            | "sonnet"
+            | "haiku"
+            | "fable"
+            | "mythos"
+            | "sol"
+            | "astra"
+            | "terra"
+            | "luna"
+            | "argon"
+            | "carbon"
+            | "hydrogen"
+            | "neon"
+            | "codex"
+            | "coder"
+            | "code"
+            | "chat"
+            | "reasoner"
+            | "instruct"
+            | "vision"
+            | "audio"
+            | "realtime"
+            | "embed"
+            | "embedding"
+            | "agent"
+            | "review"
+            | "lightning"
+            | "spark"
+            | "contributor"
+    )
+}
+
+fn catalog_base_key(raw: &str) -> String {
+    let mut s = raw.trim().to_lowercase();
+    if let Some(stripped) = s.strip_suffix("-latest") {
+        s = stripped.to_owned();
     }
-    if let Some(index) = key.rfind('/') {
-        key = key[index + 1..].trim().to_owned();
-    }
-    // C282: 冒号部署/路由标签（如 `:1214-cloud`、`:free`）仅当冒号前精确命中价格目录模型名时剥离；
-    // 目录外名称保留，避免把 `llama3:8b` / `llama3:70b` 等参数标签误合并成跨型号别名。
-    if let Some(index) = key.find(':') {
-        let base = key[..index].trim().to_owned();
-        if !base.is_empty()
-            && catalog()
-                .iter()
-                .any(|entry| entry.model_name.eq_ignore_ascii_case(&base))
+    s
+}
+
+fn version_neutral_key(s: &str) -> String {
+    let bytes = s.as_bytes();
+    let mut out = String::with_capacity(s.len());
+    for (i, ch) in s.char_indices() {
+        if ch == '.'
+            && i > 0
+            && i + 1 < bytes.len()
+            && bytes[i - 1].is_ascii_digit()
+            && bytes[i + 1].is_ascii_digit()
         {
-            key = base;
+            out.push('-');
+        } else {
+            out.push(ch);
         }
     }
-    if let Some(stripped) = strip_digit_suffix(&key, 8).or_else(|| strip_digit_suffix(&key, 4)) {
-        key = stripped;
+    out
+}
+
+fn collapse_separators(s: &str) -> String {
+    let mut out = String::with_capacity(s.len());
+    let mut prev_dash = false;
+    for ch in s.chars() {
+        if ch.is_whitespace() || ch == '_' || ch == '-' {
+            if !out.is_empty() && !prev_dash {
+                out.push('-');
+                prev_dash = true;
+            }
+        } else {
+            out.push(ch);
+            prev_dash = false;
+        }
     }
-    if let Some(stripped) = key.strip_suffix("-latest") {
-        key = stripped.to_owned();
+    if out.ends_with('-') {
+        out.pop();
     }
-    if key.is_empty() {
-        "unknown".to_owned()
+    out
+}
+
+fn is_ascii_digits(s: &str) -> bool {
+    !s.is_empty() && s.bytes().all(|b| b.is_ascii_digit())
+}
+
+fn is_date_token(tok: &str) -> bool {
+    if !is_ascii_digits(tok) {
+        return false;
+    }
+    tok.len() == 8 || tok.len() == 4 || (tok.len() == 6 && tok.starts_with("20"))
+}
+
+fn is_modifier_only_group(inner: &str) -> bool {
+    let tokens: Vec<&str> = inner
+        .split(|c: char| c.is_whitespace() || matches!(c, '-' | '_' | ',' | '/'))
+        .filter(|t| !t.is_empty())
+        .collect();
+    !tokens.is_empty()
+        && tokens
+            .iter()
+            .all(|t| !is_identity_token(t) && (is_date_token(t) || is_operational_modifier(t)))
+}
+
+fn is_param_size_token(tok: &str) -> bool {
+    let bytes = tok.as_bytes();
+    if bytes.len() < 2 {
+        return false;
+    }
+    let last = *bytes.last().unwrap();
+    if last != b'b' && last != b'm' {
+        return false;
+    }
+    let core = &tok[..tok.len() - 1];
+    let parts: Vec<&str> = core.split('x').collect();
+    if parts.len() != 1 && parts.len() != 2 {
+        return false;
+    }
+    let is_num = |part: &str| {
+        let segs: Vec<&str> = part.split('.').collect();
+        (segs.len() == 1 || segs.len() == 2) && segs.iter().all(|seg| is_ascii_digits(seg))
+    };
+    parts.iter().all(|p| is_num(p))
+}
+
+fn is_quantization_or_operational_token(tok: &str) -> bool {
+    if is_operational_modifier(tok) || is_date_token(tok) {
+        return true;
+    }
+    if matches!(
+        tok,
+        "fp16" | "bf16" | "fp8" | "fp4" | "int4" | "int8" | "f16" | "f32"
+    ) {
+        return true;
+    }
+    if let Some(rest) = tok.strip_prefix('q') {
+        if rest.as_bytes().first().is_some_and(u8::is_ascii_digit) {
+            return true;
+        }
+    }
+    if let Some(rest) = tok.strip_prefix("iq") {
+        if rest.as_bytes().first().is_some_and(u8::is_ascii_digit) {
+            return true;
+        }
+    }
+    matches!(tok, "k" | "m" | "s" | "l" | "xs" | "nl" | "0" | "1")
+}
+
+fn classify_param_size_colon_tag(tag: &str) -> Option<String> {
+    let tokens: Vec<&str> = tag
+        .split(|c: char| c == '-' || c == '_' || c.is_whitespace())
+        .filter(|t| !t.is_empty())
+        .collect();
+    let first = *tokens.first()?;
+    if !is_param_size_token(first) {
+        return None;
+    }
+    if tokens.len() == 1
+        || tokens[1..]
+            .iter()
+            .all(|t| is_quantization_or_operational_token(t))
+    {
+        return Some(first.to_owned());
+    }
+    Some(collapse_separators(tag))
+}
+
+fn strip_trailing_iso_date(s: &str) -> Option<String> {
+    let parts: Vec<&str> = s.split('-').collect();
+    if parts.len() < 4 {
+        return None;
+    }
+    let n = parts.len();
+    let (y, m, d) = (parts[n - 3], parts[n - 2], parts[n - 1]);
+    let month: u32 = m.parse().ok()?;
+    let day: u32 = d.parse().ok()?;
+    if y.len() == 4
+        && y.starts_with("20")
+        && is_ascii_digits(y)
+        && m.len() == 2
+        && (1..=12).contains(&month)
+        && d.len() == 2
+        && (1..=31).contains(&day)
+    {
+        Some(parts[..n - 3].join("-"))
     } else {
-        key
+        None
     }
 }
 
-/// 尾部恰为 `-` + `digits` 位数字时返回剥离后的键。
-fn strip_digit_suffix(key: &str, digits: usize) -> Option<String> {
-    let bytes = key.as_bytes();
-    if bytes.len() < digits + 1 {
-        return None;
+fn is_strippable_trailing_token(tail: &str, prefix: &str) -> bool {
+    if is_date_token(tail) || is_operational_modifier(tail) {
+        return true;
     }
-    let start = bytes.len() - digits;
-    (bytes[start - 1] == b'-' && bytes[start..].iter().all(u8::is_ascii_digit))
-        .then(|| key[..start - 1].to_owned())
+    if let Some(rest) = tail.strip_prefix('v') {
+        if is_ascii_digits(rest) && prefix.bytes().any(|b| b.is_ascii_digit()) {
+            return true;
+        }
+    }
+    false
+}
+
+fn is_identity_or_version_token(tok: &str) -> bool {
+    if is_identity_token(tok) || is_param_size_token(tok) {
+        return true;
+    }
+    if (1..=3).contains(&tok.len()) && is_ascii_digits(tok) {
+        return true;
+    }
+    if let Some(rest) = tok.strip_prefix('v') {
+        let segs: Vec<&str> = rest.split('.').collect();
+        if (segs.len() == 1 || segs.len() == 2) && segs.iter().all(|s| is_ascii_digits(s)) {
+            return true;
+        }
+    }
+    if let Some(rest) = tok.strip_suffix('k') {
+        if !rest.is_empty() && is_ascii_digits(rest) && tok != "200k" {
+            return true;
+        }
+    }
+    false
+}
+
+fn canonicalize_uncataloged_version_separator(s: &str) -> String {
+    if s.starts_with("claude-") {
+        return version_neutral_key(s);
+    }
+    let tokens: Vec<&str> = s.split('-').filter(|t| !t.is_empty()).collect();
+    if tokens.len() < 2 {
+        return s.to_owned();
+    }
+    let mut out = tokens[0].to_owned();
+    for i in 1..tokens.len() {
+        let prev = tokens[i - 1];
+        let curr = tokens[i];
+        let prev_ends_digit = prev.as_bytes().last().is_some_and(u8::is_ascii_digit);
+        let curr_short_minor = (1..=2).contains(&curr.len()) && is_ascii_digits(curr);
+        if prev_ends_digit && curr_short_minor {
+            out.push('.');
+            out.push_str(curr);
+        } else {
+            out.push('-');
+            out.push_str(curr);
+        }
+    }
+    out
+}
+
+struct CatalogIndex {
+    exact_keys: std::collections::HashSet<String>,
+    version_neutral_to_key: HashMap<String, String>,
+    alias_by_key: HashMap<String, String>,
+    anchor_candidates: Vec<(String, String)>,
+}
+
+fn build_catalog_index() -> CatalogIndex {
+    let entries = catalog();
+    let aliases = crate::model_catalog::aliases();
+    let mut exact_keys = std::collections::HashSet::with_capacity(entries.len());
+    let mut version_neutral_to_key = HashMap::with_capacity(entries.len());
+    for entry in entries.iter() {
+        let key = catalog_base_key(&entry.model_name);
+        if key.is_empty() {
+            continue;
+        }
+        let neutral = version_neutral_key(&key);
+        version_neutral_to_key
+            .entry(neutral)
+            .or_insert_with(|| key.clone());
+        exact_keys.insert(key);
+    }
+    let mut alias_by_key = HashMap::new();
+    for (raw_alias, raw_target) in aliases.iter() {
+        let alias_key = catalog_base_key(raw_alias);
+        let target_base = catalog_base_key(raw_target);
+        let resolved_target = if exact_keys.contains(&target_base) {
+            target_base
+        } else {
+            version_neutral_to_key
+                .get(&version_neutral_key(&target_base))
+                .cloned()
+                .unwrap_or(target_base)
+        };
+        if alias_key.is_empty() || resolved_target.is_empty() || alias_key == resolved_target {
+            continue;
+        }
+        let neutral_alias = version_neutral_key(&alias_key);
+        alias_by_key.insert(alias_key, resolved_target.clone());
+        alias_by_key.entry(neutral_alias).or_insert(resolved_target);
+    }
+    let mut anchor_candidates: Vec<(String, String)> = exact_keys
+        .iter()
+        .map(|k| (version_neutral_key(k), k.clone()))
+        .collect();
+    for (alias_key, target) in &alias_by_key {
+        let neutral = version_neutral_key(alias_key);
+        if !anchor_candidates.iter().any(|(n, _)| n == &neutral) {
+            anchor_candidates.push((neutral, target.clone()));
+        }
+    }
+    anchor_candidates.sort_by(|a, b| b.0.len().cmp(&a.0.len()).then_with(|| a.1.cmp(&b.1)));
+    CatalogIndex {
+        exact_keys,
+        version_neutral_to_key,
+        alias_by_key,
+        anchor_candidates,
+    }
+}
+
+fn lookup_catalog_or_alias(candidate: &str, index: &CatalogIndex) -> Option<String> {
+    if index.exact_keys.contains(candidate) {
+        return Some(candidate.to_owned());
+    }
+    if let Some(target) = index.alias_by_key.get(candidate) {
+        return Some(target.clone());
+    }
+    let neutral = version_neutral_key(candidate);
+    if let Some(canonical) = index.version_neutral_to_key.get(&neutral) {
+        return Some(canonical.clone());
+    }
+    index.alias_by_key.get(&neutral).cloned()
+}
+
+fn can_strip(prefix: &str, index: &CatalogIndex) -> bool {
+    if prefix.is_empty() {
+        return false;
+    }
+    lookup_catalog_or_alias(prefix, index).is_some()
+        || prefix.bytes().any(|b| b.is_ascii_digit())
+        || prefix.contains('-')
+}
+
+/// 规范键 v2 (mac `ModelNormalizer.canonicalKey` 逐条镜像, C289).
+pub fn canonical_key(raw: &str) -> String {
+    let index = build_catalog_index();
+    let mut s = raw.trim().to_lowercase();
+    if s.is_empty() {
+        return "unknown".to_owned();
+    }
+
+    // Stage 1: 文本与通道清洗
+    if let Some(pos) = s.find('[') {
+        s = s[..pos].trim().to_owned();
+    }
+    while s.ends_with(')') {
+        let Some(open) = s.rfind('(') else { break };
+        let inner = s[open + 1..s.len() - 1].trim();
+        if !is_modifier_only_group(inner) {
+            break;
+        }
+        s = s[..open].trim().to_owned();
+    }
+    if let Some(pos) = s.rfind('/') {
+        s = s[pos + 1..].trim().to_owned();
+    }
+    for prefix in CLOUD_DOT_PREFIXES {
+        if let Some(rest) = s.strip_prefix(prefix) {
+            let trimmed = rest.trim();
+            if !trimmed.is_empty() {
+                s = trimmed.to_owned();
+                break;
+            }
+        }
+    }
+    if let Some(pos) = s.find('@') {
+        let base = s[..pos].trim();
+        if !base.is_empty() {
+            s = base.to_owned();
+        }
+    }
+    if s.is_empty() {
+        return "unknown".to_owned();
+    }
+
+    // Stage 2: 冒号标签智能分类
+    if let Some(colon) = s.find(':') {
+        let raw_base = s[..colon].trim();
+        let raw_tag = s[colon + 1..].trim();
+        if !raw_base.is_empty() {
+            if let Some(preserved_tag) = classify_param_size_colon_tag(raw_tag) {
+                let clean_base = if raw_base.contains('(') {
+                    raw_base.to_owned()
+                } else {
+                    collapse_separators(raw_base)
+                };
+                return if clean_base.is_empty() {
+                    "unknown".to_owned()
+                } else {
+                    format!("{clean_base}:{preserved_tag}")
+                };
+            } else {
+                s = raw_base.to_owned();
+            }
+        }
+    }
+
+    if s.contains('(') {
+        return if s.is_empty() {
+            "unknown".to_owned()
+        } else {
+            s
+        };
+    }
+
+    s = collapse_separators(&s);
+    if s.is_empty() {
+        return "unknown".to_owned();
+    }
+
+    // Stage 3: 从右向左迭代剥离尾部非型号修饰词
+    if let Some(hit) = lookup_catalog_or_alias(&s, &index) {
+        return hit;
+    }
+    for _ in 0..16 {
+        if let Some(stripped) = strip_trailing_iso_date(&s) {
+            if can_strip(&stripped, &index) {
+                s = stripped;
+                if let Some(hit) = lookup_catalog_or_alias(&s, &index) {
+                    return hit;
+                }
+                continue;
+            }
+        }
+        let Some(dash) = s.rfind('-') else { break };
+        let prefix = &s[..dash];
+        let tail = &s[dash + 1..];
+        if !is_strippable_trailing_token(tail, prefix) || !can_strip(prefix, &index) {
+            break;
+        }
+        s = prefix.to_owned();
+        if let Some(hit) = lookup_catalog_or_alias(&s, &index) {
+            return hit;
+        }
+    }
+
+    // Stage 4: 目录最长连字符边界前缀锚定
+    let neutral_s = version_neutral_key(&s);
+    for (neutral_anchor, canonical) in &index.anchor_candidates {
+        let prefix_with_dash = format!("{neutral_anchor}-");
+        if let Some(tail_part) = neutral_s.strip_prefix(&prefix_with_dash) {
+            if !tail_part.is_empty() && !tail_part.split('-').any(is_identity_or_version_token) {
+                return canonical.clone();
+            }
+        }
+    }
+
+    // Stage 5: 未入目录新模型版本分隔符规范化
+    canonicalize_uncataloged_version_separator(&s)
 }
 
 fn catalog_entry(key: &str) -> Option<crate::model_catalog::CatalogEntry> {
-    catalog()
+    let entries = catalog();
+    if let Some(exact) = entries
         .iter()
-        .find(|entry| canonical_key(&entry.model_name) == key)
+        .find(|entry| catalog_base_key(&entry.model_name) == key)
+    {
+        return Some(exact.clone());
+    }
+    let neutral = version_neutral_key(key);
+    entries
+        .iter()
+        .find(|entry| version_neutral_key(&catalog_base_key(&entry.model_name)) == neutral)
         .cloned()
 }
 
@@ -1114,7 +1614,7 @@ mod tests {
         assert_eq!(canonical_key("gpt-4o-latest"), "gpt-4o");
         assert_eq!(canonical_key("deepseek-r1[thinking]"), "deepseek-r1");
         assert_eq!(canonical_key("  "), "unknown");
-        // C282: 冒号部署标签仅对价格目录已知模型剥离，目录外参数标签保持独立
+        // C282 / C289: 冒号部署标签剥离 (含未入目录新模型), 参数规模保留
         assert_eq!(
             canonical_key("deepseek-v4.1-flash:1214-cloud"),
             "deepseek-v4.1-flash"
@@ -1123,19 +1623,74 @@ mod tests {
             canonical_key("openrouter/gemini-4-neon:free"),
             "gemini-4-neon"
         );
+        // C289: 大小写 / 空格 / 下划线 / 多层部署加速后缀 / 未知渠道尾标 / 版本点横杠
         for raw in [
-            "deepseek-flash",
+            "DeepSeek-V4.1-Flash",
+            "DEEPSEEK V4.1 FLASH",
+            "deepseek_v4.1_flash",
+            "DeepSeek V4.1 Flash (Cloud)",
+            "deepseek-v4.1-flash-cloud",
+            "deepseek-v4.1-flash-fast",
+            "deepseek-v4.1-flash-cloud-fast",
+            "deepseek-v4.1-flash-1214-cloud",
+            "cline-pass/deepseek-v4-1-flash-hk-vip",
+            "deepseek-v4.1-flash-cpass",
+        ] {
+            let k = canonical_key(raw);
+            assert_eq!(k, "deepseek-v4.1-flash", "{raw} -> {k}");
+            assert_eq!(canonical_key(&k), k, "idempotent: {raw}");
+        }
+        assert_eq!(
+            canonical_key("gemini-4-hydrogen-tiered"),
+            "gemini-4-hydrogen"
+        );
+        for raw in [
+            "GLM-5.4",
+            "glm-5-4",
+            "zhipu/glm-5.4:cloud",
+            "glm-5.4-fast-1214",
+            "glm-5.4-cloud-fast",
+        ] {
+            let k = canonical_key(raw);
+            assert_eq!(k, "glm-5.4", "{raw} -> {k}");
+            assert_eq!(canonical_key(&k), k, "idempotent: {raw}");
+        }
+        assert_eq!(
+            canonical_key("us.anthropic.claude-opus-5.5-20251101-v1:0"),
+            "claude-opus-5-5"
+        );
+        assert_eq!(canonical_key("claude-opus-5.5"), "claude-opus-5-5");
+        assert_eq!(canonical_key("claude-opus-6.1"), "claude-opus-6-1");
+        assert_eq!(canonical_key("claude-opus-5-7"), "claude-opus-5-7");
+        assert_eq!(canonical_key("llama3:8b-q4_k_m"), "llama3:8b");
+        assert_eq!(canonical_key("Orchestrator (Neon)"), "orchestrator (neon)");
+
+        // C289: 仅 listed:false 且显式声明 aliasOf 的条目归并 (deepseek-flash -> deepseek-v4-flash)
+        assert_eq!(canonical_key("deepseek-flash"), "deepseek-v4-flash");
+        assert_eq!(canonical_key("deepseek-flash-cloud"), "deepseek-v4-flash");
+        assert_eq!(display_name("deepseek-v4-flash"), "DeepSeek V4 Flash");
+
+        // 不得跨型号 / 跨版本 / 跨参数规模误合并; 未声明 aliasOf 的 listed:false 条目保持原样
+        for raw in [
+            "claude-mythos-5-2",
             "glm-4.5",
             "gpt-5.4-preview",
+            "gpt-5.4-mini",
+            "deepseek-v4.1-flash-lite",
+            "deepseek-chat",
+            "claude-opus-5-6",
+            "mistral-medium",
             "x-123456789",
             "llama3:8b",
             "llama3:70b",
         ] {
-            assert_eq!(canonical_key(raw), raw, "{raw} 不得被别名合并");
+            let k = canonical_key(raw);
+            assert_eq!(k, raw, "{raw} 不得被别名合并");
+            assert_eq!(canonical_key(&k), k, "idempotent: {raw}");
         }
         assert_eq!(display_name("deepseek-v4.1-flash"), "DeepSeek V4.1 Flash");
-        assert_eq!(display_name("deepseek-flash"), "deepseek-flash");
-        assert_eq!(vendor("deepseek-flash"), "DeepSeek");
+        assert_eq!(display_name("glm-5.4"), "glm-5.4");
+        assert_eq!(vendor("glm-5.4"), "智谱 AI (Zhipu)");
         assert_eq!(vendor("acme-coder"), "其他");
         // 目录模型名本身带 -latest 时按同一规则归一后精确匹配
         assert_eq!(display_name("jev"), "Jev Latest");

@@ -6,6 +6,7 @@
 
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
+use std::collections::HashMap;
 use std::sync::{Arc, RwLock};
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -31,11 +32,33 @@ struct CatalogState {
     source: CatalogSource,
     updated_at: String,
     entries: Arc<Vec<CatalogEntry>>,
+    aliases: Arc<HashMap<String, String>>,
 }
 
 static STATE: RwLock<Option<CatalogState>> = RwLock::new(None);
 
 pub static TEST_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+fn extract_aliases(models: &[collector_domain::CatalogModel]) -> HashMap<String, String> {
+    let mut map = HashMap::new();
+    for entry in models {
+        if entry.listed {
+            continue;
+        }
+        if let Some(target) = &entry.alias_of {
+            let key = entry.model.trim().to_lowercase();
+            let target = target.trim().to_lowercase();
+            if !key.is_empty() && !target.is_empty() {
+                map.insert(key, target);
+            }
+        }
+    }
+    map
+}
+
+fn builtin_aliases() -> HashMap<String, String> {
+    extract_aliases(collector_domain::pricing::builtin_catalog())
+}
 
 fn builtin_entries() -> Vec<CatalogEntry> {
     collector_domain::pricing::builtin_catalog()
@@ -65,6 +88,7 @@ fn with_state<R>(f: impl FnOnce(&CatalogState) -> R) -> R {
             source: CatalogSource::Builtin,
             updated_at: collector_domain::pricing::builtin_updated_at().to_owned(),
             entries: Arc::new(builtin_entries()),
+            aliases: Arc::new(builtin_aliases()),
         });
     }
     f(write.as_ref().unwrap())
@@ -90,6 +114,11 @@ pub fn catalog() -> Arc<Vec<CatalogEntry>> {
     active_catalog()
 }
 
+/// 获取当前活动目录中 `listed == false` 且显式声明 `aliasOf` 的别名映射 (C289)
+pub fn aliases() -> Arc<HashMap<String, String>> {
+    with_state(|s| Arc::clone(&s.aliases))
+}
+
 /// 运行期热替换活动目录（已同步状态）
 pub fn set_active_catalog(updated_at: &str, models: &[collector_domain::CatalogModel]) {
     let entries: Vec<CatalogEntry> = models
@@ -105,12 +134,14 @@ pub fn set_active_catalog(updated_at: &str, models: &[collector_domain::CatalogM
             note: entry.note.clone(),
         })
         .collect();
+    let aliases = extract_aliases(models);
 
     let mut write = STATE.write().unwrap();
     *write = Some(CatalogState {
         source: CatalogSource::Synced,
         updated_at: updated_at.to_owned(),
         entries: Arc::new(entries),
+        aliases: Arc::new(aliases),
     });
 }
 
@@ -121,6 +152,7 @@ pub fn reset_to_builtin() {
         source: CatalogSource::Builtin,
         updated_at: collector_domain::pricing::builtin_updated_at().to_owned(),
         entries: Arc::new(builtin_entries()),
+        aliases: Arc::new(builtin_aliases()),
     });
 }
 
@@ -239,6 +271,7 @@ mod tests {
                 cache_write: None,
                 note: "custom".to_owned(),
                 listed: true,
+                alias_of: None,
                 peak: None,
                 long_context: None,
             },
@@ -252,6 +285,7 @@ mod tests {
                 cache_write: None,
                 note: "unlisted".to_owned(),
                 listed: false,
+                alias_of: Some("dynamic-model-1".to_owned()),
                 peak: None,
                 long_context: None,
             },
@@ -262,6 +296,10 @@ mod tests {
         assert_eq!(current_updated_at(), "2026-11-15");
         assert_eq!(catalog().len(), 1);
         assert_eq!(catalog()[0].model_name, "dynamic-model-1");
+        assert_eq!(
+            aliases().get("dynamic-unlisted").map(String::as_str),
+            Some("dynamic-model-1")
+        );
 
         let json = as_json();
         let arr = json.as_array().expect("array");

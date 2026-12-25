@@ -874,11 +874,11 @@
             "vendor" : "智谱 AI (Zhipu)"
           },
           {
-            "canonicalKey" : "deepseek-flash",
+            "canonicalKey" : "deepseek-v4-flash",
             "colorHex" : "#30D158",
             "costText" : null,
             "costUsd" : null,
-            "displayName" : "deepseek-flash",
+            "displayName" : "DeepSeek V4 Flash",
             "sharePercent" : 25.587943240281707,
             "sources" : [
               {
@@ -1156,11 +1156,11 @@
         "vendor" : "DeepSeek"
       },
       {
-        "canonicalKey" : "deepseek-flash",
+        "canonicalKey" : "deepseek-v4-flash",
         "colorHex" : "#30D158",
         "costText" : null,
         "costUsd" : null,
-        "displayName" : "deepseek-flash",
+        "displayName" : "DeepSeek V4 Flash",
         "sharePercent" : 2.9352810213276301,
         "sources" : [
           {
@@ -1529,11 +1529,11 @@
             "vendor" : "DeepSeek"
           },
           {
-            "canonicalKey" : "deepseek-flash",
+            "canonicalKey" : "deepseek-v4-flash",
             "colorHex" : "#30D158",
             "costText" : null,
             "costUsd" : null,
-            "displayName" : "deepseek-flash",
+            "displayName" : "DeepSeek V4 Flash",
             "sharePercent" : 29.623752857004138,
             "sources" : [
               {
@@ -1811,11 +1811,11 @@
         "vendor" : "DeepSeek"
       },
       {
-        "canonicalKey" : "deepseek-flash",
+        "canonicalKey" : "deepseek-v4-flash",
         "colorHex" : "#30D158",
         "costText" : null,
         "costUsd" : null,
-        "displayName" : "deepseek-flash",
+        "displayName" : "DeepSeek V4 Flash",
         "sharePercent" : 3.8577735619540663,
         "sources" : [
           {
@@ -2533,11 +2533,11 @@
         "status" : "idle",
         "topModels" : [
           {
-            "canonicalKey" : "deepseek-flash",
+            "canonicalKey" : "deepseek-v4-flash",
             "colorHex" : "#30D158",
             "costText" : null,
             "costUsd" : null,
-            "displayName" : "deepseek-flash",
+            "displayName" : "DeepSeek V4 Flash",
             "sharePercent" : 34.161458174316209,
             "sources" : [
               {
@@ -2794,11 +2794,11 @@
         "vendor" : "智谱 AI (Zhipu)"
       },
       {
-        "canonicalKey" : "deepseek-flash",
+        "canonicalKey" : "deepseek-v4-flash",
         "colorHex" : "#30D158",
         "costText" : null,
         "costUsd" : null,
-        "displayName" : "deepseek-flash",
+        "displayName" : "DeepSeek V4 Flash",
         "sharePercent" : 3.9073701392969999,
         "sources" : [
           {
@@ -3098,11 +3098,11 @@
             "vendor" : "DeepSeek"
           },
           {
-            "canonicalKey" : "deepseek-flash",
+            "canonicalKey" : "deepseek-v4-flash",
             "colorHex" : "#30D158",
             "costText" : null,
             "costUsd" : null,
-            "displayName" : "deepseek-flash",
+            "displayName" : "DeepSeek V4 Flash",
             "sharePercent" : 28.76389998583041,
             "sources" : [
               {
@@ -3380,11 +3380,11 @@
         "vendor" : "DeepSeek"
       },
       {
-        "canonicalKey" : "deepseek-flash",
+        "canonicalKey" : "deepseek-v4-flash",
         "colorHex" : "#30D158",
         "costText" : null,
         "costUsd" : null,
-        "displayName" : "deepseek-flash",
+        "displayName" : "DeepSeek V4 Flash",
         "sharePercent" : 3.9575192634241385,
         "sources" : [
           {
