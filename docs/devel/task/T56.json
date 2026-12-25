@@ -8,7 +8,28 @@
   "status": "in_progress",
   "branch": "feat/T56-coding-plan-catalog-extensibility",
   "depends_on": [],
-  "handoff": {},
+  "handoff": {
+    "tested": {
+      "snapshot": "52414bc2d5754199547bc8f7e6fafe82fbcfbb6cba1d1eff5d503bdd93b87a8c",
+      "run_id": "local-20261225-2148",
+      "checks": "6fb2211b137cef9bc52df76a379db179457787a52cb959b9153b2da22d79b087",
+      "head": "68e9ef2137db60c049c328d26dee430e194377eb"
+    },
+    "next_action": "等待用户验收确认 T56，确认后记录原话并执行 --sync 收口、合入 main 后启动 T57",
+    "blockers": [],
+    "unverified": [
+      "未对真实 GitHub main 远端 URL 发起外网拉取（config/coding-plans.json 尚未推送至远端 main；传输层与双表热同步逻辑已通过 PricingCatalogSyncHarness 16 项本地实测覆盖）"
+    ],
+    "ruled_out": [
+      "SVG 紧凑圆弧标记（如 bailian.svg 的 a.635.635 0 00.006-1.1）已将 gen-provider-glyphs.mjs 升级为 SVG 规范游标扫描器，原 14 家图标几何零漂移且新增 5 家完整通过包围盒与 evenodd 校验"
+    ],
+    "pending_decisions": [],
+    "checkpoint": {
+      "branch": "feat/T56-coding-plan-catalog-extensibility",
+      "head": "68e9ef2137db60c049c328d26dee430e194377eb",
+      "snapshot": "52414bc2d5754199547bc8f7e6fafe82fbcfbb6cba1d1eff5d503bdd93b87a8c"
+    }
+  },
   "target": {
     "module": "config/coding-plans.json、docs/assets/provider-icons/、scripts/gen-coding-plans.mjs、scripts/gen-provider-glyphs.mjs、scripts/verify-local.sh、core/collector/crates/collector-{domain,policy}/、apps/macos/Sources/Bruce{OnboardingCore,AppCore}/、tests/fixtures/coding-plan-billing-parity/、tests/unit/",
     "design_doc": "docs/devel/design/18-模型计费与CodingPlan月度账单.md",
