@@ -29,15 +29,94 @@ private enum UpdateCardTokens {
 
 /// 三行 (自动检查 / 当前版本 / 检查更新) + 底部状态区 (update-stage).
 struct SoftwareUpdateCard: View {
+    @EnvironmentObject var model: AppModel
     @EnvironmentObject var updates: SoftwareUpdateService
     @Environment(\.motionSuppressed) private var motionSuppressed
     @State private var notesExpanded = false
+    /// C287: 检查更新 300ms 门槛 + 500ms 最短保持; 下载进度 0.5s 显露 + 1s 给出剩余时间.
+    @StateObject private var checkLoadingGate = DelayedLoadingGateObserver()
+    @State private var manualCheckPending = false
+    @State private var downloadETACalculator = ProgressETACalculator()
+    @State private var downloadETASnapshot: ProgressETASnapshot?
+    @State private var downloadTickTask: Task<Void, Never>?
+    @State private var wasDownloading = false
 
     var body: some View {
         // 「今天 HH:mm」跨午夜要变成日期, 按分钟重绘.
         TimelineView(.everyMinute) { context in
             card(now: context.date)
         }
+        .onAppear {
+            syncUpdatePhase(updates.phase)
+        }
+        .onChange(of: updates.phase) { _, next in
+            syncUpdatePhase(next)
+        }
+        .onDisappear {
+            checkLoadingGate.reset()
+            stopDownloadTicker()
+        }
+    }
+
+    private func syncUpdatePhase(_ phase: UpdatePhase) {
+        checkLoadingGate.update(isLoading: phase == .checking)
+
+        if manualCheckPending, phase != .checking {
+            manualCheckPending = false
+            if case .latest = phase {
+                model.postSettingsToast("已是最新版本", tone: .ok)
+            }
+        }
+
+        switch phase {
+        case .downloading(_, let progress):
+            let now = ProcessInfo.processInfo.systemUptime
+            if !wasDownloading {
+                wasDownloading = true
+                downloadETACalculator.reset(startedAt: now)
+                startDownloadTicker()
+            }
+            let fraction = UpdatePresentation.downloadFraction(progress)
+            downloadETASnapshot = downloadETACalculator.update(fraction: fraction, at: now)
+        case .ready(let release):
+            let finishedDownload = wasDownloading
+            wasDownloading = false
+            stopDownloadTicker()
+            downloadETASnapshot = nil
+            if finishedDownload {
+                model.postSettingsToast("\(release.version.tag) 已下载完成，重启后生效", tone: .ok)
+            }
+        default:
+            if wasDownloading {
+                wasDownloading = false
+                stopDownloadTicker()
+                downloadETASnapshot = nil
+            }
+        }
+    }
+
+    private func startDownloadTicker() {
+        stopDownloadTicker()
+        downloadTickTask = Task { @MainActor in
+            while !Task.isCancelled {
+                do {
+                    try await Task.sleep(for: .milliseconds(250))
+                } catch {
+                    break
+                }
+                guard case .downloading(_, let progress) = updates.phase else {
+                    break
+                }
+                let now = ProcessInfo.processInfo.systemUptime
+                let fraction = UpdatePresentation.downloadFraction(progress)
+                downloadETASnapshot = downloadETACalculator.update(fraction: fraction, at: now)
+            }
+        }
+    }
+
+    private func stopDownloadTicker() {
+        downloadTickTask?.cancel()
+        downloadTickTask = nil
     }
 
     private func card(now: Date) -> some View {
@@ -69,8 +148,18 @@ struct SoftwareUpdateCard: View {
                 ),
                 divided: true
             ) {
-                Button(UpdateCopy.checkButton) {
+                Button {
+                    manualCheckPending = true
                     Task { await updates.checkNow() }
+                } label: {
+                    HStack(spacing: 5) {
+                        FullTurnSpinningIcon(
+                            systemName: "arrow.clockwise",
+                            isSpinning: updates.phase == .checking,
+                            font: .system(size: 11, weight: .medium)
+                        )
+                        Text(UpdateCopy.checkButton)
+                    }
                 }
                 .fluentButton()
                 .disabled(updates.isDevelopmentBuild || !updates.phase.allowsManualCheck)
@@ -90,8 +179,17 @@ struct SoftwareUpdateCard: View {
             now: now,
             calendar: .current
         )
-        if content != .hidden {
-            stageBody(content)
+        let effectiveContent: UpdateStageContent? = {
+            if updates.phase == .checking {
+                return checkLoadingGate.showsLoading ? content : nil
+            }
+            if checkLoadingGate.showsLoading {
+                return .spinner(text: UpdateCopy.checking)
+            }
+            return content == .hidden ? nil : content
+        }()
+        if let effectiveContent {
+            stageBody(effectiveContent)
                 .font(.system(size: 12))
                 .foregroundStyle(SettingsDemoTokens.text2)
                 .padding(.horizontal, 14)
@@ -122,24 +220,40 @@ struct SoftwareUpdateCard: View {
         case .banner(let banner):
             bannerView(banner)
         case .download(let fraction, let meta, let actions):
-            VStack(alignment: .leading, spacing: 6) {
-                GeometryReader { proxy in
-                    ZStack(alignment: .leading) {
-                        UpdateCardTokens.meterTrack
-                        UpdateCardTokens.accent
-                            .frame(width: proxy.size.width * fraction)
-                            .animation(
-                                motionSuppressed ? nil : .easeOut(duration: 0.3),
-                                value: fraction
-                            )
-                    }
-                    .clipShape(RoundedRectangle(cornerRadius: 2, style: .continuous))
+            if downloadETASnapshot?.isVisible == true {
+                let displayMeta: String = if let remaining = downloadETASnapshot?.remainingText, !remaining.isEmpty {
+                    "\(meta) · \(remaining)"
+                } else {
+                    meta
                 }
-                .frame(height: 4)
+                VStack(alignment: .leading, spacing: 6) {
+                    GeometryReader { proxy in
+                        ZStack(alignment: .leading) {
+                            UpdateCardTokens.meterTrack
+                            UpdateCardTokens.accent
+                                .frame(width: proxy.size.width * fraction)
+                                .animation(
+                                    motionSuppressed ? nil : .easeOut(duration: 0.3),
+                                    value: fraction
+                                )
+                        }
+                        .clipShape(RoundedRectangle(cornerRadius: 2, style: .continuous))
+                    }
+                    .frame(height: 4)
+                    HStack(spacing: 10) {
+                        Text(displayMeta)
+                            .font(.system(size: 11.5, design: .monospaced))
+                            .monospacedDigit()
+                        Spacer(minLength: 0)
+                        actionButtons(actions)
+                    }
+                }
+            } else {
+                // C287: 0.5 秒门槛内先不显露进度条, 仅保留轻量取消入口避免极速任务闪跳.
                 HStack(spacing: 10) {
-                    Text(meta)
-                        .font(.system(size: 11.5, design: .monospaced))
-                        .monospacedDigit()
+                    Text("正在连接下载源…")
+                        .font(.system(size: 11.5))
+                        .foregroundStyle(SettingsDemoTokens.text2)
                     Spacer(minLength: 0)
                     actionButtons(actions)
                 }

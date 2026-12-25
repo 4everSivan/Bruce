@@ -58,6 +58,9 @@ package final class RequestLogViewModel: ObservableObject {
     @Published package private(set) var page: Int = 0
     @Published package private(set) var data: RequestLogPageModel = .empty
     @Published package private(set) var isLoading = false
+    /// 仅用户主动触发查询（首次进入/筛选/翻页/手动刷新）为 true, 供骨架屏门控消费;
+    /// 后台静默刷新 (`refreshInPlace`) 保持 false, 避免打断阅读.
+    @Published package private(set) var isUserInitiatedLoading = false
     @Published package private(set) var errorMessage: String?
     @Published package var selectedEntry: RequestLogEntryModel?
     /// New request IDs from a background refresh; the row tint fades out after 1.8s.
@@ -119,8 +122,14 @@ package final class RequestLogViewModel: ObservableObject {
         let token = generation
         let previousIDs = Set(data.entries.map(\.id))
         isLoading = true
+        if !silent {
+            isUserInitiatedLoading = true
+        }
         defer {
-            if token == generation { isLoading = false }
+            if token == generation {
+                isLoading = false
+                isUserInitiatedLoading = false
+            }
         }
         do {
             var next = try await client.query(currentQuery())

@@ -457,6 +457,7 @@ private struct CreateChannelSheet: View {
 // MARK: - 单行极简磁贴通道卡片 (分区呼吸感 + 数量上限折叠)
 
 private struct EgressChannelTile: View {
+    @EnvironmentObject private var model: AppModel
     @ObservedObject var coordinator: OnboardingCoordinator
     let group: EgressCountryGroup
     let allConfiguredProviders: [SubscriptionProviderID]
@@ -676,17 +677,16 @@ private struct EgressChannelTile: View {
     // 分区 3：操作按钮区
     private var actionCluster: some View {
         HStack(spacing: 6) {
-            // 测试线路按钮
+            // 测试线路按钮 (C287: 按下即转、至少 640ms 满一圈停整圈 + 结束 Toast)
             Button {
                 runRouteTest()
             } label: {
-                if testing {
-                    ProgressView().controlSize(.small)
-                        .frame(width: 12, height: 12)
-                } else {
-                    Image(systemName: "arrow.clockwise")
-                        .font(.system(size: 11))
-                }
+                FullTurnSpinningIcon(
+                    systemName: "arrow.clockwise",
+                    isSpinning: testing,
+                    font: .system(size: 11, weight: .medium)
+                )
+                .frame(width: 12, height: 12)
             }
             .fluentButton(.plain)
             .disabled(group.proxyPort == nil || testing)
@@ -717,13 +717,24 @@ private struct EgressChannelTile: View {
         guard let port = group.proxyPort else { return }
         testing = true
         routeResult = nil
+        let countryName = countryLocalizedName
+        let countryCode = group.country
         Task {
-            let result = await EgressRouteTester.test(port: port, expected: group.country)
-            if coordinator.egressGroups.groups.first(where: { $0.country == group.country })?.proxyPort == port {
+            let result = await EgressRouteTester.test(port: port, expected: countryCode)
+            if coordinator.egressGroups.groups.first(where: { $0.country == countryCode })?.proxyPort == port {
                 routeResult = result
-                coordinator.updateEgressGroups { $0.setLastTestResult(result, for: group.country) }
+                coordinator.updateEgressGroups { $0.setLastTestResult(result, for: countryCode) }
             }
             testing = false
+            let tone: FeedbackToastTone
+            if result.hasPrefix("线路探测匹配") {
+                tone = .ok
+            } else if result.hasPrefix("出口国家不匹配") {
+                tone = .danger
+            } else {
+                tone = .warn
+            }
+            model.postSettingsToast("\(countryName) (\(countryCode))：\(result)", tone: tone)
         }
     }
 }

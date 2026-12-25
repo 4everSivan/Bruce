@@ -88,6 +88,13 @@ final class OnboardingCoordinator: ObservableObject {
     private let subscriptions: SubscriptionService
     private var hotkeyMonitor: GlobalHotkeyMonitor?
     private let launchAtLoginService: LaunchAtLoginServiceProtocol
+    /// C287: 仅追踪用户从看板手动发起的刷新, 用于结束后弹出轻量 Toast (自动后台刷新保持静默).
+    private enum ManualDashboardRefreshKind {
+        case full
+        case localUsage
+    }
+    private var pendingManualDashboardRefresh: ManualDashboardRefreshKind?
+    private var pendingManualSubscriptionRefreshes: Set<SubscriptionProviderID> = []
 
     init(
         scheduler: RefreshScheduler,
@@ -357,12 +364,12 @@ final class OnboardingCoordinator: ObservableObject {
         Task { await subscriptions.reverify(id) }
     }
 
-    func importCodexFromLocalCLI() {
-        subscriptions.importCodexFromLocalCLI()
+    func importCodexFromLocalCLI(completion: @escaping (Bool) -> Void = { _ in }) {
+        subscriptions.importCodexFromLocalCLI(completion: completion)
     }
 
-    func importCodexFromCCSwitch() {
-        subscriptions.importCodexFromCCSwitch()
+    func importCodexFromCCSwitch(completion: @escaping (Bool) -> Void = { _ in }) {
+        subscriptions.importCodexFromCCSwitch(completion: completion)
     }
 
     func loginCodexNewAccount() {
@@ -396,6 +403,19 @@ final class OnboardingCoordinator: ObservableObject {
 
     func setSubscriptionProviderEnabled(_ id: SubscriptionProviderID, _ enabled: Bool) {
         subscriptions.setSubscriptionProviderEnabled(id, enabled)
+    }
+
+    @discardableResult
+    func setSubscriptionProviderEnabledResult(
+        _ id: SubscriptionProviderID,
+        _ enabled: Bool,
+        postErrorToModel: Bool = true
+    ) -> Result<Void, OptimisticSaveError> {
+        subscriptions.setSubscriptionProviderEnabledResult(
+            id,
+            enabled,
+            postErrorToModel: postErrorToModel
+        )
     }
 
     func setSubscriptionProviderOrder(_ order: [SubscriptionProviderID]) {
@@ -487,14 +507,63 @@ final class OnboardingCoordinator: ObservableObject {
         scanAndReconcile()
     }
 
-    /// 用户从模块页主动刷新. Scheduler 负责同模块合并与容量排队.
+    /// 用户从模块页或看板主动刷新. Scheduler 负责同模块合并与容量排队.
     func refresh(_ module: CollectorModule) {
+        if model.dashboardPanelVisible {
+            pendingManualDashboardRefresh = .full
+        }
         scheduler.refresh(module)
     }
 
     /// C212: Agent 卡内刷新只跑本机会话采集, 不刷新订阅用量.
     func refreshAgentUsageLocalOnly() {
+        if model.dashboardPanelVisible {
+            pendingManualDashboardRefresh = .localUsage
+        }
         scheduler.refreshLocalUsage(.agentUsage)
+    }
+
+    /// C287: 看板模块状态落定时消费手动刷新标记并发布轻量 Toast (仅看板可见且手动触发).
+    func handleDashboardModuleStatusChange(state: ModuleRunState, detail: String?) {
+        guard state != .refreshing,
+              let kind = pendingManualDashboardRefresh else {
+            return
+        }
+        pendingManualDashboardRefresh = nil
+        guard model.dashboardPanelVisible else { return }
+        switch state {
+        case .fresh:
+            let message = kind == .localUsage ? "Agent 用量已更新" : "全部数据已刷新"
+            model.postDashboardToast(message, tone: .ok)
+        case .partial:
+            model.postDashboardToast("已刷新（部分来源暂不可用）", tone: .warn)
+        case .authRequired:
+            model.postDashboardToast("部分服务需要重新授权", tone: .warn)
+        case .stale, .failed:
+            model.postDashboardToast(detail ?? "刷新失败，已保留历史快照", tone: .danger)
+        case .ready, .notConfigured, .refreshing:
+            break
+        }
+    }
+
+    /// C287: 订阅 Provider 定向刷新落定时消费手动刷新标记并发布轻量 Toast.
+    func handleSubscriptionRefreshStateChange(
+        provider: SubscriptionProviderID,
+        state: SubscriptionRefreshState
+    ) {
+        guard state != .started,
+              pendingManualSubscriptionRefreshes.remove(provider) != nil,
+              model.dashboardPanelVisible else {
+            return
+        }
+        switch state {
+        case .finished:
+            model.postDashboardToast("\(provider.displayName) 额度已更新", tone: .ok)
+        case .failed:
+            model.postDashboardToast("\(provider.displayName) 刷新失败", tone: .warn)
+        case .started, .cancelled:
+            break
+        }
     }
 
     /// 请求日志页前台轻观测 (design/14 §4.2.11.5): 不推进主排程/不触发告警/
@@ -512,6 +581,9 @@ final class OnboardingCoordinator: ObservableObject {
     /// SubscriptionCard -> OnboardingCoordinator -> RefreshScheduler).
     /// Scheduler 按显式 scope 合并/排队; 全量刷新优先于定向集合.
     func refreshSubscription(_ provider: SubscriptionProviderID) {
+        if model.dashboardPanelVisible {
+            pendingManualSubscriptionRefreshes.insert(provider)
+        }
         scheduler.refreshSubscription(provider)
     }
     /// 设置页数据管理: 清理可再生快照缓存 (不影响配置, 凭证与账本).
@@ -907,20 +979,32 @@ final class OnboardingCoordinator: ObservableObject {
     }
 
     func setMenuBarIconOnly(_ iconOnly: Bool) {
+        _ = setMenuBarIconOnlyResult(iconOnly)
+    }
+
+    /// C287: 返回保存结果供「仅显示图标」开关乐观更新回滚与原地重试使用.
+    @discardableResult
+    func setMenuBarIconOnlyResult(
+        _ iconOnly: Bool,
+        postErrorToModel: Bool = true
+    ) -> Result<Void, OptimisticSaveError> {
         guard let configStore else {
-            model.setSettingsError("配置存储不可用, 无法保存菜单栏设置")
-            return
+            let reason = "配置存储不可用，无法保存菜单栏设置"
+            if postErrorToModel { model.setSettingsError(reason) }
+            return .failure(OptimisticSaveError(reason))
         }
         var config = configStore.load() ?? OnboardingConfiguration()
         config.menuBarIconOnly = iconOnly
         do {
             try configStore.save(config)
         } catch {
-            model.setSettingsError("菜单栏设置保存失败")
-            return
+            let reason = "菜单栏设置保存失败"
+            if postErrorToModel { model.setSettingsError(reason) }
+            return .failure(OptimisticSaveError(reason))
         }
         model.setMenuBarIconOnly(iconOnly)
-        model.setSettingsError(nil)
+        if postErrorToModel { model.setSettingsError(nil) }
+        return .success(())
     }
 
     // MARK: - 模型价格校准设置
@@ -1009,9 +1093,19 @@ final class OnboardingCoordinator: ObservableObject {
 
     /// 设置开机自启动开关并持久化偏好 (T25).
     func setLaunchAtLogin(enabled: Bool) {
+        _ = setLaunchAtLoginResult(enabled: enabled)
+    }
+
+    /// C287: 返回注册/保存结果供「开机自启动」开关乐观更新回滚与原地重试使用.
+    @discardableResult
+    func setLaunchAtLoginResult(
+        enabled: Bool,
+        postErrorToModel: Bool = true
+    ) -> Result<Void, OptimisticSaveError> {
         guard let configStore else {
-            model.setSettingsError("配置存储不可用, 无法保存开机自启动设置")
-            return
+            let reason = "配置存储不可用，无法保存开机自启动设置"
+            if postErrorToModel { model.setSettingsError(reason) }
+            return .failure(OptimisticSaveError(reason))
         }
         var config = configStore.load() ?? OnboardingConfiguration()
         if enabled {
@@ -1020,14 +1114,15 @@ final class OnboardingCoordinator: ObservableObject {
                 launchAtLoginStatus = launchAtLoginService.status
                 config.launchAtLogin = true
                 try configStore.save(config)
-                model.setSettingsError(nil)
+                if postErrorToModel { model.setSettingsError(nil) }
+                return .success(())
             } catch {
                 launchAtLoginStatus = launchAtLoginService.status
-                if launchAtLoginStatus.needsApproval {
-                    model.setSettingsError("开机自启动需要在系统偏好设置中允许")
-                } else {
-                    model.setSettingsError("开机自启动注册失败: \(error.localizedDescription)")
-                }
+                let reason = launchAtLoginStatus.needsApproval
+                    ? "开机自启动需要在系统设置中允许"
+                    : "开机自启动注册失败：\(error.localizedDescription)"
+                if postErrorToModel { model.setSettingsError(reason) }
+                return .failure(OptimisticSaveError(reason))
             }
         } else {
             do {
@@ -1035,10 +1130,13 @@ final class OnboardingCoordinator: ObservableObject {
                 launchAtLoginStatus = launchAtLoginService.status
                 config.launchAtLogin = false
                 try configStore.save(config)
-                model.setSettingsError(nil)
+                if postErrorToModel { model.setSettingsError(nil) }
+                return .success(())
             } catch {
                 launchAtLoginStatus = launchAtLoginService.status
-                model.setSettingsError("开机自启动注销失败: \(error.localizedDescription)")
+                let reason = "开机自启动注销失败：\(error.localizedDescription)"
+                if postErrorToModel { model.setSettingsError(reason) }
+                return .failure(OptimisticSaveError(reason))
             }
         }
     }

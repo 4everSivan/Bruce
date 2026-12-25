@@ -691,9 +691,10 @@ extension SubscriptionService {
 
     /// Codex: 从 CLI `~/.codex/auth.json` 发现账号 (用户点击触发).
     /// 只保存账号元数据 (needsReauthorization), 不导入 token.
-    func importCodexFromLocalCLI() {
+    func importCodexFromLocalCLI(completion: @escaping (Bool) -> Void = { _ in }) {
         let fileURL = homeURL.appendingPathComponent(".codex/auth.json")
         guard let json = readCredentialFile(fileURL, usage: "Codex CLI 认证文件") else {
+            completion(false)
             return
         }
         do {
@@ -703,19 +704,22 @@ extension SubscriptionService {
             )
         } catch {
             model.setSettingsError("Codex 认证文件解析失败, 仅发现账号元数据", for: .codex)
+            completion(false)
             return
         }
         finishCodexDiscoveryImport()
+        completion(true)
     }
 
     /// Codex: 从 CC Switch 账号库发现账号 (用户在确认对话框同意后调用).
     /// 只读 `~/.cc-switch/codex_oauth_auth.json`, 不回写 CC.
     /// 只保存账号元数据 (needsReauthorization), 不导入 token.
-    func importCodexFromCCSwitch() {
+    func importCodexFromCCSwitch(completion: @escaping (Bool) -> Void = { _ in }) {
         let fileURL = homeURL.appendingPathComponent(
         ".cc-switch/codex_oauth_auth.json"
         )
         guard let json = readCredentialFile(fileURL, usage: "CC Switch Codex 账号库") else {
+            completion(false)
             return
         }
         do {
@@ -725,9 +729,11 @@ extension SubscriptionService {
             )
         } catch {
             model.setSettingsError("CC Switch Codex 账号库解析失败, 仅发现账号元数据", for: .codex)
+            completion(false)
             return
         }
         finishCodexDiscoveryImport()
+        completion(true)
     }
 
     /// 发现导入的公共收尾: 发布摘要与验证状态.

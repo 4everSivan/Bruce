@@ -7,7 +7,13 @@ struct RequestLogView: View {
     @EnvironmentObject private var appModel: AppModel
     @EnvironmentObject private var coordinator: OnboardingCoordinator
     @StateObject private var model: RequestLogViewModel
+    /// C287: 300ms 加载门槛 + 500ms 最短保持骨架门控 (后台静默刷新不触发).
+    @StateObject private var skeletonGate = DelayedLoadingGateObserver(
+        delay: FeedbackMotionConstants.skeletonDelay,
+        minimumDisplay: FeedbackMotionConstants.loadingMinimumDisplay
+    )
     @State private var refreshCoordinator: RequestLogRefreshCoordinator?
+    @State private var manualRefreshActive = false
     @State private var providerSort = RequestLogStatsSort()
     @State private var modelSort = RequestLogStatsSort()
 
@@ -50,8 +56,12 @@ struct RequestLogView: View {
             refreshCoordinator?.pageAppeared()
         }
         .onDisappear {
+            skeletonGate.reset()
             refreshCoordinator?.pageDisappeared()
             coordinator.setRequestLogCycleObserver(nil)
+        }
+        .onChange(of: model.isUserInitiatedLoading, initial: true) { _, loading in
+            skeletonGate.update(isLoading: loading)
         }
         .onChange(of: model.range) { _, newRange in
             _ = model.updateAvailableAgents(usedAgentIDs(for: newRange))
@@ -111,16 +121,29 @@ struct RequestLogView: View {
 
             Button {
                 Task {
+                    manualRefreshActive = true
                     if let refreshCoordinator {
                         await refreshCoordinator.manualRefresh()
                     } else {
                         await model.refresh()
                     }
+                    manualRefreshActive = false
+                    if let error = model.errorMessage {
+                        appModel.postSettingsToast("请求日志刷新失败：\(error)", tone: .warn)
+                    } else {
+                        appModel.postSettingsToast(
+                            "请求日志已同步 · 共 \(RequestLogFormat.count(model.data.total)) 条",
+                            tone: .ok
+                        )
+                    }
                 }
             } label: {
-                Image(systemName: "arrow.clockwise")
-                    .font(.system(size: 12, weight: .medium))
-                    .frame(width: 28, height: 28)
+                FullTurnSpinningIcon(
+                    systemName: "arrow.clockwise",
+                    isSpinning: manualRefreshActive || model.isUserInitiatedLoading,
+                    font: .system(size: 12, weight: .medium)
+                )
+                .frame(width: 28, height: 28)
             }
             .buttonStyle(.plain)
             .background(SettingsDemoTokens.surface, in: RoundedRectangle(cornerRadius: 6))
@@ -128,7 +151,7 @@ struct RequestLogView: View {
                 RoundedRectangle(cornerRadius: 6)
                     .strokeBorder(SettingsDemoTokens.separator, lineWidth: 1)
             )
-            .disabled(model.isLoading)
+            .disabled(model.isLoading || manualRefreshActive)
             .help("同步并刷新")
         }
     }
@@ -282,8 +305,11 @@ struct RequestLogView: View {
             if model.activeTab == .entries {
                 tableHeader
                 Divider().overlay(SettingsDemoTokens.separator)
-                if model.isLoading && model.data.entries.isEmpty {
-                    ProgressView("正在加载…")
+                if skeletonGate.showsLoading {
+                    entriesSkeletonList
+                } else if model.isUserInitiatedLoading && model.data.entries.isEmpty {
+                    // C287: 300ms 门槛内不显示单独加载状态, 也不误闪空态文案, 保持固定高度零跳动.
+                    Color.clear
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                 } else if let error = model.errorMessage, model.data.entries.isEmpty {
                     tableError(error)
@@ -292,8 +318,12 @@ struct RequestLogView: View {
                 } else {
                     ScrollView {
                         LazyVStack(spacing: 0) {
-                            ForEach(model.data.entries) { entry in
+                            ForEach(Array(model.data.entries.enumerated()), id: \.element.id) { index, entry in
                                 tableRow(entry)
+                                    .skeletonRowReveal(
+                                        index: index,
+                                        generation: skeletonGate.revealGeneration
+                                    )
                                 Divider().overlay(SettingsDemoTokens.separator.opacity(0.6))
                             }
                         }
@@ -305,13 +335,19 @@ struct RequestLogView: View {
                 RequestLogStatsTableView(
                     model: model,
                     tab: .providers,
-                    sort: $providerSort
+                    sort: $providerSort,
+                    showsSkeleton: skeletonGate.showsLoading,
+                    inThresholdWindow: model.isUserInitiatedLoading && !skeletonGate.showsLoading,
+                    revealGeneration: skeletonGate.revealGeneration
                 )
             } else {
                 RequestLogStatsTableView(
                     model: model,
                     tab: .models,
-                    sort: $modelSort
+                    sort: $modelSort,
+                    showsSkeleton: skeletonGate.showsLoading,
+                    inThresholdWindow: model.isUserInitiatedLoading && !skeletonGate.showsLoading,
+                    revealGeneration: skeletonGate.revealGeneration
                 )
             }
         }
@@ -411,6 +447,52 @@ struct RequestLogView: View {
             .monospacedDigit()
             .foregroundStyle(SettingsDemoTokens.text2)
             .frame(width: width, alignment: .trailing)
+    }
+
+    /// C287: 与明细表 9 列宽和 34pt 行高 1:1 对齐的骨架屏 (300ms 门槛显现, 1.2s 扫光, 到达后原位 40ms 逐行替换).
+    private var entriesSkeletonList: some View {
+        SkeletonShimmerScope { phase, suppressed in
+            VStack(spacing: 0) {
+                ForEach(0..<10, id: \.self) { row in
+                    entriesSkeletonRow(row: row, phase: phase, suppressed: suppressed)
+                    Divider().overlay(SettingsDemoTokens.separator.opacity(0.6))
+                }
+                Spacer(minLength: 0)
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("正在加载请求日志")
+    }
+
+    private func entriesSkeletonRow(row: Int, phase: Double, suppressed: Bool) -> some View {
+        let modelWidth: CGFloat = [92, 108, 78, 114, 86][row % 5]
+        let projectWidth: CGFloat = [74, 56, 90, 64, 82][row % 5]
+        return HStack(spacing: 6) {
+            ShimmerSkeletonBar(width: 72, height: 10, phase: phase, motionSuppressed: suppressed)
+                .frame(width: 92, alignment: .leading)
+            HStack(spacing: 8) {
+                ShimmerSkeletonBar(width: 18, height: 18, cornerRadius: 4, phase: phase, motionSuppressed: suppressed)
+                ShimmerSkeletonBar(width: 62, height: 10, phase: phase, motionSuppressed: suppressed)
+            }
+            .frame(width: 104, alignment: .leading)
+            ShimmerSkeletonBar(width: modelWidth, height: 10, phase: phase, motionSuppressed: suppressed)
+                .frame(width: 128, alignment: .leading)
+            ShimmerSkeletonBar(width: 40, height: 10, phase: phase, motionSuppressed: suppressed)
+                .frame(width: 60, alignment: .trailing)
+            ShimmerSkeletonBar(width: 34, height: 10, phase: phase, motionSuppressed: suppressed)
+                .frame(width: 52, alignment: .trailing)
+            ShimmerSkeletonBar(width: 44, height: 10, phase: phase, motionSuppressed: suppressed)
+                .frame(width: 66, alignment: .trailing)
+            ShimmerSkeletonBar(width: 42, height: 10, phase: phase, motionSuppressed: suppressed)
+                .frame(width: 62, alignment: .trailing)
+            ShimmerSkeletonBar(width: 38, height: 10, phase: phase, motionSuppressed: suppressed)
+                .frame(width: 58, alignment: .trailing)
+            ShimmerSkeletonBar(width: projectWidth, height: 10, phase: phase, motionSuppressed: suppressed)
+                .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .padding(.horizontal, 14)
+        .frame(height: 34)
     }
 
     private var tableEmpty: some View {

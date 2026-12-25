@@ -404,18 +404,15 @@ struct HourlyLineCard: View {
     }
 
     /// 与订阅卡 ProviderRefreshButton 完全同构: 14×14, 无边框/底色, 10pt 半粗
-    /// arrow.clockwise, secondary 色; 刷新中显示小型进度环并禁用.
+    /// arrow.clockwise, secondary 色; 刷新中图标原地按 640ms 整圈旋转并禁用 (C287).
     private var refreshIconButton: some View {
         Button(action: onRefresh) {
-            Group {
-                if showsRefreshProgress {
-                    ProgressView()
-                        .controlSize(.small)
-                } else {
-                    Image(systemName: "arrow.clockwise")
-                        .font(.system(size: 10, weight: .semibold))
-                }
-            }
+            FullTurnSpinningIcon(
+                systemName: "arrow.clockwise",
+                isSpinning: showsRefreshProgress,
+                panelVisible: panelVisible,
+                font: .system(size: 10, weight: .semibold)
+            )
             .frame(width: 14, height: 14)
             .contentShape(Rectangle())
         }

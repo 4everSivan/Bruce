@@ -97,14 +97,25 @@ extension SettingsView {
                         Toggle(
                             "",
                             isOn: Binding(
-                                get: { coordinator.launchAtLoginEnabled },
-                                set: { coordinator.setLaunchAtLogin(enabled: $0) }
+                                get: { launchAtLoginOptimistic ?? coordinator.launchAtLoginEnabled },
+                                set: { performOptimisticLaunchAtLogin(enabled: $0) }
                             )
                         )
                         .labelsHidden()
                         .toggleStyle(.switch)
                     }
                 }
+                .optimisticRowFeedback(
+                    failure: launchAtLoginFailure,
+                    onRetry: {
+                        let target = launchAtLoginRetryTarget ?? !coordinator.launchAtLoginEnabled
+                        performOptimisticLaunchAtLogin(enabled: target)
+                    },
+                    onDismiss: {
+                        launchAtLoginFailure = nil
+                        launchAtLoginRetryTarget = nil
+                    }
+                )
                 FluentRow(
                     "凭据存储",
                     divided: true
@@ -197,16 +208,27 @@ extension SettingsView {
                     }
                     Spacer()
                     Toggle("", isOn: Binding(
-                        get: { coordinator.menuBarIconOnly },
-                        set: { coordinator.setMenuBarIconOnly($0) }
+                        get: { menuBarIconOnlyOptimistic ?? coordinator.menuBarIconOnly },
+                        set: { performOptimisticMenuBarIconOnly($0) }
                     ))
                     .toggleStyle(.switch)
                     .labelsHidden()
                 }
                 .padding(.horizontal, 14)
                 .padding(.vertical, 10)
+                .optimisticRowFeedback(
+                    failure: menuBarIconOnlyFailure,
+                    onRetry: {
+                        let target = menuBarIconOnlyRetryTarget ?? !coordinator.menuBarIconOnly
+                        performOptimisticMenuBarIconOnly(target)
+                    },
+                    onDismiss: {
+                        menuBarIconOnlyFailure = nil
+                        menuBarIconOnlyRetryTarget = nil
+                    }
+                )
 
-                if !coordinator.menuBarIconOnly {
+                if !(menuBarIconOnlyOptimistic ?? coordinator.menuBarIconOnly) {
                     SettingsDemoTokens.separator.frame(height: 1)
                     menuBarReorderableCardsSection
                 }
@@ -271,6 +293,60 @@ extension SettingsView {
         }
         .padding(24)
         .frame(width: 430)
+    }
+
+    /// C287: 开机自启动乐观切换 — 立即显示切换结果, 异步调用 SMAppService 与写盘;
+    /// 失败时退回原态、触发整行 6px 水平轻抖并原地提供重试.
+    func performOptimisticLaunchAtLogin(enabled: Bool) {
+        launchAtLoginOptimistic = enabled
+        launchAtLoginFailure = nil
+        Task { @MainActor in
+            await Task.yield()
+            let result = coordinator.setLaunchAtLoginResult(
+                enabled: enabled,
+                postErrorToModel: false
+            )
+            launchAtLoginOptimistic = nil
+            switch result {
+            case .success:
+                launchAtLoginRetryTarget = nil
+                launchAtLoginFailure = nil
+            case .failure(let error):
+                let nextGen = (launchAtLoginFailure?.shakeGeneration ?? 0) + 1
+                launchAtLoginRetryTarget = enabled
+                launchAtLoginFailure = OptimisticRowFailure(
+                    reason: error.reason,
+                    shakeGeneration: nextGen
+                )
+            }
+        }
+    }
+
+    /// C287: 菜单栏「仅显示图标」乐观切换 — 立即生效并异步写盘;
+    /// 失败时回滚原态、整行 6px 轻抖并原地提供重试.
+    func performOptimisticMenuBarIconOnly(_ iconOnly: Bool) {
+        menuBarIconOnlyOptimistic = iconOnly
+        menuBarIconOnlyFailure = nil
+        Task { @MainActor in
+            await Task.yield()
+            let result = coordinator.setMenuBarIconOnlyResult(
+                iconOnly,
+                postErrorToModel: false
+            )
+            menuBarIconOnlyOptimistic = nil
+            switch result {
+            case .success:
+                menuBarIconOnlyRetryTarget = nil
+                menuBarIconOnlyFailure = nil
+            case .failure(let error):
+                let nextGen = (menuBarIconOnlyFailure?.shakeGeneration ?? 0) + 1
+                menuBarIconOnlyRetryTarget = iconOnly
+                menuBarIconOnlyFailure = OptimisticRowFailure(
+                    reason: error.reason,
+                    shakeGeneration: nextGen
+                )
+            }
+        }
     }
 
     /// 凭据存储面板里的当前状态文案与配色.

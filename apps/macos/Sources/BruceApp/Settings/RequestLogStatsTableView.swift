@@ -62,6 +62,10 @@ struct RequestLogStatsTableView: View {
     @ObservedObject var model: RequestLogViewModel
     let tab: RequestLogTab
     @Binding var sort: RequestLogStatsSort
+    /// C287: 由外层 `RequestLogView` 共享 300ms/500ms 骨架门控与 40ms 逐行替换代数.
+    var showsSkeleton: Bool = false
+    var inThresholdWindow: Bool = false
+    var revealGeneration: Int = 0
 
     private enum Widths {
         static let requests: CGFloat = 58
@@ -147,31 +151,82 @@ struct RequestLogStatsTableView: View {
 
     @ViewBuilder
     private var content: some View {
-        switch contentState {
-        case .loading:
-            ProgressView("正在加载…")
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-        case let .error(message):
-            errorState(message)
-        case .missingStats:
-            placeholder(
-                icon: "exclamationmark.triangle",
-                title: "当前采集器未返回汇总数据",
-                subtitle: "请更新 Bruce Collector 后重试。"
-            )
-        case .empty:
-            placeholder(
-                icon: "chart.bar.xaxis",
-                title: "没有匹配的请求",
-                subtitle: "调整时间范围、Agent 或模型筛选；汇总基于最近 30 天请求明细。"
-            )
-        case .content:
-            if tab == .providers {
-                providerRows
-            } else {
-                modelRows
+        if showsSkeleton {
+            statsSkeletonList
+        } else {
+            switch contentState {
+            case .loading:
+                if inThresholdWindow {
+                    Color.clear
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                } else {
+                    statsSkeletonList
+                }
+            case let .error(message):
+                errorState(message)
+            case .missingStats:
+                placeholder(
+                    icon: "exclamationmark.triangle",
+                    title: "当前采集器未返回汇总数据",
+                    subtitle: "请更新 Bruce Collector 后重试。"
+                )
+            case .empty:
+                placeholder(
+                    icon: "chart.bar.xaxis",
+                    title: "没有匹配的请求",
+                    subtitle: "调整时间范围、Agent 或模型筛选；汇总基于最近 30 天请求明细。"
+                )
+            case .content:
+                if tab == .providers {
+                    providerRows
+                } else {
+                    modelRows
+                }
             }
         }
+    }
+
+    /// C287: 与 7 列汇总表 34pt 行高 1:1 对齐的骨架屏 (1.2s 扫光, 到达后 40ms 逐行原位替换).
+    private var statsSkeletonList: some View {
+        SkeletonShimmerScope { phase, suppressed in
+            VStack(spacing: 0) {
+                ForEach(0..<10, id: \.self) { row in
+                    statsSkeletonRow(row: row, phase: phase, suppressed: suppressed)
+                    Divider().overlay(SettingsDemoTokens.separator.opacity(0.6))
+                }
+                Spacer(minLength: 0)
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(tab == .providers ? "正在加载供应商汇总" : "正在加载模型汇总")
+    }
+
+    private func statsSkeletonRow(row: Int, phase: Double, suppressed: Bool) -> some View {
+        let nameWidth: CGFloat = [110, 138, 92, 126, 102][row % 5]
+        return HStack(spacing: 6) {
+            HStack(spacing: 8) {
+                if tab == .providers {
+                    ShimmerSkeletonBar(width: 18, height: 18, cornerRadius: 4, phase: phase, motionSuppressed: suppressed)
+                }
+                ShimmerSkeletonBar(width: nameWidth, height: 10, phase: phase, motionSuppressed: suppressed)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            ShimmerSkeletonBar(width: 34, height: 10, phase: phase, motionSuppressed: suppressed)
+                .frame(width: Widths.requests, alignment: .trailing)
+            ShimmerSkeletonBar(width: 44, height: 10, phase: phase, motionSuppressed: suppressed)
+                .frame(width: Widths.tokens, alignment: .trailing)
+            ShimmerSkeletonBar(width: 48, height: 10, phase: phase, motionSuppressed: suppressed)
+                .frame(width: Widths.cost, alignment: .trailing)
+            ShimmerSkeletonBar(width: 38, height: 10, phase: phase, motionSuppressed: suppressed)
+                .frame(width: Widths.hitRate, alignment: .trailing)
+            ShimmerSkeletonBar(width: 40, height: 10, phase: phase, motionSuppressed: suppressed)
+                .frame(width: Widths.speed, alignment: .trailing)
+            ShimmerSkeletonBar(width: 42, height: 10, phase: phase, motionSuppressed: suppressed)
+                .frame(width: Widths.firstToken, alignment: .trailing)
+        }
+        .padding(.horizontal, 14)
+        .frame(height: 34)
     }
 
     private var providerRows: some View {
@@ -181,8 +236,9 @@ struct RequestLogStatsTableView: View {
         )
         return ScrollView {
             LazyVStack(spacing: 0) {
-                ForEach(rows) { row in
+                ForEach(Array(rows.enumerated()), id: \.element.id) { index, row in
                     providerRow(row)
+                        .skeletonRowReveal(index: index, generation: revealGeneration)
                     Divider().overlay(SettingsDemoTokens.separator.opacity(0.6))
                 }
             }
@@ -196,8 +252,9 @@ struct RequestLogStatsTableView: View {
         )
         return ScrollView {
             LazyVStack(spacing: 0) {
-                ForEach(rows) { row in
+                ForEach(Array(rows.enumerated()), id: \.element.id) { index, row in
                     modelRow(row)
+                        .skeletonRowReveal(index: index, generation: revealGeneration)
                     Divider().overlay(SettingsDemoTokens.separator.opacity(0.6))
                 }
             }

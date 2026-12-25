@@ -15,8 +15,8 @@ struct AgentUsageWorkbenchView: View {
     @State private var rankingPeriod: WorkbenchModelRankingPeriod = .thisMonth
     /// T55 S3: 底部会话探针展开状态 (默认收起为单行摘要条; 遇异常自动展开).
     @State private var probesExpanded: Bool = false
-    @State private var exportMessage: String? = nil
-    @State private var showsExportAlert: Bool = false
+    /// C287: 仅追踪用户手动点击「重新检查」, 完成后发轻量 Toast.
+    @State private var manualRescanPending: Bool = false
 
     var body: some View {
         let snapshot = model.analyticsSnapshot(range: timeRange)
@@ -59,16 +59,19 @@ struct AgentUsageWorkbenchView: View {
             // T55 S3 底部会话探针折叠摘要条 (遇异常自动展开, 展开为 3 列紧凑微格)
             sessionProbeFooterCard
         }
-        .alert(
-            "数据导出",
-            isPresented: $showsExportAlert,
-            actions: {
-                Button("确定", role: .cancel) {}
-            },
-            message: {
-                Text(exportMessage ?? "")
+        .onChange(of: model.busyModules.contains(.agentUsage)) { wasBusy, isBusy in
+            guard manualRescanPending, wasBusy, !isBusy else { return }
+            manualRescanPending = false
+            let probes = (model.moduleResults[.agentUsage]?.localDependencies ?? [])
+                .filter { $0.kind == .sessionDirectory }
+            let ready = probes.filter { $0.status == .available }.count
+            let rustAvailable = coordinator.collectorRuntimeStatus == .rustAvailable
+            if !rustAvailable {
+                model.postSettingsToast("依赖检查完成：Collector 不可用", tone: .warn)
+            } else {
+                model.postSettingsToast("依赖检查完成 · \(ready)/\(probes.count) 个会话源就绪", tone: .ok)
             }
-        )
+        }
     }
 
     // MARK: - 顶部时间切片与工具栏
@@ -242,11 +245,6 @@ struct AgentUsageWorkbenchView: View {
 
                     Spacer(minLength: 6)
 
-                    if busy {
-                        ProgressView()
-                            .controlSize(.small)
-                    }
-
                     if !sessionProbes.isEmpty {
                         Button {
                             withAnimation(motionSuppressed ? nil : .easeInOut(duration: 0.18)) {
@@ -264,8 +262,18 @@ struct AgentUsageWorkbenchView: View {
                         .help(hasIssues ? "存在异常时保持展开" : (isExpanded ? "收起会话源" : "展开全部会话源"))
                     }
 
-                    Button("重新检查") {
+                    Button {
+                        manualRescanPending = true
                         coordinator.rescan()
+                    } label: {
+                        HStack(spacing: 5) {
+                            FullTurnSpinningIcon(
+                                systemName: "arrow.clockwise",
+                                isSpinning: busy,
+                                font: .system(size: 11, weight: .medium)
+                            )
+                            Text("重新检查")
+                        }
                     }
                     .fluentButton()
                     .disabled(busy)
@@ -451,16 +459,14 @@ struct AgentUsageWorkbenchView: View {
 
     private func exportJSON() {
         guard let artifact = model.decodedAgentUsageArtifact() else {
-            exportMessage = "当前暂无已缓存的 Agent 用量数据"
-            showsExportAlert = true
+            model.postSettingsToast("当前暂无已缓存的 Agent 用量数据", tone: .warn)
             return
         }
 
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
         guard let data = try? encoder.encode(artifact), let jsonStr = String(data: data, encoding: .utf8) else {
-            exportMessage = "数据格式化失败"
-            showsExportAlert = true
+            model.postSettingsToast("数据格式化失败", tone: .danger)
             return
         }
 
@@ -475,11 +481,9 @@ struct AgentUsageWorkbenchView: View {
         if savePanel.runModal() == .OK, let url = savePanel.url {
             do {
                 try content.write(to: url, atomically: true, encoding: .utf8)
-                exportMessage = "已成功导出至:\n\(url.lastPathComponent)"
-                showsExportAlert = true
+                model.postSettingsToast("已导出 \(url.lastPathComponent)", tone: .ok)
             } catch {
-                exportMessage = "导出保存失败: \(error.localizedDescription)"
-                showsExportAlert = true
+                model.postSettingsToast("导出保存失败：\(error.localizedDescription)", tone: .danger)
             }
         }
     }
