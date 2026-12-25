@@ -1,6 +1,6 @@
 # 系统设计中心 (design/)
 
-> **created**: 2026-09-23 ｜ **last-change**: 2026-12-24 ｜ **status**: active
+> **created**: 2026-09-23 ｜ **last-change**: 2026-12-25 ｜ **status**: active
 
 ## 1. 简介
 
@@ -26,12 +26,12 @@
 | [01-数据采集与多模型计费引擎.md](01-数据采集与多模型计费引擎.md) | `TokenUsage` | `DESIGN-COLLECTOR` | 11 个 Agent 扫描（含 dsh zstd 与 Antigravity 双根会话源）、增量缓存、用量历史台账（T51 补充时区一致性与迁移自愈，待实施）、macOS 宿主防 `TZ` 污染（T52，待实施）、模型定价与 Token 费用核算 | 现行基线 | 2026-12-24 |
 | [02-订阅额度与凭据安全存储.md](02-订阅额度与凭据安全存储.md) | `SubscriptionQuota` | `DESIGN-SUBSCRIPTION` | 10 家 Provider 额度适配、POSIX 0600 凭据存储、原子落盘与防扰 | 现行基线 | 2026-11-06 |
 | [03-菜单栏状态与多风格原生渲染.md](03-菜单栏状态与多风格原生渲染.md) | `MenuBarIndicator` | `DESIGN-DASHBOARD` | 赛博精密环形仪表、纯图标模式、看板多主题、订阅卡并列版式与仪表盘订阅卡片长按浮出拖拽排序（T53–T54 待实施） | 现行基线 | 2026-12-24 |
-| [04-设置中心与价格校准交互.md](04-设置中心与价格校准交互.md) | `PricingEngine` | `DESIGN-SETTINGS` | 菜单栏实时预览条、全模型价格表与自定义覆盖校准；2026-12-23 macOS 配置页品牌图标统一 18px 无框规格（T47 已实施）；2026-12-24 macOS 订阅额度页移除排序入口迁至仪表盘（T54 待实施；Windows 暂保留至 TD-017） | 现行基线 | 2026-12-24 |
+| [04-设置中心与价格校准交互.md](04-设置中心与价格校准交互.md) | `PricingEngine` | `DESIGN-SETTINGS` | 菜单栏实时预览条、全模型价格表与设置中心交互规则；2026-12-23 macOS 配置页品牌图标统一 18px 无框规格（T47 已实施）；2026-12-24 macOS 订阅额度页移除排序入口迁至仪表盘（T54 已实施；Windows 暂保留至 TD-017）；2026-12-25 macOS 手动改价退役迁移至 `design/18`（M29 待实施；Windows 暂保留至 TD-019） | 现行基线 | 2026-12-25 |
 | [05-Windows平台适配.md](05-Windows平台适配.md) | `WindowsCompat` | `DESIGN-WINDOWS` | Windows 托盘常驻看板（Tauri 2）、collector 单引擎双平台、Rust 视图模型与双端 fixture 对拍 | 现行基线 | 2026-11-06 |
 | [06-Agent用量分析与Token统计工作台.md](06-Agent用量分析与Token统计工作台.md) | `AgentAnalytics` | `DESIGN-ANALYTICS` | 设置中心全景工作台、时序折线分析、多源模型自动归一化合并、多 Agent 横向对比与代码仓下钻；2026-12-23 macOS 徽章规格统一 18px 无框（T47 已实施；Windows 不做） | 现行基线 | 2026-12-24 |
 | [07-软件更新.md](07-软件更新.md) | `SoftwareUpdate` | `DESIGN-UPDATE` | 应用内检查更新与自动升级：latest.json 清单契约、双端设置中心维护页更新卡（方案 B，demo 为规格基准）、macOS 自替换安装器与 Windows updater 插件 | 现行基线 | 2026-10-26 |
 | [08-跨端共享策略核心.md](08-跨端共享策略核心.md) | `SharedPolicyCore` | `DESIGN-POLICY-CORE` | 两端重复实现的额度门禁与回填收敛为一份 Rust 实现：第一期经 collector 子命令供 mac 调用，第二期 mac 链接 Rust 静态库 | 现行基线 | 2026-11-06 |
-| [09-模型价格表远端同步.md](09-模型价格表远端同步.md) | `PricingCatalogSync` | `DESIGN-PRICING-SYNC` | 模型基准价格表抽离至 `config/pricing-catalog.json`、支持从 GitHub 在线同步热更新及设置中心「维护」页管理卡片 | 现行基线 | 2026-10-31 |
+| [09-模型价格表远端同步.md](09-模型价格表远端同步.md) | `PricingCatalogSync` | `DESIGN-PRICING-SYNC` | 模型基准价格表抽离至 `config/pricing-catalog.json`、支持从 GitHub 在线同步热更新及设置中心「维护」页管理卡片；2026-12-25 与 `design/18` 的 `config/coding-plans.json` 协同双表同步（保持 `pricing-catalog.json` v1 向后兼容，M29 待实施） | 现行基线 | 2026-12-25 |
 | [10-首次启动欢迎与引导向导.md](10-首次启动欢迎与引导向导.md) | `FirstLaunchWelcome` | `DESIGN-WELCOME` | 首次启动双栏沉浸式三步欢迎向导（方案 A · `780 × 540`）：本机 Agent 只读探测与双门禁合并一键激活、订阅额度快速导入、双同心环实时预览定制与自动展开看板 | 现行基线 | 2026-11-02 |
 | [11-网络出口国家校验.md](11-网络出口国家校验.md) | `NetworkEgressCountry` | `DESIGN-EGRESS-COUNTRY` | 订阅额度查询前本机网络出口校验：设置页双卡分立、Cloudflare Trace 两级检测（含国内 IP 快速熔断）、仪表盘 30pt 单行出口问题卡片与快照保护 | 现行基线 | 2026-11-03 |
 | [12-开机自启动.md](12-开机自启动.md) | `LaunchAtLogin` | `DESIGN-LAUNCH-AT-LOGIN` | macOS 原生开机自启动（SMAppService API）、设置中心「通用」面板开关、首次启动向导可选联动与系统权限拦截引导 | 现行基线 | 2026-11-03 |
@@ -39,6 +39,7 @@
 | [14-Agent请求日志.md](14-Agent请求日志.md) | `RequestLog` | `DESIGN-REQUESTLOG` | 请求粒度用量台账：独立 SQLite、复用观测去重键、30 天明细、Bridge 查询模块；前端为侧栏分类 + 摘要条 + 表格 + 居中 Sheet；2026-12-22 补充多源计时/速度与 mac 页面刷新架构（不新增入口、仅 mac，Windows 落 future）；2026-12-23 交互修订：去重计数、Agent 行内单选图标胶囊、固定 50 条/页居中分页、macOS 配置页图标统一 18px 无框（T47 已实施；Windows 不做） | 现行基线 | 2026-12-24 |
 | [15-Antigravity接入.md](15-Antigravity接入.md) | `AntigravityUsage` | `DESIGN-ANTIGRAVITY` | 第 11 个本机源：Antigravity CLI/IDE 双根、step 合并、Token 口径、模型继承与请求日志联动（额度 P3 另议） | 现行基线 | 2026-11-19 |
 | [17-请求日志供应商与模型汇总.md](17-请求日志供应商与模型汇总.md) | `RequestLogStats` | `DESIGN-REQUESTLOG-STATS` | 请求日志页供应商/模型汇总增量基线：C053 模块拆分、schema v3 `provider_id`、单遍流式统计引擎、多源供应商提取与 mac 三页签（M23：T44–T46 已实现；Windows 落 TD-015）；2026-12-23 页面交互修订（T47 已实施；仅 macOS，Windows 不做；与 design/14 §4.2.12 同步） | 现行基线 | 2026-12-24 |
+| [18-模型计费与CodingPlan月度账单.md](18-模型计费与CodingPlan月度账单.md) | `MonthlyBilling` | `DESIGN-MONTHLY-BILLING` | 模型计费架构重构：声明式 `config/coding-plans.json` 与三表正交扩展契约、独立 `billing-ledger-v1.sqlite`（通用余额差分/充值识别/历史月快照）、Bridge `module="billing"` 聚合、退役 macOS 手动改价、1 厂商 1 行多账号汇总、方案 1 极简取消计费与三页签全高铺满工作台（M29：T56–T59 待实施；Windows 落 TD-019） | 现行基线 | 2026-12-25 |
 
 ### 待评审草稿
 
