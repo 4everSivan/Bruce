@@ -11,6 +11,7 @@ struct BruceApp: App {
     @StateObject private var diagnostics: DiagnosticService
     @StateObject private var updates: SoftwareUpdateService
     @StateObject private var pricingSync: PricingCatalogSyncService
+    @StateObject private var billingStore: MonthlyBillingStore
     private let runtime: AppRuntime
     private let scheduler: RefreshScheduler
     private let runner: CollectorExecutable & CollectorRuntimeControlling
@@ -127,9 +128,25 @@ struct BruceApp: App {
             terminate: { NSApplication.shared.terminate(nil) }
         )
         _updates = StateObject(wrappedValue: updates)
+        let billingStore = MonthlyBillingStore(
+            transport: CollectorBillingBridgeClient(executableURL: rustURL),
+            initialPreferences: coordinator.billingPreferences,
+            savePreferences: { [weak coordinator] updated in
+                coordinator?.saveBillingPreferences(updated)
+            }
+        )
+        _billingStore = StateObject(wrappedValue: billingStore)
         let pricingSync = PricingCatalogSyncService(model: model)
-        pricingSync.onCatalogUpdated = { [weak scheduler] in
+        pricingSync.onCatalogUpdated = { [weak scheduler, weak billingStore, weak model, weak coordinator] in
             scheduler?.refresh(.agentUsage)
+            if let billingStore {
+                Task { @MainActor in
+                    await billingStore.reloadAfterCatalogSync(
+                        artifact: model?.decodedAgentUsageArtifact(),
+                        enabledProviderIDs: coordinator?.enabledSubscriptionProviderIDs ?? []
+                    )
+                }
+            }
         }
         _pricingSync = StateObject(wrappedValue: pricingSync)
         bootstrap = ApplicationBootstrap(
@@ -147,7 +164,8 @@ struct BruceApp: App {
             coordinator: coordinator,
             diagnostics: diagnostics,
             updates: updates,
-            pricingSync: pricingSync
+            pricingSync: pricingSync,
+            billingStore: billingStore
         )
         self.settingsWindowController = settingsController
         let statusController = MenuBarStatusItemController(

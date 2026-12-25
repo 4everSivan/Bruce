@@ -34,8 +34,8 @@ final class OnboardingCoordinator: ObservableObject {
     @Published private(set) var externalKeychainSources: Set<KeychainExternalSource>
     /// 全局界面动效偏好 (C145), 与配置持久化同步.
     @Published private(set) var motionPreference: MotionPreference
-    /// 模型单价人工校准覆盖 (模型名 -> 校准单价).
-    @Published private(set) var pricingOverrides: [String: ModelPricingOverride]
+    /// 月度账单与 Coding Plan 计费偏好 (T58, design/18 R6.1).
+    @Published private(set) var billingPreferences: BillingUserPreferences
     /// 开机自启动在系统登录项中的状态 (12-开机自启动.md, T25).
     @Published private(set) var launchAtLoginStatus: LaunchAtLoginStatus
     /// 开机自启动是否已启用.
@@ -176,7 +176,7 @@ final class OnboardingCoordinator: ObservableObject {
         // C209: 锁屏暂停订阅刷新与额度预警气泡开关已退役, 行为恒开,
         // 不再从配置读取或同步调度器 (见 design/02 §7.2 与 §15).
         self.motionPreference = config?.resolvedMotionPreference ?? .system
-        self.pricingOverrides = config?.pricingOverrides ?? [:]
+        self.billingPreferences = config?.billingPreferences ?? BillingUserPreferences()
 
         // SubscriptionService 在 self 部分初始化后创建; objectWillChange 经回调转发.
         // 使用临时无回调初始化, 随后在下方挂载 (init 内无法弱引用 self 前完成全量).
@@ -1063,46 +1063,30 @@ final class OnboardingCoordinator: ObservableObject {
         return .success(())
     }
 
-    // MARK: - 模型价格校准设置
+    // MARK: - 计费与 Coding Plan 偏好 (T58, design/18 R5/R6)
 
-    func setPricingOverride(modelName: String, override: ModelPricingOverride) {
-        var updated = pricingOverrides
-        updated[modelName] = override
-        // C255: 先成功存盘再更新 @Published；保存失败不得让界面显示未落盘的值。
-        guard persistPricingOverrides(updated) else { return }
-        pricingOverrides = updated
+    /// 当前「订阅服务」中已启用的 Provider rawValue 集合（供月度账单只读自动加载，严禁反向改写开关）。
+    var enabledSubscriptionProviderIDs: Set<String> {
+        let map = configStore?.load()?.subscriptionProviders ?? [:]
+        return Set(map.compactMap { key, value in value.enabled ? key : nil })
     }
 
-    func removePricingOverride(modelName: String) {
-        var updated = pricingOverrides
-        updated.removeValue(forKey: modelName)
-        guard persistPricingOverrides(updated) else { return }
-        pricingOverrides = updated
-    }
-
-    func resetAllPricingOverrides() {
-        guard persistPricingOverrides([:]) else { return }
-        pricingOverrides = [:]
-    }
-
-    /// 保存指定校准表；返回是否已成功落盘。
-    private func persistPricingOverrides(
-        _ overrides: [String: ModelPricingOverride]
-    ) -> Bool {
+    /// 持久化用户计费偏好（0600 原子写盘，不写入已退役的 pricingOverrides）。
+    @discardableResult
+    func saveBillingPreferences(_ updated: BillingUserPreferences) -> Bool {
         guard let configStore else {
-            model.setSettingsError("配置存储不可用, 无法保存模型价格校准")
-            return false
+            billingPreferences = updated
+            return true
         }
         var config = configStore.load() ?? OnboardingConfiguration()
-        config.pricingOverrides = overrides.isEmpty ? nil : overrides
+        config.billingPreferences = updated
         do {
             try configStore.save(config)
+            billingPreferences = updated
             model.setSettingsError(nil)
-            // 立即触发 agent-usage 重新聚合与折算
-            scheduler.refresh(.agentUsage)
             return true
         } catch {
-            model.setSettingsError("模型单价配置保存失败")
+            model.setSettingsError("计费偏好配置保存失败")
             return false
         }
     }

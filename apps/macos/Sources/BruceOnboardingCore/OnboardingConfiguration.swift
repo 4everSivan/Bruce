@@ -61,8 +61,10 @@ public struct OnboardingConfiguration: Codable, Equatable, Sendable {
     public var subscriptionProviders: [String: SubscriptionProviderConfiguration]
     /// 仅保存分组配置；实际启用保护还要求采集链路接入专用代理门禁。
     public var egressGroups: EgressCountryGroups
-    /// 模型单价人工校准覆盖, 键为模型标识 (如 "k3-agent", "deepseek-v4-flash").
-    public var pricingOverrides: [String: ModelPricingOverride]?
+    // T58 (R5.1/R5.2): macOS 手动改价 pricingOverrides 已退役；旧配置文件中的遗留键由
+    // JSONDecoder 按未知键静默忽略，写盘时不再输出。
+    /// 月度账单与 Coding Plan 用户计费偏好 (T58, design/18 R6.1)。
+    public var billingPreferences: BillingUserPreferences?
     /// 自动刷新间隔 (分钟). nil (含 JSON 显式 null) 表示使用默认 30 分钟.
     /// 合法区间见 `refreshIntervalRange`; 3 / 6 为设置页预设, 其余值经「自定义」输入 (C160).
     public var refreshIntervalMinutes: Int?
@@ -179,7 +181,7 @@ public struct OnboardingConfiguration: Codable, Equatable, Sendable {
         menuBarIconOnly: Bool? = nil,
         subscriptionProviders: [String: SubscriptionProviderConfiguration] = [:],
         egressGroups: EgressCountryGroups = EgressCountryGroups(),
-        pricingOverrides: [String: ModelPricingOverride]? = nil,
+        billingPreferences: BillingUserPreferences? = nil,
         refreshIntervalMinutes: Int? = nil,
         appearanceMode: AppearancePreference? = nil,
         interfaceStyle: InterfaceStylePreference? = nil,
@@ -198,7 +200,7 @@ public struct OnboardingConfiguration: Codable, Equatable, Sendable {
         self.menuBarIconOnly = menuBarIconOnly
         self.subscriptionProviders = subscriptionProviders
         self.egressGroups = egressGroups
-        self.pricingOverrides = pricingOverrides
+        self.billingPreferences = billingPreferences
         self.refreshIntervalMinutes = refreshIntervalMinutes
         self.appearanceMode = appearanceMode
         self.interfaceStyle = interfaceStyle
@@ -229,9 +231,10 @@ public struct OnboardingConfiguration: Codable, Equatable, Sendable {
         } else {
             egressGroups = EgressCountryGroups()
         }
-        pricingOverrides = try container.decodeIfPresent(
-            [String: ModelPricingOverride].self,
-            forKey: .pricingOverrides
+        // T58 (R5.2): 遗留 pricingOverrides 键静默忽略；新增 billingPreferences 缺失回落 nil。
+        billingPreferences = try container.decodeIfPresent(
+            BillingUserPreferences.self,
+            forKey: .billingPreferences
         )
         // 显式 null 与缺键一样按 nil (默认 30 分钟) 处理
         refreshIntervalMinutes = try container.decodeIfPresent(
@@ -288,7 +291,7 @@ public struct OnboardingConfiguration: Codable, Equatable, Sendable {
         case menuBarIconOnly
         case subscriptionProviders
         case egressGroups
-        case pricingOverrides
+        case billingPreferences
         case refreshIntervalMinutes
         case appearanceMode
         case interfaceStyle
@@ -310,7 +313,7 @@ public struct OnboardingConfiguration: Codable, Equatable, Sendable {
         try container.encodeIfPresent(menuBarIconOnly, forKey: .menuBarIconOnly)
         try container.encode(subscriptionProviders, forKey: .subscriptionProviders)
         try container.encode(egressGroups, forKey: .egressGroups)
-        try container.encodeIfPresent(pricingOverrides, forKey: .pricingOverrides)
+        try container.encodeIfPresent(billingPreferences, forKey: .billingPreferences)
         try container.encodeIfPresent(
             refreshIntervalMinutes, forKey: .refreshIntervalMinutes
         )

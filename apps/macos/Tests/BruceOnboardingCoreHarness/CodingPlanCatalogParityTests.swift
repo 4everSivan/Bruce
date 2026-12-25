@@ -163,3 +163,80 @@ private func resolveCodingPlanRepoRoot() -> URL {
     }
     return URL(fileURLWithPath: #filePath).deletingLastPathComponent()
 }
+
+/// T58 (R5.2 / R6.1): 旧版含非空 pricingOverrides 的 onboarding-v1.json 宽容加载且写盘不再输出，
+/// BillingUserPreferences 0600 原子往返持久化完整保留字段。
+@MainActor
+func billingPreferencesAndLegacyPricingOverridesCompatibility() throws {
+    let tempDir = FileManager.default.temporaryDirectory
+        .appendingPathComponent("Bruce-billing-prefs-\(UUID().uuidString)")
+    try FileManager.default.createDirectory(at: tempDir, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: tempDir) }
+
+    let store = try OnboardingConfigurationStore(configDirectory: tempDir)
+    let legacyJSON = """
+    {
+      "schemaVersion": 3,
+      "selectedModules": ["agent-usage"],
+      "consentVersion": 1,
+      "pricingOverrides": {
+        "k3-agent": {
+          "inputPricePerMillion": 9.99,
+          "outputPricePerMillion": 29.99,
+          "currency": "USD",
+          "note": "legacy manual override"
+        }
+      }
+    }
+    """
+    let fileURL = tempDir.appendingPathComponent("onboarding-v1.json")
+    try Data(legacyJSON.utf8).write(to: fileURL)
+
+    guard var loaded = store.load() else {
+        throw NSError(domain: "BillingPrefs", code: 1, userInfo: [NSLocalizedDescriptionKey: "旧版含 pricingOverrides 配置解码失败"])
+    }
+    try coreExpect(loaded.consentVersion == 1, "其余配置字段须无损保留")
+    try coreExpect(loaded.billingPreferences == nil, "旧配置缺省 billingPreferences 为 nil")
+
+    loaded.billingPreferences = BillingUserPreferences(
+        displayCurrency: .usd,
+        codingPlanCycleView: .annual,
+        vendorSelections: [
+            "claude": CodingPlanVendorSelection(
+                included: true,
+                selectedTierId: "max",
+                billingCycle: .custom,
+                accountCount: 2,
+                hasCustomAccountCount: true,
+                customMonthlyPrice: 180.0,
+                userExcludedExplicitly: false
+            ),
+            "codex": CodingPlanVendorSelection(
+                included: false,
+                selectedTierId: "plus",
+                billingCycle: .monthly,
+                accountCount: 1,
+                hasCustomAccountCount: false,
+                customMonthlyPrice: nil,
+                userExcludedExplicitly: true
+            ),
+        ]
+    )
+    try store.save(loaded)
+
+    // 确认 0600 权限且写盘不再包含废弃的 pricingOverrides 键
+    let attrs = try FileManager.default.attributesOfItem(atPath: fileURL.path)
+    let perms = (attrs[.posixPermissions] as? NSNumber)?.intValue ?? 0
+    try coreExpect(perms == 0o600, "onboarding-v1.json 权限必须为 0600，实际 \(String(perms, radix: 8))")
+    let writtenText = try String(contentsOf: fileURL, encoding: .utf8)
+    try coreExpect(!writtenText.contains("pricingOverrides"), "重新写盘不得再输出已退役的 pricingOverrides")
+
+    guard let reloaded = store.load(), let prefs = reloaded.billingPreferences else {
+        throw NSError(domain: "BillingPrefs", code: 2, userInfo: [NSLocalizedDescriptionKey: "billingPreferences 回读失败"])
+    }
+    try coreExpect(prefs.displayCurrency == .usd, "displayCurrency 往返一致")
+    try coreExpect(prefs.codingPlanCycleView == .annual, "codingPlanCycleView 往返一致")
+    try coreExpect(prefs.vendorSelections["claude"]?.customMonthlyPrice == 180.0, "customMonthlyPrice 往返一致")
+    try coreExpect(prefs.vendorSelections["claude"]?.accountCount == 2, "accountCount 往返一致")
+    try coreExpect(prefs.vendorSelections["codex"]?.userExcludedExplicitly == true, "userExcludedExplicitly 往返一致")
+}

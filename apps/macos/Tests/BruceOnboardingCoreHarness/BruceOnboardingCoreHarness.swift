@@ -190,6 +190,7 @@ struct BruceOnboardingCoreHarness {
         try pricingOverrideSelectionMatchesCollector()
         try codingPlanBuiltinCatalogCompleteness()
         try codingPlanParityFixtureMatchesRust()
+        try billingPreferencesAndLegacyPricingOverridesCompatibility()
         try providerAccountNamingDefaultsAndValidation()
         try providerAccountStoreRenameAndUpsertPreservation()
         try stepfunCredentialShapeAndLegacyPurge()

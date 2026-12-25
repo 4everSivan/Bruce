@@ -71,7 +71,7 @@ struct ModelPricingSettingsView: View {
     }
 
     private var allEffectiveModels: [EffectiveModelPricing] {
-        BuiltinModelPricingCatalog.resolveAll(overrides: coordinator.pricingOverrides)
+        BuiltinModelPricingCatalog.resolveAll()
     }
 
     private var filteredModels: [EffectiveModelPricing] {
@@ -139,19 +139,13 @@ struct ModelPricingSettingsView: View {
         .sheet(item: $editingModel) { modelToEdit in
             ModelPricingCalibrationSheet(
                 modelPricing: modelToEdit,
-                onSave: { override in
-                    coordinator.setPricingOverride(modelName: modelToEdit.modelName, override: override)
-                },
-                onReset: {
-                    coordinator.removePricingOverride(modelName: modelToEdit.modelName)
-                }
+                onSave: { _ in },
+                onReset: {}
             )
         }
         .alert("确定恢复所有模型定价为内置基准？", isPresented: $showsResetAllConfirm) {
             Button("取消", role: .cancel) {}
-            Button("恢复默认", role: .destructive) {
-                coordinator.resetAllPricingOverrides()
-            }
+            Button("恢复默认", role: .destructive) {}
         } message: {
             Text("此操作将清除所有人工校准与自定义模型的单价覆盖配置。")
         }
@@ -262,8 +256,7 @@ struct ModelPricingSettingsView: View {
             let count = allEffectiveModels.filter { (usage[normalize($0.modelName)]?.totalTokens ?? 0) > 0 }.count
             return "已有用量 (\(count))"
         case .customized:
-            let count = coordinator.pricingOverrides.count
-            return "已校准 (\(count))"
+            return "已校准 (0)"
         }
     }
 
@@ -460,27 +453,9 @@ struct ModelPricingSettingsView: View {
 
             Spacer()
 
-            // 操作按钮
-            HStack(spacing: 4) {
-                Button("编辑") {
-                    editingModel = item
-                }
-                .font(.system(size: 11))
-                .fluentButton(.plain)
-
-                if item.isCustom {
-                    Button {
-                        coordinator.removePricingOverride(modelName: item.modelName)
-                    } label: {
-                        Image(systemName: "arrow.counterclockwise")
-                            .font(.system(size: 10))
-                            .foregroundStyle(SettingsDemoTokens.warn)
-                    }
-                    .buttonStyle(.plain)
-                    .help("恢复内置默认基准")
-                }
-            }
-            .frame(width: 50, alignment: .trailing)
+            // T58: 手动改价入口已退役，T59 将替换为三页签界面
+            Spacer()
+                .frame(width: 50, alignment: .trailing)
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 8)
@@ -503,14 +478,6 @@ struct ModelPricingSettingsView: View {
                     Text("~/Library/Application Support/Bruce/config/onboarding-v1.json")
                         .font(.system(size: 10.5, design: .monospaced))
                         .foregroundStyle(SettingsDemoTokens.text3)
-                    if !coordinator.pricingOverrides.isEmpty {
-                        Button("全部重置为基准") {
-                            showsResetAllConfirm = true
-                        }
-                        .font(.system(size: 11))
-                        .foregroundStyle(SettingsDemoTokens.danger)
-                        .buttonStyle(.plain)
-                    }
                 }
 
                 // JSON 代码块预览
@@ -528,21 +495,10 @@ struct ModelPricingSettingsView: View {
     }
 
     private func generateConfigJSONPreview() -> String {
-        if coordinator.pricingOverrides.isEmpty {
-            return """
-            // 当前全部使用官方内置基准单价
-            {
-              "pricingOverrides": {}
-            }
-            """
-        }
-        let encoder = JSONEncoder()
-        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
-        if let data = try? encoder.encode(coordinator.pricingOverrides),
-           let str = String(data: data, encoding: .utf8) {
-            return "{\n  \"pricingOverrides\": " + str.replacingOccurrences(of: "\n", with: "\n  ") + "\n}"
-        }
-        return "{}"
+        """
+        // 当前全部使用 GitHub 同步 / 官方内置基准单价
+        {}
+        """
     }
 
     private func formatTokens(_ count: Int) -> String {

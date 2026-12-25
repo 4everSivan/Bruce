@@ -203,6 +203,8 @@ package final class AppModel: ObservableObject {
     private var cachedDecodedArtifact: AgentUsageArtifact?
     private var cachedArtifactRevision: UInt64?
     private var artifactRevision: UInt64 = 0
+    /// T58: 暴露单调递增的 artifact 版本号，供 MonthlyBillingStore 监听真实采集刷新。
+    package var currentArtifactRevision: UInt64 { artifactRevision }
     /// C261: `ArtifactStore.publish` 已校验解码的对象, 由 Pipeline/Scheduler 在写入前
     /// 直接交给 AppModel, 省去本轮再编码 + 再解码 (~70ms)。
     private var pendingDecodedAgentUsage: AgentUsageArtifact?

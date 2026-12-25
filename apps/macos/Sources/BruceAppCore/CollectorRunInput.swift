@@ -459,14 +459,8 @@ package final class OnboardingRunInputProvider: CollectorRunInputProviding {
             context["egressRules"] = egressRules(config.egressGroups)
         }
 
-        if let pricingOverrides = config?.pricingOverrides, !pricingOverrides.isEmpty {
-            if let data = try? JSONEncoder().encode(pricingOverrides),
-               let jsonValue = try? JSONDecoder().decode(JSONValue.self, from: data) {
-                context["pricingOverrides"] = jsonValue
-            }
-        }
-
-        // T20: 本机存在生效的已同步价格表时向 context.pricingCatalog 注入 (Tier 2)
+        // T58 (R5.1): macOS 已退役手动模型改价，不再注入 context.pricingOverrides；
+        // 计费统一按 GitHub 同步价卡 (Tier 1) > 内置基线 (Tier 2) 生效。
         if BuiltinModelPricingCatalog.currentSource == .synced,
            let catalogData = BuiltinModelPricingCatalog.activeCatalogJSONData,
            let jsonValue = try? JSONDecoder().decode(JSONValue.self, from: catalogData) {

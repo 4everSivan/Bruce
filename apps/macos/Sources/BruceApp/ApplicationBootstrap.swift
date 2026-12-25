@@ -217,6 +217,7 @@ final class SettingsWindowController: NSObject, NSWindowDelegate, AppearanceTran
     private let diagnostics: DiagnosticService
     private let updates: SoftwareUpdateService
     private let pricingSync: PricingCatalogSyncService
+    private let billingStore: MonthlyBillingStore
     var onReopenWelcome: @MainActor () -> Void = {}
     var onWindowWillClose: @MainActor () -> Void = {}
     private var window: NSWindow?
@@ -233,13 +234,15 @@ final class SettingsWindowController: NSObject, NSWindowDelegate, AppearanceTran
         coordinator: OnboardingCoordinator,
         diagnostics: DiagnosticService,
         updates: SoftwareUpdateService,
-        pricingSync: PricingCatalogSyncService
+        pricingSync: PricingCatalogSyncService,
+        billingStore: MonthlyBillingStore
     ) {
         self.model = model
         self.coordinator = coordinator
         self.diagnostics = diagnostics
         self.updates = updates
         self.pricingSync = pricingSync
+        self.billingStore = billingStore
         super.init()
     }
 
@@ -342,6 +345,7 @@ final class SettingsWindowController: NSObject, NSWindowDelegate, AppearanceTran
             .environmentObject(diagnostics)
             .environmentObject(updates)
             .environmentObject(pricingSync)
+            .environmentObject(billingStore)
             .frame(
                 minWidth: SettingsWindowMetrics.minimumContentWidth,
                 idealWidth: SettingsWindowMetrics.defaultContentWidth,
