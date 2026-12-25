@@ -10,26 +10,30 @@
   "is_hotfix": false,
   "handoff": {
     "tested": {
-      "snapshot": "30e10591cc730035f422551fe3ab0fd38fd08b11dac86a06e9f40d71c75a03be",
-      "run_id": "local-20261225-121807",
-      "checks": "2f390dff35f45e0060eb426cf6d5c174ba422bf59f617a7b9a64329cd85795c6",
-      "head": "6c1e2a016d040eda19734792c3b1cd778cf24048"
+      "snapshot": "0debb5c6335e6a2411f784f8c25ee26ae997a4fabcc2b4fa0f9d2772c3fc58f2",
+      "run_id": "local-20261225-124739",
+      "checks": "b8b8600055fd174b6cea694bb956b4115f18741eca70421f71b93ee6ecbe55c8",
+      "head": "1988264c545d0a6405c03bd12817acf56372eaa6"
     },
-    "next_action": "请用户走查前端选择性优化清单并确认验收（如需真机打包试跑 /Applications/Bruce.app 可一并授权）",
+    "next_action": "请用户实机复测看板底栏正中刷新提示胶囊位置及四模式反馈并确认验收",
     "blockers": [],
     "unverified": [
-      "macOS Bruce.app 真机打包后对四模式视觉节奏（640ms 整圈、请求日志 300ms/500ms 骨架与 40ms 逐行替换、更新下载/诊断 0.5s/1s 进度 ETA、失败 6px 抖动与原地重试）尚未真机实测"
+      "macOS Bruce.app r2 真机实测待用户确认（已打包安装至 /Applications/Bruce.app，PID 44244）"
     ],
     "ruled_out": [
       "Swift 6 strict concurrency 与 Result Failure 约束 — 引入 OptimisticSaveError 与 UncheckedArchiverBox 后全量构建零新增警告",
-      "看板 repeatForever 守卫回归 — FullTurnSpinningIcon 以有限 640ms 整圈步进替代原 repeatForever，看板循环动画降为 0"
+      "看板 repeatForever 守卫回归 — FullTurnSpinningIcon 以有限 640ms 整圈步进替代原 repeatForever，看板循环动画降为 0",
+      "看板底栏 Toast 遮挡底卡内容 — 已迁至 actionFooter 正中空位 (maxWidth: 204pt, .overlay(alignment: .center)) 并加源码守卫"
     ],
     "pending_decisions": [],
     "checkpoint": {
       "branch": "fix/C287-frontend-async-feedback-patterns",
-      "head": "6c1e2a016d040eda19734792c3b1cd778cf24048",
-      "snapshot": "30e10591cc730035f422551fe3ab0fd38fd08b11dac86a06e9f40d71c75a03be"
-    }
+      "head": "1988264c545d0a6405c03bd12817acf56372eaa6",
+      "snapshot": "0debb5c6335e6a2411f784f8c25ee26ae997a4fabcc2b4fa0f9d2772c3fc58f2"
+    },
+    "retired_run_ids": [
+      "local-20261225-121807"
+    ]
   },
   "target": {
     "module": "apps/macos（BruceAppCore 异步反馈策略内核/Toast 通道/诊断阶段导出；BruceApp 统一反馈原语、菜单栏看板刷新按钮与轻 Toast、设置中心请求日志骨架屏/维护页进度与 ETA/出口探测/价格同步/工作台重扫/订阅与通用开关乐观更新；NativeLifecycleHarness）",
@@ -70,7 +74,7 @@
     {
       "scope": "Spinner + Toast（看板与设置中心短时刷新/同步/探测）",
       "before": "底栏刷新使用 repeatForever 停在任意角度；订阅卡定向刷新、Agent 卡刷新、出口线路探测将按钮替换为裸 ProgressView；请求日志刷新、工作台重新检查、价格表同步与软件更新检查按钮无原地旋转，手动操作完成后缺少轻量 Toast（工作台导出使用阻塞 Alert，维护页硬插文字撑高卡片）",
-      "after": "统一接入 FullTurnSpinningIcon（按下即转、至少转满 1 圈 640ms、精准停在 360° 整圈，零 repeatForever/Timer，遵守 panelVisible 与 motionSuppressed 门控）；手动操作完成后通过四语义悬浮 Toast（SettingsFloatingToastView / DashboardFloatingToastPill）轻量告知结果，后台自动刷新仍保持静默；替换工作台导出 Alert 与维护页撑高文案",
+      "after": "统一接入 FullTurnSpinningIcon（按下即转、至少转满 1 圈 640ms、精准停在 360° 整圈，零 repeatForever/Timer，遵守 panelVisible 与 motionSuppressed 门控）；手动操作完成后通过四语义悬浮 Toast（SettingsFloatingToastView / 看板底栏正中空位 DashboardFloatingToastPill，不遮挡上方卡片且零高度抖动）轻量告知结果，后台自动刷新仍保持静默；替换工作台导出 Alert 与维护页撑高文案",
       "impact": "MenuBarViews、SubscriptionCardComponents、SubscriptionProviderSectionView、HourlyLineCard、RequestLogView、PricingCatalogSyncCard、EgressSettingsCard、AgentUsageWorkbenchView、SoftwareUpdateCard、WelcomeOnboardingView"
     },
     {
@@ -97,7 +101,7 @@
   },
   "verification": {
     "result": null,
-    "run_id": "local-20261225-121807",
+    "run_id": "local-20261225-124739",
     "user_quote": "",
     "signoff": "",
     "signoff_run_id": "",
@@ -106,14 +110,14 @@
         "item": "全量自动化验证",
         "true_if": "zsh scripts/verify-local.sh 退出码 0，Rust/Swift 20 个 XCTest 套件/Fixture/双端文案与对拍测试全部通过，包含本卡新增的异步反馈策略单元测试与源码守卫",
         "false_if": "任一构建、单测、clippy、双端对拍或文案门禁失败",
-        "evidence": "2026-12-25 12:18 执行 zsh scripts/verify-local.sh Exit 0（RUN_ID=local-20261225-121807，日志 local/C287-verify-local.log）：Rust fmt/test/clippy 通过；Collector fixture 53 文件 0 泄密；Windows 前端 142/142 与对拍测试通过；Swift 构建 0 新增警告且 20 个 XCTest 套件全绿（含 NativeLifecycleHarness 33/33、SoftwareUpdateHarness 52/52、PricingCatalogSyncHarness 13/13、DiagnosticsHarness 8/8、PanelViewModelHarness 76/76、BruceOnboardingCoreHarness 188/188）；Widget 性能 5/5；顶层 Node 契约 36/36 全绿",
+        "evidence": "2026-12-25 12:47 执行 zsh scripts/verify-local.sh Exit 0（RUN_ID=local-20261225-124739，日志 local/C287-verify-local-r2.log）：Rust fmt/test/clippy 通过；Collector fixture 53 文件 0 泄密；Windows 前端 142/142 与对拍测试通过；Swift 构建 0 新增警告且 20 个 XCTest 套件全绿（含 NativeLifecycleHarness 33/33、SoftwareUpdateHarness 52/52、PricingCatalogSyncHarness 13/13、DiagnosticsHarness 8/8、PanelViewModelHarness 76/76、BruceOnboardingCoreHarness 188/188）；Widget 性能 5/5；顶层 Node 契约 36/36 全绿",
         "result": true
       },
       {
         "item": "四模式参数与状态机精确单元测试",
         "true_if": "NativeLifecycleHarness 覆盖 300ms/500ms 加载门槛状态机、640ms 整圈停止计算、1.2s 扫光/40ms 逐行替换参数、0.5s/1s 进度显露与 ETA 格式化、6px 阻尼抖动曲线、四态 Toast 通道与零 repeatForever 看板源码守卫",
         "false_if": "任一边界断言失败或看板引入未授权循环动画/装饰动效",
-        "evidence": "NativeLifecycleHarness 33/33 全部通过（local/C287-verify-local.log）：asyncFeedbackMotionAndIntegrationGuards 验证了全部 9 项推荐参数常量、LoadingVisibilityGate 300ms 门槛/500ms 最短保持与代次隔离、SpinnerTurnPolicy 640ms 整圈停止计划、SkeletonRevealPolicy 40ms 错峰与 12 行上限、ProgressETACalculator 0.5s 显现/1.0s ETA 与格式化、OptimisticShakeCurve ±6px 首峰归零曲线、AppModel 四态 Toast 兼容与全部视图源码集成守卫；decorativeDashboardMotionStaysRemoved 确认看板视图零 repeatForever",
+        "evidence": "NativeLifecycleHarness 33/33 全部通过（local/C287-verify-local-r2.log）：asyncFeedbackMotionAndIntegrationGuards 验证了全部 9 项推荐参数常量、LoadingVisibilityGate 300ms 门槛/500ms 最短保持与代次隔离、SpinnerTurnPolicy 640ms 整圈停止计划、SkeletonRevealPolicy 40ms 错峰与 12 行上限、ProgressETACalculator 0.5s 显现/1.0s ETA 与格式化、OptimisticShakeCurve ±6px 首峰归零曲线、AppModel 四态 Toast 兼容、看板底栏正中空位 Toast 挂载守卫与全部视图源码集成守卫；decorativeDashboardMotionStaysRemoved 确认看板视图零 repeatForever",
         "result": true
       },
       {
