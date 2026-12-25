@@ -132,7 +132,7 @@ let package = Package(
         ),
         .testTarget(
             name: "SettingsWindowMetricsHarness",
-            dependencies: ["BruceAppCore"],
+            dependencies: ["BruceAppCore", "BruceOnboardingCore"],
             path: "Tests/Harnesses/SettingsWindowMetricsHarness"
         ),
         .testTarget(

@@ -59,6 +59,86 @@ struct ProviderLogoCornerBadge: ViewModifier {
 
 // MARK: - 14pt 柔化圆形国旗视图
 
+/// 设置页专用: 柔化圆形国旗 + 可选右下角橙色 `!` 告警角标 (C288).
+/// 用于出口校验通道国旗、左栏出口校验叠层国旗以及路线弹层菜单项.
+struct EgressCircularFlagWithStatusView: View {
+    let countryCode: String
+    var diameter: CGFloat = 15
+    var hasIssue: Bool = false
+
+    private var badgeDiameter: CGFloat { max(9, round(diameter * 0.52)) }
+
+    var body: some View {
+        if hasIssue {
+            let halo: CGFloat = 1.6
+            let outset: CGFloat = 2.5
+            EgressCircularFlagView(countryCode: countryCode, diameter: diameter)
+                .overlay(alignment: .bottomTrailing) {
+                    Circle()
+                        .frame(width: badgeDiameter + halo * 2, height: badgeDiameter + halo * 2)
+                        .offset(x: outset + halo, y: outset + halo)
+                        .blendMode(.destinationOut)
+                }
+                .compositingGroup()
+                .overlay(alignment: .bottomTrailing) {
+                    SettingsIssueBadgeCircle(diameter: badgeDiameter)
+                        .offset(x: outset, y: outset)
+                }
+        } else {
+            EgressCircularFlagView(countryCode: countryCode, diameter: diameter)
+        }
+    }
+}
+
+/// 设置页左栏 24pt 品牌徽章右下角统一槽位 (C288):
+/// - `.protectedOK`: 同心透空环 + 12pt 柔化圆形国旗;
+/// - `.failed`: 同心透空环 + 12pt 1:1 仪表盘橙底深墨 `!` 角标;
+/// - `.direct`: 原样透传.
+struct SettingsProviderCornerBadgeModifier: ViewModifier {
+    let egressState: SubscriptionServiceEgressState
+    var badgeDiameter: CGFloat = 12
+
+    @ViewBuilder
+    func body(content: Content) -> some View {
+        switch egressState {
+        case .direct:
+            content
+        case let .protectedOK(countryCode, tooltip):
+            let halo: CGFloat = 2
+            let outset: CGFloat = 3
+            content
+                .overlay(alignment: .bottomTrailing) {
+                    Circle()
+                        .frame(width: badgeDiameter + halo * 2, height: badgeDiameter + halo * 2)
+                        .offset(x: outset + halo, y: outset + halo)
+                        .blendMode(.destinationOut)
+                }
+                .compositingGroup()
+                .overlay(alignment: .bottomTrailing) {
+                    EgressCircularFlagView(countryCode: countryCode, diameter: badgeDiameter)
+                        .offset(x: outset, y: outset)
+                        .help(tooltip)
+                }
+        case let .failed(_, title, detail):
+            let halo: CGFloat = 2
+            let outset: CGFloat = 3
+            content
+                .overlay(alignment: .bottomTrailing) {
+                    Circle()
+                        .frame(width: badgeDiameter + halo * 2, height: badgeDiameter + halo * 2)
+                        .offset(x: outset + halo, y: outset + halo)
+                        .blendMode(.destinationOut)
+                }
+                .compositingGroup()
+                .overlay(alignment: .bottomTrailing) {
+                    SettingsIssueBadgeCircle(diameter: badgeDiameter)
+                        .offset(x: outset, y: outset)
+                        .help("\(title) · \(detail)")
+                }
+        }
+    }
+}
+
 /// 14pt 圆形柔化微国旗: 常用出口国家用 CoreGraphics/Canvas 精绘矢量, 其余 ISO 国家回退圆形裁切柔化 Emoji.
 /// 不依赖主题名分支, 仅随系统明暗外观微调亮度与内描边对比度 (T50).
 struct EgressCircularFlagView: View {

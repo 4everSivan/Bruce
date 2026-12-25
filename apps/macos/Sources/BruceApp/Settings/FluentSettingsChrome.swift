@@ -13,8 +13,13 @@ enum SettingsDemoTokens {
     static let nav = Color.adaptive(light: Color(hex: "F3F3F3"), dark: Color(hex: "1F1F1F"))
     /// 卡片/按钮面: dark #2C2C2C / light #FFFFFF.
     static let surface = Color.adaptive(light: Color(hex: "FFFFFF"), dark: Color(hex: "2C2C2C"))
+    /// 分栏左栏柔和底面: dark #272727 / light #F7F7F7.
+    static let surfaceSoft = Color.adaptive(light: Color(hex: "F7F7F7"), dark: Color(hex: "272727"))
     /// 悬停/选中浅底: dark #333333 / light #F0F0F0.
     static let surfaceHover = Color.adaptive(light: Color(hex: "F0F0F0"), dark: Color(hex: "333333"))
+    /// 内部分栏选中态底面与细描边 (无左竖线高亮条, C288).
+    static let railSelected = Color.adaptive(light: Color(hex: "EAECEF"), dark: Color(hex: "353538"))
+    static let railSelectedBorder = Color.adaptive(light: Color.black.opacity(0.07), dark: Color.white.opacity(0.08))
     /// 分隔线/卡片描边: dark #3A3A3A / light #E2E2E2.
     static let separator = Color.adaptive(light: Color(hex: "E2E2E2"), dark: Color(hex: "3A3A3A"))
     /// 按钮描边: dark #4A4A4A / light #CFCFCF.
@@ -36,6 +41,9 @@ enum SettingsDemoTokens {
     static let ok = Color(hex: "4A9E5C")
     static let warn = Color(hex: "D4A843")
     static let danger = Color(hex: "E5534B")
+    /// 1:1 仪表盘 IssueBadge 橙底深墨告警色 (C288 / C284).
+    static let issueBadge = Color.adaptive(light: Color(hex: "EB7A0C"), dark: Color(hex: "FF9F0A"))
+    static let issueInk = Color(hex: "2B1600")
 }
 
 // MARK: - 卡片 (demo .card)
@@ -268,7 +276,73 @@ struct FluentStatusDot: View {
     var body: some View {
         Circle()
             .fill(level.color)
-            .frame(width: 7, height: 7)
+            .frame(width: 6.5, height: 6.5)
+            .accessibilityHidden(true)
+    }
+}
+
+// MARK: - 无框 24x24pt 图标按钮 (C288: 顶栏校验/删除、账号行编辑/删除、出口探测/删除统一规格)
+
+struct FluentGhostIconButton: View {
+    let systemName: String
+    var iconSize: CGFloat = 14
+    var isDestructive: Bool = false
+    var isDisabled: Bool = false
+    var helpText: String = ""
+    var accessibilityLabelText: String = ""
+    let action: () -> Void
+
+    @State private var isHovered = false
+
+    var body: some View {
+        Button(action: action) {
+            Image(systemName: systemName)
+                .font(.system(size: iconSize, weight: .regular))
+                .foregroundStyle(foregroundColor)
+                .frame(width: 24, height: 24)
+                .background(
+                    RoundedRectangle(cornerRadius: 6, style: .continuous)
+                        .fill(backgroundColor)
+                )
+                .contentShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
+        }
+        .buttonStyle(.plain)
+        .disabled(isDisabled)
+        .opacity(isDisabled ? 0.38 : 1)
+        .onHover { hovering in
+            isHovered = hovering
+        }
+        .help(helpText)
+        .accessibilityLabel(accessibilityLabelText.isEmpty ? helpText : accessibilityLabelText)
+    }
+
+    private var foregroundColor: Color {
+        guard !isDisabled, isHovered else { return SettingsDemoTokens.text2 }
+        return isDestructive ? SettingsDemoTokens.danger : SettingsDemoTokens.text
+    }
+
+    private var backgroundColor: Color {
+        guard !isDisabled, isHovered else { return .clear }
+        return isDestructive
+            ? SettingsDemoTokens.danger.opacity(0.14)
+            : SettingsDemoTokens.surfaceHover
+    }
+}
+
+// MARK: - 1:1 仪表盘橙底深墨感叹号圆标 (C288)
+
+struct SettingsIssueBadgeCircle: View {
+    var diameter: CGFloat = 12
+
+    var body: some View {
+        Circle()
+            .fill(SettingsDemoTokens.issueBadge)
+            .frame(width: diameter, height: diameter)
+            .overlay {
+                Image(systemName: "exclamationmark")
+                    .font(.system(size: diameter * 0.62, weight: .heavy))
+                    .foregroundStyle(SettingsDemoTokens.issueInk)
+            }
             .accessibilityHidden(true)
     }
 }

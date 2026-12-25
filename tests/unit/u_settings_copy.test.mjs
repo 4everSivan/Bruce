@@ -120,7 +120,7 @@ test("UT-settings_copy-002: 双端设置源码保留清理后关键短文案", (
     ["apps/macos/Sources/BruceApp/SettingsView+MaintenancePane.swift", ["仅删除快照缓存", "不含凭证与业务数据"]],
     ["apps/macos/Sources/BruceApp/Settings/ModelPricingSettingsView.swift", ["今日费用预估", "单价单位：USD / 1M Tokens", "留空按 10% 折算", "费用预估"]],
     ["apps/macos/Sources/BruceApp/Settings/RequestLogView.swift", ["本机会话日志 · 保留 30 天", ".help(\"基于本机会话日志，不包含未落盘的失败请求"]],
-    ["apps/macos/Sources/BruceApp/Settings/EgressSettingsCard.swift", ["受保护服务须通过出口校验后才能查额。"]],
+    ["apps/macos/Sources/BruceAppCore/SettingsCategory.swift", ["\"订阅服务\""]],
     ["apps/macos/Sources/BruceApp/Settings/AgentUsageWorkbenchView.swift", ["仅本机分析"]],
     ["apps/macos/Sources/BruceAppCore/SoftwareUpdatePresentation.swift", ["每 24 小时检查一次"]],
     ["apps/macos/Sources/BruceAppCore/PricingCatalogSyncPresentation.swift", ["每 24 小时同步一次"]],
@@ -147,4 +147,16 @@ test("UT-settings_copy-003: 双端共享文案 fixture 与新文案对齐", () =
   assert.equal(pricingFixture.rows.autoSyncSubtitle, "每 24 小时同步一次");
   assert.ok(!JSON.stringify(updateFixture).includes("启动 30 秒后静默"));
   assert.ok(!JSON.stringify(pricingFixture).includes("启动 30 秒后静默"));
+});
+
+test("UT-settings_copy-004: macOS 订阅服务页减法与分类更名契约 (C288)", () => {
+  const categorySrc = read("apps/macos/Sources/BruceAppCore/SettingsCategory.swift");
+  assert.ok(categorySrc.includes('case .subscription: return "订阅服务"'), "macOS 分类名应为「订阅服务」");
+
+  const egressSrc = read("apps/macos/Sources/BruceApp/Settings/EgressSettingsCard.swift");
+  assert.ok(!egressSrc.includes("受保护服务须通过出口校验后才能查额。"), "macOS 出口校验页不应残留副标题说明");
+  assert.ok(!egressSrc.includes("尚未配置出口校验通道"), "macOS 出口校验空态应保持精简标题");
+
+  const subSrc = read("apps/macos/Sources/BruceApp/SettingsView+SubscriptionPane.swift");
+  assert.ok(!subSrc.includes("尚未配置任何订阅 Provider"), "macOS 订阅服务页不应残留旧单列空态文案");
 });

@@ -197,7 +197,8 @@ struct BruceOnboardingCoreHarness {
         try grokBotAccountKeyAndJWTContract()
         try grokBotPollEvaluatorAndRotationContract()
         try grokBotRegistryAndDispatch()
-        print("BruceOnboardingCore tests passed: 188")
+        try accountCredentialPreviewMaskingAndParsing()
+        print("BruceOnboardingCore tests passed: 189")
     }
 
     static func launchAtLoginConfigPersistenceRoundTrip() throws {
