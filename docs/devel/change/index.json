@@ -158,7 +158,7 @@
       "file": "docs/devel/change/C285.json"
     },
     "C286": {
-      "status": "in_progress",
+      "status": "closed",
       "title": "抽离 collector-sqlite 基础 crate 统一 WAL 并发重试、RAII 迁移与只读打开",
       "version": "0.21.0",
       "branch": "fix/C286-collector-sqlite-foundation",

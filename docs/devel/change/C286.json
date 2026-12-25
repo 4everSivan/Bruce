@@ -5,7 +5,7 @@
   "version": "0.21.0",
   "created": "2026-12-25",
   "type": "BugFix",
-  "status": "in_progress",
+  "status": "closed",
   "branch": "fix/C286-collector-sqlite-foundation",
   "is_hotfix": false,
   "handoff": {
@@ -15,7 +15,7 @@
       "checks": "5942846fd40d1904d4904e917d808f3afd3c04dc29d57be4f94dba8ba1715e9a",
       "head": "8ca28ee7ef47db2854c56d9a3efbd54da0eff83f"
     },
-    "next_action": "等待维护者审阅回执并确认验收 C286；验收后同步 verified、回写 design/00 §3.1 与 CHANGELOG.md 并收口 closed，再按授权合入 main 并推送验证 Windows CI",
+    "next_action": "同步 verified 后在本分支回写 design/00 §3.1 与 CHANGELOG.md，随后收口 closed 并合入 main 推送触发 CI 复验",
     "blockers": [],
     "unverified": [
       "GitHub Actions Windows Runner 真机运行 cargo test --workspace 待验收合入推送后由 CI 复验（本机已完成 20 轮多线程 Barrier 并发压测与 apps/win/src-tauri 无桌面特性全量单测/Clippy）"
@@ -23,14 +23,13 @@
     "ruled_out": [
       "collector-request-log 并发迁移测试偶发抖动 — 连续两轮 Windows CI 均在 0.45s 内（远小于 3s busy_timeout）报 DatabaseBusy(code 5)，确认为并发 PRAGMA journal_mode=WAL 的 SHARED->EXCLUSIVE 锁升级死锁跳过 busy_timeout 所致"
     ],
-    "pending_decisions": [
-      "是否确认验收 C286，并在收口后授权合入 main 与推送触发 CI 复验"
-    ],
+    "pending_decisions": [],
     "checkpoint": {
       "branch": "fix/C286-collector-sqlite-foundation",
-      "head": "8ca28ee7ef47db2854c56d9a3efbd54da0eff83f",
+      "head": "8a217feaee108da9a86e25d0a390b5a02a631caa",
       "snapshot": "d92da7d0f5184f97c9799ff2752dbd5c5f1b73bcf4489e0df6490797ef7396b8"
-    }
+    },
+    "accepted": "07550bc85902eaedad2d92f6d184904281eb2addbfcb21868bea8e74fe0cdaf1"
   },
   "target": {
     "module": "core/collector",
@@ -107,11 +106,11 @@
   },
   "regression_test": "collector-sqlite 多线程 Barrier 并发首开非 WAL 库与并发迁移压测、collector-request-log 并发 v1 迁移回归用例、collector-history 多线程 Barrier 并发 v1/v2 迁移回归用例及只读门禁单测。",
   "verification": {
-    "result": null,
+    "result": true,
     "run_id": "local-20261225-085632",
-    "user_quote": "",
-    "signoff": "",
-    "signoff_run_id": "",
+    "user_quote": "确认",
+    "signoff": "antigravity",
+    "signoff_run_id": "local-20261225-085632",
     "checks": [
       {
         "item": "全量本地验证与三端锁文件一致性",
@@ -137,18 +136,27 @@
     ]
   },
   "sync": {
-    "design_pinned": false,
-    "commit": "",
+    "design_pinned": true,
+    "commit": "0dc079d913a1312bb13d1a80dcee2e3940c84dc9",
     "tag": ""
   },
   "seal": {
-    "contract": 1
+    "contract": 1,
+    "status": "closed",
+    "at": "2026-12-25",
+    "rejections": 0,
+    "digest": "40ef794c0b122b54d0426ee5acc6f34beabfbd2436e0548f83dd9de0d6dfb62b"
   },
   "gate": {
     "tool": "adflow-verify",
     "version": "1.11.0",
-    "ran_at": "",
-    "exit_code": null
-  },
-  "owner": "agent"
+    "ran_at": "2026-12-25",
+    "exit_code": 0,
+    "from_status": "verified",
+    "target_status": "closed",
+    "signed_quote": "确认",
+    "signed_rejection_count": 0,
+    "input_digest": "116b260c8b92e1ce908be05b6ab072f34e31c62fb659602f06057ef4a1df8491",
+    "snapshot": "c2a6de2fb540f059eda52f731d71054a5969dc5d26f8949d1fa11b2576ebdd01"
+  }
 }
