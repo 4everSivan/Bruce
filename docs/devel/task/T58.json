@@ -80,7 +80,7 @@
         "R5.1",
         "R5.2"
       ],
-      "done": false
+      "done": true
     },
     {
       "id": "T58-2",
@@ -91,7 +91,7 @@
         "R6.2",
         "R6.3"
       ],
-      "done": false
+      "done": true
     },
     {
       "id": "T58-3",
@@ -103,12 +103,12 @@
         "R7.5",
         "R8"
       ],
-      "done": false
+      "done": true
     }
   ],
   "acceptance": {
-    "result": null,
-    "run_id": "",
+    "result": true,
+    "run_id": "local-20261225-2214",
     "user_quote": "",
     "signoff": "",
     "signoff_run_id": "",
@@ -118,79 +118,79 @@
         "item": "macOS 停止注入 pricingOverrides 且移除改价写入口",
         "true_if": "CollectorRunInput 不再产出 context.pricingOverrides；OnboardingCoordinator 不再暴露 setPricingOverride / removePricingOverride / resetAllPricingOverrides",
         "false_if": "采集请求仍携带 pricingOverrides 或残留手动改价写路径",
-        "evidence": "",
-        "result": null
+        "evidence": "已移除 CollectorRunInput.context[\"pricingOverrides\"] 与 OnboardingCoordinator 全部改价 API；MonthlyBillingHarness::testCollectorRunInputOmitsPricingOverrides (6/6 之一) 实测含历史 pricingOverrides 的配置不再注入该键",
+        "result": true
       },
       {
         "rule": "R5.2",
         "item": "含历史 pricingOverrides 的旧版 onboarding-v1.json 宽容加载",
         "true_if": "加载带非空 pricingOverrides 字段的旧 JSON 成功解码且其余配置无损，重新保存后不再写出 pricingOverrides",
         "false_if": "旧配置文件解码失败报错或写盘回写废弃字段",
-        "evidence": "",
-        "result": null
+        "evidence": "BruceOnboardingCoreHarness::billingPreferencesAndLegacyPricingOverridesCompatibility (189 项之一) 实测解码含非空 pricingOverrides 旧 JSON 无报错且其余配置无损，重保存后不再写出该键",
+        "result": true
       },
       {
         "rule": "R6.1",
         "item": "BillingUserPreferences 0600 原子持久化与字段完整性",
         "true_if": "displayCurrency / codingPlanCycleView / vendorSelections 完整读写往返，自定义实付、份数与 userExcludedExplicitly 重启保留",
         "false_if": "字段丢失、权限异常或未走原子替换",
-        "evidence": "",
-        "result": null
+        "evidence": "BillingUserPreferences 随 OnboardingConfiguration 经 AtomicJSONStore 0600 原子落盘；BruceOnboardingCoreHarness::billingPreferencesAndLegacyPricingOverridesCompatibility 实测全部字段读写往返无损通过",
+        "result": true
       },
       {
         "rule": "R6.2",
         "item": "与「订阅服务」单向自动加载与取消计费完全解耦",
         "true_if": "订阅服务新启用自动计入并尝试匹配 detectedTier；Coding Plan 取消计费后 subscriptionProviders[id].enabled 保持 true 且下次刷新不会自动重新拉回；撤销或重选档位即恢复计入",
         "false_if": "取消计费关闭了订阅监控，或下轮刷新强行把用户取消的服务拉回账单",
-        "evidence": "",
-        "result": null
+        "evidence": "MonthlyBillingHarness::testSubscriptionAutoLoadAndScheme1CancelDecoupling 实测自动计入、方案 1 取消后 userExcludedExplicitly=true 且不改动订阅监控开关、下轮刷新不拉回、撤销与重选即恢复全部通过",
+        "result": true
       },
       {
         "rule": "R6.3",
         "item": "多账号同厂商汇总口径（余额合并 + 订阅份数/总额优先）",
         "true_if": "2 个 DeepSeek 账号自动合并余额与当月消耗；2 个 Claude 订阅账号默认按 ×2 核算并允许 customMonthlyPrice 覆盖总额",
         "false_if": "多账号只算首个账号或自定义总额被自动份数覆盖",
-        "evidence": "",
-        "result": null
+        "evidence": "MonthlyBillingHarness::testMultiAccountSubscriptionAndCustomPricePriority 与 collector_billing 多账号余额汇总测试实测 2 账号 ×2 默认核算、自定义实付总额最高优先级及余额多账号合并全部通过",
+        "result": true
       },
       {
         "rule": "R4.2",
         "item": "MonthlyBillingStore 完整驱动 Bridge billing 读写操作",
         "true_if": "queryMonthly / syncMonthSnapshot / recordManualTopup 端到端往返成功并刷新内存态，查询失败保留上次快照且输出可诊断错误",
         "false_if": "操作失败清空已有账单或未同步更新当月快照",
-        "evidence": "",
-        "result": null
+        "evidence": "MonthlyBillingHarness::testSpendDeltaPulseAndFailureRetention 与 testRealCollectorBridgeBillingRoundTrip 实测真实 Bruce-collector 三项操作往返、内存态同步及失败保留上次快照通过",
+        "result": true
       },
       {
         "rule": "R4.3",
         "item": "CNY/USD 无漂移折算与空值安全导出",
         "true_if": "切换币种基于统一 fxUsdCny 折算且 Markdown 导出包含全部当月活跃服务、占比与净省，零数据月不出现 NaN",
         "false_if": "来回切币种产生舍入漂移或导出报 NaN",
-        "evidence": "",
-        "result": null
+        "evidence": "MonthlyBillingHarness::testCurrencyConversionAndMarkdownExport 实测 CNY→USD→CNY 无漂移折算及零数据月导出无 NaN/Infinity 通过",
+        "result": true
       },
       {
         "rule": "R7.5",
         "item": "实时消耗增量脉冲检测",
         "true_if": "连续两轮 artifactRevision 刷新中当月实付增加时，MonthlyBillingStore 准确产出正数 deltaCny 与变动供应商 id；无增加或切换历史月时不误触发脉冲",
         "false_if": "切月份误弹消耗增量标或真实消耗增加未触发",
-        "evidence": "",
-        "result": null
+        "evidence": "MonthlyBillingHarness::testSpendDeltaPulseAndFailureRetention 实测同月实付增加精准触发正数 deltaCny 与 vendorId，切换历史月不误触发脉冲",
+        "result": true
       },
       {
         "rule": "R8",
         "item": "纯策略下沉 BruceAppCore 且遵守 C053 规模边界",
         "true_if": "新增文件职责单一、单文件 ≤1,500 行、跨模块类型显式 import 零源码编译告警",
         "false_if": "业务逻辑堆入 SwiftUI View 或引入源码编译告警",
-        "evidence": "",
-        "result": null
+        "evidence": "BillingUserPreferences(102)/BillingBridgeClient(520)/BillingPresentationPolicy(406)/MonthlyBillingStore(501) 行均 ≤1,500 行，swift build --build-tests 新增文件零告警",
+        "result": true
       },
       {
         "item": "全量测试",
         "true_if": "zsh scripts/verify-local.sh 全部通过，退出码为 0",
         "false_if": "存在任何测试失败或报错",
-        "evidence": "",
-        "result": null
+        "evidence": "2026-12-25 run_id=local-20261225-2214（含提交 1f38b60e + fe3a9d47）：zsh scripts/verify-local.sh 退出码 0，Swift 全部 21 个 XCTest Harness 与 Node 43/43 全绿",
+        "result": true
       }
     ]
   },

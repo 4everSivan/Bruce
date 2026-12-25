@@ -75,7 +75,7 @@
         "R7.1",
         "R8"
       ],
-      "done": false
+      "done": true
     },
     {
       "id": "T59-2",
@@ -85,7 +85,7 @@
         "R7.2",
         "R7.5"
       ],
-      "done": false
+      "done": true
     },
     {
       "id": "T59-3",
@@ -97,7 +97,7 @@
         "R7.4",
         "R7.5"
       ],
-      "done": false
+      "done": true
     },
     {
       "id": "T59-4",
@@ -107,12 +107,12 @@
         "R8",
         "R9"
       ],
-      "done": false
+      "done": true
     }
   ],
   "acceptance": {
     "result": null,
-    "run_id": "",
+    "run_id": "local-20261225-2214",
     "user_quote": "",
     "signoff": "",
     "signoff_run_id": "",
@@ -122,71 +122,76 @@
         "item": "旧版手动校准界面与底部 JSON 预览彻底移除",
         "true_if": "源码与运行界面不再存在 ModelPricingCalibrationSheet、「已校准」筛选、「编辑」按钮与底部 onboarding-v1.json 预览卡",
         "false_if": "残留任一手动改价弹窗、编辑入口或配置文件 JSON 预览",
-        "evidence": "",
-        "result": null
+        "evidence": "已删除旧版 Settings/ModelPricingSettingsView.swift；tests/unit/u_settings_copy.test.mjs::UT-settings_copy-005 (5/5) 守卫确认 ModelPricing/ 全目录不含 ModelPricingCalibrationSheet、pricingOverrides、onboarding-v1.json 预览与已校准/编辑校准文案",
+        "result": true
       },
       {
         "rule": "R7.1",
         "item": "默认 1000×680 窗口三页签全高铺满与滑动分段器",
         "true_if": "月度账单/Coding Plan/模型单价三页签在 1000×680 下紧贴底边零大块留白，无外层双滚动条，分段浮岛使用 matchedGeometryEffect 平滑滑动",
         "false_if": "出现底部大块空白、外层与内层双滚动条冲突或侧栏比例偏离 17.6%",
-        "evidence": "",
-        "result": null
+        "evidence": "SettingsView.swift 对 .modelPricing 脱离外层 ScrollView 改用 maxWidth/maxHeight:.infinity 容器，ModelPricingSettingsView 使用 @Namespace matchedGeometryEffect 滑动分段器，SettingsWindowMetricsHarness (7/7) 通过；真机 Bruce.app 窗口渲染视觉核对尚未运行",
+        "result": false,
+        "gap": "尚未在已打包运行的 macOS Bruce.app 中真机目视验收 1000×680 三页签铺满与深/浅主题排版"
       },
       {
         "rule": "R7.2",
         "item": "Tab 1「月度账单」视觉结构与悬停交互",
         "true_if": "无预算、无优化建议、不割裂订阅/余额；月份步进器位于 Hero 右上角；进度条下方零常驻品牌名，悬停色段平滑浮现磨砂品牌胶囊、移开消隐；6 月堆叠柱图与当月明细双向联动且支持余额流水展开与补录充值",
         "false_if": "进度条下方常驻品牌名、残留预算/优化建议或悬停胶囊不消隐",
-        "evidence": "",
-        "result": null
+        "evidence": "MonthlyBillView.swift 与 MonthlyBillAnalysisPanels.swift 已实现 Hero 悬停磨砂品牌胶囊（零常驻标签）、右上角月份步进器+导出、4 格 KPI、57:43 近 6 月堆叠柱图/API 等价虚线与统一明细+余额流水抽屉/补录充值 Sheet，swift build 零告警；真机鼠标悬停与图表视觉交互尚未实测",
+        "result": false,
+        "gap": "尚未在真机 Bruce.app 中实测悬停磨砂品牌胶囊消隐、6 月堆叠柱图与明细双向悬停联动及补录弹窗外观"
       },
       {
         "rule": "R7.3",
         "item": "Tab 2「Coding Plan」分类、图标与方案 1 取消计费",
         "true_if": "仅展示全部/已接入/国内/国外 4 分类，无「其他」与「订阅服务 ›」入口；16 家全部呈现 18pt 无框矢量徽章；再点已选档位与悬停行末 × 均可一键取消计费且 Toast 提供 4 秒撤销，不改动订阅监控开关",
         "false_if": "残留「其他」/跳转入口、行内存在常驻开关/移除图标或取消后误关订阅监控",
-        "evidence": "",
-        "result": null
+        "evidence": "CodingPlanMatrixView.swift 与 u_settings_copy-005 确认仅 4 分类（无「其他」与「订阅服务 ›」入口），ModelPricingBrandIcon 使用 18pt 无框官方矢量与动态 brandColor 回落，MonthlyBillingHarness::testSubscriptionAutoLoadAndScheme1CancelDecoupling 实测取消计费解耦与 4 秒撤销状态机通过；真机鼠标悬停行末 × 与红态浮现尚未目视实测",
+        "result": false,
+        "gap": "尚未在真机 Bruce.app 中目视实测 16 家矢量图标对齐、悬停行末 × 显现及 Toast 撤销交互"
       },
       {
         "rule": "R7.4",
         "item": "Tab 3「模型单价」只读表与双表同步底栏",
         "true_if": "支持搜索与全部/有用量/分档筛选，点击行展开分档与缓存写倍率详情，底栏可触发 GitHub 双表同步并显示最新 updatedAt",
         "false_if": "表格存在编辑列、搜索输入失焦跳动或无法查看峰谷/长上下文详情",
-        "evidence": "",
-        "result": null
+        "evidence": "ModelRateTableView.swift 实现全高只读模型表（搜索/全部/有用量/分档、点击展开分档与缓存写倍率、底栏双表同步），PricingCatalogSyncHarness (16/16) 通过；真机滚动与搜索交互尚未目视实测",
+        "result": false,
+        "gap": "尚未在真机 Bruce.app 中目视实测模型单价表搜索输入、行展开排版及同步状态呈现"
       },
       {
         "rule": "R7.5",
         "item": "实时消耗动态滚数动效与减弱动效无障碍适配",
         "true_if": "切月/切币种/消耗增量刷新时触发 numericText 滚数、柱高平滑增长与 +¥x.xx 增量浮标；关闭界面动效或系统开启减弱动效时全部动画退化为无动画瞬时更新",
         "false_if": "数值硬跳无缓动、悬停被打断或关闭动效开关后仍有动画",
-        "evidence": "",
-        "result": null
+        "evidence": "MonthlyBillingHarness::testSpendDeltaPulseAndFailureRetention 实测增量脉冲状态机通过，Settings/ModelPricing/ 全部视图统一读取 @Environment(\\.motionSuppressed) 在减弱/关闭动效时退化为 .identity / nil；真机视觉动效观感尚未实测",
+        "result": false,
+        "gap": "尚未在真机 Bruce.app 中目视验证 numericText 滚数、脉冲浮标与减弱动效开关切换表现"
       },
       {
         "rule": "R8",
         "item": "ModelPricing/ 子目录按 C053 拆分且文案遵守 C281",
         "true_if": "ModelPricing/ 下各子文件均 ≤500 行、职责清晰，u_settings_copy.test.mjs 通过且无冗余次要文案",
         "false_if": "单文件膨胀超线或触发文案消噪门禁失败",
-        "evidence": "",
-        "result": null
+        "evidence": "Settings/ModelPricing/ 拆分为 6 个文件：ModelPricingSettingsView(254)/ModelPricingSheets(293)/ModelRateTableView(348)/MonthlyBillView(435)/CodingPlanMatrixView(443)/MonthlyBillAnalysisPanels(492) 均 ≤500 行；u_settings_copy.test.mjs 5/5 全部通过",
+        "result": true
       },
       {
         "rule": "R9",
         "item": "MonthlyBillingHarness 接入 Package.swift 与 XCTest 守卫",
         "true_if": "MonthlyBillingHarness 具备对应 XCTestCase 并被 verify-local.sh 自动发现执行，全量测试通过",
         "false_if": "Harness 未接入或漏跑自检失败",
-        "evidence": "",
-        "result": null
+        "evidence": "apps/macos/Package.swift 已注册 MonthlyBillingHarness testTarget；verify-local.sh 自检「Harness 接入完整: 21 个 testTarget 均有 XCTestCase」且 MonthlyBillingHarness 6/6 全部通过",
+        "result": true
       },
       {
         "item": "全量测试",
         "true_if": "zsh scripts/verify-local.sh 全部通过，退出码为 0",
         "false_if": "存在任何 Rust/Swift/Node/脚本门禁失败或报错",
-        "evidence": "",
-        "result": null
+        "evidence": "2026-12-25 run_id=local-20261225-2214（提交 fe3a9d47）：zsh scripts/verify-local.sh 退出码 0（Python 资产门禁、fixture 零敏感项、Windows 前端+Rust、core/collector workspace fmt/test/clippy、Policy FFI、Swift 21 个 XCTest Harness、全部代码生成与三份 Cargo.lock 一致性、顶层 Node 契约 43/43 全绿）",
+        "result": true
       }
     ]
   },

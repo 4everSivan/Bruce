@@ -73,7 +73,7 @@
         "R3.2",
         "R8"
       ],
-      "done": false
+      "done": true
     },
     {
       "id": "T57-2",
@@ -84,7 +84,7 @@
         "R3.4",
         "R3.5"
       ],
-      "done": false
+      "done": true
     },
     {
       "id": "T57-3",
@@ -96,12 +96,12 @@
         "R4.3",
         "R9"
       ],
-      "done": false
+      "done": true
     }
   ],
   "acceptance": {
-    "result": null,
-    "run_id": "",
+    "result": true,
+    "run_id": "local-20261225-2214",
     "user_quote": "",
     "signoff": "",
     "signoff_run_id": "",
@@ -111,87 +111,87 @@
         "item": "独立台账权限、WAL 并发安全与未知版本保护",
         "true_if": "billing-ledger-v1.sqlite 经 collector-sqlite 以 0700/0600 + WAL + RAII 迁移打开；遇更高 user_version 返回结构化错误且不覆写文件；不受清理用量缓存路径影响",
         "false_if": "权限宽松、并发打开报 SQLITE_BUSY 或重建覆盖未知版本库",
-        "evidence": "",
-        "result": null
+        "evidence": "collector-billing/src/store.rs 经 collector_sqlite::{open_owned_wal, open_read_only, run_immediate_migration} 建库并独立落盘 billing-ledger-v1.sqlite；collector_billing::tests::store_permissions_wal_and_unknown_future_version_protection (4/4 之一) 实测 0700/0600 权限、WAL 与 user_version=99 拒绝覆写通过",
+        "result": true
       },
       {
         "rule": "R3.2",
         "item": "通用多供应商多账号表结构覆盖",
         "true_if": "除 DeepSeek 外，对任意虚构 kind==\"balance\" 供应商与多账号均可直接落盘并按 provider_id 汇总",
         "false_if": "SQL 或逻辑硬编码 \"deepseek\" 导致其他余额供应商无法写入或聚合",
-        "evidence": "",
-        "result": null
+        "evidence": "balance_snapshots / balance_ledger_events 按通用 (provider_id, account_id, currency) 建模，零 deepseek 硬编码；collector_billing::tests::generic_balance_diff_credits_filter_and_multi_account_isolation 实测 deepseek 与虚构余额供应商 acme_balance 双账号写入与按厂商汇总通过",
+        "result": true
       },
       {
         "rule": "R3.3",
         "item": "余额差分、充值识别、credits 过滤与抖动防噪",
         "true_if": "首次快照不生成虚耗；余额下降记 spend、上升记 topup 不扣减已耗；currency==\"credits\" 被跳过；跨币种重建基线；|delta|<0.005 不写噪音行",
         "false_if": "首轮记消耗、充值被算成负花费或 Codex credits 混入现金消费",
-        "evidence": "",
-        "result": null
+        "evidence": "collector_billing::tests::generic_balance_diff_credits_filter_and_multi_account_isolation 实测首轮建基线不记耗、下降记 spend、上升记 topup、currency==credits 跳过、跨币种重置基线与 <0.005 抖动抑制全部通过",
+        "result": true
       },
       {
         "rule": "R3.4",
         "item": "手动补录充值写入与校验",
         "true_if": "recordManualTopup 校验正数金额/合法日期/币种并写入 manual_topup 事件，非法金额（≤0/NaN）拒绝写入",
         "false_if": "接受负数/零元补录或污染既有 auto_diff 原始记录",
-        "evidence": "",
-        "result": null
+        "evidence": "collector_billing::tests::manual_topup_validation_and_monthly_snapshot_immutability 与 collector_bridge::tests::billing_module_round_trip_sync_topup_and_query 实测合法补录落盘及 ≤0 / NaN / 非法币种拒绝通过",
+        "result": true
       },
       {
         "rule": "R3.5",
         "item": "历史月份套餐快照冻结不篡改",
         "true_if": "修改当前月（如 2026-12）套餐快照后，历史已落盘月份（如 2026-08/2026-11）实付保持原样；无快照旧月诚实为空不伪造",
         "false_if": "改当月套餐连带改写历史月账单或倒推伪造历史订阅费",
-        "evidence": "",
-        "result": null
+        "evidence": "collector_billing::tests::manual_topup_validation_and_monthly_snapshot_immutability 实测 upsert 2026-12 后 2026-11 历史快照原封不动且未记录旧月诚实返回空",
+        "result": true
       },
       {
         "rule": "R4.1",
         "item": "agent-usage 旁路余额写库故障隔离",
         "true_if": "quota.services 含余额快照时自动写入台账；模拟台账路径不可写时仅附加非致命诊断，agent-usage 主快照仍正常产出",
         "false_if": "台账写失败导致整轮采集失败或丢弃主快照",
-        "evidence": "",
-        "result": null
+        "evidence": "collector_application (67 tests) 与 collector_bridge::tests::unwritable_billing_ledger_degrades_without_failing_agent_usage 实测旁路写库失败时产出 LOCAL_BILLING_LEDGER_UNAVAILABLE 非致命诊断且 agent-usage 主快照正常返回",
+        "result": true
       },
       {
         "rule": "R4.2",
         "item": "Bridge module=\"billing\" 三项操作与 schema 契约锁死",
         "true_if": "queryMonthly / syncMonthSnapshot / recordManualTopup 经 collector-bridge 往返通过，request-v1.schema.json 与 schema_contract.rs 同步锁定所有新增字段与操作",
         "false_if": "白名单漏字段、未知字段未拦截或 schema_contract.rs 漂移",
-        "evidence": "",
-        "result": null
+        "evidence": "collector_bridge (28 unit + 4 schema_contract tests) 及 Swift MonthlyBillingHarness::testRealCollectorBridgeBillingRoundTrip 实测三项操作端到端往返与白名单拒绝未知字段通过",
+        "result": true
       },
       {
         "rule": "R4.3",
         "item": "6 个月聚合指标公式与零值安全",
         "true_if": "totalActualCny/equivApiCny/netSavedCny/roiRatio/blendedPer1MCny/cacheSavingsCny/cacheHitRate/dailySpendCny/projectedMonthCny 与手工算例精确一致，分母为 0 时输出 null 且无 NaN/Infinity",
         "false_if": "存在 NaN/Infinity、丢弃 rate_splits 峰谷价或出现跨币种舍入漂移",
-        "evidence": "",
-        "result": null
+        "evidence": "collector_billing::tests::monthly_report_six_month_aggregation_formulas_and_zero_safety 实测含 rate_splits 的 6 个月聚合公式与全零月分母 null 保护通过",
+        "result": true
       },
       {
         "rule": "R8",
         "item": "collector-billing 模块拆分与安全注解",
         "true_if": "按 schema/store/ledger/aggregate/tests 拆分子模块，每文件 ≤1,500 行，crate 声明 #![deny(unsafe_code)] 且 clippy -D warnings 零告警",
         "false_if": "堆砌巨型单文件或出现 unsafe / clippy 告警",
-        "evidence": "",
-        "result": null
+        "evidence": "collector-billing 拆分为 lib(23)/schema(50)/store(109)/ledger(512)/aggregate(498)/tests(427) 行，声明 #![deny(unsafe_code)]，cargo clippy --workspace --all-targets -- -D warnings 零告警",
+        "result": true
       },
       {
         "rule": "R9",
         "item": "共享依赖锁与跨端构建兼容",
         "true_if": "cargo test --workspace 与 scripts/check-cargo-lock-parity.mjs 通过，未破坏 apps/win/viewmodel 编译与既有 Bridge 测试",
         "false_if": "Cargo.lock 漂移或破坏 Windows 共享 crate 构建",
-        "evidence": "",
-        "result": null
+        "evidence": "verify-local.sh 中 core/collector workspace、apps/win/viewmodel (67 tests)、apps/win/src-tauri (全量通过) 与 check-cargo-lock-parity.mjs (三份 Cargo.lock 一致) 全部通过",
+        "result": true
       },
       {
         "item": "全量测试",
         "true_if": "zsh scripts/verify-local.sh 全部通过，退出码为 0",
         "false_if": "存在任何测试失败或报错",
-        "evidence": "",
-        "result": null
+        "evidence": "2026-12-25 run_id=local-20261225-2214（含提交 2ce10507 + 1f2458d4 + fe3a9d47）：zsh scripts/verify-local.sh 退出码 0（Rust fmt/test/clippy、Windows 前端与 Rust、Swift 21 个 XCTest Harness、全部代码生成/锁校验及 Node 43/43 全绿）",
+        "result": true
       }
     ]
   },
