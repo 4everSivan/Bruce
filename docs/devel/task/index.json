@@ -228,7 +228,7 @@
     "M29-模型计费与CodingPlan月度账单": {
       "title": "模型计费架构重构：声明式 coding-plans.json 三表扩展基座、独立余额台账 collector-billing、移除 macOS 手动改价与三页签月度账单工作台（T56–T59）",
       "design_doc": "docs/devel/design/18-模型计费与CodingPlan月度账单.md",
-      "status": "pending",
+      "status": "completed",
       "tasks": [
         "T56",
         "T57",
@@ -555,7 +555,7 @@
       "depends_on": []
     },
     "T56": {
-      "status": "in_progress",
+      "status": "completed",
       "title": "供应商 Coding Plan 目录契约、品牌图标资产与双表热同步基座",
       "version": "0.21.0",
       "branch": "feat/T56-coding-plan-catalog-extensibility",
@@ -565,7 +565,7 @@
       "depends_on": []
     },
     "T57": {
-      "status": "pending",
+      "status": "completed",
       "title": "通用余额消耗台账 collector-billing 与 Bridge 月度账单聚合引擎",
       "version": "0.21.0",
       "branch": "feat/T57-billing-ledger-and-bridge",
@@ -577,7 +577,7 @@
       ]
     },
     "T58": {
-      "status": "pending",
+      "status": "completed",
       "title": "macOS 计费协调层、多账号汇总与退役手动改价 pricingOverrides",
       "version": "0.21.0",
       "branch": "feat/T58-macos-billing-store-and-override-retire",
@@ -590,7 +590,7 @@
       ]
     },
     "T59": {
-      "status": "pending",
+      "status": "completed",
       "title": "macOS 设置页「模型计费」三页签高保真原生实现与全量回归",
       "version": "0.21.0",
       "branch": "feat/T59-macos-model-pricing-ui-redesign",

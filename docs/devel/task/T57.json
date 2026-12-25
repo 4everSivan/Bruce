@@ -5,12 +5,29 @@
   "version": "0.21.0",
   "created": "2026-12-25",
   "milestone": "M29-模型计费与CodingPlan月度账单",
-  "status": "pending",
+  "status": "completed",
   "branch": "feat/T57-billing-ledger-and-bridge",
   "depends_on": [
     "T56"
   ],
-  "handoff": {},
+  "handoff": {
+    "tested": {
+      "snapshot": "1d6ff68e617f8645a69bf5deb498041a176be712e39b4025b46941073f0397a7",
+      "run_id": "local-20261225-2231",
+      "checks": "b0a651c4dc12351993e54e4b61d7fc80090354bd665abb49578eb157189abfc5",
+      "head": "80ec88a74d5ac4c6ae7a41cc92895f18c9c1493a"
+    },
+    "next_action": "完成验收同步并合入 main",
+    "blockers": [],
+    "unverified": [],
+    "ruled_out": [],
+    "pending_decisions": [],
+    "checkpoint": {
+      "branch": "feat/T59-macos-model-pricing-ui-redesign",
+      "head": "80ec88a74d5ac4c6ae7a41cc92895f18c9c1493a",
+      "snapshot": "1d6ff68e617f8645a69bf5deb498041a176be712e39b4025b46941073f0397a7"
+    }
+  },
   "target": {
     "module": "core/collector/crates/collector-billing/、core/collector/crates/collector-application/、core/collector/crates/collector-bridge/、core/collector/schemas/request-v1.schema.json",
     "design_doc": "docs/devel/design/18-模型计费与CodingPlan月度账单.md",
@@ -101,10 +118,10 @@
   ],
   "acceptance": {
     "result": true,
-    "run_id": "local-20261225-2214",
-    "user_quote": "",
-    "signoff": "",
-    "signoff_run_id": "",
+    "run_id": "local-20261225-2231",
+    "user_quote": "确认验收，合并并清理分支，清理所有打包构建的产物和临时文件以及缓存文件。",
+    "signoff": "sivan (AI代签)",
+    "signoff_run_id": "local-20261225-2231",
     "checks": [
       {
         "rule": "R3.1",
@@ -196,16 +213,24 @@
     ]
   },
   "sync": {
-    "commit": "",
+    "commit": "80ec88a74d5ac4c6ae7a41cc92895f18c9c1493a",
     "tag": ""
   },
   "seal": {
-    "contract": 1
+    "contract": 1,
+    "status": "completed",
+    "at": "2026-12-25",
+    "rejections": 0,
+    "digest": "b38f71b8eeeeb056612dde63af0f0ce0ac85cea6173b62f0c605861586547e06"
   },
   "gate": {
     "tool": "adflow-verify",
     "version": "1.11.0",
-    "ran_at": "",
-    "exit_code": null
+    "ran_at": "2026-12-25",
+    "exit_code": 0,
+    "from_status": "in_progress",
+    "target_status": "completed",
+    "input_digest": "1e42065c086f492a4298dec437b8cc5ff82d1ed4a98098d95d134a9fe313eb1f",
+    "snapshot": "1d6ff68e617f8645a69bf5deb498041a176be712e39b4025b46941073f0397a7"
   }
 }
