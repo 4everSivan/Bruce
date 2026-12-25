@@ -342,7 +342,8 @@ struct PanelViewModelHarness {
         try subscriptionEmptyStatePolicyContracts()
         try balanceRowAmountMatchesTextContracts()
         try timelineAxisAndViewportMatchSharedParityFixture()
-        print("PanelViewModel tests passed: 76")
+        try timelineHoverPresentationContracts()
+        print("PanelViewModel tests passed: 77")
     }
 
     // 措辞映射矩阵: windowMinutes 优先, 容差约 2%.
@@ -3538,6 +3539,179 @@ struct PanelViewModelHarness {
                 "\(name): zoom \(result.zoom) start \(result.start) visible \(result.visibleCount)"
             )
         }
+    }
+
+    /// C290: 时序趋势图内悬浮卡定位/避让、右上角均值微标防碰撞、4 维度明细核平与模型去重配色契约.
+    private static func timelineHoverPresentationContracts() throws {
+        // 1. 模型同色冲突去重 + 浅色模式下纯白(Grok)防隐身
+        let modelSeries = [
+            AnalyticsChartSeriesMeta(key: "model_gemini-4-neon", name: "Gemini 4 Neon", colorHex: "#1A73E8"),
+            AnalyticsChartSeriesMeta(key: "model_gemini-4-hydrogen", name: "Gemini 4 Hydrogen", colorHex: "#1A73E8"),
+            AnalyticsChartSeriesMeta(key: "model_gpt-6.3-astra", name: "gpt-6.3-astra", colorHex: "#0A84FF"),
+            AnalyticsChartSeriesMeta(key: "model_grok-3", name: "Grok 3", colorHex: "#FFFFFF"),
+        ]
+        let darkColors = TimelineHoverPresentation.resolveSeriesColorHexes(
+            series: modelSeries,
+            isModelMode: true,
+            isLightAppearance: false
+        )
+        try expect(
+            darkColors["model_gemini-4-neon"] != darkColors["model_gemini-4-hydrogen"],
+            "同厂双 Gemini 模型曲线必须自动去重: \(darkColors)"
+        )
+        try expect(
+            Set(darkColors.values).count == 4,
+            "4 条模型曲线呈现色必须互不重复: \(darkColors)"
+        )
+        let lightColors = TimelineHoverPresentation.resolveSeriesColorHexes(
+            series: modelSeries,
+            isModelMode: true,
+            isLightAppearance: true
+        )
+        try expect(
+            lightColors["model_grok-3"] != "#FFFFFF",
+            "浅色模式下 Grok 纯白色必须自动替换为高对比深色: \(lightColors)"
+        )
+
+        // 2. 浮卡智能左右避让、绘区钳制与右上角均值微标防碰撞
+        let plot = CGRect(x: 38, y: 10, width: 370, height: 238)
+        let cardSize = CGSize(width: 214, height: 132)
+        let avgSize = CGSize(width: 82, height: 22)
+
+        // 左侧悬停 -> 放虚线右侧, 不碰撞右上角微标
+        let leftPlace = TimelineHoverPresentation.computeCardPlacement(
+            crosshairX: 60,
+            pointerY: 120,
+            cardSize: cardSize,
+            plotRect: plot,
+            avgBadgeSize: avgSize
+        )
+        try expect(!leftPlace.flippedToLeft && leftPlace.origin.x == 72, "左侧点应放虚线右侧: \(leftPlace)")
+        try expect(!leftPlace.overlapsAverageBadge, "左侧浮卡不应触发右上角微标碰撞")
+
+        // 右侧边缘悬停 (如 12-24) -> 自动翻到左侧且不碰右上角微标
+        let rightPlace = TimelineHoverPresentation.computeCardPlacement(
+            crosshairX: 390,
+            pointerY: 120,
+            cardSize: cardSize,
+            plotRect: plot,
+            avgBadgeSize: avgSize
+        )
+        try expect(rightPlace.flippedToLeft && rightPlace.origin.x < 390 - cardSize.width, "右侧边缘必须自动左翻: \(rightPlace)")
+        try expect(rightPlace.origin.x >= plot.minX + 4, "左翻后不得遮挡 Y 轴")
+        try expect(!rightPlace.overlapsAverageBadge, "左翻后右上角微标保持可见")
+
+        // 中右上部悬停 -> 浮卡向右延伸进入右上角微标区域 -> 触发淡出防碰撞
+        let collidePlace = TimelineHoverPresentation.computeCardPlacement(
+            crosshairX: 170,
+            pointerY: 20,
+            cardSize: cardSize,
+            plotRect: plot,
+            avgBadgeSize: avgSize
+        )
+        try expect(collidePlace.overlapsAverageBadge, "浮卡进入右上角区域必须触发均值微标避让")
+        try expect(collidePlace.origin.y >= plot.minY + 4, "顶部钳制不得越出绘区")
+
+        // 3. 4 维度明细组装 (降序、滤 0、模型差额核平「其他模型」、Token 缓存命中率、费用三行、空日)
+        let pt = AnalyticsTimelinePoint(
+            label: "12-24",
+            totalTokens: 1_570_000_000,
+            costUsd: 31.4,
+            seriesValues: [
+                "zcode": 1_150_000_000,
+                "antigravity": 237_000_000,
+                "claude-code": 153_000_000,
+                "codex": 0,
+                "model_m1": 1_000_000_000,
+                "model_m2": 400_000_000,
+                "type_input": 300_000_000,
+                "type_output": 100_000_000,
+                "type_cache": 1_170_000_000,
+            ]
+        )
+        let zeroPt = AnalyticsTimelinePoint(label: "11-29", totalTokens: 0, costUsd: 0, seriesValues: [:])
+        let agentSeries = [
+            AnalyticsChartSeriesMeta(key: "codex", name: "Codex", colorHex: "#6366F1"),
+            AnalyticsChartSeriesMeta(key: "claude-code", name: "Claude Code", colorHex: "#F97352"),
+            AnalyticsChartSeriesMeta(key: "zcode", name: "ZCode", colorHex: "#2DD4EC"),
+            AnalyticsChartSeriesMeta(key: "antigravity", name: "Antigravity", colorHex: "#4C9CFF"),
+        ]
+        let agentContent = TimelineHoverPresentation.buildHoverContent(
+            point: pt,
+            allPoints: [zeroPt, pt],
+            mode: .byAgent,
+            granularity: .day,
+            series: agentSeries,
+            resolvedColors: [:],
+            isPeak: true
+        )
+        try expect(agentContent.isPeak && agentContent.secondaryCostText == "$31.40", "峰值标签与实计费用")
+        try expect(
+            agentContent.breakdownRows.map(\.id) == ["zcode", "antigravity", "claude-code"],
+            "按当日用量降序且过滤 0 值项: \(agentContent.breakdownRows.map(\.id))"
+        )
+
+        let mSeries = [
+            AnalyticsChartSeriesMeta(key: "model_m1", name: "M1", colorHex: "#30D158"),
+            AnalyticsChartSeriesMeta(key: "model_m2", name: "M2", colorHex: "#4C9CFF"),
+        ]
+        let modelContent = TimelineHoverPresentation.buildHoverContent(
+            point: pt,
+            allPoints: [pt],
+            mode: .byModel,
+            granularity: .day,
+            series: mSeries,
+            resolvedColors: [:],
+            isPeak: false
+        )
+        try expect(
+            modelContent.breakdownRows.last?.name == "其他模型" && modelContent.breakdownRows.last?.isMuted == true,
+            "模型模式 Top 5 之外差额必须补「其他模型」核平"
+        )
+
+        let tokenSeries = [
+            AnalyticsChartSeriesMeta(key: "type_input", name: "输入 Prompt", colorHex: "#4C9CFF"),
+            AnalyticsChartSeriesMeta(key: "type_output", name: "输出 Output", colorHex: "#A855F7"),
+            AnalyticsChartSeriesMeta(key: "type_cache", name: "缓存命中 Read", colorHex: "#10B981"),
+        ]
+        let tokenContent = TimelineHoverPresentation.buildHoverContent(
+            point: pt,
+            allPoints: [pt],
+            mode: .byTokenType,
+            granularity: .day,
+            series: tokenSeries,
+            resolvedColors: [:],
+            isPeak: false
+        )
+        try expect(tokenContent.footerMetric?.label == "缓存命中率", "Token 构成必须附带缓存命中率")
+
+        let costContent = TimelineHoverPresentation.buildHoverContent(
+            point: pt,
+            allPoints: [zeroPt, pt],
+            mode: .cost,
+            granularity: .day,
+            series: [],
+            resolvedColors: [:],
+            isPeak: true
+        )
+        try expect(costContent.costMetrics.count == 3 && costContent.costMetrics[1].valueText == "$0.02", "费用模式三行遥测: \(costContent.costMetrics)")
+
+        let emptyContent = TimelineHoverPresentation.buildHoverContent(
+            point: zeroPt,
+            allPoints: [zeroPt, pt],
+            mode: .byAgent,
+            granularity: .day,
+            series: agentSeries,
+            resolvedColors: [:],
+            isPeak: false
+        )
+        try expect(emptyContent.emptyText == "当日无活跃用量", "全 0 日展示空提示")
+
+        // 4. 绘区右上角均值微标
+        let avgDay = TimelineHoverPresentation.plotAverageBadgeText(points: [zeroPt, pt], mode: .byAgent, granularity: .day)
+        try expect(avgDay?.prefix == "日均", "日粒度微标前缀为日均")
+        let avgHourCost = TimelineHoverPresentation.plotAverageBadgeText(points: [zeroPt, pt], mode: .cost, granularity: .hour)
+        try expect(avgHourCost?.prefix == "时均" && avgHourCost?.value == "$15.70", "小时费用均值微标")
     }
 
     private static func resolveRepoRoot() -> URL {

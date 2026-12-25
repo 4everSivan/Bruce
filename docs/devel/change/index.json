@@ -42,7 +42,8 @@
       "design_doc": "docs/devel/design/06-Agent用量分析与Token统计工作台.md",
       "changes": [
         "C282",
-        "C289"
+        "C289",
+        "C290"
       ]
     },
     "SoftwareUpdate": {
@@ -190,6 +191,14 @@
       "version": "0.21.0",
       "branch": "feat/C289-model-normalizer-v2",
       "file": "docs/devel/change/C289.json",
+      "topic": "AgentAnalytics"
+    },
+    "C290": {
+      "status": "closed",
+      "title": "设置页模型用量 L1 双栏重设计：时序趋势图内浮卡/面积图/单行零抖动顶栏与模型排行单行周期顶栏",
+      "version": "0.21.0",
+      "branch": "feat/C290-workbench-l1-trend-hover-card",
+      "file": "docs/devel/change/C290.json",
       "topic": "AgentAnalytics"
     }
   }

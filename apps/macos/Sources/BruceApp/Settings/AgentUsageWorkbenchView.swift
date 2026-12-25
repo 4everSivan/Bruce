@@ -37,8 +37,7 @@ struct AgentUsageWorkbenchView: View {
                     peakSummary: snapshot.timeline.peakSummary,
                     avgSummary: snapshot.timeline.avgSummary,
                     availableAgents: snapshot.agents,
-                    availableModels: snapshot.models,
-                    compactHeader: true
+                    availableModels: snapshot.models
                 )
 
                 CanonicalModelAnalyticsCard(

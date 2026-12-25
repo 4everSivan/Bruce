@@ -2,72 +2,43 @@ import AppKit
 import SwiftUI
 import BruceAppCore
 
-/// 全域模型用量排行与跨源归并卡片 (design/06 §4.4 · T55 L1 融合升级).
+/// 全域模型用量排行与跨源归并卡片 (design/06 §4.4 · T55 / C290 单行周期顶栏).
 ///
 /// 承接从菜单栏 Token 用量卡移出的模型用量排行:
-/// - 与左侧「时序趋势」卡片严格等高, 列表区内置垂直滚动浏览全部模型与多渠道下钻, 绝不撑破双栏结构;
-/// - 支持「本月 / 近 3 月 / 近 6 月」独立周期与「合并 / 原始」视图切换;
-/// - 压制 macOS 原生粗滚动条并改为悬停显隐的极细悬浮滚动条, 显隐零布局占位、卡片零抖动伸缩;
-/// - 去除冗余次要徽章与说明文案, 让层级与排版自解释.
+/// - 与左侧「时序趋势」卡片严格等高、单行 24pt 顶栏齐平, 列表区内置垂直滚动浏览全部模型与多渠道下钻;
+/// - 顶栏右侧直接承接「本月 / 近 3 月 / 近 6 月」独立周期切换, 始终展示归并视图并保留多来源「N ▾」下钻;
+/// - 压制 macOS 原生粗滚动条并改为悬停显隐的极细悬浮滚动条, 显隐零布局占位、卡片零抖动伸缩.
 struct CanonicalModelAnalyticsCard: View {
     let canonicalModels: [CanonicalModelSummary]
     @Binding var rankingPeriod: WorkbenchModelRankingPeriod
 
     @Environment(\.motionSuppressed) private var motionSuppressed
 
-    @State private var isMergedView = true
     @State private var expandedKeys: Set<String> = []
     @State private var isHoveringCard = false
     @State private var scrollController = SlimRankingScrollController()
 
-    private var allRawSources: [ModelSourceContribution] {
-        var list: [ModelSourceContribution] = []
-        for model in canonicalModels {
-            if model.sources.isEmpty {
-                list.append(ModelSourceContribution(
-                    rawModelName: model.canonicalKey == "unknown" ? "未标注模型" : model.canonicalKey,
-                    agentID: "",
-                    agentDisplayName: "通用",
-                    tokens: model.totalTokens,
-                    tokensText: model.totalTokensText,
-                    costUsd: model.estimatedCostUsd,
-                    costText: model.costText,
-                    shareOfModelPercent: 100.0
-                ))
-            } else {
-                list.append(contentsOf: model.sources)
-            }
-        }
-        return list.sorted { $0.tokens > $1.tokens }
-    }
-
     var body: some View {
         FluentCard {
             VStack(alignment: .leading, spacing: 10) {
-                // 第一行: 标题 + 合并/原始切换 (去除冗余计数胶囊)
+                // C290: 单行顶栏与左侧「时序趋势」基准线齐平 — 标题 + 本月/近 3 月/近 6 月切换
                 HStack(alignment: .center, spacing: 8) {
                     Text("模型用量排行")
                         .font(.system(size: 13.5, weight: .semibold))
                         .foregroundStyle(SettingsDemoTokens.text)
                         .lineLimit(1)
+                        .fixedSize(horizontal: true, vertical: false)
 
                     Spacer(minLength: 4)
 
                     FluentSegmentedPicker(
-                        options: [
-                            ("合并", true),
-                            ("原始", false)
-                        ],
-                        selection: $isMergedView
+                        options: WorkbenchModelRankingPeriod.allCases.map { ($0.displayName, $0) },
+                        selection: $rankingPeriod,
+                        horizontalPadding: 7.5,
+                        verticalPadding: 2.5
                     )
                 }
-                .padding(.horizontal, 14)
-
-                // 第二行: 本月 / 近 3 月 / 近 6 月独立周期切换
-                FluentSegmentedPicker(
-                    options: WorkbenchModelRankingPeriod.allCases.map { ($0.displayName, $0) },
-                    selection: $rankingPeriod
-                )
+                .frame(height: 24)
                 .padding(.horizontal, 14)
 
                 // 列表区内置滚动: 卡片整体与左侧「时序趋势」等高, 原生粗滚动条永久压制为 0pt 占位,
@@ -86,17 +57,9 @@ struct CanonicalModelAnalyticsCard: View {
                             )
                             .frame(width: 0, height: 0)
 
-                            if isMergedView {
-                                VStack(spacing: 6) {
-                                    ForEach(Array(canonicalModels.enumerated()), id: \.element.id) { idx, model in
-                                        canonicalModelRow(model, rank: idx + 1)
-                                    }
-                                }
-                            } else {
-                                VStack(spacing: 6) {
-                                    ForEach(Array(allRawSources.enumerated()), id: \.offset) { index, src in
-                                        rawSourceRow(src, rank: index + 1)
-                                    }
+                            VStack(spacing: 6) {
+                                ForEach(Array(canonicalModels.enumerated()), id: \.element.id) { idx, model in
+                                    canonicalModelRow(model, rank: idx + 1)
                                 }
                             }
                         }
@@ -127,9 +90,7 @@ struct CanonicalModelAnalyticsCard: View {
     private var scrollContentVersion: Int {
         var hasher = Hasher()
         hasher.combine(rankingPeriod)
-        hasher.combine(isMergedView)
         hasher.combine(canonicalModels.count)
-        hasher.combine(allRawSources.count)
         hasher.combine(expandedKeys.count)
         for key in expandedKeys.sorted() {
             hasher.combine(key)
@@ -320,46 +281,6 @@ struct CanonicalModelAnalyticsCard: View {
                 .padding(.leading, 8)
             }
         }
-    }
-
-    // MARK: - 原始渠道平铺行
-
-    private func rawSourceRow(_ src: ModelSourceContribution, rank: Int) -> some View {
-        HStack(spacing: 8) {
-            rankBadge(rank)
-
-            VStack(alignment: .leading, spacing: 1) {
-                Text(src.rawModelName)
-                    .font(.system(size: 11.5, weight: .medium, design: .monospaced))
-                    .foregroundStyle(SettingsDemoTokens.text)
-                    .lineLimit(1)
-                    .truncationMode(.middle)
-                    .help(src.rawModelName)
-                Text(src.agentDisplayName)
-                    .font(.system(size: 10))
-                    .foregroundStyle(SettingsDemoTokens.text3)
-            }
-
-            Spacer(minLength: 6)
-
-            VStack(alignment: .trailing, spacing: 1) {
-                Text(src.tokensText)
-                    .font(.system(size: 11.5, weight: .semibold, design: .monospaced))
-                    .foregroundStyle(SettingsDemoTokens.text)
-                if let cost = src.costText {
-                    Text(cost)
-                        .font(.system(size: 10, design: .monospaced))
-                        .foregroundStyle(SettingsDemoTokens.ok)
-                }
-            }
-            .fixedSize()
-        }
-        .padding(.horizontal, 9)
-        .padding(.vertical, 7)
-        .background(
-            SettingsDemoTokens.bg.opacity(0.42),
-            in: RoundedRectangle(cornerRadius: 6, style: .continuous)
-        )
     }
 
     private var emptyModelsPlaceholder: some View {

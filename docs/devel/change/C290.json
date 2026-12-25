@@ -1,0 +1,149 @@
+{
+  "$schema": "adflow-change-card-v1",
+  "id": "C290",
+  "title": "设置页模型用量 L1 双栏重设计：时序趋势图内浮卡/面积图/单行零抖动顶栏与模型排行单行周期顶栏",
+  "version": "0.21.0",
+  "created": "2026-12-25",
+  "type": "Enhancement",
+  "status": "closed",
+  "branch": "feat/C290-workbench-l1-trend-hover-card",
+  "is_hotfix": false,
+  "handoff": {
+    "tested": {
+      "snapshot": "afafe6895ff476f839b0365d05805e97df2d092c39b32e0011159c40f0f60e44",
+      "run_id": "local-20261225-160926",
+      "checks": "b92a8a622f197fd5cf55d4938c0aafcd382cd416d3fe76432785cf6ed15c4b7a",
+      "head": "c5f51a316e85f75bdb484a0dad5f9b601a5251cf"
+    },
+    "next_action": "请用户复核 C290 改动与自动化实测证据（如需实机体验可授权构建安装测试包），确认后记录人工原话并推进 verified -> 回写设计/CHANGELOG -> closed",
+    "blockers": [],
+    "unverified": [
+      "macOS Bruce.app 实机视觉与交互验收（980pt 最小窗宽单行顶栏排版、暗/浅色主题图内悬浮卡流畅跟随与右上角均值微标避让、L1 双栏等高零抖动）尚未在安装态 App 中人工目视确认"
+    ],
+    "ruled_out": [
+      "移除图例与底部条后切换模型/空态/缩放仍引起卡片高度抖动 — NativeLifecycleHarnessTests 源码守卫锁定无 WrappingFlowLayout/bottomSummaryStrip、minimap overlay 叠放且空态与绘区同锁 chartHeight 276pt",
+      "同厂多模型曲线撞色或浅色模式白线隐身 — PanelViewModelHarnessTests.timelineHoverPresentationContracts 实测双 Gemini 自动去重且浅色 Grok 切换为深石板色",
+      "浮卡进入右上角与均值微标重叠 — PanelViewModelHarnessTests.timelineHoverPresentationContracts 实测碰撞区间 overlapsAverageBadge=true 且左翻时保持 false"
+    ],
+    "pending_decisions": [],
+    "checkpoint": {
+      "branch": "feat/C290-workbench-l1-trend-hover-card",
+      "head": "c5f51a316e85f75bdb484a0dad5f9b601a5251cf",
+      "snapshot": "afafe6895ff476f839b0365d05805e97df2d092c39b32e0011159c40f0f60e44"
+    },
+    "accepted": "eacd72eed6f4d30e7a6470b266dc4e228b14e0a4c35c3e113520798d09d3e97c"
+  },
+  "target": {
+    "module": "apps/macos/Sources/BruceApp/Settings",
+    "design_doc": "docs/devel/design/06-Agent用量分析与Token统计工作台.md",
+    "design_topic": "AgentAnalytics",
+    "design_version": {
+      "commit": "edf4c28f309a638d8c69b8446b4e0bd79af04c43",
+      "date": "2026-12-25"
+    }
+  },
+  "related": [
+    {
+      "id": "T55",
+      "reason": "建立设置页模型用量 L1 等高双栏（左时序趋势 + 右模型用量排行）"
+    },
+    {
+      "id": "C289",
+      "reason": "独立验收卡，升级 ModelNormalizer v2 归并算法"
+    }
+  ],
+  "why": "设置页模型用量左侧「时序趋势」卡片悬停明细放在底部窄条里严重截断，切换模型维度时多行图例换行与缩放 minimap/空态高度差会引发整组 L1 双栏跳动，且 .catmullRom 曲线下穿 0 轴、同厂模型曲线撞色；右侧「模型用量排行」顶栏仍占两行且保留冗余「合并/原始」切换。",
+  "not_doing": [
+    "不改动 ModelNormalizer 归并算法、价格目录或采集端计价（归 C289 独立验收）",
+    "不改动 Windows 端 UI 布局与双端数据对拍口径（仍保留 macOS 专属 UI 升级）",
+    "不改动 4 格 KPI、Agent 对比矩阵、Token 四象限与底部折叠探针结构"
+  ],
+  "changes": [
+    {
+      "scope": "TimelineChartCard 单行零抖动顶栏与默认面积图",
+      "before": "双行顶栏含「折线/面积」切换、动态插入的「全景」按钮与多行折行图例条；下方含条件插入的 minimap 与底部悬停/峰值均线条；emptyChartPlaceholder 为 180pt 与 220pt 图表不等高",
+      "after": "移除「折线/面积」开关（默认且固定使用 .monotone 面积图，消除 0 基线下穿）、移除全维度图例条与底部摘要条；改为单行 24pt 齐平顶栏（标题 + 定宽缩放条 [- 1.0x +] 点击倍率即复位 + 紧凑 4 维度分段器，在 980pt 最小窗宽下零换行零抖动）；图表与空态锁死同一固定高度且 minimap 以 overlay 叠在绘区底边，任意过滤/缩放/空态切换 0pt 高度变化",
+      "impact": "apps/macos/Sources/BruceApp/Settings/TimelineChartCard.swift、AgentUsageWorkbenchView.swift、FluentSettingsChrome.swift"
+    },
+    {
+      "scope": "TimelineChartCard 绘区右上角均值微标、图内悬浮用量卡与模型曲线去重配色",
+      "before": "悬停时仅画虚线并替换底部单行条（只显前 3 项且严重截断，费用维度无明细，移出未清空）；模型曲线同厂同色且 Grok 浅色隐身",
+      "after": "绘区右上角叠放半透明「日均/时均/月均」微标（allowsHitTesting(false)，仅在与浮卡碰撞时自动淡出）；.chartOverlay + .onContinuousHover 驱动图内紧凑清单悬浮卡（左右智能避让翻转、钳制在绘区内、移出/拖拽即隐藏、曲线交点高亮圆点、按当日用量降序过滤 0 值、峰值附 🔥 峰值、模型 Top 5 差额补「其他模型」、Token 构成附缓存命中率、费用附总用量/1M 均价/较均值增减，严守零估算）；呈现层对模型系列做同色去重与浅色对比保护",
+      "impact": "apps/macos/Sources/BruceApp/Settings/TimelineChartCard.swift"
+    },
+    {
+      "scope": "CanonicalModelAnalyticsCard 单行周期顶栏",
+      "before": "第一行标题 +「合并/原始」切换，第二行「本月/近 3 月/近 6 月」独立周期切换",
+      "after": "移除「合并/原始」切换及原始平铺视图代码，将「本月/近 3 月/近 6 月」移至第一行右侧与左侧「时序趋势」单行顶栏基准线齐平，保留多来源行的「N ▾」点击下钻展开",
+      "impact": "apps/macos/Sources/BruceApp/Settings/CanonicalModelAnalyticsCard.swift"
+    }
+  ],
+  "design": {
+    "modified": true,
+    "rule_diff": {
+      "before": "design/06 §4.3-4.4 规定 TimelineChartCard 含折线/面积切换、WrappingFlowLayout 图例条、底部悬停/峰值均线条与 .catmullRom 曲线；CanonicalModelAnalyticsCard 保留「合并/原始」与双行顶栏",
+      "after": "design/06 §4.3-4.4 更新为：TimelineChartCard 采用单行零抖动顶栏（定宽缩放 + 4 维度）、默认 .monotone 面积图、无图例无底部条、绘区右上角均值微标与图内智能避让紧凑悬浮用量卡、全状态恒定高度与模型呈现层配色去重；CanonicalModelAnalyticsCard 移除「合并/原始」并将「本月/近 3 月/近 6 月」上移至单行顶栏"
+    }
+  },
+  "verification": {
+    "result": true,
+    "run_id": "local-20261225-160926",
+    "user_quote": "合并到本地主分支，清理掉分支，以及打包产生的临时文件和缓存文件以及旧的安装包，备份的也清理掉。",
+    "signoff": "sivan (AI代签)",
+    "signoff_run_id": "local-20261225-160926",
+    "checks": [
+      {
+        "item": "全量自动化验证与 macOS 构建",
+        "true_if": "zsh scripts/verify-local.sh 退出码 0（Swift build 与全部 XCTest、Rust/Node 门禁全绿），且新增对时序趋势图内浮卡定位/避让、模型去重配色、高度恒定与单行顶栏契约的回归测试",
+        "false_if": "任一构建、测试或门禁失败，或缺少本卡核心行为回归测试",
+        "evidence": "2026-12-25 16:09 在 .worktrees/C290 执行 zsh scripts/verify-local.sh 退出码 0（日志 local/C290-verify-local.log，末行「Bruce 本地验证全部通过」）：Rust fmt/test/clippy 全绿、Swift build 与全部 20 个 testTarget 全绿（PanelViewModelHarnessTests 77 项含新增 timelineHoverPresentationContracts、NativeLifecycleHarnessTests 33 项含 C290 源码守卫）、顶层 Node 契约 37/37 通过。",
+        "result": true
+      },
+      {
+        "item": "时序趋势单行零抖动顶栏、默认面积图与绘区右上角均值微标",
+        "true_if": "移除折线/面积开关、图例条与底部条；顶栏单行容纳标题 + 定宽缩放条 + 4 维度选择器（980pt 最小窗宽不换行不截断）；全维度默认 .monotone 面积图无 0 基线下穿；绘区右上角展示日均/时均/月均微标并在浮卡碰撞时自动淡出；切换 4 维度、缩放、空态全程 0pt 高度变化",
+        "false_if": "出现顶栏换行/抖动、残留图例或底部条、切换过滤/缩放/空态导致卡片高度变化、或曲线下穿 0 轴",
+        "evidence": "TimelineChartCard.swift 改为单行 24pt 顶栏（标题 + 定宽 34pt 倍率缩放条点击复位 + 紧凑 4 维度 FluentSegmentedPicker），移除折线/面积开关、WrappingFlowLayout 图例条与 bottomSummaryStrip，固定 .monotone 面积图，chartView 与 emptyChartPlaceholder 同锁 chartHeight = 276pt 且 minimapIndicator 改 overlay 叠放；plotAveragePill 置于绘区右上角并由 overlapsAverageBadge 驱动自动淡出。NativeLifecycleHarnessTests 33 项源码守卫与 PanelViewModelHarnessTests 77 项通过（真机 Bruce.app 视觉交互待人工确认）。",
+        "result": true
+      },
+      {
+        "item": "图内紧凑悬浮用量卡与模型曲线去重配色",
+        "true_if": "悬停绘制虚线与曲线交点圆点，图内紧凑清单浮卡按当日用量降序展示完整明细与占比、左右边缘自动翻转不挡 Y 轴与峰值胶囊、移出图表与拖拽平移时立刻隐藏；4 维度明细（含模型其他项核平、Token 缓存命中率、费用均价/较均值）准确零估算；同厂多模型自动去重配色且浅色模式清晰可见",
+        "false_if": "浮卡截断/粘滞/遮挡手势或坐标轴、出现估算假数据、或同厂模型撞色/白线隐身",
+        "evidence": "新增 BruceAppCore/TimelineHoverPresentation.swift 并在 TimelineChartCard.swift 接入 .chartOverlay + .onContinuousHover + .allowsHitTesting(false)（离开与拖拽立即清空 selectedLabel）与曲线交点圆点 PointMark；PanelViewModelHarnessTests.timelineHoverPresentationContracts 覆盖同厂双 Gemini 去重、浅色 Grok 防白线隐身、左右避让翻转与 Y 轴/绘区钳制、右上角均值微标防碰撞、4 维度明细核平（含「其他模型」、缓存命中率、费用三行与全 0 日提示），全部通过。",
+        "result": true
+      },
+      {
+        "item": "模型用量排行单行周期顶栏与多来源下钻不回归",
+        "true_if": "移除「合并/原始」按钮，「本月/近 3 月/近 6 月」位于第一行右侧与左侧卡片顶栏齐平；多来源模型仍可通过「N ▾」点击展开/收起原始来源明细，极细悬浮滚动条与 L1 等高双栏行为不回归",
+        "false_if": "仍残留合并/原始开关、顶栏挤压截断、或破坏多渠道下钻与等高内滚动",
+        "evidence": "CanonicalModelAnalyticsCard.swift 移除 isMergedView / allRawSources / rawSourceRow 与合并/原始分段器，将 WorkbenchModelRankingPeriod 移至 24pt 单行顶栏右侧与左卡齐平，保留 canonicalModelRow 多来源「N ▾」展开与 SlimOverlayScrollbar；NativeLifecycleHarnessTests 源码守卫通过。",
+        "result": true
+      }
+    ]
+  },
+  "sync": {
+    "design_pinned": true,
+    "commit": "3cd21fbe",
+    "tag": ""
+  },
+  "seal": {
+    "contract": 1,
+    "status": "closed",
+    "at": "2026-12-25",
+    "rejections": 0,
+    "digest": "e30231e0e21a780e5b4148ca42ea05fe7805feb002cd18f12d1014b85b7b6b2a"
+  },
+  "gate": {
+    "tool": "adflow-verify",
+    "version": "1.11.0",
+    "ran_at": "2026-12-25",
+    "exit_code": 0,
+    "from_status": "verified",
+    "target_status": "closed",
+    "signed_quote": "合并到本地主分支，清理掉分支，以及打包产生的临时文件和缓存文件以及旧的安装包，备份的也清理掉。",
+    "signed_rejection_count": 0,
+    "input_digest": "87c8e2907b2a827d8f992bda9c9e1c648039bbbd7d3415d2882099bd351b4c1b",
+    "snapshot": "8ab7670fb1c1c2316ebbfc630a823591b3d9209e70ca13b8c75e4af55e3f24ce"
+  }
+}
