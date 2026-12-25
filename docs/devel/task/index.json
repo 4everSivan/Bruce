@@ -525,7 +525,7 @@
       ]
     },
     "T55": {
-      "status": "in_progress",
+      "status": "completed",
       "title": "macOS Token 用量卡重设计与设置页模型用量双栏/探针精简",
       "version": "0.21.0",
       "branch": "feat/T55-token-card-workbench-redesign",
