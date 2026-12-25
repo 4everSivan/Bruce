@@ -707,10 +707,6 @@ private struct HeatmapGridView: View {
                             theme.accent.opacity(0.16),
                             in: RoundedRectangle(cornerRadius: 4, style: .continuous)
                         )
-                } else {
-                    Text("Lv.\(cell.level)")
-                        .font(theme.font(.captionNumber, instrument: NothingFont.mono(8.5)))
-                        .foregroundStyle(theme.tertiary)
                 }
             }
 

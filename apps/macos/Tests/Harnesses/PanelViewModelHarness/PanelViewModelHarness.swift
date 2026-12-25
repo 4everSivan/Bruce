@@ -1238,7 +1238,7 @@ struct PanelViewModelHarness {
         try expect(d30.costText == nil, "07-30 未定价时费用应为 nil (不估算)")
     }
 
-    /// T55 L1: WorkbenchAnalytics.modelRanking 覆盖同步上方/本月/近3月/近6月及旧 artifact modelMonths 退化.
+    /// T55 L1: WorkbenchAnalytics.modelRanking 覆盖本月/近3月/近6月及旧 artifact modelMonths 退化.
     private static func workbenchModelRankingSupportsPeriodsAndLegacyFallback() throws {
         let monthModels = [
             AgentModelDetail(month: "2026-03", model: "openai/gpt-5", input: 100, output: 50, cacheRead: 0, cacheCreation: 0, total: 150, costUsd: 1.0, cacheSavingsUsd: nil),
@@ -1265,19 +1265,21 @@ struct PanelViewModelHarness {
         )
         let artifact = makeAgentUsageArtifact(agents: [agent], services: [])
 
-        let thisMonth = WorkbenchAnalytics.modelRanking(artifact: artifact, period: .thisMonth, globalRange: .sevenDays)
+        try expect(
+            WorkbenchModelRankingPeriod.allCases == [.thisMonth, .threeMonths, .sixMonths],
+            "T55: 模型排行周期仅保留本月/近3月/近6月，不含同步上方"
+        )
+
+        let thisMonth = WorkbenchAnalytics.modelRanking(artifact: artifact, period: .thisMonth)
         try expect(thisMonth.count == 1 && thisMonth[0].totalTokens == 800 && thisMonth[0].estimatedCostUsd == 5.0, "本月应仅包含 2026-07")
 
-        let threeMonths = WorkbenchAnalytics.modelRanking(artifact: artifact, period: .threeMonths, globalRange: .sevenDays)
+        let threeMonths = WorkbenchAnalytics.modelRanking(artifact: artifact, period: .threeMonths)
         try expect(threeMonths.count == 2, "近 3 月 (05/06/07) 应跨源合并 deepseek 与 claude: \(threeMonths.count)")
         let deepseek3m = try unwrap(threeMonths.first(where: { $0.canonicalKey == "deepseek-v4.1-flash" }))
         try expect(deepseek3m.totalTokens == 800 && deepseek3m.estimatedCostUsd == 5.0 && deepseek3m.sources.count == 2, "近 3 月 deepseek 跨源归并应保留 2 个来源与 5.0 费用")
 
-        let sixMonths = WorkbenchAnalytics.modelRanking(artifact: artifact, period: .sixMonths, globalRange: .sevenDays)
+        let sixMonths = WorkbenchAnalytics.modelRanking(artifact: artifact, period: .sixMonths)
         try expect(sixMonths.count == 3, "近 6 月应包含 03 月 gpt-5 共 3 款主模型")
-
-        let followGlobal = WorkbenchAnalytics.modelRanking(artifact: artifact, period: .followGlobal, globalRange: .today)
-        try expect(followGlobal == WorkbenchAnalytics.make(artifact: artifact, range: .today).models, "同步上方必须与 WorkbenchAnalytics.make 严格一致")
 
         // 旧 artifact 无 monthModels 时退化读取 modelMonths, 费用保持 nil (零估算)
         let legacyAgent = AgentUsageItem(
@@ -1294,7 +1296,7 @@ struct PanelViewModelHarness {
             projects: nil
         )
         let legacyArtifact = makeAgentUsageArtifact(agents: [legacyAgent], services: [])
-        let legacy3m = WorkbenchAnalytics.modelRanking(artifact: legacyArtifact, period: .threeMonths, globalRange: .sevenDays)
+        let legacy3m = WorkbenchAnalytics.modelRanking(artifact: legacyArtifact, period: .threeMonths)
         try expect(legacy3m.count == 1 && legacy3m[0].totalTokens == 600 && legacy3m[0].estimatedCostUsd == nil, "旧 artifact 退化 modelMonths 不得估算费用")
     }
 

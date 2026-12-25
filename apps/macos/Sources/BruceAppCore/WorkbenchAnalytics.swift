@@ -4,9 +4,8 @@ import BruceOnboardingCore
 /// 设置页「模型用量排行」卡独立周期切片 (design/06 §4.4 · T55).
 ///
 /// 独立于 `AnalyticsTimeRange` 以守护 `PanelParityHarness` 与 Windows 双端黄金对拍;
-/// 默认 `.followGlobal` 跟随页面顶栏时间切片, 同时支持原 Token 卡迁入的本月 / 近 3 月 / 近 6 月排行。
+/// 直接承接原 Token 卡迁入的本月 / 近 3 月 / 近 6 月三档排行。
 package enum WorkbenchModelRankingPeriod: String, CaseIterable, Identifiable, Sendable {
-    case followGlobal
     case thisMonth
     case threeMonths
     case sixMonths
@@ -15,7 +14,6 @@ package enum WorkbenchModelRankingPeriod: String, CaseIterable, Identifiable, Se
 
     package var displayName: String {
         switch self {
-        case .followGlobal: return "同步上方"
         case .thisMonth: return "本月"
         case .threeMonths: return "近 3 月"
         case .sixMonths: return "近 6 月"
@@ -31,18 +29,13 @@ package enum WorkbenchModelRankingPeriod: String, CaseIterable, Identifiable, Se
 /// 逐条镜像, 由 `AnalyticsParityHarness` 产出的 golden 对拍锁定.
 package enum WorkbenchAnalytics {
     /// 按独立排行周期归并模型排行 (design/06 §4.4 · T55):
-    /// - `.followGlobal`: 直接复用 `make(artifact:range:).models` 口径;
-    /// - `.thisMonth` / `.threeMonths` / `.sixMonths`: 优先读取 `monthModels` 真实明细 (含单价表费用),
-    ///   旧 artifact 缺 `monthModels` 时回退读取 `modelMonths` (费用保持 nil, 零估算).
+    /// 优先读取 `monthModels` 真实明细 (含单价表费用),
+    /// 旧 artifact 缺 `monthModels` 时回退读取 `modelMonths` (费用保持 nil, 零估算).
     package static func modelRanking(
         artifact: AgentUsageArtifact?,
-        period: WorkbenchModelRankingPeriod,
-        globalRange: AnalyticsTimeRange
+        period: WorkbenchModelRankingPeriod
     ) -> [CanonicalModelSummary] {
         guard let artifact else { return [] }
-        if period == .followGlobal {
-            return make(artifact: artifact, range: globalRange).models
-        }
 
         let agents = artifact.agents
         let windowDates = Array(Set(agents.flatMap { $0.daily.map(\.date) })).sorted()
@@ -56,8 +49,6 @@ package enum WorkbenchAnalytics {
             ).sorted()
             let targetMonths: Set<String>
             switch period {
-            case .followGlobal:
-                targetMonths = []
             case .thisMonth:
                 targetMonths = Set([currentMonth])
             case .threeMonths:
@@ -82,8 +73,6 @@ package enum WorkbenchAnalytics {
         ).sorted()
         let targetMonths: Set<String>
         switch period {
-        case .followGlobal:
-            targetMonths = []
         case .thisMonth:
             targetMonths = Set([currentMonth])
         case .threeMonths:

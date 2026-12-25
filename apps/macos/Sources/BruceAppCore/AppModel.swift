@@ -773,16 +773,11 @@ package final class AppModel: ObservableObject {
 
     /// 设置页「模型用量排行」独立周期切片 (T55 · L1).
     package func analyticsModelRanking(
-        period: WorkbenchModelRankingPeriod,
-        globalRange: AnalyticsTimeRange
+        period: WorkbenchModelRankingPeriod
     ) -> [CanonicalModelSummary] {
-        if period == .followGlobal {
-            return analyticsSnapshot(range: globalRange).models
-        }
-        return WorkbenchAnalytics.modelRanking(
+        WorkbenchAnalytics.modelRanking(
             artifact: decodedAgentUsageArtifact(),
-            period: period,
-            globalRange: globalRange
+            period: period
         )
     }
 }

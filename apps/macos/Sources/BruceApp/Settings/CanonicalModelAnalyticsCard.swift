@@ -4,20 +4,15 @@ import BruceAppCore
 /// 全域模型用量排行与跨源归并卡片 (design/06 §4.4 · T55 L1 融合升级).
 ///
 /// 承接从菜单栏 Token 用量卡移出的模型用量排行:
-/// - 保留「合并视图 / 原始渠道」切换与多渠道来源树下钻;
-/// - 支持「同步上方 / 本月 / 近 3 月 / 近 6 月」独立周期切换;
-/// - 默认展示 Top 5 并在超出时提供「展开全部 / 收起」, 在双栏主区与时序趋势平衡并列.
+/// - 与左侧「时序趋势」卡片严格等高, 列表区内置垂直滚动浏览全部模型与多渠道下钻, 绝不撑破双栏结构;
+/// - 支持「本月 / 近 3 月 / 近 6 月」独立周期与「合并 / 原始」视图切换;
+/// - 去除冗余次要徽章与说明文案, 让层级与排版自解释.
 struct CanonicalModelAnalyticsCard: View {
     let canonicalModels: [CanonicalModelSummary]
     @Binding var rankingPeriod: WorkbenchModelRankingPeriod
-    /// L1 双栏模式下采用紧凑行内排布, 避免窄栏折行.
-    var compactColumn: Bool = true
 
     @State private var isMergedView = true
     @State private var expandedKeys: Set<String> = []
-    @State private var showsAllRows = false
-
-    private static let defaultVisibleLimit = 5
 
     private var allRawSources: [ModelSourceContribution] {
         var list: [ModelSourceContribution] = []
@@ -40,44 +35,15 @@ struct CanonicalModelAnalyticsCard: View {
         return list.sorted { $0.tokens > $1.tokens }
     }
 
-    private var displayedCanonicalModels: [CanonicalModelSummary] {
-        if showsAllRows || canonicalModels.count <= Self.defaultVisibleLimit {
-            return canonicalModels
-        }
-        return Array(canonicalModels.prefix(Self.defaultVisibleLimit))
-    }
-
-    private var displayedRawSources: [ModelSourceContribution] {
-        if showsAllRows || allRawSources.count <= Self.defaultVisibleLimit {
-            return allRawSources
-        }
-        return Array(allRawSources.prefix(Self.defaultVisibleLimit))
-    }
-
-    private var totalItemCount: Int {
-        isMergedView ? canonicalModels.count : allRawSources.count
-    }
-
     var body: some View {
         FluentCard {
             VStack(alignment: .leading, spacing: 10) {
-                // 第一行: 标题 + 模型数 + 合并/原始切换
+                // 第一行: 标题 + 合并/原始切换 (去除冗余计数胶囊)
                 HStack(alignment: .center, spacing: 8) {
-                    HStack(spacing: 6) {
-                        Text("模型用量排行")
-                            .font(.system(size: 13.5, weight: .semibold))
-                            .foregroundStyle(SettingsDemoTokens.text)
-                            .lineLimit(1)
-                        Text("\(canonicalModels.count) 款")
-                            .font(.system(size: 10, weight: .medium))
-                            .foregroundStyle(SettingsDemoTokens.ok)
-                            .padding(.horizontal, 5.5)
-                            .padding(.vertical, 1.5)
-                            .background(
-                                SettingsDemoTokens.ok.opacity(0.12),
-                                in: RoundedRectangle(cornerRadius: 4, style: .continuous)
-                            )
-                    }
+                    Text("模型用量排行")
+                        .font(.system(size: 13.5, weight: .semibold))
+                        .foregroundStyle(SettingsDemoTokens.text)
+                        .lineLimit(1)
 
                     Spacer(minLength: 4)
 
@@ -90,49 +56,41 @@ struct CanonicalModelAnalyticsCard: View {
                     )
                 }
 
-                // 第二行: 周期切换 (同步上方 / 本月 / 近 3 月 / 近 6 月)
+                // 第二行: 本月 / 近 3 月 / 近 6 月独立周期切换
                 FluentSegmentedPicker(
                     options: WorkbenchModelRankingPeriod.allCases.map { ($0.displayName, $0) },
                     selection: $rankingPeriod
                 )
 
+                // 列表区内置滚动: 卡片整体与左侧「时序趋势」等高, 展开渠道或浏览全部模型均不撑破双栏
                 if canonicalModels.isEmpty {
+                    Spacer(minLength: 0)
                     emptyModelsPlaceholder
-                } else if isMergedView {
-                    VStack(spacing: 6) {
-                        ForEach(Array(displayedCanonicalModels.enumerated()), id: \.element.id) { idx, model in
-                            canonicalModelRow(model, rank: idx + 1)
-                        }
-                    }
+                    Spacer(minLength: 0)
                 } else {
-                    VStack(spacing: 6) {
-                        ForEach(Array(displayedRawSources.enumerated()), id: \.offset) { index, src in
-                            rawSourceRow(src, rank: index + 1)
+                    ScrollView(.vertical, showsIndicators: true) {
+                        if isMergedView {
+                            LazyVStack(spacing: 6) {
+                                ForEach(Array(canonicalModels.enumerated()), id: \.element.id) { idx, model in
+                                    canonicalModelRow(model, rank: idx + 1)
+                                }
+                            }
+                            .padding(.trailing, 2)
+                        } else {
+                            LazyVStack(spacing: 6) {
+                                ForEach(Array(allRawSources.enumerated()), id: \.offset) { index, src in
+                                    rawSourceRow(src, rank: index + 1)
+                                }
+                            }
+                            .padding(.trailing, 2)
                         }
                     }
-                }
-
-                if totalItemCount > Self.defaultVisibleLimit {
-                    Button {
-                        showsAllRows.toggle()
-                    } label: {
-                        HStack(spacing: 4) {
-                            Spacer()
-                            Text(showsAllRows ? "收起排行" : "展开全部 \(totalItemCount) 项")
-                                .font(.system(size: 11, weight: .medium))
-                            Image(systemName: showsAllRows ? "chevron.up" : "chevron.down")
-                                .font(.system(size: 9.5, weight: .semibold))
-                            Spacer()
-                        }
-                        .foregroundStyle(SettingsDemoTokens.accent)
-                        .padding(.vertical, 4)
-                        .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
                 }
             }
             .padding(.horizontal, 14)
             .padding(.vertical, 12)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         }
     }
 
@@ -182,53 +140,32 @@ struct CanonicalModelAnalyticsCard: View {
                     frameless: true
                 )
 
-                // 名称 + 渠道徽章 + 份额条
+                // 名称 + 极简多渠道展开指示 + 份额条
                 VStack(alignment: .leading, spacing: 4) {
-                    HStack(spacing: 5) {
+                    HStack(spacing: 4) {
                         Text(model.displayName)
                             .font(.system(size: 12, weight: .semibold))
                             .foregroundStyle(SettingsDemoTokens.text)
                             .lineLimit(1)
                             .truncationMode(.tail)
-                            .help("\(model.displayName) (\(model.vendor))")
-
-                        if !compactColumn {
-                            Text(model.vendor)
-                                .font(.system(size: 9.5))
-                                .foregroundStyle(SettingsDemoTokens.text3)
-                                .padding(.horizontal, 4)
-                                .padding(.vertical, 1)
-                                .background(
-                                    SettingsDemoTokens.surfaceHover,
-                                    in: RoundedRectangle(cornerRadius: 3, style: .continuous)
-                                )
-                        }
+                            .help("\(model.displayName) · \(model.vendor)")
 
                         if hasMultipleSources {
-                            Button {
-                                if isExpanded {
-                                    expandedKeys.remove(model.canonicalKey)
-                                } else {
-                                    expandedKeys.insert(model.canonicalKey)
-                                }
-                            } label: {
-                                HStack(spacing: 2) {
-                                    Text("\(model.sources.count) 渠道")
-                                    Image(systemName: isExpanded ? "chevron.up" : "chevron.down")
-                                        .font(.system(size: 7.5, weight: .bold))
-                                }
-                                .font(.system(size: 9.5, weight: .medium))
-                                .foregroundStyle(SettingsDemoTokens.accent)
-                                .padding(.horizontal, 5)
-                                .padding(.vertical, 1)
-                                .background(
-                                    SettingsDemoTokens.accent.opacity(0.12),
-                                    in: RoundedRectangle(cornerRadius: 3, style: .continuous)
-                                )
+                            HStack(spacing: 2) {
+                                Text("\(model.sources.count)")
+                                Image(systemName: isExpanded ? "chevron.up" : "chevron.down")
+                                    .font(.system(size: 7.5, weight: .bold))
                             }
-                            .buttonStyle(.plain)
+                            .font(.system(size: 9.5, weight: .medium, design: .monospaced))
+                            .foregroundStyle(SettingsDemoTokens.accent)
+                            .padding(.horizontal, 4.5)
+                            .padding(.vertical, 1)
+                            .background(
+                                SettingsDemoTokens.accent.opacity(0.12),
+                                in: RoundedRectangle(cornerRadius: 3.5, style: .continuous)
+                            )
                             .fixedSize()
-                            .help(isExpanded ? "收起渠道明细" : "展开 \(model.sources.count) 个渠道明细")
+                            .help(isExpanded ? "收起 \(model.sources.count) 个来源渠道" : "展开 \(model.sources.count) 个来源渠道")
                         }
                     }
 
@@ -278,8 +215,17 @@ struct CanonicalModelAnalyticsCard: View {
                 SettingsDemoTokens.bg.opacity(0.45),
                 in: RoundedRectangle(cornerRadius: 6, style: .continuous)
             )
+            .contentShape(Rectangle())
+            .onTapGesture {
+                guard hasMultipleSources else { return }
+                if isExpanded {
+                    expandedKeys.remove(model.canonicalKey)
+                } else {
+                    expandedKeys.insert(model.canonicalKey)
+                }
+            }
 
-            // 展开后的各来源贡献下钻列表
+            // 展开后的各来源贡献下钻列表 (在固定高度 ScrollView 内平滑展开, 不拉伸外卡)
             if isExpanded && hasMultipleSources {
                 VStack(spacing: 4) {
                     ForEach(model.sources) { src in
@@ -293,7 +239,7 @@ struct CanonicalModelAnalyticsCard: View {
                                 .foregroundStyle(SettingsDemoTokens.text)
                                 .lineLimit(1)
                                 .truncationMode(.middle)
-                                .help(src.rawModelName)
+                                .help("\(src.rawModelName) · \(src.agentDisplayName)")
 
                             Text(src.agentDisplayName)
                                 .font(.system(size: 9.5))
@@ -309,7 +255,7 @@ struct CanonicalModelAnalyticsCard: View {
                             Spacer(minLength: 4)
 
                             HStack(spacing: 4) {
-                                Text("\(src.tokensText) (\(String(format: "%.0f%%", src.shareOfModelPercent)))")
+                                Text(src.tokensText)
                                     .foregroundStyle(SettingsDemoTokens.text2)
                                 if let cost = src.costText {
                                     Text(cost)
@@ -376,7 +322,7 @@ struct CanonicalModelAnalyticsCard: View {
     private var emptyModelsPlaceholder: some View {
         HStack {
             Spacer()
-            Text("该周期暂无模型消耗数据")
+            Text("暂无模型消耗数据")
                 .font(.system(size: 12))
                 .foregroundStyle(SettingsDemoTokens.text3)
             Spacer()

@@ -214,13 +214,13 @@ C070 前工作台多处数值为估算 (今日逐小时固定按 42/18/40 拆输
 
 - **定稿来源**：2026-12-25 交互原型（`local/token-card-redesign-demo.html`）确认：从菜单栏 Token 用量卡移出的模型用量排行不再以第二张独立卡片堆叠，而是与本页既有 `CanonicalModelAnalyticsCard` 融合升级，同时将底部 12 行纵向探针卡片大幅精简。
 - **L1 黄金双栏融合（`AgentUsageWorkbenchView` + `CanonicalModelAnalyticsCard` + `TimelineChartCard`）**：
-  - 4 格核心 KPI 下方改为首屏双栏主区（左 ~58% `TimelineChartCard`，右 ~42% 升级版 `CanonicalModelAnalyticsCard`「模型用量排行」），无需滚动即可同屏对照趋势与模型排行；
+  - 4 格核心 KPI 下方改为首屏等高双栏主区（左 ~57% `TimelineChartCard` 决定行高，右 ~43% 升级版 `CanonicalModelAnalyticsCard`「模型用量排行」严格锁定同高并采用内部垂直滚动，避免「展开全部」或展开多渠道撑破双栏结构），无需滚动外页即可同屏对照趋势与模型排行；
   - `TimelineChartCard` 头部工具条在双栏宽度下采用紧凑双行排布（第一行：标题 + 缩放 + 折线/面积；第二行：4 维度分段器），确保 980–1000pt 窗口宽度下零截断、零挤压；
-  - 「模型用量排行」卡新增周期切换 `WorkbenchModelRankingPeriod`（`同步上方` / `本月` / `近 3 月` / `近 6 月`），在不改动 `AnalyticsTimeRange.allCases`（守护 `PanelParityHarness` 与 Windows 双端对拍）的前提下，通过 `WorkbenchAnalytics.modelRanking(artifact:period:globalRange:)` 完整承接原 Token 卡的月度/多月排行能力（真实读取 `dailyModels` / `monthModels`，旧 artifact 缺明细时按 `modelMonths` 退化展示纯 Token 排行且不估算费用）；
-  - 排行行升级为「名次徽章（#1/#2/#3 主题色阶）+ 18pt 品牌徽章 + 模型名 + 内联多渠道展开按钮 + 份额色条 + Token/占比/费用」，保留「合并视图 / 原始渠道」切换与多渠道来源树下钻，默认展示前 5 项并提供「展开全部 / 收起」。
+  - 「模型用量排行」卡仅保留 `WorkbenchModelRankingPeriod` 三档独立周期（`本月` / `近 3 月` / `近 6 月`，不含「同步上方」），在不改动 `AnalyticsTimeRange.allCases`（守护 `PanelParityHarness` 与 Windows 双端对拍）的前提下，通过 `WorkbenchAnalytics.modelRanking(artifact:period:)` 完整承接原 Token 卡的月度/多月排行能力（真实读取 `monthModels`，旧 artifact 缺明细时按 `modelMonths` 退化展示纯 Token 排行且不估算费用）；
+  - 去除冗余次要徽章与描述（如卡头「N 款」胶囊与「渠道」字样），排行行以「名次徽章（#1/#2/#3 主题色阶）+ 18pt 品牌徽章 + 模型名 + 极简多渠道计数指示 + 份额色条 + Token/占比/费用」自解释，点击多渠道行在固定高度滚动区内直接展开/收起来源树，保留「合并 / 原始」切换。
 - **S3 折叠摘要条（`SessionProbeCompactFooter`）**：
-  - 取代原 12 行纵向 `FluentRow` 探针列表（~560pt → 收起态 ~48pt / 展开态 ~170pt）；
-  - 常态收起为单行摘要栏：状态灯 + 汇总文案（如 `采集探针正常 · N 个来源就绪`）+ 至多 6 个就绪来源的 18pt 叠层品牌图标 + `Rust Collector 可用 · 仅本机分析` + `展开 N 项 ▾` 与 `重新检查` 按钮；
+  - 取代原 12 行纵向 `FluentRow` 探针列表（~560pt → 收起态 ~44pt / 展开态 ~165pt）；
+  - 常态收起为极简单行摘要栏：状态灯 + `会话来源` + 至多 6 个就绪来源的 18pt 叠层品牌图标 + 紧凑比例 `N/M` + `详情 ▾` 与 `重新检查` 按钮（不堆砌冗余次要描述）；
   - 任一探针为未授权、Rust Collector 不可用或存在可见告警时，自动高亮琥珀提示并自动展开，不掩盖异常；
   - 展开后在分隔线下方以 **3 列紧凑微格矩阵**展示全部会话源（保留未安装置灰项，含 18pt 品牌图标、来源名与状态点/状态词），并附告警条。
 - **平台范围**：仅 macOS（由 `T55` 交付）；Windows 端继续保留原有单列布局与双端对拍契约（差异登记 `docs/devel/todo/future.md` `TD-018`）。

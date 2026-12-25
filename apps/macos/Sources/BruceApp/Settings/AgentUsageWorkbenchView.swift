@@ -11,8 +11,8 @@ struct AgentUsageWorkbenchView: View {
     @Environment(\.motionSuppressed) private var motionSuppressed
 
     @State private var timeRange: AnalyticsTimeRange = .sevenDays
-    /// T55 L1: 「模型用量排行」独立周期切片, 默认跟随顶栏全局范围.
-    @State private var rankingPeriod: WorkbenchModelRankingPeriod = .followGlobal
+    /// T55 L1: 「模型用量排行」独立周期切片 (本月 / 近 3 月 / 近 6 月).
+    @State private var rankingPeriod: WorkbenchModelRankingPeriod = .thisMonth
     /// T55 S3: 底部会话探针展开状态 (默认收起为单行摘要条; 遇异常自动展开).
     @State private var probesExpanded: Bool = false
     @State private var exportMessage: String? = nil
@@ -20,7 +20,7 @@ struct AgentUsageWorkbenchView: View {
 
     var body: some View {
         let snapshot = model.analyticsSnapshot(range: timeRange)
-        let rankedModels = model.analyticsModelRanking(period: rankingPeriod, globalRange: timeRange)
+        let rankedModels = model.analyticsModelRanking(period: rankingPeriod)
 
         return VStack(alignment: .leading, spacing: 14) {
             // 顶部时间切片与导出工具条
@@ -29,7 +29,7 @@ struct AgentUsageWorkbenchView: View {
             // 4 格核心 KPI 磁贴
             kpiTilesGrid(snapshot.kpi)
 
-            // T55 L1 黄金双栏主区: 左 57% 时序趋势 + 右 43% 融合模型用量排行
+            // T55 L1 黄金双栏主区: 左 57% 时序趋势决定行高, 右 43% 模型用量排行严格等高内滚动
             DualColumnSplitLayout(leftRatio: 0.57, spacing: 12) {
                 TimelineChartCard(
                     points: snapshot.timeline.points,
@@ -43,8 +43,7 @@ struct AgentUsageWorkbenchView: View {
 
                 CanonicalModelAnalyticsCard(
                     canonicalModels: rankedModels,
-                    rankingPeriod: $rankingPeriod,
-                    compactColumn: true
+                    rankingPeriod: $rankingPeriod
                 )
             }
 
@@ -202,25 +201,23 @@ struct AgentUsageWorkbenchView: View {
         let isExpanded = probesExpanded || hasIssues
 
         let summaryHeadline: String = if !rustAvailable {
-            "采集探针：Rust Collector 不可用"
+            "Collector 不可用"
         } else if !unauthorizedProbes.isEmpty {
-            "采集探针：\(unauthorizedProbes.count) 项未授权需处理"
+            "\(unauthorizedProbes.count) 项未授权"
         } else if !warnings.isEmpty {
-            "采集探针：\(warnings.count) 条采集告警"
-        } else if sessionProbes.isEmpty {
-            "会话来源与采集探针 · 尚未检查"
+            "\(warnings.count) 条告警"
         } else {
-            "采集探针正常 · \(readyProbes.count) 个来源就绪"
+            "会话来源"
         }
 
         return FluentCard {
             VStack(alignment: .leading, spacing: 0) {
-                // 单行折叠摘要条
+                // 单行折叠摘要条 (去除冗余次要描述, 让图标与计数自解释)
                 HStack(spacing: 10) {
                     FluentStatusDot(level: hasIssues ? .warn : .ok)
 
                     Text(summaryHeadline)
-                        .font(.system(size: 12, weight: .semibold))
+                        .font(.system(size: 12.5, weight: .semibold))
                         .foregroundStyle(hasIssues ? SettingsDemoTokens.warn : SettingsDemoTokens.text)
                         .lineLimit(1)
 
@@ -237,10 +234,11 @@ struct AgentUsageWorkbenchView: View {
                         .accessibilityHidden(true)
                     }
 
-                    Text("\(rustAvailable ? "Rust Collector 可用" : "采集器待就绪") · 仅本机分析")
-                        .font(.system(size: 10.5))
-                        .foregroundStyle(SettingsDemoTokens.text3)
-                        .lineLimit(1)
+                    if !sessionProbes.isEmpty {
+                        Text("\(readyProbes.count)/\(sessionProbes.count)")
+                            .font(.system(size: 11, design: .monospaced))
+                            .foregroundStyle(SettingsDemoTokens.text2)
+                    }
 
                     Spacer(minLength: 6)
 
@@ -256,14 +254,14 @@ struct AgentUsageWorkbenchView: View {
                             }
                         } label: {
                             HStack(spacing: 3) {
-                                Text(isExpanded ? "收起明细" : "展开 \(sessionProbes.count) 项")
+                                Text(isExpanded ? "收起" : "详情")
                                 Image(systemName: isExpanded ? "chevron.up" : "chevron.down")
                                     .font(.system(size: 9, weight: .semibold))
                             }
                         }
                         .fluentButton()
                         .disabled(hasIssues)
-                        .help(hasIssues ? "存在异常探针时自动保持展开" : (isExpanded ? "收起探针列表" : "展开全部会话源"))
+                        .help(hasIssues ? "存在异常时保持展开" : (isExpanded ? "收起会话源" : "展开全部会话源"))
                     }
 
                     Button("重新检查") {
@@ -308,6 +306,10 @@ struct AgentUsageWorkbenchView: View {
                                 in: RoundedRectangle(cornerRadius: 6, style: .continuous)
                             )
                         }
+
+                        Text("仅本机分析")
+                            .font(.system(size: 10.5))
+                            .foregroundStyle(SettingsDemoTokens.text3)
                     }
                     .padding(.horizontal, 14)
                     .padding(.vertical, 10)
@@ -496,7 +498,7 @@ struct AgentUsageWorkbenchView: View {
     }
 }
 
-// MARK: - 比例双栏布局 (不依赖 GeometryReader, 滚动容器内高度零塌陷)
+// MARK: - 等高比例双栏布局 (左列决定行高, 右列严格对齐同高且内滚动, 滚动容器内高度零塌陷)
 
 private struct DualColumnSplitLayout: Layout {
     let leftRatio: CGFloat
@@ -509,10 +511,8 @@ private struct DualColumnSplitLayout: Layout {
         let totalWidth = proposal.width ?? 800
         let usable = max(0, totalWidth - spacing)
         let leftWidth = (usable * leftRatio).rounded(.down)
-        let rightWidth = max(0, usable - leftWidth)
         let leftSize = subviews[0].sizeThatFits(ProposedViewSize(width: leftWidth, height: nil))
-        let rightSize = subviews[1].sizeThatFits(ProposedViewSize(width: rightWidth, height: nil))
-        return CGSize(width: totalWidth, height: max(leftSize.height, rightSize.height))
+        return CGSize(width: totalWidth, height: leftSize.height)
     }
 
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
@@ -523,15 +523,16 @@ private struct DualColumnSplitLayout: Layout {
         let usable = max(0, bounds.width - spacing)
         let leftWidth = (usable * leftRatio).rounded(.down)
         let rightWidth = max(0, usable - leftWidth)
+        let lockedHeight = bounds.height
         subviews[0].place(
             at: CGPoint(x: bounds.minX, y: bounds.minY),
             anchor: .topLeading,
-            proposal: ProposedViewSize(width: leftWidth, height: nil)
+            proposal: ProposedViewSize(width: leftWidth, height: lockedHeight)
         )
         subviews[1].place(
             at: CGPoint(x: bounds.minX + leftWidth + spacing, y: bounds.minY),
             anchor: .topLeading,
-            proposal: ProposedViewSize(width: rightWidth, height: nil)
+            proposal: ProposedViewSize(width: rightWidth, height: lockedHeight)
         )
     }
 }

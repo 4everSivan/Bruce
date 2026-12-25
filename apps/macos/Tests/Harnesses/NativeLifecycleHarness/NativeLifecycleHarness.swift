@@ -1810,8 +1810,8 @@ struct NativeLifecycleHarness {
             contentsOf: macos.appendingPathComponent("Sources/BruceApp/Settings/AgentUsageWorkbenchView.swift"),
             encoding: .utf8
         )
-        try expect(workbench.contains("DualColumnSplitLayout"), "T55: 设置页「模型用量」必须采用 L1 首屏双栏融合布局")
-        try expect(workbench.contains("analyticsModelRanking(period: rankingPeriod"), "T55: 设置页模型排行必须接入独立周期纯函数")
+        try expect(workbench.contains("DualColumnSplitLayout") && workbench.contains("lockedHeight = bounds.height"), "T55: 设置页「模型用量」必须采用左右等高 L1 首屏双栏融合布局")
+        try expect(workbench.contains("analyticsModelRanking(period: rankingPeriod)"), "T55: 设置页模型排行必须接入独立周期纯函数")
         try expect(workbench.contains("probesExpanded || hasIssues"), "T55: S3 会话探针必须常态折叠并在异常时自动展开")
 
         let modelCard = try String(
@@ -1819,8 +1819,12 @@ struct NativeLifecycleHarness {
             encoding: .utf8
         )
         try expect(
-            modelCard.contains("模型用量排行") && modelCard.contains("WorkbenchModelRankingPeriod"),
-            "T55: CanonicalModelAnalyticsCard 必须融合升级为「模型用量排行」并支持多周期切换"
+            modelCard.contains("模型用量排行")
+                && modelCard.contains("WorkbenchModelRankingPeriod")
+                && modelCard.contains("ScrollView(.vertical")
+                && !modelCard.contains("同步上方")
+                && !modelCard.contains("展开全部"),
+            "T55: CanonicalModelAnalyticsCard 必须移除同步上方与撑破高度的展开全部按钮，改为固定等高内滚动"
         )
     }
 }
