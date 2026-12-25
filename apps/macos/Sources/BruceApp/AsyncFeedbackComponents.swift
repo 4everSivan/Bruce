@@ -485,29 +485,27 @@ struct DashboardFloatingToastPill: View {
     }
 
     var body: some View {
-        HStack(spacing: 6) {
+        HStack(spacing: 5) {
             Image(systemName: iconName)
-                .font(.system(size: 11, weight: .semibold))
+                .font(.system(size: 10.5, weight: .semibold))
                 .foregroundStyle(tint)
             Text(notification.message)
-                .font(theme.font(.microStrong, instrument: NothingFont.ui(11, weight: .medium)))
+                .font(theme.font(.microStrong, instrument: NothingFont.ui(10.5, weight: .medium)))
                 .foregroundStyle(theme.primary)
                 .lineLimit(1)
                 .truncationMode(.tail)
         }
-        .padding(.horizontal, 10)
-        .padding(.vertical, 6)
+        .padding(.horizontal, 9)
+        .padding(.vertical, 4)
         .background {
-            ZStack {
-                Capsule().fill(theme.panelFill)
-                Capsule().fill(theme.cardFill)
-            }
+            Capsule().fill(theme.chipFill)
         }
         .overlay {
-            Capsule().strokeBorder(theme.borderStrong, lineWidth: 1)
+            Capsule().strokeBorder(theme.borderStrong, lineWidth: 0.8)
         }
-        .shadow(color: Color.black.opacity(0.18), radius: 8, y: 3)
+        .shadow(color: Color.black.opacity(0.08), radius: 3, y: 1)
         .contentShape(Capsule())
+        .help(notification.message)
         .onTapGesture {
             cancelDismiss()
             onDismiss()

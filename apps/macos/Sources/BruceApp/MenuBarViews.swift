@@ -144,24 +144,6 @@ struct MenuBarDashboardView: View {
                         .allowsHitTesting(false)
                     }
                 }
-                .overlay(alignment: .bottom) {
-                    // C287: 仅手动触发刷新的结果轻量浮层 Toast (0px 布局抖动, 2.4s 自动淡出, 面板隐藏即卸载).
-                    if let toast = model.dashboardToast, model.dashboardPanelVisible {
-                        DashboardFloatingToastPill(
-                            notification: toast,
-                            panelVisible: model.dashboardPanelVisible,
-                            onDismiss: {
-                                withAnimation(motionSuppressed ? nil : .easeOut(duration: 0.18)) {
-                                    model.clearDashboardToast()
-                                }
-                            }
-                        )
-                        .id(toast.id)
-                        .padding(.bottom, 10)
-                        .transition(.move(edge: .bottom).combined(with: .opacity))
-                    }
-                }
-                .animation(motionSuppressed ? nil : .easeOut(duration: 0.2), value: model.dashboardToast?.id)
                 // C232: 与鼠标点击收放对齐 —— 先无动画定位, 再播放唯一一次
                 // 高度动画. 滚动若也参与动画, 滚动目标会随卡片高度逐帧变化,
                 // 与窗口高度动画互相追尾 (快捷键收放抖动).
@@ -817,6 +799,24 @@ struct MenuBarDashboardView: View {
         .padding(.horizontal, 10)
         .padding(.vertical, 8)
         .panelGlassButtonStyle()
+        .overlay(alignment: .center) {
+            // C287: 手动刷新完成提示居中置于底栏左右按钮中间空位, 完全不遮挡卡片内容且零高度抖动.
+            if let toast = model.dashboardToast, model.dashboardPanelVisible {
+                DashboardFloatingToastPill(
+                    notification: toast,
+                    panelVisible: model.dashboardPanelVisible,
+                    onDismiss: {
+                        withAnimation(motionSuppressed ? nil : .easeOut(duration: 0.18)) {
+                            model.clearDashboardToast()
+                        }
+                    }
+                )
+                .id(toast.id)
+                .frame(maxWidth: 204)
+                .transition(.opacity.combined(with: .scale(scale: 0.94)))
+            }
+        }
+        .animation(motionSuppressed ? nil : .easeOut(duration: 0.18), value: model.dashboardToast?.id)
     }
 }
 

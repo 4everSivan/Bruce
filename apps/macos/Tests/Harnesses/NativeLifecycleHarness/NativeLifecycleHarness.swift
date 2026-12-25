@@ -1985,6 +1985,14 @@ struct NativeLifecycleHarness {
             "C287: 软件更新下载与诊断导出必须接入 0.5s/1s ProgressETACalculator"
         )
 
+        let menuBarSrc = try source("Sources/BruceApp/MenuBarViews.swift")
+        let footerSection = menuBarSrc.components(separatedBy: "private var actionFooter:").dropFirst().first ?? ""
+        try expect(
+            footerSection.contains("DashboardFloatingToastPill(")
+                && footerSection.contains(".overlay(alignment: .center)"),
+            "C287: 看板刷新完成提示胶囊必须居中挂在 actionFooter 空位，不遮挡上方卡片"
+        )
+
         let subPane = try source("Sources/BruceApp/SettingsView+SubscriptionPane.swift")
         let genPane = try source("Sources/BruceApp/SettingsView+GeneralPane.swift")
         let welcome = try source("Sources/BruceApp/WelcomeOnboardingView.swift")
