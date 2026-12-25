@@ -10,28 +10,38 @@
   "depends_on": [],
   "handoff": {
     "tested": {
-      "snapshot": "57231f91b307de563b4d0bd84862cd1ababc0b957b6355a4e2542c10f310d978",
-      "run_id": "local-20261225-105139",
-      "checks": "d2b0d0c10f68a39fe29a8f65598daba0dd372c41256df1ad5ee804fea34b3456",
-      "head": "6c1fc91662781bfd587a6956459110b00459e8c2"
+      "snapshot": "2efa704ec3fac082c717edea2bacfe4eb0c51af9d01af13cf2ef86d307186e4f",
+      "run_id": "local-20261225-114630",
+      "checks": "3b5754b11341f2c2355c47352f27dca0b988a7dde001b5eb0815809d84de2a04",
+      "head": "edf4c28f309a638d8c69b8446b4e0bd79af04c43"
     },
-    "next_action": "等待用户验收确认（可按需构建安装 /Applications/Bruce.app 真机查看后再收口 T55 并合入主分支）",
+    "next_action": "已按用户指令合入本地 main（不重新打包），待用户确认验收后收口 T55 completed，并按清单确认是否清理 local/ 下本批临时与打包产物",
     "blockers": [],
     "unverified": [
-      "尚未执行 Universal 2 构建与 /Applications/Bruce.app 真机 GUI 安装核验（Space Grotesk 真实字形、热力图悬停浮泡边界与 A1 波浪/脉动真机观感、设置页 L1 双栏与 S3 折叠摘要条真机尺寸适配），待用户确认是否构建安装验收"
+      "按用户「不打包」要求，r4 两项修复（时序趋势窄双栏多行图例/X轴防裁切防碰撞/B级Y轴 + 热力图四边 3.5pt edgeInset 防首末列描边裁切）已通过全量自动化测试与源码守卫，尚未打新包真机目视复检"
     ],
     "ruled_out": [
-      "原生深色 Lv.0 静默底色与 Lv.5 熔岩底色对比度不足 4.5:1 — 经 Node 逐档 WCAG 核验将 Lv.0 bot 调至 #929AAD (4.75:1)、Lv.5 bot 调至 #FF665A (4.65:1)，DashboardGlassSurfaceHarness 13/13 全绿",
-      "AnalyticsTimeRange 扩充破坏 Windows 双端对拍 — 改为独立 WorkbenchModelRankingPeriod 与 WorkbenchAnalytics.modelRanking，PanelParityHarness 与 Windows 黄金对拍全绿"
+      "原生深色 Lv.0 静默底色与 Lv.5 熔岩底色对比度不足 4.5:1 — 调至 #929AAD (4.75:1) 与 #FF665A (4.65:1) 后 DashboardGlassSurfaceHarness 13/13 全绿",
+      "AnalyticsTimeRange 扩充破坏 Windows 双端对拍 — 改为独立 WorkbenchModelRankingPeriod，PanelParityHarness 与 Windows 黄金对拍全绿",
+      "移除 S3 折叠条「仅本机分析」触发 UT-settings_copy-002 — 将「仅本机分析」下沉至 S3 展开态底部隐私注脚，Node 契约 36/36 全绿",
+      "macOS 26 / 外接鼠标原生 legacy 粗滚动条占宽 17pt 引发抖动 — SlimRankingScrollBridge 永久压制原生 scroller 并用右侧 14pt 留白槽内 3.5pt 悬浮胶囊仅悬停淡入",
+      "窄双栏时序趋势图例裁切与 X 轴峰值胶囊碰撞溢出 — 改为 WrappingFlowLayout 折行图例 + 呈现层边缘锚定防碰撞 displayedXAxisTicks + B 级紧凑 Y 轴，不改动跨端对拍函数",
+      "UsageHeroCard 外层 .clipped() 裁切热力图首末列悬停描边 — HeatmapGridLayout 与 HeatmapLayerView 新增四边对称 3.5pt edgeInset 并收敛今日脉动至 1.70x"
     ],
     "pending_decisions": [
-      "是否立即构建安装 /Applications/Bruce.app 供真机验收，或直接确认验收并收口 T55 / 合入 main"
+      "确认是否收口 T55 completed（如接受 r4 未打新包缺口或后续打包复检后收口）",
+      "确认待清理的 local/ 内本批临时文件与打包产物清单"
     ],
     "checkpoint": {
       "branch": "feat/T55-token-card-workbench-redesign",
-      "head": "6c1fc91662781bfd587a6956459110b00459e8c2",
-      "snapshot": "57231f91b307de563b4d0bd84862cd1ababc0b957b6355a4e2542c10f310d978"
-    }
+      "head": "edf4c28f309a638d8c69b8446b4e0bd79af04c43",
+      "snapshot": "2efa704ec3fac082c717edea2bacfe4eb0c51af9d01af13cf2ef86d307186e4f"
+    },
+    "retired_run_ids": [
+      "local-20261225-105139",
+      "local-20261225-111330",
+      "local-20261225-112600"
+    ]
   },
   "target": {
     "module": "apps/macos（BruceGlassSurfaceCore 非 Nothing 主题升温色板与 Space Grotesk 字阶；BruceAppCore 热力图明细与模型排行多周期纯逻辑；BruceApp UsageHeroCard / MenuBarViews / ThemeSpec / AgentUsageWorkbenchView / CanonicalModelAnalyticsCard / TimelineChartCard；DashboardGlassSurfaceHarness / PanelViewModelHarness / NativeLifecycleHarness）",
@@ -109,7 +119,7 @@
   ],
   "acceptance": {
     "result": null,
-    "run_id": "local-20261225-111330",
+    "run_id": "local-20261225-114630",
     "user_quote": "",
     "signoff": "",
     "signoff_run_id": "",
@@ -119,30 +129,30 @@
         "item": "非 Nothing Space Grotesk、H1 双栏无眉标、T1 5 档升温色板对比度与 Nothing 基线锁定",
         "true_if": "DashboardGlassSurfaceHarness 断言原生/石墨/松绿深浅全部 6 档（Lv.0–5）升温色板均为固定 sRGB、满足高对比度且按 UsageTier 精确映射，Nothing heroThermal 为 nil 且静止基线零回归；NativeLifecycleHarness 守卫看板视图零主题名分支、UsageHeroCard 移除卡内模型排行与按月点击并保留 Nothing 双层 heroGlow 参数；Space Grotesk 大数字与 H1 右侧双行正常渲染且双模式无左上「今日消耗」眉标",
         "false_if": "任一主题出现视图硬编码分支、升温色对比度不达标、Nothing 外观变化、卡内残留模型排行或按月仍可点击",
-        "evidence": "2026-12-25 r2 实测（local/verify-T55-r2.log）：DashboardGlassSurfaceHarness 13/13 通过，断言原生/石墨/松绿深浅全部 6 档（Lv.0–5）升温色均为固定 sRGB、对各自卡片底色对比度均 ≥ 4.5:1、精确对齐 UsageTier 边界、Nothing heroThermal == nil 且静止基线零回归；NativeLifecycleHarness 32/32 通过，锁定看板视图零主题名分支、UsageHeroCard 无「今日消耗」/modelUsageSection/按月点击联动并保留 Nothing 双层 heroGlow 参数。",
+        "evidence": "2026-12-25 r4 实测（edf4c28f，run_id local-20261225-114630）：DashboardGlassSurfaceHarness 13/13 通过，断言原生/石墨/松绿深浅全部 6 档（Lv.0–5）升温色均为固定 sRGB、对各自卡片底色对比度均 ≥ 4.5:1、精确对齐 UsageTier 边界、Nothing heroThermal == nil 且静止基线零回归；NativeLifecycleHarness 32/32 通过，锁定看板视图零主题名分支、UsageHeroCard 无「今日消耗」/modelUsageSection/按月点击联动并保留 Nothing 双层 heroGlow 参数。",
         "result": true
       },
       {
         "rule": "design/03 规则 15 用量热力图图层承载与交互动效",
         "item": "热力图当日真实明细聚合、P1 悬停详情浮泡与 A1 轻动效门控",
-        "true_if": "PanelViewModelHarness 验证 makeUsageHeatmap 真实聚合每日 input/output/cacheRead/cacheHitRateText/costText（缺定价为 nil 不估算）；UsageHeroCard 仍保持单 CALayer 宿主且 Views/ 零 SwiftUI repeatForever，HeatmapLayerView 支持 NSTrackingArea 悬停回调、P1 防裁切浮泡与图例联动高亮，A1 波浪入场与今日脉动受 panelVisible && !motionSuppressed 门控并在隐藏或关闭动效时清空动画",
-        "false_if": "热力图退回逐格 SwiftUI 视图、引入 SwiftUI repeatForever、明细字段估算或缺失、隐藏/禁用动效时仍残留动画",
-        "evidence": "2026-12-25 r2 实测（local/verify-T55-r2.log）：PanelViewModelHarness 全部通过（含 usageHeatmapPopulatesDailyDetailsAndCost，验证每日原始输入扣除缓存、命中率与 dailyModels 真实费用汇总，未定价与缺拆分严格为 nil 不估算）；NativeLifecycleHarness 32/32 通过，锁定单 HeatmapLayerView（CALayer）+ NSTrackingArea、Views/ 零 SwiftUI repeatForever、A1 波浪入场/今日脉动门控；P1 浮泡已移除多余 Lv.X 次要标签。",
+        "true_if": "PanelViewModelHarness 验证 makeUsageHeatmap 真实聚合每日 input/output/cacheRead/cacheHitRateText/costText（缺定价为 nil 不估算）；UsageHeroCard 仍保持单 CALayer 宿主且 Views/ 零 SwiftUI repeatForever，HeatmapLayerView 支持 NSTrackingArea 悬停回调、P1 防裁切浮泡与图例联动高亮，四边预留对称安全留白防首末列悬停描边被裁切，A1 波浪入场与今日脉动受 panelVisible && !motionSuppressed 门控并在隐藏或关闭动效时清空动画",
+        "false_if": "热力图退回逐格 SwiftUI 视图、引入 SwiftUI repeatForever、明细字段估算或缺失、首末列悬停描边被裁切、隐藏/禁用动效时仍残留动画",
+        "evidence": "2026-12-25 r4 实测（edf4c28f，run_id local-20261225-114630）：PanelViewModelHarness 全部通过（含 usageHeatmapPopulatesDailyDetailsAndCost，验证每日原始输入扣除缓存、命中率与 dailyModels 真实费用汇总，未定价与缺拆分严格为 nil 不估算）；NativeLifecycleHarness 32/32 通过，锁定单 HeatmapLayerView（CALayer）+ NSTrackingArea + 四边 3.5pt edgeInset 防首末列悬停描边/今日光环裁切、Views/ 零 SwiftUI repeatForever、A1 波浪入场/今日脉动门控；P1 浮泡已移除多余 Lv.X 次要标签。",
         "result": true
       },
       {
         "rule": "design/06 §4.4 模型用量排行双栏融合与探针折叠摘要（L1 + S3）",
-        "item": "设置页 L1 等高双栏融合模型排行与 S3 折叠探针摘要",
-        "true_if": "PanelViewModelHarness 验证 WorkbenchAnalytics.modelRanking 覆盖本月/近3月/近6月（不含同步上方，含 monthModels 真实计价与旧 artifact modelMonths 退化）且 PanelParityHarness 与 Windows 黄金对拍全绿；AgentUsageWorkbenchView 实现左时序趋势定高、右模型用量排行严格等高内滚动（移除展开全部撑破结构问题）与去噪 S3 折叠摘要条，且 MenuBarViews 三处 UsageHeroCard 均接入「模型排行 →」深链",
-        "false_if": "破坏 AnalyticsTimeRange.allCases 双端对拍、残留同步上方或展开全部破坏双栏高度、探针仍为 12 行纵向长列表或异常态未自动展开",
-        "evidence": "2026-12-25 r2 实测（local/verify-T55-r2.log）：PanelViewModelHarness 验证 WorkbenchModelRankingPeriod.allCases == [.thisMonth, .threeMonths, .sixMonths] 与跨源归并/退化；PanelParityHarness 与 Windows 黄金对拍全绿；NativeLifecycleHarness 32/32 锁定 DualColumnSplitLayout 左右等高 lockedHeight、CanonicalModelAnalyticsCard 内置 ScrollView 且无「同步上方」「展开全部」、S3 probesExpanded || hasIssues 折叠探针与三处深链；UT-settings_copy 3/3 全绿。",
+        "item": "设置页 L1 等高双栏融合模型排行、窄双栏时序趋势防裁切、零抖动极细悬停滚动条与 S3 折叠探针摘要",
+        "true_if": "PanelViewModelHarness 验证 WorkbenchAnalytics.modelRanking 覆盖本月/近3月/近6月（不含同步上方，含 monthModels 真实计价与旧 artifact modelMonths 退化）且 PanelParityHarness 与 Windows 黄金对拍全绿；AgentUsageWorkbenchView 实现左时序趋势定高（窄双栏多行折行图例、B 级紧凑 Y 轴、边缘防裁切防碰撞 X 轴刻度与恒高底部摘要条）、右模型用量排行严格等高内滚动（永久压制原生粗滚动条并改为悬停显隐的极细悬浮滚动条，显隐零抖动伸缩；移除展开全部撑破结构问题）与去噪 S3 折叠摘要条，且 MenuBarViews 三处 UsageHeroCard 均接入「模型排行 →」深链",
+        "false_if": "破坏 AnalyticsTimeRange.allCases 双端对拍、时序趋势图例或 X 轴峰值胶囊被裁切重叠、残留原生粗滚动条或悬停显隐引起卡片抖动伸缩、残留同步上方或展开全部破坏双栏高度、探针仍为 12 行纵向长列表或异常态未自动展开",
+        "evidence": "2026-12-25 r4 实测（edf4c28f，run_id local-20261225-114630）：PanelViewModelHarness 验证 WorkbenchModelRankingPeriod.allCases == [.thisMonth, .threeMonths, .sixMonths] 与跨源归并/退化；PanelParityHarness 与 Windows 黄金对拍全绿；NativeLifecycleHarness 32/32 锁定 DualColumnSplitLayout 左右等高 lockedHeight、TimelineChartCard 多行 WrappingFlowLayout 图例/边缘锚定防碰撞 displayedXAxisTicks/B 级紧凑 Y 轴、CanonicalModelAnalyticsCard 压制原生 scroller（scrollerStyle = .overlay / hasVerticalScroller = false / .scrollIndicators(.hidden) / 零 Timer）并挂载悬停显隐 SlimOverlayScrollbar 且无「同步上方」「展开全部」、S3 probesExpanded || hasIssues 折叠探针与三处深链；UT-settings_copy 3/3 全绿。",
         "result": true
       },
       {
         "item": "全量测试",
         "true_if": "zsh scripts/verify-local.sh 全部通过（Exit 0），含新增与既有 XCTest / Rust / Node 契约检查",
         "false_if": "存在任何构建、单测、clippy 或门禁脚本失败",
-        "evidence": "2026-12-25 r2 实测（local/verify-T55-r2.log）：zsh scripts/verify-local.sh 退出码 0（Python 资产门禁 7 项自检通过，Rust workspace fmt/test/clippy 全绿，Windows 语法与权限全绿，Collector fixture 53 文件零敏感项，Swift build 与全部 20 个 XCTest 套件含 DashboardGlassSurfaceHarness 13/13、PanelViewModelHarness 76+2、NativeLifecycleHarness 32/32、BruceOnboardingCore 188/188 全绿，Widget/品牌/价卡/总账/官网同步通过，顶层 Node 契约 36/36 全绿）；Universal 2 测试包构建安装与 smoke 全过（local/build-T55-r2.log，PID 33489）。",
+        "evidence": "2026-12-25 r4 实测（edf4c28f，run_id local-20261225-114630）：zsh scripts/verify-local.sh 退出码 0（Python 资产门禁 7 项自检通过，Rust workspace fmt/test/clippy 全绿，Windows 语法与权限全绿，Collector fixture 53 文件零敏感项，Swift build 与全部 20 个 XCTest 套件含 DashboardGlassSurfaceHarness 13/13、PanelViewModelHarness 76+2、NativeLifecycleHarness 32/32、BruceOnboardingCore 188/188 全绿，Widget/品牌/价卡/总账/官网同步通过，顶层 Node 契约 36/36 全绿）；按用户指令本轮未重新打包。",
         "result": true
       }
     ]
