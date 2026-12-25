@@ -176,7 +176,7 @@
       "topic": "SystemOverview"
     },
     "C288": {
-      "status": "verified",
+      "status": "closed",
       "title": "macOS 设置页「订阅服务」左右分栏改版、出口校验整合与账号配置页重构",
       "version": "0.21.0",
       "branch": "fix/C288-macos-subscription-settings-redesign",

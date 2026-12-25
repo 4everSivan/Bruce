@@ -5,7 +5,7 @@
   "version": "0.21.0",
   "created": "2026-12-25",
   "type": "Enhancement",
-  "status": "verified",
+  "status": "closed",
   "branch": "fix/C288-macos-subscription-settings-redesign",
   "is_hotfix": false,
   "handoff": {
@@ -154,28 +154,27 @@
     ]
   },
   "sync": {
-    "design_pinned": false,
-    "commit": "",
+    "design_pinned": true,
+    "commit": "421d389d3c3e2a6adb67069d49e98932ddb92bfa",
     "tag": ""
   },
   "seal": {
     "contract": 1,
-    "status": "verified",
+    "status": "closed",
     "at": "2026-12-25",
     "rejections": 0,
-    "digest": "570e45827df3ac694c839813172a55074c3c568cdfbb1a244429a323648376f7"
+    "digest": "f76dad119f39d88c8fe5f3fa9bbb9039b3ca16d19f39ae0da3ed5e0fe0d16ded"
   },
   "gate": {
     "tool": "adflow-verify",
     "version": "1.11.0",
     "ran_at": "2026-12-25",
     "exit_code": 0,
-    "from_status": "in_progress",
-    "target_status": "verified",
+    "from_status": "verified",
+    "target_status": "closed",
     "signed_quote": "确认验收，合并到主分支，清理掉打包构建产生的所有缓存和临时文件以及demo，最后提交",
     "signed_rejection_count": 0,
-    "input_digest": "210f7b39ad41adfae6ae99d24612f8e2f7bc7da3d684bf88988acf0cea589eea",
-    "snapshot": "47e243ea02bade30f893eed63284da697165c7714ab22d13cf968c0372d079e1"
-  },
-  "owner": "antigravity"
+    "input_digest": "7ae1809213caf6d665f905f8a38e19106a084cd45e0a5483eb5457a354a834a8",
+    "snapshot": "00b0a37baf599f0458170cca27f7df50a38bc7eec6869ee2da7e03d7e790beef"
+  }
 }
