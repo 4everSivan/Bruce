@@ -489,7 +489,7 @@ extension SettingsView {
         let egress = egressState(for: id)
 
         return VStack(alignment: .leading, spacing: 13) {
-            // 顶栏: 左纯净图标+名称; 右 [校验] [删除] | [出口路线胶囊] [开关]
+            // 顶栏: 左纯净图标+名称; 右 [校验] [删除] | [出口路线胶囊]
             HStack(spacing: 10) {
                 HStack(spacing: 10) {
                     ProviderBrandBadge(providerID: id.rawValue, name: id.displayName, size: 28)
@@ -502,7 +502,7 @@ extension SettingsView {
 
                 Spacer(minLength: 8)
 
-                HStack(spacing: 4) {
+                HStack(spacing: 3) {
                     if hasAccounts {
                         if busy {
                             ProgressView()
@@ -512,7 +512,7 @@ extension SettingsView {
                         } else {
                             FluentGhostIconButton(
                                 systemName: "checkmark.seal",
-                                iconSize: 14,
+                                iconSize: 13,
                                 helpText: "校验凭据",
                                 accessibilityLabelText: "校验 \(id.displayName) 凭据"
                             ) {
@@ -523,7 +523,7 @@ extension SettingsView {
 
                     FluentGhostIconButton(
                         systemName: "trash",
-                        iconSize: 14,
+                        iconSize: 13,
                         isDestructive: true,
                         isDisabled: busy,
                         helpText: "移除服务",
@@ -535,27 +535,12 @@ extension SettingsView {
                     Rectangle()
                         .fill(SettingsDemoTokens.separator)
                         .frame(width: 1, height: 14)
-                        .padding(.horizontal, 4)
+                        .padding(.leading, 3).padding(.trailing, 8)
 
-                    HStack(spacing: 8) {
-                        serviceRouteCapsule(for: id, egressState: egress)
-                        subscriptionEnabledToggle(id)
-                    }
+                    serviceRouteCapsule(for: id, egressState: egress)
                 }
             }
             .padding(.bottom, 12)
-            .optimisticRowFeedback(
-                failure: subscriptionToggleFailures[id],
-                onRetry: {
-                    let target = subscriptionToggleRetryTargets[id]
-                        ?? !(model.subscriptionProviders[id]?.enabled ?? false)
-                    performOptimisticSubscriptionToggle(id, enabled: target)
-                },
-                onDismiss: {
-                    subscriptionToggleFailures.removeValue(forKey: id)
-                    subscriptionToggleRetryTargets.removeValue(forKey: id)
-                }
-            )
             .overlay(alignment: .bottom) {
                 SettingsDemoTokens.separator.frame(height: 1)
             }
@@ -649,23 +634,23 @@ extension SettingsView {
         } label: {
             HStack(spacing: 4) {
                 if let code = boundCode {
-                    // 顶栏胶囊已选国家时仅展示纯净 14pt 圆形国旗 + ▾（不显示国家文字、不叠感叹号）
-                    EgressCircularFlagView(countryCode: code, diameter: 14)
+                    // 顶栏胶囊已选国家时仅展示纯净 16pt 同心圆形国旗 + ▾（不显示国家文字、不叠感叹号）
+                    EgressCircularFlagView(countryCode: code, diameter: 16)
                 } else {
                     Image(systemName: "globe")
-                        .font(.system(size: 11))
+                        .font(.system(size: 11.5))
                         .foregroundStyle(SettingsDemoTokens.text2)
                     Text("直连")
-                        .font(.system(size: 11, weight: .medium))
+                        .font(.system(size: 11.5, weight: .medium))
                         .foregroundStyle(SettingsDemoTokens.text2)
                 }
                 Image(systemName: "chevron.down")
                     .font(.system(size: 8.5, weight: .semibold))
                     .foregroundStyle(SettingsDemoTokens.text2.opacity(0.75))
             }
-            .padding(.leading, boundCode != nil ? 4 : 6)
-            .padding(.trailing, 6)
-            .frame(height: 22)
+            .padding(.leading, boundCode != nil ? 4 : 8)
+            .padding(.trailing, 7)
+            .frame(height: 24)
             .background(SettingsDemoTokens.window)
             .clipShape(Capsule())
             .overlay(
@@ -1102,55 +1087,6 @@ extension SettingsView {
             persistedResult: group.lastTestResult,
             port: group.proxyPort
         ).isFailed
-    }
-
-    // MARK: - 启用开关 (C287 乐观更新保留)
-
-    func subscriptionEnabledToggle(_ id: SubscriptionProviderID) -> some View {
-        let configured = model.subscriptionCredentialConfigured[id] ?? false
-        let binding = Binding<Bool>(
-            get: {
-                subscriptionToggleOverrides[id]
-                    ?? (model.subscriptionProviders[id]?.enabled ?? false)
-            },
-            set: { enabled in
-                performOptimisticSubscriptionToggle(id, enabled: enabled)
-            }
-        )
-        return Toggle("", isOn: binding)
-            .labelsHidden()
-            .controlSize(.small)
-            .disabled(!configured)
-            .accessibilityLabel("\(id.displayName) 启用开关")
-    }
-
-    private func performOptimisticSubscriptionToggle(
-        _ id: SubscriptionProviderID,
-        enabled: Bool
-    ) {
-        subscriptionToggleOverrides[id] = enabled
-        subscriptionToggleFailures.removeValue(forKey: id)
-        Task { @MainActor in
-            await Task.yield()
-            let result = coordinator.setSubscriptionProviderEnabledResult(
-                id,
-                enabled,
-                postErrorToModel: false
-            )
-            subscriptionToggleOverrides.removeValue(forKey: id)
-            switch result {
-            case .success:
-                subscriptionToggleRetryTargets.removeValue(forKey: id)
-                subscriptionToggleFailures.removeValue(forKey: id)
-            case .failure(let error):
-                let nextGen = (subscriptionToggleFailures[id]?.shakeGeneration ?? 0) + 1
-                subscriptionToggleRetryTargets[id] = enabled
-                subscriptionToggleFailures[id] = OptimisticRowFailure(
-                    reason: error.reason,
-                    shakeGeneration: nextGen
-                )
-            }
-        }
     }
 
     // MARK: - 弹窗入口与配置保存 (C288 新增 / 编辑账号双态)

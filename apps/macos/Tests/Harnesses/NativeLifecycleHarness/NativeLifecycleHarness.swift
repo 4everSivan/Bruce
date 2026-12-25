@@ -2010,10 +2010,10 @@ struct NativeLifecycleHarness {
         let genPane = try source("Sources/BruceApp/SettingsView+GeneralPane.swift")
         let welcome = try source("Sources/BruceApp/WelcomeOnboardingView.swift")
         try expect(
-            subPane.contains(".optimisticRowFeedback(")
+            !subPane.contains("subscriptionEnabledToggle")
                 && genPane.contains(".optimisticRowFeedback(")
                 && welcome.contains(".optimisticRowFeedback("),
-            "C287: 选择性高成功率开关与导入行必须接入 optimisticRowFeedback (6px 轻抖 + 原地重试)"
+            "C287/C291: 订阅顶栏移除启用勾选框，通用页开关与引导导入行必须保留 optimisticRowFeedback"
         )
     }
 }

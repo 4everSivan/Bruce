@@ -51,10 +51,7 @@ struct SettingsView: View {
     @State var diagnosticExportActive = false
     @State var diagnosticExportETACalculator = ProgressETACalculator()
     @State var diagnosticExportTickTask: Task<Void, Never>?
-    /// 通用页 / 订阅页乐观更新行级失败反馈 (C287: 6px 水平轻抖 + 原地重试)
-    @State var subscriptionToggleOverrides: [SubscriptionProviderID: Bool] = [:]
-    @State var subscriptionToggleFailures: [SubscriptionProviderID: OptimisticRowFailure] = [:]
-    @State var subscriptionToggleRetryTargets: [SubscriptionProviderID: Bool] = [:]
+    /// 通用页乐观更新行级失败反馈 (C287: 6px 水平轻抖 + 原地重试)
     @State var launchAtLoginOptimistic: Bool?
     @State var launchAtLoginFailure: OptimisticRowFailure?
     @State var launchAtLoginRetryTarget: Bool?
