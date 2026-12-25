@@ -5,7 +5,7 @@
   "version": "0.21.0",
   "created": "2026-12-25",
   "type": "Enhancement",
-  "status": "verified",
+  "status": "closed",
   "branch": "fix/C287-frontend-async-feedback-patterns",
   "is_hotfix": false,
   "handoff": {
@@ -130,27 +130,26 @@
   },
   "sync": {
     "design_pinned": false,
-    "commit": "",
+    "commit": "ba495ae83bcfa9984cf5fb6c9a4872616c68d28d",
     "tag": ""
   },
   "seal": {
     "contract": 1,
-    "status": "verified",
+    "status": "closed",
     "at": "2026-12-25",
     "rejections": 0,
-    "digest": "b6cb05d6d6240f124e4910f65e3154b0541da1e4bf7ebb3756d8c3204b8430b9"
+    "digest": "8734be5b06741190df2fe7bbc596ef30b018544bb3f6262343955b1b56fa9d20"
   },
   "gate": {
     "tool": "adflow-verify",
     "version": "1.11.0",
     "ran_at": "2026-12-25",
     "exit_code": 0,
-    "from_status": "in_progress",
-    "target_status": "verified",
+    "from_status": "verified",
+    "target_status": "closed",
     "signed_quote": "确认验收合并到本地主分支，并清理分支，清理掉打包产生的所有缓存文件和临时文件，以及demo文件",
     "signed_rejection_count": 0,
-    "input_digest": "857faf756d0c002618da45ca5a40506913695994d02d79b7f3075d0efc5f47d1",
-    "snapshot": "0debb5c6335e6a2411f784f8c25ee26ae997a4fabcc2b4fa0f9d2772c3fc58f2"
-  },
-  "owner": "antigravity"
+    "input_digest": "fe0478753b28694a16a9cbbf009139f819734f7b5c91e389750460c0ba1b9ed3",
+    "snapshot": "3122915072613cb1434c8096a5c674742f61fc570db5486d0738dfed9cc4d94f"
+  }
 }
