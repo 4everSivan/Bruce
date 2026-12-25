@@ -30,7 +30,8 @@
     "SubscriptionQuota": {
       "design_doc": "docs/devel/design/02-订阅额度与凭据安全存储.md",
       "changes": [
-        "C278"
+        "C278",
+        "C288"
       ]
     },
     "TokenUsage": {
@@ -173,6 +174,14 @@
       "branch": "fix/C287-frontend-async-feedback-patterns",
       "file": "docs/devel/change/C287.json",
       "topic": "SystemOverview"
+    },
+    "C288": {
+      "status": "verified",
+      "title": "macOS 设置页「订阅服务」左右分栏改版、出口校验整合与账号配置页重构",
+      "version": "0.21.0",
+      "branch": "fix/C288-macos-subscription-settings-redesign",
+      "file": "docs/devel/change/C288.json",
+      "topic": "SubscriptionQuota"
     }
   }
 }
