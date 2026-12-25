@@ -1,7 +1,7 @@
 {
   "$schema": "adflow-task-index-v1",
   "phase": "Phase 4 - Agent 请求日志与 Antigravity 接入",
-  "updated_at": "2026-12-24",
+  "updated_at": "2026-12-25",
   "milestones": {
     "M1-Windows适配": {
       "title": "Windows 托盘常驻看板与采集链路全量对齐（Tauri 2 / 首版全量 / Rust 视图模型+fixture 对拍）",
@@ -377,7 +377,7 @@
       "depends_on": []
     },
     "T42": {
-      "status": "pending",
+      "status": "cancelled",
       "title": "Ollama 订阅额度 Windows 端接入（配置入口与凭证注入）",
       "version": "0.21.0",
       "branch": "feat/T42-ollama-quota-win",
@@ -506,7 +506,7 @@
       "depends_on": []
     },
     "T54": {
-      "status": "in_progress",
+      "status": "completed",
       "title": "macOS 仪表盘订阅卡接入长按浮出排序并移除设置页订阅排序入口",
       "version": "0.21.0",
       "branch": "feat/T54-dashboard-subscription-reorder-macos",

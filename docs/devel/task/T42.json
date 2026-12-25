@@ -4,7 +4,7 @@
   "title": "Ollama 订阅额度 Windows 端接入（配置入口与凭证注入）",
   "version": "0.21.0",
   "milestone": "M21-Ollama订阅额度",
-  "status": "pending",
+  "status": "cancelled",
   "branch": "feat/T42-ollama-quota-win",
   "depends_on": [
     "T41"
@@ -84,5 +84,11 @@
     "version": "1.10.1",
     "ran_at": "",
     "exit_code": null
+  },
+  "cancellation": {
+    "date": "2026-12-25",
+    "from_status": "pending",
+    "reason": "用户决定不做 Windows 端 Ollama 订阅额度接入",
+    "user_quote": "T42 不做windows 取消掉"
   }
 }

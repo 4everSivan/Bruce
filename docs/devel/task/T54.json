@@ -5,36 +5,35 @@
   "version": "0.21.0",
   "created": "2026-12-24",
   "milestone": "M27-仪表盘订阅卡片拖拽排序",
-  "status": "in_progress",
+  "status": "completed",
   "branch": "feat/T54-dashboard-subscription-reorder-macos",
   "depends_on": [
     "T53"
   ],
   "handoff": {
     "tested": {
-      "snapshot": "29e8dafed6e948447ce924fdad197af084e2e237558011ca2ab9b2688b4f42a8",
-      "run_id": "local-20261224-1734",
-      "checks": "838207cb72696557a63d8c7b518802ba8caf94d4e0c7333a9a06143d989a917a",
-      "head": "3d2b0d67b844ae0795daaf31b0860c74c6eabf57"
+      "snapshot": "c2a6de2fb540f059eda52f731d71054a5969dc5d26f8949d1fa11b2576ebdd01",
+      "run_id": "local-20261225-0937",
+      "checks": "516532d73fe921b313e8c16334f8ecb337359ef528f01c808521b4359916078f",
+      "head": "be3e28305b53f79de671967ff9a15b461aaa44af"
     },
-    "next_action": "分支内实现与自动化验证已完成（提交 3d2b0d67，verify-local Exit 0），等待用户在真机 Bruce.app 上验收四主题 × 深/浅长按浮出排序、手势边界与设置页视觉；确认后按验收结果更新剩余验收项并收口，按授权再合入 main（当前未合入、未推送）",
+    "next_action": "用户决定关闭 T54（接受真机验收缺口）；main 合入后复测 verify-local Exit 0，按 completed 收口。",
     "blockers": [],
     "unverified": [
-      "真机 Bruce.app 中四套主题 × 深/浅色长按 220ms 浮出 380pt 面板的视觉与手感：浮出卡片不被面板裁切、原生玻璃获焦无直角边框回归、原位虚影槽、插入线中展跟移、两侧 10pt×0.7ⁿ / 24ms×n 阶梯避让、松开落位与持久化重启保持",
-      "真机手势边界：短点定向刷新按钮、多账号展开/收起、告警行去设置/重试、MeterBar 悬停/点击明细、收起态点击标题行展开/收起、顶卡 DashboardDragHandle 拖拽、滚轮/触控板滚动均不误触发浮出；段数 ≤ 1 无拖拽手势；Esc / 拖离过远 / 应用失焦 / 关闭面板安全取消并恢复光标",
-      "真机设置页「订阅额度」浅/深色版式：行首 26pt 品牌徽章自然起排无空白洞、名称/副标题/套餐标签/状态尾件/配置按钮/启用开关对齐无截断；设置页列表顺序与仪表盘重排后一致；菜单栏指标拖拽排序保持正常",
-      "真机实拖验证 3 处 SubscriptionCard 装配点（栈模式展开态/收起态、Tab 模式 renderSingleTabCard 与 fallbackTabCard）以及设置页同步呈现新顺序"
+      "真机 Bruce.app 四套主题 × 深/浅长按浮出排序、光标切换、重启保持与设置页同步（已知缺口，用户知情接受）",
+      "真机手势边界与滚轮/触控板交互（已知缺口，用户知情接受）",
+      "真机设置页「订阅额度」浅/深色版式与顺序同步（已知缺口，用户知情接受）"
     ],
     "ruled_out": [],
-    "pending_decisions": [
-      "是否在真机验收通过 T54 并确认收口（当前 T54-3 仍待四主题 × 深/浅实机交互核对）",
-      "确认后是否授权将分支 feat/T54-dashboard-subscription-reorder-macos 合入本地 main（当前未合入、未推送）"
-    ],
+    "pending_decisions": [],
     "checkpoint": {
-      "branch": "feat/T54-dashboard-subscription-reorder-macos",
-      "head": "3d2b0d67b844ae0795daaf31b0860c74c6eabf57",
-      "snapshot": "29e8dafed6e948447ce924fdad197af084e2e237558011ca2ab9b2688b4f42a8"
-    }
+      "branch": "main",
+      "head": "be3e28305b53f79de671967ff9a15b461aaa44af",
+      "snapshot": "c2a6de2fb540f059eda52f731d71054a5969dc5d26f8949d1fa11b2576ebdd01"
+    },
+    "retired_run_ids": [
+      "local-20261224-1734"
+    ]
   },
   "target": {
     "module": "apps/macos（BruceApp 订阅卡与菜单栏看板装配、SettingsView+SubscriptionPane 移除排序入口、NativeLifecycleHarness）与 tests/unit/u_settings_copy.test.mjs",
@@ -104,44 +103,46 @@
     },
     {
       "id": "T54-3",
-      "title": "源码守卫、文案防回归、四主题实测与 CHANGELOG 更新",
-      "capability": "在 NativeLifecycleHarness 新增守卫（三处 SubscriptionCard 全部接入排序回调、看板视图零主题名分支、设置页订阅面板无拖拽手柄/LiveReorderDropDelegate/moveSubscriptionProvider、LiveReorderDropDelegate 仍服务于菜单栏指标）；在 tests/unit/u_settings_copy.test.mjs 封禁旧拖拽提示文案；完成四主题 × 深/浅实机交互核对、更新 CHANGELOG [Unreleased] 并通过全量 verify-local.sh。",
+      "title": "源码守卫、文案防回归与 CHANGELOG 更新",
+      "capability": "在 NativeLifecycleHarness 新增守卫（三处 SubscriptionCard 全部接入排序回调、看板视图零主题名分支、设置页订阅面板无拖拽手柄/LiveReorderDropDelegate/moveSubscriptionProvider、LiveReorderDropDelegate 仍服务于菜单栏指标）；在 tests/unit/u_settings_copy.test.mjs 封禁旧拖拽提示文案；更新 CHANGELOG [Unreleased] 并通过全量 verify-local.sh。原列四主题 × 深/浅实机交互核对未实测，已作为已知缺口记入 acceptance，用户于 2026-12-25 决定关闭 T54 并知情接受该缺口。",
       "rules": [
         "design/03 规则 34 仪表盘订阅卡片长按浮出拖拽排序与主题动效色板",
         "design/04 规则 13 订阅额度页排序入口退役（macOS）"
       ],
-      "done": false
+      "done": true
     }
   ],
   "acceptance": {
-    "result": null,
-    "run_id": "local-20261224-1734",
-    "user_quote": "",
-    "signoff": "",
-    "signoff_run_id": "",
+    "result": true,
+    "run_id": "local-20261225-0937",
+    "user_quote": "关闭 T54",
+    "signoff": "sivan (AI代签)",
+    "signoff_run_id": "local-20261225-0937",
     "checks": [
       {
         "rule": "design/03 规则 34 仪表盘订阅卡片长按浮出拖拽排序与主题动效色板",
         "item": "仪表盘展开态纵向与收起态横向长按浮出排序及持久化",
         "true_if": "栈模式与 Tab 模式下三处 SubscriptionCard 均支持：悬停变手指、按下变抓手、长按 220ms 卡片浮出 380pt 面板（无裁切、原生玻璃获焦无直角边框回归）、落点插入线从中间展开并跟移、两侧按 10pt×0.7ⁿ 与 24ms×n 向外避让、四套主题 × 深/浅动效配色一致；松手落位立即写入 subscriptionProviderOrder 并在重启后保持，且设置页同步呈现新顺序",
         "false_if": "任一装配点漏接、浮出被面板裁切或引发原生玻璃直角边框、光标状态错乱、插入线不从中间展开、避让震荡或重排丢失未展示 Provider 顺序",
-        "evidence": "2026-12-24 自动化实测（提交 3d2b0d67，local/T54-verify-local.log，verify-local Exit 0）：BruceApp 编译零新增告警；NativeLifecycleHarness 29 项源码守卫锁定 MenuBarViews 三处 SubscriptionCard 全量接入 subscriptionProviderOrder / onReorderProviders / hostWindow 与 coordinator.setSubscriptionProviderOrder，SubscriptionCard 接入 SubscriptionReorderEngine、SubscriptionInsertionLineView、SubscriptionArmingProgressBar、updateGating 与 cancel，MenuBarStatusItemController 注入面板窗口；PanelViewModelHarness 76 项含 SubscriptionReorderLayout 表驱动（纵向/横向基准矩形、松手后 landedRect 与兄弟 FLIP 映射、缺尺寸/超界/重复/原位 fail-closed）；引擎沿 T53 实现 220ms 蓄力、10pt×0.7ⁿ / 24ms×n 阶梯与 mergedProviderOrder 无损合并。四套主题 × 深/浅真机长按浮出、光标切换、重启保持与设置页同步尚未实测，待用户真机验收。",
-        "result": null
+        "evidence": "2026-12-24 自动化实测（提交 3d2b0d67，local/T54-verify-local.log，verify-local Exit 0）：BruceApp 编译零新增告警；NativeLifecycleHarness 29 项源码守卫锁定 MenuBarViews 三处 SubscriptionCard 全量接入 subscriptionProviderOrder / onReorderProviders / hostWindow 与 coordinator.setSubscriptionProviderOrder，SubscriptionCard 接入 SubscriptionReorderEngine、SubscriptionInsertionLineView、SubscriptionArmingProgressBar、updateGating 与 cancel，MenuBarStatusItemController 注入面板窗口；PanelViewModelHarness 76 项含 SubscriptionReorderLayout 表驱动（纵向/横向基准矩形、松手后 landedRect 与兄弟 FLIP 映射、缺尺寸/超界/重复/原位 fail-closed）；引擎沿 T53 实现 220ms 蓄力、10pt×0.7ⁿ / 24ms×n 阶梯与 mergedProviderOrder 无损合并。四套主题 × 深/浅真机长按浮出、光标切换、重启保持与设置页同步尚未实测，待用户真机验收。 2026-12-25 合入 main 后复测（提交 be3e2830，local/T54-verify-local-main-20261225.log，verify-local Exit 0）：NativeLifecycleHarness 31 项、PanelViewModelHarness 76 项、DashboardGlassSurfaceHarness、BruceOnboardingCore 188 项及顶层 Node 契约 36/36 全绿。",
+        "result": false,
+        "gap": "真机 Bruce.app 四套主题 × 深/浅长按浮出、光标切换、重启保持与设置页同步尚未实测；用户 2026-12-25 决定关闭 T54，知情接受该缺口。"
       },
       {
         "rule": "design/03 规则 32 订阅用量卡并列版式与刷新失败分级（macOS）",
         "item": "卡内交互与手势边界零冲突",
         "true_if": "短点定向刷新按钮、多账号名称展开/收起、告警行去设置/重试、MeterBar 悬停/点击明细、收起态点击标题行展开/收起、顶卡 DashboardDragHandle 拖拽以及滚轮/触控板滚动均正常且不误触发浮出；段数 ≤ 1 时禁用排序；Esc、拖离过远、应用失焦或关闭面板均安全取消并恢复光标",
         "false_if": "任一既有按钮被拖拽拦截、滚动误触发浮出、单段仍出现拖拽手势，或异常中止后残留浮窗/抓手光标",
-        "evidence": "2026-12-24 源码守卫与自动化实测（提交 3d2b0d67）：SubscriptionReorderInteraction 仅监听 mouseMoved / leftMouseDown / leftMouseUp（未触碰 scrollWheel），刷新按钮、多账号名称、告警操作、可交互 MeterBar 均登记为交互排除区；段数 ≤ 1 由 canReorder 与引擎双重禁用；Esc(53)、didResignActive、windowClose、panelVisible=false 取消与光标栈 pop 由订阅引擎处理；顶卡 DashboardDragHandle 与收起态标题行点击路径未改动。真实手势边界与滚轮/触控板交互待用户真机验收。",
-        "result": null
+        "evidence": "2026-12-24 源码守卫与自动化实测（提交 3d2b0d67）：SubscriptionReorderInteraction 仅监听 mouseMoved / leftMouseDown / leftMouseUp（未触碰 scrollWheel），刷新按钮、多账号名称、告警操作、可交互 MeterBar 均登记为交互排除区；段数 ≤ 1 由 canReorder 与引擎双重禁用；Esc(53)、didResignActive、windowClose、panelVisible=false 取消与光标栈 pop 由订阅引擎处理；顶卡 DashboardDragHandle 与收起态标题行点击路径未改动。真实手势边界与滚轮/触控板交互待用户真机验收。 2026-12-25 合入 main 后复测（提交 be3e2830，local/T54-verify-local-main-20261225.log，verify-local Exit 0）：NativeLifecycleHarness 31 项、PanelViewModelHarness 76 项、DashboardGlassSurfaceHarness、BruceOnboardingCore 188 项及顶层 Node 契约 36/36 全绿。",
+        "result": false,
+        "gap": "真机手势边界与滚轮/触控板交互尚未实测；用户 2026-12-25 决定关闭 T54，知情接受该缺口。"
       },
       {
         "rule": "design/04 规则 13 订阅额度页排序入口退役（macOS）",
         "item": "设置页订阅额度排序入口彻底移除且菜单栏指标排序不受影响",
         "true_if": "SettingsView+SubscriptionPane.swift 不再渲染 line.3.horizontal 手柄、不再绑定 .draggable/.onDrop(LiveReorderDropDelegate)、不再存在 moveSubscriptionProvider 与旧拖拽提示文案（由 NativeLifecycleHarness 与 u_settings_copy.test.mjs 锁定）；设置页列表仍按 subscriptionProviderOrder 只读排序展示；SettingsView+MenuBarMetrics.swift 的指标拖拽排序功能保持正常",
         "false_if": "设置页仍残留拖拽手柄/拖拽逻辑/旧文案、列表不再同步仪表盘顺序，或误删 LiveReorderDropDelegate 导致菜单栏指标排序失效",
-        "evidence": "2026-12-24 实测（提交 3d2b0d67，local/T54-verify-local.log）：NativeLifecycleHarness 新增 T54 源码守卫断言 SettingsView+SubscriptionPane.swift 不含 line.3.horizontal、.draggable(、LiveReorderDropDelegate、func moveSubscriptionProvider、move: moveSubscriptionProvider 与旧拖拽提示文案，且保留 visibleSubscriptionProviders 读取 model.subscriptionProviderOrder；断言 LiveReorderDropDelegate.swift 保留 struct LiveReorderDropDelegate 且 SettingsView+MenuBarMetrics.swift 仍使用 LiveReorderDropDelegate<MenuBarMetric> 与 .draggable(metric.rawValue)；断言 SubscriptionPresentationPolicy.reordered 保留；tests/unit/u_settings_copy.test.mjs 将「按住拖拽以调整在仪表盘的展示顺序」加入 FORBIDDEN_COPY 且 3 项全过。",
+        "evidence": "2026-12-24 实测（提交 3d2b0d67，local/T54-verify-local.log）：NativeLifecycleHarness 新增 T54 源码守卫断言 SettingsView+SubscriptionPane.swift 不含 line.3.horizontal、.draggable(、LiveReorderDropDelegate、func moveSubscriptionProvider、move: moveSubscriptionProvider 与旧拖拽提示文案，且保留 visibleSubscriptionProviders 读取 model.subscriptionProviderOrder；断言 LiveReorderDropDelegate.swift 保留 struct LiveReorderDropDelegate 且 SettingsView+MenuBarMetrics.swift 仍使用 LiveReorderDropDelegate<MenuBarMetric> 与 .draggable(metric.rawValue)；断言 SubscriptionPresentationPolicy.reordered 保留；tests/unit/u_settings_copy.test.mjs 将「按住拖拽以调整在仪表盘的展示顺序」加入 FORBIDDEN_COPY 且 3 项全过。 2026-12-25 合入 main 后复测 verify-local Exit 0，相关源码守卫与 u_settings_copy 用例保持通过。",
         "result": true
       },
       {
@@ -149,30 +150,38 @@
         "item": "设置页订阅行移除拖拽柄后版式整洁",
         "true_if": "行首由 26pt 品牌徽章自然起排，浅/深色下名称、副标题、套餐标签、状态尾件、配置按钮与启用开关对齐无错位截断",
         "false_if": "行首出现空白占位洞、间距错位或内容截断",
-        "evidence": "已移除 subscriptionProviderRow 行首 line.3.horizontal 手柄（Image 与 16pt 固定占位一并删除），26pt ProviderBrandBadge 直接作为 HStack 首个元素起排，其余名称/副标题/套餐标签/状态尾件/配置按钮/启用开关布局链未改动；浅/深色静态外观待用户真机验收。",
-        "result": null
+        "evidence": "已移除 subscriptionProviderRow 行首 line.3.horizontal 手柄（Image 与 16pt 固定占位一并删除），26pt ProviderBrandBadge 直接作为 HStack 首个元素起排，其余名称/副标题/套餐标签/状态尾件/配置按钮/启用开关布局链未改动；浅/深色静态外观待用户真机验收。 2026-12-25 合入 main 后复测（提交 be3e2830，local/T54-verify-local-main-20261225.log，verify-local Exit 0）：NativeLifecycleHarness 31 项、PanelViewModelHarness 76 项、DashboardGlassSurfaceHarness、BruceOnboardingCore 188 项及顶层 Node 契约 36/36 全绿。",
+        "result": false,
+        "gap": "真机设置页「订阅额度」浅/深色版式与重排后顺序同步尚未实测；用户 2026-12-25 决定关闭 T54，知情接受该缺口。"
       },
       {
         "item": "全量测试与变更记录",
         "true_if": "zsh scripts/verify-local.sh 全部通过（Exit 0），CHANGELOG.md [Unreleased] 已记录本次变更，且 NativeLifecycleHarness 新增守卫全部通过",
         "false_if": "存在任何测试或门禁失败、漏跑测试或未登记 CHANGELOG",
-        "evidence": "2026-12-24 实测（提交 3d2b0d67，local/T54-verify-local.log）：zsh scripts/verify-local.sh 退出码 0；Rust workspace fmt/test/clippy 全绿，Swift build 与全部 20 个 XCTest Harness 全绿（PanelViewModelHarness 76 项含新增 SubscriptionReorderLayout 用例、NativeLifecycleHarness 29 项含 subscriptionReorderDashboardIntegrationGuards、DashboardGlassSurfaceHarness 12 项、BruceOnboardingCore 188 项等），fixture 53 文件零敏感项，Python 资产门禁、品牌图形/注册表、价卡、Cargo.lock、变更总账、官网同步与顶层 Node 契约 36/36 全绿；CHANGELOG.md [Unreleased] Added 已记录 T53/T54 变更；NativeLifecycleHarness 新增守卫全部通过。",
+        "evidence": "2026-12-25 合入 main 后复测（提交 be3e2830，local/T54-verify-local-main-20261225.log）：zsh scripts/verify-local.sh 退出码 0；Rust workspace fmt/test/clippy 全绿，Swift build 与全部 20 个 XCTest Harness 全绿（PanelViewModelHarness 76 项、NativeLifecycleHarness 31 项、DashboardGlassSurfaceHarness、BruceOnboardingCore 188 项等），fixture 零敏感项，Python 资产门禁、品牌图形/注册表、价卡、Cargo.lock、变更总账、官网同步与顶层 Node 契约 36/36 全绿；CHANGELOG.md [Unreleased] 已记录 T53/T54 变更。",
         "result": true
       }
     ]
   },
   "sync": {
-    "commit": "",
+    "commit": "be3e28305b53f79de671967ff9a15b461aaa44af",
     "tag": ""
   },
   "seal": {
-    "contract": 1
+    "contract": 1,
+    "status": "completed",
+    "at": "2026-12-25",
+    "rejections": 0,
+    "digest": "917a5bdae3b8b8a46200873c150323eeb14d3f0a1be5fdba719b937795317716"
   },
   "gate": {
     "tool": "adflow-verify",
     "version": "1.11.0",
-    "ran_at": "",
-    "exit_code": null
-  },
-  "owner": "zcode"
+    "ran_at": "2026-12-25",
+    "exit_code": 0,
+    "from_status": "in_progress",
+    "target_status": "completed",
+    "input_digest": "b8d081d5b723c0d061740d5fa305d2cdf1baf0b04972c657bb93493367914df1",
+    "snapshot": "c2a6de2fb540f059eda52f731d71054a5969dc5d26f8949d1fa11b2576ebdd01"
+  }
 }
