@@ -1,0 +1,187 @@
+{
+  "$schema": "adflow-task-card-v1",
+  "id": "T60",
+  "title": "macOS 仪表盘 Agent 用量卡重设计（C+C3+A1）",
+  "version": "0.21.0",
+  "created": "2026-12-26",
+  "milestone": "M30-Agent用量卡重设计",
+  "status": "completed",
+  "branch": "redesign_dashboard_agent_usage",
+  "depends_on": [],
+  "handoff": {
+    "tested": {
+      "snapshot": "ca363cda1556c8b05095647e87d677bc223a13ca0b7aee47d5067ff64fcf7897",
+      "run_id": "local-20261226-1120",
+      "checks": "9d17a86bb83a5f0e3359d6e31f0f27bb6843976928a245c4f606d4ff64669555",
+      "head": "12e3d5a95197d440fde6120362de7c9ce433a79e"
+    },
+    "next_action": "按用户指令记录真机目视已知缺口、收口 T60、快进合入 main 并清理分支与工作区",
+    "blockers": [],
+    "unverified": [
+      "真机 macOS Bruce.app 四套主题 × 深/浅实测视觉与交互确认（已知缺口，用户知情接受不重新打包）"
+    ],
+    "ruled_out": [
+      "Nothing 顶栏圆角实底图形初版 #0B0E0C/#F4FAF6 对比度不足 — zcode 中亮度底色对比度仅 4.31:1，已改为纯黑 #000000 / 纯白 #FFFFFF 自动高对比，任意 sRGB 底色恒 ≥ 4.58:1 并通过 DashboardGlassSurfaceHarness (14/14)"
+    ],
+    "pending_decisions": [],
+    "checkpoint": {
+      "branch": "redesign_dashboard_agent_usage",
+      "head": "12e3d5a95197d440fde6120362de7c9ce433a79e",
+      "snapshot": "ca363cda1556c8b05095647e87d677bc223a13ca0b7aee47d5067ff64fcf7897"
+    },
+    "retired_run_ids": [
+      "local-20261226-1113"
+    ]
+  },
+  "target": {
+    "module": "apps/macos（BruceAppCore 逐小时/全盘聚合与单 Agent 费用/缓存/14日/项目汇总模型；BruceGlassSurfaceCore 文件夹页签圆角/徽章样式与 Nothing 顶栏高亮色自动对比；BruceApp HourlyLineCard / ThemeSpec / AgentBrandBadge；PanelViewModelHarness / DashboardGlassSurfaceHarness / NativeLifecycleHarness）",
+    "design_doc": "docs/devel/design/03-菜单栏状态与多风格原生渲染.md",
+    "design_topic": "MenuBarIndicator",
+    "design_version": {
+      "commit": "b7ff6cf24ee9ecace1078157cc05b65810e6f770",
+      "date": "2026-12-26"
+    }
+  },
+  "implements": [
+    "design/03 规则 36 Agent 用量卡重设计（焦点工作台 C + 单 Agent C3 三区平铺控高 + 全部总览 A1 + 纯图标相连文件夹页签）",
+    "design/03 规则 33 看板多主题 Nothing / 原生 / 石墨 / 松绿（视图层零主题名分支）",
+    "design/03 规则 17 Agent 用量卡正文刷新与今日空态"
+  ],
+  "related": [
+    {
+      "id": "T55",
+      "reason": "同系列仪表盘卡片重设计（Token 用量卡），共享 Space Grotesk 字阶与 380pt 卡片秩序"
+    }
+  ],
+  "goal": "按用户 2026-12-26 定稿组合（C + C3 + A1）彻底重构 macOS 仪表盘 Agent 用量卡：零改 Collector 复用现有 AgentUsageArtifact 字段，采用单层卡片内嵌纯图标相连文件夹页签（全部 2×2 网格图标 + 活跃 Agent 18pt 图标，Nothing 顶部图标改圆角实底去方框）、四级统一字体与 3-KPI 同基线、全部页 A1（3-KPI + 24时/14日全员堆叠图 + 全景占比与排行 + 全盘 2×2 项目胶囊）、单 Agent 页 C3（3-KPI + 24时/14日专属图 + Token 构成带 + 模型全宽单行 + 项目 2×2 胶囊）及 Top-3 芯片收起态 Mini。",
+  "not_doing": [
+    "不修改 core/collector 数据采集与 AgentUsageArtifact JSON 契约（全部指标严格从既有字段计算）",
+    "不修改 Windows 端 Agent 用量卡渲染，差异已登记 docs/devel/todo/future.md TD-020，并保持 PanelParityHarness 双端黄金对拍零破坏",
+    "不修改 Token 用量卡（UsageHeroCard）与订阅卡（SubscriptionCard）既有布局与规则"
+  ],
+  "prototype": "local/agent-usage-card-redesign/index.html",
+  "decisions": [
+    {
+      "decision": "用户确认方案 C（焦点工作台舱室切换）+ 单 Agent 变体 C3（取消 3-Tab，Token 构成带 + 模型全宽单行 + 项目 2×2 胶囊全平铺控高）+ 全部总览页 A1（同构 3-KPI + 24时/14日堆叠 + 全景占比与 Agent 排行 + 全盘 2×2 项目胶囊）",
+      "date": "2026-12-26"
+    },
+    {
+      "decision": "顶部切换器采用单层卡片内嵌纯图标相连文件夹页签（不额外套子卡片、不显示文字名称、全部改为 2×2 网格图标、图标 18pt / 槽 38×31pt）；Nothing 顶部页签图标去方角描边改为 5pt 圆角系列实底与自动高对比图形色",
+      "date": "2026-12-26"
+    }
+  ],
+  "tasks": [
+    {
+      "id": "T60-1",
+      "title": "BruceAppCore Agent 用量卡 C3+A1 数据映射与向后兼容模型",
+      "capability": "扩展 DistributionBar（可选单模型费用）、HourlyAgentRow（占比/费用/缓存省费/环比/Token 构成/14日走势）与 HourlyLineViewModel（HourlyAllSummary 全盘 3-KPI、24h 堆叠槽、14日费用与跨 Agent 聚合项目），全部新增字段提供默认值，保持 PanelParityHarness 与既有测试零破坏。",
+      "rules": [
+        "design/03 规则 36"
+      ],
+      "done": true
+    },
+    {
+      "id": "T60-2",
+      "title": "主题表与徽章扩展（零主题名分支 + Nothing 圆角实底顶栏图标）",
+      "capability": "在 DashboardThemeShape / DashboardThemePalette+Catalog / ThemeSpec 补充文件夹页签圆角、顶栏真彩徽章开关、顶部强调边线开关、按相对亮度自动高对比的顶栏图形色与四级统一字阶角色；AgentBrandBadge 支持 roundedFilled 选项使 Nothing 顶栏图标去方框改圆角实底。",
+      "rules": [
+        "design/03 规则 36",
+        "design/03 规则 33"
+      ],
+      "done": true
+    },
+    {
+      "id": "T60-3",
+      "title": "macOS HourlyLineCard 重构（纯图标相连页签 + A1 全部页 + C3 单页 + Top-3 收起态）",
+      "capability": "重构 HourlyLineCard 实现单层纯图标相连文件夹页签（含悬停提示与右侧刷新）、A1 全部总览页、C3 单 Agent 三区平铺聚焦舱、24时/14日交互悬停读数、Top-3 芯片收起态 Mini 及空态降级，视图层严守零主题名分支与折叠高度动画契约。",
+      "rules": [
+        "design/03 规则 36",
+        "design/03 规则 33",
+        "design/03 规则 17"
+      ],
+      "done": true
+    },
+    {
+      "id": "T60-4",
+      "title": "回归与守卫测试（PanelViewModel / GlassSurface / NativeLifecycle / 全量 verify-local）",
+      "capability": "在 PanelViewModelHarness、DashboardGlassSurfaceHarness 与 NativeLifecycleHarness 补齐单 Agent 费用/缓存/环比/14日/跨 Agent 项目聚合测试、Nothing 顶栏圆角实底对比度测试与 HourlyLineCard 零主题分支源码守卫，并通过 scripts/verify-local.sh 全量验证。",
+      "rules": [
+        "design/03 规则 36",
+        "design/03 规则 33",
+        "design/03 规则 17"
+      ],
+      "done": true
+    }
+  ],
+  "acceptance": {
+    "result": true,
+    "run_id": "local-20261226-1120",
+    "user_quote": "合入主分支，然后清理分支和工作区",
+    "signoff": "sivan (AI代签)",
+    "signoff_run_id": "local-20261226-1120",
+    "checks": [
+      {
+        "rule": "design/03 规则 36",
+        "item": "BruceAppCore 单 Agent 明细与全盘 A1 聚合计算及向后兼容契约",
+        "true_if": "PanelViewModelHarness 验证单 Agent 占比/费用/缓存命中/省费/环比/14日/模型单价与全盘 A1 3-KPI/24h堆叠/跨 Agent 项目聚合准确，且 PanelParityHarness 与 AppModelCacheHarness 全绿",
+        "false_if": "任一聚合口径偏差、缺定价时估算编造费用，或破坏 PanelParityHarness / 既有构造器",
+        "evidence": "2026-12-26 合并 main 基线后复测（提交 12e3d5a9，run_id=local-20261226-1120，zsh scripts/verify-local.sh）：PanelViewModel tests passed: 78（含新增 hourlyRedesignC3AndA1AggregationContracts 验证单 Agent 占比/费用/缓存命中/省费/环比/14日/单模型费用与 A1 全盘 3-KPI/24h 堆叠/跨 Agent 项目合并）；PanelParityHarness 5/5 双端 golden 对拍全绿（workbench/valid/Panel valid+partial+empty）；AppModelCache tests passed: 8。",
+        "result": true
+      },
+      {
+        "rule": "design/03 规则 33",
+        "item": "四套主题文件夹页签形状、Nothing 顶栏圆角实底对比度与视图层零主题名分支",
+        "true_if": "DashboardGlassSurfaceHarness 校验 4 套主题页签圆角/真彩开关/Nothing 顶栏图形相对亮度对比度全绿，且 NativeLifecycleHarness 校验 HourlyLineCard 与 AgentBrandBadge 无任何主题名分支",
+        "false_if": "视图出现主题名分支、Nothing 基线被改坏，或任一主题下顶栏图标图形不可辨识",
+        "evidence": "2026-12-26 合并 main 基线后复测（提交 12e3d5a9，run_id=local-20261226-1120）：DashboardGlassSurfaceHarness: 全部通过 (14)（含 folderTabShapesAndNothingFilledGlyphContrast，校验 4 套主题 folderTabRadius/folderTabUsesTrueColor/folderTabShowsTopAccent，以及 Nothing 深浅模式全部已知+未知 Agent 圆角实底图形 WCAG 对比度均 ≥ 4.5:1）；Native lifecycle tests passed: 34（含 T50 零主题名分支源码守卫覆盖 HourlyLineCard 与 AgentBrandBadge）。",
+        "result": true
+      },
+      {
+        "rule": "design/03 规则 17",
+        "item": "Agent 用量卡正文刷新、今日空态（有/无历史）与 Top-3 芯片收起态",
+        "true_if": "NativeLifecycleHarness 源码守卫与 Swift 构建确认保留 FullTurnSpinningIcon 刷新入口、有历史今日空态保留 14 日条、全空态清晰引导，以及收起态渲染 Top-3 芯片组",
+        "false_if": "缺失刷新入口、空态缺失或收起态残留旧折线形变风险",
+        "evidence": "2026-12-26 合并 main 基线后复测（提交 12e3d5a9，run_id=local-20261226-1120）：NativeLifecycleHarness agentUsageCardRedesignGuards 与 Swift 构建全绿（Native lifecycle tests passed: 34），确认 HourlyLineCard 保留 FullTurnSpinningIcon 刷新入口、有历史今日空态 14 日堆叠条与空态引导、纯图标相连页签（square.grid.2x2.fill + roundedFilled: true）、收起态 Top-3 芯片与 C148 显式高度动画容器，且移除旧 Swift Charts 折叠路径。",
+        "result": true
+      },
+      {
+        "rule": "design/03 规则 36",
+        "item": "全量自动化验证（Rust + Fixtures + Swift Build + 全部 20 个 XCTest Harness + Node 契约）",
+        "true_if": "zsh scripts/verify-local.sh 退出码为 0，全部检查与测试通过",
+        "false_if": "存在任意编译警告错误、clippy/fmt/fixture/Swift/Node 失败",
+        "evidence": "2026-12-26 合并 main 基线后复测（提交 12e3d5a9，run_id=local-20261226-1120）：zsh scripts/verify-local.sh 退出码 0（耗时 1m32s，输出「Bruce 本地验证全部通过」）：Python 资产门禁通过、54 份 Collector fixture 零敏感、Rust 验证全部通过、Swift 全部 20 个 XCTest Harness 全绿、Widget 性能 5 项全绿、跨端品牌/价卡/Coding Plan/变更总账/官网同步一致、顶层 Node 契约 43/43 通过，新增 Swift 源码零编译警告。",
+        "result": true
+      },
+      {
+        "rule": "design/03 规则 36",
+        "item": "真机 macOS Bruce.app 四套主题 × 深/浅实测视觉与交互确认",
+        "true_if": "用户在真实运行态或构建包中确认 4 套主题（含 Nothing 顶栏圆角实底图标）、全部页 A1 与单页 C3 切页零跳动、悬停读数与收起态观感符合预期",
+        "false_if": "出现裁切、错位、字体不齐、交互卡顿或用户驳回",
+        "evidence": "高保真交互原型（local/agent-usage-card-redesign/index.html）四套主题 × 深/浅共 8 组视觉与交互已获用户确认（C+C3+A1），合并 main 基线后提交 12e3d5a9 全量自动化验证（run_id=local-20261226-1120，zsh scripts/verify-local.sh）Exit 0；用户要求不重新打包直接合入主分支，真实 Bruce.app 运行态未实测。",
+        "result": false,
+        "gap": "真机 macOS Bruce.app 四套主题 × 深/浅实测视觉与交互尚未目视确认；用户 2026-12-26 明确拒绝重新打包并指令合入主分支、清理分支与工作区，知情接受该缺口。"
+      }
+    ]
+  },
+  "sync": {
+    "commit": "12e3d5a95197d440fde6120362de7c9ce433a79e",
+    "tag": ""
+  },
+  "seal": {
+    "contract": 1,
+    "status": "completed",
+    "at": "2026-12-26",
+    "rejections": 0,
+    "digest": "83302b01fec1e16d26d3096f1a47bb1e941946febf1d368421d9512ed2cca51c"
+  },
+  "gate": {
+    "tool": "adflow-verify",
+    "version": "1.11.0",
+    "ran_at": "2026-12-26",
+    "exit_code": 0,
+    "from_status": "in_progress",
+    "target_status": "completed",
+    "input_digest": "41eb85feceacc2697861d3e1a0455ba43bf96f585096e818be94aa62aed8f26f",
+    "snapshot": "ca363cda1556c8b05095647e87d677bc223a13ca0b7aee47d5067ff64fcf7897"
+  }
+}
