@@ -90,6 +90,9 @@ struct MenuBarDashboardView: View {
     @State private var tabCardHeight: CGFloat = 0
     /// C211: 纵向级联快捷键请求; 标题行不在视口内时先定位 (C234), 再切换折叠态.
     @State private var shortcutScrollTarget: DashboardCardID?
+    /// C295: 纵向级联顶层卡片 120Hz 长按浮出/FLIP 排序引擎与几何注册中心.
+    @StateObject private var stackReorderEngine = SubscriptionReorderEngine()
+    @StateObject private var stackReorderRegistry = DashboardStackReorderGeometryRegistry()
 
     var body: some View {
         let panel = model.makePanelViewModel()
@@ -204,6 +207,29 @@ struct MenuBarDashboardView: View {
             guard let cardID else { return }
             model.consumeCardShortcut()
             performCardShortcut(cardID, panel: panel)
+        }
+        .onChange(of: model.dashboardPanelVisible, initial: true) { _, visible in
+            stackReorderEngine.updateGating(
+                panelVisible: visible,
+                motionSuppressed: motionSuppressed
+            )
+        }
+        .onChange(of: motionSuppressed) { _, suppressed in
+            stackReorderEngine.updateGating(
+                panelVisible: model.dashboardPanelVisible,
+                motionSuppressed: suppressed
+            )
+        }
+        .onChange(of: model.layoutMode) { _, _ in
+            stackReorderEngine.cancel()
+        }
+        .onChange(of: model.collapsedCards) { _, _ in
+            if stackReorderEngine.phase != .idle {
+                stackReorderEngine.cancel()
+            }
+        }
+        .onDisappear {
+            stackReorderEngine.cancel()
         }
     }
 
@@ -572,52 +598,182 @@ struct MenuBarDashboardView: View {
         }
     }
 
+    /// 当前面板下实际有内容可展示的顶层卡片顺序 (用于纵向级联 120Hz 排序与无损合并).
+    private func visibleStackCardIDs(for panel: PanelViewModel) -> [DashboardCardID] {
+        model.cardOrder.filter { cardID in
+            switch cardID {
+            case .usage:
+                return panel.usage != nil
+            case .subscription:
+                return panel.subscription != nil || panel.subscriptionEmpty != nil
+            case .hourly:
+                return panel.hourly != nil
+            }
+        }
+    }
+
     @ViewBuilder
     private func cardStack(_ panel: PanelViewModel) -> some View {
-        let hasCards = panel.usage != nil
-            || panel.subscription != nil
-            || panel.subscriptionEmpty != nil
-            || panel.hourly != nil
-        VStack(spacing: 8) {
-            ForEach(model.cardOrder) { cardID in
-                renderCard(cardID, panel: panel)
-                    .id(cardID)
-                    // C234: 快捷键定位用的标题行探针; 不参与布局与命中.
-                    .overlay(alignment: .top) {
-                        Color.clear
-                            .frame(height: DashboardStackShortcutScrollAnchor.headerProbeHeight)
-                            .allowsHitTesting(false)
-                            .accessibilityHidden(true)
-                            .id(DashboardStackShortcutScrollAnchor.headerID(for: cardID))
-                    }
-                    .onDrop(
-                        of: [.text],
-                        delegate: DashboardCardDropDelegate(
-                            target: cardID,
-                            motionSuppressed: motionSuppressed,
-                            move: { model.moveCard(from: $0, to: $1) }
-                        )
-                    )
+        let visibleIDs = visibleStackCardIDs(for: panel)
+        let spaceName = stackReorderRegistry.coordinateSpaceName
+        let hostConfig = DashboardStackReorderHostConfiguration(
+            panelVisible: model.dashboardPanelVisible && model.layoutMode == .stack,
+            visibleCardIDs: visibleIDs,
+            collapsedCards: model.collapsedCards,
+            existingOrder: model.cardOrder,
+            theme: coordinator.resolvedTheme,
+            colorScheme: coordinator.appearanceMode.colorScheme ?? colorScheme,
+            hostWindow: hostWindow,
+            onReorder: { nextOrder in
+                model.setCardOrder(nextOrder)
+            },
+            onHeaderQuickClick: { cardID in
+                withAnimation(motionSuppressed ? nil : DashboardMotionTiming.contentResizeCurve) {
+                    model.toggleCardCollapsed(cardID)
+                }
+            },
+            floatingContent: { cardID in
+                AnyView(renderCard(cardID, panel: panel, isFloatingPreview: true))
             }
-            if !hasCards {
+        )
+
+        VStack(spacing: 0) {
+            if visibleIDs.isEmpty {
                 emptyPanelState
+            } else {
+                VStack(spacing: 8) {
+                    ForEach(visibleIDs) { cardID in
+                        stackCardItem(cardID, panel: panel)
+                    }
+                }
+                .onGeometryChange(for: CGRect.self, of: { proxy in
+                    proxy.frame(in: .named(spaceName))
+                }) { rect in
+                    stackReorderRegistry.updateStackListRect(rect)
+                }
+                .overlay {
+                    stackInsertionLineOverlay
+                }
             }
         }
         .padding(.horizontal, 8)
         .padding(.top, 8)
         .padding(.bottom, 10)
+        .coordinateSpace(.named(spaceName))
+        .environment(\.dashboardStackReorderRegistry, stackReorderRegistry)
+        .background {
+            GeometryReader { proxy in
+                DashboardStackReorderInteractionHost(
+                    registry: stackReorderRegistry,
+                    engine: stackReorderEngine,
+                    configuration: hostConfig
+                )
+                .frame(width: proxy.size.width, height: proxy.size.height)
+            }
+        }
+    }
+
+    /// 纵向级联单张顶卡: 接入 120Hz 长按蓄力条 / 原位虚影槽 / 阶梯避让 / FLIP / 落槽微光 (C295).
+    @ViewBuilder
+    private func stackCardItem(_ cardID: DashboardCardID, panel: PanelViewModel) -> some View {
+        let rawID = cardID.rawValue
+        let isCollapsed = model.isCardCollapsed(cardID)
+        let isGhost = stackReorderEngine.isSourceGhost(rawID)
+        let isHidden = stackReorderEngine.hiddenLandedID == rawID
+        let isArming = stackReorderEngine.isArming(rawID)
+        let isArmHold = isArming && stackReorderEngine.isArmCompleteHold
+        let isHoveredCollapsed = isCollapsed
+            && stackReorderEngine.phase == .idle
+            && stackReorderEngine.hoveredItemID == rawID
+        let isLandedFlash = !motionSuppressed && stackReorderEngine.landedFlashID == rawID
+        let displacement = stackReorderEngine.displacement(for: rawID)
+        let cardShape = RoundedRectangle(cornerRadius: theme.cardRadius, style: .continuous)
+
+        renderCard(cardID, panel: panel, isFloatingPreview: false)
+            .onGeometryChange(for: CGSize.self, of: { $0.size }) { size in
+                stackReorderRegistry.updateCardSize(size, for: cardID)
+            }
+            .saturation(isGhost ? 0.32 : 1)
+            .opacity(isGhost ? theme.dragMotion.ghostContentOpacity : (isHidden ? 0 : 1))
+            .overlay {
+                if isGhost {
+                    cardShape
+                        .fill(theme.dragMotion.ghostFill)
+                        .overlay {
+                            cardShape.strokeBorder(
+                                theme.dragMotion.ghostBorder,
+                                style: StrokeStyle(lineWidth: 1, dash: [4, 3])
+                            )
+                        }
+                        .allowsHitTesting(false)
+                } else if isArming {
+                    cardShape
+                        .fill(theme.dragMotion.armBackground)
+                        .overlay {
+                            cardShape
+                                .strokeBorder(theme.dragMotion.armRing, lineWidth: 1)
+                                .brightness(isArmHold ? 0.16 : 0)
+                        }
+                        .overlay(alignment: .top) {
+                            SubscriptionArmingProgressBar(
+                                progress: stackReorderEngine.armingProgress,
+                                isCompleteHold: isArmHold
+                            )
+                        }
+                        .clipShape(cardShape)
+                        .allowsHitTesting(false)
+                } else if isHoveredCollapsed {
+                    cardShape
+                        .strokeBorder(theme.borderStrong, lineWidth: 1)
+                        .allowsHitTesting(false)
+                }
+            }
+            .overlay {
+                if isLandedFlash {
+                    SubscriptionLandedSlotFlash(cornerRadius: theme.cardRadius)
+                        .allowsHitTesting(false)
+                }
+            }
+            .scaleEffect(isArming ? stackReorderEngine.armingScale : 1)
+            .offset(x: displacement.width, y: displacement.height)
+            .id(cardID)
+            // C234: 快捷键定位用的标题行探针; 不参与布局与命中.
+            .overlay(alignment: .top) {
+                Color.clear
+                    .frame(height: DashboardStackShortcutScrollAnchor.headerProbeHeight)
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
+                    .id(DashboardStackShortcutScrollAnchor.headerID(for: cardID))
+            }
     }
 
     @ViewBuilder
-    private func renderCard(_ cardID: DashboardCardID, panel: PanelViewModel) -> some View {
+    private var stackInsertionLineOverlay: some View {
+        if let line = stackReorderEngine.insertionLine, line.axis == .vertical {
+            GeometryReader { proxy in
+                SubscriptionInsertionLineView(state: line)
+                    .frame(width: proxy.size.width + 4, height: 12)
+                    .position(x: proxy.size.width / 2, y: CGFloat(line.position))
+            }
+            .allowsHitTesting(false)
+        }
+    }
+
+    @ViewBuilder
+    private func renderCard(
+        _ cardID: DashboardCardID,
+        panel: PanelViewModel,
+        isFloatingPreview: Bool = false
+    ) -> some View {
+        let effectivePanelVisible = !isFloatingPreview && model.dashboardPanelVisible
         switch cardID {
         case .usage:
             if let usage = panel.usage {
-                PanelCardContainer {
+                PanelCardContainer(showsShadow: !isFloatingPreview) {
                     UsageHeroCard(
                         viewModel: usage,
                         isCollapsed: model.isCardCollapsed(.usage),
-                        panelVisible: model.dashboardPanelVisible,
+                        panelVisible: effectivePanelVisible,
                         onOpenModelUsage: openModelUsageSettings,
                         onToggleCollapse: { model.toggleCardCollapsed(.usage) }
                     )
@@ -625,7 +781,7 @@ struct MenuBarDashboardView: View {
             }
         case .subscription:
             if let subscription = panel.subscription {
-                PanelCardContainer {
+                PanelCardContainer(showsShadow: !isFloatingPreview) {
                     SubscriptionCard(
                         viewModel: subscription,
                         isCollapsed: model.isCardCollapsed(.subscription),
@@ -641,24 +797,26 @@ struct MenuBarDashboardView: View {
                             coordinator.requestedEgressSettings = true
                             openSubscriptionSettings()
                         },
-                        panelVisible: model.dashboardPanelVisible,
+                        panelVisible: effectivePanelVisible,
                         subscriptionProviderOrder: coordinator.subscriptionProviderOrder,
                         onReorderProviders: { order in
                             coordinator.setSubscriptionProviderOrder(order)
                         },
-                        hostWindow: hostWindow
+                        hostWindow: hostWindow,
+                        isOuterReorderActive: isFloatingPreview || stackReorderEngine.phase != .idle
                     )
                 }
             } else if let empty = panel.subscriptionEmpty {
                 subscriptionEmptyCard(
                     empty,
                     isCollapsed: model.isCardCollapsed(.subscription),
+                    showsShadow: !isFloatingPreview,
                     onToggle: { model.toggleCardCollapsed(.subscription) }
                 )
             }
         case .hourly:
             if let hourly = panel.hourly {
-                PanelCardContainer {
+                PanelCardContainer(showsShadow: !isFloatingPreview) {
                     HourlyLineCard(
                         viewModel: hourly,
                         dailyDays: panel.usage?.days ?? [],
@@ -667,7 +825,7 @@ struct MenuBarDashboardView: View {
                         onToggleCollapse: { model.toggleCardCollapsed(.hourly) },
                         onRefresh: refreshAgentUsage,
                         isRefreshing: isAgentUsageRefreshing,
-                        panelVisible: model.dashboardPanelVisible
+                        panelVisible: effectivePanelVisible
                     )
                 }
             }
@@ -697,9 +855,10 @@ struct MenuBarDashboardView: View {
     private func subscriptionEmptyCard(
         _ empty: SubscriptionEmptyStateViewModel,
         isCollapsed: Bool,
+        showsShadow: Bool = true,
         onToggle: @escaping () -> Void
     ) -> some View {
-        PanelCardContainer {
+        PanelCardContainer(showsShadow: showsShadow) {
             SubscriptionEmptyCard(
                 viewModel: empty,
                 isCollapsed: isCollapsed,

@@ -524,6 +524,17 @@ package final class AppModel: ObservableObject {
         )
     }
 
+    /// 写入规范化后的仪表盘卡片完整顺序并立即原子持久化 (C295 长按浮出排序提交入口).
+    package func setCardOrder(_ nextOrder: [DashboardCardID]) {
+        let resolved = Self.resolveCardOrder(nextOrder.map(\.rawValue))
+        guard resolved != cardOrder else { return }
+        cardOrder = resolved
+        collapsedDefaults.set(
+            cardOrder.map(\.rawValue),
+            forKey: Self.cardOrderDefaultsKey
+        )
+    }
+
     /// 切换仪表盘布局模式 (stack 纵向级联 vs tabbed 顶栏 Tab 单卡).
     package func setLayoutMode(_ mode: DashboardLayoutMode) {
         guard layoutMode != mode else { return }

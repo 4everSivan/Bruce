@@ -3010,6 +3010,11 @@ struct PanelViewModelHarness {
         try expect(model.cardOrder == [.hourly, .usage, .subscription], "卡片调序应成功")
         let restoredOrderModel = AppModel(collapsedDefaults: defaults)
         try expect(restoredOrderModel.cardOrder == [.hourly, .usage, .subscription], "重启后应恢复卡片顺序")
+        // C295: 长按浮出排序 setCardOrder 规范化与持久化
+        model.setCardOrder([.subscription, .hourly, .subscription])
+        try expect(model.cardOrder == [.subscription, .hourly, .usage], "setCardOrder 应去重并自动补齐缺失卡片")
+        let restoredSetOrderModel = AppModel(collapsedDefaults: defaults)
+        try expect(restoredSetOrderModel.cardOrder == [.subscription, .hourly, .usage], "setCardOrder 重启后应恢复顺序")
         defaults.set(["subscription", "bogus-card"], forKey: "dashboard.cardOrder")
         let fallbackModel = AppModel(collapsedDefaults: defaults)
         try expect(fallbackModel.cardOrder == [.subscription, .usage, .hourly], "未知或缺失卡片应自动补齐并去重")

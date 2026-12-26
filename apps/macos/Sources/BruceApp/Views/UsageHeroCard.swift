@@ -1,19 +1,21 @@
 import AppKit
 import Foundation
 import BruceAppCore
+import BruceGlassSurfaceCore
 import BruceOnboardingCore
 import SwiftUI
 
-/// 用量卡 (design/03 规则 35 · T55):
+/// 用量卡 (design/03 规则 26 / 33 / 35 · T55 / C295):
 /// - Nothing 保持 Doto 点阵大数字、方形小数点与双层辉光回归基线;
 /// - 非 Nothing 主题 (原生 / 石墨 / 松绿) 采用已内置 Space Grotesk 大数字、H1 平衡双栏
 ///   (纵向栈与 Tab 双模式均不渲染左上眉标) 与 T1 主题专属 5 档升温色板;
-/// - 四格细分 + 纯静态按月 6 格 + 近半年热力图 (P1 悬停详细浮泡 + A1 波浪入场/今日脉动);
+/// - 纵向级联收起态采用方案 A (C295): 始终保留 Hero 行 + 分隔线 + 四格细分，仅折叠月度卡片与热力图;
+/// - 四套主题各自渲染底部渐隐专属静态底纹 (Nothing 点阵 / 原生微十字+柔光 / 石墨 45° 纯灰斜纹 / 松绿等高弧纹+柔雾);
 /// - 原卡内模型用量排行已迁至设置中心「模型用量」, 热力图标题行右侧保留「模型排行 →」深链.
 /// 颜色、字体与图形样式一律取自 `ThemeSpec`, 不按主题名分支.
 struct UsageHeroCard: View {
     let viewModel: UsageHeroViewModel
-    /// 卡片收起态 (定稿方案 C 变体 2): 收起时只渲染标题行 + 迷你摘要.
+    /// 卡片收起态 (C295 方案 A): 收起时保留 Hero 与四格细分，仅折叠月度卡片与热力图.
     var isCollapsed: Bool = false
     /// C271: Tab 模式不再渲染卡内标题行 (标题已上移到顶栏); 栈模式保持默认 true.
     var showsHeader: Bool = true
@@ -51,7 +53,8 @@ struct UsageHeroCard: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
+        let hasCollapsibleDetails = !viewModel.monthly.isEmpty || !viewModel.heatmap.isEmpty
+        return VStack(alignment: .leading, spacing: 0) {
             if showsHeader {
                 CollapsibleCardHeader(
                     title: "Token 用量",
@@ -61,32 +64,46 @@ struct UsageHeroCard: View {
                 ) {
                     EmptyView()
                 } mini: {
-                    collapsedMini
+                    EmptyView()
                 }
             }
-            // C148: 正文高度是显式可动画值, 由标题行按钮的同一条 withAnimation 驱动.
-            ZStack(alignment: .top) {
-                if !isCollapsed {
-                    expandedContent
-                        .readingNaturalHeight(into: $expandedHeight)
-                        // C148: 正文淡出比外框收拢更快收尾, 避免半透明文字在收拢过程中拖成残影.
-                        .transition(.opacity.animation(motionSuppressed ? nil : .easeOut(duration: 0.22)))
+
+            // C295 方案 A: 无论展开还是收起，均保留 Hero 行 + 分隔线 + 4 列细分.
+            heroRow
+                .padding(.top, showsHeader ? 6 : 4)
+            dividerLine
+                .padding(.top, 11)
+            breakdownRow
+                .padding(.top, 10)
+
+            // C148 / C295: 仅月度卡片与热力图参与折叠高度动画，由标题行按钮的同一条 withAnimation 驱动.
+            if hasCollapsibleDetails {
+                ZStack(alignment: .top) {
+                    if !isCollapsed {
+                        expandedDetailsContent
+                            .readingNaturalHeight(into: $expandedHeight)
+                            // C148: 正文淡出比外框收拢更快收尾, 避免半透明文字在收拢过程中拖成残影.
+                            .transition(.opacity.animation(motionSuppressed ? nil : .easeOut(duration: 0.22)))
+                    }
                 }
+                .frame(
+                    height: isCollapsed
+                        ? DashboardSwapHeight.collapsed
+                        : DashboardSwapHeight.target(measured: expandedHeight),
+                    alignment: .top
+                )
+                .clipped()
             }
-            .frame(
-                height: isCollapsed
-                    ? DashboardSwapHeight.collapsed
-                    : DashboardSwapHeight.target(measured: expandedHeight),
-                alignment: .top
-            )
-            .clipped()
         }
-        .clipped()
         .background {
-            // 16pt 点阵网格, 底部渐隐.
-            if theme.showsDotGrid {
-                DotGridBackground(color: theme.secondary)
-            }
+            // 四套主题专属浅色静态底纹 (C295)，铺满卡片容器内缘并在底部渐隐，不干扰月度与热力图.
+            UsageHeroBackdropView(
+                style: theme.heroBackdrop,
+                tint: theme.heroBackdropTint,
+                glow: theme.heroBackdropGlow
+            )
+            .padding(.horizontal, -DashboardCardHeaderLayout.cardHorizontalPadding)
+            .padding(.vertical, -11)
         }
         .onChange(of: panelVisible) { _, visible in
             if visible && !isCollapsed {
@@ -104,15 +121,9 @@ struct UsageHeroCard: View {
         }
     }
 
-    /// 展开态内容 (不含标题行; 标题行由 CollapsibleCardHeader 承担, 全周期唯一不跳动).
-    private var expandedContent: some View {
+    /// 展开态附加图表内容 (按月 6 格 + 近半年热力图; 收起态按方案 A 仅折叠此区块).
+    private var expandedDetailsContent: some View {
         VStack(alignment: .leading, spacing: 0) {
-            heroRow
-                .padding(.top, showsHeader ? 6 : 4)
-            dividerLine
-                .padding(.top, 11)
-            breakdownRow
-                .padding(.top, 10)
             if !viewModel.monthly.isEmpty {
                 monthlySection
                     .padding(.top, 12)
@@ -125,146 +136,6 @@ struct UsageHeroCard: View {
                 heatmapFooter
                     .padding(.top, 2.5)
             }
-        }
-    }
-
-    // MARK: 收起态迷你摘要
-
-    /// 收起态 (C235 方案 A4): 左侧今日总量 (与 hero 升温色同源);
-    /// 右侧双行: 主行「命中率 | 今日成本」(缺值显示 disabled 态 "—"),
-    /// 次行「较昨日 · 省费 · 本月」(缺失子项省略, 全空时整行不渲染).
-    private var collapsedMini: some View {
-        let summary = viewModel.collapsedSummary
-        let hasHit = summary.cacheHitRateText != "—"
-        let hasCost = viewModel.costText != nil
-        let subItems = Self.collapsedSubItems(summary)
-
-        return HStack(alignment: .center, spacing: 6) {
-            theme.number(viewModel.totalTokensText, size: 16)
-                .font(theme.font(.summary, instrument: NothingFont.display(16, weight: .bold)))
-                .tracking(0)
-                .monospacedDigit()
-                .foregroundStyle(theme.heroStyle(for: viewModel.totalTokens))
-                .lineLimit(1)
-                .minimumScaleFactor(0.85)
-                .fixedSize()
-            Spacer(minLength: 4)
-            VStack(alignment: .trailing, spacing: 2) {
-                HStack(alignment: .center, spacing: 8) {
-                    HStack(alignment: .firstTextBaseline, spacing: 3) {
-                        Text("命中")
-                            .font(theme.font(.micro, instrument: NothingFont.mono(9)))
-                            .foregroundStyle(theme.secondary)
-                        Text(summary.cacheHitRateText)
-                            .font(theme.font(.value, instrument: NothingFont.mono(11.5, weight: .bold)))
-                            .monospacedDigit()
-                            .foregroundStyle(hasHit ? theme.primary : theme.tertiary)
-                    }
-                    Rectangle()
-                        .fill(theme.borderStrong)
-                        .frame(width: 1, height: 10)
-                    theme.number(viewModel.costText ?? "—", size: 12)
-                        .font(theme.font(.value, instrument: NothingFont.mono(11.5, weight: .bold)))
-                        .monospacedDigit()
-                        .foregroundStyle(hasCost ? theme.primary : theme.tertiary)
-                }
-                .lineLimit(1)
-                if !subItems.isEmpty {
-                    fittedSubLine(subItems)
-                }
-            }
-            .fixedSize(horizontal: false, vertical: true)
-        }
-    }
-
-    private enum CollapsedSubTone {
-        case positive
-        case negative
-        case neutral
-    }
-
-    private struct CollapsedSubItem {
-        let prefix: String
-        let value: String
-        let tone: CollapsedSubTone
-    }
-
-    private static let dayDeltaPrefix = "较昨日"
-
-    private static func collapsedSubItems(_ summary: UsageCollapsedSummary) -> [CollapsedSubItem] {
-        var items: [CollapsedSubItem] = []
-        if let delta = summary.dayDeltaText {
-            let tone: CollapsedSubTone = if summary.dayDeltaNegative {
-                .negative
-            } else if delta == "持平" {
-                .neutral
-            } else {
-                .positive
-            }
-            items.append(CollapsedSubItem(prefix: dayDeltaPrefix, value: delta, tone: tone))
-        }
-        if let savings = summary.cacheSavingsText {
-            items.append(CollapsedSubItem(prefix: "省", value: savings, tone: .positive))
-        }
-        if let month = summary.monthTotalText {
-            items.append(CollapsedSubItem(prefix: "本月", value: month, tone: .neutral))
-        }
-        return items
-    }
-
-    /// 栏宽固定. 系统字体主题放不下时先缩短「较昨日」标签, 数字始终完整且不缩小;
-    /// Nothing 沿用整行缩放.
-    @ViewBuilder
-    private func fittedSubLine(_ items: [CollapsedSubItem]) -> some View {
-        if theme.usesInstrumentType {
-            collapsedSubLine(items)
-        } else {
-            ViewThatFits(in: .horizontal) {
-                collapsedSubLine(items).fixedSize()
-                collapsedSubLine(items, dayDeltaPrefix: "昨日").fixedSize()
-                collapsedSubLine(items, dayDeltaPrefix: "").fixedSize()
-                collapsedSubLine(items)
-            }
-        }
-    }
-
-    @ViewBuilder
-    private func collapsedSubLine(
-        _ items: [CollapsedSubItem], dayDeltaPrefix: String = dayDeltaPrefix
-    ) -> some View {
-        let secondaryColor = theme.secondary
-        let regularFont = theme.font(.captionNumber, instrument: NothingFont.mono(9))
-        let boldFont = theme.font(
-            .captionNumberStrong, instrument: NothingFont.mono(9, weight: .semibold)
-        )
-        let dotColor = theme.tertiary
-
-        HStack(alignment: .firstTextBaseline, spacing: 4) {
-            ForEach(Array(items.enumerated()), id: \.offset) { index, item in
-                if index > 0 {
-                    Text("·")
-                        .foregroundStyle(dotColor)
-                }
-                HStack(alignment: .firstTextBaseline, spacing: 2) {
-                    Text(item.prefix == Self.dayDeltaPrefix ? dayDeltaPrefix : item.prefix)
-                        .foregroundStyle(secondaryColor)
-                    Text(item.value)
-                        .font(item.tone == .neutral ? regularFont : boldFont)
-                        .foregroundStyle(collapsedSubColor(item.tone, secondary: secondaryColor))
-                }
-            }
-        }
-        .font(regularFont)
-        .monospacedDigit()
-        .lineLimit(1)
-        .minimumScaleFactor(0.85)
-    }
-
-    private func collapsedSubColor(_ tone: CollapsedSubTone, secondary: Color) -> Color {
-        switch tone {
-        case .positive: theme.accent
-        case .negative: theme.negativeDelta
-        case .neutral: secondary
         }
     }
 
@@ -1207,32 +1078,23 @@ private final class HeatmapLayerView: NSView {
 // MARK: - 点阵背景
 
 /// 用量卡点阵底纹 (Nothing): 16pt 网格 2pt 圆点, 次级墨色,
-/// 整体透明度 0.13, 底部渐隐 mask 避免干扰图表; 零动画零模糊.
-private struct DotGridBackground: View {
-    let color: Color
+/// Token 用量卡四主题专属静态浅色氛围底纹 (design/03 规则 33 · C295).
+/// 仅依据 `DashboardThemeShape.HeroBackdrop` 枚举分支，零主题名判断、零动画零模糊，
+/// 统一施以底部渐隐遮罩，只衬托上半区 Hero 与四格细分，不干扰月度与热力图。
+private struct UsageHeroBackdropView: View {
+    let style: DashboardThemeShape.HeroBackdrop
+    let tint: Color
+    let glow: Color
 
     var body: some View {
-        Canvas { ctx, size in
-            let spacing: CGFloat = 16
-            let cols = Int(size.width / spacing) + 1
-            let rows = Int(size.height / spacing) + 1
-            guard cols > 0, rows > 0 else {
-                return
-            }
-            for col in 0..<cols {
-                for row in 0..<rows {
-                    let x = spacing / 2 + CGFloat(col) * spacing
-                    let y = spacing / 2 + CGFloat(row) * spacing
-                    let dot = CGRect(x: x - 1, y: y - 1, width: 2, height: 2)
-                    ctx.fill(Path(ellipseIn: dot), with: .color(color))
-                }
-            }
+        ZStack {
+            glowLayer
+            patternCanvas
         }
-        .opacity(0.13)
         .mask(
             LinearGradient(
                 stops: [
-                    .init(color: .black, location: 0.42),
+                    .init(color: .black, location: style == .dotGrid ? 0.42 : 0.36),
                     .init(color: .clear, location: 0.88),
                 ],
                 startPoint: .top,
@@ -1241,6 +1103,120 @@ private struct DotGridBackground: View {
         )
         .allowsHitTesting(false)
         .accessibilityHidden(true)
+    }
+
+    @ViewBuilder
+    private var glowLayer: some View {
+        switch style {
+        case .dotGrid:
+            EmptyView()
+        case .glassCrosshatch:
+            RadialGradient(
+                colors: [glow, .clear],
+                center: UnitPoint(x: 0.88, y: 0.08),
+                startRadius: 4,
+                endRadius: 230
+            )
+        case .architecturalLines:
+            LinearGradient(
+                colors: [glow, .clear],
+                startPoint: .topLeading,
+                endPoint: UnitPoint(x: 0.62, y: 0.62)
+            )
+        case .topographicContours:
+            RadialGradient(
+                colors: [glow, .clear],
+                center: UnitPoint(x: 0.92, y: 0.06),
+                startRadius: 4,
+                endRadius: 240
+            )
+        }
+    }
+
+    private var patternCanvas: some View {
+        Canvas { ctx, size in
+            guard size.width > 0, size.height > 0 else { return }
+            switch style {
+            case .dotGrid:
+                let spacing: CGFloat = 16
+                let cols = Int(size.width / spacing) + 1
+                let rows = Int(size.height / spacing) + 1
+                for col in 0..<cols {
+                    for row in 0..<rows {
+                        let x = spacing / 2 + CGFloat(col) * spacing
+                        let y = spacing / 2 + CGFloat(row) * spacing
+                        let dot = CGRect(x: x - 1, y: y - 1, width: 2, height: 2)
+                        ctx.fill(Path(ellipseIn: dot), with: .color(tint))
+                    }
+                }
+
+            case .glassCrosshatch:
+                let spacing: CGFloat = 22
+                let arm: CGFloat = 2.4
+                let cols = Int(size.width / spacing) + 1
+                let rows = Int(size.height / spacing) + 1
+                var path = Path()
+                for col in 0..<cols {
+                    for row in 0..<rows {
+                        let x = spacing / 2 + CGFloat(col) * spacing
+                        let y = spacing / 2 + CGFloat(row) * spacing
+                        path.move(to: CGPoint(x: x, y: y - arm))
+                        path.addLine(to: CGPoint(x: x, y: y + arm))
+                        path.move(to: CGPoint(x: x - arm, y: y))
+                        path.addLine(to: CGPoint(x: x + arm, y: y))
+                    }
+                }
+                ctx.stroke(
+                    path,
+                    with: .color(tint),
+                    style: StrokeStyle(lineWidth: 0.85, lineCap: .round)
+                )
+
+            case .architecturalLines:
+                // 45° 精密斜向微纹 (间距 12pt，严格纯中性灰)
+                let step: CGFloat = 12 * sqrt(2)
+                var path = Path()
+                var offset = -size.height
+                while offset < size.width + size.height {
+                    path.move(to: CGPoint(x: offset, y: 0))
+                    path.addLine(to: CGPoint(x: offset + size.height, y: size.height))
+                    offset += step
+                }
+                ctx.stroke(path, with: .color(tint), lineWidth: 0.75)
+
+            case .topographicContours:
+                // 右上舒展有机地形等高弧纹 (按 364×160 参考画布对齐右上锚点)
+                let scale = max(size.width / 364.0, 1.0)
+                let dx = size.width - 364.0 * scale
+                let curves: [(CGPoint, CGPoint, CGPoint, CGPoint)] = [
+                    (CGPoint(x: 298, y: -12), CGPoint(x: 286, y: 28), CGPoint(x: 320, y: 56), CGPoint(x: 376, y: 58)),
+                    (CGPoint(x: 262, y: -14), CGPoint(x: 248, y: 40), CGPoint(x: 296, y: 82), CGPoint(x: 378, y: 84)),
+                    (CGPoint(x: 222, y: -14), CGPoint(x: 205, y: 54), CGPoint(x: 270, y: 108), CGPoint(x: 380, y: 112)),
+                    (CGPoint(x: 178, y: -14), CGPoint(x: 158, y: 68), CGPoint(x: 242, y: 134), CGPoint(x: 382, y: 140)),
+                    (CGPoint(x: 130, y: -14), CGPoint(x: 108, y: 82), CGPoint(x: 210, y: 158), CGPoint(x: 384, y: 168)),
+                    (CGPoint(x: 78, y: -14), CGPoint(x: 56, y: 96), CGPoint(x: 176, y: 180), CGPoint(x: 386, y: 196)),
+                ]
+                func map(_ p: CGPoint) -> CGPoint {
+                    CGPoint(x: dx + p.x * scale, y: p.y * scale)
+                }
+                var path = Path()
+                for (p0, c1, c2, p3) in curves {
+                    path.move(to: map(p0))
+                    path.addCurve(to: map(p3), control1: map(c1), control2: map(c2))
+                }
+                ctx.stroke(path, with: .color(tint), lineWidth: 0.9)
+            }
+        }
+        .opacity(patternOpacity)
+    }
+
+    private var patternOpacity: Double {
+        switch style {
+        case .dotGrid: 0.13
+        case .glassCrosshatch: 0.18
+        case .architecturalLines: 0.085
+        case .topographicContours: 0.15
+        }
     }
 }
 

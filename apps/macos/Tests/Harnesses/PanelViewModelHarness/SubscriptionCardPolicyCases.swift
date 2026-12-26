@@ -107,6 +107,38 @@ enum SubscriptionCardPolicyCases {
         try expect(SubscriptionCardPolicy.compactWindowLabel("每周") == "每周", "每周保持不变")
         try expect(SubscriptionCardPolicy.compactWindowLabel("每月") == "每月", "每月保持不变")
 
+        // C295: 新版订阅卡短窗标签与收起态前 2 项裁剪规则
+        try expect(SubscriptionCardPolicy.shortWindowLabel("每 5 小时") == "5h", "每 5 小时 -> 5h")
+        try expect(SubscriptionCardPolicy.shortWindowLabel("每5小时") == "5h", "每5小时 -> 5h")
+        try expect(SubscriptionCardPolicy.shortWindowLabel("每 3 小时") == "3h", "每 3 小时 -> 3h")
+        try expect(SubscriptionCardPolicy.shortWindowLabel("每周") == "周限", "每周 -> 周限")
+        try expect(SubscriptionCardPolicy.shortWindowLabel("每月") == "月限", "每月 -> 月限")
+        try expect(SubscriptionCardPolicy.shortWindowLabel("每日") == "日限", "每日 -> 日限")
+        try expect(SubscriptionCardPolicy.shortWindowLabel("赠送额度") == "赠送额度", "非周期标签保持原样")
+
+        let fourSections = [
+            section("claude"), section("codex"), section("kimi"), section("deepseek"),
+        ]
+        try expect(SubscriptionCardPolicy.collapsedSectionLimit == 2, "订阅收起态上限必须为 2")
+        try expect(
+            SubscriptionCardPolicy.collapsedSections(fourSections).map(\.id) == ["claude", "codex"],
+            "订阅收起态必须固定保留排名前 2 个服务"
+        )
+        try expect(
+            SubscriptionCardPolicy.collapsedHiddenCount(fourSections) == 2,
+            "4 个服务收起态应提示 +2"
+        )
+        try expect(
+            SubscriptionCardPolicy.collapsedSections(Array(fourSections.prefix(1))).map(\.id) == ["claude"]
+                && SubscriptionCardPolicy.collapsedHiddenCount(Array(fourSections.prefix(1))) == 0,
+            "不足 2 个服务时完整保留且隐藏数为 0"
+        )
+        try expect(
+            SubscriptionCardPolicy.collapsedSections([]).isEmpty
+                && SubscriptionCardPolicy.collapsedHiddenCount([]) == 0,
+            "空列表收起裁剪应安全返回空"
+        )
+
         let sole = [window("每月", 3)]
         try expect(
             SubscriptionCardPolicy.windowLines(sole, soleSpansFullWidth: true)[0].spansFullWidth,

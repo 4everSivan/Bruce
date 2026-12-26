@@ -22,6 +22,7 @@ enum SubscriptionReorderPolicyCases {
         try mergedProviderOrderFailsClosedOnUnknownDuplicateAndNoOp()
         try sessionKernelGatesFrameLoopMotionSuppressedAndOutsideCancel()
         try viewLayoutRectsAndFlipMapping()
+        try dashboardCardReorderAndDualLayerGating()
     }
 
     // MARK: 1. 纵向静态中线命中与原位 no-op
@@ -842,6 +843,122 @@ enum SubscriptionReorderPolicyCases {
                 axis: .vertical
             ) == nil,
             "T54: 原地下标重排应为 nil"
+        )
+    }
+
+    // MARK: 10. C295 纵向级联顶层卡片重排与双层手势防冲突
+
+    private static func dashboardCardReorderAndDualLayerGating() throws {
+        // 1. 全量 3 张顶卡重排
+        let usageToBottom = SubscriptionReorderPolicy.reorderedCardOrder(
+            visibleCardIDs: [.usage, .subscription, .hourly],
+            movingFrom: 0,
+            toGap: 3,
+            existingOrder: [.usage, .subscription, .hourly]
+        )
+        try expect(
+            usageToBottom == [.subscription, .hourly, .usage],
+            "C295: Token 拖到最底应为 [subscription, hourly, usage], got \(String(describing: usageToBottom))"
+        )
+        let hourlyToTop = SubscriptionReorderPolicy.reorderedCardOrder(
+            visibleCardIDs: [.usage, .subscription, .hourly],
+            movingFrom: 2,
+            toGap: 0,
+            existingOrder: [.usage, .subscription, .hourly]
+        )
+        try expect(
+            hourlyToTop == [.hourly, .usage, .subscription],
+            "C295: Agent 拖到最顶应为 [hourly, usage, subscription], got \(String(describing: hourlyToTop))"
+        )
+
+        // 2. 部分可见卡片重排必须保留隐藏卡原槽位
+        let preserveHidden = SubscriptionReorderPolicy.reorderedCardOrder(
+            visibleCardIDs: [.usage, .hourly],
+            movingFrom: 1,
+            toGap: 0,
+            existingOrder: [.usage, .subscription, .hourly]
+        )
+        try expect(
+            preserveHidden == [.hourly, .subscription, .usage],
+            "C295: 隐藏的 subscription 卡必须保留在原位 (index 1), got \(String(describing: preserveHidden))"
+        )
+
+        // 3. fail-closed: 原位缝隙、重复可见卡、单项、越界均返回 nil
+        try expect(
+            SubscriptionReorderPolicy.reorderedCardOrder(
+                visibleCardIDs: [.usage, .subscription, .hourly],
+                movingFrom: 1,
+                toGap: 1,
+                existingOrder: [.usage, .subscription, .hourly]
+            ) == nil,
+            "C295: 原位前缝隙必须返回 nil"
+        )
+        try expect(
+            SubscriptionReorderPolicy.reorderedCardOrder(
+                visibleCardIDs: [.usage, .usage],
+                movingFrom: 0,
+                toGap: 2,
+                existingOrder: [.usage, .subscription, .hourly]
+            ) == nil,
+            "C295: 重复可见卡必须 fail-closed 返回 nil"
+        )
+        try expect(
+            SubscriptionReorderPolicy.reorderedCardOrder(
+                visibleCardIDs: [.usage],
+                movingFrom: 0,
+                toGap: 1,
+                existingOrder: [.usage, .subscription, .hourly]
+            ) == nil,
+            "C295: 单张可见卡必须返回 nil"
+        )
+
+        // 4. 双层手势隔离门控
+        try expect(
+            !SubscriptionReorderPolicy.shouldAllowInnerSubscriptionReorder(
+                isCollapsed: true,
+                showsHeader: true
+            ),
+            "C295: 纵向级联订阅卡收起态必须禁止内层服务排序"
+        )
+        try expect(
+            SubscriptionReorderPolicy.shouldAllowInnerSubscriptionReorder(
+                isCollapsed: false,
+                showsHeader: true
+            ),
+            "C295: 纵向级联订阅卡展开态应允许内层服务排序"
+        )
+        try expect(
+            SubscriptionReorderPolicy.shouldAllowInnerSubscriptionReorder(
+                isCollapsed: true,
+                showsHeader: false
+            ),
+            "C295: Tab 模式 (无卡头) 应允许内层服务排序"
+        )
+        try expect(
+            !SubscriptionReorderPolicy.shouldAllowInnerSubscriptionReorder(
+                isCollapsed: false,
+                showsHeader: true,
+                isOuterReorderActive: true
+            ),
+            "C295: 外层顶卡拖动期间必须互锁禁用内层排序"
+        )
+
+        // 5. 顶卡长按触发区: 仅标题行或收起态整卡可触发
+        try expect(
+            SubscriptionReorderPolicy.shouldStartDashboardCardReorder(inHeader: true, isCollapsed: false),
+            "C295: 展开态标题行必须允许触发顶卡长按排序"
+        )
+        try expect(
+            SubscriptionReorderPolicy.shouldStartDashboardCardReorder(inHeader: false, isCollapsed: true),
+            "C295: 收起态正文任意位置必须允许触发顶卡长按排序"
+        )
+        try expect(
+            SubscriptionReorderPolicy.shouldStartDashboardCardReorder(inHeader: true, isCollapsed: true),
+            "C295: 收起态标题行必须允许触发顶卡长按排序"
+        )
+        try expect(
+            !SubscriptionReorderPolicy.shouldStartDashboardCardReorder(inHeader: false, isCollapsed: false),
+            "C295: 展开态正文区不得触发顶卡长按排序，须交还给卡内交互"
         )
     }
 

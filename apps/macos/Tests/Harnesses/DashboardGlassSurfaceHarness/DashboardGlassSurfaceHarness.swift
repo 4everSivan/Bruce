@@ -40,7 +40,8 @@ struct DashboardGlassSurfaceHarness {
         try heroThermalPalettesCoverNonNothingAndKeepContrast()
         try folderTabShapesAndNothingFilledGlyphContrast()
         try alertBubbleSurfaceAndRadiiCoverAllThemes()
-        print("DashboardGlassSurfaceHarness: 全部通过 (15)")
+        try heroBackdropPalettesAreDistinctAndGraphiteIsMonochrome()
+        print("DashboardGlassSurfaceHarness: 全部通过 (16)")
     }
 
     private static let newStyles: [InterfaceStylePreference] = [.native, .graphite, .pine]
@@ -690,5 +691,72 @@ struct DashboardGlassSurfaceHarness {
             contrastFailures.isEmpty,
             "C292 预警气泡文字对比度不足 4.5: \(contrastFailures.joined(separator: "; "))"
         )
+    }
+
+    // MARK: C295 四主题 Token 用量卡专属底纹与固定 sRGB 令牌
+
+    private static func heroBackdropPalettesAreDistinctAndGraphiteIsMonochrome() throws {
+        let expectedBackdrops: [(InterfaceStylePreference, DashboardThemeShape.HeroBackdrop)] = [
+            (.nothing, .dotGrid),
+            (.native, .glassCrosshatch),
+            (.graphite, .architecturalLines),
+            (.pine, .topographicContours),
+        ]
+        var seen: Set<DashboardThemeShape.HeroBackdrop> = []
+        for (style, expected) in expectedBackdrops {
+            let p = palette(style)
+            try expect(
+                p.shape.heroBackdrop == expected,
+                "C295: \(style.rawValue) Token 底纹必须为 \(expected.rawValue), got \(p.shape.heroBackdrop.rawValue)"
+            )
+            try expect(
+                p.shape.showsDotGrid == (style == .nothing),
+                "C295: 仅 Nothing 的 showsDotGrid 应为 true"
+            )
+            seen.insert(p.shape.heroBackdrop)
+
+            for appearance in DashboardAppearance.allCases {
+                let tint = p.colors.heroBackdropTint.token(for: appearance)
+                try expect(
+                    tint != nil && (tint?.alpha ?? 0) > 0,
+                    "C295: \(style.rawValue) \(appearance.rawValue) heroBackdropTint 必须为非空固定色值"
+                )
+                let glow = p.colors.heroBackdropGlow.token(for: appearance)
+                try expect(
+                    glow != nil,
+                    "C295: \(style.rawValue) \(appearance.rawValue) heroBackdropGlow 必须为固定色值"
+                )
+                if style == .nothing {
+                    try expect(
+                        p.colors.heroBackdropGlow == .clear,
+                        "C295: Nothing 保持既有纯点阵，不叠加额外光晕"
+                    )
+                } else {
+                    try expect(
+                        (glow?.alpha ?? 0) > 0 && (glow?.alpha ?? 1) < 0.25,
+                        "C295: \(style.rawValue) \(appearance.rawValue) heroBackdropGlow 应保持轻柔半透明"
+                    )
+                }
+            }
+        }
+        try expect(seen.count == 4, "C295: 四套主题 Token 底纹必须互不相同")
+
+        // 石墨主题严格保持纯中性灰、零彩噪
+        let graphiteColors = palette(.graphite).colors
+        for appearance in DashboardAppearance.allCases {
+            for (name, color) in [
+                ("heroBackdropTint", graphiteColors.heroBackdropTint),
+                ("heroBackdropGlow", graphiteColors.heroBackdropGlow),
+            ] {
+                guard let token = color.token(for: appearance) else {
+                    throw SurfaceTestFailure.expectation("C295: 石墨 \(name) 缺少固定色值")
+                }
+                let spread = max(token.red, token.green, token.blue) - min(token.red, token.green, token.blue)
+                try expect(
+                    spread <= 0.02,
+                    "C295: 石墨 \(appearance.rawValue) \(name) 必须保持中性灰 (chroma=\(spread))"
+                )
+            }
+        }
     }
 }

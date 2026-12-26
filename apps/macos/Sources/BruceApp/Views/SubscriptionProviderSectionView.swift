@@ -26,6 +26,8 @@ struct SubscriptionProviderSectionView: View {
     var isFloatingPreview: Bool = false
     /// C283: 指针落在本段左右 10pt 同心外扩区时由外层同步悬停态，保证整槽悬停无死区.
     var isExternallyHovered: Bool = false
+    /// C295: 收起态由外层顶卡接管交互时关闭行级悬停高亮与刷新滑槽，避免与顶卡长按排序冲突.
+    var isHoverEnabled: Bool = true
     /// C283: 向外层卡片同步本段悬停状态，联动隐去相邻分隔线与维持悬停底色.
     var onHoverChange: (Bool) -> Void = { _ in }
 
@@ -55,6 +57,7 @@ struct SubscriptionProviderSectionView: View {
         isDraggingAny: Bool = false,
         isFloatingPreview: Bool = false,
         isExternallyHovered: Bool = false,
+        isHoverEnabled: Bool = true,
         onHoverChange: @escaping (Bool) -> Void = { _ in }
     ) {
         self.section = section
@@ -67,6 +70,7 @@ struct SubscriptionProviderSectionView: View {
         self.isDraggingAny = isDraggingAny
         self.isFloatingPreview = isFloatingPreview
         self.isExternallyHovered = isExternallyHovered
+        self.isHoverEnabled = isHoverEnabled
         self.onHoverChange = onHoverChange
         _expanded = State(initialValue: initiallyExpanded)
     }
@@ -179,9 +183,15 @@ struct SubscriptionProviderSectionView: View {
         .padding(.bottom, isTinted ? 6 : 10)
         .contentShape(Rectangle())
         .onHover { hovering in
-            guard !isFloatingPreview else { return }
+            guard !isFloatingPreview, isHoverEnabled else { return }
             isSectionHovered = hovering
             onHoverChange(hovering)
+        }
+        .onChange(of: isHoverEnabled) { _, enabled in
+            if !enabled, isSectionHovered {
+                isSectionHovered = false
+                onHoverChange(false)
+            }
         }
         .onChange(of: panelVisible) { _, visible in
             if !visible, isSectionHovered {
@@ -191,13 +201,13 @@ struct SubscriptionProviderSectionView: View {
         }
     }
 
-    /// C283 / C287: 悬停折叠显隐 — 刷新进行中或整圈收尾期间常显（移开鼠标也保持可见直到停稳），
-    /// 其余仅在非浮出、非拖动且悬停本卡时展开，未触碰时宽收为 0 不留尾空隙.
+    /// C283 / C287 / C295: 悬停折叠显隐 — 刷新进行中或整圈收尾期间常显（移开鼠标也保持可见直到停稳），
+    /// 其余仅在允许行悬停、非浮出、非拖动且悬停本卡时展开，未触碰时宽收为 0 不留尾空隙.
     private func showsRefreshSlot(for control: ProviderRefreshControl) -> Bool {
         if control.presentation.showsProgress || isRefreshVisuallySpinning {
             return true
         }
-        guard !isFloatingPreview, !isDraggingAny else { return false }
+        guard isHoverEnabled, !isFloatingPreview, !isDraggingAny else { return false }
         return isSectionHovered || isExternallyHovered
     }
 
@@ -443,6 +453,7 @@ private struct IssueLine: View {
         .font(theme.font(.microStrong, instrument: .system(size: 9, weight: .medium)))
         .fixedSize()
         .subscriptionReorderExcludeControl()
+        .dashboardStackReorderExcludeControl()
     }
 }
 
@@ -595,7 +606,7 @@ private struct WindowGrid: View {
     }
 }
 
-/// 额度格: 上行标签与已用百分比, 下行量条.
+/// 额度格: 上行标签与已用百分比, 中间量条, 可选下方重置时间 (C295).
 private struct MeterCell<Label: View>: View {
     /// 已用百分比; nil 表示没有额度数据, 显示空量条.
     let percent: Double?
@@ -603,6 +614,7 @@ private struct MeterCell<Label: View>: View {
     var segmentCount: Int = SubscriptionCardLayout.halfSegments
     let isStale: Bool
     var amountDetailText: String? = nil
+    var footerText: String? = nil
     var compact: Bool = false
     var panelVisible: Bool = true
     @ViewBuilder let label: Label
@@ -645,6 +657,18 @@ private struct MeterCell<Label: View>: View {
                 amountDetailText: amountDetailText,
                 panelVisible: panelVisible
             )
+            if let footerText, !footerText.isEmpty {
+                theme.number(footerText, size: compact ? 8.5 : 9.5)
+                    .font(
+                        compact
+                            ? theme.font(.captionNumber, instrument: NothingFont.mono(8.5))
+                            : theme.font(.microNumber, instrument: NothingFont.mono(9.5))
+                    )
+                    .monospacedDigit()
+                    .foregroundStyle(theme.tertiary)
+                    .lineLimit(1)
+                    .padding(.top, 1)
+            }
         }
         .accessibilityElement(children: .combine)
     }
@@ -770,7 +794,8 @@ private struct CellSuffix: View {
     }
 }
 
-/// 周期窗口: 「标签 · 重置时间」. 标签过长时只截标签, 重置时间始终完整.
+/// 周期窗口 (C295): 上行短标签 (`5h / 周限 / 月限`) + 百分比, 中间 10 格/连续量条, 下方独立展示重置时间;
+/// 完整原始标签与重置文案保留在 tooltip 与无障碍描述中.
 private struct WindowCell: View {
     let row: SubscriptionWindowRow
     var segmentCount: Int = SubscriptionCardLayout.halfSegments
@@ -781,7 +806,7 @@ private struct WindowCell: View {
     @Environment(\.theme) private var theme
 
     private var displayLabel: String {
-        compact ? SubscriptionCardPolicy.compactWindowLabel(row.label) : row.label
+        SubscriptionCardPolicy.shortWindowLabel(row.label)
     }
 
     private var fullAccessibilityAndTooltipText: String {
@@ -789,35 +814,26 @@ private struct WindowCell: View {
     }
 
     var body: some View {
-        let cell = MeterCell(
+        MeterCell(
             percent: row.usedPercent,
             percentText: row.percentText,
             segmentCount: segmentCount,
             isStale: isStale,
             amountDetailText: row.amountDetailText,
+            footerText: row.resetText.isEmpty ? nil : row.resetText,
             compact: compact,
             panelVisible: panelVisible
         ) {
-            HStack(alignment: .firstTextBaseline, spacing: 0) {
-                Text(displayLabel)
-                    .font(
-                        compact
-                            ? theme.font(.caption, instrument: NothingFont.mono(8.5))
-                            : theme.font(.micro, instrument: NothingFont.mono(9.5))
-                    )
-                    .foregroundStyle(theme.secondary)
-                if !row.resetText.isEmpty {
-                    CellSuffix(text: row.resetText, compact: compact)
-                }
-            }
+            Text(displayLabel)
+                .font(
+                    compact
+                        ? theme.font(.caption, instrument: NothingFont.mono(9))
+                        : theme.font(.micro, instrument: NothingFont.mono(10))
+                )
+                .foregroundStyle(theme.secondary)
         }
-        if compact {
-            cell
-                .help(fullAccessibilityAndTooltipText)
-                .accessibilityLabel(fullAccessibilityAndTooltipText)
-        } else {
-            cell
-        }
+        .help(fullAccessibilityAndTooltipText)
+        .accessibilityLabel(fullAccessibilityAndTooltipText)
     }
 }
 

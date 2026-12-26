@@ -14,7 +14,8 @@
       "design_doc": "docs/devel/design/03-菜单栏状态与多风格原生渲染.md",
       "changes": [
         "C283",
-        "C292"
+        "C292",
+        "C295"
       ]
     },
     "PricingEngine": {
@@ -232,6 +233,14 @@
       "version": "0.21.0",
       "branch": "fix/C294-agent-folder-tab-baseline",
       "file": "docs/devel/change/C294.json"
+    },
+    "C295": {
+      "status": "closed",
+      "title": "macOS 纵向级联收起态重构、同款长按浮出排序与四主题 Token 底纹",
+      "version": "0.21.0",
+      "branch": "adjust_vertical_cascade_collapse",
+      "file": "docs/devel/change/C295.json",
+      "topic": "MenuBarIndicator"
     }
   }
 }
