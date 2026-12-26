@@ -66,17 +66,20 @@ package struct SubscriptionReorderSpringParameters: Equatable, Sendable {
 package enum SubscriptionReorderPolicy: Sendable {
     // MARK: 交互与物理常量 (C283 定稿参数，与 local/subscription-card-polish-demo.html 一致)
 
-    /// 长按蓄力时长 (秒): 300ms (C283: 让左→右充能条肉眼完整走满 100%).
-    package static let longPressDuration: TimeInterval = 0.30
+    /// 长按蓄力总时长 (秒): 360ms = 140ms 点击静默宽限 + 220ms 顶部进度条 0%→100% 平滑推进 (C295).
+    package static let longPressDuration: TimeInterval = 0.36
+    /// 蓄力视觉显现前的点击静默宽限期 (秒): 140ms，常规鼠标短点 (~60–140ms) 在此期间完成释放，
+    /// 不显示顶部蓄力进度条、微沉缩放与抓手光标，彻底消除点击卡片时的闪烁噪点 (C295).
+    package static let armVisualRevealDelay: TimeInterval = 0.14
     /// 蓄力走满 100% 后的满格确认微闪停顿 (秒): 55ms (motionSuppressed 时跳过).
     package static let armHoldDuration: TimeInterval = 0.055
     /// 满宽蓄力条左右两端淡入淡出羽化占比 (12%，消除圆角与直线间硬缺口).
     package static let armEdgeFadeFraction: Double = 0.12
     /// 蓄力期取消位移阈值 (pt): 指针移动严格大于 8pt 即取消蓄力，避免与滚动/短点冲突.
     package static let armCancelMovementThreshold: CGFloat = 8.0
-    /// 点击卡片展开/收起的短点时长上限 (秒): 220ms，与 300ms 长按蓄力留出 80ms 缓冲，
-    /// 避免用户看到蓄力条后中途松手取消拖拽时误触发卡片展开/收起 (C295).
-    package static let quickClickMaxDuration: TimeInterval = 0.22
+    /// 点击卡片展开/收起的短点时长上限 (秒): 200ms，与 140ms 静默期衔接并与 360ms 长按留足缓冲，
+    /// 避免用户看到蓄力条推进后中途松手取消拖拽时误触发卡片展开/收起 (C295).
+    package static let quickClickMaxDuration: TimeInterval = 0.20
     /// 点击卡片展开/收起允许的最大指针位移 (pt): 6pt，严于拖拽取消阈值，防拖滑误触 (C295).
     package static let quickClickMaxMovement: CGFloat = 6.0
     /// 纵向卡片蓄力微沉缩放比例 / 满格确认微压比例.

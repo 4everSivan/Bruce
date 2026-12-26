@@ -1,3 +1,4 @@
+import BruceOnboardingCore
 import Foundation
 
 // MARK: - SubscriptionCardPolicy
@@ -13,15 +14,216 @@ package enum SubscriptionCardPolicy: Sendable {
     package static let collapsedHiddenBadgeLimit = 3
     /// 判定为「正在消耗」的短周期主窗口上限（分钟）：覆盖每 5 小时 / 每日（≤ 24 小时）.
     package static let activeShortWindowMaxMinutes = 1_440
-    /// 实时高危保送阈值（百分比）：与量条 `critical` 档位一致（≥ 80%）.
+    /// 实时高危保送阈值（百分比）：仅对今日确实在消耗的服务触发高危前置（≥ 80%）.
     package static let criticalUsageThreshold: Double = 80.0
     /// 合并为「网络异常」横幅所需的最少服务数.
     package static let sharedOutageMinimum = 3
 
-    // MARK: 收起态动态选取 (仅纵向级联收起态生效，展开与 Tab 恒定保持用户排序)
+    // MARK: 今日真实消费信号与收起态动态选取 (仅纵向级联收起态生效，展开与 Tab 恒定保持用户排序)
+
+    /// 今日订阅活跃消费信号 (design/03 规则 32 · C295):
+    /// 仅凭历史周/月累计占比无法证明「今天正在使用」（如 Ollama 上周已用 85% 月额但今日未用）。
+    /// 本结构汇聚两类可验证的「今日真实使用」外部信号，并与各段 5h/日短窗实时用量共同驱动收起态选卡。
+    package struct TodayActivity: Equatable, Sendable {
+        package static let empty = TodayActivity()
+
+        /// 今日实测额度正向增量（key 为 `badgeProviderID`）：窗口 `usedPercent` 上涨累计百分点或纯余额型余额实扣正值.
+        package let quotaDeltas: [String: Double]
+        /// 今日最近一次观测到额度实际消耗的时间戳（epoch 秒）.
+        package let lastConsumedAt: [String: TimeInterval]
+        /// 今日关联本机 Agent / 模型消耗的 Token 总量（key 为 `badgeProviderID`）.
+        package let localTokens: [String: Int]
+
+        package init(
+            quotaDeltas: [String: Double] = [:],
+            lastConsumedAt: [String: TimeInterval] = [:],
+            localTokens: [String: Int] = [:]
+        ) {
+            self.quotaDeltas = quotaDeltas
+            self.lastConsumedAt = lastConsumedAt
+            self.localTokens = localTokens
+        }
+    }
+
+    /// 当日订阅额度差分状态 (纯值类型，可按本地自然日持久化于 UserDefaults，零凭据信息，跨日自动归零).
+    package struct TodayQuotaDeltaState: Codable, Equatable, Sendable {
+        package var dayKey: String
+        package var lastWindowPercents: [String: [String: Double]]
+        package var lastBalances: [String: Double]
+        package var quotaDeltas: [String: Double]
+        package var lastConsumedAt: [String: TimeInterval]
+
+        package init(
+            dayKey: String = "",
+            lastWindowPercents: [String: [String: Double]] = [:],
+            lastBalances: [String: Double] = [:],
+            quotaDeltas: [String: Double] = [:],
+            lastConsumedAt: [String: TimeInterval] = [:]
+        ) {
+            self.dayKey = dayKey
+            self.lastWindowPercents = lastWindowPercents
+            self.lastBalances = lastBalances
+            self.quotaDeltas = quotaDeltas
+            self.lastConsumedAt = lastConsumedAt
+        }
+
+        /// 观测本轮最新订阅段列表，仅统计实时有效快照（非 stale/error/blocked）的当日正向增量。
+        /// - Returns: 状态发生变化时返回 `true`（便于外层按需落盘）.
+        @discardableResult
+        package mutating func observe(
+            sections: [SubscriptionProviderSection],
+            now: Date,
+            calendar: Calendar = .current
+        ) -> Bool {
+            let todayKey = Self.localDayKey(for: now, calendar: calendar)
+            let before = self
+
+            if dayKey != todayKey {
+                dayKey = todayKey
+                lastWindowPercents = [:]
+                lastBalances = [:]
+                quotaDeltas = [:]
+                lastConsumedAt = [:]
+            }
+
+            let nowEpoch = now.timeIntervalSince1970
+            for section in sections {
+                let providerID = section.badgeProviderID
+
+                // 1. 窗口型实时有效快照差分（过滤 < 0.05% 的舍入抖动）
+                let freshWindows = SubscriptionCardPolicy.freshWindowSnapshots(in: section)
+                if !freshWindows.isEmpty {
+                    let prevWindows = lastWindowPercents[providerID]
+                    var nextWindows = prevWindows ?? [:]
+                    for (windowKey, usedPercent) in freshWindows {
+                        if let prev = prevWindows?[windowKey], usedPercent > prev + 0.05 {
+                            quotaDeltas[providerID, default: 0] += (usedPercent - prev)
+                            lastConsumedAt[providerID] = nowEpoch
+                        }
+                        nextWindows[windowKey] = usedPercent
+                    }
+                    lastWindowPercents[providerID] = nextWindows
+                }
+
+                // 2. 纯余额型实时有效快照差分（余额实扣 > 0.001 即视为当日正在消耗）
+                let isFreshBalanceOnly = section.windows.isEmpty
+                    && !section.isMultiAccount
+                    && !SubscriptionCardPolicy.isFullyDown(section)
+                    && section.lastSuccessText == nil
+                if isFreshBalanceOnly, let balance = section.balance, balance.amount.isFinite {
+                    if let prevBalance = lastBalances[providerID], prevBalance - balance.amount > 0.001 {
+                        quotaDeltas[providerID, default: 0] += (prevBalance - balance.amount)
+                        lastConsumedAt[providerID] = nowEpoch
+                    }
+                    lastBalances[providerID] = balance.amount
+                }
+            }
+
+            return self != before
+        }
+
+        package static func localDayKey(for date: Date, calendar: Calendar = .current) -> String {
+            let comps = calendar.dateComponents([.year, .month, .day], from: date)
+            return String(
+                format: "%04d-%02d-%02d",
+                comps.year ?? 0,
+                comps.month ?? 0,
+                comps.day ?? 0
+            )
+        }
+    }
+
+    /// 从当日 `AgentUsageArtifact.agents` 推导各订阅 Provider 今日关联本机 Token 消耗总量 (C295):
+    /// - 优先按 `BuiltinCodingPlanCatalog.defaultCatalog` 的 `modelPrefixes` 逐模型归属（支持 Claude Code 接第三方代理模型如 GLM/Kimi 准确归到对应订阅）；
+    /// - 未命中具体模型前缀的剩余 Token 再按 `agentIds` 归属（如 `opencode` → `opencodeGo`）；
+    /// - 明确识别含 `ollama` 字样的模型归属 `ollama`，今日未跑 Ollama 模型则严格为 0。
+    package static func todayLocalTokens(
+        from artifact: AgentUsageArtifact,
+        vendors: [CodingPlanVendor] = BuiltinCodingPlanCatalog.allVendors
+    ) -> [String: Int] {
+        struct ProviderMatcher {
+            let providerID: String
+            let modelPrefixes: [String]
+            let agentIDs: Set<String>
+        }
+
+        let matchers: [ProviderMatcher] = vendors.compactMap { vendor in
+            guard let rawIntegrated = vendor.integratedProviderId, !rawIntegrated.isEmpty else {
+                return nil
+            }
+            let canonical = SubscriptionPresentationPolicy.providerID(forServiceID: rawIntegrated)
+            var prefixes = vendor.modelMatching.modelPrefixes
+                .map { $0.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() }
+                .filter { !$0.isEmpty }
+            if canonical == "ollama" && !prefixes.contains("ollama") {
+                prefixes.append("ollama")
+            }
+            let agents = Set(
+                vendor.modelMatching.agentIds
+                    .map { $0.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() }
+                    .filter { !$0.isEmpty }
+            )
+            return ProviderMatcher(
+                providerID: canonical,
+                modelPrefixes: prefixes,
+                agentIDs: agents
+            )
+        }
+
+        func matchModel(_ rawModel: String) -> String? {
+            let normalized = rawModel.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+            guard !normalized.isEmpty else { return nil }
+            // 支持 provider/model 或 provider:model 写法（如 "ollama/qwen3"、"anthropic/claude-opus"）
+            let segments = normalized.split { $0 == "/" || $0 == ":" }.map(String.init)
+            if segments.first == "ollama" || normalized.contains("ollama") {
+                return "ollama"
+            }
+            let leaf = segments.last ?? normalized
+            for matcher in matchers {
+                for prefix in matcher.modelPrefixes {
+                    if normalized.hasPrefix(prefix) || leaf.hasPrefix(prefix) {
+                        return matcher.providerID
+                    }
+                }
+            }
+            return nil
+        }
+
+        func matchAgent(_ rawAgentID: String) -> String? {
+            let normalized = rawAgentID.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+            guard !normalized.isEmpty else { return nil }
+            return matchers.first { $0.agentIDs.contains(normalized) }?.providerID
+        }
+
+        var totals: [String: Int] = [:]
+        for agent in artifact.agents where agent.today.total > 0 {
+            let modelEntries: [(String, Int)]
+            if let models = agent.models, !models.isEmpty {
+                modelEntries = models.filter { $0.value > 0 }.map { ($0.key, $0.value) }
+            } else if let todayModels = agent.todayModels, !todayModels.isEmpty {
+                modelEntries = todayModels.filter { $0.total > 0 }.map { ($0.model, $0.total) }
+            } else {
+                modelEntries = []
+            }
+
+            var matchedTokens = 0
+            for (modelName, tokens) in modelEntries {
+                if let providerID = matchModel(modelName) {
+                    totals[providerID, default: 0] += tokens
+                    matchedTokens += tokens
+                }
+            }
+
+            let unmatchedTokens = max(0, agent.today.total - matchedTokens)
+            if unmatchedTokens > 0, let providerID = matchAgent(agent.id) {
+                totals[providerID, default: 0] += unmatchedTokens
+            }
+        }
+        return totals
+    }
 
     /// 纵向级联订阅卡收起态的动态选取结果 (design/03 规则 32 · C295):
-    /// `visible` 按消耗/活跃度从高到低展示最多 2 项；`hidden` 按用户自定义原顺序保留剩余项。
+    /// `visible` 按今日活跃消耗从高到低展示最多 2 项；`hidden` 按用户自定义原顺序保留剩余项。
     package struct CollapsedSelection: Equatable, Sendable {
         package let visible: [SubscriptionProviderSection]
         package let hidden: [SubscriptionProviderSection]
@@ -42,28 +244,35 @@ package enum SubscriptionCardPolicy: Sendable {
         }
     }
 
-    /// 按「高危保送 → 短窗活跃 → 长窗用量 → 旧快照兜底 → 用户顺序补齐」6 档规则选取收起态展示项
-    /// (design/03 规则 32 · C295):
-    /// 1. 实时高危保送：任意实时有效窗口 `usedPercent ≥ 80%` 最优先（按峰值降序，同值比短窗）；
-    /// 2. 实时正在消耗：存在短周期主窗口（`windowMinutes <= 1440` 且非 `ownRow`）且 `usedPercent > 0`，
-    ///    按短窗最高值降序（同值比全局峰值）；
-    /// 3. 实时近期有消耗：短窗为 `0%` 但任意实时窗口 `usedPercent > 0`，按全局峰值降序；
-    /// 4. 旧快照兜底：仅当实时有效消耗不足 `limit` 家时，按旧快照最高 `usedPercent` 降序补位；
-    /// 5. 常规闲置/纯余额兜底（`status != "empty"`）：按用户自定义原顺序补齐；
-    /// 6. 无数据空态兜底（`status == "empty"`）：排最后并保持用户自定义顺序。
+    /// 按「今日真实正在消耗 → 今日有本机关联用量 → 用户自定义顺序兜底」选取收起态展示项 (design/03 规则 32 · C295):
+    /// - **Tier 4（今日正在消耗且达高危）**：存在实时短窗 `> 0%` 或今日实测额度增量 `> 0`，且实时峰值 `≥ 80%`；
+    /// - **Tier 3（今日实时正在消耗）**：存在实时短周期主窗口（`≤ 24h` 且非 `ownRow`）`usedPercent > 0` 或今日实测额度增量 `> 0`，
+    ///   按 `max(短窗已用, 今日增量)` → 实时峰值 → 最近消耗时间 → 今日关联 Token 降序；
+    /// - **Tier 2（今日有本机关联用量）**：无短窗/增量，但当日 `AgentUsageArtifact` 证实使用了该服务（如周/月限或余额型服务），
+    ///   按今日关联 Token 降序（同值比实时峰值）；
+    /// - **Tier 1（今日未检测到使用 · 非空兜底）**：**不按历史周/月累计百分比排序**（彻底杜绝 Ollama 等今日未用服务因旧月额占比被误选），
+    ///   严格按用户自定义原顺序补齐至 `limit`；
+    /// - **Tier 0（无数据空态 `status == "empty"`）**：排最后并保持用户原顺序。
     ///
-    /// - Note: 该结果仅供纵向级联收起态展示，不修改 `SubscriptionViewModel.sections`；
-    ///   卡片展开及 Tab 模式始终严格渲染原始用户排序列表。
+    /// - Note: 仅在纵向级联收起态生效，绝不修改 `SubscriptionViewModel.sections`；展开及 Tab 模式恒定恢复用户排序。
     package static func collapsedSelection(
         _ sections: [SubscriptionProviderSection],
+        todayActivity: TodayActivity = .empty,
         limit: Int = collapsedSectionLimit
     ) -> CollapsedSelection {
         guard !sections.isEmpty, limit > 0 else {
             return CollapsedSelection(visible: [], hidden: sections)
         }
         let ranked = sections.enumerated().sorted { lhs, rhs in
-            collapsedRankKey(for: lhs.element, originalIndex: lhs.offset)
-                < collapsedRankKey(for: rhs.element, originalIndex: rhs.offset)
+            collapsedRankKey(
+                for: lhs.element,
+                originalIndex: lhs.offset,
+                todayActivity: todayActivity
+            ) < collapsedRankKey(
+                for: rhs.element,
+                originalIndex: rhs.offset,
+                todayActivity: todayActivity
+            )
         }
         let chosenEntries = Array(ranked.prefix(limit))
         let chosenOffsets = Set(chosenEntries.map(\.offset))
@@ -74,59 +283,70 @@ package enum SubscriptionCardPolicy: Sendable {
         return CollapsedSelection(visible: visible, hidden: hidden)
     }
 
-    /// 纵向级联订阅卡收起态正文展示的最多 2 个服务（按活跃消耗从高到低排列）.
+    /// 纵向级联订阅卡收起态正文展示的最多 2 个服务（按今日活跃消耗从高到低排列）.
     package static func collapsedSections(
-        _ sections: [SubscriptionProviderSection]
+        _ sections: [SubscriptionProviderSection],
+        todayActivity: TodayActivity = .empty
     ) -> [SubscriptionProviderSection] {
-        collapsedSelection(sections).visible
+        collapsedSelection(sections, todayActivity: todayActivity).visible
     }
 
     /// 纵向级联订阅卡收起态被折叠隐藏的剩余服务数量.
     package static func collapsedHiddenCount(
-        _ sections: [SubscriptionProviderSection]
+        _ sections: [SubscriptionProviderSection],
+        todayActivity: TodayActivity = .empty
     ) -> Int {
-        collapsedSelection(sections).hiddenCount
+        collapsedSelection(sections, todayActivity: todayActivity).hiddenCount
     }
 
     private struct CollapsedRankKey: Comparable {
         let tier: Int
         let primaryMetric: Double
         let secondaryMetric: Double
+        let tertiaryMetric: Double
         let originalIndex: Int
 
         static func < (lhs: Self, rhs: Self) -> Bool {
             if lhs.tier != rhs.tier { return lhs.tier > rhs.tier }
             if lhs.primaryMetric != rhs.primaryMetric { return lhs.primaryMetric > rhs.primaryMetric }
             if lhs.secondaryMetric != rhs.secondaryMetric { return lhs.secondaryMetric > rhs.secondaryMetric }
+            if lhs.tertiaryMetric != rhs.tertiaryMetric { return lhs.tertiaryMetric > rhs.tertiaryMetric }
             return lhs.originalIndex < rhs.originalIndex
         }
     }
 
-    /// 将段内所有窗口按数据新鲜度拆分：实时有效窗口优先于失败/出口阻断/旧快照窗口；
-    /// 多账号服务按账号粒度判定，避免单个失效账号的旧值误触发实时高危。
-    private static func splitWindowsByFreshness(
+    /// 提取段内所有实时有效窗口（非失败/非出口阻断/非旧快照），供收起态活跃判定与当日增量跟踪复用.
+    fileprivate static func freshWindowSnapshots(
         in section: SubscriptionProviderSection
-    ) -> (fresh: [SubscriptionWindowRow], stale: [SubscriptionWindowRow]) {
+    ) -> [String: Double] {
+        var result: [String: Double] = [:]
         if section.isMultiAccount {
-            if isEgressBlocked(section) {
-                return ([], section.accounts.flatMap(\.windows))
-            }
-            var fresh: [SubscriptionWindowRow] = []
-            var stale: [SubscriptionWindowRow] = []
-            for account in section.accounts {
-                if isFailed(account) || account.lastSuccessText != nil {
-                    stale.append(contentsOf: account.windows)
-                } else {
-                    fresh.append(contentsOf: account.windows)
+            guard !isEgressBlocked(section) else { return [:] }
+            for account in section.accounts where !isFailed(account) && account.lastSuccessText == nil {
+                for row in account.windows where row.usedPercent.isFinite {
+                    result["\(account.id)|\(row.label)"] = row.usedPercent
                 }
             }
-            return (fresh, stale)
+            return result
         }
+        guard !isFullyDown(section), section.lastSuccessText == nil else { return [:] }
+        for row in section.windows where row.usedPercent.isFinite {
+            result["single|\(row.label)"] = row.usedPercent
+        }
+        return result
+    }
 
-        if isFullyDown(section) || section.lastSuccessText != nil {
-            return ([], section.windows)
+    private static func freshWindows(
+        in section: SubscriptionProviderSection
+    ) -> [SubscriptionWindowRow] {
+        if section.isMultiAccount {
+            guard !isEgressBlocked(section) else { return [] }
+            return section.accounts
+                .filter { !isFailed($0) && $0.lastSuccessText == nil }
+                .flatMap(\.windows)
         }
-        return (section.windows, [])
+        guard !isFullyDown(section), section.lastSuccessText == nil else { return [] }
+        return section.windows
     }
 
     /// 判定是否为短周期活跃主窗口（≤ 24 小时，如每 5 小时 / 每日；排除 `ownRow` 赠送/加量包）.
@@ -144,51 +364,48 @@ package enum SubscriptionCardPolicy: Sendable {
 
     private static func collapsedRankKey(
         for section: SubscriptionProviderSection,
-        originalIndex: Int
+        originalIndex: Int,
+        todayActivity: TodayActivity
     ) -> CollapsedRankKey {
-        let (freshWindows, staleWindows) = splitWindowsByFreshness(in: section)
-        let freshPeak = freshWindows.map(\.usedPercent).filter(\.isFinite).max() ?? 0
-        let freshShortPeak = freshWindows
+        let providerID = section.badgeProviderID
+        let liveWindows = freshWindows(in: section)
+        let freshPeak = liveWindows.map(\.usedPercent).filter(\.isFinite).max() ?? 0
+        let freshShortPeak = liveWindows
             .filter(isShortCycleWindow)
             .map(\.usedPercent)
             .filter(\.isFinite)
             .max() ?? 0
-        let stalePeak = staleWindows.map(\.usedPercent).filter(\.isFinite).max() ?? 0
-        let staleShortPeak = staleWindows
-            .filter(isShortCycleWindow)
-            .map(\.usedPercent)
-            .filter(\.isFinite)
-            .max() ?? 0
+        let rawDelta = todayActivity.quotaDeltas[providerID] ?? 0
+        let quotaDelta = rawDelta.isFinite ? max(0, rawDelta) : 0
+        let rawLastConsumed = todayActivity.lastConsumedAt[providerID] ?? 0
+        let lastConsumed = rawLastConsumed.isFinite ? max(0, rawLastConsumed) : 0
+        let localTokens = max(0, todayActivity.localTokens[providerID] ?? 0)
 
-        if freshPeak >= criticalUsageThreshold {
-            return CollapsedRankKey(
-                tier: 5,
-                primaryMetric: freshPeak,
-                secondaryMetric: freshShortPeak,
-                originalIndex: originalIndex
-            )
-        }
-        if freshShortPeak > 0 {
+        let isConsumingNow = freshShortPeak > 0 || quotaDelta > 0
+        if isConsumingNow && freshPeak >= criticalUsageThreshold {
             return CollapsedRankKey(
                 tier: 4,
-                primaryMetric: freshShortPeak,
-                secondaryMetric: freshPeak,
+                primaryMetric: freshPeak,
+                secondaryMetric: max(freshShortPeak, quotaDelta),
+                tertiaryMetric: lastConsumed,
                 originalIndex: originalIndex
             )
         }
-        if freshPeak > 0 {
+        if isConsumingNow {
             return CollapsedRankKey(
                 tier: 3,
-                primaryMetric: freshPeak,
-                secondaryMetric: 0,
+                primaryMetric: max(freshShortPeak, quotaDelta),
+                secondaryMetric: freshPeak,
+                tertiaryMetric: lastConsumed > 0 ? lastConsumed : Double(localTokens),
                 originalIndex: originalIndex
             )
         }
-        if stalePeak > 0 {
+        if localTokens > 0 {
             return CollapsedRankKey(
                 tier: 2,
-                primaryMetric: stalePeak,
-                secondaryMetric: staleShortPeak,
+                primaryMetric: Double(localTokens),
+                secondaryMetric: freshPeak,
+                tertiaryMetric: 0,
                 originalIndex: originalIndex
             )
         }
@@ -196,6 +413,7 @@ package enum SubscriptionCardPolicy: Sendable {
             tier: section.status == "empty" ? 0 : 1,
             primaryMetric: 0,
             secondaryMetric: 0,
+            tertiaryMetric: 0,
             originalIndex: originalIndex
         )
     }

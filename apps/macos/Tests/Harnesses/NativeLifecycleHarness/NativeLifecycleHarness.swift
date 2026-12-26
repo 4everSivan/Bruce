@@ -2325,10 +2325,11 @@ struct NativeLifecycleHarness {
             !container.contains("struct DashboardDragHandle")
                 && !container.contains("struct DashboardCardDropDelegate")
                 && !container.contains(".draggable(")
+                && container.contains("Color.clear.frame(height: 1)")
                 && container.contains(".frame(maxWidth: .infinity, alignment: .trailing)")
                 && container.contains("let showsChevron = isCollapsed || hovering")
                 && container.contains(".dashboardStackReorderHeader(cardID: cardID)"),
-            "C295: PanelCardContainer 必须彻底退役旧拖拽柄与 DashboardCardDropDelegate、收起态常显箭头、标题行摘要右对齐并上报标题行高度"
+            "C295: PanelCardContainer 必须彻底退役旧拖拽柄与 DashboardCardDropDelegate、收起态常显箭头且空摘要卡(Token)箭头右齐、上报标题行高度"
         )
 
         let menuBar = try source("Sources/BruceApp/MenuBarViews.swift")
@@ -2338,8 +2339,9 @@ struct NativeLifecycleHarness {
                 && menuBar.contains("stackReorderEngine")
                 && menuBar.contains("stackInsertionLineOverlay")
                 && menuBar.contains("model.setCardOrder(")
+                && menuBar.contains("todayActivity: model.subscriptionTodayActivity")
                 && menuBar.contains("isOuterReorderActive:"),
-            "C295: MenuBarViews 必须接入纵向级联 120Hz 排序宿主、插入线、顺序持久化与外层拖动互锁"
+            "C295: MenuBarViews 必须接入纵向级联 120Hz 排序宿主、插入线、今日订阅活跃信号、顺序持久化与外层拖动互锁"
         )
 
         let stackInteraction = try source("Sources/BruceApp/DashboardStackReorderInteraction.swift")
@@ -2366,6 +2368,12 @@ struct NativeLifecycleHarness {
                 && hero.contains(".dashboardStackReorderExcludeControl()")
                 && hourly.contains(".dashboardStackReorderExcludeControl()"),
             "C295: UsageHeroCard 必须渲染四主题专属底纹并采用方案 A，且与 HourlyLineCard 同步登记卡内按钮排除区"
+        )
+
+        let reorderEngine = try source("Sources/BruceApp/SubscriptionReorderEngine.swift")
+        try expect(
+            reorderEngine.contains("kernel.isArmVisuallyActive"),
+            "C295: SubscriptionReorderEngine 必须由 isArmVisuallyActive 门控蓄力条显隐，避免常规短点闪烁顶部进度条"
         )
 
         let subscription = try source("Sources/BruceApp/Views/SubscriptionCard.swift")

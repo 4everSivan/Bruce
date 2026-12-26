@@ -39,6 +39,8 @@ struct SubscriptionCard: View {
     var hostWindow: NSWindow? = nil
     /// C295: 外层纵向级联顶卡拖拽进行中时为 true，立即暂停内层排序与行悬停高亮防双层冲突.
     var isOuterReorderActive: Bool = false
+    /// C295: 今日真实消费信号（当日额度增量 + 当日本机关联 Agent/模型 Token），供收起态动态选卡排除今日未用服务.
+    var todayActivity: SubscriptionCardPolicy.TodayActivity = .empty
 
     @Environment(\.theme) private var theme
     @Environment(\.motionSuppressed) private var motionSuppressed
@@ -59,7 +61,10 @@ struct SubscriptionCard: View {
     var body: some View {
         let outage = sharedOutage
         let isEffectivelyCollapsed = isCollapsed && showsHeader
-        let collapsedSelection = SubscriptionCardPolicy.collapsedSelection(viewModel.sections)
+        let collapsedSelection = SubscriptionCardPolicy.collapsedSelection(
+            viewModel.sections,
+            todayActivity: todayActivity
+        )
         let horizontalClipOutset = max(
             SubscriptionCardLayout.tintOutset,
             SubscriptionReorderPolicy.slotHorizontalOutset

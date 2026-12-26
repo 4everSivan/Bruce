@@ -803,7 +803,8 @@ struct MenuBarDashboardView: View {
                             coordinator.setSubscriptionProviderOrder(order)
                         },
                         hostWindow: hostWindow,
-                        isOuterReorderActive: isFloatingPreview || stackReorderEngine.phase != .idle
+                        isOuterReorderActive: isFloatingPreview || stackReorderEngine.phase != .idle,
+                        todayActivity: model.subscriptionTodayActivity
                     )
                 }
             } else if let empty = panel.subscriptionEmpty {

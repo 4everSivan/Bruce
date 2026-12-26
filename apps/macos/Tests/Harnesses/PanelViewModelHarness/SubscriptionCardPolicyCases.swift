@@ -157,9 +157,9 @@ enum SubscriptionCardPolicyCases {
         )
     }
 
-    /// C295: 纵向级联订阅卡收起态「正在消耗/用量最多 Top 2」6 档选取、降序排列与隐藏图标顺序验证.
+    /// C295: 纵向级联订阅卡收起态「今日真实活跃 Top 2」选取、Ollama 今日未用排除、当日增量差分与本机归属单测.
     private static func collapsedSelectionPrioritizesActiveConsumptionAndRestoresHiddenOrder() throws {
-        // 1. 短窗正在消耗优先于长窗非高危用量；visible 按消耗降序，hidden 保持用户自定义原顺序.
+        // 1. 短窗正在消耗优先；今日未用的历史周/月占比（如 Ollama 88% 月额）绝不被误选，hidden 保持用户原序.
         let activeScenario = [
             section("claude", windows: [
                 window("每 5 小时", 0, minutes: 300),
@@ -173,9 +173,8 @@ enum SubscriptionCardPolicyCases {
                 window("每 5 小时", 22, minutes: 300),
                 window("每周", 14, minutes: 10_080),
             ]),
-            section("zhipu", windows: [
-                window("每 5 小时", 0, minutes: 300),
-                window("每周", 10, minutes: 10_080),
+            section("ollama", windows: [
+                window("每月", 88, minutes: 43_200),
             ]),
             section("minimax", windows: [
                 window("每 5 小时", 8, minutes: 300),
@@ -186,110 +185,183 @@ enum SubscriptionCardPolicyCases {
         let pick1 = SubscriptionCardPolicy.collapsedSelection(activeScenario)
         try expect(
             pick1.visible.map(\.id) == ["kimi", "minimax"],
-            "正在消耗的短窗服务应按用量降序排前 2: \(pick1.visible.map(\.id))"
+            "正在消耗的短窗服务应按用量降序排前 2，今日未用的 Ollama 88% 月额不得抢占: \(pick1.visible.map(\.id))"
         )
         try expect(
-            pick1.hidden.map(\.id) == ["claude", "codex", "zhipu", "deepseek"],
+            pick1.hidden.map(\.id) == ["claude", "codex", "ollama", "deepseek"],
             "被折叠服务必须严格保持用户原始顺序: \(pick1.hidden.map(\.id))"
         )
         try expect(
-            pick1.hiddenBadges.map(\.id) == ["claude", "codex", "zhipu"]
+            pick1.hiddenBadges.map(\.id) == ["claude", "codex", "ollama"]
                 && pick1.hiddenOverflowCount == 1,
             "4 个折叠服务时最多堆叠展示 3 个微缩图标并附加 +1 溢出"
         )
 
-        // 2. 高危警戒（≥80% 实时长窗）保送最前，不被轻度短窗挤掉；同档按峰值降序.
-        let criticalScenario = [
+        // 2. 仅 1 家今日通过本机 Agent 活跃，Ollama 虽有 88% 月额但今日未用 -> 第 2 槽回落用户顺序而非 Ollama.
+        let ollamaUnusedScenario = [
             section("claude", windows: [
                 window("每 5 小时", 0, minutes: 300),
-                window("每周", 85, minutes: 10_080),
+                window("每周", 35, minutes: 10_080),
             ]),
-            section("kimi", windows: [
-                window("每 5 小时", 22, minutes: 300),
-                window("每周", 14, minutes: 10_080),
+            section("codex", windows: [
+                window("每 5 小时", 0, minutes: 300),
+                window("每周", 0, minutes: 10_080),
             ]),
-            section("minimax", windows: [
-                window("每 5 小时", 18, minutes: 300),
-                window("每周", 92, minutes: 10_080),
+            section("ollama", windows: [
+                window("每月", 88, minutes: 43_200),
             ]),
+            section("deepseek", balance: 38.2),
         ]
-        let pick2 = SubscriptionCardPolicy.collapsedSelection(criticalScenario)
+        let pickUnusedOllama = SubscriptionCardPolicy.collapsedSelection(
+            ollamaUnusedScenario,
+            todayActivity: SubscriptionCardPolicy.TodayActivity(
+                localTokens: ["claude": 120_000]
+            )
+        )
         try expect(
-            pick2.visible.map(\.id) == ["minimax", "claude"],
-            "高危(>=80%)服务应保送并按峰值降序 (92% -> 85%): \(pick2.visible.map(\.id))"
+            pickUnusedOllama.visible.map(\.id) == ["claude", "codex"],
+            "Ollama 今日未用时即使月额已用 88% 也不应被选出，不足 2 家须按用户顺序补 codex: \(pickUnusedOllama.visible.map(\.id))"
         )
 
-        // 3. 实时有效消耗优先于失败/旧快照/出口阻断历史高值；仅实时不足 2 家时旧快照才兜底.
+        // 3. 当 Ollama 今日实测发生正向消耗增量（88% -> 90%）时，立即升级为今日正在消耗且高危前置.
+        let day1Morning = Date(timeIntervalSince1970: 1_800_000_000)
+        let day1Later = day1Morning.addingTimeInterval(600)
+        let day2Morning = day1Morning.addingTimeInterval(86_400)
+        var utc = Calendar(identifier: .gregorian)
+        utc.timeZone = TimeZone(secondsFromGMT: 0)!
+
+        var deltaState = SubscriptionCardPolicy.TodayQuotaDeltaState()
+        _ = deltaState.observe(sections: ollamaUnusedScenario, now: day1Morning, calendar: utc)
+        try expect(deltaState.quotaDeltas.isEmpty, "当日首次观测只建立基线，不得凭空产生增量")
+
+        // 静态不变的 Ollama 再次刷新仍无增量；DeepSeek 余额下降产生正向增量；Ollama 88%->90% 产生增量
+        let laterSections = [
+            section("claude", windows: [
+                window("每 5 小时", 15, minutes: 300),
+                window("每周", 35, minutes: 10_080),
+            ]),
+            section("codex", windows: [
+                window("每 5 小时", 0, minutes: 300),
+                window("每周", 0, minutes: 10_080),
+            ]),
+            section("ollama", windows: [
+                window("每月", 90, minutes: 43_200),
+            ]),
+            section("deepseek", balance: 37.9),
+        ]
+        _ = deltaState.observe(sections: laterSections, now: day1Later, calendar: utc)
+        try expect(
+            abs((deltaState.quotaDeltas["ollama"] ?? 0) - 2.0) < 1e-6
+                && abs((deltaState.quotaDeltas["deepseek"] ?? 0) - 0.3) < 1e-6,
+            "Ollama 月额 88->90 应记录 +2 增量，DeepSeek 余额扣减 0.3 应记录增量: \(deltaState.quotaDeltas)"
+        )
+        let pickOllamaConsuming = SubscriptionCardPolicy.collapsedSelection(
+            laterSections,
+            todayActivity: SubscriptionCardPolicy.TodayActivity(
+                quotaDeltas: deltaState.quotaDeltas,
+                lastConsumedAt: deltaState.lastConsumedAt
+            )
+        )
+        try expect(
+            pickOllamaConsuming.visible.map(\.id) == ["ollama", "claude"],
+            "今日实测正在消耗且已达高危(90%)的 Ollama 应前置第一，其次为 5h 15% 的 Claude: \(pickOllamaConsuming.visible.map(\.id))"
+        )
+
+        // 跨日归零验证
+        _ = deltaState.observe(sections: laterSections, now: day2Morning, calendar: utc)
+        try expect(deltaState.quotaDeltas.isEmpty, "跨自然日后当日额度增量必须自动归零")
+
+        // 4. 仅正在消耗的服务享受高危(>=80%)前置；未在今日消耗的旧高危与失败/阻断旧快照均不抢位.
         let staleScenario = [
             section("staleHigh", failure: network, status: "error", windows: [
                 window("每 5 小时", 95, minutes: 300),
             ], time: "上次成功 10:00"),
             section("blockedHigh", status: "ok", blocked: true, windows: [
-                window("每周", 90, minutes: 10_080),
+                window("每 5 小时", 90, minutes: 300),
             ], time: "上次成功 09:00"),
             section("freshLow", windows: [
                 window("每 5 小时", 4, minutes: 300),
             ]),
-            section("freshWeekly", windows: [
-                window("每周", 12, minutes: 10_080),
+            section("freshHighActive", windows: [
+                window("每 5 小时", 10, minutes: 300),
+                window("每周", 86, minutes: 10_080),
             ]),
         ]
-        let pick3 = SubscriptionCardPolicy.collapsedSelection(staleScenario)
+        let pickStale = SubscriptionCardPolicy.collapsedSelection(staleScenario)
         try expect(
-            pick3.visible.map(\.id) == ["freshLow", "freshWeekly"],
-            "实时有效消耗应优先于失败/阻断旧快照: \(pick3.visible.map(\.id))"
+            pickStale.visible.map(\.id) == ["freshHighActive", "freshLow"],
+            "正在消耗且达高危的服务排第一，其次为实时短窗消耗，失败/阻断旧快照绝不抢位: \(pickStale.visible.map(\.id))"
         )
 
-        let staleFallback = [
-            section("idleFirst", windows: [window("每 5 小时", 0, minutes: 300)]),
-            section("staleMid", failure: network, status: "error", windows: [
-                window("每周", 40, minutes: 10_080),
-            ], time: "上次成功 11:00"),
-            section("freshOne", windows: [window("每周", 25, minutes: 10_080)]),
-        ]
-        let pick3b = SubscriptionCardPolicy.collapsedSelection(staleFallback)
-        try expect(
-            pick3b.visible.map(\.id) == ["freshOne", "staleMid"],
-            "实时有效消耗不足 2 家时应由旧快照有消耗项补位而非 0% 闲置项: \(pick3b.visible.map(\.id))"
-        )
-
-        // 4. 多账号按账号粒度区分实时与失效旧快照；仅健康账号的实时窗口参与实时档竞争.
+        // 5. 多账号按账号粒度区分实时与失效旧快照；好账号短窗参与今日活跃，坏账号旧值忽略.
         let multiPartial = section("codex", accounts: [
             account("good", [window("每 5 小时", 30, minutes: 300)], status: "ok"),
-            account("bad", [window("每周", 96, minutes: 10_080)], status: "error", time: "上次成功 08:00"),
+            account("bad", [window("每 5 小时", 96, minutes: 300)], status: "error", time: "上次成功 08:00"),
         ], failure: network, status: "partial")
-        let freshCritical = section("claude", windows: [window("每周", 84, minutes: 10_080)])
+        let freshShortHigher = section("claude", windows: [window("每 5 小时", 45, minutes: 300)])
         let freshShortLower = section("kimi", windows: [window("每 5 小时", 15, minutes: 300)])
-        let pick4 = SubscriptionCardPolicy.collapsedSelection([freshShortLower, multiPartial, freshCritical])
+        let pickMulti = SubscriptionCardPolicy.collapsedSelection([freshShortLower, multiPartial, freshShortHigher])
         try expect(
-            pick4.visible.map(\.id) == ["claude", "codex"],
-            "多账号坏账号的旧 96% 不应压过健康高危 84%，好账号 30% 短窗仍胜过 15%: \(pick4.visible.map(\.id))"
+            pickMulti.visible.map(\.id) == ["claude", "codex"],
+            "多账号坏账号旧 96% 不得压过 Claude 45%，好账号 30% 短窗仍胜过 Kimi 15%: \(pickMulti.visible.map(\.id))"
         )
 
-        // 5. 仅 1 家有消耗时，另一槽位按用户顺序由非 empty 常规/纯余额项补齐，empty 排最后.
+        // 6. 仅 1 家有消耗时，另一槽位跳过 empty 按用户顺序补齐；全部未用时保持用户前 2.
         let sparseScenario = [
             section("emptyOne", status: "empty"),
             section("deepseek", balance: 12.5),
-            section("claude", windows: [window("每周", 35, minutes: 10_080)]),
+            section("claude", windows: [window("每 5 小时", 20, minutes: 300)]),
             section("codex", windows: [window("每周", 0, minutes: 10_080)]),
         ]
-        let pick5 = SubscriptionCardPolicy.collapsedSelection(sparseScenario)
+        let pickSparse = SubscriptionCardPolicy.collapsedSelection(sparseScenario)
         try expect(
-            pick5.visible.map(\.id) == ["claude", "deepseek"],
-            "1 家有消耗时第 2 槽应跳过 empty 按用户顺序取非 empty 项: \(pick5.visible.map(\.id))"
+            pickSparse.visible.map(\.id) == ["claude", "deepseek"],
+            "1 家活跃时第 2 槽应跳过 empty 按用户顺序取非 empty 项: \(pickSparse.visible.map(\.id))"
         )
 
-        // 6. 仅 2 家服务时收起态仍按消耗降序排列，hidden 为空；超出 6 家（>2+4）时溢出 +N 准确.
-        let twoSections = [
-            section("codex", windows: [window("每 5 小时", 0, minutes: 300)]),
-            section("claude", windows: [window("每周", 35, minutes: 10_080)]),
-        ]
-        let pickTwo = SubscriptionCardPolicy.collapsedSelection(twoSections)
+        // 7. todayLocalTokens 逐模型优先匹配（代理模型归属真实供应商）与 agentId 兜底验证.
+        let sampleJSON = """
+        {
+          "schemaVersion": 1,
+          "module": "agent-usage",
+          "generatedAt": "2026-12-26T12:00:00Z",
+          "agents": [
+            {
+              "id": "claude-code",
+              "name": "Claude Code",
+              "status": "ok",
+              "today": {"input": 100000, "output": 0, "cacheRead": 0, "cacheCreation": 0, "total": 100000},
+              "daily": [],
+              "hours": [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],
+              "models": {"claude-opus-4-6": 60000, "glm-4.7": 40000}
+            },
+            {
+              "id": "opencode",
+              "name": "OpenCode",
+              "status": "ok",
+              "today": {"input": 25000, "output": 0, "cacheRead": 0, "cacheCreation": 0, "total": 25000},
+              "daily": [],
+              "hours": [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],
+              "models": {"custom-unmatched": 25000}
+            }
+          ],
+          "services": []
+        }
+        """
+        let sampleArtifact = try JSONDecoder().decode(
+            AgentUsageArtifact.self,
+            from: Data(sampleJSON.utf8)
+        )
+        let localMap = SubscriptionCardPolicy.todayLocalTokens(from: sampleArtifact)
         try expect(
-            pickTwo.visible.map(\.id) == ["claude", "codex"] && pickTwo.hidden.isEmpty,
-            "仅 2 家服务收起时亦按消耗降序展示且无隐藏项"
+            localMap["claude"] == 60_000
+                && localMap["zhipu"] == 40_000
+                && localMap["opencodeGo"] == 25_000
+                && localMap["ollama"] == nil,
+            "本机今日用量应按模型前缀优先归属并按 agentId 兜底，未使用的 ollama 为 nil: \(localMap)"
         )
 
+        // 8. 5 家与 8 家服务收起态堆叠徽章上限（3 个）与溢出计数验证.
         let fiveSections = (1...5).map { i in
             section("f\(i)", windows: [window("每 5 小时", Double(i == 4 ? 50 : (i == 2 ? 20 : 0)), minutes: 300)])
         }

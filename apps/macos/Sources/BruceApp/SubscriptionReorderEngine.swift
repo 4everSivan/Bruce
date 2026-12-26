@@ -300,6 +300,7 @@ final class SubscriptionReorderEngine: ObservableObject {
         } else if kernel.shouldMountOverlay {
             updateOverlayPositionAndVisuals()
         }
+        syncCursor()
 
         if step.didFinishSettle || !step.needsNextFrame || !kernel.shouldRunDisplayLink {
             stopDisplayLink()
@@ -535,7 +536,7 @@ final class SubscriptionReorderEngine: ObservableObject {
         activeAxis = kernel.phase == .idle ? nil : kernel.axis
         hoveredItemID = kernel.hoveredID
         draggedID = kernel.draggedID
-        armingID = kernel.phase == .arming ? kernel.draggedID : nil
+        armingID = (kernel.phase == .arming && kernel.isArmVisuallyActive) ? kernel.draggedID : nil
         armingProgress = kernel.armProgress
         isArmCompleteHold = kernel.isArmCompleteHold
         armingScale = kernel.armingScale

@@ -236,10 +236,15 @@ package final class AppModel: ObservableObject {
     @Published package private(set) var requestedCardShortcut: DashboardCardID?
     /// 收起状态与顺序持久化存储 (测试注入隔离 suite).
     private let collapsedDefaults: UserDefaults
+    /// C295: 当日订阅额度正向消耗增量状态（仅含日期、providerID 与数值差分，零凭据；跨日自动归零）.
+    private var todayQuotaDeltaState: SubscriptionCardPolicy.TodayQuotaDeltaState
+    /// 缓存的今日订阅活跃消费信号（与 panelCacheVersion 同步更新）.
+    package private(set) var subscriptionTodayActivity: SubscriptionCardPolicy.TodayActivity = .empty
     private static let collapsedCardsDefaultsKey = "dashboard.collapsedCards"
     private static let cardOrderDefaultsKey = "dashboard.cardOrder"
     private static let layoutModeDefaultsKey = "dashboard.layoutMode"
     private static let activeCardDefaultsKey = "dashboard.activeCardID"
+    private static let subscriptionTodayDeltaDefaultsKey = "dashboard.subscriptionTodayQuotaDelta"
 
     package init(
         menuBarMetricRawValues: [String]? = nil,
@@ -247,6 +252,15 @@ package final class AppModel: ObservableObject {
         collapsedDefaults: UserDefaults = .standard
     ) {
         self.collapsedDefaults = collapsedDefaults
+        if let rawData = collapsedDefaults.data(forKey: Self.subscriptionTodayDeltaDefaultsKey),
+           let decoded = try? JSONDecoder().decode(
+               SubscriptionCardPolicy.TodayQuotaDeltaState.self,
+               from: rawData
+           ) {
+            self.todayQuotaDeltaState = decoded
+        } else {
+            self.todayQuotaDeltaState = SubscriptionCardPolicy.TodayQuotaDeltaState()
+        }
         let stored = collapsedDefaults.stringArray(
             forKey: Self.collapsedCardsDefaultsKey
         ) ?? []
@@ -669,6 +683,21 @@ package final class AppModel: ObservableObject {
             moduleStatuses: moduleStatuses,
             providerOrder: subscriptionProviderOrder.map(\.rawValue)
         )
+        if let subscription = base.subscription {
+            if todayQuotaDeltaState.observe(sections: subscription.sections, now: Date()) {
+                if let encoded = try? JSONEncoder().encode(todayQuotaDeltaState) {
+                    collapsedDefaults.set(encoded, forKey: Self.subscriptionTodayDeltaDefaultsKey)
+                }
+            }
+            let localTokens = artifact.map { SubscriptionCardPolicy.todayLocalTokens(from: $0) } ?? [:]
+            subscriptionTodayActivity = SubscriptionCardPolicy.TodayActivity(
+                quotaDeltas: todayQuotaDeltaState.quotaDeltas,
+                lastConsumedAt: todayQuotaDeltaState.lastConsumedAt,
+                localTokens: localTokens
+            )
+        } else {
+            subscriptionTodayActivity = .empty
+        }
         let eligibleProviderCount = subscriptionProviders.reduce(into: 0) { count, entry in
             let (id, configuration) = entry
             guard configuration.enabled,
