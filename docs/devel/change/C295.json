@@ -5,7 +5,7 @@
   "version": "0.21.0",
   "created": "2026-12-26",
   "type": "Enhancement",
-  "status": "verified",
+  "status": "closed",
   "branch": "adjust_vertical_cascade_collapse",
   "is_hotfix": false,
   "handoff": {
@@ -155,28 +155,27 @@
     ]
   },
   "sync": {
-    "design_pinned": false,
-    "commit": "",
+    "design_pinned": true,
+    "commit": "8d37cf0cf74e78e3d4ecf4c84cd5f30fc9b26066",
     "tag": ""
   },
   "seal": {
     "contract": 1,
-    "status": "verified",
+    "status": "closed",
     "at": "2026-12-26",
     "rejections": 0,
-    "digest": "bf1dd68e5651e2e5cb1fa331225faf9ab4aadccafd420d40eada42e456dc9c1c"
+    "digest": "720300bd59aa7c03f695b77fb520363d4ecc9ae5dbcaa77a498a08344eb39fd9"
   },
   "gate": {
     "tool": "adflow-verify",
     "version": "1.11.0",
     "ran_at": "2026-12-26",
     "exit_code": 0,
-    "from_status": "in_progress",
-    "target_status": "verified",
+    "from_status": "verified",
+    "target_status": "closed",
     "signed_quote": "合入到主分支",
     "signed_rejection_count": 0,
-    "input_digest": "9c868fbf693b9de547b7c87366b5d5de994bb8b32e4af9e9dcefcbc81164d821",
-    "snapshot": "60306430eb414a8e2356ae86a39046b36c689c72ad3d4364b2616b692b1a7e16"
-  },
-  "owner": "antigravity"
+    "input_digest": "332e3abfccc38ac747ccbc963008cb953466dc2c99e25c13cd33ec7d04d9d381",
+    "snapshot": "e654d29d29f80aede9327cae607fa2432bd2e837f462bb9e35fb82ebf345a828"
+  }
 }
