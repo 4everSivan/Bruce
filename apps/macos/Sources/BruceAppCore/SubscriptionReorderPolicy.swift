@@ -404,4 +404,82 @@ package enum SubscriptionReorderPolicy: Sendable {
         }
         return baseOrder
     }
+
+    // MARK: 纵向级联顶层卡片重排与双层手势防冲突 (design/03 规则 34 · C295)
+
+    /// 订阅卡内层服务长按排序门控 (C295):
+    /// - 纵向级联收起态 (`isCollapsed && showsHeader`) 禁止内层排序，整张收起卡让渡给外层顶卡拖动；
+    /// - 外层顶卡处于蓄力/拖动/落位期间同步禁用内层排序，彻底杜绝双层手势冲突；
+    /// - 展开态与 Tab 模式 (`showsHeader == false`) 正常开放内层纵向排序。
+    package static func shouldAllowInnerSubscriptionReorder(
+        isCollapsed: Bool,
+        showsHeader: Bool,
+        isOuterReorderActive: Bool = false
+    ) -> Bool {
+        guard !isOuterReorderActive else { return false }
+        if isCollapsed && showsHeader {
+            return false
+        }
+        return true
+    }
+
+    /// 纵向级联顶层卡片长按排序命中区门控 (C295):
+    /// 仅标题行 (`inHeader == true`) 或收起态整张卡片 (`isCollapsed == true`) 可发起顶卡长按排序；
+    /// 展开态卡正文区域交还给卡内交互（如展开态订阅内层排序、热力图悬停、Agent 页签切换）。
+    package static func shouldStartDashboardCardReorder(
+        inHeader: Bool,
+        isCollapsed: Bool
+    ) -> Bool {
+        inHeader || isCollapsed
+    }
+
+    /// 将纵向级联可见顶层卡片的拖拽重排结果无损合并回完整 `cardOrder` (C295).
+    ///
+    /// 保证:
+    /// 1. 存在重复可见卡、原位相邻缝隙、越界或可见卡数 `≤ 1` 时 fail-closed 返回 `nil`；
+    /// 2. 所有当前未渲染的隐藏卡片保留在 `existingOrder` 原有槽位中不丢失；
+    /// 3. 若 `existingOrder` 缺失部分已知卡片，自动去重并补齐后再做原位槽替换。
+    package static func reorderedCardOrder(
+        visibleCardIDs: [DashboardCardID],
+        movingFrom sourceIndex: Int,
+        toGap gap: Int,
+        existingOrder: [DashboardCardID]
+    ) -> [DashboardCardID]? {
+        guard let destIndex = destinationIndex(
+            from: sourceIndex,
+            toGap: gap,
+            count: visibleCardIDs.count
+        ) else {
+            return nil
+        }
+
+        var seenVisible: Set<DashboardCardID> = []
+        for card in visibleCardIDs {
+            guard seenVisible.insert(card).inserted else { return nil }
+        }
+
+        var reorderedVisible = visibleCardIDs
+        let moved = reorderedVisible.remove(at: sourceIndex)
+        reorderedVisible.insert(moved, at: destIndex)
+
+        var baseOrder: [DashboardCardID] = []
+        baseOrder.reserveCapacity(DashboardCardID.allCases.count)
+        var seenBase: Set<DashboardCardID> = []
+        for card in existingOrder where seenBase.insert(card).inserted {
+            baseOrder.append(card)
+        }
+        for card in visibleCardIDs where seenBase.insert(card).inserted {
+            baseOrder.append(card)
+        }
+        for card in DashboardCardID.allCases where seenBase.insert(card).inserted {
+            baseOrder.append(card)
+        }
+
+        var cursor = 0
+        for index in baseOrder.indices where seenVisible.contains(baseOrder[index]) {
+            baseOrder[index] = reorderedVisible[cursor]
+            cursor += 1
+        }
+        return baseOrder
+    }
 }

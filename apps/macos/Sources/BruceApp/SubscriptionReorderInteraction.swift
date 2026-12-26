@@ -39,6 +39,14 @@ final class SubscriptionReorderGeometryRegistry: ObservableObject {
         anchorView?.window
     }
 
+    /// 校验点是否位于 ScrollView 当前可视裁切区 (含水平槽位外扩)，杜绝命中滚出视口的订阅行.
+    func isPointVisibleInViewport(_ point: CGPoint, horizontalOutset: CGFloat = 0) -> Bool {
+        guard let view = anchorView else { return false }
+        let visible = view.visibleRect
+        guard visible.width > 0, visible.height > 0 else { return false }
+        return visible.insetBy(dx: -horizontalOutset, dy: 0).contains(point)
+    }
+
     /// 把订阅卡局部坐标系 (顶左原点) 的矩形换算为屏幕坐标系 (NSPanel 使用底左原点).
     func containerToScreenRect(_ rect: CGRect) -> CGRect {
         guard let view = anchorView, let window = view.window else { return .zero }
@@ -392,12 +400,13 @@ struct SubscriptionReorderInteractionHost: NSViewRepresentable {
 
         private func hoveredItemID(at point: CGPoint) -> String? {
             let itemIDs = configuration.itemIDs
+            let horizontalOutset = configuration.axis == .vertical
+                ? SubscriptionReorderPolicy.slotHorizontalOutset : 0
             guard SubscriptionReorderPolicy.canReorder(sectionCount: itemIDs.count),
+                  registry.isPointVisibleInViewport(point, horizontalOutset: horizontalOutset),
                   !registry.containsControl(at: point),
                   let snapshot = registry.itemRects(itemIDs: itemIDs, axis: configuration.axis)
             else { return nil }
-            let horizontalOutset = configuration.axis == .vertical
-                ? SubscriptionReorderPolicy.slotHorizontalOutset : 0
             for (index, rect) in snapshot.rects.enumerated() {
                 if rect.insetBy(dx: -horizontalOutset, dy: 0).contains(point) {
                     return itemIDs[index]
@@ -412,6 +421,7 @@ struct SubscriptionReorderInteractionHost: NSViewRepresentable {
             let horizontalOutset = configuration.axis == .vertical
                 ? SubscriptionReorderPolicy.slotHorizontalOutset : 0
             guard SubscriptionReorderPolicy.canReorder(sectionCount: itemIDs.count),
+                  registry.isPointVisibleInViewport(point, horizontalOutset: horizontalOutset),
                   !registry.containsControl(at: point),
                   let snapshot = registry.itemRects(itemIDs: itemIDs, axis: configuration.axis),
                   let sourceIndex = snapshot.rects.firstIndex(where: {

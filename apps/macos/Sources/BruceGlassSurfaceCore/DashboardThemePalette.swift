@@ -50,6 +50,9 @@ public struct DashboardThemeColors: Equatable, Sendable {
     public let heroTop: DashboardThemeColor
     public let heroBottom: DashboardThemeColor
     public let heroGlow: DashboardThemeColor
+    /// Token 用量卡四主题专属底纹线/点墨色与柔光微晕 (design/03 规则 33 · C295).
+    public let heroBackdropTint: DashboardThemeColor
+    public let heroBackdropGlow: DashboardThemeColor
 
     // MARK: 阈值与状态
     public let levelNormal: DashboardThemeColor
@@ -124,6 +127,18 @@ public struct DashboardThemeShape: Equatable, Sendable {
         case hairline
     }
 
+    /// Token 用量卡四主题专属浅色底纹样式 (design/03 规则 33 · C295).
+    public enum HeroBackdrop: String, Equatable, Sendable, CaseIterable {
+        /// Nothing: 既有 16pt 终端点阵.
+        case dotGrid
+        /// 原生 Native: 右上柔焦蓝光微晕 + 22pt 微十字坐标阵.
+        case glassCrosshatch
+        /// 石墨 Graphite: 德系工业 45° 纯中性灰斜向微纹.
+        case architecturalLines
+        /// 松绿 Pine: 右上舒展有机等高线弧纹 + 极轻松雾微晕.
+        case topographicContours
+    }
+
     public let panelRadius: Double
     public let cardRadius: Double
     /// 菜单栏状态预警气泡外壳圆角 (pt, design/03 §14 · C292).
@@ -158,10 +173,15 @@ public struct DashboardThemeShape: Equatable, Sendable {
     public let dayColumn: DayColumn
     public let agentBadge: AgentBadge
     public let cardEdge: CardEdge
-    /// 用量卡的点阵底纹.
-    public let showsDotGrid: Bool
+    /// Token 用量卡四主题专属浅色底纹样式 (design/03 规则 33 · C295).
+    public let heroBackdrop: HeroBackdrop
     /// 面板窗口投影.
     public let castsWindowShadow: Bool
+
+    /// 用量卡是否使用点阵底纹 (兼容既有访问点).
+    public var showsDotGrid: Bool {
+        heroBackdrop == .dotGrid
+    }
 }
 
 /// 一套主题的字体.

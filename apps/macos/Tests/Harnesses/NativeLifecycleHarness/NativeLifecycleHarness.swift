@@ -98,7 +98,8 @@ struct NativeLifecycleHarness {
         try asyncFeedbackMotionAndIntegrationGuards()
         try agentUsageCardRedesignGuards()
         try quotaAlertBubbleFourThemeAndSoftDropGuards()
-        print("Native lifecycle tests passed: 35")
+        try verticalCascadeCollapseAndStackReorderGuards()
+        print("Native lifecycle tests passed: 36")
     }
 
     /// C271 / T50: 旧风格退役、主题取值口径、Tab 页标题上移与 Hero 静态辉光的源码守卫.
@@ -127,7 +128,7 @@ struct NativeLifecycleHarness {
             "Views/HourlyLineCard", "Views/AgentBrandBadge", "Views/SubscriptionCard", "Views/SubscriptionCardComponents",
             "Views/SubscriptionProviderSectionView", "Views/EgressFlagCornerBadge",
             "Views/SubscriptionEmptyCard", "Views/QuotaAlertBubbleView",
-            "SubscriptionReorderInteraction",
+            "SubscriptionReorderInteraction", "DashboardStackReorderInteraction",
         ]
         for name in dashboardViews {
             let source = try String(
@@ -412,8 +413,8 @@ struct NativeLifecycleHarness {
             .components(separatedBy: "coordinator.setSubscriptionProviderOrder(order)").count - 1
         try expect(
             cardCount >= 3 && callbackCount == cardCount && orderCount == cardCount
-                && hostWindowCount == cardCount && persistCount == cardCount,
-            "T54: 每处 SubscriptionCard 必须接入顺序、排序回调与承载窗口: cards=\(cardCount) callback=\(callbackCount) order=\(orderCount) host=\(hostWindowCount) persist=\(persistCount)"
+                && hostWindowCount >= cardCount + 1 && persistCount == cardCount,
+            "T54/C295: 每处 SubscriptionCard 与纵向级联排序宿主都必须接入顺序、排序回调与承载窗口: cards=\(cardCount) callback=\(callbackCount) order=\(orderCount) host=\(hostWindowCount) persist=\(persistCount)"
         )
         try expect(
             controller.contains("hostWindow: panel")
@@ -421,7 +422,7 @@ struct NativeLifecycleHarness {
             "T54: MenuBarStatusItemController 必须把面板窗口注入 MenuBarDashboardView"
         )
 
-        // 2. SubscriptionCard / 交互宿主接入引擎、无损合并与安全取消.
+        // 2. SubscriptionCard / 交互宿主接入引擎、无损合并与安全取消 (C295: 收起态前 2 项且禁用内层排序).
         try expect(
             subscriptionCard.contains("SubscriptionReorderEngine")
                 && subscriptionCard.contains("SubscriptionReorderInteractionHost(")
@@ -429,9 +430,10 @@ struct NativeLifecycleHarness {
                 && subscriptionCard.contains("SubscriptionArmingProgressBar(")
                 && subscriptionCard.contains("updateGating(")
                 && subscriptionCard.contains("reorderEngine.cancel()")
-                && subscriptionCard.contains("collapsedMiniItem(")
+                && subscriptionCard.contains("SubscriptionCardPolicy.collapsedSections(")
+                && subscriptionCard.contains("allowsInnerReorder")
                 && subscriptionCard.contains("verticalSectionItem("),
-            "T54: SubscriptionCard 必须接入纵/横排序引擎、插入线、蓄力条与安全取消"
+            "T54/C295: SubscriptionCard 必须接入排序引擎、插入线、蓄力条、安全取消与收起态前 2 项防冲突门控"
         )
         try expect(
             interaction.contains("SubscriptionReorderPolicy.mergedProviderOrder(")
@@ -519,18 +521,19 @@ struct NativeLifecycleHarness {
         try expect(
             section.contains("showsRefreshSlot(for:")
                 && section.contains("ThreeColumns")
-                && section.contains("SubscriptionCardPolicy.compactWindowLabel(")
+                && section.contains("SubscriptionCardPolicy.shortWindowLabel(")
                 && section.contains("RollingPercentText(")
                 && section.contains("isReorderExcluded: showsRefresh"),
-            "C283: SubscriptionProviderSectionView 必须实现悬停折叠刷新按钮、三进度条紧凑单行与受门控百分比过渡"
+            "C283/C295: SubscriptionProviderSectionView 必须实现悬停折叠刷新按钮、三进度条紧凑单行、短窗标签与受门控百分比过渡"
         )
         try expect(
             components.contains("static let compactThreeColumnGap: CGFloat = 8")
-                && components.contains("static let thirdSegments = 13")
+                && components.contains("static let halfSegments = 10")
+                && components.contains("static let thirdSegments = 7")
                 && components.contains("panelVisible && !motionSuppressed")
                 && !components.contains(".repeatForever(")
                 && !components.contains("Timer("),
-            "C283: SubscriptionCardComponents 必须定义三列段数/间距并在 panelVisible && !motionSuppressed 下执行轻量刷新过渡"
+            "C283/C295: SubscriptionCardComponents 必须定义 10/7 段数与间距并在 panelVisible && !motionSuppressed 下执行轻量刷新过渡"
         )
     }
 
@@ -2109,6 +2112,75 @@ struct NativeLifecycleHarness {
             controller.contains("theme: coordinator.resolvedTheme,")
                 && controller.contains("motionSuppressed: coordinator.motionSuppressed,"),
             "C292: MenuBarStatusItemController.showStatusAlertBubble 必须透传 resolvedTheme 与 motionSuppressed"
+        )
+    }
+
+    /// C295: 纵向级联方案 A 收起态、旧拖拽柄退役、顶层卡片 120Hz 长按排序与四主题 Token 底纹源码守卫.
+    private static func verticalCascadeCollapseAndStackReorderGuards() throws {
+        let macos = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+        func source(_ rel: String) throws -> String {
+            try String(contentsOf: macos.appendingPathComponent(rel), encoding: .utf8)
+        }
+
+        let container = try source("Sources/BruceApp/Views/PanelCardContainer.swift")
+        try expect(
+            !container.contains("struct DashboardDragHandle")
+                && !container.contains("struct DashboardCardDropDelegate")
+                && !container.contains(".draggable(")
+                && container.contains(".dashboardStackReorderHeader(cardID: cardID)"),
+            "C295: PanelCardContainer 必须彻底退役旧拖拽柄与 DashboardCardDropDelegate 并上报标题行高度"
+        )
+
+        let menuBar = try source("Sources/BruceApp/MenuBarViews.swift")
+        try expect(
+            !menuBar.contains("DashboardCardDropDelegate")
+                && menuBar.contains("DashboardStackReorderInteractionHost(")
+                && menuBar.contains("stackReorderEngine")
+                && menuBar.contains("stackInsertionLineOverlay")
+                && menuBar.contains("model.setCardOrder(")
+                && menuBar.contains("isOuterReorderActive:"),
+            "C295: MenuBarViews 必须接入纵向级联 120Hz 排序宿主、插入线、顺序持久化与外层拖动互锁"
+        )
+
+        let stackInteraction = try source("Sources/BruceApp/DashboardStackReorderInteraction.swift")
+        try expect(
+            stackInteraction.contains("view.visibleRect")
+                && stackInteraction.contains("SubscriptionReorderPolicy.shouldStartDashboardCardReorder(")
+                && stackInteraction.contains("SubscriptionReorderPolicy.reorderedCardOrder(")
+                && stackInteraction.contains("SubscriptionReorderLayout.reorderedRects(")
+                && !stackInteraction.contains(".repeatForever(")
+                && !stackInteraction.contains("Timer("),
+            "C295: DashboardStackReorderInteraction 必须具备 ScrollView visibleRect 视口裁切门控与零循环动画"
+        )
+
+        let hero = try source("Sources/BruceApp/Views/UsageHeroCard.swift")
+        try expect(
+            hero.contains("UsageHeroBackdropView(")
+                && hero.contains("case .dotGrid:")
+                && hero.contains("case .glassCrosshatch:")
+                && hero.contains("case .architecturalLines:")
+                && hero.contains("case .topographicContours:")
+                && hero.contains("expandedDetailsContent"),
+            "C295: UsageHeroCard 必须渲染四主题专属底纹并采用方案 A（仅折叠月度与热力图）"
+        )
+
+        let subscription = try source("Sources/BruceApp/Views/SubscriptionCard.swift")
+        let subSection = try source("Sources/BruceApp/Views/SubscriptionProviderSectionView.swift")
+        try expect(
+            subscription.contains("SubscriptionCardPolicy.collapsedSections(")
+                && subscription.contains("SubscriptionCardPolicy.collapsedHiddenCount(")
+                && subscription.contains("SubscriptionReorderPolicy.shouldAllowInnerSubscriptionReorder(")
+                && !subscription.contains("collapsedMiniItem("),
+            "C295: SubscriptionCard 必须展示收起态前 2 项 + +N 计数并禁止收起态内层排序"
+        )
+        try expect(
+            subSection.contains("footerText: row.resetText.isEmpty ? nil : row.resetText")
+                && subSection.contains("isHoverEnabled:"),
+            "C295: SubscriptionProviderSectionView 必须将重置时间移至量条下方并支持收起态关闭行悬停"
         )
     }
 }

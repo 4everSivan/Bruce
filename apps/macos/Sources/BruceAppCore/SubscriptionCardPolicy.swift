@@ -7,8 +7,26 @@ import Foundation
 package enum SubscriptionCardPolicy: Sendable {
     /// 多账号收起态最多展示的账号数 (两行两列).
     package static let digestLimit = 4
+    /// 纵向级联订阅用量卡收起态最多展示的服务数 (design/03 规则 32 · C295 方案 A).
+    package static let collapsedSectionLimit = 2
     /// 合并为「网络异常」横幅所需的最少服务数.
     package static let sharedOutageMinimum = 3
+
+    // MARK: 收起态裁剪
+
+    /// 纵向级联订阅卡收起态展示的前 N 个服务 (C295: 固定保留排名前 2 个服务，保持用户排序顺序).
+    package static func collapsedSections(
+        _ sections: [SubscriptionProviderSection]
+    ) -> [SubscriptionProviderSection] {
+        Array(sections.prefix(collapsedSectionLimit))
+    }
+
+    /// 纵向级联订阅卡收起态被折叠隐藏的剩余服务数量，用于标题行右侧 `+N` 计数提示.
+    package static func collapsedHiddenCount(
+        _ sections: [SubscriptionProviderSection]
+    ) -> Int {
+        max(0, sections.count - collapsedSectionLimit)
+    }
 
     // MARK: 额度排布
 
@@ -79,6 +97,31 @@ package enum SubscriptionCardPolicy: Sendable {
             if !inner.isEmpty { return "\(inner)小时" }
         }
         return trimmed
+    }
+
+    /// 新版订阅卡片量条上方短窗口标签 (design/03 规则 32 · C295):
+    /// 精简常见周期词（`每 5 小时` → `5h`、`每周` → `周限`、`每月` → `月限`、`每日` → `日限`），
+    /// 重置时间独立移至量条下方，完整标签与重置文案仍保留于 tooltip 与无障碍描述。
+    package static func shortWindowLabel(_ label: String) -> String {
+        let trimmed = label.trimmingCharacters(in: .whitespaces)
+        switch trimmed {
+        case "每 5 小时", "每5小时", "5小时", "5 小时":
+            return "5h"
+        case "每周", "每 7 天", "每7天", "7天", "7 天":
+            return "周限"
+        case "每月", "每 30 天", "每30天", "30天", "30 天":
+            return "月限"
+        case "每日", "每天", "每 24 小时", "每24小时", "24小时", "24 小时":
+            return "日限"
+        default:
+            if trimmed.hasPrefix("每"), trimmed.hasSuffix("小时") {
+                let inner = trimmed.dropFirst(1).dropLast(2).trimmingCharacters(in: .whitespaces)
+                if !inner.isEmpty, inner.allSatisfy(\.isNumber) {
+                    return "\(inner)h"
+                }
+            }
+            return trimmed
+        }
     }
 
     // MARK: 多账号摘要

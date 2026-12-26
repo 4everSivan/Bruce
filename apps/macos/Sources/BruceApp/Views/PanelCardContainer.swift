@@ -8,9 +8,11 @@ import SwiftUI
 struct PanelCardContainer<Content: View>: View {
     @Environment(\.theme) private var theme
     @Environment(\.displayScale) private var displayScale
+    private let showsShadow: Bool
     private let content: Content
 
-    init(@ViewBuilder content: () -> Content) {
+    init(showsShadow: Bool = true, @ViewBuilder content: () -> Content) {
+        self.showsShadow = showsShadow
         self.content = content()
     }
 
@@ -28,10 +30,10 @@ struct PanelCardContainer<Content: View>: View {
             .background { shadow }
     }
 
-    /// 投影垫在卡片背后, 不让卡片内容参与离屏合成.
+    /// 投影垫在卡片背后, 不让卡片内容参与离屏合成; 浮出子 NSPanel 自带海拔阴影时可关闭.
     @ViewBuilder
     private var shadow: some View {
-        if let color = theme.visibleCardShadow {
+        if showsShadow, let color = theme.visibleCardShadow {
             shape.fill(theme.cardFill).shadow(color: color, radius: 5, y: 1)
         }
     }
@@ -124,12 +126,11 @@ extension View {
 
 // MARK: - 可收起卡片标题行
 
-/// 卡片可收起标题行 (定稿: card-collapse-demo.html 方案 C 变体 2).
-/// 版式: 左标题 (定宽 92, 三卡图形区左缘齐平) + 中间内容区 + 右 chevron;
-/// 收起态内容区渲染迷你可视化 (mini), 展开态渲染卡片状态件 (status, 如 LIVE/更新时间).
-/// chevron 常态隐藏, 悬停标题行淡入 (0.15s), 展开时旋转 90°; 整行点击切换.
-/// C233: 标题全周期固定在同一位置 —— 拖拽手柄不占标题行布局, 收起态在卡片左边距内淡入;
-/// 收起摘要与展开态状态件直接换位, 不做淡入淡出.
+/// 卡片可收起标题行 (design/03 规则 34 · C295):
+/// 版式: 左标题 (定宽 76, 三卡图形区左缘齐平) + 中间内容区 + 右 chevron;
+/// chevron 常态隐藏, 悬停标题行淡入 (0.15s), 展开时旋转 90°;
+/// 纵向级联中标题行短点切换收放、长按 300ms 由 `DashboardStackReorderInteractionHost` 浮出排序，
+/// 彻底移除旧版左侧 2×3 拖拽柄与系统拖拽代理。
 struct CollapsibleCardHeader<Status: View, Mini: View>: View {
     let title: String
     let isCollapsed: Bool
@@ -181,97 +182,9 @@ struct CollapsibleCardHeader<Status: View, Mini: View>: View {
         }
         .buttonStyle(.plain)
         .onHover { hovering = $0 }
+        .dashboardStackReorderHeader(cardID: cardID)
         .accessibilityLabel(title)
         .accessibilityHint(isCollapsed ? "展开卡片" : "收起卡片")
         .accessibilityValue(isCollapsed ? "已收起" : "已展开")
-        // 专职拖拽手柄: 物理独立于展开 Button 之外, 避免拖拽手势被按钮点击捕获.
-        .overlay(alignment: .leading) { gutterHandle }
     }
-
-    /// 拖拽手柄 (C233): 落在卡片左边距内, 不参与标题行布局, 标题因此不随收放横移.
-    /// 仅收起态可见可交互, 显隐跟随收放的同一条事务.
-    private var gutterHandle: some View {
-        Group {
-            if let cardID {
-                DashboardDragHandle()
-                    .draggable(cardID.rawValue)
-            } else {
-                DashboardDragHandle()
-            }
-        }
-        .frame(width: DashboardCardHeaderLayout.cardHorizontalPadding)
-        .offset(x: -DashboardCardHeaderLayout.cardHorizontalPadding)
-        .opacity(isCollapsed ? 1 : 0)
-        .allowsHitTesting(isCollapsed)
-    }
-}
-
-/// 卡片拖拽手柄: 2x3 方形点阵 (尺寸 10x14), 悬停暗灰背景.
-/// 仅在卡片缩小/折叠状态下渲染, 且物理独立于折叠展开 Button 之外.
-struct DashboardDragHandle: View {
-    @Environment(\.theme) private var theme
-    @State private var hovering = false
-
-    var body: some View {
-        VStack(spacing: 2.5) {
-            HStack(spacing: DashboardCardHeaderLayout.handleDotSpacing) {
-                dot; dot
-            }
-            HStack(spacing: DashboardCardHeaderLayout.handleDotSpacing) {
-                dot; dot
-            }
-            HStack(spacing: DashboardCardHeaderLayout.handleDotSpacing) {
-                dot; dot
-            }
-        }
-        .padding(.horizontal, DashboardCardHeaderLayout.handleHorizontalPadding)
-        .padding(.vertical, 4)
-        .background(
-            hovering ? theme.meterTrack : Color.clear,
-            in: RoundedRectangle(cornerRadius: 2, style: .continuous)
-        )
-        .contentShape(Rectangle())
-        .onHover { hovering = $0 }
-        .help("拖拽调整卡片顺序")
-    }
-
-    private var dot: some View {
-        Rectangle()
-            .fill(hovering ? Color.primary : Color.secondary.opacity(0.4))
-            .frame(
-                width: DashboardCardHeaderLayout.handleDotSize,
-                height: DashboardCardHeaderLayout.handleDotSize
-            )
-    }
-}
-
-/// 仪表盘卡片拖拽让位代理: 悬停经过目标卡片时立即平滑交换位置并持久化.
-struct DashboardCardDropDelegate: DropDelegate {
-    let target: DashboardCardID
-    let motionSuppressed: Bool
-    let move: (DashboardCardID, DashboardCardID) -> Void
-
-    func validateDrop(info: DropInfo) -> Bool {
-        info.hasItemsConforming(to: [.text])
-    }
-
-    func dropEntered(info: DropInfo) {
-        guard let provider = info.itemProviders(for: [.text]).first else { return }
-        let target = self.target
-        _ = provider.loadObject(ofClass: String.self) { raw, _ in
-            guard let raw else { return }
-            Task { @MainActor in
-                guard let dragged = DashboardCardID(rawValue: raw), dragged != target else { return }
-                withAnimation(motionSuppressed ? nil : .easeOut(duration: 0.15)) {
-                    move(dragged, target)
-                }
-            }
-        }
-    }
-
-    func dropUpdated(info: DropInfo) -> DropProposal? {
-        DropProposal(operation: .move)
-    }
-
-    func performDrop(info: DropInfo) -> Bool { true }
 }
