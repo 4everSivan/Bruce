@@ -161,7 +161,7 @@ struct CollapsibleCardHeader<Status: View, Mini: View>: View {
                 // C233: 直接换位, 不随收放事务淡入淡出 (半透明叠在一起读作糊成一团).
                 ZStack(alignment: .trailing) {
                     mini
-                        .frame(maxWidth: .infinity)
+                        .frame(maxWidth: .infinity, alignment: .trailing)
                         .opacity(isCollapsed ? 1 : 0)
                         .allowsHitTesting(false)
                     status

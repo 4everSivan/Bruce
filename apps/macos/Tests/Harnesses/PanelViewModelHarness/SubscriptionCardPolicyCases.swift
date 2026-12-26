@@ -13,6 +13,7 @@ enum SubscriptionCardPolicyCases {
 
     static func run() throws {
         try windowsPairUpAndKeepOwnRows()
+        try collapsedSelectionPrioritizesActiveConsumptionAndRestoresHiddenOrder()
         try digestKeepsTightestWindowPerAccount()
         try digestKeepsFourBusiestAccountsInOrder()
         try fullyDownSeparatesPartialFailure()
@@ -25,9 +26,18 @@ enum SubscriptionCardPolicyCases {
     // MARK: Fixture
 
     private static func window(
-        _ label: String, _ percent: Double, ownRow: Bool = false
+        _ label: String,
+        _ percent: Double,
+        ownRow: Bool = false,
+        minutes: Int? = nil
     ) -> SubscriptionWindowRow {
-        SubscriptionWindowRow(label: label, usedPercent: percent, resetText: "", ownRow: ownRow)
+        SubscriptionWindowRow(
+            label: label,
+            usedPercent: percent,
+            resetText: "",
+            ownRow: ownRow,
+            windowMinutes: minutes
+        )
     }
 
     private static func account(
@@ -43,11 +53,12 @@ enum SubscriptionCardPolicyCases {
     private static func section(
         _ id: String, accounts: [CodexAccountViewModel] = [], failure: String? = nil,
         status: String = "ok", blocked: Bool = false, windows: [SubscriptionWindowRow] = [],
-        time: String? = nil
+        time: String? = nil, balance: Double? = nil
     ) -> SubscriptionProviderSection {
         SubscriptionProviderSection(
             id: id, name: id, plan: nil, status: status, note: nil, extraText: nil,
-            windows: windows, accounts: accounts, collapsedWindow: nil, balance: nil,
+            windows: windows, accounts: accounts, collapsedWindow: nil,
+            balance: balance.map { BalanceRow(amount: $0, currency: "CNY") },
             accountCountText: nil,
             egress: blocked ? EgressPresentationInfo(
                 status: .blocked, reason: "EGRESS_COUNTRY_MISMATCH",
@@ -107,22 +118,23 @@ enum SubscriptionCardPolicyCases {
         try expect(SubscriptionCardPolicy.compactWindowLabel("每周") == "每周", "每周保持不变")
         try expect(SubscriptionCardPolicy.compactWindowLabel("每月") == "每月", "每月保持不变")
 
-        // C295: 订阅卡收起态前 2 项裁剪与 +N 计数规则
-        let fourSections = [
+        // C295: 全部闲置（0%/无窗口）时回落保持用户自定义顺序前 2 项并计算折叠隐藏数
+        let fourIdleSections = [
             section("claude"), section("codex"), section("kimi"), section("deepseek"),
         ]
         try expect(SubscriptionCardPolicy.collapsedSectionLimit == 2, "订阅收起态上限必须为 2")
+        try expect(SubscriptionCardPolicy.collapsedHiddenBadgeLimit == 4, "折叠微缩图标上限必须为 4")
         try expect(
-            SubscriptionCardPolicy.collapsedSections(fourSections).map(\.id) == ["claude", "codex"],
-            "订阅收起态必须固定保留排名前 2 个服务"
+            SubscriptionCardPolicy.collapsedSections(fourIdleSections).map(\.id) == ["claude", "codex"],
+            "全部闲置时订阅收起态应按用户自定义顺序保留前 2 个服务"
         )
         try expect(
-            SubscriptionCardPolicy.collapsedHiddenCount(fourSections) == 2,
-            "4 个服务收起态应提示 +2"
+            SubscriptionCardPolicy.collapsedHiddenCount(fourIdleSections) == 2,
+            "4 个服务收起态应折叠 2 个"
         )
         try expect(
-            SubscriptionCardPolicy.collapsedSections(Array(fourSections.prefix(1))).map(\.id) == ["claude"]
-                && SubscriptionCardPolicy.collapsedHiddenCount(Array(fourSections.prefix(1))) == 0,
+            SubscriptionCardPolicy.collapsedSections(Array(fourIdleSections.prefix(1))).map(\.id) == ["claude"]
+                && SubscriptionCardPolicy.collapsedHiddenCount(Array(fourIdleSections.prefix(1))) == 0,
             "不足 2 个服务时完整保留且隐藏数为 0"
         )
         try expect(
@@ -142,6 +154,152 @@ enum SubscriptionCardPolicyCases {
         )
         try expect(
             SubscriptionCardPolicy.windowLines([], soleSpansFullWidth: true).isEmpty, "无窗口应无行"
+        )
+    }
+
+    /// C295: 纵向级联订阅卡收起态「正在消耗/用量最多 Top 2」6 档选取、降序排列与隐藏图标顺序验证.
+    private static func collapsedSelectionPrioritizesActiveConsumptionAndRestoresHiddenOrder() throws {
+        // 1. 短窗正在消耗优先于长窗非高危用量；visible 按消耗降序，hidden 保持用户自定义原顺序.
+        let activeScenario = [
+            section("claude", windows: [
+                window("每 5 小时", 0, minutes: 300),
+                window("每周", 35, minutes: 10_080),
+            ]),
+            section("codex", windows: [
+                window("每 5 小时", 0, minutes: 300),
+                window("每周", 0, minutes: 10_080),
+            ]),
+            section("kimi", windows: [
+                window("每 5 小时", 22, minutes: 300),
+                window("每周", 14, minutes: 10_080),
+            ]),
+            section("zhipu", windows: [
+                window("每 5 小时", 0, minutes: 300),
+                window("每周", 10, minutes: 10_080),
+            ]),
+            section("minimax", windows: [
+                window("每 5 小时", 8, minutes: 300),
+                window("每周", 5, minutes: 10_080),
+            ]),
+            section("deepseek", balance: 38.2),
+        ]
+        let pick1 = SubscriptionCardPolicy.collapsedSelection(activeScenario)
+        try expect(
+            pick1.visible.map(\.id) == ["kimi", "minimax"],
+            "正在消耗的短窗服务应按用量降序排前 2: \(pick1.visible.map(\.id))"
+        )
+        try expect(
+            pick1.hidden.map(\.id) == ["claude", "codex", "zhipu", "deepseek"],
+            "被折叠服务必须严格保持用户原始顺序: \(pick1.hidden.map(\.id))"
+        )
+        try expect(
+            pick1.hiddenBadges.map(\.id) == ["claude", "codex", "zhipu", "deepseek"]
+                && pick1.hiddenOverflowCount == 0,
+            "恰好 4 个折叠服务时展示 4 个微缩图标且无 +N 溢出"
+        )
+
+        // 2. 高危警戒（≥80% 实时长窗）保送最前，不被轻度短窗挤掉；同档按峰值降序.
+        let criticalScenario = [
+            section("claude", windows: [
+                window("每 5 小时", 0, minutes: 300),
+                window("每周", 85, minutes: 10_080),
+            ]),
+            section("kimi", windows: [
+                window("每 5 小时", 22, minutes: 300),
+                window("每周", 14, minutes: 10_080),
+            ]),
+            section("minimax", windows: [
+                window("每 5 小时", 18, minutes: 300),
+                window("每周", 92, minutes: 10_080),
+            ]),
+        ]
+        let pick2 = SubscriptionCardPolicy.collapsedSelection(criticalScenario)
+        try expect(
+            pick2.visible.map(\.id) == ["minimax", "claude"],
+            "高危(>=80%)服务应保送并按峰值降序 (92% -> 85%): \(pick2.visible.map(\.id))"
+        )
+
+        // 3. 实时有效消耗优先于失败/旧快照/出口阻断历史高值；仅实时不足 2 家时旧快照才兜底.
+        let staleScenario = [
+            section("staleHigh", failure: network, status: "error", windows: [
+                window("每 5 小时", 95, minutes: 300),
+            ], time: "上次成功 10:00"),
+            section("blockedHigh", status: "ok", blocked: true, windows: [
+                window("每周", 90, minutes: 10_080),
+            ], time: "上次成功 09:00"),
+            section("freshLow", windows: [
+                window("每 5 小时", 4, minutes: 300),
+            ]),
+            section("freshWeekly", windows: [
+                window("每周", 12, minutes: 10_080),
+            ]),
+        ]
+        let pick3 = SubscriptionCardPolicy.collapsedSelection(staleScenario)
+        try expect(
+            pick3.visible.map(\.id) == ["freshLow", "freshWeekly"],
+            "实时有效消耗应优先于失败/阻断旧快照: \(pick3.visible.map(\.id))"
+        )
+
+        let staleFallback = [
+            section("idleFirst", windows: [window("每 5 小时", 0, minutes: 300)]),
+            section("staleMid", failure: network, status: "error", windows: [
+                window("每周", 40, minutes: 10_080),
+            ], time: "上次成功 11:00"),
+            section("freshOne", windows: [window("每周", 25, minutes: 10_080)]),
+        ]
+        let pick3b = SubscriptionCardPolicy.collapsedSelection(staleFallback)
+        try expect(
+            pick3b.visible.map(\.id) == ["freshOne", "staleMid"],
+            "实时有效消耗不足 2 家时应由旧快照有消耗项补位而非 0% 闲置项: \(pick3b.visible.map(\.id))"
+        )
+
+        // 4. 多账号按账号粒度区分实时与失效旧快照；仅健康账号的实时窗口参与实时档竞争.
+        let multiPartial = section("codex", accounts: [
+            account("good", [window("每 5 小时", 30, minutes: 300)], status: "ok"),
+            account("bad", [window("每周", 96, minutes: 10_080)], status: "error", time: "上次成功 08:00"),
+        ], failure: network, status: "partial")
+        let freshCritical = section("claude", windows: [window("每周", 84, minutes: 10_080)])
+        let freshShortLower = section("kimi", windows: [window("每 5 小时", 15, minutes: 300)])
+        let pick4 = SubscriptionCardPolicy.collapsedSelection([freshShortLower, multiPartial, freshCritical])
+        try expect(
+            pick4.visible.map(\.id) == ["claude", "codex"],
+            "多账号坏账号的旧 96% 不应压过健康高危 84%，好账号 30% 短窗仍胜过 15%: \(pick4.visible.map(\.id))"
+        )
+
+        // 5. 仅 1 家有消耗时，另一槽位按用户顺序由非 empty 常规/纯余额项补齐，empty 排最后.
+        let sparseScenario = [
+            section("emptyOne", status: "empty"),
+            section("deepseek", balance: 12.5),
+            section("claude", windows: [window("每周", 35, minutes: 10_080)]),
+            section("codex", windows: [window("每周", 0, minutes: 10_080)]),
+        ]
+        let pick5 = SubscriptionCardPolicy.collapsedSelection(sparseScenario)
+        try expect(
+            pick5.visible.map(\.id) == ["claude", "deepseek"],
+            "1 家有消耗时第 2 槽应跳过 empty 按用户顺序取非 empty 项: \(pick5.visible.map(\.id))"
+        )
+
+        // 6. 仅 2 家服务时收起态仍按消耗降序排列，hidden 为空；超出 6 家（>2+4）时溢出 +N 准确.
+        let twoSections = [
+            section("codex", windows: [window("每 5 小时", 0, minutes: 300)]),
+            section("claude", windows: [window("每周", 35, minutes: 10_080)]),
+        ]
+        let pickTwo = SubscriptionCardPolicy.collapsedSelection(twoSections)
+        try expect(
+            pickTwo.visible.map(\.id) == ["claude", "codex"] && pickTwo.hidden.isEmpty,
+            "仅 2 家服务收起时亦按消耗降序展示且无隐藏项"
+        )
+
+        let eightSections = (1...8).map { i in
+            section("s\(i)", windows: [window("每 5 小时", Double(i == 7 ? 50 : (i == 3 ? 20 : 0)), minutes: 300)])
+        }
+        let pickEight = SubscriptionCardPolicy.collapsedSelection(eightSections)
+        try expect(
+            pickEight.visible.map(\.id) == ["s7", "s3"]
+                && pickEight.hidden.map(\.id) == ["s1", "s2", "s4", "s5", "s6", "s8"]
+                && pickEight.hiddenBadges.map(\.id) == ["s1", "s2", "s4", "s5"]
+                && pickEight.hiddenOverflowCount == 2,
+            "8 家服务收起时 2 显 + 4 微缩图标 + +2 溢出且 hidden 保持用户原序"
         )
     }
 

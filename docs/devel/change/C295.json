@@ -5,9 +5,16 @@
   "version": "0.21.0",
   "created": "2026-12-26",
   "type": "Enhancement",
-  "status": "closed",
+  "status": "in_progress",
   "branch": "adjust_vertical_cascade_collapse",
   "is_hotfix": false,
+  "rejections": [
+    {
+      "date": "2026-12-26",
+      "reason": "真机复核不通过：① 纵向级联订阅用量卡收起态标题行中间漂浮的 +4 位置突兀且不易阅读；② 订阅收起态固定展示排名前 2 个服务，应改为动态选取正在消耗额度（用量最多）的 2 个订阅并补充计算选取规则设计。",
+      "action": "先与用户讨论定稿订阅收起态剩余提示样式与「正在消耗/用量最多 Top 2」选取算法，确认后同卡返工、重新全量实测与真机验收。"
+    }
+  ],
   "handoff": {
     "tested": {
       "snapshot": "60306430eb414a8e2356ae86a39046b36c689c72ad3d4364b2616b692b1a7e16",
@@ -44,7 +51,7 @@
   },
   "implements": [
     "design/03 规则 26 Token 用量卡收起态（macOS 方案 A）",
-    "design/03 规则 32 订阅用量卡并列版式、10 格量条与收起前 2 项",
+    "design/03 规则 32 订阅用量卡并列版式（维持 20/13/42 段与同行重置时间）、收起态动态活跃 Top-2 选取与标题行右对齐折叠微缩图标",
     "design/03 规则 33 看板多主题与四套 Token 卡专属底纹",
     "design/03 规则 34 纵向级联顶层卡片复用 120Hz 长按浮出拖拽排序与双层手势防冲突"
   ],
@@ -66,7 +73,7 @@
       "reason": "定稿 Agent 用量卡单行 Top-3 收起摘要，本卡沿用该收起形态并与其余两卡对齐"
     }
   ],
-  "why": "用户通过参考截图与交互原型（local/vertical-cascade-collapse-demo.html）定稿了 macOS 纵向级联的新版收起态与交互：收起态保留 Token 的 Hero+四格细分、订阅前 2 个服务（10 格量条+量条下置重置时间+短窗标签）与 Agent Top-3 单行摘要，去掉旧版左侧 2×3 拖拽点柄与系统 .draggable()，统一升级为订阅同款 120Hz 长按浮出+兄弟 FLIP 磁吸落槽排序，并为原生/石墨/松绿三套主题的 Token 卡补充各自独特的浅色氛围底纹。",
+  "why": "用户通过参考截图、交互原型（local/vertical-cascade-collapse-demo.html）及真机返工评审定稿了 macOS 纵向级联的新版收起态与交互：收起态保留 Token 的 Hero+四格细分、订阅按 6 档活跃/用量规则动态选取最多 2 个正在消耗/高用量服务（消耗降序排列、展开即恢复用户自定义顺序；完整保持原有 20/13/42 分段量条、完整窗口标签与同行重置时间；标题行右对齐展示被折叠服务的微缩品牌图标最多 4 个 + 超出 +N）与 Agent Top-3 单行摘要，去掉旧版左侧 2×3 拖拽点柄与系统 .draggable()，统一升级为订阅同款 120Hz 长按浮出+兄弟 FLIP 磁吸落槽排序，并为原生/石墨/松绿三套主题的 Token 卡补充各自独特的浅色氛围底纹。",
   "not_doing": [
     "不改动 Windows 端纵向级联收起态、Token 底纹与拖拽实现（跨端差异在关闭回写时记入 docs/devel/todo/future.md）",
     "不引入参考图中聚焦绿框或非聚焦卡片整体变暗（用户明确选定三卡独立展开/收起的方案 A）",
@@ -80,10 +87,10 @@
       "impact": "macOS 仪表盘 Token 用量卡（四套主题 × 深/浅）"
     },
     {
-      "scope": "macOS 纵向级联 Token 与订阅收起态（Scheme A）",
-      "before": "Token 收起时退化为标题行单行 A4 摘要；订阅收起时退化为标题行单行横向迷你条并允许横向内层排序；订阅分段条半宽 20 格、三列 13 格、重置时间位于窗口标题同行",
-      "after": "Token 收起保留 Hero + 分隔线 + 4 列细分（仅折叠月度卡片与热力图）；订阅收起展示排名前 2 个服务、标题行右侧显示 +N 剩余数、折叠第 3 项起及底部图例更新栏；订阅分段条升级为半宽 10 格（三列 7 格 / 整宽 21 格等比例）、短标签（5h/周限/月限）、重置时间下移至量条下方；Agent 收起保持 T60 单行 Top-3 摘要",
-      "impact": "macOS UsageHeroCard、SubscriptionCard、SubscriptionCardComponents、SubscriptionProviderSectionView、SubscriptionCardPolicy"
+      "scope": "macOS 纵向级联 Token 与订阅收起态（方案 A · 返工定稿）",
+      "before": "Token 收起时退化为标题行单行 A4 摘要；订阅收起时退化为标题行单行横向迷你条并允许横向内层排序；CollapsibleCardHeader 收起摘要槽默认居中",
+      "after": "Token 收起保留 Hero + 分隔线 + 4 列细分（仅折叠月度卡片与热力图）；订阅收起态在保持原 20/13/42 分段量条、完整窗口标签（三列紧凑用 compactWindowLabel）与同行重置时间样式的前提下，由 SubscriptionCardPolicy.collapsedSelection 按 6 档规则（实时高危 ≥80% 保送 → 实时短窗 ≤24h >0 → 实时长窗 >0 → 旧快照兜底 → 非空用户顺序 → empty）动态选取最多 2 个服务按消耗降序展示，其余服务保持用户原序以 15pt 微缩品牌徽章（最多 4 个 + 超出 +N）右对齐展示在标题行；SubscriptionCard 重构为单一高度对的 C148 收起/展开隔离容器，展开后 100% 恢复用户持久化排序与内层 120Hz 排序；CollapsibleCardHeader 补齐 trailing 对齐；Agent 收起保持 T60 单行 Top-3 摘要",
+      "impact": "macOS UsageHeroCard、SubscriptionCard、SubscriptionCardComponents、SubscriptionProviderSectionView、PanelCardContainer、SubscriptionCardPolicy"
     },
     {
       "scope": "纵向级联顶层卡片 120Hz 长按浮出排序与双层手势隔离",
@@ -95,22 +102,22 @@
   "design": {
     "modified": true,
     "rule_diff": {
-      "before": "design/03 规则 26：Token 收起态仅显示单行 A4 摘要；规则 32：订阅分段量条半宽 20 段、三列 13 段、重置时间位于标签同行；规则 33：仅 Nothing 主题有 Token 点阵底纹；规则 34：纵向级联顶卡使用左侧 2×3 拖拽柄与系统 .draggable()，订阅收起态迷你条支持内层横向拖拽",
-      "after": "design/03 规则 26：macOS 纵向级联 Token 收起态升级为方案 A（保留 Hero 与 4 列细分，折叠月度与热力图），Windows 保持 A4 摘要；规则 32：macOS 订阅收起态展示前 2 个服务与标题右侧 +N 并折叠其余服务与底栏，分段量条升级为半宽 10 段（三列 7 段/整宽 21 段）、短窗标签（5h/周限/月限）、重置时间位于量条下方；规则 33：四主题 Token 卡均配备底部渐隐专属底纹与固定 sRGB 底纹令牌（Nothing 点阵 / 原生微十字+柔光 / 石墨 45°纯灰斜纹 / 松绿等高弧纹+柔雾）；规则 34：纵向级联顶卡退役旧拖拽柄与系统 .draggable()，统一复用 120Hz 长按浮出/FLIP 排序引擎（触发区为标题行 + 收起态整卡），订阅收起态禁用内层服务排序，仅展开态与 Tab 模式开放内层排序"
+      "before": "design/03 规则 26：Token 收起态仅显示单行 A4 摘要；规则 32：订阅收起态仅展示标题行单行横向迷你条；规则 33：仅 Nothing 主题有 Token 点阵底纹；规则 34：纵向级联顶卡使用左侧 2×3 拖拽柄与系统 .draggable()，订阅收起态迷你条支持内层横向拖拽",
+      "after": "design/03 规则 26：macOS 纵向级联 Token 收起态升级为方案 A（保留 Hero 与 4 列细分，折叠月度与热力图），Windows 保持 A4 摘要；规则 32：macOS 订阅卡保持既有 20/13/42 分段量条、完整窗口标签（三列用 compactWindowLabel）与同行重置时间样式，纵向级联收起态升级为基于 6 档活跃/用量规则（实时高危 ≥80% → 实时短窗 ≤24h >0 → 实时长窗 >0 → 旧快照兜底 → 非空用户顺序 → empty）动态选取最多 2 个服务按消耗降序展示，折叠项按用户原序在标题行右对齐渲染 15pt 微缩品牌徽章（最多 4 个 + 超出 +N），展开及 Tab 模式恒定恢复原始用户排序，收起态禁用内层排序与行悬停高亮；规则 33：四主题 Token 卡均配备底部渐隐专属底纹与固定 sRGB 底纹令牌（Nothing 点阵 / 原生微十字+柔光 / 石墨 45°纯灰斜纹 / 松绿等高弧纹+柔雾）；规则 34：纵向级联顶卡退役旧拖拽柄与系统 .draggable()，统一复用 120Hz 长按浮出/FLIP 排序引擎（触发区为标题行 + 收起态整卡），订阅收起态禁用内层服务排序，仅展开态与 Tab 模式开放内层排序"
     }
   },
   "verification": {
-    "result": true,
-    "run_id": "local-20261226-134625",
-    "user_quote": "合入到主分支",
-    "signoff": "antigravity",
-    "signoff_run_id": "local-20261226-134625",
+    "result": null,
+    "run_id": "local-20261226-205411",
+    "user_quote": "",
+    "signoff": "",
+    "signoff_run_id": "",
     "checks": [
       {
         "item": "全量本地验证 scripts/verify-local.sh",
         "true_if": "zsh scripts/verify-local.sh 退出码为 0，Rust / fixture / Swift build / 全部 20 个 XCTest Harness 与 Node 契约测试全部通过，含本卡新增全部单测与源码守卫",
         "false_if": "任一构建、单测、lint 或门禁校验失败",
-        "evidence": "合入最新 main (aa7b9e8c) 后执行 zsh scripts/verify-local.sh (run_id=local-20261226-134625) 退出码 0：Python 资产门禁 7 项自检+11 项白名单、54 份 fixture 扫描、Windows 前端冒烟、Rust fmt/test/clippy、20 个 macOS XCTest Harness（含 DashboardGlassSurfaceHarness 16/16、PanelViewModelHarness 78/78、NativeLifecycleHarness 38/38、BruceOnboardingCoreHarness 189/189）、变更总账一致 (cards=19)、Widget 性能 5/5 与 Node 顶层契约测试 44/44 全部通过",
+        "evidence": "返工后在分支 adjust_vertical_cascade_collapse 上执行 zsh scripts/verify-local.sh (run_id=local-20261226-205411) 退出码 0：Python 资产门禁 7 项自检+11 项白名单、54 份 fixture 扫描、Windows 前端冒烟、Rust fmt/test/clippy、20 个 macOS XCTest Harness（含 DashboardGlassSurfaceHarness 16/16、PanelViewModelHarness 78/78、NativeLifecycleHarness 38/38、BruceOnboardingCoreHarness 189/189）、变更总账一致 (cards=20)、Widget 性能 5/5 与 Node 顶层契约测试 44/44 全部通过",
         "result": true
       },
       {
@@ -118,15 +125,15 @@
         "item": "四套主题 Token 卡专属底纹令牌与零主题名分支守卫",
         "true_if": "DashboardGlassSurfaceHarness 断言四套主题 heroBackdrop 互不相同、Nothing 保持 .dotGrid、石墨底纹色纯中性灰且三套新主题所有颜色均为固定 sRGB；NativeLifecycleHarness 断言含 DashboardStackReorderInteraction 在内的全部视图文件零主题名分支且零 .repeatForever(",
         "false_if": "存在主题底纹重复、石墨彩噪、系统语义色泄漏、视图主题名分支或新增循环动画",
-        "evidence": "aa7b9e8c 实测 DashboardGlassSurfaceHarness 16/16 通过（含 heroBackdropPalettesAreDistinctAndGraphiteIsMonochrome、newThemesUseFixedColors 与 nothingKeepsShippedValues）；NativeLifecycleHarness 38/38 通过（dashboardViews 已纳入 DashboardStackReorderInteraction，零主题名分支且零 repeatForever）",
+        "evidence": "run_id=local-20261226-205411 实测 DashboardGlassSurfaceHarness 16/16 通过（含 heroBackdropPalettesAreDistinctAndGraphiteIsMonochrome、newThemesUseFixedColors 与 nothingKeepsShippedValues）；NativeLifecycleHarness 38/38 通过（dashboardViews 零主题名分支且零 repeatForever）",
         "result": true
       },
       {
         "rule": "design/03 规则 26 / 32",
-        "item": "方案 A 收起态策略与订阅 10 格 / 短标签 / 前 2 项裁剪单测",
-        "true_if": "PanelViewModelHarness 验证 SubscriptionCardPolicy.collapsedSections 固定保留前 2 项、shortWindowLabel 返回 5h/周限/月限、MeterStyle.halfSegments == 10，且 UsageHeroCard / SubscriptionCard 源码守卫确认收起态结构与重置时间下置布局",
-        "false_if": "收起项数、短标签或 10 格分段数不符合预期，或破坏既有 compactWindowLabel / UsageHeroViewModel.collapsedSummary 契约",
-        "evidence": "aa7b9e8c 实测 PanelViewModelHarness 78/78 通过（SubscriptionCardPolicyCases 覆盖 collapsedSectionLimit==2、collapsedSections、collapsedHiddenCount、shortWindowLabel 及原 compactWindowLabel）；NativeLifecycleHarness 38/38 验证 halfSegments=10、thirdSegments=7、footerText 下置与 UsageHeroCard 方案 A 仅折叠 expandedDetailsContent",
+        "item": "方案 A 收起态动态活跃 Top-2 选取、展开恢复用户排序、标题行微缩图标与 20/13/42 原样式单测",
+        "true_if": "PanelViewModelHarness 完整覆盖 SubscriptionCardPolicy.collapsedSelection 6 档活跃选取（高危 ≥80% 保送、短窗 >0、长窗 >0、旧快照降权、多账号分账新鲜度、空态/纯余额兜底、降序展示与 hidden 保持用户原序及 4 徽章 +N 溢出）；NativeLifecycleHarness 守卫 CollapsibleCardHeader 右对齐、SubscriptionCard 独立 collapsedBody/expandedBody 交换容器、20/13/42 段数、原窗口标签与同行重置时间无 footerText/shortWindowLabel 残留",
+        "false_if": "动态选卡分层/排序/兜底不符、展开未恢复用户排序、标题行摘要居中漂浮或仍残留 10 格/短窗标签/底置重置时间",
+        "evidence": "run_id=local-20261226-205411 实测 PanelViewModelHarness 78/78 通过（SubscriptionCardPolicyCases.collapsedSelectionPrioritizesActiveConsumptionAndRestoresHiddenOrder 覆盖 6 档选取、高危 >=80% 保送、短窗/长窗分级、旧快照降权、多账号分账新鲜度、empty/纯余额补位、降序展示、hidden 保持用户原序与 4 微缩图标 +N 溢出）；NativeLifecycleHarness 38/38 锁定 CollapsibleCardHeader trailing 对齐、SubscriptionCard collapsedBody/expandedBody 独立 C148 交换壳、halfSegments=20/thirdSegments=13/fullSegments=42、compactWindowLabel、CellSuffix 同行重置时间且无 footerText/shortWindowLabel 残留",
         "result": true
       },
       {
@@ -134,37 +141,33 @@
         "item": "纵向级联顶层卡片重排合并、持久化与双层手势防冲突单测",
         "true_if": "PanelViewModelHarness 验证 reorderedCardOrder 保留隐藏卡槽位并正确持久化至 AppModel.setCardOrder、shouldAllowInnerSubscriptionReorder 在收起且带卡头时返回 false（展开与 Tab 返回 true）、shouldStartDashboardCardReorder 仅在标题行或收起态返回 true；源码守卫确认已移除 DashboardDragHandle 与 DashboardCardDropDelegate",
         "false_if": "旧拖拽柄未清理、顶卡排序丢失隐藏卡顺序、或订阅收起态仍允许内层排序",
-        "evidence": "aa7b9e8c 实测 PanelViewModelHarness 78/78 通过（SubscriptionReorderPolicyCases.dashboardCardReorderAndDualLayerGating 覆盖全量/隐藏卡保留/fail-closed 合并及全部双层门控组合，AppModel.setCardOrder 重启恢复持久化通过）；NativeLifecycleHarness 38/38 通过（verticalCascadeCollapseAndStackReorderGuards 验证旧手柄/DropDelegate 移除、visibleRect 视口裁切门控与 isOuterReorderActive 互锁）",
+        "evidence": "run_id=local-20261226-205411 实测 PanelViewModelHarness 78/78 通过（SubscriptionReorderPolicyCases.dashboardCardReorderAndDualLayerGating 覆盖全量/隐藏卡保留/fail-closed 合并及全部双层门控组合，AppModel.setCardOrder 重启恢复持久化通过）；NativeLifecycleHarness 38/38 通过（verticalCascadeCollapseAndStackReorderGuards 验证旧手柄/DropDelegate 移除、visibleRect 视口裁切门控与 isOuterReorderActive 互锁）",
         "result": true
       },
       {
         "item": "相邻功能回归：Tab 模式、展开态订阅内层排序与 Agent 卡 T60 收起摘要",
         "true_if": "既有 SubscriptionReorderPolicy、PanelParityHarness、DashboardGlassSurfaceHarness（含 Nothing 基线）与 NativeLifecycleHarness 全部通过，行为与改动前一致",
         "false_if": "Tab 模式、展开态订阅拖拽、Nothing 基线色值或 Agent 收起摘要出现回归",
-        "evidence": "aa7b9e8c 实测 PanelParityHarness valid/partial/empty/workbench 双端对拍全部通过；DashboardGlassSurfaceHarness nothingKeepsShippedValues 通过；NativeLifecycleHarness agentUsageCardRedesignGuards、welcomeOnboardingRedesignVariantBGuards 与 subscriptionReorderDashboardIntegrationGuards 全部通过",
+        "evidence": "run_id=local-20261226-205411 实测 PanelParityHarness valid/partial/empty/workbench 双端对拍全部通过；DashboardGlassSurfaceHarness nothingKeepsShippedValues 通过；NativeLifecycleHarness agentUsageCardRedesignGuards、welcomeOnboardingRedesignVariantBGuards 与 subscriptionReorderDashboardIntegrationGuards 全部通过",
         "result": true
       },
       {
         "item": "macOS 真机 Bruce.app 四套主题 × 深/浅视觉与拖拽手感复核",
-        "true_if": "在真实 macOS 面板中验证四套主题 × 深/浅下的方案 A 收起态、四套 Token 底纹及双层长按浮出/FLIP 落槽手感符合预期",
+        "true_if": "在真实 macOS 面板中验证四套主题 × 深/浅下的方案 A 收起态、订阅动态活跃 Top-2 + 标题行右对齐折叠微缩图标 + 展开恢复用户排序、四套 Token 底纹及双层长按浮出/FLIP 落槽手感符合预期",
         "false_if": "存在真机视觉瑕疵、滚动裁切命中偏差、手势冲突或未完成真机目检",
-        "evidence": "自动化构建与 20 个 XCTest Harness 在 aa7b9e8c 全绿，尚未执行 build-test-app.sh --universal --install 打包安装至 /Applications/Bruce.app 进行真机目检；用户 2026-12-26 明确指令「合入到主分支」。",
-        "gap": "未执行 scripts/build-test-app.sh --universal --install 打包安装与真机 Bruce.app 四主题 × 深/浅目检；用户 2026-12-26 明确指令「合入到主分支」，知情接受该缺口并直接收口合入。",
+        "evidence": "已从返工分支 adjust_vertical_cascade_collapse 执行 zsh scripts/build-test-app.sh --install（Exit 0，含 Collector install/upgrade/rollback/cache rebuild smoke 通过），diff -rq 与 local/dist/Bruce.app 一致，codesign --verify --deep --strict 通过（arm64，BruceApp SHA256 7b500e4ef0d6e1a285adfe402061a4aca43c25a873b6fe1149d0bee48c652388），停止旧实例 PID 4868 并重启为 PID 13728，凭据 credentials.json 0600 保持原样；尚待用户在真机界面目视复核。",
+        "gap": "返工版 /Applications/Bruce.app（PID 13728）已安装运行就绪，尚待用户在真机菜单栏看板中目视确认订阅收起态动态活跃 Top-2、标题行右对齐微缩图标、展开恢复用户排序及四套主题/拖拽手感符合预期。",
         "result": false
       }
     ]
   },
   "sync": {
-    "design_pinned": true,
-    "commit": "8d37cf0cf74e78e3d4ecf4c84cd5f30fc9b26066",
+    "design_pinned": false,
+    "commit": "",
     "tag": ""
   },
   "seal": {
-    "contract": 1,
-    "status": "closed",
-    "at": "2026-12-26",
-    "rejections": 0,
-    "digest": "720300bd59aa7c03f695b77fb520363d4ecc9ae5dbcaa77a498a08344eb39fd9"
+    "contract": 1
   },
   "gate": {
     "tool": "adflow-verify",
@@ -177,5 +180,6 @@
     "signed_rejection_count": 0,
     "input_digest": "332e3abfccc38ac747ccbc963008cb953466dc2c99e25c13cd33ec7d04d9d381",
     "snapshot": "e654d29d29f80aede9327cae607fa2432bd2e837f462bb9e35fb82ebf345a828"
-  }
+  },
+  "owner": "antigravity"
 }

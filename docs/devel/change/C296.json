@@ -5,10 +5,33 @@
   "version": "0.21.0",
   "created": "2026-12-26",
   "type": "BugFix",
-  "status": "in_progress",
+  "status": "cancelled",
   "branch": "fix/C296-restore-subscription-card-style",
   "is_hotfix": false,
-  "handoff": {},
+  "handoff": {
+    "tested": {
+      "snapshot": "0be8ac257515d7b87758ee8aca6b1c24498835c2af05c79f9848c991128ad265",
+      "run_id": "local-20261226-203320",
+      "checks": "c2c73b5e15eb6985f22e8bbacf655fd054c84e9fec4dfa1a39d862c4c5c22eee",
+      "head": "d7c8babc6a03370b4c9223a3a8e97ccb71c0b48a"
+    },
+    "next_action": "请用户在已重启的 /Applications/Bruce.app (PID 4868) 中目视核验订阅用量卡已恢复原 20/13/42 格、完整窗口标签与同行重置时间，且保留 C295 方案 A 收起、120Hz 顶卡排序与四主题 Token 底纹；明确确认后推进 verified → 回写 design/03 与 CHANGELOG → closed，再按授权合入 main",
+    "blockers": [],
+    "unverified": [
+      "macOS 真机重新打包部署至 /Applications/Bruce.app 并目视验收（应用已打包安装并运行于 PID 4868，等待用户目视确认）"
+    ],
+    "ruled_out": [
+      "核对 git diff b3315d0a..5c9378cc 确认仅 SubscriptionCardPolicy.swift、SubscriptionCardComponents.swift 与 SubscriptionProviderSectionView.swift 三处修改了订阅卡内部样式，SubscriptionCard.swift 仅承载 C295 方案 A 收起前 2 项与收起态禁用内层排序，无需回退"
+    ],
+    "pending_decisions": [
+      "等待用户目视验收 /Applications/Bruce.app (PID 4868) 并确认是否推进 C296 收口与合入本地 main"
+    ],
+    "checkpoint": {
+      "branch": "fix/C296-restore-subscription-card-style",
+      "head": "d7c8babc6a03370b4c9223a3a8e97ccb71c0b48a",
+      "snapshot": "0be8ac257515d7b87758ee8aca6b1c24498835c2af05c79f9848c991128ad265"
+    }
+  },
   "target": {
     "module": "apps/macos（BruceAppCore.SubscriptionCardPolicy；BruceApp.SubscriptionCardComponents 与 SubscriptionProviderSectionView；PanelViewModelHarness 与 NativeLifecycleHarness）",
     "design_doc": "docs/devel/design/03-菜单栏状态与多风格原生渲染.md",
@@ -127,7 +150,11 @@
     "tag": ""
   },
   "seal": {
-    "contract": 1
+    "contract": 1,
+    "status": "cancelled",
+    "at": "2026-12-26",
+    "rejections": 0,
+    "digest": "7ce82decde40152e62740637544cc4878cd106f7216bcc5048c66fbf1a82bfec"
   },
   "gate": {
     "tool": "adflow-verify",
@@ -135,5 +162,10 @@
     "ran_at": "",
     "exit_code": null
   },
-  "owner": "antigravity"
+  "cancellation": {
+    "date": "2026-12-26",
+    "from_status": "in_progress",
+    "reason": "并入 C295 驳回返工一并交付（同一主题单卡闭环）",
+    "user_quote": "并入 C295 返工一并交付并取消 C296（同一主题单卡闭环，减少重复收口）"
+  }
 }

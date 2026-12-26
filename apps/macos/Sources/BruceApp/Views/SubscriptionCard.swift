@@ -44,10 +44,10 @@ struct SubscriptionCard: View {
     @Environment(\.motionSuppressed) private var motionSuppressed
     @Environment(\.BruceResolvedTheme) private var resolvedTheme
     @Environment(\.colorScheme) private var colorScheme
-    /// C295 方案 A: 收起时折叠的附加服务列表、断网横幅与底栏各自的自然高度 (C148).
-    @State private var extraSectionsHeight: CGFloat = 0
-    @State private var outageBannerHeight: CGFloat = 0
-    @State private var footerHeight: CGFloat = 0
+    /// C148 / C295: 收起态（动态活跃前 2 项）与展开态（用户自定义顺序全量列表 + 断网横幅 + 底栏）
+    /// 各自的自然高度，以单一高度对驱动单向行程展开/收起，彻底隔离收起态动态选卡与展开态内层排序几何.
+    @State private var collapsedBodyHeight: CGFloat = 0
+    @State private var expandedBodyHeight: CGFloat = 0
     /// T54: 多账号展开态由卡片统一持有, 浮出副本可读取一致状态.
     @State private var expandedSectionIDs: Set<String>? = nil
     /// C283: 由各 provider 段上报的实时悬停 ID (含单段卡片及鼠标移入刷新按钮期间, 防高亮闪烁).
@@ -58,9 +58,8 @@ struct SubscriptionCard: View {
 
     var body: some View {
         let outage = sharedOutage
-        let topSections = SubscriptionCardPolicy.collapsedSections(viewModel.sections)
-        let extraSections = Array(viewModel.sections.dropFirst(topSections.count))
-        let spaceName = reorderRegistry.coordinateSpaceName
+        let isEffectivelyCollapsed = isCollapsed && showsHeader
+        let collapsedSelection = SubscriptionCardPolicy.collapsedSelection(viewModel.sections)
         let horizontalClipOutset = max(
             SubscriptionCardLayout.tintOutset,
             SubscriptionReorderPolicy.slotHorizontalOutset
@@ -76,96 +75,38 @@ struct SubscriptionCard: View {
                 ) {
                     EmptyView()
                 } mini: {
-                    collapsedMini
+                    collapsedMini(for: collapsedSelection, outage: outage)
                 }
-            }
 
-            // C295 方案 A: 收起态折叠多服务断网横幅，标题行右侧用警告图标提示.
-            if let outage {
+                // C148 / C295: 单一高度交换壳 — 收起态渲染动态活跃 Top 2（按消耗降序），
+                // 展开态即刻切回原始用户持久化排序全量列表并开放内层 120Hz 排序。
                 ZStack(alignment: .top) {
-                    if !isCollapsed {
-                        SharedOutageBanner(
-                            outage: outage, canRetry: canRetryAll, onRetryAll: onRefreshAll
-                        )
-                        .readingNaturalHeight(into: $outageBannerHeight)
-                        .transition(.opacity.animation(motionSuppressed ? nil : .easeOut(duration: 0.22)))
+                    if isEffectivelyCollapsed {
+                        collapsedBody(selection: collapsedSelection, outage: outage)
+                            .readingNaturalHeight(into: $collapsedBodyHeight)
+                            .transition(.opacity.animation(motionSuppressed ? nil : .easeOut(duration: 0.20)))
+                    } else {
+                        expandedBody(outage: outage, horizontalClipOutset: horizontalClipOutset)
+                            .readingNaturalHeight(into: $expandedBodyHeight)
+                            .transition(.opacity.animation(motionSuppressed ? nil : .easeOut(duration: 0.20)))
                     }
                 }
                 .frame(
-                    height: isCollapsed
-                        ? DashboardSwapHeight.collapsed
-                        : DashboardSwapHeight.target(measured: outageBannerHeight),
+                    height: DashboardSwapHeight.target(
+                        measured: isEffectivelyCollapsed ? collapsedBodyHeight : expandedBodyHeight
+                    ),
                     alignment: .top
                 )
-                .clipped()
+                // 水平放宽容纳 10pt 同心槽与告警底色；展开态内层拖拽/落位期间放开纵向裁切，
+                // 避免首尾 ±10pt 避让位移与插入线端帽被截断。
+                .clipShape(SideRelaxedClip(
+                    dx: horizontalClipOutset,
+                    dy: (!isEffectivelyCollapsed && reorderEngine.phase != .idle) ? 1000 : 0
+                ))
+            } else {
+                // Tab 模式无卡头且永不收起：直接按自然高度渲染用户自定义顺序全量列表.
+                expandedBody(outage: outage, horizontalClipOutset: horizontalClipOutset)
             }
-
-            // C295 方案 A: 收起态固定展示排名前 2 个服务，展开后在同一测量容器内平滑滑出第 3 项及以后，
-            // 保证展开态 SubscriptionReorderLayout.itemRects 纵向几何亚像素准确.
-            VStack(alignment: .leading, spacing: 0) {
-                ForEach(Array(topSections.enumerated()), id: \.element.id) { index, section in
-                    if index > 0 {
-                        sectionDivider(above: index, outage: outage)
-                    }
-                    verticalSectionItem(section: section, index: index, outage: outage)
-                }
-
-                if !extraSections.isEmpty {
-                    ZStack(alignment: .top) {
-                        if !isCollapsed {
-                            VStack(alignment: .leading, spacing: 0) {
-                                ForEach(Array(extraSections.enumerated()), id: \.element.id) { offset, section in
-                                    let index = topSections.count + offset
-                                    sectionDivider(above: index, outage: outage)
-                                    verticalSectionItem(section: section, index: index, outage: outage)
-                                }
-                            }
-                            .readingNaturalHeight(into: $extraSectionsHeight)
-                            .transition(.opacity.animation(motionSuppressed ? nil : .easeOut(duration: 0.22)))
-                        }
-                    }
-                    .frame(
-                        height: isCollapsed
-                            ? DashboardSwapHeight.collapsed
-                            : DashboardSwapHeight.target(measured: extraSectionsHeight),
-                        alignment: .top
-                    )
-                    // 展开态内层拖拽/落位 FLIP 期间放开纵向裁切，防止兄弟服务跨第 2/3 项边界滑动时被截断.
-                    .clipShape(SideRelaxedClip(
-                        dx: horizontalClipOutset,
-                        dy: (!isCollapsed && reorderEngine.phase != .idle) ? 1000 : 0
-                    ))
-                }
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .onGeometryChange(for: CGRect.self, of: { proxy in
-                proxy.frame(in: .named(spaceName))
-            }) { rect in
-                reorderRegistry.updateVerticalListRect(rect)
-            }
-            .overlay {
-                verticalInsertionLineOverlay
-            }
-            .clipShape(SideRelaxedClip(
-                dx: horizontalClipOutset,
-                dy: max(reorderClipRelaxY, !showsHeader ? SubscriptionReorderPolicy.tabFirstItemTopOutset : 0)
-            ))
-
-            // C295 方案 A: 收起态隐藏底部三档阈值图例与最后刷新时间栏，展开时平滑展开.
-            ZStack(alignment: .top) {
-                if !isCollapsed {
-                    SubscriptionFooterView(updatedText: viewModel.updatedText)
-                        .readingNaturalHeight(into: $footerHeight)
-                        .transition(.opacity.animation(motionSuppressed ? nil : .easeOut(duration: 0.22)))
-                }
-            }
-            .frame(
-                height: isCollapsed
-                    ? DashboardSwapHeight.collapsed
-                    : DashboardSwapHeight.target(measured: footerHeight),
-                alignment: .top
-            )
-            .clipped()
         }
         .coordinateSpace(.named(reorderRegistry.coordinateSpaceName))
         .environment(\.subscriptionReorderRegistry, reorderRegistry)
@@ -215,12 +156,108 @@ struct SubscriptionCard: View {
         }
     }
 
+    // MARK: 收起态与展开态独立正文容器 (C295)
+
+    /// 纵向级联收起态正文: 仅展示动态选取的最多 2 个正在消耗/高用量订阅（按消耗降序），
+    /// 不上报内层拖拽几何、关闭行悬停高亮，将整张收起卡让渡给外层顶卡长按排序.
+    private func collapsedBody(
+        selection: SubscriptionCardPolicy.CollapsedSelection,
+        outage: SubscriptionCardPolicy.SharedOutage?
+    ) -> some View {
+        let visible = selection.visible
+        return VStack(alignment: .leading, spacing: 0) {
+            ForEach(Array(visible.enumerated()), id: \.element.id) { index, section in
+                if index > 0 {
+                    collapsedSectionDivider(
+                        between: visible[index - 1],
+                        and: section,
+                        outage: outage
+                    )
+                }
+                SubscriptionProviderSectionView(
+                    section: section,
+                    isFirst: index == 0,
+                    isInSharedOutage: outage?.sectionIDs.contains(section.id) ?? false,
+                    refreshControl: refreshControl(for: section),
+                    onOpenSettings: onOpenSubscriptionSettings,
+                    panelVisible: panelVisible,
+                    initiallyExpanded: false,
+                    expandedBinding: expandedBinding(for: section.id),
+                    isDraggingAny: isOuterReorderActive,
+                    isFloatingPreview: false,
+                    isExternallyHovered: false,
+                    isHoverEnabled: false,
+                    onHoverChange: { _ in }
+                )
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    /// 展开态与 Tab 模式正文: 严格恢复并按用户持久化自定义顺序 (`viewModel.sections`) 渲染全部服务、
+    /// 断网横幅与底部图例更新栏，并完整接入内层 120Hz 服务长按浮出排序.
+    private func expandedBody(
+        outage: SubscriptionCardPolicy.SharedOutage?,
+        horizontalClipOutset: CGFloat
+    ) -> some View {
+        let spaceName = reorderRegistry.coordinateSpaceName
+        return VStack(alignment: .leading, spacing: 0) {
+            if let outage {
+                SharedOutageBanner(
+                    outage: outage, canRetry: canRetryAll, onRetryAll: onRefreshAll
+                )
+            }
+
+            VStack(alignment: .leading, spacing: 0) {
+                ForEach(Array(viewModel.sections.enumerated()), id: \.element.id) { index, section in
+                    if index > 0 {
+                        expandedSectionDivider(above: index, outage: outage)
+                    }
+                    verticalSectionItem(section: section, index: index, outage: outage)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .onGeometryChange(for: CGRect.self, of: { proxy in
+                proxy.frame(in: .named(spaceName))
+            }) { rect in
+                reorderRegistry.updateVerticalListRect(rect)
+            }
+            .overlay {
+                verticalInsertionLineOverlay
+            }
+            .clipShape(SideRelaxedClip(
+                dx: horizontalClipOutset,
+                dy: max(reorderClipRelaxY, !showsHeader ? SubscriptionReorderPolicy.tabFirstItemTopOutset : 0)
+            ))
+
+            SubscriptionFooterView(updatedText: viewModel.updatedText)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
     @ViewBuilder
-    private func sectionDivider(
+    private func collapsedSectionDivider(
+        between first: SubscriptionProviderSection,
+        and second: SubscriptionProviderSection,
+        outage: SubscriptionCardPolicy.SharedOutage?
+    ) -> some View {
+        let hides = hidesDivider(between: first, and: second, outage: outage)
+        Rectangle()
+            .fill(theme.border)
+            .frame(height: 1)
+            .opacity(hides ? 0 : 1)
+    }
+
+    @ViewBuilder
+    private func expandedSectionDivider(
         above index: Int,
         outage: SubscriptionCardPolicy.SharedOutage?
     ) -> some View {
-        let hides = hidesDivider(above: index, outage: outage)
+        let hides = hidesDivider(
+            between: viewModel.sections[index - 1],
+            and: viewModel.sections[index],
+            outage: outage
+        )
             || reorderEngine.hidesDividerAbove(index: index, axis: .vertical)
             || hidesDividerForHover(above: index)
         Rectangle()
@@ -242,9 +279,11 @@ struct SubscriptionCard: View {
 
     /// 整段染色的段自带边界, 紧邻它的分隔线隐去 (仍占位, 间距不变).
     private func hidesDivider(
-        above index: Int, outage: SubscriptionCardPolicy.SharedOutage?
+        between first: SubscriptionProviderSection,
+        and second: SubscriptionProviderSection,
+        outage: SubscriptionCardPolicy.SharedOutage?
     ) -> Bool {
-        [viewModel.sections[index - 1], viewModel.sections[index]].contains { section in
+        [first, second].contains { section in
             SubscriptionCardPolicy.isFullyDown(section)
                 && outage?.sectionIDs.contains(section.id) != true
         }
@@ -501,29 +540,59 @@ struct SubscriptionCard: View {
         }
     }
 
-    // MARK: 收起态标题右侧计数摘要 (C295 方案 A)
+    // MARK: 收起态标题行右对齐折叠微缩图标摘要 (C295 方案 A)
 
-    /// 收起态标题右侧摘要: 正文固定展示前 2 个服务，超出 2 个时右侧展示 `+N` 剩余计数，
-    /// 多服务同时断网时附加警告图标；收起态不再挂载横向迷你条拖拽。
-    private var collapsedMini: some View {
-        let hiddenCount = SubscriptionCardPolicy.collapsedHiddenCount(viewModel.sections)
-        let outage = sharedOutage
-        return HStack(spacing: 6) {
+    /// 收起态标题行右侧摘要: 右对齐展示被折叠服务的微缩品牌图标（最多 4 个，保持用户自定义顺序），
+    /// 超出 4 个时在图标后附加 `+N`；多服务同时断网时在左侧附加警告图标.
+    private func collapsedMini(
+        for selection: SubscriptionCardPolicy.CollapsedSelection,
+        outage: SubscriptionCardPolicy.SharedOutage?
+    ) -> some View {
+        let hiddenBadges = selection.hiddenBadges
+        let overflowCount = selection.hiddenOverflowCount
+        return HStack(spacing: 4) {
+            Spacer(minLength: 0)
             if let outage {
                 Image(systemName: "wifi.exclamationmark")
                     .font(.system(size: 11, weight: .medium))
                     .foregroundStyle(theme.issueBadge)
+                    .padding(.trailing, hiddenBadges.isEmpty ? 0 : 2)
                     .accessibilityLabel(outage.title)
             }
-            if hiddenCount > 0 {
-                Text("+\(hiddenCount)")
+            ForEach(hiddenBadges, id: \.id) { section in
+                ProviderBrandBadge(
+                    providerID: section.badgeProviderID,
+                    name: section.name,
+                    size: 15
+                )
+                .accessibilityHidden(true)
+            }
+            if overflowCount > 0 {
+                Text("+\(overflowCount)")
                     .font(theme.font(.microNumber, instrument: NothingFont.mono(9.5)))
                     .monospacedDigit()
                     .foregroundStyle(theme.tertiary)
-                    .accessibilityLabel("还有 \(hiddenCount) 个订阅服务")
+                    .padding(.leading, 1)
             }
         }
         .frame(height: 15)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(collapsedMiniAccessibilityLabel(selection: selection, outage: outage))
+    }
+
+    private func collapsedMiniAccessibilityLabel(
+        selection: SubscriptionCardPolicy.CollapsedSelection,
+        outage: SubscriptionCardPolicy.SharedOutage?
+    ) -> String {
+        var parts: [String] = []
+        if let outage {
+            parts.append(outage.title)
+        }
+        if selection.hiddenCount > 0 {
+            let names = selection.hidden.map(\.name).joined(separator: "、")
+            parts.append("已折叠 \(selection.hiddenCount) 个订阅：\(names)")
+        }
+        return parts.joined(separator: "，")
     }
 
     /// 浮出子 NSPanel 的克隆内容; 与展开态源项共享同一版式与展开态, 保证落位起止外观一致.

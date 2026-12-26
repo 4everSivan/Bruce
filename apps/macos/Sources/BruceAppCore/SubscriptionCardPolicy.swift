@@ -9,23 +9,195 @@ package enum SubscriptionCardPolicy: Sendable {
     package static let digestLimit = 4
     /// 纵向级联订阅用量卡收起态最多展示的服务数 (design/03 规则 32 · C295 方案 A).
     package static let collapsedSectionLimit = 2
+    /// 纵向级联订阅卡收起态标题行右侧最多展示的折叠服务微缩徽章数，超出后以 `+N` 汇总.
+    package static let collapsedHiddenBadgeLimit = 4
+    /// 判定为「正在消耗」的短周期主窗口上限（分钟）：覆盖每 5 小时 / 每日（≤ 24 小时）.
+    package static let activeShortWindowMaxMinutes = 1_440
+    /// 实时高危保送阈值（百分比）：与量条 `critical` 档位一致（≥ 80%）.
+    package static let criticalUsageThreshold: Double = 80.0
     /// 合并为「网络异常」横幅所需的最少服务数.
     package static let sharedOutageMinimum = 3
 
-    // MARK: 收起态裁剪
+    // MARK: 收起态动态选取 (仅纵向级联收起态生效，展开与 Tab 恒定保持用户排序)
 
-    /// 纵向级联订阅卡收起态展示的前 N 个服务 (C295: 固定保留排名前 2 个服务，保持用户排序顺序).
+    /// 纵向级联订阅卡收起态的动态选取结果 (design/03 规则 32 · C295):
+    /// `visible` 按消耗/活跃度从高到低展示最多 2 项；`hidden` 按用户自定义原顺序保留剩余项。
+    package struct CollapsedSelection: Equatable, Sendable {
+        package let visible: [SubscriptionProviderSection]
+        package let hidden: [SubscriptionProviderSection]
+
+        /// 标题行右对齐展示的被折叠服务微缩品牌图标（最多 `collapsedHiddenBadgeLimit` = 4 个）.
+        package var hiddenBadges: [SubscriptionProviderSection] {
+            Array(hidden.prefix(SubscriptionCardPolicy.collapsedHiddenBadgeLimit))
+        }
+
+        /// 超出 4 个微缩图标后的额外折叠数量（仅 `hidden.count > 4` 时 `> 0`）.
+        package var hiddenOverflowCount: Int {
+            max(0, hidden.count - SubscriptionCardPolicy.collapsedHiddenBadgeLimit)
+        }
+
+        /// 收起态被折叠隐藏的总服务数量.
+        package var hiddenCount: Int {
+            hidden.count
+        }
+    }
+
+    /// 按「高危保送 → 短窗活跃 → 长窗用量 → 旧快照兜底 → 用户顺序补齐」6 档规则选取收起态展示项
+    /// (design/03 规则 32 · C295):
+    /// 1. 实时高危保送：任意实时有效窗口 `usedPercent ≥ 80%` 最优先（按峰值降序，同值比短窗）；
+    /// 2. 实时正在消耗：存在短周期主窗口（`windowMinutes <= 1440` 且非 `ownRow`）且 `usedPercent > 0`，
+    ///    按短窗最高值降序（同值比全局峰值）；
+    /// 3. 实时近期有消耗：短窗为 `0%` 但任意实时窗口 `usedPercent > 0`，按全局峰值降序；
+    /// 4. 旧快照兜底：仅当实时有效消耗不足 `limit` 家时，按旧快照最高 `usedPercent` 降序补位；
+    /// 5. 常规闲置/纯余额兜底（`status != "empty"`）：按用户自定义原顺序补齐；
+    /// 6. 无数据空态兜底（`status == "empty"`）：排最后并保持用户自定义顺序。
+    ///
+    /// - Note: 该结果仅供纵向级联收起态展示，不修改 `SubscriptionViewModel.sections`；
+    ///   卡片展开及 Tab 模式始终严格渲染原始用户排序列表。
+    package static func collapsedSelection(
+        _ sections: [SubscriptionProviderSection],
+        limit: Int = collapsedSectionLimit
+    ) -> CollapsedSelection {
+        guard !sections.isEmpty, limit > 0 else {
+            return CollapsedSelection(visible: [], hidden: sections)
+        }
+        let ranked = sections.enumerated().sorted { lhs, rhs in
+            collapsedRankKey(for: lhs.element, originalIndex: lhs.offset)
+                < collapsedRankKey(for: rhs.element, originalIndex: rhs.offset)
+        }
+        let chosenEntries = Array(ranked.prefix(limit))
+        let chosenOffsets = Set(chosenEntries.map(\.offset))
+        let visible = chosenEntries.map(\.element)
+        let hidden = sections.enumerated().compactMap { offset, section in
+            chosenOffsets.contains(offset) ? nil : section
+        }
+        return CollapsedSelection(visible: visible, hidden: hidden)
+    }
+
+    /// 纵向级联订阅卡收起态正文展示的最多 2 个服务（按活跃消耗从高到低排列）.
     package static func collapsedSections(
         _ sections: [SubscriptionProviderSection]
     ) -> [SubscriptionProviderSection] {
-        Array(sections.prefix(collapsedSectionLimit))
+        collapsedSelection(sections).visible
     }
 
-    /// 纵向级联订阅卡收起态被折叠隐藏的剩余服务数量，用于标题行右侧 `+N` 计数提示.
+    /// 纵向级联订阅卡收起态被折叠隐藏的剩余服务数量.
     package static func collapsedHiddenCount(
         _ sections: [SubscriptionProviderSection]
     ) -> Int {
-        max(0, sections.count - collapsedSectionLimit)
+        collapsedSelection(sections).hiddenCount
+    }
+
+    private struct CollapsedRankKey: Comparable {
+        let tier: Int
+        let primaryMetric: Double
+        let secondaryMetric: Double
+        let originalIndex: Int
+
+        static func < (lhs: Self, rhs: Self) -> Bool {
+            if lhs.tier != rhs.tier { return lhs.tier > rhs.tier }
+            if lhs.primaryMetric != rhs.primaryMetric { return lhs.primaryMetric > rhs.primaryMetric }
+            if lhs.secondaryMetric != rhs.secondaryMetric { return lhs.secondaryMetric > rhs.secondaryMetric }
+            return lhs.originalIndex < rhs.originalIndex
+        }
+    }
+
+    /// 将段内所有窗口按数据新鲜度拆分：实时有效窗口优先于失败/出口阻断/旧快照窗口；
+    /// 多账号服务按账号粒度判定，避免单个失效账号的旧值误触发实时高危。
+    private static func splitWindowsByFreshness(
+        in section: SubscriptionProviderSection
+    ) -> (fresh: [SubscriptionWindowRow], stale: [SubscriptionWindowRow]) {
+        if section.isMultiAccount {
+            if isEgressBlocked(section) {
+                return ([], section.accounts.flatMap(\.windows))
+            }
+            var fresh: [SubscriptionWindowRow] = []
+            var stale: [SubscriptionWindowRow] = []
+            for account in section.accounts {
+                if isFailed(account) || account.lastSuccessText != nil {
+                    stale.append(contentsOf: account.windows)
+                } else {
+                    fresh.append(contentsOf: account.windows)
+                }
+            }
+            return (fresh, stale)
+        }
+
+        if isFullyDown(section) || section.lastSuccessText != nil {
+            return ([], section.windows)
+        }
+        return (section.windows, [])
+    }
+
+    /// 判定是否为短周期活跃主窗口（≤ 24 小时，如每 5 小时 / 每日；排除 `ownRow` 赠送/加量包）.
+    private static func isShortCycleWindow(_ row: SubscriptionWindowRow) -> Bool {
+        guard !row.ownRow else { return false }
+        if let minutes = row.windowMinutes {
+            return minutes > 0 && minutes <= activeShortWindowMaxMinutes
+        }
+        let trimmed = row.label.trimmingCharacters(in: .whitespaces)
+        return trimmed.contains("小时")
+            || trimmed == "每日"
+            || trimmed == "每天"
+            || trimmed.lowercased().hasSuffix("h")
+    }
+
+    private static func collapsedRankKey(
+        for section: SubscriptionProviderSection,
+        originalIndex: Int
+    ) -> CollapsedRankKey {
+        let (freshWindows, staleWindows) = splitWindowsByFreshness(in: section)
+        let freshPeak = freshWindows.map(\.usedPercent).filter(\.isFinite).max() ?? 0
+        let freshShortPeak = freshWindows
+            .filter(isShortCycleWindow)
+            .map(\.usedPercent)
+            .filter(\.isFinite)
+            .max() ?? 0
+        let stalePeak = staleWindows.map(\.usedPercent).filter(\.isFinite).max() ?? 0
+        let staleShortPeak = staleWindows
+            .filter(isShortCycleWindow)
+            .map(\.usedPercent)
+            .filter(\.isFinite)
+            .max() ?? 0
+
+        if freshPeak >= criticalUsageThreshold {
+            return CollapsedRankKey(
+                tier: 5,
+                primaryMetric: freshPeak,
+                secondaryMetric: freshShortPeak,
+                originalIndex: originalIndex
+            )
+        }
+        if freshShortPeak > 0 {
+            return CollapsedRankKey(
+                tier: 4,
+                primaryMetric: freshShortPeak,
+                secondaryMetric: freshPeak,
+                originalIndex: originalIndex
+            )
+        }
+        if freshPeak > 0 {
+            return CollapsedRankKey(
+                tier: 3,
+                primaryMetric: freshPeak,
+                secondaryMetric: 0,
+                originalIndex: originalIndex
+            )
+        }
+        if stalePeak > 0 {
+            return CollapsedRankKey(
+                tier: 2,
+                primaryMetric: stalePeak,
+                secondaryMetric: staleShortPeak,
+                originalIndex: originalIndex
+            )
+        }
+        return CollapsedRankKey(
+            tier: section.status == "empty" ? 0 : 1,
+            primaryMetric: 0,
+            secondaryMetric: 0,
+            originalIndex: originalIndex
+        )
     }
 
     // MARK: 额度排布

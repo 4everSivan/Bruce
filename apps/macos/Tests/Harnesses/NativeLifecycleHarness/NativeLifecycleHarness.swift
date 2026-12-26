@@ -424,7 +424,7 @@ struct NativeLifecycleHarness {
             "T54: MenuBarStatusItemController 必须把面板窗口注入 MenuBarDashboardView"
         )
 
-        // 2. SubscriptionCard / 交互宿主接入引擎、无损合并与安全取消 (C295: 收起态前 2 项且禁用内层排序).
+        // 2. SubscriptionCard / 交互宿主接入引擎、无损合并与安全取消 (C295: 收起态动态活跃前 2 项且禁用内层排序).
         try expect(
             subscriptionCard.contains("SubscriptionReorderEngine")
                 && subscriptionCard.contains("SubscriptionReorderInteractionHost(")
@@ -432,10 +432,10 @@ struct NativeLifecycleHarness {
                 && subscriptionCard.contains("SubscriptionArmingProgressBar(")
                 && subscriptionCard.contains("updateGating(")
                 && subscriptionCard.contains("reorderEngine.cancel()")
-                && subscriptionCard.contains("SubscriptionCardPolicy.collapsedSections(")
+                && subscriptionCard.contains("SubscriptionCardPolicy.collapsedSelection(")
                 && subscriptionCard.contains("allowsInnerReorder")
                 && subscriptionCard.contains("verticalSectionItem("),
-            "T54/C295: SubscriptionCard 必须接入排序引擎、插入线、蓄力条、安全取消与收起态前 2 项防冲突门控"
+            "T54/C295: SubscriptionCard 必须接入排序引擎、插入线、蓄力条、安全取消与收起态动态选取防冲突门控"
         )
         try expect(
             interaction.contains("SubscriptionReorderPolicy.mergedProviderOrder(")
@@ -527,7 +527,7 @@ struct NativeLifecycleHarness {
                 && !section.contains("shortWindowLabel(")
                 && section.contains("RollingPercentText(")
                 && section.contains("isReorderExcluded: showsRefresh"),
-            "C283/C296: SubscriptionProviderSectionView 必须实现悬停折叠刷新按钮、三进度条紧凑单行、原 compactWindowLabel 与受门控百分比过渡"
+            "C283/C295: SubscriptionProviderSectionView 必须实现悬停折叠刷新按钮、三进度条紧凑单行、原 compactWindowLabel 与受门控百分比过渡"
         )
         try expect(
             components.contains("static let compactThreeColumnGap: CGFloat = 8")
@@ -537,7 +537,7 @@ struct NativeLifecycleHarness {
                 && components.contains("panelVisible && !motionSuppressed")
                 && !components.contains(".repeatForever(")
                 && !components.contains("Timer("),
-            "C283/C296: SubscriptionCardComponents 必须维持 20/13/42 段数与间距并在 panelVisible && !motionSuppressed 下执行轻量刷新过渡"
+            "C283/C295: SubscriptionCardComponents 必须维持 20/13/42 段数与间距并在 panelVisible && !motionSuppressed 下执行轻量刷新过渡"
         )
     }
 
@@ -2324,8 +2324,9 @@ struct NativeLifecycleHarness {
             !container.contains("struct DashboardDragHandle")
                 && !container.contains("struct DashboardCardDropDelegate")
                 && !container.contains(".draggable(")
+                && container.contains(".frame(maxWidth: .infinity, alignment: .trailing)")
                 && container.contains(".dashboardStackReorderHeader(cardID: cardID)"),
-            "C295: PanelCardContainer 必须彻底退役旧拖拽柄与 DashboardCardDropDelegate 并上报标题行高度"
+            "C295: PanelCardContainer 必须彻底退役旧拖拽柄与 DashboardCardDropDelegate、标题行摘要严格右对齐并上报标题行高度"
         )
 
         let menuBar = try source("Sources/BruceApp/MenuBarViews.swift")
@@ -2365,11 +2366,15 @@ struct NativeLifecycleHarness {
         let subSection = try source("Sources/BruceApp/Views/SubscriptionProviderSectionView.swift")
         let subComponents = try source("Sources/BruceApp/Views/SubscriptionCardComponents.swift")
         try expect(
-            subscription.contains("SubscriptionCardPolicy.collapsedSections(")
-                && subscription.contains("SubscriptionCardPolicy.collapsedHiddenCount(")
+            subscription.contains("SubscriptionCardPolicy.collapsedSelection(")
+                && subscription.contains("collapsedBody(")
+                && subscription.contains("expandedBody(")
+                && subscription.contains("selection.hiddenBadges")
+                && subscription.contains("selection.hiddenOverflowCount")
+                && subscription.contains("ProviderBrandBadge(")
                 && subscription.contains("SubscriptionReorderPolicy.shouldAllowInnerSubscriptionReorder(")
                 && !subscription.contains("collapsedMiniItem("),
-            "C295: SubscriptionCard 必须展示收起态前 2 项 + +N 计数并禁止收起态内层排序"
+            "C295: SubscriptionCard 必须以独立收起/展开容器动态展示活跃 Top 2 与右对齐折叠微缩图标，展开恢复用户排序并禁止收起态内层排序"
         )
         try expect(
             subSection.contains("CellSuffix(text: row.resetText, compact: compact)")
@@ -2379,7 +2384,7 @@ struct NativeLifecycleHarness {
                 && subComponents.contains("static let halfSegments = 20")
                 && subComponents.contains("static let thirdSegments = 13")
                 && subComponents.contains("static let fullSegments = 42"),
-            "C295/C296: SubscriptionProviderSectionView 必须保持原 20/13/42 段数、同行重置时间与收起态关闭行悬停"
+            "C295: SubscriptionProviderSectionView 必须保持原 20/13/42 段数、同行重置时间与收起态关闭行悬停"
         )
     }
 }

@@ -236,7 +236,7 @@
       "file": "docs/devel/change/C294.json"
     },
     "C295": {
-      "status": "closed",
+      "status": "in_progress",
       "title": "macOS 纵向级联收起态重构、同款长按浮出排序与四主题 Token 底纹",
       "version": "0.21.0",
       "branch": "adjust_vertical_cascade_collapse",
@@ -244,7 +244,7 @@
       "topic": "MenuBarIndicator"
     },
     "C296": {
-      "status": "in_progress",
+      "status": "cancelled",
       "title": "恢复 macOS 订阅用量卡原 20 格量条、完整窗口标签与同行重置时间样式",
       "version": "0.21.0",
       "branch": "fix/C296-restore-subscription-card-style",
