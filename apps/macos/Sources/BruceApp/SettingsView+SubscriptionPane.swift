@@ -552,8 +552,9 @@ extension SettingsView {
 
             SubscriptionInlineErrorView(provider: id)
 
-            // 账号列表或空态
-            if hasAccounts {
+            // 账号列表或空态 (T63 S2: Google One AI 未收录本机登录以虚线卡置于已有账号下方, 无顶部横幅)
+            let unmanagedGoogleOne = (id == .googleOne) ? model.googleOneUnmanagedLogin : nil
+            if hasAccounts || unmanagedGoogleOne != nil {
                 HStack {
                     Text("账号")
                         .font(.system(size: 11.5, weight: .semibold))
@@ -575,6 +576,9 @@ extension SettingsView {
                                 totalCount: accounts.count,
                                 busy: busy
                             )
+                        }
+                        if let unmanaged = unmanagedGoogleOne {
+                            googleOneUnmanagedAccountCard(unmanaged, busy: busy)
                         }
                     }
                 }
@@ -849,24 +853,44 @@ extension SettingsView {
             : nil
         let healthy = account.authorizationState == .connected && !account.storageBlocked
         let statusText = accountStatusNote(provider: provider, account: account)
+        let isActiveGoogleOne = provider == .googleOne
+            && coordinator.isGoogleOneActiveAccount(accountID: account.accountID)
+        let isSwitchingGoogleOne = provider == .googleOne
+            && model.googleOneSwitchingAccountID == account.accountID
+        let anyGoogleOneSwitching = provider == .googleOne
+            && model.googleOneSwitchingAccountID != nil
 
         return HStack(spacing: 10) {
             ZStack {
                 Circle()
-                    .fill(SettingsDemoTokens.surfaceHover)
+                    .fill(
+                        isActiveGoogleOne
+                            ? SettingsDemoTokens.ok.opacity(0.14)
+                            : SettingsDemoTokens.surfaceHover
+                    )
                     .frame(width: 24, height: 24)
                 Image(systemName: "person")
                     .font(.system(size: 11.5, weight: .medium))
-                    .foregroundStyle(SettingsDemoTokens.text2)
+                    .foregroundStyle(isActiveGoogleOne ? SettingsDemoTokens.ok : SettingsDemoTokens.text2)
             }
             .accessibilityHidden(true)
 
             VStack(alignment: .leading, spacing: 2.5) {
                 HStack(spacing: 6) {
                     Text(shortName)
-                        .font(.system(size: 12.5, weight: .medium))
+                        .font(.system(size: 12.5, weight: isActiveGoogleOne ? .semibold : .medium))
                         .foregroundStyle(SettingsDemoTokens.text)
                         .lineLimit(1)
+                    if isActiveGoogleOne {
+                        Text("使用中")
+                            .font(.system(size: 10, weight: .semibold))
+                            .foregroundStyle(SettingsDemoTokens.ok)
+                            .padding(.horizontal, 6)
+                            .padding(.vertical, 1.5)
+                            .background(
+                                Capsule().fill(SettingsDemoTokens.ok.opacity(0.14))
+                            )
+                    }
                     if let plan, !plan.isEmpty {
                         SubscriptionPlanTag(text: plan)
                     }
@@ -890,6 +914,26 @@ extension SettingsView {
             .frame(maxWidth: .infinity, alignment: .leading)
 
             HStack(spacing: 3) {
+                if provider == .googleOne && !isActiveGoogleOne {
+                    if isSwitchingGoogleOne {
+                        ProgressView()
+                            .controlSize(.mini)
+                            .scaleEffect(0.8)
+                            .frame(width: 36, height: 22)
+                    } else {
+                        Button("切换") {
+                            coordinator.switchGoogleOneAccount(accountID: account.accountID) { result in
+                                if case .success(let switchedName) = result {
+                                    model.postSettingsToast("已切换至 \(switchedName)", tone: .ok)
+                                }
+                            }
+                        }
+                        .fluentButton(.plain)
+                        .disabled(busy || anyGoogleOneSwitching)
+                        .accessibilityLabel("切换到账号 \(shortName)")
+                    }
+                }
+
                 if account.needsReauthorization {
                     if provider == .codex {
                         Button("重新授权") {
@@ -944,12 +988,84 @@ extension SettingsView {
         }
         .padding(.horizontal, 11)
         .padding(.vertical, 9)
-        .background(SettingsDemoTokens.window)
+        .background(
+            isActiveGoogleOne
+                ? SettingsDemoTokens.ok.opacity(0.06)
+                : SettingsDemoTokens.window
+        )
         .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
         .overlay(
             RoundedRectangle(cornerRadius: 6, style: .continuous)
-                .strokeBorder(SettingsDemoTokens.separator, lineWidth: 1)
+                .strokeBorder(
+                    isActiveGoogleOne
+                        ? SettingsDemoTokens.ok.opacity(0.55)
+                        : SettingsDemoTokens.separator,
+                    lineWidth: 1
+                )
         )
+    }
+
+    /// T63 S2: 本机 Antigravity 已登录但未收录的账号以虚线边框账号卡置于已有账号下方 (无顶部横幅).
+    private func googleOneUnmanagedAccountCard(
+        _ credential: GoogleOneStoredCredential,
+        busy: Bool
+    ) -> some View {
+        HStack(spacing: 10) {
+            ZStack {
+                Circle()
+                    .fill(SettingsDemoTokens.surfaceHover.opacity(0.75))
+                    .frame(width: 24, height: 24)
+                Image(systemName: "person.badge.plus")
+                    .font(.system(size: 11.5, weight: .medium))
+                    .foregroundStyle(SettingsDemoTokens.text2)
+            }
+            .accessibilityHidden(true)
+
+            VStack(alignment: .leading, spacing: 2.5) {
+                Text(credential.email)
+                    .font(.system(size: 12.5, weight: .medium))
+                    .foregroundStyle(SettingsDemoTokens.text)
+                    .lineLimit(1)
+                HStack(spacing: 6) {
+                    FluentStatusDot(level: .off)
+                    Text("本机已登录 · 未收录")
+                        .font(.system(size: 11))
+                        .foregroundStyle(SettingsDemoTokens.text2)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+
+            HStack(spacing: 6) {
+                Button("忽略") {
+                    coordinator.ignoreUnmanagedGoogleOneAccount()
+                }
+                .fluentButton(.plain)
+                .disabled(busy)
+
+                Button("收录") {
+                    coordinator.collectUnmanagedGoogleOneAccount { success in
+                        if success {
+                            model.postSettingsToast("已收录 \(credential.defaultShortLabel)", tone: .ok)
+                        }
+                    }
+                }
+                .fluentButton(.primary)
+                .disabled(busy)
+            }
+        }
+        .padding(.horizontal, 11)
+        .padding(.vertical, 9)
+        .background(SettingsDemoTokens.surfaceSoft.opacity(0.5))
+        .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 6, style: .continuous)
+                .strokeBorder(
+                    SettingsDemoTokens.borderStrong,
+                    style: StrokeStyle(lineWidth: 1, dash: [4, 3])
+                )
+        )
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("发现未收录本机账号 \(credential.email)")
     }
 
     @ViewBuilder
@@ -1049,6 +1165,12 @@ extension SettingsView {
             )
         }
         if !stored.isEmpty {
+            if id == .googleOne {
+                // T63 S2: Google One AI 账号列表首位恒为当前活跃账号, 与看板 SW-A 完全一致.
+                let active = stored.filter { coordinator.isGoogleOneActiveAccount(accountID: $0.accountID) }
+                let inactive = stored.filter { !coordinator.isGoogleOneActiveAccount(accountID: $0.accountID) }
+                return active + inactive
+            }
             return stored
         }
         // Claude / Grok 零配置本机 CLI 自动跟随时, 在主视图呈现一条只读跟随账号行而非误导性空态.

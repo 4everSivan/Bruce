@@ -34,7 +34,7 @@ public enum CredentialRotationMerge {
     /// 多账号 provider 均返回 true; 未知 provider 返回 false.
     public static func supportsAccountScopedRotation(forProvider provider: String) -> Bool {
         switch provider {
-        case "deepseek", "volcengine", "claude", "grok", "grok-bot", "grokBot":
+        case "deepseek", "volcengine", "claude", "grok", "grok-bot", "grokBot", "google-one", "googleOne", "google_one":
             return true
         default:
             return false
@@ -138,6 +138,27 @@ public enum CredentialRotationMerge {
 
         case .codex:
             return nil
+
+        case .googleOne:
+            // T63: Google One AI 活跃槽 agy 续期后写回新 access_token / expiry_timestamp,
+            // 保留既有 email / refresh_token / project_id / unified / slot 元数据.
+            var root: [String: Any] = [:]
+            if let existingCredentialJSON,
+               let data = existingCredentialJSON.data(using: .utf8),
+               let object = try? JSONSerialization.jsonObject(with: data),
+               let dict = object as? [String: Any] {
+                root = dict
+            }
+            if let access = tokens["access_token"] {
+                root["access_token"] = access
+            }
+            if let refresh = tokens["refresh_token"] {
+                root["refresh_token"] = refresh
+            }
+            if let expiry = tokens["expiry"], let secs = Int64(expiry) {
+                root["expiry_timestamp"] = secs
+            }
+            return Self.jsonString(from: root)
         }
     }
 

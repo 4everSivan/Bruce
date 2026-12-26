@@ -153,6 +153,9 @@ public enum ProviderAccountKeys {
             return []
         case .ollama:
             return [SubscriptionCredentialAccount.ollamaAPIKey]
+        case .googleOne:
+            // T63 新增 provider, 自始即走多账号存储, 无旧单条键.
+            return []
         }
     }
 }
@@ -195,6 +198,11 @@ public enum ProviderAccountIDGenerator {
     /// OpenCode: API Key SHA-256 前 16 位 (C204: apiKey 为身份字段).
     public static func opencodeGoAccountID(apiKey: String) -> String {
         ProviderAccountKeys.sha256Hex(apiKey)
+    }
+
+    /// Google One AI: `sha256(lowercase(email))` 前 16 位 (T63 / design/02 规则 22).
+    public static func googleOneAccountID(email: String) -> String {
+        ProviderAccountKeys.sha256Hex(email.trimmingCharacters(in: .whitespacesAndNewlines).lowercased())
     }
 
     /// StepFun: API Key SHA-256 前 16 位 (C278).
@@ -682,6 +690,8 @@ public final class ProviderAccountStore: @unchecked Sendable {
             accountID = ProviderAccountIDGenerator.ollamaAccountID(apiKey: key)
             displayName = defaultName()
             credentialJSON = key
+        case .googleOne:
+            return false
         }
 
         let added = try addAccount(

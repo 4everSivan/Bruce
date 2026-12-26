@@ -304,6 +304,65 @@ public struct ProviderConnectionVerifier: Sendable {
         }
     }
 
+    /// Google One AI 凭据校验 (T63, design/02 规则 22):
+    /// 有效 access_token 直连 `loadCodeAssist` (含 `X-Aicode-Account-Track: consumer`) 试查;
+    /// 200 -> ok, 401 -> needsRelogin, 403 -> failed (不暴露原文), 其余 fail-closed.
+    public func verifyGoogleOne(
+        credential: GoogleOneStoredCredential,
+        session: (any URLSessionProtocol)? = nil
+    ) async -> SubscriptionVerificationStatus {
+        let token = credential.accessToken.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !token.isEmpty else {
+            return .needsRelogin
+        }
+        let apiURL = URL(string: "https://daily-cloudcode-pa.googleapis.com/v1internal:loadCodeAssist")!
+        var request = URLRequest(url: apiURL, timeoutInterval: requestTimeout)
+        request.httpMethod = "POST"
+        request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.setValue("application/json", forHTTPHeaderField: "Accept")
+        request.setValue("antigravity/1.15.8", forHTTPHeaderField: "User-Agent")
+        request.setValue("consumer", forHTTPHeaderField: "X-Aicode-Account-Track")
+        request.httpBody = Data(#"{"metadata":{"ideType":"ANTIGRAVITY"}}"#.utf8)
+
+        let activeSession: any URLSessionProtocol
+        if let session {
+            activeSession = session
+        } else {
+            let configuration = URLSessionConfiguration.ephemeral
+            configuration.httpCookieStorage = nil
+            configuration.httpShouldSetCookies = false
+            configuration.urlCache = nil
+            let guardDelegate = SameHostRedirectGuard(
+                trustedHost: "daily-cloudcode-pa.googleapis.com"
+            )
+            activeSession = URLSession(
+                configuration: configuration,
+                delegate: guardDelegate,
+                delegateQueue: nil
+            )
+        }
+
+        do {
+            let (_, response) = try await activeSession.data(for: request)
+            guard let http = response as? HTTPURLResponse else {
+                return .failed(reason: "服务响应无效")
+            }
+            switch http.statusCode {
+            case 200:
+                return .ok
+            case 401:
+                return .needsRelogin
+            case 403:
+                return .failed(reason: "当前地区不支持或账号暂不可用 (HTTP 403)")
+            default:
+                return .failed(reason: "服务返回 HTTP \(http.statusCode)")
+            }
+        } catch {
+            return .failed(reason: "网络不可达")
+        }
+    }
+
     /// TypeSafe Jev API key 结构校验: 非空且不含空白.
     /// 真实额度查询与模型列表由 collector 完成, 此处不发网络请求.
     public static func verifyJevAPIKey(_ apiKey: String) -> SubscriptionVerificationStatus {

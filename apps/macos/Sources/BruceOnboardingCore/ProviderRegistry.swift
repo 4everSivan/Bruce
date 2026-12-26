@@ -32,6 +32,8 @@ public enum InjectionKind: Sendable, Equatable {
     case grokBotQuotaAccounts
     /// 顶层 `ollamaQuotaAccounts` = {accountID: {display_name, api_key}} 映射 (T41)
     case ollamaQuotaAccounts
+    /// 顶层 `googleOneQuotaAccounts` = {accountID: {display_name, email, access_token, ...}} 映射 (T62/T63)
+    case googleOneQuotaAccounts
 }
 
 // MARK: - ConfiguredRule
@@ -258,6 +260,13 @@ public enum ProviderRegistry {
                 id: .ollama,
                 credentialAccounts: [SubscriptionCredentialAccount.ollamaAPIKey],
                 injectionKind: .ollamaQuotaAccounts,
+                configuredRule: .allCredentialAccountsNonEmpty
+            )
+        case .googleOne:
+            return ProviderDescriptor(
+                id: .googleOne,
+                credentialAccounts: [SubscriptionCredentialAccount.googleOneAccount],
+                injectionKind: .googleOneQuotaAccounts,
                 configuredRule: .allCredentialAccountsNonEmpty
             )
         }

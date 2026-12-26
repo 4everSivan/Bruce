@@ -128,7 +128,11 @@ final class ApplicationBootstrap {
                 guard state == .allowed else { return }
                 self?.scheduleKeychainBackedStartup()
             }
+        coordinator.onGoogleOneActiveEmailChanged = { [weak runInputProvider] email in
+            runInputProvider?.googleOneActiveEmail = email
+        }
         coordinator.scanAndReconcile()
+        coordinator.refreshGoogleOneLocalState()
         refreshCodexAccountStatuses()
         return true
     }

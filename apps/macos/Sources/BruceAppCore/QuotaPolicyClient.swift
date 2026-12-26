@@ -31,11 +31,12 @@ package struct QuotaRunPolicy: Equatable, Sendable {
 // MARK: - SubscriptionProviderID -> collector app id
 
 package extension SubscriptionProviderID {
-    /// Collector service 的 `app` 字段; OpenCode / Grok Bot 在 Rust 侧使用连字符命名.
+    /// Collector service 的 `app` 字段; OpenCode / Grok Bot / Google One AI 在 Rust 侧使用连字符命名.
     var collectorAppID: String {
         switch self {
         case .opencodeGo: return "opencode-go"
         case .grokBot: return "grok-bot"
+        case .googleOne: return "google-one"
         default: return rawValue
         }
     }

@@ -51,8 +51,8 @@ public enum StoredCredentialParser {
                 return nil
             }
             return .zhipu(apiKey: key, baseURL: base)
-        case .claude, .grok, .opencodeGo, .codex, .grokBot:
-            // OAuth / token manager 形态与 Grok Bot 账号绑定: 重新验证由对应入口承担, 此处不解析.
+        case .claude, .grok, .opencodeGo, .codex, .grokBot, .googleOne:
+            // OAuth / token manager 形态与 Grok Bot / Google One AI: 重新验证由对应入口承担, 此处不解析.
             return nil
         }
     }
