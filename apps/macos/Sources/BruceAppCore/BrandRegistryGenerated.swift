@@ -58,6 +58,10 @@ package enum BrandRegistryGenerated {
         ("cline", "cline"),
         ("jev", "jev"),
         ("ollama", "ollama"),
+        ("googleOne", "googleOne"),
+        ("googleone", "googleOne"),
+        ("google_one", "googleOne"),
+        ("google-one", "googleOne"),
     ]
 
     /// 多账号分组展示名 (C268)。
@@ -66,6 +70,7 @@ package enum BrandRegistryGenerated {
         "cline": "Cline",
         "codex": "ChatGPT",
         "deepseek": "DeepSeek",
+        "googleOne": "Google One AI",
         "grok": "Grok",
         "grokBot": "Grok Bot",
         "jev": "Jev",

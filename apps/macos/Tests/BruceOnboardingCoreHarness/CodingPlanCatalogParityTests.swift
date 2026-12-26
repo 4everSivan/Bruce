@@ -17,11 +17,16 @@ func codingPlanBuiltinCatalogCompleteness() throws {
     try coreExpect(subs.count == 16, "内置 Coding Plan 订阅厂商应为 16 家，实际 \(subs.count)")
     try coreExpect(domesticSubs.count == 7, "国内 Coding Plan 应为 7 家，实际 \(domesticSubs.count)")
     try coreExpect(overseasSubs.count == 9, "国外 Coding Plan 应为 9 家，实际 \(overseasSubs.count)")
-    try coreExpect(integratedSubs.count == 10, "已接入额度监控的 Coding Plan 应为 10 家，实际 \(integratedSubs.count)")
+    try coreExpect(integratedSubs.count == 11, "已接入额度监控的 Coding Plan 应为 11 家，实际 \(integratedSubs.count)")
     try coreExpect(balances.count == 1 && balances[0].id == "deepseek", "余额型厂商首批应为 DeepSeek")
     try coreExpect(
         BuiltinCodingPlanCatalog.vendor(forProviderID: "grokBot")?.id == "grok",
         "grokBot 须经 aliasProviderIds 匹配到 grok 厂商"
+    )
+    try coreExpect(
+        BuiltinCodingPlanCatalog.vendor(forProviderID: "googleOne")?.id == "google_ai"
+            && BuiltinCodingPlanCatalog.vendor(forProviderID: "google_one")?.id == "google_ai",
+        "googleOne / google_one 须匹配到 google_ai 厂商 (T62)"
     )
 }
 

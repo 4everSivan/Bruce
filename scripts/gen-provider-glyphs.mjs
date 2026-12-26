@@ -32,7 +32,7 @@ const winBrand = join(repoRoot, "apps/win/src/provider-brand.js");
 const BEGIN_MARK = "// BEGIN GENERATED provider-glyphs";
 const END_MARK = "// END GENERATED provider-glyphs";
 
-// provider id -> [源文件, 仅取该 class 的图形, viewBox 覆盖]
+// provider id -> [源文件, 仅取该 class 的图形, viewBox 覆盖, preserveColors(可选, 默认 false)]
 const ICONS = {
   kimi: ["kimi.svg", null, null],
   deepseek: ["deepseek.svg", null, null],
@@ -45,6 +45,8 @@ const ICONS = {
   claudeCode: ["claude.svg", null, null],
   // Gemini (C282): Simple Icons `googlegemini` 星形图形, 模型厂商 Google 的模型分布徽章.
   gemini: ["gemini.svg", null, null],
+  // T62: Google One AI 官方四色图标 (logos:google-one, CC0-1.0), 保留每路径独立填充色.
+  googleOne: ["google-one.svg", null, null, true],
   grok: ["grok-icon.svg", null, null],
   // Grok Bot (T39): 官方球形机器人剪影 (白球 + 右上双倾斜胶囊眼镂空), 与 Grok CLI 区分。
   grokBot: ["grok-bot.svg", null, null],
@@ -368,7 +370,17 @@ function polygonToD(points) {
 
 // ---------------------------------------------------------------- 源文件解析
 
-function extractShapes(svgText, onlyClass) {
+function normalizeHexColor(raw) {
+  if (!raw) return null;
+  const trimmed = raw.trim().toLowerCase();
+  if (/^#[0-9a-f]{6}$/.test(trimmed)) return trimmed;
+  if (/^#[0-9a-f]{3}$/.test(trimmed)) {
+    return `#${trimmed[1]}${trimmed[1]}${trimmed[2]}${trimmed[2]}${trimmed[3]}${trimmed[3]}`;
+  }
+  return null;
+}
+
+function extractShapes(svgText, onlyClass, preserveColors = false) {
   const rootOpen = svgText.match(/<svg\b([^>]*)>/)?.[1] ?? "";
   const rootEvenOdd = /fill-rule="evenodd"/.test(rootOpen);
   const shapes = [];
@@ -381,14 +393,16 @@ function extractShapes(svgText, onlyClass) {
     const opacity = opacityMatch ? Number(opacityMatch[1]) : 1;
     const ruleMatch = attrs.match(/fill-rule="([^"]+)"/);
     const eoFill = ruleMatch ? ruleMatch[1] === "evenodd" : rootEvenOdd;
+    const fillMatch = preserveColors ? attrs.match(/\bfill="([^"]+)"/) : null;
+    const colorHex = preserveColors ? normalizeHexColor(fillMatch?.[1] ?? null) : null;
     if (kind === "path") {
       const d = attrs.match(/\sd="([^"]+)"/);
       if (!d) throw new Error(`path 缺少 d 属性: ${attrs.slice(0, 60)}`);
-      shapes.push([d[1], opacity, eoFill]);
+      shapes.push([d[1], opacity, eoFill, colorHex]);
     } else {
       const points = attrs.match(/points="([^"]+)"/);
       if (!points) throw new Error(`polygon 缺少 points 属性: ${attrs.slice(0, 60)}`);
-      shapes.push([polygonToD(points[1]), opacity, eoFill]);
+      shapes.push([polygonToD(points[1]), opacity, eoFill, colorHex]);
     }
   }
   if (shapes.length === 0) throw new Error(`未提取到图形 (class=${onlyClass})`);
@@ -398,15 +412,15 @@ function extractShapes(svgText, onlyClass) {
 function buildIcons() {
   const sources = JSON.parse(readFileSync(join(assetsDir, "SOURCES.json"), "utf8")).icons;
   const icons = {};
-  for (const [pid, [fileName, onlyClass, viewBoxOverride]] of Object.entries(ICONS)) {
+  for (const [pid, [fileName, onlyClass, viewBoxOverride, preserveColors = false]] of Object.entries(ICONS)) {
     const svg = readFileSync(join(assetsDir, fileName), "utf8");
     const viewBox = viewBoxOverride ?? svg.match(/viewBox="([^"]+)"/)[1];
-    const shapes = extractShapes(svg, onlyClass).map(([raw, opacity, eoFill]) => {
+    const shapes = extractShapes(svg, onlyClass, preserveColors).map(([raw, opacity, eoFill, colorHex]) => {
       const d = pathToD(normalizePath(raw));
       if (/[^MLCZ0-9 .,+-]/.test(d)) {
         throw new Error(`${pid}: 归一化结果含非 M/L/C/Z 字符`);
       }
-      return { d, opacity, eoFill };
+      return { d, opacity, eoFill, colorHex };
     });
     icons[pid] = {
       viewBox,
@@ -434,11 +448,13 @@ function renderSwift(icons) {
     "        package let path: String",
     "        package let opacity: Double",
     "        package let eoFill: Bool",
+    "        package let colorHex: String?",
     "",
-    "        package init(path: String, opacity: Double, eoFill: Bool = false) {",
+    "        package init(path: String, opacity: Double, eoFill: Bool = false, colorHex: String? = nil) {",
     "            self.path = path",
     "            self.opacity = opacity",
     "            self.eoFill = eoFill",
+    "            self.colorHex = colorHex",
     "        }",
     "    }",
     "",
@@ -458,7 +474,8 @@ function renderSwift(icons) {
     lines.push("            shapes: [");
     for (const shape of glyph.shapes) {
       const eoArg = shape.eoFill ? ", eoFill: true" : "";
-      lines.push(`                Shape(path: "${shape.d}", opacity: ${shape.opacity}${eoArg}),`);
+      const colorArg = shape.colorHex ? `, colorHex: "${shape.colorHex}"` : "";
+      lines.push(`                Shape(path: "${shape.d}", opacity: ${shape.opacity}${eoArg}${colorArg}),`);
     }
     lines.push("            ],");
     lines.push(`            source: "${glyph.source}"`);
@@ -474,12 +491,14 @@ function renderBrandJs(icons) {
   const lines = [
     `${BEGIN_MARK} (scripts/gen-provider-glyphs.mjs, C026 — 请勿手改)`,
     "// 源文件与许可证: docs/assets/provider-icons/SOURCES.json",
-    "// 几何口径: 绝对 M/L/C/Z, vb=viewBox, shapes=[[d, opacity]]; 由 window 挂载,",
+    "// 几何口径: 绝对 M/L/C/Z, vb=viewBox, shapes=[[d, opacity]] 或多色 [[d, opacity, colorHex]]; 由 window 挂载,",
     "// 须在 settings.js 之前加载 (设置窗口订阅额度行的品牌徽章, C031)。",
     "window.BRUCE_PROVIDER_GLYPHS = {",
   ];
   for (const [pid, glyph] of Object.entries(icons).sort(([a], [b]) => a.localeCompare(b))) {
-    const shapes = glyph.shapes.map((s) => `["${s.d}", ${s.opacity}]`).join(", ");
+    const shapes = glyph.shapes
+      .map((s) => (s.colorHex ? `["${s.d}", ${s.opacity}, "${s.colorHex}"]` : `["${s.d}", ${s.opacity}]`))
+      .join(", ");
     lines.push(`  ${pid}: { vb: "${glyph.viewBox}", shapes: [${shapes}] },`);
   }
   lines.push("};");

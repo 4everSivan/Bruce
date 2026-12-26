@@ -3,16 +3,18 @@ import Foundation
 
 // MARK: - ProviderBrandGlyph
 
-/// 单个图形子路径 + 填充不透明度 + 奇偶填充标志 (volcengine 含 50% 辅助面, bailian/tencentcloud 含 evenodd)。
+/// 单个图形子路径 + 填充不透明度 + 奇偶填充标志 + 可选原生十六进制颜色 (T62 多色图标如 googleOne)。
 package struct ProviderBrandGlyphShape {
     package let path: CGPath
     package let opacity: Double
     package let eoFill: Bool
+    package let colorHex: String?
 
-    package init(path: CGPath, opacity: Double, eoFill: Bool = false) {
+    package init(path: CGPath, opacity: Double, eoFill: Bool = false, colorHex: String? = nil) {
         self.path = path
         self.opacity = opacity
         self.eoFill = eoFill
+        self.colorHex = colorHex
     }
 }
 
@@ -44,6 +46,11 @@ package enum ProviderBrandGlyph {
         return resolved
     }
 
+    /// 是否含逐路径原生多色 (如 Google One AI 四色图形)。
+    package static func isMulticolor(_ shapes: [ProviderBrandGlyphShape]) -> Bool {
+        shapes.contains { $0.colorHex != nil }
+    }
+
     private static func resolveShapes(
         for providerID: String,
         size: CGFloat
@@ -72,7 +79,14 @@ package enum ProviderBrandGlyph {
                   let fitted = path.copy(using: &transform) else {
                 return nil
             }
-            resolved.append(ProviderBrandGlyphShape(path: fitted, opacity: shape.opacity, eoFill: shape.eoFill))
+            resolved.append(
+                ProviderBrandGlyphShape(
+                    path: fitted,
+                    opacity: shape.opacity,
+                    eoFill: shape.eoFill,
+                    colorHex: shape.colorHex
+                )
+            )
         }
         return resolved.isEmpty ? nil : resolved
     }

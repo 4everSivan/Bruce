@@ -694,21 +694,25 @@ extension BuiltinCodingPlanCatalog {
         ),
         CodingPlanVendor(
             id: "google_ai",
-            displayName: "Google AI",
+            displayName: "Google One AI",
             region: .overseas,
             currency: .usd,
             billingKind: .subscription,
-            integratedProviderId: nil,
-            aliasProviderIds: [],
-            brandIconId: "gemini",
+            integratedProviderId: "googleOne",
+            aliasProviderIds: ["google_one", "google-one"],
+            brandIconId: "googleOne",
             brandColor: CodingPlanBrandColor(light: "#4285f4", dark: "#669df6"),
             modelMatching: CodingPlanModelMatching(
                 vendors: ["Google"],
                 modelPrefixes: ["gemini-"],
                 agentIds: ["antigravity"]
             ),
-            planAliases: [:],
-            quotaRule: "含 Gemini CLI / Antigravity",
+            planAliases: [
+                "plus": ["plus", "ai_plus", "ai plus", "g1-plus-tier", "google_ai_plus"],
+                "pro": ["pro", "ai_pro", "ai pro", "g1-pro-tier", "standard-tier", "google_ai_pro"],
+                "ultra": ["ultra", "ai_ultra", "ai ultra", "g1-ultra-tier", "helium", "google_ai_ultra"],
+            ],
+            quotaRule: "含 Gemini CLI / Antigravity 双池（5h + 周）",
             priceSource: "blog.google / creditforstartups（2026）",
             tiers: [
                 CodingPlanTier(

@@ -6,11 +6,14 @@
 
 pub mod egress_trace;
 
+mod google_one;
 mod grok_bot;
 mod protobuf;
 mod providers;
 mod quota_parsers;
 mod signing;
+#[cfg(test)]
+mod tests_google_one;
 #[cfg(test)]
 mod tests_parsers;
 #[cfg(test)]
@@ -18,6 +21,14 @@ mod tests_providers;
 #[cfg(test)]
 mod tests_proxy;
 
+pub use google_one::{
+    classify_google_one_403, ensure_agy_supports_unified_session, google_one_account_key,
+    normalize_google_one_tier, parse_agy_keychain_secret, parse_google_one_quota_summary,
+    parse_load_code_assist, AgyCliRunner, GoogleOne403Kind, GoogleOneProvider,
+    GoogleOneRefreshedToken, LoadCodeAssistResult, GOOGLE_ONE_ACCOUNT_TRACK_CONSUMER,
+    GOOGLE_ONE_ACCOUNT_TRACK_HEADER, GOOGLE_ONE_LOAD_CODE_ASSIST_URLS,
+    GOOGLE_ONE_QUOTA_SUMMARY_URLS,
+};
 pub use grok_bot::{
     grok_bot_account_key, grok_bot_pkce_s256_digest, grok_bot_session_cookie,
     is_valid_grok_bot_account, parse_grok_bot_jwt, parse_grok_bot_usage_response, GrokBotJwtClaims,
@@ -177,6 +188,17 @@ const CATALOG_SPECS: &[CatalogSpec] = &[
         display_prefix: "Ollama",
         app: "ollama",
         credential_field: "ollamaQuotaAccounts",
+        direct_credential_field: None,
+        missing_credential_source: None,
+        unwraps_oauth_payload: false,
+        local_client_state: false,
+    },
+    CatalogSpec {
+        provider: "google-one",
+        prefix: "google_one_",
+        display_prefix: "Google One AI",
+        app: "google-one",
+        credential_field: "googleOneQuotaAccounts",
         direct_credential_field: None,
         missing_credential_source: None,
         unwraps_oauth_payload: false,
@@ -719,6 +741,7 @@ pub fn subscription_provider_id(app: &str) -> &str {
     match app {
         "opencode-go" => "opencodeGo",
         "grok-bot" => "grokBot",
+        "google-one" | "google_one" => "googleOne",
         other => other,
     }
 }
@@ -727,7 +750,7 @@ pub fn subscription_provider_id(app: &str) -> &str {
 pub fn failure_kind_for_code(code: &str) -> &'static str {
     match code {
         "PROVIDER_AUTH_REJECTED" => "auth",
-        "PROVIDER_PERMISSION_DENIED" => "permission",
+        "PROVIDER_PERMISSION_DENIED" | "PROVIDER_REGION_UNSUPPORTED" => "permission",
         "PROVIDER_RATE_LIMIT" => "rateLimit",
         "PROVIDER_SERVER_ERROR" => "server",
         "PROVIDER_INVALID_JSON" | "PROVIDER_INVALID_PAYLOAD" | "PROVIDER_RESPONSE_TOO_LARGE" => {
@@ -735,6 +758,7 @@ pub fn failure_kind_for_code(code: &str) -> &'static str {
         }
         // T39: 账号不一致不得借用旧读数, 单列一类供回填策略识别。
         "CREDENTIAL_ACCOUNT_MISMATCH" => "accountMismatch",
+        "PROVIDER_OUTDATED_CLI" | "PROVIDER_CLI_UNAVAILABLE" => "credential",
         code if code.starts_with("CREDENTIAL_") => "credential",
         _ => "network",
     }
@@ -1229,6 +1253,7 @@ pub fn provider_for_app(app: &str) -> Option<Box<dyn QuotaProvider>> {
         "cline" => Some(Box::new(ClineProvider)),
         "ollama" => Some(Box::new(OllamaProvider)),
         "grok-bot" => Some(Box::new(GrokBotProvider)),
+        "google-one" => Some(Box::new(GoogleOneProvider::default())),
         _ => None,
     }
 }

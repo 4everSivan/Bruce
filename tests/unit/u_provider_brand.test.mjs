@@ -74,11 +74,31 @@ test("UT-provider_brand-003: 几何结构合法", () => {
     assert.ok(glyph.shapes.length > 0, `${key}.shapes 为空`);
     for (const shape of glyph.shapes) {
       assert.ok(Array.isArray(shape), `${key} shape 必须是数组`);
-      assert.equal(shape.length, 2, `${key} shape 必须是 [path, opacity]`);
+      assert.ok(
+        shape.length === 2 || shape.length === 3,
+        `${key} shape 必须是 [path, opacity] 或多色 [path, opacity, colorHex]`
+      );
       assert.equal(typeof shape[0], "string", `${key} path`);
       assert.ok(shape[0].length > 0, `${key} path 为空`);
       assert.equal(typeof shape[1], "number", `${key} opacity`);
       assert.ok(Number.isFinite(shape[1]), `${key} opacity 必须是有限数`);
+      if (shape.length === 3) {
+        assert.equal(typeof shape[2], "string", `${key} colorHex`);
+        assert.match(shape[2], /^#[0-9a-fA-F]{6}$/, `${key} colorHex 格式非法: ${shape[2]}`);
+      }
+    }
+  }
+  // T62: Google One AI 四色图形须携带 4 条原生十六进制路径, 其余单色图标保持 2 元组
+  assert.equal(glyphs.googleOne.shapes.length, 4, "googleOne 应为 4 色路径");
+  assert.deepEqual(
+    Array.from(glyphs.googleOne.shapes, (shape) => shape[2]),
+    ["#34a853", "#4285f4", "#ea4335", "#fbbc04"],
+    "googleOne 四色路径顺序与官方色值须一致"
+  );
+  for (const [key, glyph] of entries) {
+    if (key === "googleOne") continue;
+    for (const shape of glyph.shapes) {
+      assert.equal(shape.length, 2, `单色图标 ${key} 不应误带 colorHex`);
     }
   }
 });

@@ -61,7 +61,7 @@ pub fn validate_credential_updates(
                     "credentialUpdate provider 不受支持",
                 )
             })?;
-        if !matches!(provider, "kimi" | "claude" | "grok-bot") {
+        if !matches!(provider, "kimi" | "claude" | "grok-bot" | "google-one") {
             return Err(error(
                 "BRIDGE_INVALID_CREDENTIAL_UPDATE",
                 "credentialUpdate provider 不受支持",

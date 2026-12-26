@@ -402,6 +402,9 @@
         "grokBotQuotaAccounts": {
           "$ref": "#/$defs/grokBotQuotaAccounts"
         },
+        "googleOneQuotaAccounts": {
+          "$ref": "#/$defs/quotaAccounts"
+        },
         "providerMeta": {
           "type": "object"
         }

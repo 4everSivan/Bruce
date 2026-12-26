@@ -4,7 +4,7 @@
 //! 修改后运行 `node scripts/gen-brand-registry.mjs`; verify-local 以 `--check` 拦截漂移。
 
 /// service / section ID 前缀 -> provider rawValue (按序首个命中)。
-pub(crate) const PROVIDER_PREFIXES: [(&str, &str); 18] = [
+pub(crate) const PROVIDER_PREFIXES: [(&str, &str); 22] = [
     ("codex", "codex"),
     ("claude", "claude"),
     ("kimi", "kimi"),
@@ -23,4 +23,8 @@ pub(crate) const PROVIDER_PREFIXES: [(&str, &str); 18] = [
     ("cline", "cline"),
     ("jev", "jev"),
     ("ollama", "ollama"),
+    ("googleOne", "googleOne"),
+    ("googleone", "googleOne"),
+    ("google_one", "googleOne"),
+    ("google-one", "googleOne"),
 ];

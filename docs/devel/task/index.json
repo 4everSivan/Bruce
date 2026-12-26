@@ -648,7 +648,7 @@
       "depends_on": []
     },
     "T62": {
-      "status": "pending",
+      "status": "in_progress",
       "title": "Google One AI 共享采集层、Hybrid 查额引擎与四色图标基座",
       "version": "0.21.0",
       "branch": "feat/T62-google-one-ai-collector-and-assets",

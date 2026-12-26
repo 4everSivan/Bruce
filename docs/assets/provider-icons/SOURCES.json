@@ -52,6 +52,13 @@
       "license": "CC0-1.0",
       "url": "https://cdn.simpleicons.org/googlegemini"
     },
+    "googleOne": {
+      "file": "google-one.svg",
+      "library": "SVG Logos (Gil Barbara, Iconify set: logos)",
+      "license": "CC0-1.0",
+      "url": "https://api.iconify.design/logos/google-one.svg",
+      "note": "T62: Google One AI 官方四色图标 (preserveColors 多色渲染)"
+    },
     "grok": {
       "file": "grok-icon.svg",
       "library": "SVG Logos (Gil Barbara, Iconify set: logos)",

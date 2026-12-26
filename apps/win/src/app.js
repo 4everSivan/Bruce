@@ -576,7 +576,7 @@ function usageCard(usage) {
 // 品牌色板以 mac BruceAppCore.ProviderBrandPalette.hex 为唯一事实源 (styles.css 契约:
 // 配色 token 按 mac 源码数值), 双端逐家对齐; C026 起补齐 cline (#18181b)、zhipu 改用
 // Z.ai 官方锁版深色 (#2D2D2D); grok/zhipu/cline 沿用 mac 深色品牌色形态。
-const PROVIDER_COLORS = { kimi: "#0a84ff", deepseek: "#4d6bfe", volcengine: "#ff6a00", zhipu: "#2D2D2D", codex: "#10a37f", claude: "#191919", grok: "#111111", opencodeGo: "#8a63d2", stepfun: "#0c5efc", cline: "#18181b", grokBot: "#111111" };
+const PROVIDER_COLORS = { kimi: "#0a84ff", deepseek: "#4d6bfe", volcengine: "#ff6a00", zhipu: "#2D2D2D", codex: "#10a37f", claude: "#191919", grok: "#111111", opencodeGo: "#8a63d2", stepfun: "#0c5efc", cline: "#18181b", grokBot: "#111111", googleOne: "#4285f4" };
 // 品牌图形数据由 provider-brand.js 提供 (scripts/gen-provider-glyphs.mjs 生成),
 // C263 起不再在 app.js 内联第二份。
 const PROVIDER_GLYPHS = window.BRUCE_PROVIDER_GLYPHS || {};
@@ -628,10 +628,11 @@ function glyphSvg(glyph) {
   svg.setAttribute("viewBox", glyph.vb);
   svg.setAttribute("fill", "currentColor");
   svg.setAttribute("aria-hidden", "true");
-  for (const [d, opacity] of glyph.shapes) {
+  for (const [d, opacity, color] of glyph.shapes) {
     const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
     path.setAttribute("d", d);
     if (opacity !== 1) path.setAttribute("fill-opacity", String(opacity));
+    if (color) path.setAttribute("fill", color);
     svg.append(path);
   }
   return svg;

@@ -521,6 +521,23 @@ struct SubscriptionBrandGlyphHarness {
         let tencentShapes = ProviderBrandGlyph.resolvedShapes(for: "tencent", size: 18) ?? []
         try expect(tencentShapes.allSatisfy(\.eoFill), "tencent 图标须保留 evenodd 填充标志")
 
+        // T62: Google One AI 四色图形保留每路径 colorHex, 既有单色图形不带 colorHex
+        guard let googleOneShapes = ProviderBrandGlyph.resolvedShapes(for: "googleOne", size: 18) else {
+            throw SubscriptionBrandGlyphFailure.expectation("googleOne 图形解析失败")
+        }
+        try expect(googleOneShapes.count == 4, "googleOne 应为 4 条彩色路径")
+        try expect(ProviderBrandGlyph.isMulticolor(googleOneShapes), "googleOne 必须识别为多色图标")
+        try expect(
+            googleOneShapes.compactMap(\.colorHex) == ["#34a853", "#4285f4", "#ea4335", "#fbbc04"],
+            "googleOne 四色路径颜色须为官方绿/蓝/红/黄"
+        )
+        try expect(
+            ProviderBrandGlyph.menuImage(for: "googleOne", size: 16) != nil,
+            "googleOne 菜单图标须正常渲染"
+        )
+        let claudeShapes = ProviderBrandGlyph.resolvedShapes(for: "claude", size: 18) ?? []
+        try expect(!ProviderBrandGlyph.isMulticolor(claudeShapes), "既有单色图标 claude 不得带 colorHex")
+
         // 远端新供应商动态品牌色回落 (R1.4/R1.5)
         try expect(
             ProviderBrandGlyph.resolvedShapes(for: "acme_custom_missing_glyph", size: 18) == nil,

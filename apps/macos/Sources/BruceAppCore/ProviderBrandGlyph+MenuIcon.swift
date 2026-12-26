@@ -24,6 +24,11 @@ extension ProviderBrandGlyph {
               let tile = NSColor(brandHex: ProviderBrandPalette.hex(for: providerID))
         else { return nil }
 
+        let multicolor = isMulticolor(shapes)
+        let effectiveTile = multicolor
+            ? NSColor(srgbRed: 0.965, green: 0.965, blue: 0.975, alpha: 1)
+            : tile
+
         let tileRect = CGRect(x: 0, y: 0, width: size, height: size)
         let image = NSImage(
             size: NSSize(width: size + trailingGap, height: size),
@@ -34,11 +39,12 @@ extension ProviderBrandGlyph {
             context.addPath(
                 CGPath(roundedRect: tileRect, cornerWidth: radius, cornerHeight: radius, transform: nil)
             )
-            context.setFillColor(tile.cgColor)
+            context.setFillColor(effectiveTile.cgColor)
             context.fillPath()
             for shape in shapes {
+                let fillBase = shape.colorHex.flatMap(NSColor.init(brandHex:)) ?? NSColor.white
                 context.addPath(shape.path)
-                context.setFillColor(NSColor.white.withAlphaComponent(CGFloat(shape.opacity)).cgColor)
+                context.setFillColor(fillBase.withAlphaComponent(CGFloat(shape.opacity)).cgColor)
                 if shape.eoFill {
                     context.fillPath(using: .evenOdd)
                 } else {

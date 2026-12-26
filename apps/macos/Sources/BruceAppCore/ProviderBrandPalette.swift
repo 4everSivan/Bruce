@@ -45,7 +45,7 @@ package enum ProviderBrandPalette {
             return "#24292f"
         case "cursor":
             return "#18181b"
-        case "google_ai", "gemini":
+        case "googleOne", "google_one", "google-one", "google_ai", "gemini":
             return "#4285f4"
         default:
             return "#8e8e93"

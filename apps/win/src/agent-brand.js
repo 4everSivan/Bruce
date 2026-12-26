@@ -68,10 +68,11 @@
     const svg = document.createElementNS(SVG_NS, "svg");
     svg.setAttribute("viewBox", glyph.vb);
     svg.setAttribute("aria-hidden", "true");
-    for (const [d, opacity] of glyph.shapes) {
+    for (const [d, opacity, color] of glyph.shapes) {
       const path = document.createElementNS(SVG_NS, "path");
       path.setAttribute("d", d);
       if (opacity !== 1) path.setAttribute("fill-opacity", String(opacity));
+      if (color) path.setAttribute("fill", color);
       svg.append(path);
     }
     return svg;

@@ -231,6 +231,7 @@
     { name: "Grok", icon: "grok-icon", tile: "#111111", tag: "每月配额" },
     { name: "Grok Bot", icon: "grok-icon", tile: "#111111", tag: "每周 · OAuth 多账号" },
     { name: "Ollama", icon: "ollama", tile: "#000000", tag: "每月额度 · 充值余额" },
+    { name: "Google One AI", icon: "google-one", tile: "#f5f4f0", colorIcon: true, tag: "Gemini · Claude/GPT 双池" },
   ];
 
   /* ---------- pricing rows, from the built-in catalog ------------ */

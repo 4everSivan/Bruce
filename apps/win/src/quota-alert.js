@@ -25,7 +25,9 @@ function providerGlyphSvg(providerId) {
   const glyph = (window.BRUCE_PROVIDER_GLYPHS || {})[providerId];
   if (!glyph || !Array.isArray(glyph.shapes)) return "";
   const paths = glyph.shapes
-    .map(([d, opacity]) => `<path d="${escapeHtml(d)}"${opacity !== 1 ? ` fill-opacity="${opacity}"` : ""}/>`)
+    .map(([d, opacity, color]) =>
+      `<path d="${escapeHtml(d)}"${opacity !== 1 ? ` fill-opacity="${opacity}"` : ""}${color ? ` fill="${escapeHtml(color)}"` : ""}/>`
+    )
     .join("");
   return `<svg viewBox="${escapeHtml(glyph.vb)}" width="16" height="16" fill="currentColor" aria-hidden="true">${paths}</svg>`;
 }

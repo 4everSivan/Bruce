@@ -73,6 +73,7 @@ pub const ALLOWED_CREDENTIAL_FIELDS: &[&str] = &[
     "clineQuotaAccounts",
     "ollamaQuotaAccounts",
     "grokBotQuotaAccounts",
+    "googleOneQuotaAccounts",
     "providerMeta",
 ];
 
