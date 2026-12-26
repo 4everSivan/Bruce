@@ -107,15 +107,7 @@ enum SubscriptionCardPolicyCases {
         try expect(SubscriptionCardPolicy.compactWindowLabel("每周") == "每周", "每周保持不变")
         try expect(SubscriptionCardPolicy.compactWindowLabel("每月") == "每月", "每月保持不变")
 
-        // C295: 新版订阅卡短窗标签与收起态前 2 项裁剪规则
-        try expect(SubscriptionCardPolicy.shortWindowLabel("每 5 小时") == "5h", "每 5 小时 -> 5h")
-        try expect(SubscriptionCardPolicy.shortWindowLabel("每5小时") == "5h", "每5小时 -> 5h")
-        try expect(SubscriptionCardPolicy.shortWindowLabel("每 3 小时") == "3h", "每 3 小时 -> 3h")
-        try expect(SubscriptionCardPolicy.shortWindowLabel("每周") == "周限", "每周 -> 周限")
-        try expect(SubscriptionCardPolicy.shortWindowLabel("每月") == "月限", "每月 -> 月限")
-        try expect(SubscriptionCardPolicy.shortWindowLabel("每日") == "日限", "每日 -> 日限")
-        try expect(SubscriptionCardPolicy.shortWindowLabel("赠送额度") == "赠送额度", "非周期标签保持原样")
-
+        // C295: 订阅卡收起态前 2 项裁剪与 +N 计数规则
         let fourSections = [
             section("claude"), section("codex"), section("kimi"), section("deepseek"),
         ]

@@ -523,19 +523,21 @@ struct NativeLifecycleHarness {
         try expect(
             section.contains("showsRefreshSlot(for:")
                 && section.contains("ThreeColumns")
-                && section.contains("SubscriptionCardPolicy.shortWindowLabel(")
+                && section.contains("SubscriptionCardPolicy.compactWindowLabel(")
+                && !section.contains("shortWindowLabel(")
                 && section.contains("RollingPercentText(")
                 && section.contains("isReorderExcluded: showsRefresh"),
-            "C283/C295: SubscriptionProviderSectionView 必须实现悬停折叠刷新按钮、三进度条紧凑单行、短窗标签与受门控百分比过渡"
+            "C283/C296: SubscriptionProviderSectionView 必须实现悬停折叠刷新按钮、三进度条紧凑单行、原 compactWindowLabel 与受门控百分比过渡"
         )
         try expect(
             components.contains("static let compactThreeColumnGap: CGFloat = 8")
-                && components.contains("static let halfSegments = 10")
-                && components.contains("static let thirdSegments = 7")
+                && components.contains("static let halfSegments = 20")
+                && components.contains("static let thirdSegments = 13")
+                && components.contains("static let fullSegments = 42")
                 && components.contains("panelVisible && !motionSuppressed")
                 && !components.contains(".repeatForever(")
                 && !components.contains("Timer("),
-            "C283/C295: SubscriptionCardComponents 必须定义 10/7 段数与间距并在 panelVisible && !motionSuppressed 下执行轻量刷新过渡"
+            "C283/C296: SubscriptionCardComponents 必须维持 20/13/42 段数与间距并在 panelVisible && !motionSuppressed 下执行轻量刷新过渡"
         )
     }
 
@@ -2361,6 +2363,7 @@ struct NativeLifecycleHarness {
 
         let subscription = try source("Sources/BruceApp/Views/SubscriptionCard.swift")
         let subSection = try source("Sources/BruceApp/Views/SubscriptionProviderSectionView.swift")
+        let subComponents = try source("Sources/BruceApp/Views/SubscriptionCardComponents.swift")
         try expect(
             subscription.contains("SubscriptionCardPolicy.collapsedSections(")
                 && subscription.contains("SubscriptionCardPolicy.collapsedHiddenCount(")
@@ -2369,9 +2372,14 @@ struct NativeLifecycleHarness {
             "C295: SubscriptionCard 必须展示收起态前 2 项 + +N 计数并禁止收起态内层排序"
         )
         try expect(
-            subSection.contains("footerText: row.resetText.isEmpty ? nil : row.resetText")
-                && subSection.contains("isHoverEnabled:"),
-            "C295: SubscriptionProviderSectionView 必须将重置时间移至量条下方并支持收起态关闭行悬停"
+            subSection.contains("CellSuffix(text: row.resetText, compact: compact)")
+                && !subSection.contains("footerText")
+                && !subSection.contains("shortWindowLabel(")
+                && subSection.contains("isHoverEnabled:")
+                && subComponents.contains("static let halfSegments = 20")
+                && subComponents.contains("static let thirdSegments = 13")
+                && subComponents.contains("static let fullSegments = 42"),
+            "C295/C296: SubscriptionProviderSectionView 必须保持原 20/13/42 段数、同行重置时间与收起态关闭行悬停"
         )
     }
 }

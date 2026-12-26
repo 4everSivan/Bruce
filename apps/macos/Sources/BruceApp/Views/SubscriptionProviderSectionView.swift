@@ -606,7 +606,7 @@ private struct WindowGrid: View {
     }
 }
 
-/// 额度格: 上行标签与已用百分比, 中间量条, 可选下方重置时间 (C295).
+/// 额度格: 上行标签与已用百分比, 下行量条.
 private struct MeterCell<Label: View>: View {
     /// 已用百分比; nil 表示没有额度数据, 显示空量条.
     let percent: Double?
@@ -614,7 +614,6 @@ private struct MeterCell<Label: View>: View {
     var segmentCount: Int = SubscriptionCardLayout.halfSegments
     let isStale: Bool
     var amountDetailText: String? = nil
-    var footerText: String? = nil
     var compact: Bool = false
     var panelVisible: Bool = true
     @ViewBuilder let label: Label
@@ -657,18 +656,6 @@ private struct MeterCell<Label: View>: View {
                 amountDetailText: amountDetailText,
                 panelVisible: panelVisible
             )
-            if let footerText, !footerText.isEmpty {
-                theme.number(footerText, size: compact ? 8.5 : 9.5)
-                    .font(
-                        compact
-                            ? theme.font(.captionNumber, instrument: NothingFont.mono(8.5))
-                            : theme.font(.microNumber, instrument: NothingFont.mono(9.5))
-                    )
-                    .monospacedDigit()
-                    .foregroundStyle(theme.tertiary)
-                    .lineLimit(1)
-                    .padding(.top, 1)
-            }
         }
         .accessibilityElement(children: .combine)
     }
@@ -794,8 +781,7 @@ private struct CellSuffix: View {
     }
 }
 
-/// 周期窗口 (C295): 上行短标签 (`5h / 周限 / 月限`) + 百分比, 中间 10 格/连续量条, 下方独立展示重置时间;
-/// 完整原始标签与重置文案保留在 tooltip 与无障碍描述中.
+/// 周期窗口: 「标签 · 重置时间」. 标签过长时只截标签, 重置时间始终完整.
 private struct WindowCell: View {
     let row: SubscriptionWindowRow
     var segmentCount: Int = SubscriptionCardLayout.halfSegments
@@ -806,7 +792,7 @@ private struct WindowCell: View {
     @Environment(\.theme) private var theme
 
     private var displayLabel: String {
-        SubscriptionCardPolicy.shortWindowLabel(row.label)
+        compact ? SubscriptionCardPolicy.compactWindowLabel(row.label) : row.label
     }
 
     private var fullAccessibilityAndTooltipText: String {
@@ -814,26 +800,35 @@ private struct WindowCell: View {
     }
 
     var body: some View {
-        MeterCell(
+        let cell = MeterCell(
             percent: row.usedPercent,
             percentText: row.percentText,
             segmentCount: segmentCount,
             isStale: isStale,
             amountDetailText: row.amountDetailText,
-            footerText: row.resetText.isEmpty ? nil : row.resetText,
             compact: compact,
             panelVisible: panelVisible
         ) {
-            Text(displayLabel)
-                .font(
-                    compact
-                        ? theme.font(.caption, instrument: NothingFont.mono(9))
-                        : theme.font(.micro, instrument: NothingFont.mono(10))
-                )
-                .foregroundStyle(theme.secondary)
+            HStack(alignment: .firstTextBaseline, spacing: 0) {
+                Text(displayLabel)
+                    .font(
+                        compact
+                            ? theme.font(.caption, instrument: NothingFont.mono(8.5))
+                            : theme.font(.micro, instrument: NothingFont.mono(9.5))
+                    )
+                    .foregroundStyle(theme.secondary)
+                if !row.resetText.isEmpty {
+                    CellSuffix(text: row.resetText, compact: compact)
+                }
+            }
         }
-        .help(fullAccessibilityAndTooltipText)
-        .accessibilityLabel(fullAccessibilityAndTooltipText)
+        if compact {
+            cell
+                .help(fullAccessibilityAndTooltipText)
+                .accessibilityLabel(fullAccessibilityAndTooltipText)
+        } else {
+            cell
+        }
     }
 }
 

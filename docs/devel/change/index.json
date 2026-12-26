@@ -15,7 +15,8 @@
       "changes": [
         "C283",
         "C292",
-        "C295"
+        "C295",
+        "C296"
       ]
     },
     "PricingEngine": {
@@ -240,6 +241,14 @@
       "version": "0.21.0",
       "branch": "adjust_vertical_cascade_collapse",
       "file": "docs/devel/change/C295.json",
+      "topic": "MenuBarIndicator"
+    },
+    "C296": {
+      "status": "in_progress",
+      "title": "恢复 macOS 订阅用量卡原 20 格量条、完整窗口标签与同行重置时间样式",
+      "version": "0.21.0",
+      "branch": "fix/C296-restore-subscription-card-style",
+      "file": "docs/devel/change/C296.json",
       "topic": "MenuBarIndicator"
     }
   }

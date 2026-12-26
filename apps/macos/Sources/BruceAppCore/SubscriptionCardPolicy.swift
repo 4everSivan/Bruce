@@ -99,31 +99,6 @@ package enum SubscriptionCardPolicy: Sendable {
         return trimmed
     }
 
-    /// 新版订阅卡片量条上方短窗口标签 (design/03 规则 32 · C295):
-    /// 精简常见周期词（`每 5 小时` → `5h`、`每周` → `周限`、`每月` → `月限`、`每日` → `日限`），
-    /// 重置时间独立移至量条下方，完整标签与重置文案仍保留于 tooltip 与无障碍描述。
-    package static func shortWindowLabel(_ label: String) -> String {
-        let trimmed = label.trimmingCharacters(in: .whitespaces)
-        switch trimmed {
-        case "每 5 小时", "每5小时", "5小时", "5 小时":
-            return "5h"
-        case "每周", "每 7 天", "每7天", "7天", "7 天":
-            return "周限"
-        case "每月", "每 30 天", "每30天", "30天", "30 天":
-            return "月限"
-        case "每日", "每天", "每 24 小时", "每24小时", "24小时", "24 小时":
-            return "日限"
-        default:
-            if trimmed.hasPrefix("每"), trimmed.hasSuffix("小时") {
-                let inner = trimmed.dropFirst(1).dropLast(2).trimmingCharacters(in: .whitespaces)
-                if !inner.isEmpty, inner.allSatisfy(\.isNumber) {
-                    return "\(inner)h"
-                }
-            }
-            return trimmed
-        }
-    }
-
     // MARK: 多账号摘要
 
     /// 收起态的一格: 账号与其用量最高的窗口 (无窗口时为 nil).
