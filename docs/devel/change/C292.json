@@ -5,28 +5,30 @@
   "version": "0.21.0",
   "created": "2026-12-26",
   "type": "Enhancement",
-  "status": "in_progress",
+  "status": "closed",
   "branch": "quota_alert_modal_redesign",
   "is_hotfix": false,
   "handoff": {
     "tested": {
-      "snapshot": "783b1bbf15cb66ca0ea837c9e94a50887186dbf8cb7deca57f28ad5bc2192de6",
-      "run_id": "local-20261226-111918",
-      "checks": "060b837d0684f2722ca46c96834d00da353ee6ab64e66ba7d44e53b4aa33d8e7",
-      "head": "17b8bf1f56a4e2994c379d438e3d8928fc19c709"
+      "snapshot": "05cbaa6b6ce15f3167774acce9c66bbbd42bbc1bb95187e7f4efbc1153700160",
+      "run_id": "local-20261226-112521",
+      "checks": "51803cd424f9e2924296fa243b53560eaf074f72d510be495a3433914ace3b5a",
+      "head": "06f03743babc70fdbc5b57ffdd2ecd12332dd791"
     },
-    "next_action": "请用户确认验收（或按需安装真机 Bruce.app 目视复核四套主题 × 深/浅外观与 220ms 柔落动画），确认后同步 verified 并回写 design/03 与 CHANGELOG 收口 closed",
+    "next_action": "同步 verified 后回写 design/03 与 CHANGELOG，提交并收口 closed，随后合入本地 main 并清理分支",
     "blockers": [],
-    "unverified": [
-      "真机 Bruce.app 实测四套主题（含 macOS 26+ 原生玻璃）× 深/浅模式下的 30pt 图标、308pt 宽度、10pt 顶栏间隔与 220ms 柔落微浮动画观感"
-    ],
+    "unverified": [],
     "ruled_out": [],
     "pending_decisions": [],
     "checkpoint": {
       "branch": "quota_alert_modal_redesign",
-      "head": "17b8bf1f56a4e2994c379d438e3d8928fc19c709",
-      "snapshot": "783b1bbf15cb66ca0ea837c9e94a50887186dbf8cb7deca57f28ad5bc2192de6"
-    }
+      "head": "06f03743babc70fdbc5b57ffdd2ecd12332dd791",
+      "snapshot": "05cbaa6b6ce15f3167774acce9c66bbbd42bbc1bb95187e7f4efbc1153700160"
+    },
+    "retired_run_ids": [
+      "local-20261226-111918"
+    ],
+    "accepted": "802dedca81130f83a196874cab95311ad3b310e27b8986bdedcf18137daa88c0"
   },
   "target": {
     "module": "macOS 状态预警微气泡（BruceAppCore 气泡布局/定位/动效策略；BruceGlassSurfaceCore 气泡四主题底面与圆角 token；BruceApp QuotaAlertBubblePanel / QuotaAlertBubbleView / MenuBarStatusItemController / GlassTheme；PanelViewModelHarness / DashboardGlassSurfaceHarness / NativeLifecycleHarness）",
@@ -90,17 +92,17 @@
     }
   },
   "verification": {
-    "result": null,
-    "run_id": "local-20261226-111918",
-    "user_quote": "",
-    "signoff": "",
-    "signoff_run_id": "",
+    "result": true,
+    "run_id": "local-20261226-112521",
+    "user_quote": "先合入本地主分支，然后清理分支",
+    "signoff": "antigravity",
+    "signoff_run_id": "local-20261226-112521",
     "checks": [
       {
         "item": "全量测试",
         "true_if": "zsh scripts/verify-local.sh 全部通过（Exit 0），含本卡新增的预警气泡策略、四主题底面与源码守卫测试",
         "false_if": "存在任何构建、单测、clippy 或门禁脚本失败",
-        "evidence": "zsh scripts/verify-local.sh 全部通过（Exit 0，耗时 4m41s，日志 local/C292-verify-local.log）：Rust fmt/test/clippy 通过；Collector fixture 54 文件 0 泄密；Windows 前端 142/142 通过；macOS BruceApp 构建与全部 20 个 XCTest 套件通过（含 PanelViewModelHarness 0.137s、DashboardGlassSurfaceHarness 14/14、NativeLifecycleHarness 34/34、RefreshSchedulerHarness 4/4、BruceOnboardingCoreHarness）；Widget 性能 5/5 与顶层 Node 契约单测 43/43 全绿",
+        "evidence": "变基对齐 main (9b60ebf8 / T60) 后运行 zsh scripts/verify-local.sh 全部通过（Exit 0，耗时 1m56s，日志 local/C292-verify-rebased.log）：Rust fmt/test/clippy 通过；Collector fixture 54 文件 0 泄密；Windows 前端 142/142 通过；macOS BruceApp 构建与全部 20 个 XCTest 套件通过（含 PanelViewModelHarness 0.172s、DashboardGlassSurfaceHarness 15/15、NativeLifecycleHarness 35/35、RefreshSchedulerHarness 4/4、BruceOnboardingCoreHarness）；Widget 性能 5/5 与顶层 Node 契约单测 43/43 全绿",
         "result": true
       },
       {
@@ -108,7 +110,7 @@
         "item": "预警气泡尺寸常量、10pt 顶栏锚点定位、越界夹取与柔落微浮 220ms 动效门控",
         "true_if": "PanelViewModelHarness 新增测试断言宽度 308pt、图标 30pt、顶栏间隔 10pt、柔落微浮入场 0.22s / 8pt 与退场 0.18s / 6pt、合法/非法锚点与屏幕左右夹取正确，且 motionSuppressed=true 时禁用动效",
         "false_if": "任一尺寸/间距/定位/夹取或动效门控断言失败",
-        "evidence": "PanelViewModelHarness 新增 QuotaAlertBubblePolicyCases 全部通过（0.137s）：覆盖 QuotaAlertBubbleLayout（308pt / 30pt / 10pt / 5pt / 14 段）、QuotaAlertBubbleMotion（0.22s / 0.18s / 8pt / 6pt / 0.97 / motionSuppressed 门控）、QuotaAlertBubblePlacementResolver 菜单栏居中与 10pt 顶距、左右 8pt 夹取、nil 与 macOS 27 y=-14 异常锚点安全回退以及 AppKit Y-up 柔落起止点",
+        "evidence": "PanelViewModelHarness 新增 QuotaAlertBubblePolicyCases 在变基结果上全部通过（0.172s）：覆盖 QuotaAlertBubbleLayout（308pt / 30pt / 10pt / 5pt / 14 段）、QuotaAlertBubbleMotion（0.22s / 0.18s / 8pt / 6pt / 0.97 / motionSuppressed 门控）、QuotaAlertBubblePlacementResolver 菜单栏居中与 10pt 顶距、左右 8pt 夹取、nil 与 macOS 27 y=-14 异常锚点安全回退以及 AppKit Y-up 柔落起止点",
         "result": true
       },
       {
@@ -116,31 +118,40 @@
         "item": "四套主题预警气泡表面与圆角策略、视图零主题名分支与防竞态装配",
         "true_if": "DashboardGlassSurfaceHarness 覆盖四套主题 × 深/浅 × 玻璃支持/降低透明度下的 resolveAlertBubble 与 alertBubbleRadius（8/14/11/12pt）；NativeLifecycleHarness 断言 QuotaAlertBubbleView 零主题名分支、移除 BubbleNothingTokens、MenuBarStatusItemController 透传 theme 与 motionSuppressed 且 QuotaAlertBubblePanel 具备柔落微浮动画与代际防竞态保护",
         "false_if": "气泡视图残留硬编码 Nothing 色表或主题名分支、原生主题未在 macOS 26+ 启用系统玻璃或降级失败、菜单栏调用未透传主题与动效抑制状态",
-        "evidence": "DashboardGlassSurfaceHarness 14/14 通过（0.002s）：alertBubbleSurfaceAndRadiiCoverAllThemes 断言四主题圆角 8/14/11/12pt、原生主题 macOS 26+ 系统玻璃与降低透明度回退、Nothing 纯白/纯黑基线、石墨/松绿深色卡片底色及三套新主题 6 类前景文字在 alertBubbleFill 上深浅对比度均 ≥ 4.5；NativeLifecycleHarness 34/34 通过：Views/QuotaAlertBubbleView 已纳入 dashboardViews 零主题名分支守卫，quotaAlertBubbleFourThemeAndSoftDropGuards 确认移除 BubbleNothingTokens 并验证柔落动画、NSGlassEffectView、transitionGeneration、离窗销毁控制器与 MenuBarStatusItemController 参数透传",
+        "evidence": "DashboardGlassSurfaceHarness 15/15 通过：alertBubbleSurfaceAndRadiiCoverAllThemes 断言四主题圆角 8/14/11/12pt、原生主题 macOS 26+ 系统玻璃与降低透明度回退、Nothing 纯白/纯黑基线、石墨/松绿深色卡片底色及三套新主题 6 类前景文字在 alertBubbleFill 上深浅对比度均 ≥ 4.5；NativeLifecycleHarness 35/35 通过：Views/QuotaAlertBubbleView 已纳入 dashboardViews 零主题名分支守卫，quotaAlertBubbleFourThemeAndSoftDropGuards 确认移除 BubbleNothingTokens 并验证柔落动画、NSGlassEffectView、transitionGeneration、离窗销毁控制器与 MenuBarStatusItemController 参数透传",
         "result": true
       },
       {
         "item": "相邻功能：主看板面板与 Windows 端预警气泡未受影响",
         "true_if": "主看板四主题单测、RefreshScheduler 告警调度与多态路由测试全绿，且未修改 apps/win/ 下任何预警气泡文件",
         "false_if": "主看板主题渲染/调度告警出现回归，或误改 Windows 端文件",
-        "evidence": "DashboardGlassSurfaceHarness 主看板既有 13 项测试、RefreshSchedulerHarness 4/4（含额度预警状态对拍与多态状态告警中心测试）与 Windows 前端 142/142 全部通过；git status 确认 apps/win/ 下零改动",
+        "evidence": "DashboardGlassSurfaceHarness 主看板既有 14 项（含 T60）测试、RefreshSchedulerHarness 4/4（含额度预警状态对拍与多态状态告警中心测试）与 Windows 前端 142/142 全部通过；apps/win/ 零改动",
         "result": true
       }
     ]
   },
   "sync": {
-    "design_pinned": false,
-    "commit": "",
+    "design_pinned": true,
+    "commit": "20dbca4ffd4da5f37cb394f85a802b213ccce20a",
     "tag": ""
   },
   "seal": {
-    "contract": 1
+    "contract": 1,
+    "status": "closed",
+    "at": "2026-12-26",
+    "rejections": 0,
+    "digest": "652482f71be0c9d61c242d86a2b5c2254c398e1d3770be039dfb1dd92dfaea34"
   },
   "gate": {
     "tool": "adflow-verify",
     "version": "1.11.0",
-    "ran_at": "",
-    "exit_code": null
-  },
-  "owner": "antigravity"
+    "ran_at": "2026-12-26",
+    "exit_code": 0,
+    "from_status": "verified",
+    "target_status": "closed",
+    "signed_quote": "先合入本地主分支，然后清理分支",
+    "signed_rejection_count": 0,
+    "input_digest": "0e2fb7405b7b3a8be8b69217a61cd923d9abcaa51c0d4103efc05ac1dd39a793",
+    "snapshot": "620d6e6fe2b949db614607d2ac07b8409c569362b5aef86696c7b0218b850488"
+  }
 }

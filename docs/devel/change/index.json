@@ -210,7 +210,7 @@
       "file": "docs/devel/change/C291.json"
     },
     "C292": {
-      "status": "in_progress",
+      "status": "closed",
       "title": "macOS 额度告警气泡放大图标与顶栏间隔、接入四主题与柔落微浮动画",
       "version": "0.21.0",
       "branch": "quota_alert_modal_redesign",
