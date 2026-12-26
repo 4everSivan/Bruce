@@ -214,19 +214,27 @@ struct SubscriptionBrandGlyphHarness {
             "cline 品牌色应为 #18181b"
         )
         try expect(
+            ProviderBrandPalette.hex(for: "claude") == "#191919",
+            "claude 品牌色应为官方炭黑 #191919 (C297)"
+        )
+        try expect(
             ProviderBrandPalette.hex(for: "ollama") == "#000000",
             "ollama 品牌色应为 #000000"
         )
     }
 
-    /// 深色品牌色集合: Nothing 主题下退回 secondary 灰的唯一依据; grokBot 保持纯白 #FFFFFF。
+    /// 深色品牌色集合: Nothing 主题下退回 secondary 灰的唯一依据; grokBot 保持纯白 #FFFFFF, claude 取高对比暖白 #EAE6DF。
     private static func darkBrandSet() throws {
-        for provider in ["grok", "grokBot", "zhipu", "cline", "ollama"] {
+        for provider in ["claude", "grok", "grokBot", "zhipu", "cline", "ollama"] {
             try expect(
                 ProviderBrandPalette.isDarkBrand(provider),
                 "\(provider) 属于深色品牌色, 必须进兜底集合"
             )
         }
+        try expect(
+            ProviderBrandPalette.nothingDarkHex(for: "claude") == "#EAE6DF",
+            "claude 在 Nothing 深色主题下应取高对比暖白 #EAE6DF (C297)"
+        )
         try expect(
             ProviderBrandPalette.nothingDarkHex(for: "grokBot") == "#FFFFFF",
             "grokBot 在 Nothing 深色主题下应保持白色 #FFFFFF"
@@ -239,7 +247,7 @@ struct SubscriptionBrandGlyphHarness {
             ProviderBrandPalette.nothingDarkHex(for: "ollama") == "#999999",
             "ollama 在 Nothing 深色主题下应退回 #999999"
         )
-        for provider in ["kimi", "deepseek", "volcengine", "codex", "claude", "opencodeGo", "stepfun", "jev"] {
+        for provider in ["kimi", "deepseek", "volcengine", "codex", "opencodeGo", "stepfun", "jev"] {
             try expect(
                 !ProviderBrandPalette.isDarkBrand(provider),
                 "\(provider) 不应进深色兜底集合"
@@ -377,12 +385,26 @@ struct SubscriptionBrandGlyphHarness {
 
         let modelCases: [(String, String)] = [
             ("claude-opus-5-5", "claude"),
+            ("claude-haiku-4-5", "claude"),
+            ("fable-5-2", "claude"),
+            ("mythos-1", "claude"),
+            ("anthropic/claude-4", "claude"),
             ("deepseek-v4.1-flash", "deepseek"),
             ("glm-5.3", "zhipu"),
             ("gpt-6.1-terra", "codex"),
             ("gemini-4-neon", "gemini"),
             ("kimi-k3", "kimi"),
         ]
+        // C297: claude-code Agent 独占菊花纹 (claudeCode), Claude 订阅与全部模型采用 Anthropic A\ (claude), 两者几何不同。
+        try expect(
+            AgentBrandPalette.asset(forAgent: "claude-code")?.glyphID == "claudeCode",
+            "claude-code Agent 必须保持菊花纹图形 claudeCode"
+        )
+        try expect(
+            ProviderBrandGlyphData.glyphs["claude"]?.shapes.first?.path
+                != ProviderBrandGlyphData.glyphs["claudeCode"]?.shapes.first?.path,
+            "claude (Anthropic A\\) 与 claudeCode (菊花纹) 图形几何必须不同"
+        )
         for (key, expectedGlyph) in modelCases {
             guard let asset = AgentBrandPalette.asset(forModelKey: key) else {
                 throw SubscriptionBrandGlyphFailure.expectation("\(key) 缺少模型品牌图形")

@@ -15,8 +15,8 @@
       "integratedProviderId": "claude",
       "brandIconId": "claude",
       "brandColor": {
-        "light": "#d97757",
-        "dark": "#d97757"
+        "light": "#191919",
+        "dark": "#EAE6DF"
       },
       "modelMatching": {
         "vendors": ["Anthropic"],

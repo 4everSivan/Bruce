@@ -16,7 +16,7 @@ extension BuiltinCodingPlanCatalog {
             integratedProviderId: "claude",
             aliasProviderIds: [],
             brandIconId: "claude",
-            brandColor: CodingPlanBrandColor(light: "#d97757", dark: "#d97757"),
+            brandColor: CodingPlanBrandColor(light: "#191919", dark: "#EAE6DF"),
             modelMatching: CodingPlanModelMatching(
                 vendors: ["Anthropic"],
                 modelPrefixes: ["claude-"],

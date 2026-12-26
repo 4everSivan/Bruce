@@ -33,10 +33,18 @@
       "url": "https://api.iconify.design/logos/openai-icon.svg"
     },
     "claude": {
+      "file": "anthropic.svg",
+      "library": "Simple Icons",
+      "license": "CC0-1.0",
+      "url": "https://cdn.simpleicons.org/anthropic",
+      "note": "C297: Claude 订阅与全部 Claude/Anthropic 模型使用 Anthropic A\\ 图形"
+    },
+    "claudeCode": {
       "file": "claude.svg",
       "library": "Simple Icons",
       "license": "CC0-1.0",
-      "url": "https://cdn.simpleicons.org/claude"
+      "url": "https://cdn.simpleicons.org/claude",
+      "note": "C297: Claude 菊花纹图形专供 claude-code Agent"
     },
     "gemini": {
       "file": "gemini.svg",

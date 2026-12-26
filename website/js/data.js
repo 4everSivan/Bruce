@@ -158,9 +158,9 @@
       },
       {
         id: "claude",
-        icon: "claude",
+        icon: "anthropic",
         name: "Claude",
-        color: "#d97757",
+        color: "#191919",
         monogram: "C",
         windows: [
           { k: "每 5 小时", used: 43, reset: "17:40" },
@@ -219,7 +219,7 @@
   ];
 
   var providerSources = [
-    { name: "Claude", icon: "claude", tile: "#d97757", tag: "5 小时 · 每周" },
+    { name: "Claude", icon: "anthropic", tile: "#191919", tag: "5 小时 · 每周" },
     { name: "ChatGPT / Codex", icon: "openai-icon", tile: "#10a37f", tag: "OAuth 多账号" },
     { name: "Kimi", icon: "kimi", tile: "#0a84ff", tag: "5 小时 · 每周 · 每月" },
     { name: "DeepSeek", icon: "deepseek", tile: "#4d6bfe", tag: "可用余额" },
@@ -235,7 +235,7 @@
 
   /* ---------- pricing rows, from the built-in catalog ------------ */
   var pricing = [
-    { id: "claude-fable-5-1", name: "Claude Fable 5.1", vendor: "Anthropic", tile: "#f2eee6", mark: "#d97757", mono: "C", inn: 10, out: 50, cache: 0.25, used: 41.2e6 },
+    { id: "claude-fable-5-1", name: "Claude Fable 5.1", vendor: "Anthropic", tile: "#f2eee6", mark: "#191919", mono: "C", inn: 10, out: 50, cache: 0.25, used: 41.2e6 },
     { id: "gpt-6.1-sol", name: "GPT-6.1 Sol", vendor: "OpenAI / Codex", tile: "#ffffff", mark: "#0b0b0b", mono: "G", inn: 2, out: 10, cache: 0.1, used: 126.8e6 },
     { id: "k3", name: "Kimi K3", vendor: "Moonshot Kimi", tile: "#0b0b0b", mark: "#ffffff", mono: "K", inn: 3, out: 15, cache: 0.3, used: 208.4e6 },
     { id: "deepseek-v4.1-flash", name: "DeepSeek V4.1 Flash", vendor: "DeepSeek", tile: "#ffffff", mark: "#4d6bfe", mono: "D", inn: 0.3, out: 1.2, cache: 0.006, used: 152.9e6 },

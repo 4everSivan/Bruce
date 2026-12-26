@@ -40,7 +40,9 @@ const ICONS = {
   // Z.ai: 官方 logo 内 st23 图层即 Z 字形; 按字形紧致包围盒裁切 viewBox
   zhipu: ["zai-logo-official.svg", "st23", "5.7 5.7 18.6 18.6"],
   codex: ["openai-icon.svg", null, null],
-  claude: ["claude.svg", null, null],
+  // C297: Claude 订阅与全部 Claude/Anthropic 模型采用 Anthropic A\ 图形; 菊花纹专供 claude-code Agent.
+  claude: ["anthropic.svg", null, null],
+  claudeCode: ["claude.svg", null, null],
   // Gemini (C282): Simple Icons `googlegemini` 星形图形, 模型厂商 Google 的模型分布徽章.
   gemini: ["gemini.svg", null, null],
   grok: ["grok-icon.svg", null, null],

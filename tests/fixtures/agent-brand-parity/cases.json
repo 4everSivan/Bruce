@@ -12,7 +12,7 @@
     {
       "id": "claude-code",
       "image": null,
-      "glyph": "claude",
+      "glyph": "claudeCode",
       "tile": "#F2EEE6",
       "mark": "#D97757",
       "monogram": "C"
@@ -89,20 +89,56 @@
   "models": [
     {
       "key": "claude-opus-5-5",
-      "description": "claude",
+      "description": "claude 归 Anthropic A\\ 图形 (C297)",
       "image": null,
       "glyph": "claude",
       "tile": "#F2EEE6",
-      "mark": "#D97757",
+      "mark": "#191919",
       "monogram": "C"
     },
     {
       "key": "sonnet-5",
-      "description": "sonnet 归 Claude",
+      "description": "sonnet 归 Anthropic A\\ 图形 (C297)",
       "image": null,
       "glyph": "claude",
       "tile": "#F2EEE6",
-      "mark": "#D97757",
+      "mark": "#191919",
+      "monogram": "C"
+    },
+    {
+      "key": "claude-haiku-4-5",
+      "description": "haiku 归 Anthropic A\\ 图形 (C297)",
+      "image": null,
+      "glyph": "claude",
+      "tile": "#F2EEE6",
+      "mark": "#191919",
+      "monogram": "C"
+    },
+    {
+      "key": "fable-5-2",
+      "description": "fable 归 Anthropic A\\ 图形 (C297)",
+      "image": null,
+      "glyph": "claude",
+      "tile": "#F2EEE6",
+      "mark": "#191919",
+      "monogram": "C"
+    },
+    {
+      "key": "mythos-1",
+      "description": "mythos 归 Anthropic A\\ 图形 (C297)",
+      "image": null,
+      "glyph": "claude",
+      "tile": "#F2EEE6",
+      "mark": "#191919",
+      "monogram": "C"
+    },
+    {
+      "key": "anthropic/claude-4",
+      "description": "anthropic 前缀归 Anthropic A\\ 图形 (C297)",
+      "image": null,
+      "glyph": "claude",
+      "tile": "#F2EEE6",
+      "mark": "#191919",
       "monogram": "C"
     },
     {

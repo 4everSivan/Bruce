@@ -14,7 +14,7 @@
   // 品牌色板 (与看板同源): 事实源 mac ProviderBrandPalette.hex, 双端逐家对齐 (C012/C026)。
   const PROVIDER_COLORS = {
     kimi: "#0a84ff", deepseek: "#4d6bfe", volcengine: "#ff6a00", zhipu: "#2D2D2D",
-    codex: "#10a37f", claude: "#d97757", grok: "#111111", opencodeGo: "#8a63d2",
+    codex: "#10a37f", claude: "#191919", grok: "#111111", opencodeGo: "#8a63d2",
     stepfun: "#0c5efc", cline: "#18181b", grokBot: "#111111",
   };
   // 品牌图形来自 provider-brand.js 生成产物 (与 app.js 内联块同源, 由 --check 锁定)。

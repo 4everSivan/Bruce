@@ -12,7 +12,7 @@
   // 已知 Agent: image = 官方 App 位图, glyph = 矢量图形键, tile/mark = 品牌档配色。
   const AGENT_ASSETS = {
     zcode: { image: "agent-zcode", glyph: "zcode", tile: "#0A0A0A", mark: "#FFFFFF", mono: "Z" },
-    "claude-code": { glyph: "claude", tile: "#F2EEE6", mark: "#D97757", mono: "C" },
+    "claude-code": { glyph: "claudeCode", tile: "#F2EEE6", mark: "#D97757", mono: "C" },
     codex: { image: "agent-codex", glyph: "codex", tile: "#0A0A0A", mark: "#FFFFFF", mono: "X" },
     "kimi-code-cli": { glyph: "kimi", tile: "#0B0B0B", mark: "#FFFFFF", mono: "K" },
     "kimi-work": { glyph: "kimi", tile: "#0B0B0B", mark: "#FFFFFF", mono: "K" },
@@ -29,7 +29,7 @@
   // 模型厂商: 按规范键/显示名子串匹配, 顺序与 mac AgentBrandPalette 一致
   // (tests/fixtures/agent-brand-parity 双端对拍, C166)。
   const MODEL_ASSETS = [
-    { needles: ["claude", "sonnet", "opus"], asset: { glyph: "claude", tile: "#F2EEE6", mark: "#D97757", mono: "C" } },
+    { needles: ["claude", "sonnet", "opus", "haiku", "fable", "mythos", "anthropic"], asset: { glyph: "claude", tile: "#F2EEE6", mark: "#191919", mono: "C" } },
     { needles: ["deepseek"], asset: { glyph: "deepseek", tile: "#FFFFFF", mark: "#4D6BFE", mono: "D" } },
     { needles: ["glm", "zhipu"], asset: { glyph: "zhipu", tile: "#FFFFFF", mark: "#1F63EC", mono: "G" } },
     { needles: ["gpt", "openai", "codex"], asset: { glyph: "codex", tile: "#FFFFFF", mark: "#0B0B0B", mono: "G" } },

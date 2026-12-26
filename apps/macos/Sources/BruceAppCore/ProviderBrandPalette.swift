@@ -22,7 +22,7 @@ package enum ProviderBrandPalette {
         case "codex", "openai":
             return "#10a37f"
         case "claude":
-            return "#d97757"
+            return "#191919"
         case "grok", "grokBot":
             return "#111111"
         case "opencodeGo", "opencode-go", "opencode":
@@ -55,11 +55,11 @@ package enum ProviderBrandPalette {
     /// 品牌色兜底中性灰常量。
     package static let neutralFallbackHex = "#8e8e93"
 
-    /// 深色品牌色 (grok / grokBot / zhipu / cline / ollama / copilot / cursor): Nothing 主题深色表面不可读,
-    /// `grokBot` 保持白色球体 `#FFFFFF`, 其余按对应高对比浅色或 secondary 灰 `#999999` 兜底。
+    /// 深色品牌色 (claude / grok / grokBot / zhipu / cline / ollama / copilot / cursor): Nothing 主题深色表面不可读,
+    /// `grokBot` 保持白色球体 `#FFFFFF`, `claude` 取高对比暖白 `#EAE6DF`, 其余按对应高对比浅色或 secondary 灰 `#999999` 兜底。
     package static func isDarkBrand(_ providerID: String) -> Bool {
         switch providerID {
-        case "grok", "grokBot", "zhipu", "cline", "ollama", "copilot", "cursor":
+        case "claude", "grok", "grokBot", "zhipu", "cline", "ollama", "copilot", "cursor":
             return true
         default:
             return false
@@ -70,6 +70,8 @@ package enum ProviderBrandPalette {
     package static func nothingDarkHex(for providerID: String) -> String? {
         guard isDarkBrand(providerID) else { return nil }
         switch providerID {
+        case "claude":
+            return "#EAE6DF"
         case "grokBot":
             return "#FFFFFF"
         case "copilot":
