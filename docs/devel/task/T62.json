@@ -1,0 +1,145 @@
+{
+  "$schema": "adflow-task-card-v1",
+  "id": "T62",
+  "title": "Google One AI 共享采集层、Hybrid 查额引擎与四色图标基座",
+  "version": "0.21.0",
+  "created": "2026-12-26",
+  "milestone": "M32-GoogleOneAI订阅额度与账号切换",
+  "status": "pending",
+  "branch": "feat/T62-google-one-ai-collector-and-assets",
+  "depends_on": [],
+  "handoff": {},
+  "target": {
+    "module": "多色品牌图标生成管线 / Rust collector-provider、collector-bridge 与 collector-policy / Coding Plan 目录与官网契约",
+    "design_doc": "docs/devel/design/02-订阅额度与凭据安全存储.md",
+    "design_topic": "SubscriptionQuota",
+    "design_version": {
+      "commit": "c699f79f53f85100b58ac29877bfc37ce73ae0b3",
+      "date": "2026-12-26"
+    }
+  },
+  "implements": [
+    "design/02 规则 8",
+    "design/02 规则 22"
+  ],
+  "related": [
+    {
+      "id": "T41",
+      "reason": "前序新订阅 Provider 共享采集层与 macOS 优先接入范式"
+    },
+    {
+      "id": "T56",
+      "reason": "建立 config/coding-plans.json 目录与品牌生成守门"
+    }
+  ],
+  "goal": "落地 Google One AI（provider_id=google_one）共享采集与品牌基座：扩展多色 SVG 品牌图标管线支持四色 google-one.svg、实现 Rust Hybrid 查额引擎（直连 loadCodeAssist + retrieveUserQuotaSummary 双池与 proto3 零值恢复、旧版 agy 版本门控及 401/过期官方 CLI 续期降级，零硬编码 OAuth secret）、打通网络出口校验与 config/coding-plans.json 归因关联。",
+  "why": "Bruce 尚无 Google One AI 订阅额度采集与多色 SVG 品牌渲染引擎；先收敛共享 Rust 采集层、Bridge 协议、品牌生成管线与黄金夹具，供 macOS 首期（T63/T64）及后续 Windows 对齐（TD-023）直接复用。",
+  "not_doing": [
+    "不实现 macOS OnboardingCore 钥匙串切号或设置中心 S2 UI（归 T63）",
+    "不实现 macOS 仪表盘 D2-B 切池、SW-A 切号或多账号收起态升级（归 T64）",
+    "不改造 Windows 端设置与看板 UI（差异登记 docs/devel/todo/future.md TD-023）",
+    "不在源码、配置或二进制中硬编码任何 Google OAuth client_id 或 client_secret"
+  ],
+  "shared": {
+    "uses": [
+      {
+        "interface": "collector-provider Provider 抽象、collector-bridge 凭据白名单与 NetworkEgressCountry 出口探测",
+        "from": "T41"
+      },
+      {
+        "interface": "config/coding-plans.json 与 gen-coding-plans.mjs 编译期守门",
+        "from": "T56"
+      }
+    ],
+    "provides": [
+      {
+        "interface": "多色 SVG 品牌图形管线（shape.colorHex）与 google_one 四色图形、brand-registry、coding-plans.json 关联",
+        "to": "T63"
+      },
+      {
+        "interface": "Bridge 凭据字段 googleOneQuotaAccounts、GoogleOneProvider Hybrid 查额引擎与带 pool 元数据的双池 QuotaWindow 输出契约",
+        "to": "T63"
+      }
+    ]
+  },
+  "prototype": "local/claude-icon-google-one-demo.html",
+  "decisions": [
+    {
+      "decision": "采用 Hybrid 双通道：有效 access_token 直连 loadCodeAssist + retrieveUserQuotaSummary（Daily→Sandbox 不走 Prod），401/过期仅对活跃槽降级调用官方 agy 续期；严禁硬编码 OAuth secret",
+      "date": "2026-12-26"
+    },
+    {
+      "decision": "只映射 2 个真实额度池（Gemini Models 与 Claude and GPT models，每池 5h + weekly），不虚构 Argon 第 3 池；proto3 零值缺省 remainingFraction 还原为 100% 已用",
+      "date": "2026-12-26"
+    },
+    {
+      "decision": "Google One AI 使用官方四色 logos:google-one（CC0-1.0），扩展品牌 SVG 管线支持按 path 可选 colorHex",
+      "date": "2026-12-26"
+    }
+  ],
+  "tasks": [
+    {
+      "id": "T62-1",
+      "title": "多色 SVG 品牌图标引擎与 Google One AI 资产/Coding Plan 关联",
+      "capability": "入库官方四色 google-one.svg（logos:google-one, CC0-1.0）并登记 SOURCES.json；扩展 gen-provider-glyphs.mjs、ProviderBrandGlyphData/ProviderBrandGlyph/ProviderBrandBadge/MenuIcon（macOS）与 provider-brand.js（Windows）支持按 path 可选 colorHex 多色绘制（既有单色图标零回归）；同步 brand-registry.json、config/coding-plans.json（google_ai.integratedProviderId=\"google_one\" 及 planAliases）与官网契约。",
+      "done": false
+    },
+    {
+      "id": "T62-2",
+      "title": "Rust Hybrid 查额引擎与 Bridge 协议契约",
+      "capability": "collector-provider 新增 GoogleOneProvider（provider_id=google_one，googleOneQuotaAccounts）：直连 loadCodeAssist（含 X-Aicode-Account-Track: consumer、5 档位归一化、Workspace 识别与 Daily→Sandbox→Prod 回退）+ retrieveUserQuotaSummary（Daily→Sandbox 回退不走 Prod、proto3 零值缺省=100%已用、仅映射 Gemini Models 与 Claude and GPT models 2 个真实池并附 pool 分组元数据）；实现 agy >= 1.5.28（--no-browser 探测）版本门控与活跃槽 401/过期 agy 降级刷新；同步 collector-bridge 白名单、request-v1.schema.json 与 schema_contract 测试。",
+      "done": false
+    },
+    {
+      "id": "T62-3",
+      "title": "网络出口校验接入与跨端黄金夹具回归",
+      "capability": "将 google_one 纳入 NetworkEgressCountry 出口校验与 429 冷却/快照保护体系；补齐 Rust/Node 黄金 fixture 单测覆盖 2 池正常/耗尽 proto3 零值/401 降级/403 地区与封禁分类/旧版 agy 阻断/出口阻断快照保护，全量 verify-local 通过。",
+      "done": false
+    }
+  ],
+  "acceptance": {
+    "result": null,
+    "run_id": "",
+    "user_quote": "",
+    "signoff": "",
+    "signoff_run_id": "",
+    "checks": [
+      {
+        "rule": "design/02 规则 8",
+        "item": "多色 SVG 品牌图标引擎与 Google One AI 四色资产",
+        "true_if": "google-one.svg（CC0-1.0）登记于 SOURCES.json，gen-provider-glyphs.mjs --check 通过并输出带 colorHex 的四色路径至 Swift 与 Windows，既有全部单色图标渲染不变，coding-plans.json 将 google_ai 链接至 google_one 且校验通过",
+        "false_if": "四色图标退化为单色、既有单色图标出现回归、生成产物漂移或官网/契约校验失败",
+        "evidence": "",
+        "result": null
+      },
+      {
+        "rule": "design/02 规则 22",
+        "item": "Hybrid 查额引擎、双池解析与旧版 agy 门控",
+        "true_if": "collector-provider 单测覆盖直连 loadCodeAssist（含 X-Aicode-Account-Track: consumer 与 5 档位/Workspace 识别）+ retrieveUserQuotaSummary（Daily→Sandbox 不走 Prod、proto3 零值缺省=100%已用、仅输出 gemini 与 third_party 2 池 5h/weekly）、401/过期活跃槽 agy 降级刷新、agy 缺 --no-browser 时阻断、403 地区/封禁/验证分类、出口校验拦截与源码零硬编码 OAuth secret",
+        "false_if": "出现硬编码 OAuth secret、缺失任一边界单测、retrieveUserQuotaSummary 回退 Prod、proto3 零值被丢弃或 Bridge schema_contract 失败",
+        "evidence": "",
+        "result": null
+      },
+      {
+        "item": "全量自动化验证",
+        "true_if": "zsh scripts/verify-local.sh 退出码为 0，Rust workspace/clippy -D warnings、Swift 全量测试、Windows 前端测试与顶层 Node 契约全绿",
+        "false_if": "任一验证环节失败或存在 clippy/生成校验告警",
+        "evidence": "",
+        "result": null
+      }
+    ]
+  },
+  "sync": {
+    "commit": "",
+    "tag": ""
+  },
+  "seal": {
+    "contract": 1
+  },
+  "gate": {
+    "tool": "adflow-verify",
+    "version": "1.11.0",
+    "ran_at": "",
+    "exit_code": null
+  }
+}

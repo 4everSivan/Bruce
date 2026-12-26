@@ -35,7 +35,8 @@
       "design_doc": "docs/devel/design/02-订阅额度与凭据安全存储.md",
       "changes": [
         "C278",
-        "C288"
+        "C288",
+        "C297"
       ]
     },
     "TokenUsage": {
@@ -250,6 +251,14 @@
       "branch": "fix/C296-restore-subscription-card-style",
       "file": "docs/devel/change/C296.json",
       "topic": "MenuBarIndicator"
+    },
+    "C297": {
+      "status": "draft",
+      "title": "Claude 订阅与模型图标切换为 Anthropic A\\ 图形，菊花纹仅保留给 Claude Code",
+      "version": "0.21.0",
+      "branch": "feat/C297-claude-anthropic-icon-split",
+      "file": "docs/devel/change/C297.json",
+      "topic": "SubscriptionQuota"
     }
   }
 }

@@ -1,0 +1,139 @@
+{
+  "$schema": "adflow-task-card-v1",
+  "id": "T63",
+  "title": "macOS Google One AI 账号管理、安全零弹窗钥匙串切号与设置中心 S2",
+  "version": "0.21.0",
+  "created": "2026-12-26",
+  "milestone": "M32-GoogleOneAI订阅额度与账号切换",
+  "status": "pending",
+  "branch": "feat/T63-macos-google-one-auth-and-switch",
+  "depends_on": [
+    "T62"
+  ],
+  "handoff": {},
+  "target": {
+    "module": "macOS BruceOnboardingCore 凭据/切号服务 / macOS 设置中心订阅服务 S2 / 欢迎向导与月度计费集成",
+    "design_doc": "docs/devel/design/02-订阅额度与凭据安全存储.md",
+    "design_topic": "SubscriptionQuota",
+    "design_version": {
+      "commit": "c699f79f53f85100b58ac29877bfc37ce73ae0b3",
+      "date": "2026-12-26"
+    }
+  },
+  "implements": [
+    "design/02 规则 21",
+    "design/02 规则 22"
+  ],
+  "related": [
+    {
+      "id": "C288",
+      "reason": "建立 macOS 设置中心「订阅服务」A3 左右分栏工作台"
+    },
+    {
+      "id": "T61",
+      "reason": "建立 macOS 首次启动欢迎与引导向导 Step 2 原地配置"
+    }
+  ],
+  "goal": "在 macOS BruceOnboardingCore 与设置中心 S2（C288 分栏）落地 Google One AI 多账号管理、2.40+ 统一会话静默发现、零弹窗安全钥匙串切号引擎（借鉴 cc-switch 范式）与未收录账号虚线卡。",
+  "why": "Google One AI 多账号切换依赖系统钥匙串槽写入且需严守零弹窗、不碰 state.vscdb、不强杀进程与不丢失现役登录的安全边界，需在 OnboardingCore 收敛独立可测服务并接入设置中心 S2。",
+  "not_doing": [
+    "不实现看板 D2-B 同行切池、SW-A 行尾切号或全局多账号收起态升级（归 T64）",
+    "不实现自动热切号或后台轮询切号",
+    "绝不写入 VS Code state.vscdb、绝不修改设备指纹、绝不强杀 Antigravity 进程",
+    "不改造 Windows 端设置与 CredWriteW 切号（登记 TD-023）"
+  ],
+  "shared": {
+    "uses": [
+      {
+        "interface": "google_one 多色图标资产、Bridge googleOneQuotaAccounts 凭据字段与 Hybrid 查额契约",
+        "from": "T62"
+      }
+    ],
+    "provides": [
+      {
+        "interface": "SubscriptionProviderID.googleOne、GoogleOneAccountSwitchService（安全切号与活跃邮箱状态发布）及未收录账号探测接口",
+        "to": "T64"
+      }
+    ]
+  },
+  "prototype": "local/claude-icon-google-one-demo.html",
+  "decisions": [
+    {
+      "decision": "设置中心 S2 发现本机未收录登录时，以虚线边框账号卡片直接置于已有账号列表下方（提供收录/忽略），不使用顶部横幅",
+      "date": "2026-12-26"
+    },
+    {
+      "decision": "切号借鉴 cc-switch 范式：UsageQueryGate 互斥 → agy-login-stash.json 防丢失暂存 → /usr/bin/security -i stdin 原子写入（零弹窗、零 argv 泄露）→ 最多 2 次回读校验 → 同步已存在 jetski 文件并清 credential-user-scope；严禁触碰 state.vscdb 或强杀进程",
+      "date": "2026-12-26"
+    },
+    {
+      "decision": "Google One AI 账号列表首位恒为当前活跃账号，与看板 SW-A 保持完全一致",
+      "date": "2026-12-26"
+    }
+  ],
+  "tasks": [
+    {
+      "id": "T63-1",
+      "title": "OnboardingCore 凭据注册、2.40+ 统一会话探测与未收录发现",
+      "capability": "SubscriptionProviderID 新增 .googleOne；ProviderRegistry、ProviderAccountStore 与 CollectorRunInput 注入 googleOneQuotaAccounts；支持静默只读探测本机 2.40+ gemini:antigravity-unified（go-keyring-base64）与旧版 gemini:antigravity 槽位，识别当前活跃邮箱及未收录本机登录；新增 ProviderConnectionVerifier.verifyGoogleOne 与零硬编码密钥的 agy login --no-browser/终端/回调添加流。",
+      "done": false
+    },
+    {
+      "id": "T63-2",
+      "title": "安全零弹窗钥匙串切号服务（GoogleOneAccountSwitchService）",
+      "capability": "实现 UsageQueryGate（取消/等待在途查询防刷新写覆盖）、未收录现役凭据暂存 agy-login-stash.json（POSIX 0600）、switch_incomplete 标记、通过 /usr/bin/security -i stdin 原子执行 add-generic-password -U 写回目标槽（零 CLI 参数泄露、零弹窗）、最多 2 次回读校验 refresh_token、按存在性同步 jetski-standalone-oauth-token(-unified) 与清理 credential-user-scope；绝不触碰 state.vscdb、绝不强杀进程；覆盖 mock security runner 全边界单测。",
+      "done": false
+    },
+    {
+      "id": "T63-3",
+      "title": "macOS 设置中心 S2 与欢迎向导/月度计费接入",
+      "capability": "SettingsView+SubscriptionPane 接入 Google One AI：账号列表首位恒为当前活跃账号（绿边+使用中），非活跃账号提供切换/移除；本机未收录账号以虚线边框卡片置于已有账号下方（收录/忽略，无顶部横幅）；接入 WelcomeOnboardingView 与 MonthlyBillingStore（google_ai）并补全 OnboardingCore/Credentials Harness 单测。",
+      "done": false
+    }
+  ],
+  "acceptance": {
+    "result": null,
+    "run_id": "",
+    "user_quote": "",
+    "signoff": "",
+    "signoff_run_id": "",
+    "checks": [
+      {
+        "rule": "design/02 规则 22",
+        "item": "2.40+ 统一会话探测与零弹窗安全切号引擎",
+        "true_if": "BruceOnboardingCore 单测覆盖 2.40+ gemini:antigravity-unified 与旧槽 go-keyring-base64 解码、未收录现役凭据自动写入 0600 agy-login-stash.json、UsageQueryGate 并发互斥、/usr/bin/security -i stdin 原子写入（凭据不进 argv）、2 次回读校验失败保留 switch_incomplete、按存在性同步 jetski 文件与清 credential-user-scope，源码绝无 state.vscdb 写入或强杀进程调用",
+        "false_if": "凭据进入 argv、未暂存未收录登录、缺回读校验、触碰 state.vscdb/强杀进程或缺少任一单测",
+        "evidence": "",
+        "result": null
+      },
+      {
+        "rule": "design/02 规则 21",
+        "item": "macOS 设置中心 S2 账号列表、首位活跃与未收录虚线卡",
+        "true_if": "SettingsView+SubscriptionPane 支持添加/校验/切换/移除 Google One AI 账号，当前活跃账号恒排首位，本机未收录登录以虚线边框账号卡渲染在已有账号列表下方（收录/忽略），无顶部提示横幅，且接入欢迎向导与 MonthlyBillingStore",
+        "false_if": "活跃账号不在首位、未收录账号仍走顶部横幅或缺少 Onboarding/Credentials Harness 验证",
+        "evidence": "",
+        "result": null
+      },
+      {
+        "item": "全量自动化验证",
+        "true_if": "zsh scripts/verify-local.sh 退出码为 0，含 BruceOnboardingCoreHarnessTests 与 SubscriptionCredentialsHarnessTests 全绿",
+        "false_if": "任一构建、测试或校验失败",
+        "evidence": "",
+        "result": null
+      }
+    ]
+  },
+  "sync": {
+    "commit": "",
+    "tag": ""
+  },
+  "seal": {
+    "contract": 1
+  },
+  "gate": {
+    "tool": "adflow-verify",
+    "version": "1.11.0",
+    "ran_at": "",
+    "exit_code": null
+  }
+}
