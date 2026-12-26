@@ -223,13 +223,14 @@ struct SubscriptionCard: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             // C295: 展开态多服务列表（含左右 10pt 内层拖拽命中外扩区）统一交由内层引擎托管
-            // （短点 <220ms 收缩 / 220~299ms 安全取消 / ≥300ms 内层排序），外层宿主放行防双触发。
+            // （短点 <280ms 收缩 / 280~419ms 安全取消 / ≥420ms 内层排序），外层宿主按精确 0pt 边界放行防缝隙与双触发。
             .background {
                 Color.clear
                     .padding(.horizontal, -SubscriptionReorderPolicy.slotHorizontalOutset)
                     .dashboardStackReorderExcludeControl(
                         isActive: allowsInnerReorder
-                            && SubscriptionReorderPolicy.canReorder(sectionCount: viewModel.sections.count)
+                            && SubscriptionReorderPolicy.canReorder(sectionCount: viewModel.sections.count),
+                        expansion: 0
                     )
             }
             .onGeometryChange(for: CGRect.self, of: { proxy in
@@ -423,8 +424,8 @@ struct SubscriptionCard: View {
                 }
             }
         )
-        .onGeometryChange(for: CGSize.self, of: { $0.size }) { size in
-            reorderRegistry.updateVerticalSize(size, for: id)
+        .onGeometryChange(for: CGRect.self, of: { $0.frame(in: .named(reorderRegistry.coordinateSpaceName)) }) { rect in
+            reorderRegistry.updateVerticalFrame(rect, for: id)
         }
         .saturation(isGhost ? 0.32 : 1)
         .opacity(isGhost ? theme.dragMotion.ghostContentOpacity : (isHidden ? 0 : 1))

@@ -243,10 +243,15 @@ package struct SubscriptionReorderSessionKernel: Sendable {
 
     package private(set) var armStartTime: TimeInterval = 0
     package private(set) var armProgress: Double = 0
-    /// 是否已越过点击静默期并进入可见蓄力阶段 (C295: 0..<140ms 不闪进度条/边框/缩放/抓手光标).
+    /// 是否已越过点击静默期并进入可见蓄力阶段 (C295: 0..<180ms 不闪进度条/边框/缩放/抓手光标).
     package private(set) var isArmVisuallyActive: Bool = false
     /// 蓄力走满 100% 后的 55ms 满格微闪停顿期 (C283).
     package private(set) var isArmCompleteHold: Bool = false
+    /// 单调递增蓄力会话号与会话终态记录 (C295): 彻底隔离 AppKit LIFO/FIFO 本地监视器派发顺序，
+    /// 保证 `engine.localPointerMonitor` 先把 `.arming` 收口为 `.idle` 后，交互宿主仍能准确判定本次抬手是否为纯粹蓄力态短点.
+    package private(set) var sessionID: UInt64 = 0
+    package private(set) var currentSessionEnteredDragging: Bool = false
+    package private(set) var currentSessionWasInterrupted: Bool = false
     private var armHoldStartTime: TimeInterval? = nil
     package private(set) var startPointer: CGPoint = .zero
     package private(set) var pointer: CGPoint = .zero
@@ -391,12 +396,22 @@ package struct SubscriptionReorderSessionKernel: Sendable {
         return (item.layer, item.delayMilliseconds, item.spring.value)
     }
 
+    /// 校验指定蓄力会话自按下起是否从未进入拖拽、也未被超距/Esc/失焦中止 (C295).
+    package func didSessionStayPureArming(sessionID targetSessionID: UInt64) -> Bool {
+        sessionID == targetSessionID
+            && !currentSessionEnteredDragging
+            && !currentSessionWasInterrupted
+    }
+
     // MARK: 门控更新
 
     /// 更新面板可见性; 面板隐藏时立即中止在途手势、清零位移、恢复光标并停帧 (C044).
     package mutating func setPanelVisible(_ visible: Bool) {
         panelVisible = visible
         if !visible {
+            if phase == .arming {
+                currentSessionWasInterrupted = true
+            }
             hoveredID = nil
             hoveredSectionCount = 0
             resetToIdle()
@@ -471,6 +486,9 @@ package struct SubscriptionReorderSessionKernel: Sendable {
         guard phase == .idle else { return false }
 
         let srcRect = staticRects[srcIdx]
+        self.sessionID &+= 1
+        self.currentSessionEnteredDragging = false
+        self.currentSessionWasInterrupted = false
         self.phase = .arming
         self.axis = axis
         self.draggedID = itemID
@@ -515,6 +533,7 @@ package struct SubscriptionReorderSessionKernel: Sendable {
         if phase == .arming {
             pointer = nextPointer
             if SubscriptionReorderPolicy.shouldCancelArming(start: startPointer, current: nextPointer) {
+                currentSessionWasInterrupted = true
                 resetToIdle()
             }
             return
@@ -629,6 +648,9 @@ package struct SubscriptionReorderSessionKernel: Sendable {
         resolvePostCommitRects: ((SubscriptionReorderCommitIntent) -> (landedRect: CGRect, afterRectsByID: [String: CGRect])?)? = nil
     ) -> SubscriptionReorderCommitIntent? {
         if phase == .arming {
+            if cancelled {
+                currentSessionWasInterrupted = true
+            }
             resetToIdle()
             return nil
         }
@@ -742,12 +764,16 @@ package struct SubscriptionReorderSessionKernel: Sendable {
 
     /// 立即中止全部在途状态并归零 (用于 Esc / 失焦 / 面板关闭 / 销毁).
     package mutating func cancel() {
+        if phase == .arming {
+            currentSessionWasInterrupted = true
+        }
         resetToIdle()
     }
 
     // MARK: 内部物理步进
 
     private mutating func activateLiftOut(now: TimeInterval) {
+        currentSessionEnteredDragging = true
         phase = .dragging
         let initX = Double(pointer.x - grabOffset.x)
         let initY = Double(pointer.y - grabOffset.y)

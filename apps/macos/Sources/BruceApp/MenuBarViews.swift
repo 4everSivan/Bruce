@@ -668,9 +668,10 @@ struct MenuBarDashboardView: View {
         let displacement = stackReorderEngine.displacement(for: rawID)
         let cardShape = RoundedRectangle(cornerRadius: theme.cardRadius, style: .continuous)
 
+        let cardSpaceName = stackReorderRegistry.coordinateSpaceName
         renderCard(cardID, panel: panel, isFloatingPreview: false)
-            .onGeometryChange(for: CGSize.self, of: { $0.size }) { size in
-                stackReorderRegistry.updateCardSize(size, for: cardID)
+            .onGeometryChange(for: CGRect.self, of: { $0.frame(in: .named(cardSpaceName)) }) { rect in
+                stackReorderRegistry.updateCardFrame(rect, for: cardID)
             }
             .saturation(isGhost ? 0.32 : 1)
             .opacity(isGhost ? theme.dragMotion.ghostContentOpacity : (isHidden ? 0 : 1))

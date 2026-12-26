@@ -20,6 +20,7 @@ final class DashboardStackReorderGeometryRegistry: ObservableObject {
     var hasAttachedAnchor: Bool { anchorView != nil }
 
     private var cardSizes: [DashboardCardID: CGSize] = [:]
+    private var cardFrames: [DashboardCardID: CGRect] = [:]
     private var headerHeights: [DashboardCardID: CGFloat] = [:]
     private var stackListRect: CGRect = .zero
     private var controlRects: [UUID: CGRect] = [:]
@@ -79,6 +80,12 @@ final class DashboardStackReorderGeometryRegistry: ObservableObject {
         cardSizes[cardID] = size
     }
 
+    func updateCardFrame(_ frame: CGRect, for cardID: DashboardCardID) {
+        guard frame.width > 0, frame.height > 0 else { return }
+        cardFrames[cardID] = frame
+        cardSizes[cardID] = frame.size
+    }
+
     func updateHeaderHeight(_ height: CGFloat, for cardID: DashboardCardID) {
         guard height > 0 else { return }
         headerHeights[cardID] = height
@@ -89,6 +96,8 @@ final class DashboardStackReorderGeometryRegistry: ObservableObject {
     }
 
     /// 计算当前可见顶层卡片的冻结基准矩形与卡栈容器矩形.
+    /// 优先走纯布局计算；在折叠/展开 0.30s 过渡帧中若子项与容器测量存在瞬时 >0.5pt 相位差，
+    /// 自动回退至各卡未经位移变换的实测 `cardFrames`，确保点击命中零失效 (C295).
     func itemRects(
         cardIDs: [DashboardCardID]
     ) -> (rects: [CGRect], listRect: CGRect)? {
@@ -99,15 +108,24 @@ final class DashboardStackReorderGeometryRegistry: ObservableObject {
                 rawSizes[cardID.rawValue] = size
             }
         }
-        guard let rects = SubscriptionReorderLayout.itemRects(
+        if let rects = SubscriptionReorderLayout.itemRects(
             itemIDs: cardIDs.map(\.rawValue),
             sizes: rawSizes,
             listRect: stackListRect,
             axis: .vertical
-        ) else {
+        ) {
+            return (rects, stackListRect)
+        }
+        let measured = cardIDs.compactMap { cardFrames[$0] }
+        guard measured.count == cardIDs.count,
+              measured.allSatisfy({ $0.width > 0 && $0.height > 0 })
+        else {
             return nil
         }
-        return (rects, stackListRect)
+        let fallbackListRect = stackListRect.width > 0 && stackListRect.height > 0
+            ? stackListRect
+            : measured.dropFirst().reduce(measured[0]) { $0.union($1) }
+        return (measured, fallbackListRect)
     }
 
     /// 由未经位移变换的卡片基准矩形与标题行自然高度推导标题行命中带.
@@ -127,12 +145,12 @@ final class DashboardStackReorderGeometryRegistry: ObservableObject {
 
     // MARK: 交互控件排除区
 
-    func updateControlRect(_ rect: CGRect, token: UUID) {
+    func updateControlRect(_ rect: CGRect, token: UUID, expansion: CGFloat = 2) {
         guard rect.width > 0, rect.height > 0 else {
             controlRects.removeValue(forKey: token)
             return
         }
-        controlRects[token] = rect.insetBy(dx: -2, dy: -2)
+        controlRects[token] = expansion > 0 ? rect.insetBy(dx: -expansion, dy: -expansion) : rect
     }
 
     func removeControlRect(token: UUID) {
@@ -172,6 +190,7 @@ private struct DashboardStackReorderHeaderModifier: ViewModifier {
 
 private struct DashboardStackReorderExcludeControlModifier: ViewModifier {
     let isActive: Bool
+    let expansion: CGFloat
     @Environment(\.dashboardStackReorderRegistry) private var registry
     @State private var token = UUID()
 
@@ -182,7 +201,7 @@ private struct DashboardStackReorderExcludeControlModifier: ViewModifier {
                 isActive ? proxy.frame(in: .named(spaceName)) : .zero
             }) { rect in
                 if isActive {
-                    registry?.updateControlRect(rect, token: token)
+                    registry?.updateControlRect(rect, token: token, expansion: expansion)
                 } else {
                     registry?.removeControlRect(token: token)
                 }
@@ -204,9 +223,9 @@ extension View {
         modifier(DashboardStackReorderHeaderModifier(cardID: cardID))
     }
 
-    /// 标记收起态卡片内的独立操作控件 (如告警行「去设置 / 重试」)，点击时交还控件不触发外层拖拽.
-    func dashboardStackReorderExcludeControl(isActive: Bool = true) -> some View {
-        modifier(DashboardStackReorderExcludeControlModifier(isActive: isActive))
+    /// 标记卡片内的独立操作控件或内层托管区，点击时交还控件不触发外层拖拽 (`expansion` 默认外扩 2pt，托管区传 0 避免边界缝隙).
+    func dashboardStackReorderExcludeControl(isActive: Bool = true, expansion: CGFloat = 2) -> some View {
+        modifier(DashboardStackReorderExcludeControlModifier(isActive: isActive, expansion: expansion))
     }
 }
 
@@ -296,7 +315,7 @@ struct DashboardStackReorderInteractionHost: NSViewRepresentable {
             let cardID: DashboardCardID
             let startPoint: CGPoint
             let startTime: TimeInterval
-            let startedArming: Bool
+            let armingSessionID: UInt64?
             var didExceedMovement: Bool = false
         }
 
@@ -498,7 +517,7 @@ struct DashboardStackReorderInteractionHost: NSViewRepresentable {
                     cardID: hit.cardID,
                     startPoint: point,
                     startTime: timestamp,
-                    startedArming: false
+                    armingSessionID: nil
                 )
                 return false
 
@@ -545,7 +564,7 @@ struct DashboardStackReorderInteractionHost: NSViewRepresentable {
                     cardID: hit.cardID,
                     startPoint: point,
                     startTime: timestamp,
-                    startedArming: true
+                    armingSessionID: engine.currentSessionID
                 )
                 return true
             }
@@ -565,20 +584,22 @@ struct DashboardStackReorderInteractionHost: NSViewRepresentable {
             clickCandidate = nil
             let elapsed = timestamp - candidate.startTime
 
-            if candidate.startedArming {
-                // 仅当蓄力仍未升级到拖拽、未因超距/Esc 取消、且满足 <220ms ∧ ≤6pt 短点时切换收放；
-                // 220~299ms 中途松手取消蓄力时只安全取消蓄力，绝不误触发展开/收起。
-                let didEnterDrag = engine.phase != .arming
+            if let armingSessionID = candidate.armingSessionID {
+                // C295: 经 sessionID 判定本次按下是否始终处于纯粹蓄力态（免疫 AppKit LIFO 监视器顺序竞态）；
+                // 仅在未升级拖拽、未被超距/Esc 中止、且满足 <280ms ∧ ≤8pt 短点时切换收放。
+                let stayedPureArming = engine.didSessionStayPureArming(sessionID: armingSessionID)
                 guard SubscriptionReorderPolicy.isQuickClick(
                     elapsed: elapsed,
                     start: candidate.startPoint,
                     end: point,
-                    didEnterDrag: didEnterDrag,
+                    didEnterDrag: !stayedPureArming,
                     didExceedMovement: candidate.didExceedMovement
                 ) else {
                     return false
                 }
-                engine.endDrag(cancelled: true)
+                if engine.phase == .arming {
+                    engine.endDrag(cancelled: true)
+                }
                 configuration.onHeaderQuickClick(candidate.cardID)
                 return true
             }

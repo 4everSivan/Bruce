@@ -2352,15 +2352,19 @@ struct NativeLifecycleHarness {
         )
 
         let stackInteraction = try source("Sources/BruceApp/DashboardStackReorderInteraction.swift")
+        let subInteraction = try source("Sources/BruceApp/SubscriptionReorderInteraction.swift")
         try expect(
             stackInteraction.contains("view.visibleRect")
                 && stackInteraction.contains("SubscriptionReorderPolicy.stackPointerAction(")
                 && stackInteraction.contains("SubscriptionReorderPolicy.isQuickClick(")
+                && stackInteraction.contains("engine.didSessionStayPureArming(")
+                && subInteraction.contains("engine.didSessionStayPureArming(")
+                && menuBar.contains("stackReorderRegistry.updateCardFrame(")
                 && stackInteraction.contains("SubscriptionReorderPolicy.reorderedCardOrder(")
                 && stackInteraction.contains("SubscriptionReorderLayout.reorderedRects(")
                 && !stackInteraction.contains(".repeatForever(")
                 && !stackInteraction.contains("Timer("),
-            "C295: DashboardStackReorderInteraction 必须具备 ScrollView visibleRect 视口裁切门控、短点/长按裁决与零循环动画"
+            "C295: DashboardStackReorderInteraction 与 SubscriptionReorderInteraction 必须具备视口裁切门控、sessionID 短点防 LIFO 竞态、实测帧回退与零循环动画"
         )
 
         let hero = try source("Sources/BruceApp/Views/UsageHeroCard.swift")

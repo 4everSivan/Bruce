@@ -18,6 +18,7 @@ final class SubscriptionReorderGeometryRegistry: ObservableObject {
     private weak var anchorView: NSView?
     var hasAttachedAnchor: Bool { anchorView != nil }
     private var verticalSizes: [String: CGSize] = [:]
+    private var verticalFrames: [String: CGRect] = [:]
     private var horizontalSizes: [String: CGSize] = [:]
     private var verticalListRect: CGRect = .zero
     private var horizontalListRect: CGRect = .zero
@@ -73,6 +74,12 @@ final class SubscriptionReorderGeometryRegistry: ObservableObject {
         verticalSizes[id] = size
     }
 
+    func updateVerticalFrame(_ frame: CGRect, for id: String) {
+        guard frame.width > 0, frame.height > 0 else { return }
+        verticalFrames[id] = frame
+        verticalSizes[id] = frame.size
+    }
+
     func updateHorizontalSize(_ size: CGSize, for id: String) {
         horizontalSizes[id] = size
     }
@@ -92,13 +99,22 @@ final class SubscriptionReorderGeometryRegistry: ObservableObject {
     ) -> (rects: [CGRect], listRect: CGRect)? {
         switch axis {
         case .vertical:
-            guard let rects = SubscriptionReorderLayout.itemRects(
+            if let rects = SubscriptionReorderLayout.itemRects(
                 itemIDs: itemIDs,
                 sizes: verticalSizes,
                 listRect: verticalListRect,
                 axis: .vertical
-            ) else { return nil }
-            return (rects, verticalListRect)
+            ) {
+                return (rects, verticalListRect)
+            }
+            let measured = itemIDs.compactMap { verticalFrames[$0] }
+            guard measured.count == itemIDs.count,
+                  measured.allSatisfy({ $0.width > 0 && $0.height > 0 })
+            else { return nil }
+            let fallbackListRect = verticalListRect.width > 0 && verticalListRect.height > 0
+                ? verticalListRect
+                : measured.dropFirst().reduce(measured[0]) { $0.union($1) }
+            return (measured, fallbackListRect)
         case .horizontal:
             guard let rects = SubscriptionReorderLayout.itemRects(
                 itemIDs: itemIDs,
@@ -266,6 +282,7 @@ struct SubscriptionReorderInteractionHost: NSViewRepresentable {
         private struct MiniClickCandidate {
             let startPoint: CGPoint
             let startTime: TimeInterval
+            let armingSessionID: UInt64
             var didExceedMovement: Bool = false
         }
         private var miniClickCandidate: MiniClickCandidate?
@@ -488,7 +505,8 @@ struct SubscriptionReorderInteractionHost: NSViewRepresentable {
                 || (axis == .horizontal && configuration.isCollapsed) {
                 miniClickCandidate = MiniClickCandidate(
                     startPoint: point,
-                    startTime: timestamp
+                    startTime: timestamp,
+                    armingSessionID: engine.currentSessionID
                 )
             } else {
                 miniClickCandidate = nil
@@ -504,19 +522,21 @@ struct SubscriptionReorderInteractionHost: NSViewRepresentable {
                 return false
             }
             let elapsed = timestamp - candidate.startTime
-            // C295: 仅在蓄力尚未进入拖拽、未因超距取消且满足 <220ms ∧ ≤6pt 短点时收缩订阅卡；
-            // 220~299ms 取消长按或完成 ≥300ms 拖拽排序时绝不误触收缩。
-            let didEnterDrag = engine.phase != .arming
+            // C295: 经 sessionID 判定本次按下是否始终处于纯粹蓄力态（免疫 AppKit LIFO 监视器顺序竞态）；
+            // 仅在未升级拖拽、未因超距/Esc 取消且满足 <280ms ∧ ≤8pt 短点时收缩订阅卡。
+            let stayedPureArming = engine.didSessionStayPureArming(sessionID: candidate.armingSessionID)
             guard SubscriptionReorderPolicy.isQuickClick(
                 elapsed: elapsed,
                 start: candidate.startPoint,
                 end: point,
-                didEnterDrag: didEnterDrag,
+                didEnterDrag: !stayedPureArming,
                 didExceedMovement: candidate.didExceedMovement
             ) else {
                 return false
             }
-            engine.endDrag(cancelled: true)
+            if engine.phase == .arming {
+                engine.endDrag(cancelled: true)
+            }
             configuration.onMiniQuickClick()
             return true
         }

@@ -66,22 +66,22 @@ package struct SubscriptionReorderSpringParameters: Equatable, Sendable {
 package enum SubscriptionReorderPolicy: Sendable {
     // MARK: 交互与物理常量 (C283 定稿参数，与 local/subscription-card-polish-demo.html 一致)
 
-    /// 长按蓄力总时长 (秒): 360ms = 140ms 点击静默宽限 + 220ms 顶部进度条 0%→100% 平滑推进 (C295).
-    package static let longPressDuration: TimeInterval = 0.36
-    /// 蓄力视觉显现前的点击静默宽限期 (秒): 140ms，常规鼠标短点 (~60–140ms) 在此期间完成释放，
+    /// 长按蓄力总时长 (秒): 420ms = 180ms 点击静默宽限 + 240ms 顶部进度条 0%→100% 平滑推进 (C295).
+    package static let longPressDuration: TimeInterval = 0.42
+    /// 蓄力视觉显现前的点击静默宽限期 (秒): 180ms，常规鼠标/触控板点击在此期间完成释放，
     /// 不显示顶部蓄力进度条、微沉缩放与抓手光标，彻底消除点击卡片时的闪烁噪点 (C295).
-    package static let armVisualRevealDelay: TimeInterval = 0.14
+    package static let armVisualRevealDelay: TimeInterval = 0.18
     /// 蓄力走满 100% 后的满格确认微闪停顿 (秒): 55ms (motionSuppressed 时跳过).
     package static let armHoldDuration: TimeInterval = 0.055
     /// 满宽蓄力条左右两端淡入淡出羽化占比 (12%，消除圆角与直线间硬缺口).
     package static let armEdgeFadeFraction: Double = 0.12
     /// 蓄力期取消位移阈值 (pt): 指针移动严格大于 8pt 即取消蓄力，避免与滚动/短点冲突.
     package static let armCancelMovementThreshold: CGFloat = 8.0
-    /// 点击卡片展开/收起的短点时长上限 (秒): 200ms，与 140ms 静默期衔接并与 360ms 长按留足缓冲，
-    /// 避免用户看到蓄力条推进后中途松手取消拖拽时误触发卡片展开/收起 (C295).
-    package static let quickClickMaxDuration: TimeInterval = 0.20
-    /// 点击卡片展开/收起允许的最大指针位移 (pt): 6pt，严于拖拽取消阈值，防拖滑误触 (C295).
-    package static let quickClickMaxMovement: CGFloat = 6.0
+    /// 点击卡片展开/收起的短点时长上限 (秒): 280ms，覆盖常规及从容鼠标/触控板点击，
+    /// 并与 420ms 长按留出 140ms 中途取消缓冲，避免看到进度条推进后松手取消拖拽时误触发收放 (C295).
+    package static let quickClickMaxDuration: TimeInterval = 0.28
+    /// 点击卡片展开/收起允许的最大指针位移 (pt): 8pt，与蓄力取消阈值一致，消除 6~8pt 死区 (C295).
+    package static let quickClickMaxMovement: CGFloat = 8.0
     /// 纵向卡片蓄力微沉缩放比例 / 满格确认微压比例.
     package static let armScaleVertical: CGFloat = 0.984
     package static let armHoldScaleVertical: CGFloat = 0.980
@@ -474,8 +474,8 @@ package enum SubscriptionReorderPolicy: Sendable {
 
     /// 判定一次按下→抬起是否构成有效短点（展开/收起卡片），严格隔离长按蓄力中止与拖滑 (C295):
     /// - 从未进入拖拽态、蓄力期间未超距移出；
-    /// - 按住时长在 `0 ..< quickClickMaxDuration (220ms)` 区间内；
-    /// - 指针直线位移 `≤ quickClickMaxMovement (6pt)`。
+    /// - 按住时长在 `0 ..< quickClickMaxDuration (280ms)` 区间内；
+    /// - 指针直线位移 `≤ quickClickMaxMovement (8pt)`。
     package static func isQuickClick(
         elapsed: TimeInterval,
         start: CGPoint,
