@@ -21,7 +21,8 @@
       "design_doc": "docs/devel/design/04-设置中心与价格校准交互.md",
       "changes": [
         "C280",
-        "C281"
+        "C281",
+        "C293"
       ]
     },
     "WindowsCompat": {
@@ -216,6 +217,14 @@
       "branch": "quota_alert_modal_redesign",
       "file": "docs/devel/change/C292.json",
       "topic": "MenuBarIndicator"
+    },
+    "C293": {
+      "status": "closed",
+      "title": "macOS 设置页「通用」2×2 Bento 布局重设计与「授权与隐私」收拢去噪",
+      "version": "0.21.0",
+      "branch": "redesign_settings_layout",
+      "file": "docs/devel/change/C293.json",
+      "topic": "PricingEngine"
     }
   }
 }

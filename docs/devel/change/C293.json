@@ -1,0 +1,152 @@
+{
+  "$schema": "adflow-change-card-v1",
+  "id": "C293",
+  "title": "macOS 设置页「通用」2×2 Bento 布局重设计与「授权与隐私」收拢去噪",
+  "version": "0.21.0",
+  "created": "2026-12-26",
+  "type": "Enhancement",
+  "status": "closed",
+  "branch": "redesign_settings_layout",
+  "is_hotfix": false,
+  "handoff": {
+    "tested": {
+      "snapshot": "8c5d6dae2df44d3373a951fafb91cee4579841f32d13fd875e1d0a85c41ba4a6",
+      "run_id": "local-20261226-113902",
+      "checks": "b399d8631ccfa03095c02fc9870d66e692359c6bee9917be44279be9f5445984",
+      "head": "f547841b9bdb47d6fb99da8bdad85befc09834b9"
+    },
+    "next_action": "同步 verified 后回写 design/04 与 CHANGELOG，提交并收口 closed，随后快进合入本地 main",
+    "blockers": [],
+    "unverified": [
+      "macOS Bruce.app 安装态深/浅色真机目检（用户已确认直接合入本地主分支，记为已知缺口）"
+    ],
+    "ruled_out": [
+      "变基对齐最新 main (8d1559d8 / T60+C292) 未引入冲突或回归 — 变基后全量 verify-local.sh Exit 0，apps/win 零改动"
+    ],
+    "pending_decisions": [],
+    "checkpoint": {
+      "branch": "redesign_settings_layout",
+      "head": "f547841b9bdb47d6fb99da8bdad85befc09834b9",
+      "snapshot": "8c5d6dae2df44d3373a951fafb91cee4579841f32d13fd875e1d0a85c41ba4a6"
+    },
+    "retired_run_ids": [
+      "local-20261226-113500"
+    ],
+    "accepted": "9f656e3549ff22cf71ddd89e5240880aab562d2ab718a367c31663985393f700"
+  },
+  "target": {
+    "module": "macOS 设置中心（BruceAppCore 分类枚举与引导文案；BruceApp 通用页 2×2 Bento 网格、菜单栏指标卡片、快捷键录制胶囊与授权隐私收拢卡）",
+    "design_doc": "docs/devel/design/04-设置中心与价格校准交互.md",
+    "design_topic": "PricingEngine",
+    "design_version": {
+      "commit": "992288595579e50e1bfd50bb791bea75bd131bc1",
+      "date": "2026-12-25"
+    }
+  },
+  "implements": [
+    "design/04 规则 7（通用页配置项分组）与规则 8/9/10（凭据存储静默态、按钮统一规格、刷新间隔预设与自定义）",
+    "design/04 规则 12（设置中心文案消噪：避免不必要的次要标签和描述，让布局自己说明）",
+    "design/10 §3.2（首次引导文案同步：设置 → 通用 → 授权与隐私）"
+  ],
+  "related": [
+    {
+      "id": "C281",
+      "reason": "延续设置中心文案消噪规则，进一步剔除通用页冗余次要标签、副标题与重复序号"
+    },
+    {
+      "id": "C288",
+      "reason": "延续 macOS 设置中心空间重构思路，将单列稀疏页面升级为紧凑对齐的模块化工作区"
+    }
+  ],
+  "why": "现行 macOS 设置中心「通用」页在 775pt 宽画布中采用单列全宽堆叠，左右控件跨度超 500pt、大面积留白且纵向溢屏；同时「授权与隐私」仅含 1 张配置卡却独占侧栏第 6 项，而同属安全隐私的「凭据存储」「外部 CLI 来源」散落在通用页。本卡将 macOS 通用页重设计为对称 50/50、按行等高的 2×2 Bento 网格（外观 / 菜单栏 + 运行与快捷键 / 授权与隐私），将原独立「授权与隐私」页收拢进通用页使侧栏从 7 项精简为 6 项，并按「让布局自己说明」原则清除冗余次要标签与二级弹窗。",
+  "not_doing": [
+    "不改动 Windows 端设置页布局、分类列表与文案（沿用 2026-12-24 仅做 macOS 端约定）",
+    "不改动 Rust Collector 采集逻辑、OnboardingConfiguration 持久化字段与凭据 0600 落盘契约",
+    "不改动菜单栏仪表盘外观主题渲染及模型用量/请求日志/模型计费/订阅服务/维护五页内容"
+  ],
+  "changes": [
+    {
+      "scope": "macOS 设置侧栏分类收敛（7 项 → 6 项）",
+      "before": "SettingsCategory 包含独立的 .consent（「授权与隐私」）项，侧栏共 7 项，该页仅含 1 张授权卡片",
+      "after": "移除 SettingsCategory.consent 独立分类，侧栏收敛为 6 项（通用 / 模型用量 / 请求日志 / 模型计费 / 订阅服务 / 维护）；WelcomeOnboardingPresentation.step1ConsentBody 同步指向「设置 → 通用 → 授权与隐私」",
+      "impact": "BruceAppCore.SettingsCategory、SettingsView 侧栏与欢迎引导 Step 1 文案"
+    },
+    {
+      "scope": "macOS 通用页 50/50 严密对齐 2×2 Bento 网格与去噪重设计",
+      "before": "单列 775pt 全宽堆叠（外观+刷新+自启+凭据+CLI 主卡 + 全局快捷键卡 + 菜单栏指标卡），存在大段横向留白、多处重复副标题与纵向滚动",
+      "after": "重构为对称 50/50 按行等高 2×2 Bento 网格（1000×680 一屏零滚动）：上排等高（292pt）为「外观」（4 格微缩主题选卡 + 配色模式 + 界面动效 + 2 格线框布局卡）与「菜单栏」（模拟预览条 + 仅显示图标开关 + 无序号拖拽已选列表 + 下方「+」待选胶囊，标题行右端显示 N/3 计数，纯图标时预览区平滑延展保持底排零位移）；下排严格 4×43pt 等高贯通分隔线为「运行与快捷键」（刷新间隔按需提示订阅≥3分、开机自启动保留乐观回退反馈、交互式快捷键录制胶囊、键帽内联配对 ⌘1 用量/⌘2 订阅/⌘3 Agent）与「授权与隐私」（模型用量开关、凭据存储遵循 C154 静默态、外部 CLI 来源升级为 Claude/Grok 内联切换胶囊免弹窗、底栏状态点 + 按需 ⓘ 授权范围弹层 + 撤销/确认授权按钮）",
+      "impact": "SettingsView+GeneralPane、SettingsView+MenuBarMetrics、GlobalHotkeyRecorder、SettingsView+ConsentPane（退役）"
+    }
+  ],
+  "design": {
+    "modified": true,
+    "rule_diff": {
+      "before": "design/04 规则 7/12 与 design/10 §3.2：macOS 通用页采用单列四段堆叠，保留独立「授权与隐私」侧栏页、外部 CLI 弹窗管理及常驻副标题",
+      "after": "design/04 规则 7/12 与 design/10 §3.2（macOS）：移除独立「授权与隐私」侧栏分类（7 → 6 项）并收拢入通用页右下卡；通用页升级为对称 50/50 按行等高 2×2 Bento 网格（外观 / 菜单栏 + 运行与快捷键 / 授权与隐私），外部 CLI 升级为行内切换胶囊、全局快捷键升级为交互式录制胶囊、授权范围收进 ⓘ 按需弹层，全面清除非必要次要标签与副标题（Windows 保持原状）"
+    }
+  },
+  "verification": {
+    "result": true,
+    "run_id": "local-20261226-113902",
+    "user_quote": "合并到本地主分支",
+    "signoff": "antigravity",
+    "signoff_run_id": "local-20261226-113902",
+    "checks": [
+      {
+        "item": "全量测试",
+        "true_if": "zsh scripts/verify-local.sh 全部通过（Exit 0），含本卡更新的分类数量、文案消噪与乐观回退等回归测试",
+        "false_if": "存在任何构建、单测、clippy 或门禁脚本失败",
+        "evidence": "2026-12-26 变基对齐最新 main (8d1559d8) 后在提交 f547841b 执行 zsh scripts/verify-local.sh（日志 local/C293-verify-rebased.log）返回 Exit 0：Python 资产门禁 7 项自检通过、fixture 54 文件零敏感项、Windows 前端与冒烟通过、Rust collector/policy-ffi 全绿、Swift 构建及全部 21 个 XCTest Harness 通过、变更总账一致 (cards=17)、顶层 Node 契约单测 44/44 通过",
+        "result": true
+      },
+      {
+        "rule": "design/04 规则 12 & 侧栏收敛",
+        "item": "macOS 侧栏分类收敛为 6 项且通用页去噪契约受单测守护",
+        "true_if": "SettingsWindowMetricsHarness 断言 SettingsCategory.allCases 为 6 项且不含 consent，tests/unit/u_settings_copy.test.mjs 通过且 Windows 设置源码未改动",
+        "false_if": "侧栏仍残留独立授权页、文案断言失败或误改 apps/win",
+        "evidence": "变基结果提交 f547841b 实测：SettingsWindowMetrics tests passed: 8（断言 SettingsCategory.allCases 为 6 项且不含独立「授权与隐私」，WelcomeCopy.step1ConsentBody 同步指向「设置 → 通用 → 授权与隐私」）；UT-settings_copy-001~006 全绿（含新增 UT-settings_copy-006 守护 2×2 Bento 标题与去噪断言）；git diff main -- apps/win 为空（local/C293-verify-rebased.log）",
+        "result": true
+      },
+      {
+        "rule": "T50 / C154 / C160 / C287 既有交互契约保持",
+        "item": "相邻功能与核心边界保持无损（全主题可选、凭据存储静默态与弹窗、刷新间隔自定义提交与防初焦、乐观开关抖动重试、菜单栏指标拖拽与 1–3 项约束、授权切换与撤销）",
+        "true_if": "NativeLifecycleHarness 及 BruceOnboardingCoreHarness 全部通过，所有既有交互入口和持久化行为不变",
+        "false_if": "任一既有约束退化或持久化/门禁测试失败",
+        "evidence": "变基结果提交 f547841b 实测：Native lifecycle tests passed: 35（含 T50 全主题入口守卫与 C287/C291 通用页 optimisticRowFeedback 守卫）；BruceOnboardingCore tests passed: 189；PanelViewModel tests passed: 78（local/C293-verify-rebased.log）",
+        "result": true
+      },
+      {
+        "item": "macOS 真机构建与视觉/对齐复核",
+        "true_if": "构建并启动 Bruce.app，在深/浅色下核验通用页 2×2 卡片顶边/底边/分隔线对齐、纯图标切换零跳动、快捷键录制、外部 CLI 内联开关及授权 ⓘ 弹层无挤压错位",
+        "false_if": "构建失败、界面遮挡错位或未完成真机确认（若用户接受跳过则记为已知缺口）",
+        "evidence": "自动化构建（swift build）与 21 个 XCTest Harness 在 f547841b 全绿，尚未执行 build-test-app.sh --install 打包安装至 /Applications/Bruce.app 进行真机目检；用户 2026-12-26 明确指令「合并到本地主分支」。",
+        "result": false,
+        "gap": "未执行 build-test-app.sh --install 打包安装与真机 Bruce.app 深/浅色目检；用户 2026-12-26 明确指令「合并到本地主分支」，知情接受该缺口并直接合入。"
+      }
+    ]
+  },
+  "sync": {
+    "design_pinned": true,
+    "commit": "cf4ccdfbdc29d044e50fc546ec1dfc15096da1b2",
+    "tag": ""
+  },
+  "seal": {
+    "contract": 1,
+    "status": "closed",
+    "at": "2026-12-26",
+    "rejections": 0,
+    "digest": "0d6f971f6f525c79456308f211331741dd29e833c8a60bff804ee2983188d852"
+  },
+  "gate": {
+    "tool": "adflow-verify",
+    "version": "1.11.0",
+    "ran_at": "2026-12-26",
+    "exit_code": 0,
+    "from_status": "verified",
+    "target_status": "closed",
+    "signed_quote": "合并到本地主分支",
+    "signed_rejection_count": 0,
+    "input_digest": "e57e502a52f0b48f205f636c35cbf33f2759b4163585ddc3812c2504b4c53a1b",
+    "snapshot": "13e37480615830dc0f7f1a01b73a8cca51d2dd9608ba82e0534394cac030e537"
+  }
+}
