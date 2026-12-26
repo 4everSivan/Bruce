@@ -236,7 +236,7 @@
       "file": "docs/devel/change/C294.json"
     },
     "C295": {
-      "status": "in_progress",
+      "status": "closed",
       "title": "macOS 纵向级联收起态重构、同款长按浮出排序与四主题 Token 底纹",
       "version": "0.21.0",
       "branch": "adjust_vertical_cascade_collapse",

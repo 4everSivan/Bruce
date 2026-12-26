@@ -5,7 +5,7 @@
   "version": "0.21.0",
   "created": "2026-12-26",
   "type": "Enhancement",
-  "status": "in_progress",
+  "status": "closed",
   "branch": "adjust_vertical_cascade_collapse",
   "is_hotfix": false,
   "rejections": [
@@ -17,37 +17,35 @@
   ],
   "handoff": {
     "tested": {
-      "snapshot": "b99e5e3cc85fa2407817049f999b123b49ada938613b137f4a5b14ed78eeb20e",
-      "run_id": "local-20261226-214304",
-      "checks": "d9745ad7ba9db6b98be1e9fda6fadddd6cfb9d18b6347b9f5b6c042bf70f5726",
-      "head": "2326e27385eed6e9b1e74bb763476616719ece4a"
+      "snapshot": "073b6254d43a12857aff8f3cca52f3861503cd190e85d7f407f6ea7105b03865",
+      "run_id": "local-20261226-220449",
+      "checks": "49e4e5f9fa93bfad375af5cdc0f5915a152a443a1c0db4353a1129b725ed02af",
+      "head": "f3d890c5f0e8a99a77e1ff1a47c398cb6f5a91ec"
     },
-    "next_action": "请用户在已重启的 /Applications/Bruce.app (PID 38046) 中复核本次三项改进：① Token 卡全部字段数据刷新时的原位计数/高光微抬与热力图变更格过渡；② 原生（0.5pt 光学微格）/ 石墨（0.5pt 水平阳极微纹）/ 松绿（和纸亚麻微织纹）三套精调材质底纹质感；③ 顶部 Bruce 最右侧已移除运行中 Agent 描述；确认通过后推进 C295 verified → 回写 design/03 与 CHANGELOG → closed 并按授权合入 main",
+    "next_action": "同步 C295 至 verified → 回写 design/03、CHANGELOG 与 future.md → 同步 closed → 合并至本地 main 并全量验证、清理工作区/分支/缓存并推送",
     "blockers": [],
-    "unverified": [
-      "macOS 真机 Bruce.app 四套主题 × 深/浅视觉、Token 全字段数据更新动效与精调材质底纹复核（最新版已打包安装并运行于 PID 38046，等待用户目视与交互验收）"
-    ],
+    "unverified": [],
     "ruled_out": [
-      "直接使用 .contentTransition(.numericText) 既触碰 C233 看板守卫，又无法平滑适配 Nothing 4×4 方形小数点与 theme.number 自定义字距 — 已采用与 C283 同源的 @MainActor Animatable 单调递增步进引擎，覆盖 Hero/费用/环比省费/四格细分/半年汇总/月度卡片及热力图同日变更格，零首帧伪入场、零 Timer、零 repeatForever",
-      "原生十字+角落蓝光斑、石墨 45° 斜纹、松绿同心雷达弧+绿光斑视觉偏噪且具模板感 — 已全面替换为 0.5pt 光学微格 / 0.5pt 水平阳极微纹 / 交错和纸亚麻微织纹三套克制材质底纹 + 极淡顶部垂向微光与左右缘羽化，零角落光斑",
-      "Stack 顶栏右侧 running agents 文案在 MenuBarViews 与 WelcomeLivePreviewCanvas 两处并存 — 已同步移除两处渲染，同时保留 WelcomeOnboardingPresentation.runningAgentCount 数据字段与单测不破坏回归"
+      "AppKit 本地事件监视器按 LIFO 派发，engine.beginArming 注册的 localPointerMonitor 在 leftMouseUp 时早于交互宿主触发并把 engine.phase 从 .arming 归回 .idle，导致 engine.phase != .arming 恒为 true 而静默吞掉全部收起卡、标题行及展开订阅行的点击 — 已在内核引入单调递增 sessionID 与 didSessionStayPureArming(sessionID:) 彻底免疫派发顺序竞态",
+      "折叠/展开 0.30s 动画帧中子卡尺寸与卡栈容器高度存在瞬时 >0.5pt 相位差导致 itemRects 返回 nil 漏击 — 已补充未经变换的实测 cardFrames/verticalFrames 自动回退",
+      "200ms/6pt 点击门槛偏严且与 8pt 取消阈值间存在 6~8pt 死区，同时外层排除订阅列表默认外扩 2pt 制造 2pt 边界缝隙 — 已调优至 180ms 静默 / 280ms 8pt 点击 / 420ms 长按并设订阅列表交接 expansion=0"
     ],
-    "pending_decisions": [
-      "等待用户实机验收 /Applications/Bruce.app (PID 38046) 并确认是否推进 C295 收口与合入本地 main"
-    ],
+    "pending_decisions": [],
     "checkpoint": {
       "branch": "adjust_vertical_cascade_collapse",
-      "head": "2326e27385eed6e9b1e74bb763476616719ece4a",
-      "snapshot": "b99e5e3cc85fa2407817049f999b123b49ada938613b137f4a5b14ed78eeb20e"
+      "head": "f3d890c5f0e8a99a77e1ff1a47c398cb6f5a91ec",
+      "snapshot": "073b6254d43a12857aff8f3cca52f3861503cd190e85d7f407f6ea7105b03865"
     },
     "retired_run_ids": [
       "local-20261226-134103",
       "local-20261226-134625",
       "local-20261226-205411",
       "local-20261226-210734",
-      "local-20261226-212359"
+      "local-20261226-212359",
+      "local-20261226-214304",
+      "local-20261226-215657"
     ],
-    "accepted": "efc56c3485384a777a237497850a391bccc873bbdd32d3e847477997dd783c65"
+    "accepted": "729878d9c6c5e9568c49f3ba58b3ab5d044d6597e9af1d5f8459a8d26d333b29"
   },
   "target": {
     "module": "apps/macos（BruceGlassSurfaceCore 四主题 Token 底纹枚举与固定 sRGB 色值；BruceAppCore 订阅前 2 项收起策略、短窗口标签与顶层卡片排序/双层触发门控策略；BruceApp UsageHeroCard/SubscriptionCard/PanelCardContainer/MenuBarViews/DashboardStackReorderInteraction；PanelViewModelHarness/DashboardGlassSurfaceHarness/NativeLifecycleHarness）",
@@ -122,17 +120,17 @@
     }
   },
   "verification": {
-    "result": null,
-    "run_id": "local-20261226-215657",
-    "user_quote": "",
-    "signoff": "",
-    "signoff_run_id": "",
+    "result": true,
+    "run_id": "local-20261226-220449",
+    "user_quote": "确认验收，合并到本地主分支，然后清理分支、工作区和打包构建产生的临时文件和缓存，最后全部推送",
+    "signoff": "user",
+    "signoff_run_id": "local-20261226-220449",
     "checks": [
       {
         "item": "全量本地验证 scripts/verify-local.sh",
         "true_if": "zsh scripts/verify-local.sh 退出码为 0，Rust / fixture / Swift build / 全部 20 个 XCTest Harness 与 Node 契约测试全部通过，含本卡新增全部单测与源码守卫",
         "false_if": "任一构建、单测、lint 或门禁校验失败",
-        "evidence": "在分支 adjust_vertical_cascade_collapse 上执行 zsh scripts/verify-local.sh (run_id=local-20261226-215657) 退出码 0：Python 资产门禁 7 项自检+11 项白名单、54 份 fixture 扫描、Windows 前端冒烟、Rust fmt/test/clippy、20 个 macOS XCTest Harness（含 DashboardGlassSurfaceHarness 16/16、PanelViewModelHarness 78/78 含 UsageMetricAnimatorCases 与 LIFO sessionID 竞态单测、NativeLifecycleHarness 38/38、BruceOnboardingCoreHarness 189/189）、变更总账一致 (cards=20)、Widget 性能 5/5 与 Node 顶层契约测试 44/44 全部通过",
+        "evidence": "在分支 adjust_vertical_cascade_collapse 上执行 zsh scripts/verify-local.sh (run_id=local-20261226-220449) 退出码 0：Python 资产门禁 7 项自检+11 项白名单、54 份 fixture 扫描、Windows 前端冒烟、Rust fmt/test/clippy、20 个 macOS XCTest Harness（含 DashboardGlassSurfaceHarness 16/16、PanelViewModelHarness 78/78 含 UsageMetricAnimatorCases 与 LIFO sessionID 竞态单测、NativeLifecycleHarness 38/38、BruceOnboardingCoreHarness 189/189）、变更总账一致 (cards=20)、Widget 性能 5/5 与 Node 顶层契约测试 44/44 全部通过",
         "result": true
       },
       {
@@ -140,7 +138,7 @@
         "item": "四主题精调材质底纹令牌、Token 全字段原位更新动效与顶栏去噪单测及守卫",
         "true_if": "DashboardGlassSurfaceHarness 断言四套主题 heroBackdrop 互不相同（.dotGrid/.opticalHairlineGrid/.brushedMicroRules/.washiLinenWeave）、Nothing 保持 .dotGrid、三套新主题 glow alpha <= 0.10 且石墨纯中性灰、全为固定 sRGB；PanelViewModelHarness UsageMetricAnimatorCases 完整验证 token/金额/命中率/有符号环比解析与插值、占位淡切防从 0 伪计数及热力图同日变更格精确识别；NativeLifecycleHarness 断言 UsageHeroCard 零主题名分支、零 .repeatForever(/Timer(、接入 @MainActor Animatable 原位更新且 C233 退变动效守卫通过，并确认 MenuBarViews 与 WelcomeLivePreviewCanvas 已移除顶栏运行中 Agent 描述",
         "false_if": "存在底纹重复、石墨彩噪、系统语义色泄漏、视图主题名分支、循环动效回流、或顶栏残留运行中 Agent 描述",
-        "evidence": "run_id=local-20261226-215657 实测 DashboardGlassSurfaceHarness 16/16 通过（验证 .dotGrid/.opticalHairlineGrid/.brushedMicroRules/.washiLinenWeave、glow alpha <= 0.10、石墨纯中性灰与 fixed sRGB）；PanelViewModelHarness 78/78 通过（UsageMetricAnimatorCases 7 项全绿）；NativeLifecycleHarness 38/38 通过（decorativeDashboardMotionStaysRemoved、dashboardViews 零主题名分支、UsageHeroCard @MainActor Animatable + changedHeatmapCellIndices 守卫及 MenuBarViews/WelcomeLivePreviewCanvas 顶栏去噪守卫全绿）",
+        "evidence": "run_id=local-20261226-220449 实测 DashboardGlassSurfaceHarness 16/16 通过（验证 .dotGrid/.opticalHairlineGrid/.brushedMicroRules/.washiLinenWeave、glow alpha <= 0.10、石墨纯中性灰与 fixed sRGB）；PanelViewModelHarness 78/78 通过（UsageMetricAnimatorCases 7 项全绿）；NativeLifecycleHarness 38/38 通过（decorativeDashboardMotionStaysRemoved、dashboardViews 零主题名分支、UsageHeroCard @MainActor Animatable + changedHeatmapCellIndices 守卫及 MenuBarViews/WelcomeLivePreviewCanvas 顶栏去噪守卫全绿）",
         "result": true
       },
       {
@@ -148,7 +146,7 @@
         "item": "方案 A 收起态今日真实活跃 Top-2 选取、展开恢复用户排序、标题行 3 图标堆叠与 20/13/42 原样式单测",
         "true_if": "PanelViewModelHarness 完整覆盖 SubscriptionCardPolicy.collapsedSelection 今日三信号选取（实时短窗 >0、当日额度差分 TodayQuotaDeltaState 含跨日归零与余额扣减、当日 Agent/模型归属 todayLocalTokens、今日未用 Ollama 月额 88% 不抢占、展开恢复用户原序与最多 3 堆叠徽章 +N）；NativeLifecycleHarness 守卫 CollapsibleCardHeader Color.clear 右对齐且收起态三卡箭头常显、SubscriptionCard 独立 collapsedBody/expandedBody 交换壳与 CollapsedStackedBrandBadges .destinationOut 镂空、20/13/42 段数、原窗口标签与同行重置时间无 footerText/shortWindowLabel 残留",
         "false_if": "今日未用月/周额服务被误选、展开未恢复用户排序、Token 箭头未贴右缘、堆叠图标超出 3 个或仍残留 10 格/短窗标签/底置重置时间",
-        "evidence": "run_id=local-20261226-215657 实测 PanelViewModelHarness 78/78 通过（SubscriptionCardPolicyCases 覆盖短窗实时消耗、今日未用 Ollama 88% 月额排除、TodayQuotaDeltaState 88%→90% 增量与 DeepSeek 余额扣减及跨日归零、todayLocalTokens 逐模型前缀优先与 agentId 兜底、多账号分账新鲜度、hidden 保持用户原序与 3 堆叠图标 +N 溢出）；NativeLifecycleHarness 38/38 锁定 CollapsibleCardHeader Color.clear 右对齐与收起态常显箭头、SubscriptionCard 独立交换壳与 CollapsedStackedBrandBadges .destinationOut 镂空、halfSegments=20/thirdSegments=13/fullSegments=42、compactWindowLabel、CellSuffix 同行重置时间且无 footerText/shortWindowLabel 残留",
+        "evidence": "run_id=local-20261226-220449 实测 PanelViewModelHarness 78/78 通过（SubscriptionCardPolicyCases 覆盖短窗实时消耗、今日未用 Ollama 88% 月额排除、TodayQuotaDeltaState 88%→90% 增量与 DeepSeek 余额扣减及跨日归零、todayLocalTokens 逐模型前缀优先与 agentId 兜底、多账号分账新鲜度、hidden 保持用户原序与 3 堆叠图标 +N 溢出）；NativeLifecycleHarness 38/38 锁定 CollapsibleCardHeader Color.clear 右对齐与收起态常显箭头、SubscriptionCard 独立交换壳与 CollapsedStackedBrandBadges .destinationOut 镂空、halfSegments=20/thirdSegments=13/fullSegments=42、compactWindowLabel、CellSuffix 同行重置时间且无 footerText/shortWindowLabel 残留",
         "result": true
       },
       {
@@ -156,45 +154,48 @@
         "item": "纵向级联整卡无闪烁可靠点击展开/收缩、顶卡 120Hz 排序持久化与双层手势防误触单测",
         "true_if": "PanelViewModelHarness 验证 reorderedCardOrder 保留隐藏卡槽位并持久化至 AppModel.setCardOrder、180ms 点击静默宽限期（0..<180ms 不显现蓄力进度条/缩放/抓手光标，180~420ms 进度条 0→100% 推进 + 55ms 满格确认）、isQuickClick (<280ms ∧ ≤8pt ∧ 未进入拖拽/超距)、didSessionStayPureArming(sessionID:) 免疫 LIFO 监视器顺序竞态（纯蓄力抬手归回 idle 后仍判为短点，超距/Esc/升拖拽/旧会话号返回 false）、stackPointerAction 全表裁决与 shouldAllowInnerSubscriptionReorder 双层隔离；源码守卫确认退役 DashboardDragHandle/DashboardCardDropDelegate、双宿主接入 didSessionStayPureArming 与 cardFrames 实测帧回退、且四张卡内全部交互控件登记排除区",
         "false_if": "旧拖拽柄未清理、LIFO 监视器竞态吞掉点击、短点闪烁顶部蓄力进度条、整卡短点与长按蓄力中止产生误触或双触发、或订阅收起态仍允许内层排序",
-        "evidence": "run_id=local-20261226-215657 实测 PanelViewModelHarness 78/78 通过（SubscriptionReorderPolicyCases 覆盖 180ms 静默宽限期零进度条/零缩放/pointingHand、300ms 推进、420ms+55ms 浮出、280ms/8pt isQuickClick 边界、LIFO 先收口 idle 下 didSessionStayPureArming=true 及超距/Esc/升拖拽/旧会话=false、stackPointerAction 全表裁决、无损合并与双层隔离，AppModel.setCardOrder 重启恢复持久化通过）；NativeLifecycleHarness 38/38 通过（锁定 kernel.isArmVisuallyActive 门控、双宿主 engine.didSessionStayPureArming、stackReorderRegistry.updateCardFrame、visibleRect 视口裁切门控与全部卡内按钮排除区）",
+        "evidence": "run_id=local-20261226-220449 实测 PanelViewModelHarness 78/78 通过（SubscriptionReorderPolicyCases 覆盖 180ms 静默宽限期零进度条/零缩放/pointingHand、300ms 推进、420ms+55ms 浮出、280ms/8pt isQuickClick 边界、LIFO 先收口 idle 下 didSessionStayPureArming=true 及超距/Esc/升拖拽/旧会话=false、stackPointerAction 全表裁决、无损合并与双层隔离，AppModel.setCardOrder 重启恢复持久化通过）；NativeLifecycleHarness 38/38 通过（锁定 kernel.isArmVisuallyActive 门控、双宿主 engine.didSessionStayPureArming、stackReorderRegistry.updateCardFrame、visibleRect 视口裁切门控与全部卡内按钮排除区）",
         "result": true
       },
       {
         "item": "相邻功能回归：Tab 模式、展开态订阅内层排序与 Agent 卡 T60 收起摘要",
         "true_if": "既有 SubscriptionReorderPolicy、PanelParityHarness、DashboardGlassSurfaceHarness（含 Nothing 基线）与 NativeLifecycleHarness 全部通过，行为与改动前一致",
         "false_if": "Tab 模式、展开态订阅拖拽、Nothing 基线色值或 Agent 收起摘要出现回归",
-        "evidence": "run_id=local-20261226-215657 实测 PanelParityHarness valid/partial/empty/workbench 双端对拍全部通过；DashboardGlassSurfaceHarness nothingKeepsShippedValues 通过；NativeLifecycleHarness agentUsageCardRedesignGuards、welcomeOnboardingRedesignVariantBGuards 与 subscriptionReorderDashboardIntegrationGuards 全部通过",
+        "evidence": "run_id=local-20261226-220449 实测 PanelParityHarness valid/partial/empty/workbench 双端对拍全部通过；DashboardGlassSurfaceHarness nothingKeepsShippedValues 通过；NativeLifecycleHarness agentUsageCardRedesignGuards、welcomeOnboardingRedesignVariantBGuards 与 subscriptionReorderDashboardIntegrationGuards 全部通过",
         "result": true
       },
       {
         "item": "macOS 真机 Bruce.app 四套主题 × 深/浅视觉、Token 数据更新动效与点击/拖拽手感复核",
         "true_if": "在真实 macOS 面板中验证任意卡片（收起态/展开态、标题行/箭头/非控件正文及展开态订阅行）短点均稳定触发展开与收起且不闪进度条、长按 420ms 浮出排序丝滑无冲突、Token 卡全字段数据刷新动效与三套精调材质底纹及顶部去噪均符合预期",
         "false_if": "存在真机点击失效、视觉瑕疵、动效卡顿或未完成真机目检",
-        "evidence": "已从分支 adjust_vertical_cascade_collapse 执行 zsh scripts/build-test-app.sh --install（Exit 0，含 Collector install/upgrade/rollback/cache rebuild smoke 通过），diff -rq 与 local/dist/Bruce.app 一致，codesign --verify --deep --strict 通过（arm64，BruceApp SHA256 d87c5d9bf980200e848b586dc3e065cd4ea616dea576d574115bc185fbf92ec9），停止旧实例 PID 38046 并重启为 PID 46270，凭据 credentials.json 0600 保持原样；尚待用户在真机界面目视与交互复核。",
-        "gap": "最新版 /Applications/Bruce.app（PID 46270）已安装运行就绪，尚待用户在真机菜单栏看板中复核点击卡片（收起态/展开态/标题行/订阅行）均稳定灵敏触发展开与收起、长按排序无冲突以及 Token 动效/材质底纹与顶栏去噪效果，确认后推进 C295 收口。",
-        "result": false
+        "evidence": "已从分支 adjust_vertical_cascade_collapse 执行 zsh scripts/build-test-app.sh --install（Exit 0，含 Collector install/upgrade/rollback/cache rebuild smoke 通过），diff -rq 与 local/dist/Bruce.app 一致，codesign --verify --deep --strict 通过（arm64，BruceApp SHA256 d87c5d9bf980200e848b586dc3e065cd4ea616dea576d574115bc185fbf92ec9），停止旧实例 PID 38046 并重启为 PID 46270，凭据 credentials.json 0600 保持原样；用户已在真机 /Applications/Bruce.app（PID 46270）中实测并明确确认验收。",
+        "result": true
       }
     ]
   },
   "sync": {
-    "design_pinned": false,
-    "commit": "",
+    "design_pinned": true,
+    "commit": "bdea651a2f69a1a004653ce5eeea3d6dcce24bdc",
     "tag": ""
   },
   "seal": {
-    "contract": 1
+    "contract": 1,
+    "status": "closed",
+    "at": "2026-12-26",
+    "rejections": 1,
+    "digest": "2933e1749fd08171d141cf30fd2d1cf1c84afb555db9db08c87b26608c098dd6"
   },
   "gate": {
     "tool": "adflow-verify",
     "version": "1.11.0",
     "ran_at": "2026-12-26",
     "exit_code": 0,
+    "rejection_count": 1,
     "from_status": "verified",
     "target_status": "closed",
-    "signed_quote": "合入到主分支",
-    "signed_rejection_count": 0,
-    "input_digest": "332e3abfccc38ac747ccbc963008cb953466dc2c99e25c13cd33ec7d04d9d381",
-    "snapshot": "e654d29d29f80aede9327cae607fa2432bd2e837f462bb9e35fb82ebf345a828"
-  },
-  "owner": "antigravity"
+    "signed_quote": "确认验收，合并到本地主分支，然后清理分支、工作区和打包构建产生的临时文件和缓存，最后全部推送",
+    "signed_rejection_count": 1,
+    "input_digest": "c2f4e1aa666706c0c29d1a11a47e5c647ed1b56d14b7e00f6876a4ecad837021",
+    "snapshot": "0bd4a024826b654eda27af584266af29dcaf448d5699ae88d4fd4633ccd073db"
+  }
 }
