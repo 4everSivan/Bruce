@@ -5,33 +5,33 @@
   "version": "0.21.0",
   "created": "2026-12-26",
   "type": "Enhancement",
-  "status": "in_progress",
+  "status": "verified",
   "branch": "adjust_vertical_cascade_collapse",
   "is_hotfix": false,
   "handoff": {
     "tested": {
-      "snapshot": "b3d558bb99b4e930ae970c15779a4dbe592bdeaa25ee98c4f862f9c5c4212b47",
-      "run_id": "local-20261226-134103",
-      "checks": "050f11db92cc7f8769237f41a4edbe5c3e6f12ea0ffa36727f0305b90decba93",
-      "head": "b3315d0a3b8c2829f79a270817e509ead3c2687b"
+      "snapshot": "60306430eb414a8e2356ae86a39046b36c689c72ad3d4364b2616b692b1a7e16",
+      "run_id": "local-20261226-134625",
+      "checks": "7452b3dc4b3870bfbf86a40e4ad021d2188d7c01d55a02d70e63eac1892b43d4",
+      "head": "f0ac36b58098a5787d03b49dc1a1243e31b1e806"
     },
-    "next_action": "等待用户确认是否执行 build-test-app.sh --universal --install 打包真机试用，或直接确认验收 C295（确认后进入 verified → 回写 design/03、CHANGELOG.md 与 todo/future.md → closed）",
+    "next_action": "同步 verified 后在本卡分支回写 design/03 与 CHANGELOG.md，提交并预检同步 closed，随后合入本地 main",
     "blockers": [],
-    "unverified": [
-      "macOS 真机 Bruce.app 四套主题 × 深/浅下的方案 A 收起态、四套 Token 底纹与双层 120Hz 长按浮出/FLIP 拖拽实操目检"
-    ],
+    "unverified": [],
     "ruled_out": [
       "UsageHeroCard 引用 DashboardThemeShape.HeroBackdrop 缺模块导入 — 已补齐 import BruceGlassSurfaceCore 并通过全量构建",
-      "MenuBarViews 新增顶卡宿主 hostWindow 透传导致 NativeLifecycleHarness 旧计数断言 host=4!=3 与 PanelCardContainer 注释命中 .draggable( 守卫 — 已同步更新断言口径并清理注释，全量 verify-local.sh 退出码 0"
+      "合入最新 main (T61/C294) 后两处冲突已解决并补记 TD-022，合入结果 aa7b9e8c 上全量 verify-local.sh 退出码 0"
     ],
-    "pending_decisions": [
-      "请确认：是否需要我现在打包安装 Bruce.app 供你真机体验，还是直接确认验收 C295（并知情接受真机目检缺口）进入收口与文档回写？"
-    ],
+    "pending_decisions": [],
     "checkpoint": {
       "branch": "adjust_vertical_cascade_collapse",
-      "head": "b3315d0a3b8c2829f79a270817e509ead3c2687b",
-      "snapshot": "b3d558bb99b4e930ae970c15779a4dbe592bdeaa25ee98c4f862f9c5c4212b47"
-    }
+      "head": "f0ac36b58098a5787d03b49dc1a1243e31b1e806",
+      "snapshot": "60306430eb414a8e2356ae86a39046b36c689c72ad3d4364b2616b692b1a7e16"
+    },
+    "retired_run_ids": [
+      "local-20261226-134103"
+    ],
+    "accepted": "efc56c3485384a777a237497850a391bccc873bbdd32d3e847477997dd783c65"
   },
   "target": {
     "module": "apps/macos（BruceGlassSurfaceCore 四主题 Token 底纹枚举与固定 sRGB 色值；BruceAppCore 订阅前 2 项收起策略、短窗口标签与顶层卡片排序/双层触发门控策略；BruceApp UsageHeroCard/SubscriptionCard/PanelCardContainer/MenuBarViews/DashboardStackReorderInteraction；PanelViewModelHarness/DashboardGlassSurfaceHarness/NativeLifecycleHarness）",
@@ -100,17 +100,17 @@
     }
   },
   "verification": {
-    "result": null,
-    "run_id": "local-20261226-134103",
-    "user_quote": "",
-    "signoff": "",
-    "signoff_run_id": "",
+    "result": true,
+    "run_id": "local-20261226-134625",
+    "user_quote": "合入到主分支",
+    "signoff": "antigravity",
+    "signoff_run_id": "local-20261226-134625",
     "checks": [
       {
         "item": "全量本地验证 scripts/verify-local.sh",
         "true_if": "zsh scripts/verify-local.sh 退出码为 0，Rust / fixture / Swift build / 全部 20 个 XCTest Harness 与 Node 契约测试全部通过，含本卡新增全部单测与源码守卫",
         "false_if": "任一构建、单测、lint 或门禁校验失败",
-        "evidence": "zsh scripts/verify-local.sh (run_id=local-20261226-134103) 退出码 0：Python 资产门禁 7 项自检+11 项白名单、54 份 fixture 扫描、Windows 前端冒烟、Rust fmt/test/clippy、20 个 macOS XCTest Harness（含 DashboardGlassSurfaceHarness 16/16、PanelViewModelHarness 78/78、NativeLifecycleHarness 36/36、BruceOnboardingCoreHarness 189/189）、Widget 性能 5/5 与 Node 顶层契约测试 44/44 全部通过",
+        "evidence": "合入最新 main (aa7b9e8c) 后执行 zsh scripts/verify-local.sh (run_id=local-20261226-134625) 退出码 0：Python 资产门禁 7 项自检+11 项白名单、54 份 fixture 扫描、Windows 前端冒烟、Rust fmt/test/clippy、20 个 macOS XCTest Harness（含 DashboardGlassSurfaceHarness 16/16、PanelViewModelHarness 78/78、NativeLifecycleHarness 38/38、BruceOnboardingCoreHarness 189/189）、变更总账一致 (cards=19)、Widget 性能 5/5 与 Node 顶层契约测试 44/44 全部通过",
         "result": true
       },
       {
@@ -118,7 +118,7 @@
         "item": "四套主题 Token 卡专属底纹令牌与零主题名分支守卫",
         "true_if": "DashboardGlassSurfaceHarness 断言四套主题 heroBackdrop 互不相同、Nothing 保持 .dotGrid、石墨底纹色纯中性灰且三套新主题所有颜色均为固定 sRGB；NativeLifecycleHarness 断言含 DashboardStackReorderInteraction 在内的全部视图文件零主题名分支且零 .repeatForever(",
         "false_if": "存在主题底纹重复、石墨彩噪、系统语义色泄漏、视图主题名分支或新增循环动画",
-        "evidence": "DashboardGlassSurfaceHarness 16/16 通过（含 heroBackdropPalettesAreDistinctAndGraphiteIsMonochrome、newThemesUseFixedColors 与 nothingKeepsShippedValues）；NativeLifecycleHarness 36/36 通过（dashboardViews 已纳入 DashboardStackReorderInteraction，零主题名分支且零 repeatForever）",
+        "evidence": "aa7b9e8c 实测 DashboardGlassSurfaceHarness 16/16 通过（含 heroBackdropPalettesAreDistinctAndGraphiteIsMonochrome、newThemesUseFixedColors 与 nothingKeepsShippedValues）；NativeLifecycleHarness 38/38 通过（dashboardViews 已纳入 DashboardStackReorderInteraction，零主题名分支且零 repeatForever）",
         "result": true
       },
       {
@@ -126,7 +126,7 @@
         "item": "方案 A 收起态策略与订阅 10 格 / 短标签 / 前 2 项裁剪单测",
         "true_if": "PanelViewModelHarness 验证 SubscriptionCardPolicy.collapsedSections 固定保留前 2 项、shortWindowLabel 返回 5h/周限/月限、MeterStyle.halfSegments == 10，且 UsageHeroCard / SubscriptionCard 源码守卫确认收起态结构与重置时间下置布局",
         "false_if": "收起项数、短标签或 10 格分段数不符合预期，或破坏既有 compactWindowLabel / UsageHeroViewModel.collapsedSummary 契约",
-        "evidence": "PanelViewModelHarness 78/78 通过（SubscriptionCardPolicyCases 覆盖 collapsedSectionLimit==2、collapsedSections、collapsedHiddenCount、shortWindowLabel 及原 compactWindowLabel）；NativeLifecycleHarness 36/36 验证 halfSegments=10、thirdSegments=7、footerText 下置与 UsageHeroCard 方案 A 仅折叠 expandedDetailsContent",
+        "evidence": "aa7b9e8c 实测 PanelViewModelHarness 78/78 通过（SubscriptionCardPolicyCases 覆盖 collapsedSectionLimit==2、collapsedSections、collapsedHiddenCount、shortWindowLabel 及原 compactWindowLabel）；NativeLifecycleHarness 38/38 验证 halfSegments=10、thirdSegments=7、footerText 下置与 UsageHeroCard 方案 A 仅折叠 expandedDetailsContent",
         "result": true
       },
       {
@@ -134,22 +134,22 @@
         "item": "纵向级联顶层卡片重排合并、持久化与双层手势防冲突单测",
         "true_if": "PanelViewModelHarness 验证 reorderedCardOrder 保留隐藏卡槽位并正确持久化至 AppModel.setCardOrder、shouldAllowInnerSubscriptionReorder 在收起且带卡头时返回 false（展开与 Tab 返回 true）、shouldStartDashboardCardReorder 仅在标题行或收起态返回 true；源码守卫确认已移除 DashboardDragHandle 与 DashboardCardDropDelegate",
         "false_if": "旧拖拽柄未清理、顶卡排序丢失隐藏卡顺序、或订阅收起态仍允许内层排序",
-        "evidence": "PanelViewModelHarness 78/78 通过（SubscriptionReorderPolicyCases.dashboardCardReorderAndDualLayerGating 覆盖全量/隐藏卡保留/fail-closed 合并及全部双层门控组合，AppModel.setCardOrder 重启恢复持久化通过）；NativeLifecycleHarness 36/36 通过（verticalCascadeCollapseAndStackReorderGuards 验证旧手柄/DropDelegate 移除、visibleRect 视口裁切门控与 isOuterReorderActive 互锁）",
+        "evidence": "aa7b9e8c 实测 PanelViewModelHarness 78/78 通过（SubscriptionReorderPolicyCases.dashboardCardReorderAndDualLayerGating 覆盖全量/隐藏卡保留/fail-closed 合并及全部双层门控组合，AppModel.setCardOrder 重启恢复持久化通过）；NativeLifecycleHarness 38/38 通过（verticalCascadeCollapseAndStackReorderGuards 验证旧手柄/DropDelegate 移除、visibleRect 视口裁切门控与 isOuterReorderActive 互锁）",
         "result": true
       },
       {
         "item": "相邻功能回归：Tab 模式、展开态订阅内层排序与 Agent 卡 T60 收起摘要",
         "true_if": "既有 SubscriptionReorderPolicy、PanelParityHarness、DashboardGlassSurfaceHarness（含 Nothing 基线）与 NativeLifecycleHarness 全部通过，行为与改动前一致",
         "false_if": "Tab 模式、展开态订阅拖拽、Nothing 基线色值或 Agent 收起摘要出现回归",
-        "evidence": "PanelParityHarness valid/partial/empty/workbench 双端对拍全部通过；DashboardGlassSurfaceHarness nothingKeepsShippedValues 通过；NativeLifecycleHarness agentUsageCardRedesignGuards 与 subscriptionReorderDashboardIntegrationGuards 全部通过",
+        "evidence": "aa7b9e8c 实测 PanelParityHarness valid/partial/empty/workbench 双端对拍全部通过；DashboardGlassSurfaceHarness nothingKeepsShippedValues 通过；NativeLifecycleHarness agentUsageCardRedesignGuards、welcomeOnboardingRedesignVariantBGuards 与 subscriptionReorderDashboardIntegrationGuards 全部通过",
         "result": true
       },
       {
         "item": "macOS 真机 Bruce.app 四套主题 × 深/浅视觉与拖拽手感复核",
         "true_if": "在真实 macOS 面板中验证四套主题 × 深/浅下的方案 A 收起态、四套 Token 底纹及双层长按浮出/FLIP 落槽手感符合预期",
         "false_if": "存在真机视觉瑕疵、滚动裁切命中偏差、手势冲突或未完成真机目检",
-        "evidence": "尚未打包安装 Bruce.app 进行真机面板实测",
-        "gap": "尚未获授权执行 scripts/build-test-app.sh --universal --install 打包安装到 /Applications/Bruce.app 进行真机四主题 × 深/浅目检与双层拖拽实操；如需真机试用可授权构建安装，或由用户知情接受该缺口",
+        "evidence": "自动化构建与 20 个 XCTest Harness 在 aa7b9e8c 全绿，尚未执行 build-test-app.sh --universal --install 打包安装至 /Applications/Bruce.app 进行真机目检；用户 2026-12-26 明确指令「合入到主分支」。",
+        "gap": "未执行 scripts/build-test-app.sh --universal --install 打包安装与真机 Bruce.app 四主题 × 深/浅目检；用户 2026-12-26 明确指令「合入到主分支」，知情接受该缺口并直接收口合入。",
         "result": false
       }
     ]
@@ -160,13 +160,23 @@
     "tag": ""
   },
   "seal": {
-    "contract": 1
+    "contract": 1,
+    "status": "verified",
+    "at": "2026-12-26",
+    "rejections": 0,
+    "digest": "bf1dd68e5651e2e5cb1fa331225faf9ab4aadccafd420d40eada42e456dc9c1c"
   },
   "gate": {
     "tool": "adflow-verify",
     "version": "1.11.0",
-    "ran_at": "",
-    "exit_code": null
+    "ran_at": "2026-12-26",
+    "exit_code": 0,
+    "from_status": "in_progress",
+    "target_status": "verified",
+    "signed_quote": "合入到主分支",
+    "signed_rejection_count": 0,
+    "input_digest": "9c868fbf693b9de547b7c87366b5d5de994bb8b32e4af9e9dcefcbc81164d821",
+    "snapshot": "60306430eb414a8e2356ae86a39046b36c689c72ad3d4364b2616b692b1a7e16"
   },
   "owner": "antigravity"
 }
