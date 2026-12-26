@@ -241,6 +241,12 @@
       "tasks": [
         "T60"
       ]
+    },
+    "M31-首次启动欢迎与引导向导重构": {
+      "status": "pending",
+      "tasks": [
+        "T61"
+      ]
     }
   },
   "topics": {
@@ -278,7 +284,9 @@
     },
     "FirstLaunchWelcome": {
       "design_doc": "docs/devel/design/10-首次启动欢迎与引导向导.md",
-      "tasks": []
+      "tasks": [
+        "T61"
+      ]
     },
     "NetworkEgressCountry": {
       "design_doc": "docs/devel/design/11-网络出口国家校验.md",
@@ -616,6 +624,16 @@
       "file": "docs/devel/task/T60.json",
       "topic": "MenuBarIndicator",
       "milestone": "M30-Agent用量卡重设计",
+      "depends_on": []
+    },
+    "T61": {
+      "status": "completed",
+      "title": "macOS 首次启动欢迎与引导向导重构（方案 B 极简去噪版）",
+      "version": "0.21.0",
+      "branch": "refactor_welcome_onboarding",
+      "file": "docs/devel/task/T61.json",
+      "topic": "FirstLaunchWelcome",
+      "milestone": "M31-首次启动欢迎与引导向导重构",
       "depends_on": []
     }
   }

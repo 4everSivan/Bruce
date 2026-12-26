@@ -1,0 +1,231 @@
+{
+  "$schema": "adflow-task-card-v1",
+  "id": "T61",
+  "title": "macOS 首次启动欢迎与引导向导重构（方案 B 极简去噪版）",
+  "version": "0.21.0",
+  "created": "2026-12-26",
+  "milestone": "M31-首次启动欢迎与引导向导重构",
+  "status": "completed",
+  "branch": "refactor_welcome_onboarding",
+  "depends_on": [],
+  "handoff": {
+    "tested": {
+      "snapshot": "e9cb4bd4aabe2d0ad03124bc11a29e73a71139bd290e850551520985d43c29a2",
+      "run_id": "local-20261226-1253",
+      "checks": "cd1e6923fcc4a78ca9fcbbdc7258e941c246d466f9313aa0b0f2a270eac369a5",
+      "head": "61328d82b968861f19ff8e312d5b2f1d9beecf11"
+    },
+    "next_action": "按用户指令记录动效版真机沙盒已知缺口、收口 T61、快进合入本地 main、重新打包安装 Bruce.app 并清理工作区与分支",
+    "blockers": [],
+    "unverified": [
+      "真机 macOS Bruce.app 动效补充版欢迎窗尚未在沙盒目视确认（已知缺口，用户知情接受并指令直接合入、重新打包与清理工作区）"
+    ],
+    "ruled_out": [
+      "Step 2 沿用 onOpenProviderSettings 跳出关闭欢迎窗会导致无法回到 Step 3 及漏写 welcomeCompletedVersion — 已彻底移除跳出回调，改为左栏 WelcomeInlineProviderForm 原地复用 SubscriptionProviderConfigCatalog",
+      "MenuBarOrbitGauge 直接声明 Animatable 在 Swift 6.2 会触发 #ConformanceIsolation 错误 — 已按 SubscriptionProviderSectionView.swift 既有惯例改为 @MainActor Animatable",
+      "WelcomeStaggeredSourceRow 在 onChange(of: revealEpoch) 中同步重置 revealed=false 并立即触发 withAnimation 会被 SwiftUI 合并导致重扫无动效 — 已改为让出 16ms 一帧后再触发阶梯揭示并管理 Task 生命周期"
+    ],
+    "pending_decisions": [],
+    "checkpoint": {
+      "branch": "refactor_welcome_onboarding",
+      "head": "61328d82b968861f19ff8e312d5b2f1d9beecf11",
+      "snapshot": "e9cb4bd4aabe2d0ad03124bc11a29e73a71139bd290e850551520985d43c29a2"
+    },
+    "retired_run_ids": [
+      "local-20261226-1217",
+      "local-20261226-1247"
+    ]
+  },
+  "target": {
+    "module": "apps/macos（BruceAppCore 欢迎探针聚合与预览模型；BruceApp WelcomeWindowController / WelcomeOnboardingView / WelcomeLivePreviewCanvas / WelcomeInlineProviderForm / MenuBarOrbitGauge；NativeLifecycleHarness）",
+    "design_doc": "docs/devel/design/10-首次启动欢迎与引导向导.md",
+    "design_topic": "FirstLaunchWelcome",
+    "design_version": {
+      "commit": "8d1559d8725df2844c7424014352e2d37cc58c3b",
+      "date": "2026-12-26"
+    }
+  },
+  "implements": [
+    "design/10 R1 首次启动判定、配置持久化与存量用户平滑免打扰（零破坏）",
+    "design/10 R7.1 双屏 840×540 容器与极简去噪布局",
+    "design/10 R7.2 Step 1 探针归一化（Antigravity CLI/IDE 聚合）与单列路径探测卡片",
+    "design/10 R7.3 Step 2 本机凭据快导与左栏原地配置 12 家服务商不断流",
+    "design/10 R7.4 Step 3 四主题视觉选卡、配色模式、单轨星规与四行单行常驻偏好",
+    "design/10 R7.5 右侧静默 380pt 实景活体看板（直接复用 Bruce 真实看板组件与 ThemeSpec）"
+  ],
+  "related": [
+    {
+      "id": "T50",
+      "reason": "四套看板主题引擎与零主题名分支契约"
+    },
+    {
+      "id": "T55",
+      "reason": "右侧活体预览复用的现行 UsageHeroCard 规格"
+    },
+    {
+      "id": "T60",
+      "reason": "右侧活体预览复用的现行 HourlyLineCard 规格"
+    }
+  ],
+  "goal": "按用户 2026-12-26 定稿的「方案 B · 极简去噪版」彻底重构 macOS 首次启动欢迎/引导向导：将容器升级为 840×540 双屏（左控制 396pt + 右静默活体 380pt 实景看板 444pt），Step 1 保留单列路径探测卡片并聚合 Antigravity CLI/IDE 双根修复误标，Step 2 改为左栏原地配置全部 12 家服务商消除跳出设置页断流并保留 C287 失败回滚抖动，Step 3 接入系统/浅色/深色配色、四主题色板可视化选卡、C183 单轨星规菜单栏预览与四行单行偏好，右侧直接复用真实 Bruce 看板组件实时联动且零重复造主题轮子。",
+  "not_doing": [
+    "不修改 WelcomeGate 与 tests/fixtures/welcome-onboarding-parity/cases.json 双端对拍契约（保持存量用户免打扰与 Windows 测试零破坏）",
+    "不修改 Windows 端 apps/win/src/settings-welcome.js，双端差异已登记于 docs/devel/todo/future.md TD-021",
+    "不修改 core/collector 或 OnboardingConfiguration 磁盘配置格式，不新增设置页常驻重开入口"
+  ],
+  "prototype": "local/welcome-onboarding-redesign/variant-b-v2.jsx",
+  "decisions": [
+    {
+      "decision": "仅重构 macOS 端，保持全新安装触发且存量老用户静默免打扰，Windows 差异记入 TD-021",
+      "date": "2026-12-26"
+    },
+    {
+      "decision": "选定方案 B · 极简去噪版（840×540 左控右实景活体看板）：Step 1 保留单列路径探测卡片样式，其余步骤与右侧预览去除不必要次要标签与描述，右侧 1:1 匹配真实 macOS 看板样式",
+      "date": "2026-12-26"
+    }
+  ],
+  "tasks": [
+    {
+      "id": "T61-1",
+      "title": "欢迎向导探针归一化与表现层纯函数模型",
+      "capability": "在 BruceAppCore 新增纯函数探针归一化器（合并 Antigravity CLI/IDE 双根、保留真实扫描态不伪造可用项、提供标准展示元数据与默认/展开列表切片）及右侧活体预览状态构建器，保持 WelcomeCopy 与 WelcomeOnboardingPresentation 对拍契约兼容",
+      "rules": [
+        "design/10 R1",
+        "design/10 R7.2"
+      ],
+      "done": true
+    },
+    {
+      "id": "T61-2",
+      "title": "macOS 840×540 双屏欢迎容器与 Step 1/2/3 极简左栏实现",
+      "capability": "重构 WelcomeWindowController（840×540）与 WelcomeOnboardingView 左栏（396pt）：轻量化三步切换器；Step 1 单列路径探测卡片（含 Antigravity CLI·IDE 聚合与全部展开/重扫）+ 静默隐私行；Step 2 本机快导（保留 optimisticRowFeedback）+ 12 家服务商 3 列网格 + 左栏原地连接表单（覆盖 API Key / AK-SK / Zhipu 站点 / 本地 CLI / Codex 设备码 / Grok Bot PKCE）；Step 3 配色模式 + 2×2 四主题真实色板缩略卡 + 四行单行偏好",
+      "rules": [
+        "design/10 R7.1",
+        "design/10 R7.2",
+        "design/10 R7.3",
+        "design/10 R7.4"
+      ],
+      "done": true
+    },
+    {
+      "id": "T61-3",
+      "title": "右侧静默 380pt 实景活体看板与单轨星规菜单栏预览",
+      "capability": "抽取共用 C183 单轨星规图标组件供设置页与欢迎页共用；实现右侧 444pt 静默 macOS 预览画布（通栏仿真菜单栏 + 实宽 380pt 真实 PanelCardContainer / UsageHeroCard / SubscriptionCard / HourlyLineCard / ThemeSpec，支持四主题 × 深浅色 × 级联/单卡三图标页签实时联动，零主题名分支）",
+      "rules": [
+        "design/10 R7.1",
+        "design/10 R7.4",
+        "design/10 R7.5"
+      ],
+      "done": true
+    },
+    {
+      "id": "T61-4",
+      "title": "单元/源码守卫测试与全量 verify-local.sh 回归",
+      "capability": "在 NativeLifecycleHarness 补齐探针聚合单测与 R7 源码守卫（840×540、无跳出关闭断流、12 家服务原地配置、零主题名分支、复用真实看板组件与单轨星规、保留 optimisticRowFeedback 与 WelcomeParityFixture 全绿），并通过 zsh scripts/verify-local.sh 全量门禁",
+      "rules": [
+        "design/10 R1",
+        "design/10 R7.1",
+        "design/10 R7.2",
+        "design/10 R7.3",
+        "design/10 R7.4",
+        "design/10 R7.5"
+      ],
+      "done": true
+    }
+  ],
+  "acceptance": {
+    "result": true,
+    "run_id": "local-20261226-1253",
+    "user_quote": "合并到本地主分支，重新打包，清理掉工作区",
+    "signoff": "sivan (AI代签)",
+    "signoff_run_id": "local-20261226-1253",
+    "checks": [
+      {
+        "rule": "design/10 R1",
+        "item": "首启准入判定、存量老用户免打扰与双端对拍 fixture 零破坏",
+        "true_if": "BruceOnboardingCoreHarness 与 NativeLifecycleHarness 中的 welcomeOnboardingPresentationMatchesParityFixture 全部通过，且 WelcomeGate 逻辑未变",
+        "false_if": "对拍测试失败或存量老用户被误弹欢迎向导",
+        "evidence": "2026-12-26 变基合并 main (b3315d0a) 后提交 61328d82 复测 (run_id=local-20261226-1253, zsh scripts/verify-local.sh): BruceOnboardingCore tests passed: 189; Native lifecycle tests passed: 37 (含 welcomeOnboardingPresentationMatchesParityFixture); Windows welcome-presentation.test.mjs 4/4 pass",
+        "result": true
+      },
+      {
+        "rule": "design/10 R7.1",
+        "item": "macOS 欢迎窗口升级为 840×540 双屏极简去噪结构（左 396pt 控制栏 + 右 444pt 静默活体画布）",
+        "true_if": "WelcomeWindowController 锁定 840×540，左栏 396pt 采用轻量三步切换器与无冗余副标题/说明段设计，右侧画布无顶部/底部解说条",
+        "false_if": "仍保留旧版 780×540 左窄导航栏、表单冗长说明或右侧文字解说条",
+        "evidence": "NativeLifecycleHarness.welcomeOnboardingRedesignVariantBGuards (提交 61328d82, run_id=local-20261226-1253, Native lifecycle tests passed: 37) 校验 WelcomeOnboardingView.swift 锁定 contentWidth=840/contentHeight=540/leftColumnWidth=396、接入 WelcomeLivePreviewCanvas 及全部有限动效受 motionSuppressed 门控且零 repeatForever",
+        "result": true
+      },
+      {
+        "rule": "design/10 R7.2",
+        "item": "Step 1 单列路径探测卡片正确聚合 Antigravity CLI/IDE 且不伪造兜底就绪态",
+        "true_if": "单测验证 Antigravity CLI/IDE 合并为单条 Antigravity（CLI · IDE）且任一根可用即就绪、采用真实 antigravity 品牌图标、扫描为空时不硬编码 .available 兜底",
+        "false_if": "Antigravity 仍落入 CC Switch 默认图标、双根重复占位或未扫描时假报就绪",
+        "evidence": "NativeLifecycleHarness.welcomeLocalSourceNormalizationAndPreviewBuilder (提交 61328d82, run_id=local-20261226-1253, Native lifecycle tests passed: 37) 验证 probes=nil 零假就绪、CLI/IDE 任一可用合并为单条 antigravity (CLI · IDE) 及收起/展开稳定排序",
+        "result": true
+      },
+      {
+        "rule": "design/10 R7.3",
+        "item": "Step 2 本机快导保留 C287 失败回滚抖动，12 家服务商均支持左栏原地配置不断流",
+        "true_if": "Step 2 展示全部 12 家可用服务商并原地钻入对应表单完成保存校验（API Key / AK-SK / Zhipu 站点 / 本地 CLI / Codex OAuth / Grok Bot PKCE），不关闭欢迎窗跳转设置页，本机导入行保留 optimisticRowFeedback",
+        "false_if": "点击服务商仍关闭欢迎窗跳去设置页、缺失任一服务商或丢失 optimisticRowFeedback",
+        "evidence": "NativeLifecycleHarness.welcomeOnboardingRedesignVariantBGuards 与 asyncFeedbackMotionAndIntegrationGuards (提交 61328d82, run_id=local-20261226-1253) 全绿：移除 onOpenProviderSettings 跳出路径，WelcomeInlineProviderForm 复用 SubscriptionProviderConfigCatalog + OAuth/错误组件，WelcomeOnboardingView 保留 optimisticRowFeedback",
+        "result": true
+      },
+      {
+        "rule": "design/10 R7.4",
+        "item": "Step 3 接入配色模式、四主题真实色板缩略卡、单轨星规预览与四行单行偏好且零主题名分支",
+        "true_if": "Step 3 提供系统/浅色/深色切换、InterfaceStylePreference.allCases 2×2 可视化缩略卡（视图层零主题名分支）、单轨星规图标及布局/仅显示图标/快捷键/开机自启动四行单行开关",
+        "false_if": "仍渲染旧双同心环、缺少配色切换、出现按主题名硬编码分支或缺少任一偏好项",
+        "evidence": "NativeLifecycleHarness.nothingOnlyHeaderAndHeroGlowSourceGuards + welcomeOnboardingRedesignVariantBGuards (提交 61328d82, run_id=local-20261226-1253) 全绿：接入 setAppearanceMode / InterfaceStylePreference.allCases / setInterfaceStyle / WelcomeThemeSwatchCard / MenuBarOrbitGauge (@MainActor Animatable)，移除 dualRingPreviewGauge，零主题名分支",
+        "result": true
+      },
+      {
+        "rule": "design/10 R7.5",
+        "item": "右侧静默 380pt 实景活体看板直接复用真实 Bruce 看板组件实时联动",
+        "true_if": "右侧画布渲染通栏菜单栏单轨星规与实宽 380pt 真实 PanelCardContainer / UsageHeroCard / SubscriptionCard / HourlyLineCard / ThemeSpec，随四主题、浅深色、级联/单卡与已连订阅实时联动",
+        "false_if": "右侧预览另起一套手绘假卡片或无法随主题/布局/订阅状态联动",
+        "evidence": "NativeLifecycleHarness.welcomeLocalSourceNormalizationAndPreviewBuilder + welcomeOnboardingRedesignVariantBGuards (提交 61328d82, run_id=local-20261226-1253) 全绿：验证 WelcomeDashboardPreviewBuilder 待机/激活/已连订阅/真实数据优先语义，且 WelcomeLivePreviewCanvas 直接复用 PanelCardContainer / UsageHeroCard / SubscriptionCard / HourlyLineCard / BruceResolvedTheme / MenuBarOrbitGauge，含入场浮现/订阅脉冲/主题与布局弹簧插值",
+        "result": true
+      },
+      {
+        "rule": "全量验证",
+        "item": "全量本地门禁 verify-local.sh 与 adflow-verify 检查",
+        "true_if": "zsh scripts/verify-local.sh 退出码为 0（Rust + Fixture + Swift build + 20 个 XCTest + Node 契约测试全绿），且 scripts/adflow-verify --json 无错误",
+        "false_if": "存在任何构建、测试、契约或门禁失败",
+        "evidence": "2026-12-26 变基合并 main (b3315d0a) 后提交 61328d82 复测：zsh scripts/verify-local.sh (run_id=local-20261226-1253，日志见 local/T61-verify-rebased.log) 退出码 0（Bruce 本地验证全部通过：Rust workspace 全绿、Fixture 54 项 0 敏感泄露、20 个 Swift XCTest 含 NativeLifecycleHarness 37/37 & BruceOnboardingCoreHarness 189/189、Widget 5/5、顶层 Node 契约 44/44）",
+        "result": true
+      },
+      {
+        "rule": "真机体验",
+        "item": "真机 macOS Bruce.app 首次启动欢迎窗四主题 × 深/浅色与三步交互目视确认",
+        "true_if": "在真实 macOS 桌面环境启动并目视走通 Step 1 扫描启用、Step 2 原地连接、Step 3 四主题/浅深色/布局/星规联动及完成自动展开看板",
+        "false_if": "尚未在真机打包目视或存在视觉错位/交互阻断",
+        "evidence": "2026-12-26 变基合并 main (b3315d0a) 后提交 61328d82 全量自动化验证（run_id=local-20261226-1253，zsh scripts/verify-local.sh）Exit 0；先前初版已完成隔离沙盒试跑并切回正常实例，动效补充版用户指令直接合并到本地主分支、重新打包并清理工作区，未在合入前再次做沙盒目视确认。",
+        "gap": "真机 macOS Bruce.app 动效补充版欢迎窗尚未在沙盒目视确认；用户 2026-12-26 指令合并到本地主分支、重新打包并清理工作区，知情接受该缺口。",
+        "result": false
+      }
+    ]
+  },
+  "sync": {
+    "commit": "61328d82b968861f19ff8e312d5b2f1d9beecf11",
+    "tag": ""
+  },
+  "seal": {
+    "contract": 1,
+    "status": "completed",
+    "at": "2026-12-26",
+    "rejections": 0,
+    "digest": "edd669b16e7d9e78fe6072bc6da395c02412743ab907a64c85cc72da20256c57"
+  },
+  "gate": {
+    "tool": "adflow-verify",
+    "version": "1.11.0",
+    "ran_at": "2026-12-26",
+    "exit_code": 0,
+    "from_status": "in_progress",
+    "target_status": "completed",
+    "input_digest": "944be3eb822ff604b3c64880d1a950596b060cb96960b1653ac67c5e0f80dd40",
+    "snapshot": "e9cb4bd4aabe2d0ad03124bc11a29e73a71139bd290e850551520985d43c29a2"
+  }
+}
