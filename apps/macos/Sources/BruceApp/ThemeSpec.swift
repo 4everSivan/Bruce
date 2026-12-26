@@ -132,6 +132,11 @@ extension ThemeSpec {
         Color(palette.agentGlyph(agentID: agentID, appearance: appearance))
     }
 
+    /// 顶部文件夹页签圆角实底徽章的图形色 (T60: Nothing 自动按亮度取深墨/浅白高对比度).
+    func agentFilledGlyphColor(_ agentID: String) -> Color {
+        Color(palette.agentFilledGlyph(agentID: agentID, appearance: appearance))
+    }
+
     func lineColor(_ agentID: String) -> Color {
         color(palette.lineColor(agentID: agentID))
     }
@@ -184,6 +189,8 @@ extension ThemeSpec {
     enum FontRole {
         // 总量
         case hero, heroSuffix, heroUnit, cost, summary
+        // Agent 卡统一 4 级字阶 (T60: KPI 同字族同基线 + 系统无衬线行项)
+        case kpiMetric, kpiUnit, agentRow, agentRowStrong, agentMeta, agentAxis
         // 主行
         case title, name, value, valueQuiet, figure, chip
         // 明细行
@@ -220,6 +227,12 @@ extension ThemeSpec {
         case .heroUnit: text(11.5, .medium)
         case .cost: number(15, .semibold)
         case .summary: number(16, .semibold)
+        case .kpiMetric: hero(17, .bold)
+        case .kpiUnit: hero(12.5, .semibold)
+        case .agentRow: text(10.5, .medium)
+        case .agentRowStrong: text(10.5, .semibold)
+        case .agentMeta: text(9.5, .regular)
+        case .agentAxis: text(9, .regular)
         case .title: text(13, .semibold)
         case .name: text(12, .medium)
         case .value: number(12, .semibold)

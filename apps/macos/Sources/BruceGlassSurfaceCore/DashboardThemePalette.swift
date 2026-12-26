@@ -143,6 +143,12 @@ public struct DashboardThemeShape: Equatable, Sendable {
     public let logoRadiusRatio: Double
     /// Agent 用量卡里系列徽章的边长.
     public let agentBadgeSize: Double
+    /// Agent 用量卡顶部文件夹页签上圆角 (pt, design/03 规则 36 · T60).
+    public let folderTabRadius: Double
+    /// Agent 用量卡顶部文件夹页签图标是否采用品牌真彩徽章 (T60: 原生为 true, 其余走主题系列圆角实底).
+    public let folderTabUsesTrueColor: Bool
+    /// Agent 用量卡选中文件夹页签顶部是否绘制 2pt 强调色边线 (T60: Nothing 为 true).
+    public let folderTabShowsTopAccent: Bool
 
     public let meter: Meter
     public let dayColumn: DayColumn
@@ -406,6 +412,21 @@ public final class DashboardThemePalette: Sendable {
               let fallback = colors.display.token(for: appearance)
         else { return preferred }
         return fallback
+    }
+
+    /// 顶部文件夹页签圆角实底徽章的图形色 (design/03 规则 36 · T60):
+    /// 非 Nothing 主题沿用 `agentGlyph`；Nothing 实底色块按 WCAG 对比度在纯黑与纯白间自动取更高者
+    /// （任意 sRGB 底色对纯黑/纯白的最大对比度恒 ≥ √21 ≈ 4.58:1，满足 AA 可读性）.
+    public func agentFilledGlyph(agentID: String, appearance: DashboardAppearance) -> DashboardColorToken {
+        if shape.agentBadge != .outlined {
+            return agentGlyph(agentID: agentID, appearance: appearance)
+        }
+        guard let tile = series.agentColor(agentID).token(for: appearance) else {
+            return DashboardColorToken(0xFFFFFF)
+        }
+        let darkInk = DashboardColorToken(0x000000)
+        let lightInk = DashboardColorToken(0xFFFFFF)
+        return tile.contrast(with: darkInk) >= tile.contrast(with: lightInk) ? darkInk : lightInk
     }
 
     /// 逐小时折线色.

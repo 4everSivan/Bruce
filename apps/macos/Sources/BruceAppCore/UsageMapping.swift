@@ -144,28 +144,9 @@ extension PanelViewModelMapper {
             }
         }
 
-        let dayDeltaText: String?
-        let dayDeltaNegative: Bool
-        if todayTotal > 0, yesterdayTotal > 0 {
-            let diff = todayTotal - yesterdayTotal
-            let pct = Int(((Double(diff) / Double(yesterdayTotal)) * 100.0).rounded(.toNearestOrAwayFromZero))
-            if pct > 999 {
-                dayDeltaText = "↑999%+"
-                dayDeltaNegative = false
-            } else if pct > 0 {
-                dayDeltaText = "↑\(pct)%"
-                dayDeltaNegative = false
-            } else if pct < 0 {
-                dayDeltaText = "↓\(-pct)%"
-                dayDeltaNegative = true
-            } else {
-                dayDeltaText = "持平"
-                dayDeltaNegative = false
-            }
-        } else {
-            dayDeltaText = nil
-            dayDeltaNegative = false
-        }
+        let delta = Self.dayDelta(todayTotal: todayTotal, yesterdayTotal: yesterdayTotal)
+        let dayDeltaText = delta.text
+        let dayDeltaNegative = delta.negative
 
         var savingsUsd = 0.0
         var hasSavingsEntry = false
@@ -436,42 +417,332 @@ extension PanelViewModelMapper {
         }
     }
 
-    // MARK: 逐小时卡
+    // MARK: 逐小时卡 (design/03 规则 36 · T60)
 
     func makeHourly(
         _ artifact: AgentUsageArtifact,
         diagnostics: inout [PanelDiagnostic]
     ) -> HourlyLineViewModel {
-        // 柱状图下方只显示今日有量的 agent; 其余 (含 ok 但今日闲置,
-        // 或仅窗口内有历史量) 不显示, not_found 等状态由用量卡诊断覆盖.
-        let rows = artifact.agents
+        makeHourly(artifact, now: now(), diagnostics: &diagnostics)
+    }
+
+    func makeHourly(
+        _ artifact: AgentUsageArtifact,
+        now: Date,
+        diagnostics: inout [PanelDiagnostic]
+    ) -> HourlyLineViewModel {
+        let formatter = dayKeyFormatter()
+        let todayStart = calendar.startOfDay(for: now)
+        let todayKey = formatter.string(from: todayStart)
+        let yesterdayKey = calendar.date(byAdding: .day, value: -1, to: todayStart)
+            .map { formatter.string(from: $0) }
+
+        // 与 UsageHeroViewModel.days 同源的近 14 日升序日期轴.
+        var dateSet = Set<String>()
+        for agent in artifact.agents {
+            for day in agent.daily {
+                dateSet.insert(day.date)
+            }
+        }
+        let recentDates = Array(dateSet.sorted().suffix(14))
+
+        // 全盘按日期聚合费用 (来自 dailyModels, 仅记录已定价且 > 0 的日期).
+        var allDailyCostUsd: [String: Double] = [:]
+        for agent in artifact.agents {
+            for detail in agent.dailyModels ?? [] {
+                guard let date = detail.date, let cost = detail.costUsd, cost > 0 else { continue }
+                allDailyCostUsd[date, default: 0] += cost
+            }
+        }
+        var dailyCostByDate: [String: String] = [:]
+        for date in recentDates {
+            if let usd = allDailyCostUsd[date], usd > 0 {
+                let text = PanelFormat.cnyText(usd)
+                if text != "¥0.00" {
+                    dailyCostByDate[date] = text
+                }
+            }
+        }
+
+        // 只显示今日有量的 agent, 按今日用量降序排序.
+        let activeAgents = artifact.agents
             .filter { $0.today.total > 0 }
-            .map { agent -> HourlyAgentRow in
-                let models = Self.topDistribution(
-                    entries: (agent.models ?? [:]).sorted { lhs, rhs in
-                        lhs.value != rhs.value ? lhs.value > rhs.value : lhs.key < rhs.key
-                    }.map { ($0.key, $0.value) },
-                    base: agent.today.total,
-                    limit: 3
-                )
-                let projects = Self.topDistribution(
-                    entries: (agent.projects ?? []).map { ($0.name, $0.total) },
-                    base: agent.today.total,
-                    limit: 3
-                )
-                return HourlyAgentRow(
-                    agentID: agent.id,
-                    name: hourlyDisplayName(id: agent.id, fallback: agent.name),
-                    color: PanelAgentColor.resolve(agentID: agent.id),
-                    todayTotal: agent.today.total,
-                    points: agent.hours,
-                    models: models,
-                    projects: projects
+            .sorted { lhs, rhs in
+                if lhs.today.total != rhs.today.total {
+                    return lhs.today.total > rhs.today.total
+                }
+                return lhs.id < rhs.id
+            }
+        let grandTodayTotal = activeAgents.reduce(0) { $0 + $1.today.total }
+
+        let rows: [HourlyAgentRow] = activeAgents.map { agent in
+            // 单模型今日费用映射: 优先取 todayModels, 缺失时回退当日 dailyModels.
+            var modelCostUsd: [String: Double] = [:]
+            if let todayModels = agent.todayModels, !todayModels.isEmpty {
+                for item in todayModels {
+                    if let cost = item.costUsd, cost > 0 {
+                        modelCostUsd[item.model, default: 0] += cost
+                    }
+                }
+            } else {
+                for detail in agent.dailyModels ?? [] where detail.date == todayKey {
+                    if let cost = detail.costUsd, cost > 0 {
+                        modelCostUsd[detail.model, default: 0] += cost
+                    }
+                }
+            }
+
+            let models = Self.topDistribution(
+                entries: (agent.models ?? [:]).sorted { lhs, rhs in
+                    lhs.value != rhs.value ? lhs.value > rhs.value : lhs.key < rhs.key
+                }.map { ($0.key, $0.value) },
+                base: agent.today.total,
+                limit: 3,
+                costUsdByName: modelCostUsd
+            )
+            let projects = Self.topDistribution(
+                entries: (agent.projects ?? []).map { ($0.name, $0.total) },
+                base: agent.today.total,
+                limit: 3
+            )
+
+            // 单 Agent 昨日总量与环比.
+            let yesterdayTotal: Int = if let yesterdayKey {
+                agent.daily.filter { $0.date == yesterdayKey }.reduce(0) { $0 + $1.total }
+            } else {
+                0
+            }
+            let delta = Self.dayDelta(todayTotal: agent.today.total, yesterdayTotal: yesterdayTotal)
+
+            // 单 Agent 今日缓存省费 (取当日 dailyModels 之和).
+            var savingsUsd = 0.0
+            var hasSavings = false
+            for detail in agent.dailyModels ?? [] where detail.date == todayKey {
+                if let saving = detail.cacheSavingsUsd {
+                    hasSavings = true
+                    savingsUsd += saving
+                }
+            }
+            let cacheSavingsText: String? = if hasSavings, savingsUsd > 0 {
+                {
+                    let formatted = PanelFormat.cnyText(savingsUsd)
+                    return formatted != "¥0.00" ? formatted : nil
+                }()
+            } else {
+                nil
+            }
+
+            // 单 Agent 近 14 日逐日点.
+            var agentDailyCostUsd: [String: Double] = [:]
+            for detail in agent.dailyModels ?? [] {
+                guard let date = detail.date, let cost = detail.costUsd, cost > 0 else { continue }
+                agentDailyCostUsd[date, default: 0] += cost
+            }
+            let dailyByDate = Dictionary(
+                agent.daily.map { ($0.date, $0.total) },
+                uniquingKeysWith: +
+            )
+            let dailyPoints: [HourlyDailyPoint] = recentDates.map { date in
+                let costText: String? = if let usd = agentDailyCostUsd[date], usd > 0 {
+                    {
+                        let formatted = PanelFormat.cnyText(usd)
+                        return formatted != "¥0.00" ? formatted : nil
+                    }()
+                } else {
+                    nil
+                }
+                return HourlyDailyPoint(
+                    date: date,
+                    shortDate: Self.shortDateLabel(date),
+                    weekday: weekdayLabel(for: date, formatter: formatter),
+                    total: dailyByDate[date] ?? 0,
+                    costText: costText
                 )
             }
-            // 按今日用量从高到低动态排序.
-            .sorted { $0.todayTotal > $1.todayTotal }
-        return HourlyLineViewModel(rows: rows)
+
+            let composition = HourlyTokenComposition(
+                input: agent.today.input,
+                output: agent.today.output,
+                cacheRead: agent.today.cacheRead,
+                cacheCreation: agent.today.cacheCreation,
+                total: agent.today.total
+            )
+            let costText = agent.todayCostUsd.map(PanelFormat.cnyText)
+            let share = grandTodayTotal > 0
+                ? Double(agent.today.total) / Double(grandTodayTotal)
+                : 0
+
+            return HourlyAgentRow(
+                agentID: agent.id,
+                name: hourlyDisplayName(id: agent.id, fallback: agent.name),
+                color: PanelAgentColor.resolve(agentID: agent.id),
+                todayTotal: agent.today.total,
+                points: agent.hours,
+                models: models,
+                projects: projects,
+                share: share,
+                costText: costText,
+                cacheSavingsText: cacheSavingsText,
+                dayDeltaText: delta.text,
+                dayDeltaNegative: delta.negative,
+                tokenComposition: composition,
+                dailyPoints: dailyPoints
+            )
+        }
+
+        // 全盘 A1 聚合摘要.
+        let grandBucket = activeAgents.reduce(
+            into: (input: 0, output: 0, cacheRead: 0, cacheCreation: 0, total: 0)
+        ) { acc, agent in
+            acc.input += agent.today.input
+            acc.output += agent.today.output
+            acc.cacheRead += agent.today.cacheRead
+            acc.cacheCreation += agent.today.cacheCreation
+            acc.total += agent.today.total
+        }
+        let grandComposition = HourlyTokenComposition(
+            input: grandBucket.input,
+            output: grandBucket.output,
+            cacheRead: grandBucket.cacheRead,
+            cacheCreation: grandBucket.cacheCreation,
+            total: grandBucket.total
+        )
+
+        var grandCostUsd = 0.0
+        var hasGrandCost = false
+        for agent in activeAgents {
+            if let cost = agent.todayCostUsd {
+                hasGrandCost = true
+                grandCostUsd += cost
+            }
+        }
+        let grandCostText: String? = if let totalUsd = artifact.totalCostUsd {
+            PanelFormat.cnyText(totalUsd)
+        } else if hasGrandCost {
+            PanelFormat.cnyText(grandCostUsd)
+        } else {
+            nil
+        }
+
+        var grandSavingsUsd = 0.0
+        var hasGrandSavings = false
+        for agent in artifact.agents {
+            for detail in agent.dailyModels ?? [] where detail.date == todayKey {
+                if let saving = detail.cacheSavingsUsd {
+                    hasGrandSavings = true
+                    grandSavingsUsd += saving
+                }
+            }
+        }
+        let grandSavingsText: String? = if hasGrandSavings, grandSavingsUsd > 0 {
+            {
+                let formatted = PanelFormat.cnyText(grandSavingsUsd)
+                return formatted != "¥0.00" ? formatted : nil
+            }()
+        } else {
+            nil
+        }
+
+        var grandYesterdayTotal = 0
+        if let yesterdayKey {
+            for agent in artifact.agents {
+                for day in agent.daily where day.date == yesterdayKey {
+                    grandYesterdayTotal += day.total
+                }
+            }
+        }
+        let grandDelta = Self.dayDelta(
+            todayTotal: grandTodayTotal,
+            yesterdayTotal: grandYesterdayTotal
+        )
+
+        // 全盘 24 小时堆叠槽位 (按活跃 Agent 排序保持与排行一致).
+        let hourlySlots: [HourlyStackedSlot] = (0..<24).map { hour in
+            var segments: [UsageChartSegment] = []
+            var total = 0
+            for row in rows {
+                let value = row.points.indices.contains(hour) ? row.points[hour] : 0
+                guard value > 0 else { continue }
+                total += value
+                segments.append(UsageChartSegment(
+                    agentID: row.agentID,
+                    color: row.color,
+                    value: value
+                ))
+            }
+            return HourlyStackedSlot(hour: hour, total: total, segments: segments)
+        }
+
+        // 跨活跃 Agent 聚合今日项目分布 (Top 3 工作区 + 其他).
+        var projectTotals: [String: Int] = [:]
+        var hasAnyProject = false
+        for agent in activeAgents {
+            for proj in agent.projects ?? [] where proj.total > 0 {
+                hasAnyProject = true
+                if proj.name != "其他" {
+                    projectTotals[proj.name, default: 0] += proj.total
+                }
+            }
+        }
+        let aggregatedProjects: [DistributionBar] = if hasAnyProject {
+            Self.topDistribution(
+                entries: projectTotals.sorted { lhs, rhs in
+                    lhs.value != rhs.value ? lhs.value > rhs.value : lhs.key < rhs.key
+                }.map { ($0.key, $0.value) },
+                base: grandTodayTotal,
+                limit: 3
+            )
+        } else {
+            []
+        }
+
+        let allSummary = HourlyAllSummary(
+            totalTokens: grandTodayTotal,
+            costText: grandCostText,
+            cacheSavingsText: grandSavingsText,
+            dayDeltaText: grandDelta.text,
+            dayDeltaNegative: grandDelta.negative,
+            tokenComposition: grandComposition,
+            hourlySlots: hourlySlots,
+            dailyCostByDate: dailyCostByDate,
+            projects: aggregatedProjects
+        )
+
+        return HourlyLineViewModel(rows: rows, allSummary: allSummary)
+    }
+
+    /// 较昨日用量变化文案 ("↑N%" / "↑999%+" / "↓N%" / "持平").
+    private static func dayDelta(todayTotal: Int, yesterdayTotal: Int) -> (text: String?, negative: Bool) {
+        guard todayTotal > 0, yesterdayTotal > 0 else {
+            return (nil, false)
+        }
+        let diff = todayTotal - yesterdayTotal
+        let pct = Int(((Double(diff) / Double(yesterdayTotal)) * 100.0).rounded(.toNearestOrAwayFromZero))
+        if pct > 999 {
+            return ("↑999%+", false)
+        } else if pct > 0 {
+            return ("↑\(pct)%", false)
+        } else if pct < 0 {
+            return ("↓\(-pct)%", true)
+        } else {
+            return ("持平", false)
+        }
+    }
+
+    /// "2026-12-25" -> "12/25".
+    private static func shortDateLabel(_ dateKey: String) -> String {
+        let parts = dateKey.split(separator: "-")
+        guard parts.count == 3 else { return dateKey }
+        return "\(parts[1])/\(parts[2])"
+    }
+
+    private static let weekdayLabels = ["周日", "周一", "周二", "周三", "周四", "周五", "周六"]
+
+    private func weekdayLabel(for dateKey: String, formatter: DateFormatter) -> String {
+        guard let date = formatter.date(from: dateKey) else { return "" }
+        let idx = calendar.component(.weekday, from: date) - 1
+        guard Self.weekdayLabels.indices.contains(idx) else { return "" }
+        return Self.weekdayLabels[idx]
     }
 
     /// 逐小时卡展示名: 仅显示层覆盖, 不动 artifact 契约名.
@@ -485,7 +756,8 @@ extension PanelViewModelMapper {
     static func topDistribution(
         entries: [(name: String, total: Int)],
         base: Int,
-        limit: Int
+        limit: Int,
+        costUsdByName: [String: Double] = [:]
     ) -> [DistributionBar] {
         guard !entries.isEmpty else {
             return []
@@ -494,19 +766,30 @@ extension PanelViewModelMapper {
         guard denominator > 0 else {
             return []
         }
-        var bars = entries.prefix(limit).map {
-            DistributionBar(
-                name: $0.name,
-                total: $0.total,
-                share: Double($0.total) / Double(denominator)
+        let topSlice = Array(entries.prefix(limit))
+        var bars = topSlice.map { entry in
+            let costText: String? = if let usd = costUsdByName[entry.name], usd > 0 {
+                PanelFormat.cnyText(usd)
+            } else {
+                nil
+            }
+            return DistributionBar(
+                name: entry.name,
+                total: entry.total,
+                share: Double(entry.total) / Double(denominator),
+                costText: costText
             )
         }
         let otherTotal = denominator - bars.reduce(0) { $0 + $1.total }
         if otherTotal > 0 {
+            let otherEntries = entries.dropFirst(limit)
+            let otherUsd = otherEntries.reduce(0.0) { $0 + (costUsdByName[$1.name] ?? 0) }
+            let otherCostText: String? = otherUsd > 0 ? PanelFormat.cnyText(otherUsd) : nil
             bars.append(DistributionBar(
                 name: "其他",
                 total: otherTotal,
-                share: Double(otherTotal) / Double(denominator)
+                share: Double(otherTotal) / Double(denominator),
+                costText: otherCostText
             ))
         }
         return bars

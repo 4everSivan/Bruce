@@ -899,7 +899,7 @@ package struct SubscriptionViewModel: Equatable, Sendable {
     }
 }
 
-// MARK: - 逐小时卡
+// MARK: - 逐小时卡 (design/03 规则 36 · T60)
 
 package struct DistributionBar: Equatable, Sendable {
     package let name: String
@@ -907,12 +907,160 @@ package struct DistributionBar: Equatable, Sendable {
     package let totalText: String
     /// 占本组总量的比例 0...1, 作为量条宽度.
     package let share: Double
+    /// 单项估算费用文案 (如 "¥19.98"); 无定价或非模型维度时为 nil (不估算).
+    package let costText: String?
 
-    package init(name: String, total: Int, share: Double) {
+    package init(name: String, total: Int, share: Double, costText: String? = nil) {
         self.name = name
         self.total = total
         self.totalText = PanelFormat.tokenCount(total)
         self.share = share
+        self.costText = costText
+    }
+}
+
+/// 单 Agent 或全盘的 4 维 Token 构成与缓存命中率 (T60).
+package struct HourlyTokenComposition: Equatable, Sendable {
+    package let input: Int
+    package let output: Int
+    package let cacheRead: Int
+    package let cacheCreation: Int
+    package let total: Int
+    package let inputText: String
+    package let outputText: String
+    package let cacheReadText: String
+    package let cacheCreationText: String
+    /// 缓存读取 / (原始输入 + 缓存读取 + 缓存写入); 分母为 0 时为 nil.
+    package let cacheHitRate: Double?
+    /// 如 "83%" 或 "—".
+    package let cacheHitRateText: String
+
+    package static let empty = HourlyTokenComposition(
+        input: 0, output: 0, cacheRead: 0, cacheCreation: 0, total: 0
+    )
+
+    package init(
+        input: Int,
+        output: Int,
+        cacheRead: Int,
+        cacheCreation: Int,
+        total: Int
+    ) {
+        self.input = input
+        self.output = output
+        self.cacheRead = cacheRead
+        self.cacheCreation = cacheCreation
+        self.total = total
+        self.inputText = PanelFormat.tokenCount(input)
+        self.outputText = PanelFormat.tokenCount(output)
+        self.cacheReadText = PanelFormat.tokenCount(cacheRead)
+        self.cacheCreationText = PanelFormat.tokenCount(cacheCreation)
+        let base = input + cacheRead + cacheCreation
+        if base > 0 {
+            let rate = Double(cacheRead) / Double(base)
+            self.cacheHitRate = rate
+            self.cacheHitRateText = String(format: "%.0f%%", rate * 100.0)
+        } else {
+            self.cacheHitRate = nil
+            self.cacheHitRateText = "—"
+        }
+    }
+}
+
+/// 单 Agent 近 14 日逐日柱点 (T60 C3 专属 14 日切换).
+package struct HourlyDailyPoint: Equatable, Sendable {
+    package let date: String
+    package let shortDate: String
+    package let weekday: String
+    package let total: Int
+    package let totalText: String
+    package let costText: String?
+
+    package init(
+        date: String,
+        shortDate: String,
+        weekday: String,
+        total: Int,
+        costText: String? = nil
+    ) {
+        self.date = date
+        self.shortDate = shortDate
+        self.weekday = weekday
+        self.total = total
+        self.totalText = PanelFormat.tokenCount(total)
+        self.costText = costText
+    }
+}
+
+/// 全盘 24 小时堆叠单小时槽位 (T60 A1 24时全员堆叠图).
+package struct HourlyStackedSlot: Equatable, Sendable {
+    package let hour: Int
+    package let label: String
+    package let total: Int
+    package let totalText: String
+    package let segments: [UsageChartSegment]
+
+    package init(hour: Int, total: Int, segments: [UsageChartSegment]) {
+        self.hour = hour
+        self.label = String(format: "%02d:00", hour)
+        self.total = total
+        self.totalText = PanelFormat.tokenCount(total)
+        self.segments = segments
+    }
+}
+
+/// 全部总览页 (A1) 跨 Agent 聚合数据 (T60).
+package struct HourlyAllSummary: Equatable, Sendable {
+    package let totalTokens: Int
+    package let totalTokensText: String
+    /// 当日全员已定价费用合计 (如 "¥67.91"); 无定价时为 nil.
+    package let costText: String?
+    /// 当日全员缓存省费合计 (如 "¥42.35"); 无正值节省时为 nil.
+    package let cacheSavingsText: String?
+    /// 较昨日全员总量变化 ("↑14%" / "↓8%" / "持平"); 缺数据时为 nil.
+    package let dayDeltaText: String?
+    package let dayDeltaNegative: Bool
+    package let tokenComposition: HourlyTokenComposition
+    /// 固定 24 小时全员堆叠槽位 (00:00..23:00).
+    package let hourlySlots: [HourlyStackedSlot]
+    /// 14 日窗口内有定价记录日期的费用文案 ("yyyy-MM-dd" -> "¥XX.XX").
+    package let dailyCostByDate: [String: String]
+    /// 跨活跃 Agent 聚合的今日项目分布 (Top 3 + 其他).
+    package let projects: [DistributionBar]
+
+    package static let empty = HourlyAllSummary(
+        totalTokens: 0,
+        costText: nil,
+        cacheSavingsText: nil,
+        dayDeltaText: nil,
+        dayDeltaNegative: false,
+        tokenComposition: .empty,
+        hourlySlots: (0..<24).map { HourlyStackedSlot(hour: $0, total: 0, segments: []) },
+        dailyCostByDate: [:],
+        projects: []
+    )
+
+    package init(
+        totalTokens: Int,
+        costText: String?,
+        cacheSavingsText: String?,
+        dayDeltaText: String?,
+        dayDeltaNegative: Bool,
+        tokenComposition: HourlyTokenComposition,
+        hourlySlots: [HourlyStackedSlot],
+        dailyCostByDate: [String: String],
+        projects: [DistributionBar]
+    ) {
+        self.totalTokens = totalTokens
+        self.totalTokensText = PanelFormat.tokenCount(totalTokens)
+        self.costText = costText
+        self.cacheSavingsText = cacheSavingsText
+        self.dayDeltaText = dayDeltaText
+        self.dayDeltaNegative = dayDeltaNegative
+        self.tokenComposition = tokenComposition
+        self.hourlySlots = hourlySlots
+        self.dailyCostByDate = dailyCostByDate
+        self.projects = projects
     }
 }
 
@@ -930,6 +1078,19 @@ package struct HourlyAgentRow: Equatable, Sendable {
     package let models: [DistributionBar]
     /// 项目分布, Top 3 + 其他.
     package let projects: [DistributionBar]
+    /// 占今日全部活跃 Agent 总量的份额 (0...1, T60).
+    package let share: Double
+    /// 单 Agent 今日估算费用 (如 "¥28.38"); 无定价时为 nil (T60).
+    package let costText: String?
+    /// 单 Agent 今日缓存省费 (如 "¥20.71"); 无正值节省时为 nil (T60).
+    package let cacheSavingsText: String?
+    /// 单 Agent 较昨日用量变化 ("↑11%" / "↓6%" / "持平"); 缺数据时为 nil (T60).
+    package let dayDeltaText: String?
+    package let dayDeltaNegative: Bool
+    /// 单 Agent 4 维 Token 构成与缓存命中率 (T60).
+    package let tokenComposition: HourlyTokenComposition
+    /// 单 Agent 近 14 日逐日走势点 (T60).
+    package let dailyPoints: [HourlyDailyPoint]
 
     package init(
         agentID: String,
@@ -938,7 +1099,14 @@ package struct HourlyAgentRow: Equatable, Sendable {
         todayTotal: Int,
         points: [Int],
         models: [DistributionBar],
-        projects: [DistributionBar]
+        projects: [DistributionBar],
+        share: Double = 0,
+        costText: String? = nil,
+        cacheSavingsText: String? = nil,
+        dayDeltaText: String? = nil,
+        dayDeltaNegative: Bool = false,
+        tokenComposition: HourlyTokenComposition = .empty,
+        dailyPoints: [HourlyDailyPoint] = []
     ) {
         self.agentID = agentID
         self.name = name
@@ -949,14 +1117,24 @@ package struct HourlyAgentRow: Equatable, Sendable {
         self.isExpandable = !models.isEmpty || !projects.isEmpty
         self.models = models
         self.projects = projects
+        self.share = share
+        self.costText = costText
+        self.cacheSavingsText = cacheSavingsText
+        self.dayDeltaText = dayDeltaText
+        self.dayDeltaNegative = dayDeltaNegative
+        self.tokenComposition = tokenComposition
+        self.dailyPoints = dailyPoints
     }
 }
 
 package struct HourlyLineViewModel: Equatable, Sendable {
     package let rows: [HourlyAgentRow]
+    /// T60 A1 「全部」总览页跨 Agent 聚合快照.
+    package let allSummary: HourlyAllSummary
 
-    package init(rows: [HourlyAgentRow]) {
+    package init(rows: [HourlyAgentRow], allSummary: HourlyAllSummary = .empty) {
         self.rows = rows
+        self.allSummary = allSummary
     }
 
     /// C212: 今日没有任何 agent 用量.

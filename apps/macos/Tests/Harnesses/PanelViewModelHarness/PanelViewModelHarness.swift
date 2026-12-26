@@ -74,6 +74,7 @@ private func makeAgent(
     hours: [Int] = Array(repeating: 0, count: 24),
     todayCostUsd: Double? = nil,
     models: [String: Int]? = nil,
+    todayModels: [AgentModelUsageItem]? = nil,
     modelMonths: [String: [String: Int]]? = nil,
     projects: [AgentProjectUsage]? = nil,
     dailyModels: [AgentModelDetail]? = nil
@@ -92,6 +93,7 @@ private func makeAgent(
         hours: hours,
         todayCostUsd: todayCostUsd,
         models: models,
+        todayModels: todayModels,
         modelMonths: modelMonths,
         projects: projects,
         dailyModels: dailyModels
@@ -343,7 +345,8 @@ struct PanelViewModelHarness {
         try balanceRowAmountMatchesTextContracts()
         try timelineAxisAndViewportMatchSharedParityFixture()
         try timelineHoverPresentationContracts()
-        print("PanelViewModel tests passed: 77")
+        try hourlyRedesignC3AndA1AggregationContracts()
+        print("PanelViewModel tests passed: 78")
     }
 
     // 措辞映射矩阵: windowMinutes 优先, 容差约 2%.
@@ -3712,6 +3715,122 @@ struct PanelViewModelHarness {
         try expect(avgDay?.prefix == "日均", "日粒度微标前缀为日均")
         let avgHourCost = TimelineHoverPresentation.plotAverageBadgeText(points: [zeroPt, pt], mode: .cost, granularity: .hour)
         try expect(avgHourCost?.prefix == "时均" && avgHourCost?.value == "$15.70", "小时费用均值微标")
+    }
+
+    // T60: Agent 用量卡 C3 单页与 A1 全部页跨 Agent 聚合、费用/省费/环比/14日与无定价安全回退.
+    private static func hourlyRedesignC3AndA1AggregationContracts() throws {
+        let todayKey = dayList[13]
+        let yesterdayKey = dayList[12]
+
+        var claudeHours = Array(repeating: 0, count: 24)
+        claudeHours[10] = 60_000
+        claudeHours[15] = 40_000
+        var codexHours = Array(repeating: 0, count: 24)
+        codexHours[15] = 50_000
+
+        var claudeDaily = Array(repeating: 10_000, count: 14)
+        claudeDaily[12] = 80_000 // yesterday
+        claudeDaily[13] = 100_000 // today (+25%)
+
+        var codexDaily = Array(repeating: 5_000, count: 14)
+        codexDaily[12] = 100_000 // yesterday
+        codexDaily[13] = 50_000 // today (-50%)
+
+        let claude = makeAgent(
+            id: "claude-code",
+            name: "Claude Code",
+            today: makeBucket(input: 10_000, output: 10_000, cacheRead: 75_000, cacheCreation: 5_000),
+            dailyTotals: claudeDaily,
+            hours: claudeHours,
+            todayCostUsd: 2.5, // ¥18.00
+            models: ["claude-opus-4-6": 70_000, "claude-sonnet-4-6": 30_000],
+            todayModels: [
+                AgentModelUsageItem(model: "claude-opus-4-6", total: 70_000, input: 7_000, output: 7_000, costUsd: 2.0),
+                AgentModelUsageItem(model: "claude-sonnet-4-6", total: 30_000, input: 3_000, output: 3_000, costUsd: 0.5),
+            ],
+            projects: [
+                AgentProjectUsage(name: "Bruce", total: 60_000),
+                AgentProjectUsage(name: "collector-rs", total: 25_000),
+            ],
+            dailyModels: [
+                AgentModelDetail(
+                    date: todayKey, model: "claude-opus-4-6",
+                    input: 7_000, output: 7_000, cacheRead: 52_500, cacheCreation: 3_500,
+                    total: 70_000, costUsd: 2.0, cacheSavingsUsd: 1.5
+                ),
+                AgentModelDetail(
+                    date: yesterdayKey, model: "claude-opus-4-6",
+                    input: 5_000, output: 5_000, cacheRead: 60_000, cacheCreation: 10_000,
+                    total: 80_000, costUsd: 1.0, cacheSavingsUsd: 0.5
+                ),
+            ]
+        )
+
+        let codex = makeAgent(
+            id: "codex",
+            name: "Codex",
+            today: makeBucket(input: 20_000, output: 5_000, cacheRead: 20_000, cacheCreation: 5_000),
+            dailyTotals: codexDaily,
+            hours: codexHours,
+            todayCostUsd: nil, // 无定价时不得估算
+            models: ["gpt-5.4-codex": 50_000],
+            projects: [
+                AgentProjectUsage(name: "Bruce", total: 30_000),
+                AgentProjectUsage(name: "swift-harness", total: 20_000),
+            ],
+            dailyModels: [
+                AgentModelDetail(
+                    date: todayKey, model: "gpt-5.4-codex",
+                    input: 20_000, output: 5_000, cacheRead: 20_000, cacheCreation: 5_000,
+                    total: 50_000, costUsd: nil, cacheSavingsUsd: 0.5
+                ),
+            ]
+        )
+
+        let artifact = makeAgentUsageArtifact(
+            agents: [codex, claude],
+            services: [],
+            totalCostUsd: 2.5
+        )
+        let hourly = try unwrap(
+            makeMapper().make(agentUsage: artifact, moduleStatuses: readyStatuses).hourly
+        )
+
+        // 1. 排序与占比
+        try expect(hourly.rows.map(\.agentID) == ["claude-code", "codex"], "按今日用量降序")
+        let row0 = hourly.rows[0]
+        let row1 = hourly.rows[1]
+        try expect(abs(row0.share - (100_000.0 / 150_000.0)) < 0.0001, "Claude 占比 2/3")
+        try expect(abs(row1.share - (50_000.0 / 150_000.0)) < 0.0001, "Codex 占比 1/3")
+
+        // 2. 单 Agent 费用 / 缓存省费 / 环比 / Token 构成 / 模型单价 / 14日
+        try expect(row0.costText == "¥18.00", "Claude 今日费用应为 ¥18.00, 实际 \(String(describing: row0.costText))")
+        try expect(row1.costText == nil, "无定价 Agent 费用必须为 nil")
+        try expect(row0.cacheSavingsText == "¥10.80", "Claude 今日省费 ¥10.80, 实际 \(String(describing: row0.cacheSavingsText))")
+        try expect(row0.dayDeltaText == "↑25%" && !row0.dayDeltaNegative, "Claude 环比 ↑25%")
+        try expect(row1.dayDeltaText == "↓50%" && row1.dayDeltaNegative, "Codex 环比 ↓50% 且为负")
+        // cacheHitRate = 75000 / (10000 + 75000 + 5000) = 83.33% -> "83%"
+        try expect(row0.tokenComposition.cacheHitRateText == "83%", "Claude 命中率 83%, 实际 \(row0.tokenComposition.cacheHitRateText)")
+        try expect(row0.models.first?.costText == "¥14.40", "首模型费用 ¥14.40")
+        try expect(row1.models.first?.costText == nil, "无定价模型费用为 nil")
+        try expect(row0.dailyPoints.count == 14 && row0.dailyPoints.last?.total == 100_000, "单 Agent 14 日序列对齐")
+
+        // 3. A1 全盘聚合摘要
+        let all = hourly.allSummary
+        try expect(all.totalTokens == 150_000 && all.costText == "¥18.00", "全盘合计 150K 与 ¥18.00")
+        try expect(all.cacheSavingsText == "¥14.40", "全盘今日省费 $2.0 -> ¥14.40, 实际 \(String(describing: all.cacheSavingsText))")
+        // yesterday = 80000 + 100000 = 180000, today = 150000 -> -17%
+        try expect(all.dayDeltaText == "↓17%" && all.dayDeltaNegative, "全盘环比 ↓17%, 实际 \(String(describing: all.dayDeltaText))")
+        // grand cacheRead = 95000, base = 30000 + 95000 + 10000 = 135000 -> 70.37% -> 70%
+        try expect(all.tokenComposition.cacheHitRateText == "70%", "全盘命中率 70%, 实际 \(all.tokenComposition.cacheHitRateText)")
+        try expect(all.hourlySlots.count == 24, "全盘 24 小时槽位恒为 24")
+        try expect(all.hourlySlots[15].total == 90_000 && all.hourlySlots[15].segments.count == 2, "15 时合并双 Agent 90K")
+        try expect(all.dailyCostByDate[yesterdayKey] == "¥7.20", "昨日定价记录 ¥7.20")
+
+        // 跨 Agent 项目聚合: Bruce = 60k + 30k = 90k, collector-rs = 25k, swift-harness = 20k, 其他 = 15k
+        try expect(all.projects.count == 4, "跨 Agent 聚合 Top 3 + 其他: \(all.projects.map(\.name))")
+        try expect(all.projects[0].name == "Bruce" && all.projects[0].total == 90_000, "跨 Agent Bruce 应合并为 90K")
+        try expect(all.projects.last?.name == "其他" && all.projects.last?.total == 15_000, "跨 Agent 其他补差 15K")
     }
 
     private static func resolveRepoRoot() -> URL {

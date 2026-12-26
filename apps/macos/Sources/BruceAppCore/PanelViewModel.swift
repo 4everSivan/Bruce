@@ -42,7 +42,7 @@ package struct PanelViewModelMapper: Sendable {
                 providerOrder: providerOrder,
                 diagnostics: &diagnostics
             )
-            hourly = makeHourly(agentUsage, diagnostics: &diagnostics)
+            hourly = makeHourly(agentUsage, now: currentNow, diagnostics: &diagnostics)
         } else {
             diagnostics.append(.missingArtifact(module: .agentUsage))
         }

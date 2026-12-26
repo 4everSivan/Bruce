@@ -96,7 +96,8 @@ struct NativeLifecycleHarness {
         try egressFlagCornerBadgeSourceGuards()
         try tokenCardRedesignAndWorkbenchGuards()
         try asyncFeedbackMotionAndIntegrationGuards()
-        print("Native lifecycle tests passed: 33")
+        try agentUsageCardRedesignGuards()
+        print("Native lifecycle tests passed: 34")
     }
 
     /// C271 / T50: 旧风格退役、主题取值口径、Tab 页标题上移与 Hero 静态辉光的源码守卫.
@@ -122,7 +123,7 @@ struct NativeLifecycleHarness {
         // T50: 看板视图只经 ThemeSpec 取值, 不按主题名分支.
         let dashboardViews = [
             "MenuBarViews", "Views/PanelCardContainer", "Views/UsageHeroCard",
-            "Views/HourlyLineCard", "Views/SubscriptionCard", "Views/SubscriptionCardComponents",
+            "Views/HourlyLineCard", "Views/AgentBrandBadge", "Views/SubscriptionCard", "Views/SubscriptionCardComponents",
             "Views/SubscriptionProviderSectionView", "Views/EgressFlagCornerBadge",
             "Views/SubscriptionEmptyCard",
             "SubscriptionReorderInteraction",
@@ -2014,6 +2015,53 @@ struct NativeLifecycleHarness {
                 && genPane.contains(".optimisticRowFeedback(")
                 && welcome.contains(".optimisticRowFeedback("),
             "C287/C291: 订阅顶栏移除启用勾选框，通用页开关与引导导入行必须保留 optimisticRowFeedback"
+        )
+    }
+
+    /// T60: Agent 用量卡重设计 (C + C3 + A1) 纯图标相连页签、三区平铺、Nothing 顶栏圆角实底与收起态芯片守卫.
+    private static func agentUsageCardRedesignGuards() throws {
+        let macos = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+
+        let card = try String(
+            contentsOf: macos.appendingPathComponent("Sources/BruceApp/Views/HourlyLineCard.swift"),
+            encoding: .utf8
+        )
+        try expect(
+            card.contains("FolderTabOpenBottomStroke")
+                && card.contains("square.grid.2x2.fill")
+                && card.contains("theme.folderTabUsesTrueColor")
+                && card.contains("theme.folderTabShowsTopAccent")
+                && card.contains("roundedFilled: true"),
+            "T60: HourlyLineCard 必须采用单层纯图标相连文件夹页签并经 ThemeSpec 驱动圆角实底徽章"
+        )
+        try expect(
+            card.contains("tokenCompositionStrip")
+                && card.contains("fullWidthModelsSection")
+                && card.contains("projectChipsSection")
+                && card.contains("allAgentLeaderboardSection")
+                && card.contains("kpiThreeRow"),
+            "T60: HourlyLineCard 必须实现全部页 A1 与单页 C3 三区平铺布局及统一 3-KPI"
+        )
+        try expect(
+            card.contains("FullTurnSpinningIcon")
+                && card.contains("emptyTodayState")
+                && card.contains("viewModel.rows.prefix(3)")
+                && !card.contains("import Charts"),
+            "T60: HourlyLineCard 必须保留正文刷新与空态, 并使用零 Charts 形变风险的 Top-3 芯片收起态"
+        )
+
+        let badge = try String(
+            contentsOf: macos.appendingPathComponent("Sources/BruceApp/Views/AgentBrandBadge.swift"),
+            encoding: .utf8
+        )
+        try expect(
+            badge.contains("var roundedFilled: Bool = false")
+                && badge.contains("theme.agentFilledGlyphColor(agentID)"),
+            "T60: AgentBrandBadge 必须支持顶栏圆角实底模式并走 ThemeSpec 自动高对比度图形色"
         )
     }
 }

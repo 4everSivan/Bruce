@@ -38,7 +38,8 @@ struct DashboardGlassSurfaceHarness {
         try dragMotionGraphiteIsStrictlyMonochrome()
         try dragMotionNativeAndPineKeepThemeAccentAndContrast()
         try heroThermalPalettesCoverNonNothingAndKeepContrast()
-        print("DashboardGlassSurfaceHarness: 全部通过 (13)")
+        try folderTabShapesAndNothingFilledGlyphContrast()
+        print("DashboardGlassSurfaceHarness: 全部通过 (14)")
     }
 
     private static let newStyles: [InterfaceStylePreference] = [.native, .graphite, .pine]
@@ -550,5 +551,54 @@ struct DashboardGlassSurfaceHarness {
         }
 
         try expect(failures.isEmpty, "T55 升温色板对比度不足 4.5: \(failures.joined(separator: "; "))")
+    }
+
+    // MARK: T60 文件夹页签形状与 Nothing 顶栏圆角实底对比度
+
+    private static func folderTabShapesAndNothingFilledGlyphContrast() throws {
+        let expected: [(InterfaceStylePreference, Double, Bool, Bool)] = [
+            (.nothing, 3, false, true),
+            (.native, 7, true, false),
+            (.graphite, 6, false, false),
+            (.pine, 7, false, false),
+        ]
+        for (style, radius, trueColor, topAccent) in expected {
+            let shape = palette(style).shape
+            try expect(shape.folderTabRadius == radius, "T60: \(style.rawValue) 页签圆角应为 \(radius)")
+            try expect(shape.folderTabUsesTrueColor == trueColor, "T60: \(style.rawValue) 顶栏真彩徽章开关不符")
+            try expect(shape.folderTabShowsTopAccent == topAccent, "T60: \(style.rawValue) 顶栏强调边线开关不符")
+        }
+
+        // Nothing 顶栏圆角实底色块在所有已知/未知 Agent × 深浅模式下自动选出高对比度图形色 (≥ 4.5:1)
+        let nothing = palette(.nothing)
+        for appearance in DashboardAppearance.allCases {
+            for agentID in knownAgents + ["some-future-agent"] {
+                let tile = nothing.series.agentColor(agentID).token(for: appearance)!
+                let glyph = nothing.agentFilledGlyph(agentID: agentID, appearance: appearance)
+                let ratio = tile.contrast(with: glyph)
+                try expect(
+                    ratio >= 4.5,
+                    "T60: Nothing \(appearance.rawValue) 顶栏 \(agentID) 实底图形对比度不足 4.5: \(String(format: "%.2f", ratio))"
+                )
+            }
+        }
+        // 非 Nothing 主题继续与 agentGlyph 一致并维持既定 ≥ 2.4 可读性基线
+        for style in newStyles {
+            let theme = palette(style)
+            for appearance in DashboardAppearance.allCases {
+                for agentID in knownAgents {
+                    let tile = theme.series.agentColor(agentID).token(for: appearance)!
+                    let glyph = theme.agentFilledGlyph(agentID: agentID, appearance: appearance)
+                    try expect(
+                        glyph == theme.agentGlyph(agentID: agentID, appearance: appearance),
+                        "T60: \(style.rawValue) \(appearance.rawValue) \(agentID) 应沿用 agentGlyph"
+                    )
+                    try expect(
+                        tile.contrast(with: glyph) >= 2.4,
+                        "T60: \(style.rawValue) \(appearance.rawValue) 顶栏 \(agentID) 对比度不足 2.4"
+                    )
+                }
+            }
+        }
     }
 }

@@ -86,6 +86,7 @@ extension DashboardThemePalette {
             swatchRadius: 0, modelSwatchRadius: 1, heatCellRadius: 0, dotRadius: 0,
             barRadius: 0, meterSegmentRadius: 0, logoMinRadius: 3, logoRadiusRatio: 0.2,
             agentBadgeSize: 9,
+            folderTabRadius: 3, folderTabUsesTrueColor: false, folderTabShowsTopAccent: true,
             meter: .segmented, dayColumn: .dots, agentBadge: .outlined, cardEdge: .solid,
             showsDotGrid: true, castsWindowShadow: false
         ),
@@ -244,6 +245,7 @@ extension DashboardThemePalette {
             swatchRadius: 2.5, modelSwatchRadius: 2.5, heatCellRadius: 2.5, dotRadius: 1.5,
             barRadius: 5, meterSegmentRadius: 5, logoMinRadius: 4, logoRadiusRatio: 0.235,
             agentBadgeSize: 12,
+            folderTabRadius: 7, folderTabUsesTrueColor: true, folderTabShowsTopAccent: false,
             meter: .continuous, dayColumn: .solid, agentBadge: .filled, cardEdge: .hairline,
             showsDotGrid: false, castsWindowShadow: true
         ),
@@ -457,6 +459,7 @@ extension DashboardThemePalette {
             swatchRadius: 2, modelSwatchRadius: 2, heatCellRadius: 2, dotRadius: 1.5,
             barRadius: 2, meterSegmentRadius: 1.5, logoMinRadius: 4, logoRadiusRatio: 0.235,
             agentBadgeSize: 12,
+            folderTabRadius: 6, folderTabUsesTrueColor: false, folderTabShowsTopAccent: false,
             meter: .segmented, dayColumn: .dots, agentBadge: .filled, cardEdge: .hairline,
             showsDotGrid: false, castsWindowShadow: true
         ),
@@ -651,6 +654,7 @@ extension DashboardThemePalette {
             swatchRadius: 2.5, modelSwatchRadius: 2.5, heatCellRadius: 2.5, dotRadius: 1.5,
             barRadius: 3, meterSegmentRadius: 2, logoMinRadius: 4, logoRadiusRatio: 0.235,
             agentBadgeSize: 12,
+            folderTabRadius: 7, folderTabUsesTrueColor: false, folderTabShowsTopAccent: false,
             meter: .segmented, dayColumn: .dots, agentBadge: .filled, cardEdge: .hairline,
             showsDotGrid: false, castsWindowShadow: true
         ),

@@ -41,11 +41,16 @@ struct AgentBrandBadge: View {
     /// 配置页无框档: 关闭系列色环 (`seriesRing`) 与基底描边 (`tileBorder`)。
     /// 仅设置中心配置页传 true；看板/首次引导保持默认 false。
     var frameless: Bool = false
+    /// 顶栏圆角实底档 (T60): Nothing 主题下取消 1pt 方角描边线框, 改为 5pt 圆角系列实底色块
+    /// + 自动高对比图形色; 其他主题保持圆角实底一致视觉.
+    var roundedFilled: Bool = false
 
     @Environment(\.theme) private var theme
 
-    private var isOutlined: Bool { followsTheme && theme.agentBadge == .outlined }
-    private var cornerRadius: CGFloat { max(1, size * 0.27) }
+    private var isOutlined: Bool { followsTheme && theme.agentBadge == .outlined && !roundedFilled }
+    private var cornerRadius: CGFloat {
+        roundedFilled ? max(3, size * 0.28) : max(1, size * 0.27)
+    }
     /// 真彩档: 大尺寸 (或调用方显式开启紧凑品牌档) 且不跟随看板主题。
     private var usesBrandStyle: Bool { (size >= 14 || usesBrandChrome) && !followsTheme }
     private var monogram: String {
@@ -111,7 +116,12 @@ struct AgentBrandBadge: View {
 
     private var markColor: Color {
         if followsTheme {
-            return isOutlined ? theme.agentColor(agentID) : theme.agentGlyphColor(agentID)
+            if isOutlined {
+                return theme.agentColor(agentID)
+            }
+            return roundedFilled
+                ? theme.agentFilledGlyphColor(agentID)
+                : theme.agentGlyphColor(agentID)
         }
         if usesBrandStyle, let hex = asset?.markHex, !hex.isEmpty {
             return Color(hex: hex)
