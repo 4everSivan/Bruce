@@ -330,25 +330,11 @@ private struct WelcomeLiveDashboardReplica: View {
                     }
                 }
                 .transition(.opacity)
-            } else {
-                Text(headerStatusLabel)
-                    .font(theme.font(.label, instrument: NothingFont.mono(9)))
-                    .foregroundStyle(snapshot.runningAgentCount > 0 ? theme.headerStatus : theme.tertiary)
-                    .transition(.opacity)
             }
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 8)
         .background(Rectangle().fill(theme.chromeFill))
-    }
-
-    private var headerStatusLabel: String {
-        if snapshot.runningAgentCount > 0 {
-            return theme.usesInstrumentType
-                ? "\(snapshot.runningAgentCount) AGENTS RUNNING"
-                : "\(snapshot.runningAgentCount) 个 Agent 运行中"
-        }
-        return theme.usesInstrumentType ? "STANDBY" : "空闲"
     }
 
     // MARK: - 真实卡片区 (纵向级联 vs 单卡页签)

@@ -2333,15 +2333,22 @@ struct NativeLifecycleHarness {
         )
 
         let menuBar = try source("Sources/BruceApp/MenuBarViews.swift")
+        let welcomePreview = try source("Sources/BruceApp/WelcomeLivePreviewCanvas.swift")
         try expect(
             !menuBar.contains("DashboardCardDropDelegate")
+                && !menuBar.contains("headerAgentStatusText")
+                && !menuBar.contains("AGENTS RUNNING")
+                && !menuBar.contains("个 Agent 运行中")
+                && !welcomePreview.contains("headerStatusLabel")
+                && !welcomePreview.contains("AGENTS RUNNING")
+                && !welcomePreview.contains("个 Agent 运行中")
                 && menuBar.contains("DashboardStackReorderInteractionHost(")
                 && menuBar.contains("stackReorderEngine")
                 && menuBar.contains("stackInsertionLineOverlay")
                 && menuBar.contains("model.setCardOrder(")
                 && menuBar.contains("todayActivity: model.subscriptionTodayActivity")
                 && menuBar.contains("isOuterReorderActive:"),
-            "C295: MenuBarViews 必须接入纵向级联 120Hz 排序宿主、插入线、今日订阅活跃信号、顺序持久化与外层拖动互锁"
+            "C295: MenuBarViews 必须移除顶栏右侧运行中 Agent 文案并接入纵向级联 120Hz 排序宿主、插入线、今日订阅活跃信号、顺序持久化与外层拖动互锁"
         )
 
         let stackInteraction = try source("Sources/BruceApp/DashboardStackReorderInteraction.swift")
@@ -2361,13 +2368,22 @@ struct NativeLifecycleHarness {
         try expect(
             hero.contains("UsageHeroBackdropView(")
                 && hero.contains("case .dotGrid:")
-                && hero.contains("case .glassCrosshatch:")
-                && hero.contains("case .architecturalLines:")
-                && hero.contains("case .topographicContours:")
+                && hero.contains("case .opticalHairlineGrid:")
+                && hero.contains("case .brushedMicroRules:")
+                && hero.contains("case .washiLinenWeave:")
+                && !hero.contains("case .glassCrosshatch:")
+                && !hero.contains("case .architecturalLines:")
+                && !hero.contains("case .topographicContours:")
+                && hero.contains("AnimatedUsageMetric(")
+                && hero.contains("AnimatedUsageMetricLeaf")
+                && hero.contains("@MainActor Animatable")
+                && hero.contains("UsageMetricAnimator.changedHeatmapCellIndices(")
+                && !hero.contains(".repeatForever(")
+                && !hero.contains("Timer(")
                 && hero.contains("expandedDetailsContent")
                 && hero.contains(".dashboardStackReorderExcludeControl()")
                 && hourly.contains(".dashboardStackReorderExcludeControl()"),
-            "C295: UsageHeroCard 必须渲染四主题专属底纹并采用方案 A，且与 HourlyLineCard 同步登记卡内按钮排除区"
+            "C295: UsageHeroCard 必须渲染精调四主题材质底纹、受控 @MainActor Animatable 全字段原位更新动效与热力图变更格过渡，并保持方案 A 与排除区登记"
         )
 
         let reorderEngine = try source("Sources/BruceApp/SubscriptionReorderEngine.swift")

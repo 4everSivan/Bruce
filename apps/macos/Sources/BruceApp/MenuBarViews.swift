@@ -297,12 +297,9 @@ struct MenuBarDashboardView: View {
 
             Spacer(minLength: 0)
 
-            // 右侧：Tab 模式下展示三图标分段切换（角标融合），Stack 模式下展示 Agent 运行状态
+            // 右侧：仅 Tab 模式展示三图标分段切换；Stack 模式保持顶栏留白简洁 (C295 移除运行中 Agent 文案)
             if model.layoutMode == .tabbed {
                 headerTabSwitcher(activeCount: activeCount)
-                    .transition(.opacity)
-            } else {
-                headerAgentStatusText(activeCount: activeCount)
                     .transition(.opacity)
             }
         }
@@ -329,24 +326,6 @@ struct MenuBarDashboardView: View {
                 }
                 .buttonStyle(.plain)
                 .help("\(cardID.title)\(cardID == .hourly && activeCount > 0 ? " (\(activeCount) 个运行中)" : "")")
-            }
-        }
-    }
-
-    /// 原版纯文本运行状态指示
-    @ViewBuilder
-    private func headerAgentStatusText(activeCount: Int) -> some View {
-        HStack(spacing: 4) {
-            if activeCount > 0 {
-                Text(theme.usesInstrumentType
-                    ? "\(activeCount) AGENTS RUNNING"
-                    : "\(activeCount) 个 Agent 运行中")
-                    .font(theme.font(.label, instrument: NothingFont.mono(9)))
-                    .foregroundStyle(theme.headerStatus)
-            } else {
-                Text(theme.usesInstrumentType ? "STANDBY" : "空闲")
-                    .font(theme.font(.label, instrument: NothingFont.mono(9)))
-                    .foregroundStyle(theme.tertiary)
             }
         }
     }

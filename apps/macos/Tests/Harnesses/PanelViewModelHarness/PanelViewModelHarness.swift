@@ -276,6 +276,7 @@ struct PanelViewModelHarness {
         try multiAccountFailureIssueAggregates()
         try SubscriptionCardPolicyCases.run()
         try SubscriptionReorderPolicyCases.run()
+        try UsageMetricAnimatorCases.run()
         try EgressFlagBadgePolicyCases.run()
         try QuotaAlertBubblePolicyCases.run()
         try egressStateMapsWithoutAffectingUnmanagedProviders()
