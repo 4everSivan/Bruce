@@ -441,9 +441,10 @@ struct NativeLifecycleHarness {
             interaction.contains("SubscriptionReorderPolicy.mergedProviderOrder(")
                 && interaction.contains("SubscriptionReorderLayout.reorderedRects(")
                 && interaction.contains("configuration.onReorder(merged)")
-                && interaction.contains("matching: [.mouseMoved, .leftMouseDown, .leftMouseUp]")
+                && interaction.contains("matching: [.mouseMoved, .leftMouseDown, .leftMouseDragged, .leftMouseUp]")
+                && interaction.contains("SubscriptionReorderPolicy.isQuickClick(")
                 && interaction.contains("containsControl(at:"),
-            "T54: 拖拽交互宿主必须无损合并回写顺序并排除卡内交互控件"
+            "T54/C295: 拖拽交互宿主必须无损合并回写顺序、不拦截滚轮、支持短点收缩防误触并排除卡内交互控件"
         )
 
         // 3. 设置页订阅排序入口彻底退役, 只读对齐订阅顺序.
@@ -2325,8 +2326,9 @@ struct NativeLifecycleHarness {
                 && !container.contains("struct DashboardCardDropDelegate")
                 && !container.contains(".draggable(")
                 && container.contains(".frame(maxWidth: .infinity, alignment: .trailing)")
+                && container.contains("let showsChevron = isCollapsed || hovering")
                 && container.contains(".dashboardStackReorderHeader(cardID: cardID)"),
-            "C295: PanelCardContainer 必须彻底退役旧拖拽柄与 DashboardCardDropDelegate、标题行摘要严格右对齐并上报标题行高度"
+            "C295: PanelCardContainer 必须彻底退役旧拖拽柄与 DashboardCardDropDelegate、收起态常显箭头、标题行摘要右对齐并上报标题行高度"
         )
 
         let menuBar = try source("Sources/BruceApp/MenuBarViews.swift")
@@ -2343,23 +2345,27 @@ struct NativeLifecycleHarness {
         let stackInteraction = try source("Sources/BruceApp/DashboardStackReorderInteraction.swift")
         try expect(
             stackInteraction.contains("view.visibleRect")
-                && stackInteraction.contains("SubscriptionReorderPolicy.shouldStartDashboardCardReorder(")
+                && stackInteraction.contains("SubscriptionReorderPolicy.stackPointerAction(")
+                && stackInteraction.contains("SubscriptionReorderPolicy.isQuickClick(")
                 && stackInteraction.contains("SubscriptionReorderPolicy.reorderedCardOrder(")
                 && stackInteraction.contains("SubscriptionReorderLayout.reorderedRects(")
                 && !stackInteraction.contains(".repeatForever(")
                 && !stackInteraction.contains("Timer("),
-            "C295: DashboardStackReorderInteraction 必须具备 ScrollView visibleRect 视口裁切门控与零循环动画"
+            "C295: DashboardStackReorderInteraction 必须具备 ScrollView visibleRect 视口裁切门控、短点/长按裁决与零循环动画"
         )
 
         let hero = try source("Sources/BruceApp/Views/UsageHeroCard.swift")
+        let hourly = try source("Sources/BruceApp/Views/HourlyLineCard.swift")
         try expect(
             hero.contains("UsageHeroBackdropView(")
                 && hero.contains("case .dotGrid:")
                 && hero.contains("case .glassCrosshatch:")
                 && hero.contains("case .architecturalLines:")
                 && hero.contains("case .topographicContours:")
-                && hero.contains("expandedDetailsContent"),
-            "C295: UsageHeroCard 必须渲染四主题专属底纹并采用方案 A（仅折叠月度与热力图）"
+                && hero.contains("expandedDetailsContent")
+                && hero.contains(".dashboardStackReorderExcludeControl()")
+                && hourly.contains(".dashboardStackReorderExcludeControl()"),
+            "C295: UsageHeroCard 必须渲染四主题专属底纹并采用方案 A，且与 HourlyLineCard 同步登记卡内按钮排除区"
         )
 
         let subscription = try source("Sources/BruceApp/Views/SubscriptionCard.swift")
@@ -2369,12 +2375,15 @@ struct NativeLifecycleHarness {
             subscription.contains("SubscriptionCardPolicy.collapsedSelection(")
                 && subscription.contains("collapsedBody(")
                 && subscription.contains("expandedBody(")
+                && subscription.contains("CollapsedStackedBrandBadges(")
+                && subscription.contains(".blendMode(.destinationOut)")
+                && subscription.contains("allowsQuickCollapseOnBodyClick:")
                 && subscription.contains("selection.hiddenBadges")
                 && subscription.contains("selection.hiddenOverflowCount")
                 && subscription.contains("ProviderBrandBadge(")
                 && subscription.contains("SubscriptionReorderPolicy.shouldAllowInnerSubscriptionReorder(")
                 && !subscription.contains("collapsedMiniItem("),
-            "C295: SubscriptionCard 必须以独立收起/展开容器动态展示活跃 Top 2 与右对齐折叠微缩图标，展开恢复用户排序并禁止收起态内层排序"
+            "C295: SubscriptionCard 必须以独立收起/展开容器动态展示活跃 Top 2 与右对齐 3 图标堆叠徽章，展开恢复用户排序并防内外手势冲突"
         )
         try expect(
             subSection.contains("CellSuffix(text: row.resetText, compact: compact)")

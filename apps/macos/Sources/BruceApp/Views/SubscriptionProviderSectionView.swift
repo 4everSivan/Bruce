@@ -292,6 +292,7 @@ struct SubscriptionProviderSectionView: View {
             .fixedSize()
             .accessibilityHint(isExpanded ? "收起账号" : "展开账号")
             .subscriptionReorderExcludeControl()
+            .dashboardStackReorderExcludeControl(isActive: isHoverEnabled)
         } else {
             Text(section.name)
                 .font(theme.font(.name, instrument: .system(size: 11, weight: .semibold)))
@@ -1025,6 +1026,7 @@ struct SharedOutageBanner: View {
                 .disabled(!canRetry)
                 .opacity(canRetry ? 1 : 0.45)
                 .accessibilityHint("重新查询全部订阅额度与本机用量")
+                .dashboardStackReorderExcludeControl()
         }
         .lineLimit(1)
         .foregroundStyle(theme.issueInk)

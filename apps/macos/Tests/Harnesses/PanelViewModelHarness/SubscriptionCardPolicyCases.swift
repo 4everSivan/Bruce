@@ -123,7 +123,7 @@ enum SubscriptionCardPolicyCases {
             section("claude"), section("codex"), section("kimi"), section("deepseek"),
         ]
         try expect(SubscriptionCardPolicy.collapsedSectionLimit == 2, "订阅收起态上限必须为 2")
-        try expect(SubscriptionCardPolicy.collapsedHiddenBadgeLimit == 4, "折叠微缩图标上限必须为 4")
+        try expect(SubscriptionCardPolicy.collapsedHiddenBadgeLimit == 3, "折叠堆叠微缩图标上限必须为 3")
         try expect(
             SubscriptionCardPolicy.collapsedSections(fourIdleSections).map(\.id) == ["claude", "codex"],
             "全部闲置时订阅收起态应按用户自定义顺序保留前 2 个服务"
@@ -193,9 +193,9 @@ enum SubscriptionCardPolicyCases {
             "被折叠服务必须严格保持用户原始顺序: \(pick1.hidden.map(\.id))"
         )
         try expect(
-            pick1.hiddenBadges.map(\.id) == ["claude", "codex", "zhipu", "deepseek"]
-                && pick1.hiddenOverflowCount == 0,
-            "恰好 4 个折叠服务时展示 4 个微缩图标且无 +N 溢出"
+            pick1.hiddenBadges.map(\.id) == ["claude", "codex", "zhipu"]
+                && pick1.hiddenOverflowCount == 1,
+            "4 个折叠服务时最多堆叠展示 3 个微缩图标并附加 +1 溢出"
         )
 
         // 2. 高危警戒（≥80% 实时长窗）保送最前，不被轻度短窗挤掉；同档按峰值降序.
@@ -290,6 +290,17 @@ enum SubscriptionCardPolicyCases {
             "仅 2 家服务收起时亦按消耗降序展示且无隐藏项"
         )
 
+        let fiveSections = (1...5).map { i in
+            section("f\(i)", windows: [window("每 5 小时", Double(i == 4 ? 50 : (i == 2 ? 20 : 0)), minutes: 300)])
+        }
+        let pickFive = SubscriptionCardPolicy.collapsedSelection(fiveSections)
+        try expect(
+            pickFive.visible.map(\.id) == ["f4", "f2"]
+                && pickFive.hiddenBadges.map(\.id) == ["f1", "f3", "f5"]
+                && pickFive.hiddenOverflowCount == 0,
+            "5 家服务（3 个折叠项）时刚好堆叠 3 个微缩图标且无 +N"
+        )
+
         let eightSections = (1...8).map { i in
             section("s\(i)", windows: [window("每 5 小时", Double(i == 7 ? 50 : (i == 3 ? 20 : 0)), minutes: 300)])
         }
@@ -297,9 +308,9 @@ enum SubscriptionCardPolicyCases {
         try expect(
             pickEight.visible.map(\.id) == ["s7", "s3"]
                 && pickEight.hidden.map(\.id) == ["s1", "s2", "s4", "s5", "s6", "s8"]
-                && pickEight.hiddenBadges.map(\.id) == ["s1", "s2", "s4", "s5"]
-                && pickEight.hiddenOverflowCount == 2,
-            "8 家服务收起时 2 显 + 4 微缩图标 + +2 溢出且 hidden 保持用户原序"
+                && pickEight.hiddenBadges.map(\.id) == ["s1", "s2", "s4"]
+                && pickEight.hiddenOverflowCount == 3,
+            "8 家服务收起时 2 显 + 3 堆叠微缩图标 + +3 溢出且 hidden 保持用户原序"
         )
     }
 

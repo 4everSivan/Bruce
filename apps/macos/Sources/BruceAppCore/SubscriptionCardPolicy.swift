@@ -9,8 +9,8 @@ package enum SubscriptionCardPolicy: Sendable {
     package static let digestLimit = 4
     /// 纵向级联订阅用量卡收起态最多展示的服务数 (design/03 规则 32 · C295 方案 A).
     package static let collapsedSectionLimit = 2
-    /// 纵向级联订阅卡收起态标题行右侧最多展示的折叠服务微缩徽章数，超出后以 `+N` 汇总.
-    package static let collapsedHiddenBadgeLimit = 4
+    /// 纵向级联订阅卡收起态标题行右侧最多堆叠展示的折叠服务微缩徽章数，超出后以 `+N` 汇总.
+    package static let collapsedHiddenBadgeLimit = 3
     /// 判定为「正在消耗」的短周期主窗口上限（分钟）：覆盖每 5 小时 / 每日（≤ 24 小时）.
     package static let activeShortWindowMaxMinutes = 1_440
     /// 实时高危保送阈值（百分比）：与量条 `critical` 档位一致（≥ 80%）.
@@ -26,12 +26,12 @@ package enum SubscriptionCardPolicy: Sendable {
         package let visible: [SubscriptionProviderSection]
         package let hidden: [SubscriptionProviderSection]
 
-        /// 标题行右对齐展示的被折叠服务微缩品牌图标（最多 `collapsedHiddenBadgeLimit` = 4 个）.
+        /// 标题行右对齐堆叠展示的被折叠服务微缩品牌图标（最多 `collapsedHiddenBadgeLimit` = 3 个）.
         package var hiddenBadges: [SubscriptionProviderSection] {
             Array(hidden.prefix(SubscriptionCardPolicy.collapsedHiddenBadgeLimit))
         }
 
-        /// 超出 4 个微缩图标后的额外折叠数量（仅 `hidden.count > 4` 时 `> 0`）.
+        /// 超出 3 个堆叠微缩图标后的额外折叠数量（仅 `hidden.count > 3` 时 `> 0`）.
         package var hiddenOverflowCount: Int {
             max(0, hidden.count - SubscriptionCardPolicy.collapsedHiddenBadgeLimit)
         }

@@ -217,6 +217,16 @@ struct SubscriptionCard: View {
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
+            // C295: 展开态多服务列表（含左右 10pt 内层拖拽命中外扩区）统一交由内层引擎托管
+            // （短点 <220ms 收缩 / 220~299ms 安全取消 / ≥300ms 内层排序），外层宿主放行防双触发。
+            .background {
+                Color.clear
+                    .padding(.horizontal, -SubscriptionReorderPolicy.slotHorizontalOutset)
+                    .dashboardStackReorderExcludeControl(
+                        isActive: allowsInnerReorder
+                            && SubscriptionReorderPolicy.canReorder(sectionCount: viewModel.sections.count)
+                    )
+            }
             .onGeometryChange(for: CGRect.self, of: { proxy in
                 proxy.frame(in: .named(spaceName))
             }) { rect in
@@ -352,6 +362,7 @@ struct SubscriptionCard: View {
             colorScheme: colorScheme,
             hostWindow: hostWindow,
             onReorder: onReorderProviders,
+            allowsQuickCollapseOnBodyClick: showsHeader && !isCollapsed,
             onMiniQuickClick: {
                 withAnimation(motionSuppressed ? nil : DashboardMotionTiming.contentResizeCurve) {
                     onToggleCollapse()
@@ -540,10 +551,10 @@ struct SubscriptionCard: View {
         }
     }
 
-    // MARK: 收起态标题行右对齐折叠微缩图标摘要 (C295 方案 A)
+    // MARK: 收起态标题行右对齐堆叠微缩图标摘要 (C295 方案 A)
 
-    /// 收起态标题行右侧摘要: 右对齐展示被折叠服务的微缩品牌图标（最多 4 个，保持用户自定义顺序），
-    /// 超出 4 个时在图标后附加 `+N`；多服务同时断网时在左侧附加警告图标.
+    /// 收起态标题行右侧摘要: 右对齐堆叠展示被折叠服务的微缩品牌图标（最多 3 个，保持用户自定义顺序），
+    /// 超出 3 个时在图标堆叠右侧附加 `+N`；多服务同时断网时在左侧附加警告图标.
     private func collapsedMini(
         for selection: SubscriptionCardPolicy.CollapsedSelection,
         outage: SubscriptionCardPolicy.SharedOutage?
@@ -559,20 +570,15 @@ struct SubscriptionCard: View {
                     .padding(.trailing, hiddenBadges.isEmpty ? 0 : 2)
                     .accessibilityLabel(outage.title)
             }
-            ForEach(hiddenBadges, id: \.id) { section in
-                ProviderBrandBadge(
-                    providerID: section.badgeProviderID,
-                    name: section.name,
-                    size: 15
-                )
-                .accessibilityHidden(true)
+            if !hiddenBadges.isEmpty {
+                CollapsedStackedBrandBadges(sections: hiddenBadges)
+                    .accessibilityHidden(true)
             }
             if overflowCount > 0 {
                 Text("+\(overflowCount)")
                     .font(theme.font(.microNumber, instrument: NothingFont.mono(9.5)))
                     .monospacedDigit()
                     .foregroundStyle(theme.tertiary)
-                    .padding(.leading, 1)
             }
         }
         .frame(height: 15)
@@ -633,6 +639,57 @@ struct SubscriptionCard: View {
             presentation: presentation,
             action: { onRefreshProvider(provider) }
         )
+    }
+}
+
+// MARK: - 收起态折叠服务堆叠微缩徽章 (C295)
+
+/// 最多 3 个折叠服务品牌徽章的紧致叠放视图:
+/// 左侧首项居最前，后项依次向右偏置 10pt（重叠 5pt）；通过 `.compositingGroup()` + `.destinationOut`
+/// 镂空 1.5pt 隔离环，在纯色底与原生半透明液态玻璃上均零透底串色。
+private struct CollapsedStackedBrandBadges: View {
+    let sections: [SubscriptionProviderSection]
+
+    @Environment(\.theme) private var theme
+
+    private static let badgeSize: CGFloat = 15
+    private static let stride: CGFloat = 10
+    private static let cutoutHalo: CGFloat = 1.5
+
+    private var totalWidth: CGFloat {
+        guard !sections.isEmpty else { return 0 }
+        return Self.badgeSize + CGFloat(sections.count - 1) * Self.stride
+    }
+
+    private var cutoutCornerRadius: CGFloat {
+        max(theme.logoMinRadius, Self.badgeSize * theme.logoRadiusRatio) + Self.cutoutHalo
+    }
+
+    var body: some View {
+        let count = sections.count
+        ZStack(alignment: .leading) {
+            ForEach((0..<count).reversed(), id: \.self) { index in
+                let section = sections[index]
+                let xOffset = CGFloat(index) * Self.stride
+                if index < count - 1 {
+                    RoundedRectangle(cornerRadius: cutoutCornerRadius, style: .continuous)
+                        .frame(
+                            width: Self.badgeSize + Self.cutoutHalo * 2,
+                            height: Self.badgeSize + Self.cutoutHalo * 2
+                        )
+                        .offset(x: xOffset - Self.cutoutHalo)
+                        .blendMode(.destinationOut)
+                }
+                ProviderBrandBadge(
+                    providerID: section.badgeProviderID,
+                    name: section.name,
+                    size: Self.badgeSize
+                )
+                .offset(x: xOffset)
+            }
+        }
+        .frame(width: totalWidth, height: Self.badgeSize, alignment: .leading)
+        .compositingGroup()
     }
 }
 

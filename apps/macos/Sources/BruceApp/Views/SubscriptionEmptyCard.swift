@@ -68,6 +68,7 @@ struct SubscriptionEmptyCard: View {
             }
             .panelGlassButtonStyle()
             .accessibilityLabel(viewModel.actionTitle)
+            .dashboardStackReorderExcludeControl()
             .padding(.top, 2)
         }
         .frame(maxWidth: .infinity)

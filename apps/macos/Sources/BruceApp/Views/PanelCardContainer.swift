@@ -168,14 +168,15 @@ struct CollapsibleCardHeader<Status: View, Mini: View>: View {
                         .opacity(isCollapsed ? 0 : 1)
                 }
                 .animation(nil, value: isCollapsed)
+                let showsChevron = isCollapsed || hovering
                 Image(systemName: "chevron.right")
                     .font(.system(size: 9, weight: .semibold))
                     .foregroundStyle(theme.quiet)
                     .rotationEffect(.degrees(isCollapsed ? 0 : 90))
-                    .opacity(hovering ? 1 : 0)
+                    .opacity(showsChevron ? 1 : 0)
                     .animation(
                         motionSuppressed ? nil : .easeInOut(duration: 0.15),
-                        value: hovering
+                        value: showsChevron
                     )
             }
             .contentShape(Rectangle())

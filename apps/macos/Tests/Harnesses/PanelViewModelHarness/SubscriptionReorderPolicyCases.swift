@@ -960,6 +960,83 @@ enum SubscriptionReorderPolicyCases {
             !SubscriptionReorderPolicy.shouldStartDashboardCardReorder(inHeader: false, isCollapsed: false),
             "C295: 展开态正文区不得触发顶卡长按排序，须交还给卡内交互"
         )
+
+        // 6. 短点展开/收起门槛与长按蓄力中止隔离（220ms / 6pt）
+        let p0 = CGPoint(x: 100, y: 100)
+        try expect(
+            SubscriptionReorderPolicy.isQuickClick(
+                elapsed: 0.12, start: p0, end: CGPoint(x: 103, y: 104)
+            ),
+            "C295: 120ms 且位移 5pt 应判为有效短点"
+        )
+        try expect(
+            !SubscriptionReorderPolicy.isQuickClick(
+                elapsed: 0.22, start: p0, end: p0
+            ),
+            "C295: 达到 220ms 中途取消蓄力不得误判为短点"
+        )
+        try expect(
+            !SubscriptionReorderPolicy.isQuickClick(
+                elapsed: 0.26, start: p0, end: p0
+            ),
+            "C295: 260ms 蓄力中途松手不得误触发展开/收起"
+        )
+        try expect(
+            !SubscriptionReorderPolicy.isQuickClick(
+                elapsed: 0.10, start: p0, end: CGPoint(x: 107, y: 100)
+            ),
+            "C295: 位移超过 6pt 不得判为短点"
+        )
+        try expect(
+            !SubscriptionReorderPolicy.isQuickClick(
+                elapsed: 0.10, start: p0, end: p0, didEnterDrag: true
+            ),
+            "C295: 已进入拖拽态绝不得判为短点"
+        )
+        try expect(
+            !SubscriptionReorderPolicy.isQuickClick(
+                elapsed: 0.10, start: p0, end: p0, didExceedMovement: true
+            ),
+            "C295: 拖拽中途超距移出再拖回原点绝不得判为短点"
+        )
+
+        // 7. 顶卡鼠标按下行为裁决表
+        try expect(
+            SubscriptionReorderPolicy.stackPointerAction(
+                inHeader: false, isCollapsed: true, canReorderOuter: true, isExcludedControl: false
+            ) == .armOuterDragAndQuickToggle,
+            "C295: 多卡收起态非控件正文应同时支持外层长按拖拽与短点展开"
+        )
+        try expect(
+            SubscriptionReorderPolicy.stackPointerAction(
+                inHeader: true, isCollapsed: false, canReorderOuter: true, isExcludedControl: false
+            ) == .armOuterDragAndQuickToggle,
+            "C295: 多卡展开态标题行应支持外层长按拖拽与短点收起"
+        )
+        try expect(
+            SubscriptionReorderPolicy.stackPointerAction(
+                inHeader: false, isCollapsed: false, canReorderOuter: true, isExcludedControl: false
+            ) == .observeQuickToggleOnly,
+            "C295: 展开态非控件正文区应仅旁路观察短点收缩，不吞事件不触发外层拖拽"
+        )
+        try expect(
+            SubscriptionReorderPolicy.stackPointerAction(
+                inHeader: false, isCollapsed: false, canReorderOuter: true, isExcludedControl: true
+            ) == .passThrough,
+            "C295: 命中卡内按钮或展开态订阅内层拖拽列表时外层必须完全放行"
+        )
+        try expect(
+            SubscriptionReorderPolicy.stackPointerAction(
+                inHeader: true, isCollapsed: true, canReorderOuter: false, isExcludedControl: false
+            ) == .passThrough,
+            "C295: 单卡场景标题行放行给 CollapsibleCardHeader 原生按钮防双触发"
+        )
+        try expect(
+            SubscriptionReorderPolicy.stackPointerAction(
+                inHeader: false, isCollapsed: true, canReorderOuter: false, isExcludedControl: false
+            ) == .observeQuickToggleOnly,
+            "C295: 单卡场景正文区仍应支持短点展开/收起"
+        )
     }
 
     private static func expectUnwrap<T>(_ value: T?, _ message: String) throws -> T {

@@ -91,8 +91,10 @@ struct MeterBar: View {
     @ViewBuilder
     var body: some View {
         if amountDetailText != nil {
-            // 有金额明细的量条可悬停/点击固定, 长按排序手势应放行该区域交互.
-            meterCore.subscriptionReorderExcludeControl()
+            // 有金额明细的量条可悬停/点击固定, 内外层排序与整卡短点手势均应放行该区域交互.
+            meterCore
+                .subscriptionReorderExcludeControl()
+                .dashboardStackReorderExcludeControl()
         } else {
             meterCore
         }
@@ -478,6 +480,7 @@ struct ProviderRefreshButton: View {
         .accessibilityLabel(presentation.accessibilityLabel)
         .accessibilityHint(presentation.accessibilityHint)
         .subscriptionReorderExcludeControl(isActive: isReorderExcluded)
+        .dashboardStackReorderExcludeControl(isActive: isReorderExcluded)
     }
 }
 

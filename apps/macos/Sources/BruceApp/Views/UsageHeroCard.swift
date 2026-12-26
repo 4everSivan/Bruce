@@ -422,6 +422,7 @@ struct UsageHeroCard: View {
                 }
                 .buttonStyle(.plain)
                 .help("前往设置中心「模型用量」查看完整模型排行")
+                .dashboardStackReorderExcludeControl()
             }
         }
     }

@@ -200,6 +200,8 @@ struct SubscriptionReorderHostConfiguration {
     /// 仪表盘承载窗口 (MenuBarStatusItemController 注入); 缺失时回退到坐标锚点所在窗口.
     var hostWindow: NSWindow?
     var onReorder: ([SubscriptionProviderID]) -> Void
+    /// C295: 纵向级联展开态短点 (<220ms ∧ ≤6pt) 收缩订阅卡回调；Tab 模式置为 false 不触发.
+    var allowsQuickCollapseOnBodyClick: Bool = false
     var onMiniQuickClick: () -> Void
     var floatingContent: (String, SubscriptionReorderAxis) -> AnyView
 }
@@ -264,6 +266,7 @@ struct SubscriptionReorderInteractionHost: NSViewRepresentable {
         private struct MiniClickCandidate {
             let startPoint: CGPoint
             let startTime: TimeInterval
+            var didExceedMovement: Bool = false
         }
         private var miniClickCandidate: MiniClickCandidate?
 
@@ -280,6 +283,7 @@ struct SubscriptionReorderInteractionHost: NSViewRepresentable {
                 colorScheme: nil,
                 hostWindow: nil,
                 onReorder: { _ in },
+                allowsQuickCollapseOnBodyClick: false,
                 onMiniQuickClick: {},
                 floatingContent: { _, _ in AnyView(EmptyView()) }
             )
@@ -304,7 +308,7 @@ struct SubscriptionReorderInteractionHost: NSViewRepresentable {
         private func startMonitorIfNeeded() {
             guard monitor == nil else { return }
             monitor = NSEvent.addLocalMonitorForEvents(
-                matching: [.mouseMoved, .leftMouseDown, .leftMouseUp]
+                matching: [.mouseMoved, .leftMouseDown, .leftMouseDragged, .leftMouseUp]
             ) { [weak self] event in
                 guard let self else { return event }
                 let snapshot = EventSnapshot(
@@ -391,10 +395,22 @@ struct SubscriptionReorderInteractionHost: NSViewRepresentable {
                 return false
             case .leftMouseDown:
                 return handleMouseDown(timestamp: snapshot.timestamp, at: point)
+            case .leftMouseDragged:
+                handleMouseDragged(at: point)
+                return false
             case .leftMouseUp:
                 return handleMouseUp(timestamp: snapshot.timestamp, at: point)
             default:
                 return false
+            }
+        }
+
+        private func handleMouseDragged(at point: CGPoint) {
+            guard var candidate = miniClickCandidate, !candidate.didExceedMovement else { return }
+            let distance = hypot(point.x - candidate.startPoint.x, point.y - candidate.startPoint.y)
+            if distance > SubscriptionReorderPolicy.quickClickMaxMovement {
+                candidate.didExceedMovement = true
+                miniClickCandidate = candidate
             }
         }
 
@@ -468,11 +484,14 @@ struct SubscriptionReorderInteractionHost: NSViewRepresentable {
                 }
             )
             guard started else { return false }
-            if axis == .horizontal, configuration.isCollapsed {
+            if configuration.allowsQuickCollapseOnBodyClick
+                || (axis == .horizontal && configuration.isCollapsed) {
                 miniClickCandidate = MiniClickCandidate(
                     startPoint: point,
                     startTime: timestamp
                 )
+            } else {
+                miniClickCandidate = nil
             }
             return true
         }
@@ -480,17 +499,24 @@ struct SubscriptionReorderInteractionHost: NSViewRepresentable {
         private func handleMouseUp(timestamp: TimeInterval, at point: CGPoint) -> Bool {
             guard let candidate = miniClickCandidate else { return false }
             miniClickCandidate = nil
-            guard configuration.axis == .horizontal, configuration.isCollapsed else { return false }
-            let elapsed = timestamp - candidate.startTime
-            let distance = hypot(point.x - candidate.startPoint.x, point.y - candidate.startPoint.y)
-            guard elapsed < SubscriptionReorderPolicy.longPressDuration,
-                  distance <= SubscriptionReorderPolicy.armCancelMovementThreshold else {
+            guard configuration.allowsQuickCollapseOnBodyClick
+                || (configuration.axis == .horizontal && configuration.isCollapsed) else {
                 return false
             }
-            // 收起态迷你项短点: 取消尚未完成的蓄力并交还标题行的展开/收起点击.
-            if engine.phase == .arming {
-                engine.endDrag(cancelled: true)
+            let elapsed = timestamp - candidate.startTime
+            // C295: 仅在蓄力尚未进入拖拽、未因超距取消且满足 <220ms ∧ ≤6pt 短点时收缩订阅卡；
+            // 220~299ms 取消长按或完成 ≥300ms 拖拽排序时绝不误触收缩。
+            let didEnterDrag = engine.phase != .arming
+            guard SubscriptionReorderPolicy.isQuickClick(
+                elapsed: elapsed,
+                start: candidate.startPoint,
+                end: point,
+                didEnterDrag: didEnterDrag,
+                didExceedMovement: candidate.didExceedMovement
+            ) else {
+                return false
             }
+            engine.endDrag(cancelled: true)
             configuration.onMiniQuickClick()
             return true
         }
