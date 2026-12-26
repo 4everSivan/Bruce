@@ -191,9 +191,6 @@ struct BruceApp: App {
             onCompleteOpenDashboard: { [weak statusController] in
                 statusController?.openDashboardIfNeeded()
             },
-            onOpenSubscriptionSettings: { [weak settingsController] _ in
-                settingsController?.present(category: .subscription)
-            },
             isSettingsWindowVisible: { [weak settingsController] in
                 settingsController?.managedWindow?.isVisible == true
             }

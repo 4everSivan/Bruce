@@ -1,12 +1,13 @@
 import AppKit
 import BruceAppCore
+import BruceGlassSurfaceCore
 import BruceOnboardingCore
 import SwiftUI
 
-// MARK: - WelcomeWindowController (10-首次启动欢迎与引导向导 §4.2 R2/R6)
+// MARK: - WelcomeWindowController (10-首次启动欢迎与引导向导 §4.2 R2/R6/R7)
 
-/// 独立欢迎向导窗口控制器:
-/// - 锁定方案 A 尺寸 780 × 540, 单实例防重;
+/// 独立欢迎向导窗口控制器 (方案 B · 极简去噪版):
+/// - 内容尺寸锁定 840 × 540 (左控制栏 396pt + 右静默实景活体看板 444pt), 单实例防重;
 /// - 打开期间启用 Regular 激活策略显示 Dock 图标与主菜单;
 /// - 完成向导后自动关闭并触发 `onCompleteOpenDashboard` 展开菜单栏看板.
 @MainActor
@@ -14,14 +15,13 @@ final class WelcomeWindowController: NSObject, NSWindowDelegate, AppearanceTrans
     private let model: AppModel
     private let coordinator: OnboardingCoordinator
     private let onCompleteOpenDashboard: @MainActor () -> Void
-    private let onOpenSubscriptionSettings: @MainActor (SubscriptionProviderID?) -> Void
     private let isSettingsWindowVisible: @MainActor () -> Bool
     var onWindowWillClose: @MainActor () -> Void = {}
     private var window: NSWindow?
     private var hostController: AppearanceTransitionHostController<AnyView>?
     private var isDockPresentationActive = false
 
-    static let contentWidth: CGFloat = 780
+    static let contentWidth: CGFloat = 840
     static let contentHeight: CGFloat = 540
 
     var managedWindow: NSWindow? { window }
@@ -33,13 +33,11 @@ final class WelcomeWindowController: NSObject, NSWindowDelegate, AppearanceTrans
         model: AppModel,
         coordinator: OnboardingCoordinator,
         onCompleteOpenDashboard: @escaping @MainActor () -> Void,
-        onOpenSubscriptionSettings: @escaping @MainActor (SubscriptionProviderID?) -> Void,
         isSettingsWindowVisible: @escaping @MainActor () -> Bool = { false }
     ) {
         self.model = model
         self.coordinator = coordinator
         self.onCompleteOpenDashboard = onCompleteOpenDashboard
-        self.onOpenSubscriptionSettings = onOpenSubscriptionSettings
         self.isSettingsWindowVisible = isSettingsWindowVisible
         super.init()
     }
@@ -91,10 +89,6 @@ final class WelcomeWindowController: NSObject, NSWindowDelegate, AppearanceTrans
         let rootView = WelcomeOnboardingView(
             onFinish: { [weak self] in
                 self?.dismissAndOpenDashboard()
-            },
-            onOpenProviderSettings: { [weak self] provider in
-                self?.window?.close()
-                self?.onOpenSubscriptionSettings(provider)
             }
         )
         .environmentObject(model)
@@ -145,127 +139,380 @@ private final class WelcomeHostWindow: NSWindow {
     override var canBecomeMain: Bool { true }
 }
 
-// MARK: - WelcomeOnboardingView (方案 A · 780 × 540 双栏沉浸式向导)
+// MARK: - WelcomeOnboardingView (方案 B · 极简去噪版 · 840 × 540)
 
 struct WelcomeOnboardingView: View {
     @EnvironmentObject private var model: AppModel
     @EnvironmentObject private var coordinator: OnboardingCoordinator
+    @Environment(\.colorScheme) private var colorScheme
     @Environment(\.motionSuppressed) private var motionSuppressed
 
     let onFinish: () -> Void
-    let onOpenProviderSettings: (SubscriptionProviderID?) -> Void
+
+    @Namespace private var stepIndicatorNamespace
 
     @State private var currentStep: WelcomeWizardStep = .environmentScan
+    /// 导航方向 (+1 前进 / -1 返回), 驱动定向水平转场.
+    @State private var stepDirection: Int = 1
+    @State private var showAllLocalSources = false
     @State private var importedSources: Set<String> = []
+    @State private var recentlyConnectedProviders: [SubscriptionProviderID] = []
+    /// Step 2 左栏原地配置目标服务商; 非 nil 时留在向导内完成配置, 不跳出设置页.
+    @State private var inlineConfiguringProvider: SubscriptionProviderID?
     /// C287: Step 2 一键导入乐观失败回滚与 6px 行抖动状态.
     @State private var importFailures: [String: OptimisticRowFailure] = [:]
+    /// 首屏入场与重扫完成阶梯揭示状态 (有限动效, 零 repeatForever).
+    @State private var hasEntered = false
+    @State private var scanRevealEpoch = 0
+    @State private var wasScanning = false
 
-    private static let sidebarWidth: CGFloat = 224
+    private static let leftColumnWidth: CGFloat = 396
+    private static let bruceActionGreen = Color.adaptive(
+        light: Color(hex: "2D7D46"),
+        dark: Color(hex: "4A9E5C")
+    )
     private static let defaultHotkey = GlobalHotkey(
         keyCode: 11,
         modifiers: [.command, .shift]
     )
 
+    private var normalizedSources: [WelcomeLocalSourceItem] {
+        WelcomeLocalSourceNormalizer.normalize(
+            probes: model.moduleResults[.agentUsage]?.localDependencies
+        )
+    }
+
+    private var readyAgentIDs: [String] {
+        normalizedSources.compactMap { $0.isReady ? $0.agentID : nil }
+    }
+
+    private var isLocalActivated: Bool {
+        coordinator.consentConfirmed && coordinator.keychainAccessConfigured
+    }
+
+    private var connectedProviderIDs: [SubscriptionProviderID] {
+        var ordered: [SubscriptionProviderID] = []
+        for id in recentlyConnectedProviders where !ordered.contains(id) {
+            ordered.append(id)
+        }
+        for id in SubscriptionProviderID.allCases where id != .jev && !ordered.contains(id) {
+            let configured = model.subscriptionCredentialConfigured[id] ?? false
+            let verified = model.subscriptionProviders[id]?.verificationStatus == .ok
+            if configured || verified {
+                ordered.append(id)
+            }
+        }
+        return ordered
+    }
+
+    private var effectivePreviewColorScheme: ColorScheme {
+        switch coordinator.appearanceMode {
+        case .light: return .light
+        case .dark: return .dark
+        case .system: return colorScheme
+        }
+    }
+
+    private var directionalStepTransition: AnyTransition {
+        guard !motionSuppressed else { return .identity }
+        let insertionEdge: Edge = stepDirection >= 0 ? .trailing : .leading
+        let removalEdge: Edge = stepDirection >= 0 ? .leading : .trailing
+        return .asymmetric(
+            insertion: .move(edge: insertionEdge).combined(with: .opacity),
+            removal: .move(edge: removalEdge).combined(with: .opacity)
+        )
+    }
+
     var body: some View {
         HStack(spacing: 0) {
-            sidebarRail
-                .frame(width: Self.sidebarWidth)
+            leftControlColumn
+                .frame(width: Self.leftColumnWidth)
                 .frame(maxHeight: .infinity)
-                .background(SettingsDemoTokens.nav)
+                .background(SettingsDemoTokens.window)
 
             Rectangle()
                 .fill(SettingsDemoTokens.separator)
                 .frame(width: 1)
                 .frame(maxHeight: .infinity)
 
-            VStack(spacing: 0) {
-                ScrollView(.vertical, showsIndicators: false) {
-                    Group {
-                        switch currentStep {
-                        case .environmentScan:
-                            step1EnvironmentView
-                        case .subscriptionConnect:
-                            step2SubscriptionView
-                        case .appearanceAndShortcut:
-                            step3AppearanceView
-                        }
-                    }
-                    .padding(.horizontal, 28)
-                    .padding(.top, 26)
-                    .padding(.bottom, 16)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                }
-
-                Rectangle()
-                    .fill(SettingsDemoTokens.separator)
-                    .frame(height: 1)
-
-                bottomActionBar
-                    .padding(.horizontal, 28)
-                    .padding(.vertical, 13)
-                    .background(SettingsDemoTokens.nav.opacity(0.65))
-            }
+            WelcomeLivePreviewCanvas(
+                currentStep: currentStep,
+                activated: currentStep != .environmentScan || isLocalActivated,
+                connectedProviderIDs: connectedProviderIDs,
+                readyAgentIDs: readyAgentIDs
+            )
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .background(SettingsDemoTokens.window)
         }
         .preferredColorScheme(coordinator.appearanceMode.colorScheme)
+        .onAppear {
+            guard !hasEntered else { return }
+            if motionSuppressed {
+                hasEntered = true
+            } else {
+                withAnimation(.spring(response: 0.40, dampingFraction: 0.86)) {
+                    hasEntered = true
+                }
+            }
+        }
+        .onChange(of: model.busyModules.contains(.agentUsage)) { _, isScanning in
+            if wasScanning && !isScanning {
+                scanRevealEpoch &+= 1
+            }
+            wasScanning = isScanning
+        }
     }
 
-    // MARK: - 左侧品牌与三步导航栏 (224pt)
+    private func navigate(to target: WelcomeWizardStep) {
+        guard target != currentStep else { return }
+        stepDirection = target.rawValue >= currentStep.rawValue ? 1 : -1
+        withAnimation(motionSuppressed ? nil : .spring(response: 0.32, dampingFraction: 0.86)) {
+            inlineConfiguringProvider = nil
+            currentStep = target
+        }
+    }
 
-    private var sidebarRail: some View {
-        VStack(alignment: .leading, spacing: 18) {
-            // 顶部品牌区: 真实项目比格犬图标 + Bruce + 版本
-            HStack(spacing: 11) {
+    // MARK: - 左侧控制栏 (396pt)
+
+    private var leftControlColumn: some View {
+        VStack(spacing: 0) {
+            leftTopBar
+                .frame(height: 48)
+                .padding(.horizontal, 18)
+
+            ZStack(alignment: .topLeading) {
+                switch currentStep {
+                case .environmentScan:
+                    step1ScanPane
+                        .id("step-1")
+                        .transition(directionalStepTransition)
+                case .subscriptionConnect:
+                    step2SubscriptionPane
+                        .id("step-2")
+                        .transition(directionalStepTransition)
+                case .appearanceAndShortcut:
+                    step3AppearancePane
+                        .id("step-3")
+                        .transition(directionalStepTransition)
+                }
+            }
+            .padding(.horizontal, 22)
+            .padding(.top, 8)
+            .padding(.bottom, 14)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            .clipped()
+
+            Rectangle()
+                .fill(SettingsDemoTokens.separator)
+                .frame(height: 1)
+
+            leftFooterBar
+                .frame(height: 56)
+                .padding(.horizontal, 20)
+                .background(SettingsDemoTokens.nav)
+        }
+    }
+
+    private var leftTopBar: some View {
+        HStack(spacing: 4) {
+            // 左侧为系统原生红黄绿窗口按钮留出自然间距
+            Spacer(minLength: 72)
+
+            ForEach(WelcomeWizardStep.allCases, id: \.rawValue) { step in
+                let isActive = currentStep == step
+                let isDone = step.rawValue < currentStep.rawValue
+                    || (step == .environmentScan && isLocalActivated && currentStep != .environmentScan)
+
+                Button {
+                    navigate(to: step)
+                } label: {
+                    HStack(spacing: 5) {
+                        ZStack {
+                            if isDone && !isActive {
+                                Image(systemName: "checkmark")
+                                    .font(.system(size: 8.5, weight: .bold))
+                                    .foregroundStyle(SettingsDemoTokens.ok)
+                                    .transition(
+                                        motionSuppressed
+                                            ? .identity
+                                            : .scale(scale: 0.4).combined(with: .opacity)
+                                    )
+                            } else {
+                                Circle()
+                                    .fill(
+                                        isActive
+                                            ? SettingsDemoTokens.accent
+                                            : SettingsDemoTokens.borderStrong
+                                    )
+                                    .frame(width: 5, height: 5)
+                                    .scaleEffect(isActive ? 1.15 : 1.0)
+                                    .transition(.opacity)
+                            }
+                        }
+                        .frame(width: 9, height: 9)
+                        Text(step.compactTitle)
+                            .font(.system(size: 12, weight: isActive ? .semibold : .medium))
+                            .foregroundStyle(
+                                isActive
+                                    ? SettingsDemoTokens.text
+                                    : isDone
+                                        ? SettingsDemoTokens.ok
+                                        : SettingsDemoTokens.text3
+                            )
+                    }
+                    .padding(.horizontal, 9)
+                    .padding(.vertical, 4)
+                    .background {
+                        if isActive {
+                            RoundedRectangle(cornerRadius: 7, style: .continuous)
+                                .fill(SettingsDemoTokens.surface)
+                                .overlay(
+                                    RoundedRectangle(cornerRadius: 7, style: .continuous)
+                                        .strokeBorder(SettingsDemoTokens.separator, lineWidth: 1)
+                                )
+                                .shadow(color: Color.black.opacity(0.10), radius: 2, y: 1)
+                                .matchedGeometryEffect(
+                                    id: "welcome-active-step-pill",
+                                    in: stepIndicatorNamespace
+                                )
+                        }
+                    }
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+            }
+        }
+    }
+
+    // MARK: - Step 1: 单列路径探测卡片 (保留原单列路径样式 + 阶梯揭示)
+
+    private var step1ScanPane: some View {
+        let sources = normalizedSources
+        let readyCount = WelcomeLocalSourceNormalizer.readyCount(in: sources)
+        let missingCount = sources.count - readyCount
+        let visibleSources = WelcomeLocalSourceNormalizer.visibleItems(
+            from: sources,
+            showAll: showAllLocalSources
+        )
+        let isScanning = model.busyModules.contains(.agentUsage)
+
+        return VStack(alignment: .leading, spacing: 14) {
+            HStack(spacing: 12) {
                 appIconView
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("Bruce")
-                        .font(.system(size: 16, weight: .bold))
+                    .scaleEffect(hasEntered || motionSuppressed ? 1.0 : 0.86)
+                    .opacity(hasEntered || motionSuppressed ? 1.0 : 0)
+                Text(WelcomeCopy.step1Title)
+                    .font(.system(size: 20, weight: .bold))
+                    .foregroundStyle(SettingsDemoTokens.text)
+                    .opacity(hasEntered || motionSuppressed ? 1.0 : 0)
+                    .offset(y: hasEntered || motionSuppressed ? 0 : 4)
+            }
+
+            // 单列路径探测卡片 (design/10 R7.2)
+            VStack(alignment: .leading, spacing: 9) {
+                HStack(spacing: 8) {
+                    Text("本机探测 · \(readyCount) 个就绪")
+                        .font(.system(size: 12, weight: .semibold))
                         .foregroundStyle(SettingsDemoTokens.text)
-                    Text("\(AppVersion.current()) · \(WelcomeCopy.brandSubtitle)")
-                        .font(.system(size: 10.5, weight: .medium, design: .monospaced))
-                        .foregroundStyle(SettingsDemoTokens.text3)
+
+                    Spacer(minLength: 4)
+
+                    if missingCount > 0 {
+                        Button(showAllLocalSources ? "收起" : "全部 \(sources.count)") {
+                            withAnimation(motionSuppressed ? nil : .spring(response: 0.28, dampingFraction: 0.86)) {
+                                showAllLocalSources.toggle()
+                            }
+                        }
+                        .font(.system(size: 11, weight: .medium))
+                        .foregroundStyle(SettingsDemoTokens.text2)
+                        .buttonStyle(.plain)
+                    }
+
+                    Button {
+                        coordinator.rescan()
+                    } label: {
+                        HStack(spacing: 4) {
+                            FullTurnSpinningIcon(
+                                systemName: "arrow.clockwise",
+                                isSpinning: isScanning,
+                                font: .system(size: 10.5, weight: .medium)
+                            )
+                            Text("重扫")
+                                .font(.system(size: 11, weight: .medium))
+                        }
+                        .foregroundStyle(SettingsDemoTokens.text)
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 4)
+                        .background(
+                            SettingsDemoTokens.surface,
+                            in: RoundedRectangle(cornerRadius: 6, style: .continuous)
+                        )
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 6, style: .continuous)
+                                .strokeBorder(SettingsDemoTokens.borderStrong, lineWidth: 1)
+                        )
+                    }
+                    .buttonStyle(WelcomePressScaleButtonStyle())
+                    .disabled(isScanning)
                 }
-            }
-            .padding(.top, 30)
 
-            // 三步垂直导航轨
-            VStack(alignment: .leading, spacing: 6) {
-                ForEach(WelcomeWizardStep.allCases, id: \.rawValue) { step in
-                    stepRailButton(step)
+                if visibleSources.isEmpty {
+                    VStack(alignment: .leading, spacing: 5) {
+                        Text("暂未发现活跃会话目录")
+                            .font(.system(size: 12.5, weight: .semibold))
+                            .foregroundStyle(SettingsDemoTokens.text)
+                        Text("启用后自动捕获新会话，可点右上角「全部 \(sources.count)」查看支持路径。")
+                            .font(.system(size: 11.5))
+                            .foregroundStyle(SettingsDemoTokens.text3)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+                    .padding(.horizontal, 4)
+                } else {
+                    ScrollView(.vertical, showsIndicators: false) {
+                        VStack(spacing: 6) {
+                            ForEach(Array(visibleSources.enumerated()), id: \.element.id) { index, source in
+                                WelcomeStaggeredSourceRow(
+                                    source: source,
+                                    index: index,
+                                    revealEpoch: scanRevealEpoch
+                                )
+                                .transition(
+                                    motionSuppressed
+                                        ? .identity
+                                        : .opacity.combined(with: .move(edge: .top))
+                                )
+                            }
+                        }
+                        .animation(
+                            motionSuppressed ? nil : .spring(response: 0.30, dampingFraction: 0.86),
+                            value: showAllLocalSources
+                        )
+                    }
+                    .scrollIndicators(.hidden)
                 }
-            }
-
-            Spacer(minLength: 8)
-
-            // 底部 100% 本地只读隐私承诺卡
-            VStack(alignment: .leading, spacing: 5) {
-                HStack(spacing: 5) {
-                    Image(systemName: "checkmark.shield.fill")
-                        .font(.system(size: 11.5))
-                    Text(WelcomeCopy.privacyTitle)
-                        .font(.system(size: 11, weight: .bold))
-                }
-                .foregroundStyle(SettingsDemoTokens.ok)
-
-                Text(WelcomeCopy.privacyBody)
-                    .font(.system(size: 10.5))
-                    .foregroundStyle(SettingsDemoTokens.text2)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .lineSpacing(1.5)
             }
             .padding(11)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             .background(
-                SettingsDemoTokens.ok.opacity(0.08),
-                in: RoundedRectangle(cornerRadius: 9, style: .continuous)
+                SettingsDemoTokens.surface,
+                in: RoundedRectangle(cornerRadius: 11, style: .continuous)
             )
             .overlay(
-                RoundedRectangle(cornerRadius: 9, style: .continuous)
-                    .strokeBorder(SettingsDemoTokens.ok.opacity(0.22), lineWidth: 1)
+                RoundedRectangle(cornerRadius: 11, style: .continuous)
+                    .strokeBorder(SettingsDemoTokens.separator, lineWidth: 1)
             )
-            .padding(.bottom, 16)
+
+            // 静默隐私单行
+            HStack(spacing: 7) {
+                Image(systemName: "checkmark.shield.fill")
+                    .font(.system(size: 12))
+                    .foregroundStyle(SettingsDemoTokens.ok)
+                Text("本地只读 · 凭据 0600 加密存储")
+                    .font(.system(size: 11.5))
+                    .foregroundStyle(SettingsDemoTokens.text3)
+            }
+            .opacity(hasEntered || motionSuppressed ? 1.0 : 0)
         }
-        .padding(.horizontal, 16)
     }
 
     @ViewBuilder
@@ -275,21 +522,21 @@ struct WelcomeOnboardingView: View {
                 .resizable()
                 .interpolation(.high)
                 .scaledToFill()
-                .frame(width: 42, height: 42)
-                .clipShape(RoundedRectangle(cornerRadius: 11, style: .continuous))
+                .frame(width: 40, height: 40)
+                .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
                 .overlay(
-                    RoundedRectangle(cornerRadius: 11, style: .continuous)
+                    RoundedRectangle(cornerRadius: 10, style: .continuous)
                         .strokeBorder(Color.white.opacity(0.14), lineWidth: 1)
                 )
-                .shadow(color: .black.opacity(0.28), radius: 6, y: 3)
+                .shadow(color: .black.opacity(0.24), radius: 5, y: 2)
         } else {
-            RoundedRectangle(cornerRadius: 11, style: .continuous)
-                .fill(SettingsDemoTokens.accent.opacity(0.18))
-                .frame(width: 42, height: 42)
+            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                .fill(Self.bruceActionGreen.opacity(0.18))
+                .frame(width: 40, height: 40)
                 .overlay(
                     Image(systemName: "gauge.with.dots.needle.67percent")
-                        .font(.system(size: 20, weight: .semibold))
-                        .foregroundStyle(SettingsDemoTokens.accent)
+                        .font(.system(size: 18, weight: .semibold))
+                        .foregroundStyle(Self.bruceActionGreen)
                 )
         }
     }
@@ -299,301 +546,16 @@ struct WelcomeOnboardingView: View {
            let image = NSImage(contentsOf: resourceURL) {
             return image
         }
-        if let appImage = NSApp.applicationIconImage {
-            return appImage
-        }
-        return nil
+        return NSApp.applicationIconImage
     }
 
-    private func stepRailButton(_ step: WelcomeWizardStep) -> some View {
-        let isActive = currentStep == step
-        let isDone = step.rawValue < currentStep.rawValue
-            || (step == .environmentScan && coordinator.consentConfirmed && coordinator.keychainAccessConfigured)
-
-        return Button {
-            withAnimation(motionSuppressed ? nil : .easeInOut(duration: 0.16)) {
-                currentStep = step
-            }
-        } label: {
-            HStack(alignment: .top, spacing: 10) {
-                ZStack {
-                    Circle()
-                        .fill(
-                            isActive
-                                ? SettingsDemoTokens.accent
-                                : isDone
-                                    ? SettingsDemoTokens.ok.opacity(0.18)
-                                    : SettingsDemoTokens.surfaceHover
-                        )
-                    Circle()
-                        .strokeBorder(
-                            isActive
-                                ? SettingsDemoTokens.accent
-                                : isDone
-                                    ? SettingsDemoTokens.ok.opacity(0.45)
-                                    : SettingsDemoTokens.separator,
-                            lineWidth: 1
-                        )
-                    Text(isDone && !isActive ? "✓" : "\(step.rawValue)")
-                        .font(.system(size: 11, weight: .bold, design: .monospaced))
-                        .foregroundStyle(
-                            isActive
-                                ? Color.white
-                                : isDone
-                                    ? SettingsDemoTokens.ok
-                                    : SettingsDemoTokens.text3
-                        )
-                }
-                .frame(width: 22, height: 22)
-
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(step.navTitle)
-                        .font(.system(size: 12.5, weight: isActive ? .semibold : .medium))
-                        .foregroundStyle(
-                            isActive
-                                ? SettingsDemoTokens.text
-                                : isDone
-                                    ? SettingsDemoTokens.text2
-                                    : SettingsDemoTokens.text3
-                        )
-                    Text(step.navSubtitle)
-                        .font(.system(size: 10.5))
-                        .foregroundStyle(SettingsDemoTokens.text3)
-                        .lineLimit(1)
-                }
-                Spacer(minLength: 0)
-            }
-            .padding(.horizontal, 10)
-            .padding(.vertical, 9)
-            .background(
-                isActive ? SettingsDemoTokens.accent.opacity(0.12) : Color.clear,
-                in: RoundedRectangle(cornerRadius: 8, style: .continuous)
-            )
-            .overlay(
-                RoundedRectangle(cornerRadius: 8, style: .continuous)
-                    .strokeBorder(
-                        isActive ? SettingsDemoTokens.accent.opacity(0.32) : Color.clear,
-                        lineWidth: 1
-                    )
-            )
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-    }
-
-    // MARK: - Step 1: 环境扫描与双门禁合并启用
-
-    private var step1EnvironmentView: some View {
-        let probes = resolvedLocalProbes
-        let readyCount = probes.filter { $0.status == .available }.count
-
-        return VStack(alignment: .leading, spacing: 14) {
-            VStack(alignment: .leading, spacing: 5) {
-                Text(WelcomeCopy.step1Eyebrow)
-                    .font(.system(size: 10.5, weight: .bold, design: .monospaced))
-                    .tracking(0.6)
-                    .foregroundStyle(SettingsDemoTokens.accent)
-                Text(WelcomeCopy.step1Title)
-                    .font(.system(size: 20, weight: .bold))
-                    .foregroundStyle(SettingsDemoTokens.text)
-                Text(WelcomeCopy.step1Description)
-                    .font(.system(size: 12.5))
-                    .foregroundStyle(SettingsDemoTokens.text2)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-
-            HStack {
-                Text(WelcomeCopy.step1SectionTitle)
-                    .font(.system(size: 11.5, weight: .semibold))
-                    .foregroundStyle(SettingsDemoTokens.text2)
-                Spacer()
-                HStack(spacing: 8) {
-                    Text(WelcomeOnboardingPresentation.readySourcesSummary(readyCount: readyCount))
-                        .font(.system(size: 11, weight: .semibold, design: .monospaced))
-                        .foregroundStyle(readyCount > 0 ? SettingsDemoTokens.ok : SettingsDemoTokens.text2)
-                        .padding(.horizontal, 8)
-                        .padding(.vertical, 2.5)
-                        .background(
-                            (readyCount > 0 ? SettingsDemoTokens.ok : SettingsDemoTokens.text3).opacity(0.14),
-                            in: Capsule()
-                        )
-                    Button {
-                        coordinator.rescan()
-                    } label: {
-                        HStack(spacing: 5) {
-                            FullTurnSpinningIcon(
-                                systemName: "arrow.clockwise",
-                                isSpinning: model.busyModules.contains(.agentUsage),
-                                font: .system(size: 11, weight: .medium)
-                            )
-                            Text(WelcomeCopy.step1RescanButton)
-                        }
-                    }
-                    .fluentButton()
-                    .disabled(model.busyModules.contains(.agentUsage))
-                }
-            }
-
-            LazyVGrid(
-                columns: [
-                    GridItem(.flexible(), spacing: 8),
-                    GridItem(.flexible(), spacing: 8),
-                ],
-                spacing: 7
-            ) {
-                ForEach(Array(probes.enumerated()), id: \.offset) { _, probe in
-                    probeTile(probe)
-                }
-            }
-
-            // 双门禁合并说明卡
-            HStack(alignment: .top, spacing: 11) {
-                ZStack {
-                    RoundedRectangle(cornerRadius: 7, style: .continuous)
-                        .fill(SettingsDemoTokens.accent.opacity(0.16))
-                        .frame(width: 26, height: 26)
-                    Image(systemName: "bolt.shield.fill")
-                        .font(.system(size: 13, weight: .semibold))
-                        .foregroundStyle(SettingsDemoTokens.accent)
-                }
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(WelcomeCopy.step1ConsentTitle)
-                        .font(.system(size: 12.5, weight: .semibold))
-                        .foregroundStyle(SettingsDemoTokens.text)
-                    Text(WelcomeCopy.step1ConsentBody)
-                        .font(.system(size: 11.5))
-                        .foregroundStyle(SettingsDemoTokens.text2)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .lineSpacing(1.5)
-                }
-            }
-            .padding(12)
-            .background(
-                SettingsDemoTokens.accent.opacity(0.08),
-                in: RoundedRectangle(cornerRadius: 10, style: .continuous)
-            )
-            .overlay(
-                RoundedRectangle(cornerRadius: 10, style: .continuous)
-                    .strokeBorder(SettingsDemoTokens.accent.opacity(0.28), lineWidth: 1)
-            )
-        }
-    }
-
-    private var resolvedLocalProbes: [DependencyProbe] {
-        if let existing = model.moduleResults[.agentUsage]?.localDependencies,
-           !existing.isEmpty {
-            return existing
-        }
-        return [
-            DependencyProbe(kind: .sessionDirectory, status: .available, detail: "Claude Code"),
-            DependencyProbe(kind: .sessionDirectory, status: .available, detail: "Codex CLI"),
-            DependencyProbe(kind: .sessionDirectory, status: .available, detail: "Kimi Code CLI"),
-            DependencyProbe(kind: .sessionDirectory, status: .available, detail: "OpenCode"),
-            DependencyProbe(kind: .sessionDirectory, status: .missing, detail: "ZCode"),
-            DependencyProbe(kind: .sessionDirectory, status: .missing, detail: "CodeBuddy"),
-            DependencyProbe(kind: .sessionDirectory, status: .missing, detail: "Pi"),
-            DependencyProbe(kind: .sessionDirectory, status: .missing, detail: "DSH"),
-            DependencyProbe(kind: .sqliteDatabase, status: .available, detail: SQLiteSchemaProfile.ccSwitch.displayName),
-        ]
-    }
-
-    private func probeTile(_ probe: DependencyProbe) -> some View {
-        let name = probe.detail ?? "会话源"
-        let isReady = probe.status == .available
-        let agentMeta = Self.agentMeta(forDisplayName: name)
-
-        return HStack(spacing: 9) {
-            if let agentID = agentMeta.agentID {
-                AgentBrandBadge(
-                    asset: AgentBrandPalette.asset(forAgent: agentID),
-                    seriesHex: agentMeta.colorHex,
-                    size: 24,
-                    followsTheme: false,
-                    fallbackMonogram: String(name.prefix(1)).uppercased()
-                )
-            } else {
-                RoundedRectangle(cornerRadius: 6, style: .continuous)
-                    .fill(Color(hex: "#0EA5E9"))
-                    .frame(width: 24, height: 24)
-                    .overlay(
-                        Text("CC")
-                            .font(.system(size: 10, weight: .bold, design: .monospaced))
-                            .foregroundStyle(.white)
-                    )
-            }
-
-            VStack(alignment: .leading, spacing: 1) {
-                Text(name)
-                    .font(.system(size: 12, weight: .semibold))
-                    .foregroundStyle(SettingsDemoTokens.text)
-                    .lineLimit(1)
-                Text(agentMeta.subtitle)
-                    .font(.system(size: 10, design: .monospaced))
-                    .foregroundStyle(SettingsDemoTokens.text3)
-                    .lineLimit(1)
-            }
-
-            Spacer(minLength: 4)
-
-            HStack(spacing: 4) {
-                if isReady {
-                    FluentStatusDot(level: .ok)
-                }
-                Text(isReady ? "就绪" : "未安装")
-                    .font(.system(size: 10.5, weight: .medium))
-                    .foregroundStyle(isReady ? SettingsDemoTokens.ok : SettingsDemoTokens.text3)
-            }
-        }
-        .padding(.horizontal, 10)
-        .padding(.vertical, 7.5)
-        .background(
-            SettingsDemoTokens.surface,
-            in: RoundedRectangle(cornerRadius: 8, style: .continuous)
-        )
-        .overlay(
-            RoundedRectangle(cornerRadius: 8, style: .continuous)
-                .strokeBorder(
-                    isReady ? SettingsDemoTokens.ok.opacity(0.28) : SettingsDemoTokens.separator,
-                    lineWidth: 1
-                )
-        )
-        .opacity(isReady ? 1.0 : 0.65)
-    }
-
-    private static func agentMeta(
-        forDisplayName name: String
-    ) -> (agentID: String?, colorHex: String, subtitle: String) {
-        switch name {
-        case "Claude Code":
-            return ("claude-code", "#D97757", "~/.claude/projects")
-        case "Codex CLI":
-            return ("codex", "#10A37F", "~/.codex/sessions")
-        case "Kimi Code CLI":
-            return ("kimi-code-cli", "#4C9CFF", "~/.kimi-code/sessions")
-        case "Kimi Work":
-            return ("kimi-work", "#4C9CFF", "Application Support/kimi-desktop")
-        case "OpenCode":
-            return ("opencode", "#A855F7", "opencode.db (mode=ro)")
-        case "ZCode":
-            return ("zcode", "#6366F1", "~/.zcode/cli/db")
-        case "CodeBuddy":
-            return ("codebuddy", "#5B3DF5", "~/.codebuddy/projects")
-        case "Pi":
-            return ("pi", "#EC4899", "~/.pi/agent/sessions")
-        case "DSH":
-            return ("dsh", "#4D6BFE", "~/.dsh/sessions")
-        default:
-            return (nil, "#0EA5E9", "~/.cc-switch/cc-switch.db (mode=ro)")
-        }
-    }
-
-    // MARK: - Step 2: 订阅额度快速连接 (可选)
+    // MARK: - Step 2: 本机快导 + 12 家原地配置不断流 (design/10 R7.3)
 
     private struct DiscoveredLocalCredential: Identifiable {
         let id: String
         let provider: SubscriptionProviderID
         let title: String
-        let subtitle: String
+        let sourceHint: String
         let action: @MainActor (@escaping (Bool) -> Void) -> Void
     }
 
@@ -604,15 +566,15 @@ struct WelcomeOnboardingView: View {
                 id: "codex-cli",
                 provider: .codex,
                 title: "ChatGPT / Codex CLI",
-                subtitle: "检测到 ~/.codex/auth.json 登录态",
+                sourceHint: "~/.codex/auth.json",
                 action: { completion in coordinator.importCodexFromLocalCLI(completion: completion) }
             ))
         } else if coordinator.codexCCAccountsFileExists() {
             items.append(DiscoveredLocalCredential(
                 id: "codex-cc",
                 provider: .codex,
-                title: "Codex (CC Switch 账号池)",
-                subtitle: "检测到本机 CC Switch Codex 凭据",
+                title: "Codex (CC Switch)",
+                sourceHint: "CC Switch 账号池",
                 action: { completion in coordinator.importCodexFromCCSwitch(completion: completion) }
             ))
         }
@@ -621,7 +583,7 @@ struct WelcomeOnboardingView: View {
                 id: "claude-local",
                 provider: .claude,
                 title: "Claude Code CLI",
-                subtitle: "检测到本机 Claude OAuth 凭据 (静默只读)",
+                sourceHint: "本机只读凭证",
                 action: { completion in coordinator.importClaudeFromLocal(completion: completion) }
             ))
         }
@@ -630,7 +592,7 @@ struct WelcomeOnboardingView: View {
                 id: "grok-local",
                 provider: .grok,
                 title: "Grok CLI",
-                subtitle: "检测到本机 ~/.grok 登录凭据",
+                sourceHint: "~/.grok",
                 action: { completion in coordinator.importGrokFromLocal(completion: completion) }
             ))
         }
@@ -638,130 +600,191 @@ struct WelcomeOnboardingView: View {
             items.append(DiscoveredLocalCredential(
                 id: "volcengine-cc",
                 provider: .volcengine,
-                title: "火山引擎 (CC Switch)",
-                subtitle: "检测到 ~/.cc-switch/cc-switch.db 凭据",
+                title: "火山引擎",
+                sourceHint: "~/.cc-switch/cc-switch.db",
                 action: { completion in coordinator.importVolcengineFromCCSwitch(completion: completion) }
             ))
         }
         return items
     }
 
-    private var step2SubscriptionView: some View {
-        let discovered = discoveredCredentials
+    private var step2SubscriptionPane: some View {
+        ZStack(alignment: .topLeading) {
+            if let provider = inlineConfiguringProvider {
+                WelcomeInlineProviderForm(
+                    provider: provider,
+                    onBack: {
+                        withAnimation(motionSuppressed ? nil : .spring(response: 0.30, dampingFraction: 0.86)) {
+                            inlineConfiguringProvider = nil
+                        }
+                    },
+                    onConnected: { connectedID in
+                        if !recentlyConnectedProviders.contains(connectedID) {
+                            recentlyConnectedProviders.insert(connectedID, at: 0)
+                        }
+                        withAnimation(motionSuppressed ? nil : .spring(response: 0.30, dampingFraction: 0.86)) {
+                            inlineConfiguringProvider = nil
+                        }
+                    }
+                )
+                .id("inline-\(provider.rawValue)")
+                .transition(
+                    motionSuppressed
+                        ? .identity
+                        : .asymmetric(
+                            insertion: .move(edge: .trailing).combined(with: .opacity),
+                            removal: .move(edge: .trailing).combined(with: .opacity)
+                        )
+                )
+            } else {
+                step2SubscriptionList
+                    .id("step2-list")
+                    .transition(
+                        motionSuppressed
+                            ? .identity
+                            : .asymmetric(
+                                insertion: .move(edge: .leading).combined(with: .opacity),
+                                removal: .move(edge: .leading).combined(with: .opacity)
+                            )
+                    )
+            }
+        }
+        .clipped()
+    }
+
+    private var step2SubscriptionList: some View {
+        let discovered = Array(discoveredCredentials.prefix(3))
         let providers = SubscriptionProviderID.allCases.filter { $0 != .jev }
 
         return VStack(alignment: .leading, spacing: 14) {
-            VStack(alignment: .leading, spacing: 5) {
-                HStack(spacing: 8) {
-                    Text(WelcomeCopy.step2Eyebrow)
-                        .font(.system(size: 10.5, weight: .bold, design: .monospaced))
-                        .tracking(0.6)
-                        .foregroundStyle(SettingsDemoTokens.accent)
-                    Text(WelcomeCopy.step2OptionalBadge)
-                        .font(.system(size: 10.5, weight: .semibold))
-                        .foregroundStyle(SettingsDemoTokens.warn)
-                        .padding(.horizontal, 8)
-                        .padding(.vertical, 2)
-                        .background(SettingsDemoTokens.warn.opacity(0.14), in: Capsule())
-                }
-                Text(WelcomeCopy.step2Title)
-                    .font(.system(size: 20, weight: .bold))
-                    .foregroundStyle(SettingsDemoTokens.text)
-                Text(WelcomeCopy.step2Description)
-                    .font(.system(size: 12.5))
-                    .foregroundStyle(SettingsDemoTokens.text2)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
+            Text("订阅额度")
+                .font(.system(size: 19, weight: .bold))
+                .foregroundStyle(SettingsDemoTokens.text)
 
             if !discovered.isEmpty {
-                VStack(alignment: .leading, spacing: 8) {
-                    Text(WelcomeCopy.step2DiscoveryTitle)
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("本机已登录")
                         .font(.system(size: 11.5, weight: .semibold))
-                        .foregroundStyle(SettingsDemoTokens.ok)
+                        .foregroundStyle(SettingsDemoTokens.text3)
 
                     ForEach(discovered) { item in
-                        let isConfigured = (model.subscriptionCredentialConfigured[item.provider] ?? false)
-                            || importedSources.contains(item.id)
-                        HStack(spacing: 10) {
-                            ProviderBrandBadge(
-                                providerID: item.provider.rawValue,
-                                name: item.provider.displayName,
-                                size: 26
-                            )
-                            VStack(alignment: .leading, spacing: 1) {
-                                Text(item.title)
-                                    .font(.system(size: 12.5, weight: .semibold))
-                                    .foregroundStyle(SettingsDemoTokens.text)
-                                Text(item.subtitle)
-                                    .font(.system(size: 10.5, design: .monospaced))
-                                    .foregroundStyle(SettingsDemoTokens.text2)
-                            }
-                            Spacer()
-                            if isConfigured {
-                                Text(WelcomeCopy.step2ImportedBadge)
-                                    .font(.system(size: 11, weight: .semibold))
-                                    .foregroundStyle(SettingsDemoTokens.ok)
-                                    .padding(.horizontal, 9)
-                                    .padding(.vertical, 4)
-                                    .background(SettingsDemoTokens.ok.opacity(0.14), in: Capsule())
-                            } else {
-                                Button(WelcomeCopy.step2ImportButton) {
-                                    performOptimisticWelcomeImport(item)
-                                }
-                                .fluentButton(.primary)
-                            }
-                        }
-                        .padding(.horizontal, 12)
-                        .padding(.vertical, 8)
-                        .optimisticRowFeedback(
-                            failure: importFailures[item.id],
-                            onRetry: { performOptimisticWelcomeImport(item) },
-                            onDismiss: { importFailures.removeValue(forKey: item.id) }
-                        )
-                        .background(
-                            SettingsDemoTokens.surface,
-                            in: RoundedRectangle(cornerRadius: 8, style: .continuous)
-                        )
-                        .overlay(
-                            RoundedRectangle(cornerRadius: 8, style: .continuous)
-                                .strokeBorder(SettingsDemoTokens.ok.opacity(0.28), lineWidth: 1)
-                        )
+                        discoveredCredentialRow(item)
                     }
                 }
-                .padding(11)
-                .background(
-                    SettingsDemoTokens.ok.opacity(0.06),
-                    in: RoundedRectangle(cornerRadius: 10, style: .continuous)
-                )
-                .overlay(
-                    RoundedRectangle(cornerRadius: 10, style: .continuous)
-                        .strokeBorder(SettingsDemoTokens.ok.opacity(0.24), lineWidth: 1)
-                )
             }
 
-            Text(WelcomeCopy.step2ProvidersSectionTitle)
-                .font(.system(size: 11.5, weight: .semibold))
-                .foregroundStyle(SettingsDemoTokens.text2)
+            VStack(alignment: .leading, spacing: 7) {
+                Text(discovered.isEmpty ? "选择服务" : "其他服务")
+                    .font(.system(size: 11.5, weight: .semibold))
+                    .foregroundStyle(SettingsDemoTokens.text3)
 
-            LazyVGrid(
-                columns: [
-                    GridItem(.flexible(), spacing: 8),
-                    GridItem(.flexible(), spacing: 8),
-                ],
-                spacing: 7
-            ) {
-                ForEach(providers, id: \.rawValue) { provider in
-                    providerQuickTile(provider)
+                LazyVGrid(
+                    columns: [
+                        GridItem(.flexible(), spacing: 6),
+                        GridItem(.flexible(), spacing: 6),
+                        GridItem(.flexible(), spacing: 6),
+                    ],
+                    spacing: 6
+                ) {
+                    ForEach(providers, id: \.rawValue) { provider in
+                        WelcomeProviderGridTile(
+                            provider: provider,
+                            isConnected: (model.subscriptionCredentialConfigured[provider] ?? false)
+                                || model.subscriptionProviders[provider]?.verificationStatus == .ok
+                                || recentlyConnectedProviders.contains(provider)
+                        ) {
+                            withAnimation(motionSuppressed ? nil : .spring(response: 0.30, dampingFraction: 0.86)) {
+                                inlineConfiguringProvider = provider
+                            }
+                        }
+                    }
                 }
             }
+
+            Spacer(minLength: 0)
         }
     }
 
+    private func discoveredCredentialRow(_ item: DiscoveredLocalCredential) -> some View {
+        let isConfigured = (model.subscriptionCredentialConfigured[item.provider] ?? false)
+            || importedSources.contains(item.id)
+
+        return HStack(spacing: 9) {
+            ProviderBrandBadge(
+                providerID: item.provider.rawValue,
+                name: item.provider.displayName,
+                size: 18
+            )
+            Text(item.title)
+                .font(.system(size: 12.5, weight: .semibold))
+                .foregroundStyle(SettingsDemoTokens.text)
+                .lineLimit(1)
+            Spacer(minLength: 6)
+            if isConfigured {
+                Image(systemName: "checkmark")
+                    .font(.system(size: 12, weight: .bold))
+                    .foregroundStyle(SettingsDemoTokens.ok)
+                    .transition(
+                        motionSuppressed
+                            ? .identity
+                            : .scale(scale: 0.45).combined(with: .opacity)
+                    )
+            } else {
+                Button("导入") {
+                    performOptimisticWelcomeImport(item)
+                }
+                .font(.system(size: 11.5, weight: .medium))
+                .foregroundStyle(SettingsDemoTokens.text)
+                .padding(.horizontal, 10)
+                .padding(.vertical, 4)
+                .background(
+                    SettingsDemoTokens.surfaceSoft,
+                    in: RoundedRectangle(cornerRadius: 6, style: .continuous)
+                )
+                .overlay(
+                    RoundedRectangle(cornerRadius: 6, style: .continuous)
+                        .strokeBorder(SettingsDemoTokens.borderStrong, lineWidth: 1)
+                )
+                .buttonStyle(WelcomePressScaleButtonStyle())
+                .transition(.opacity)
+            }
+        }
+        .padding(.horizontal, 11)
+        .padding(.vertical, 8)
+        .optimisticRowFeedback(
+            failure: importFailures[item.id],
+            onRetry: { performOptimisticWelcomeImport(item) },
+            onDismiss: { importFailures.removeValue(forKey: item.id) }
+        )
+        .background(
+            SettingsDemoTokens.surface,
+            in: RoundedRectangle(cornerRadius: 9, style: .continuous)
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 9, style: .continuous)
+                .strokeBorder(
+                    isConfigured ? SettingsDemoTokens.ok.opacity(0.38) : SettingsDemoTokens.separator,
+                    lineWidth: 1
+                )
+        )
+        .animation(
+            motionSuppressed ? nil : .spring(response: 0.28, dampingFraction: 0.72),
+            value: isConfigured
+        )
+        .help(item.sourceHint)
+    }
+
     private func performOptimisticWelcomeImport(_ item: DiscoveredLocalCredential) {
-        importedSources.insert(item.id)
-        importFailures.removeValue(forKey: item.id)
+        withAnimation(motionSuppressed ? nil : .spring(response: 0.26, dampingFraction: 0.76)) {
+            _ = importedSources.insert(item.id)
+            importFailures.removeValue(forKey: item.id)
+        }
         item.action { success in
-            if !success {
+            if success {
+                if !recentlyConnectedProviders.contains(item.provider) {
+                    recentlyConnectedProviders.insert(item.provider, at: 0)
+                }
+            } else {
                 importedSources.remove(item.id)
                 let reason = model.subscriptionErrorMessages[item.provider]
                     ?? model.settingsErrorMessage
@@ -775,225 +798,69 @@ struct WelcomeOnboardingView: View {
         }
     }
 
-    private func providerQuickTile(_ provider: SubscriptionProviderID) -> some View {
-        let isConfigured = model.subscriptionCredentialConfigured[provider] ?? false
-        let isVerified = model.subscriptionProviders[provider]?.verificationStatus == .ok
+    // MARK: - Step 3: 外观与常驻偏好 (design/10 R7.4)
 
-        return HStack(spacing: 9) {
-            ProviderBrandBadge(
-                providerID: provider.rawValue,
-                name: provider.displayName,
-                size: 24
-            )
-            VStack(alignment: .leading, spacing: 1) {
-                Text(provider.displayName)
-                    .font(.system(size: 12, weight: .semibold))
-                    .foregroundStyle(SettingsDemoTokens.text)
-                    .lineLimit(1)
-                Text(Self.providerAuthSubtitle(for: provider))
-                    .font(.system(size: 10))
-                    .foregroundStyle(SettingsDemoTokens.text3)
-                    .lineLimit(1)
-            }
-            Spacer(minLength: 4)
-            if isConfigured || isVerified {
-                HStack(spacing: 4) {
-                    FluentStatusDot(level: .ok)
-                    Text("已连接")
-                        .font(.system(size: 10.5, weight: .semibold))
-                        .foregroundStyle(SettingsDemoTokens.ok)
-                }
-            } else {
-                Button("去配置") {
-                    coordinator.addSubscriptionProvider(provider)
-                    onOpenProviderSettings(provider)
-                }
-                .fluentButton()
-            }
-        }
-        .padding(.horizontal, 10)
-        .padding(.vertical, 7.5)
-        .background(
-            SettingsDemoTokens.surface,
-            in: RoundedRectangle(cornerRadius: 8, style: .continuous)
-        )
-        .overlay(
-            RoundedRectangle(cornerRadius: 8, style: .continuous)
-                .strokeBorder(
-                    (isConfigured || isVerified)
-                        ? SettingsDemoTokens.ok.opacity(0.32)
-                        : SettingsDemoTokens.separator,
-                    lineWidth: 1
-                )
-        )
-    }
-
-    private static func providerAuthSubtitle(for id: SubscriptionProviderID) -> String {
-        switch id {
-        case .codex: return "本机 CLI / OAuth 设备码"
-        case .claude: return "本机 CLI / OAuth 令牌"
-        case .kimi: return "API Key · 5h + 周限额"
-        case .deepseek: return "API Key · 实时余额"
-        case .zhipu: return "API Key · GLM Coding"
-        case .volcengine: return "AK/SK 或 CC Switch"
-        case .stepfun: return "网页登录或 API Key"
-        case .opencodeGo: return "OAuth JSON 凭据"
-        case .grok: return "本机 CLI / OAuth"
-        case .cline: return "Bearer 令牌 · 三窗口"
-        case .jev: return "API Key"
-        case .grokBot: return "OAuth 登录 · 每周用量"
-        case .ollama: return "API Key · 每月额度 + 充值余额"
-        }
-    }
-
-    // MARK: - Step 3: 外观与快捷唤出
-
-    private var step3AppearanceView: some View {
-        let previewMetrics = WelcomeOnboardingPresentation.menuBarPreviewMetricsText(
-            iconOnly: coordinator.menuBarIconOnly
-        )
-
+    private var step3AppearancePane: some View {
+        let selectedStyle = coordinator.interfaceStyle
         return VStack(alignment: .leading, spacing: 14) {
-            VStack(alignment: .leading, spacing: 5) {
-                Text(WelcomeCopy.step3Eyebrow)
-                    .font(.system(size: 10.5, weight: .bold, design: .monospaced))
-                    .tracking(0.6)
-                    .foregroundStyle(SettingsDemoTokens.accent)
-                Text(WelcomeCopy.step3Title)
-                    .font(.system(size: 20, weight: .bold))
+            HStack(spacing: 8) {
+                Text("外观")
+                    .font(.system(size: 19, weight: .bold))
                     .foregroundStyle(SettingsDemoTokens.text)
-                Text(WelcomeCopy.step3Description)
-                    .font(.system(size: 12.5))
-                    .foregroundStyle(SettingsDemoTokens.text2)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-
-            // 菜单栏双同心子母环实时预览卡
-            VStack(alignment: .leading, spacing: 10) {
-                HStack(spacing: 12) {
-                    Text("macOS 菜单栏预览")
-                        .font(.system(size: 11, weight: .medium))
-                        .foregroundStyle(Color.white.opacity(0.55))
-                    Spacer()
-                    Image(systemName: "wifi")
-                        .font(.system(size: 11))
-                        .foregroundStyle(Color.white.opacity(0.65))
-                    HStack(spacing: 7) {
-                        dualRingPreviewGauge
-                        if !previewMetrics.isEmpty {
-                            Text(previewMetrics)
-                                .font(.system(
-                                    size: 12.5,
-                                    weight: .semibold,
-                                    design: .monospaced
-                                ))
-                                .foregroundStyle(.white)
-                        }
-                    }
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 4)
-                    .background(
-                        Color.white.opacity(0.14),
-                        in: RoundedRectangle(cornerRadius: 6, style: .continuous)
-                    )
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 6, style: .continuous)
-                            .strokeBorder(SettingsDemoTokens.accent.opacity(0.55), lineWidth: 1)
-                    )
-                    Text("周一 15:18")
-                        .font(.system(size: 11, weight: .medium))
-                        .foregroundStyle(Color.white.opacity(0.8))
-                }
-                .padding(.horizontal, 14)
-                .padding(.vertical, 8)
-                .background(
-                    LinearGradient(
-                        colors: [Color(hex: "#1A2236"), Color(hex: "#0F1420")],
-                        startPoint: .leading,
-                        endPoint: .trailing
+                Spacer(minLength: 4)
+                FluentSegmentedPicker(
+                    options: [
+                        ("系统", AppearancePreference.system),
+                        ("浅色", AppearancePreference.light),
+                        ("深色", AppearancePreference.dark),
+                    ],
+                    selection: Binding(
+                        get: { coordinator.appearanceMode },
+                        set: { coordinator.setAppearanceMode($0) }
                     ),
-                    in: RoundedRectangle(cornerRadius: 8, style: .continuous)
+                    accessibilityHintText: "选择配色模式"
                 )
-
-                HStack(spacing: 8) {
-                    ringLegendPill(
-                        color: SettingsDemoTokens.ok,
-                        title: WelcomeCopy.step3RingOuterTitle,
-                        subtitle: WelcomeCopy.step3RingOuterSubtitle
-                    )
-                    ringLegendPill(
-                        color: SettingsDemoTokens.warn,
-                        title: WelcomeCopy.step3RingInnerTitle,
-                        subtitle: WelcomeCopy.step3RingInnerSubtitle
-                    )
-                }
             }
-            .padding(11)
-            .background(
-                SettingsDemoTokens.surface,
-                in: RoundedRectangle(cornerRadius: 10, style: .continuous)
-            )
-            .overlay(
-                RoundedRectangle(cornerRadius: 10, style: .continuous)
-                    .strokeBorder(SettingsDemoTokens.separator, lineWidth: 1)
-            )
 
-            // 看板界面风格四选一
-            VStack(alignment: .leading, spacing: 6) {
-                Text("界面风格")
-                    .font(.system(size: 11.5, weight: .semibold))
-                    .foregroundStyle(SettingsDemoTokens.text2)
-                HStack(spacing: 8) {
-                    ForEach(InterfaceStylePreference.allCases, id: \.self) { style in
-                        styleOptionTile(
-                            title: style.displayName,
-                            subtitle: style.summary,
-                            selected: coordinator.interfaceStyle == style,
-                            enabled: true
-                        ) {
+            // 2 × 2 四套主题真实色板可视化缩略卡 (零主题名分支)
+            LazyVGrid(
+                columns: [
+                    GridItem(.flexible(), spacing: 8),
+                    GridItem(.flexible(), spacing: 8),
+                ],
+                spacing: 8
+            ) {
+                ForEach(InterfaceStylePreference.allCases, id: \.self) { style in
+                    WelcomeThemeSwatchCard(
+                        style: style,
+                        colorScheme: effectivePreviewColorScheme,
+                        selected: selectedStyle == style
+                    ) {
+                        withAnimation(motionSuppressed ? nil : .spring(response: 0.28, dampingFraction: 0.80)) {
                             coordinator.setInterfaceStyle(style)
                         }
                     }
                 }
             }
 
-            // 看板卡片布局二选一
-            VStack(alignment: .leading, spacing: 6) {
-                Text("看板卡片布局")
-                    .font(.system(size: 11.5, weight: .semibold))
-                    .foregroundStyle(SettingsDemoTokens.text2)
-                HStack(spacing: 8) {
-                    styleOptionTile(
-                        title: "纵向级联 (Stack)",
-                        subtitle: "一屏上下纵览用量、订阅与小时趋势",
-                        selected: model.layoutMode == .stack,
-                        enabled: true
-                    ) {
-                        model.setLayoutMode(.stack)
-                    }
-                    styleOptionTile(
-                        title: "顶栏单卡切换 (Tabbed)",
-                        subtitle: "紧凑单卡高度，顶部图标秒切",
-                        selected: model.layoutMode == .tabbed,
-                        enabled: true
-                    ) {
-                        model.setLayoutMode(.tabbed)
-                    }
-                }
-            }
+            Spacer(minLength: 0)
 
-            // 快捷偏好行: 纯图标模式 + 全局快捷键
-            HStack(spacing: 8) {
-                HStack {
-                    VStack(alignment: .leading, spacing: 1) {
-                        Text("仅显示双环图标")
-                            .font(.system(size: 12, weight: .semibold))
-                            .foregroundStyle(SettingsDemoTokens.text)
-                        Text("隐藏菜单栏百分比与金额文字")
-                            .font(.system(size: 10.5))
-                            .foregroundStyle(SettingsDemoTokens.text3)
-                    }
-                    Spacer()
+            // 四行单行原生偏好卡 (无副标题, 右侧实景看板即时反馈)
+            FluentCard {
+                preferenceRow("布局", divided: false) {
+                    FluentSegmentedPicker(
+                        options: [
+                            ("级联", DashboardLayoutMode.stack),
+                            ("单卡", DashboardLayoutMode.tabbed),
+                        ],
+                        selection: Binding(
+                            get: { model.layoutMode },
+                            set: { model.setLayoutMode($0) }
+                        ),
+                        accessibilityHintText: "选择看板布局模式"
+                    )
+                }
+                preferenceRow("仅显示图标", divided: true) {
                     Toggle(
                         "",
                         isOn: Binding(
@@ -1004,267 +871,537 @@ struct WelcomeOnboardingView: View {
                     .toggleStyle(.switch)
                     .labelsHidden()
                 }
-                .padding(.horizontal, 11)
-                .padding(.vertical, 8)
-                .frame(maxWidth: .infinity)
-                .background(
-                    SettingsDemoTokens.surface,
-                    in: RoundedRectangle(cornerRadius: 8, style: .continuous)
-                )
-                .overlay(
-                    RoundedRectangle(cornerRadius: 8, style: .continuous)
-                        .strokeBorder(SettingsDemoTokens.separator, lineWidth: 1)
-                )
-
-                HStack {
-                    VStack(alignment: .leading, spacing: 1) {
-                        Text("全局唤出热键")
-                            .font(.system(size: 12, weight: .semibold))
-                            .foregroundStyle(SettingsDemoTokens.text)
-                        Text(coordinator.dashboardHotkey?.displayString ?? "未设置")
-                            .font(.system(size: 10.5, weight: .semibold, design: .monospaced))
-                            .foregroundStyle(SettingsDemoTokens.accent)
-                    }
-                    Spacer()
-                    if coordinator.dashboardHotkey == nil {
-                        Button("设为 ⌘⇧B") {
-                            coordinator.setDashboardHotkey(Self.defaultHotkey)
+                preferenceRow("快捷键", divided: true) {
+                    let hotkey = coordinator.dashboardHotkey
+                    Button {
+                        withAnimation(motionSuppressed ? nil : .spring(response: 0.24, dampingFraction: 0.80)) {
+                            coordinator.setDashboardHotkey(hotkey == nil ? Self.defaultHotkey : nil)
                         }
-                        .fluentButton()
-                    } else {
-                        Button("清除") {
-                            coordinator.setDashboardHotkey(nil)
+                    } label: {
+                        Text(hotkey?.displayString ?? "关闭")
+                            .font(.system(size: 11.5, weight: .semibold, design: .monospaced))
+                            .foregroundStyle(
+                                hotkey != nil ? SettingsDemoTokens.accent : SettingsDemoTokens.text3
+                            )
+                            .padding(.horizontal, 9)
+                            .frame(height: 24)
+                            .background(
+                                hotkey != nil
+                                    ? SettingsDemoTokens.accent.opacity(0.14)
+                                    : SettingsDemoTokens.surfaceSoft,
+                                in: RoundedRectangle(cornerRadius: 6, style: .continuous)
+                            )
+                            .overlay(
+                                RoundedRectangle(cornerRadius: 6, style: .continuous)
+                                    .strokeBorder(
+                                        hotkey != nil
+                                            ? SettingsDemoTokens.accent.opacity(0.36)
+                                            : SettingsDemoTokens.borderStrong,
+                                        lineWidth: 1
+                                    )
+                            )
+                    }
+                    .buttonStyle(WelcomePressScaleButtonStyle())
+                    .help(hotkey == nil ? "启用 ⌘⇧B 全局唤出" : "点击清除全局快捷键")
+                }
+                preferenceRow("开机自启动", divided: true) {
+                    HStack(spacing: 6) {
+                        if coordinator.launchAtLoginStatus.needsApproval {
+                            Button("允许") {
+                                coordinator.openSystemLoginItemsSettings()
+                            }
+                            .font(.system(size: 11, weight: .medium))
+                            .foregroundStyle(SettingsDemoTokens.warn)
+                            .buttonStyle(.plain)
                         }
-                        .fluentButton()
+                        Toggle(
+                            "",
+                            isOn: Binding(
+                                get: { coordinator.launchAtLoginEnabled },
+                                set: { coordinator.setLaunchAtLogin(enabled: $0) }
+                            )
+                        )
+                        .toggleStyle(.switch)
+                        .labelsHidden()
                     }
                 }
-                .padding(.horizontal, 11)
-                .padding(.vertical, 8)
-                .frame(maxWidth: .infinity)
-                .background(
-                    SettingsDemoTokens.surface,
-                    in: RoundedRectangle(cornerRadius: 8, style: .continuous)
-                )
-                .overlay(
-                    RoundedRectangle(cornerRadius: 8, style: .continuous)
-                        .strokeBorder(SettingsDemoTokens.separator, lineWidth: 1)
-                )
             }
-
-            // 开机自启动行 (12-开机自启动.md, T25)
-            HStack {
-                VStack(alignment: .leading, spacing: 1) {
-                    Text("开机自动运行")
-                        .font(.system(size: 12, weight: .semibold))
-                        .foregroundStyle(SettingsDemoTokens.text)
-                    Text("登录系统后自动启动 Bruce 并在菜单栏常驻")
-                        .font(.system(size: 10.5))
-                        .foregroundStyle(SettingsDemoTokens.text3)
-                }
-                Spacer()
-                if coordinator.launchAtLoginStatus.needsApproval {
-                    Text("需系统设置允许")
-                        .font(.system(size: 11))
-                        .foregroundStyle(SettingsDemoTokens.warn)
-                    Button("打开系统设置") {
-                        coordinator.openSystemLoginItemsSettings()
-                    }
-                    .fluentButton()
-                }
-                Toggle(
-                    "",
-                    isOn: Binding(
-                        get: { coordinator.launchAtLoginEnabled },
-                        set: { coordinator.setLaunchAtLogin(enabled: $0) }
-                    )
-                )
-                .toggleStyle(.switch)
-                .labelsHidden()
-            }
-            .padding(.horizontal, 11)
-            .padding(.vertical, 8)
-            .frame(maxWidth: .infinity)
-            .background(
-                SettingsDemoTokens.surface,
-                in: RoundedRectangle(cornerRadius: 8, style: .continuous)
-            )
-            .overlay(
-                RoundedRectangle(cornerRadius: 8, style: .continuous)
-                    .strokeBorder(SettingsDemoTokens.separator, lineWidth: 1)
-            )
         }
     }
 
-    private var dualRingPreviewGauge: some View {
-        ZStack {
-            Circle()
-                .stroke(Color.white.opacity(0.2), lineWidth: 1.8)
-                .frame(width: 15, height: 15)
-            Circle()
-                .trim(from: 0, to: 0.76)
-                .stroke(
-                    SettingsDemoTokens.ok,
-                    style: StrokeStyle(lineWidth: 1.8, lineCap: .round)
-                )
-                .rotationEffect(.degrees(-90))
-                .frame(width: 15, height: 15)
-            Circle()
-                .stroke(Color.white.opacity(0.2), lineWidth: 1.5)
-                .frame(width: 8.5, height: 8.5)
-            Circle()
-                .trim(from: 0, to: 0.25)
-                .stroke(
-                    SettingsDemoTokens.warn,
-                    style: StrokeStyle(lineWidth: 1.5, lineCap: .round)
-                )
-                .rotationEffect(.degrees(-90))
-                .frame(width: 8.5, height: 8.5)
-        }
-        .frame(width: 16, height: 16)
-    }
-
-    private func ringLegendPill(
-        color: Color,
-        title: String,
-        subtitle: String
+    private func preferenceRow<Tail: View>(
+        _ title: String,
+        divided: Bool,
+        @ViewBuilder tail: () -> Tail
     ) -> some View {
-        HStack(alignment: .top, spacing: 7) {
-            Circle()
-                .fill(color)
-                .frame(width: 7, height: 7)
-                .padding(.top, 4)
-            VStack(alignment: .leading, spacing: 1) {
-                Text(title)
-                    .font(.system(size: 11, weight: .semibold))
-                    .foregroundStyle(SettingsDemoTokens.text)
-                Text(subtitle)
-                    .font(.system(size: 10))
-                    .foregroundStyle(SettingsDemoTokens.text2)
-                    .lineLimit(2)
-            }
-            Spacer(minLength: 0)
+        HStack(spacing: 10) {
+            Text(title)
+                .font(.system(size: 12.5, weight: .medium))
+                .foregroundStyle(SettingsDemoTokens.text)
+            Spacer(minLength: 8)
+            tail()
         }
-        .padding(8)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(
-            SettingsDemoTokens.bg.opacity(0.6),
-            in: RoundedRectangle(cornerRadius: 7, style: .continuous)
-        )
-    }
-
-    private func styleOptionTile(
-        title: String,
-        subtitle: String,
-        selected: Bool,
-        enabled: Bool,
-        action: @escaping () -> Void
-    ) -> some View {
-        Button(action: action) {
-            VStack(alignment: .leading, spacing: 3) {
-                HStack {
-                    Text(title)
-                        .font(.system(size: 12, weight: .semibold))
-                        .foregroundStyle(SettingsDemoTokens.text)
-                    Spacer()
-                    if selected {
-                        Image(systemName: "checkmark.circle.fill")
-                            .font(.system(size: 12))
-                            .foregroundStyle(SettingsDemoTokens.accent)
-                    }
-                }
-                Text(subtitle)
-                    .font(.system(size: 10.5))
-                    .foregroundStyle(SettingsDemoTokens.text2)
-                    .lineLimit(2)
-                    .multilineTextAlignment(.leading)
+        .padding(.horizontal, 12)
+        .frame(height: 40)
+        .overlay(alignment: .top) {
+            if divided {
+                SettingsDemoTokens.separator.frame(height: 1)
             }
-            .padding(10)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(
-                selected ? SettingsDemoTokens.accent.opacity(0.12) : SettingsDemoTokens.surface,
-                in: RoundedRectangle(cornerRadius: 8, style: .continuous)
-            )
-            .overlay(
-                RoundedRectangle(cornerRadius: 8, style: .continuous)
-                    .strokeBorder(
-                        selected ? SettingsDemoTokens.accent : SettingsDemoTokens.separator,
-                        lineWidth: 1
-                    )
-            )
-            .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
-        .disabled(!enabled)
-        .opacity(enabled ? 1.0 : 0.45)
     }
 
     // MARK: - 底部固定操作栏
 
     @ViewBuilder
-    private var bottomActionBar: some View {
+    private var leftFooterBar: some View {
         switch currentStep {
         case .environmentScan:
             HStack {
-                HStack(spacing: 6) {
-                    FluentStatusDot(level: .ok)
-                    Text("100% 本地只读 · 零系统密码框打扰")
-                        .font(.system(size: 11.5))
-                        .foregroundStyle(SettingsDemoTokens.text2)
-                }
                 Spacer()
-                Button(WelcomeCopy.step1PrimaryButton) {
+                WelcomePrimaryCTAButton(
+                    title: "启用并继续",
+                    fill: Self.bruceActionGreen
+                ) {
                     _ = coordinator.completeWelcomeStep1()
                     coordinator.refreshOfficialLocalAvailability()
-                    withAnimation(motionSuppressed ? nil : .easeInOut(duration: 0.18)) {
-                        currentStep = .subscriptionConnect
-                    }
+                    navigate(to: .subscriptionConnect)
                 }
-                .fluentButton(.primary)
                 .keyboardShortcut(.defaultAction)
             }
 
         case .subscriptionConnect:
-            HStack {
-                Button(WelcomeCopy.step2BackButton) {
-                    withAnimation(motionSuppressed ? nil : .easeInOut(duration: 0.18)) {
-                        currentStep = .environmentScan
-                    }
+            HStack(spacing: 8) {
+                backGhostButton {
+                    navigate(to: .environmentScan)
                 }
-                .fluentButton()
                 Spacer()
-                HStack(spacing: 8) {
-                    Button(WelcomeCopy.step2SkipButton) {
-                        withAnimation(motionSuppressed ? nil : .easeInOut(duration: 0.18)) {
-                            currentStep = .appearanceAndShortcut
-                        }
+                if inlineConfiguringProvider == nil {
+                    Button("跳过") {
+                        navigate(to: .appearanceAndShortcut)
                     }
-                    .fluentButton()
-                    Button(WelcomeCopy.step2NextButton) {
-                        withAnimation(motionSuppressed ? nil : .easeInOut(duration: 0.18)) {
-                            currentStep = .appearanceAndShortcut
-                        }
+                    .font(.system(size: 12, weight: .medium))
+                    .foregroundStyle(SettingsDemoTokens.text2)
+                    .buttonStyle(WelcomePressScaleButtonStyle())
+                    .padding(.horizontal, 6)
+                    .transition(.opacity)
+
+                    WelcomePrimaryCTAButton(
+                        title: "下一步",
+                        fill: SettingsDemoTokens.accent
+                    ) {
+                        navigate(to: .appearanceAndShortcut)
                     }
-                    .fluentButton(.primary)
                     .keyboardShortcut(.defaultAction)
+                    .transition(.opacity)
                 }
             }
+            .animation(
+                motionSuppressed ? nil : .easeOut(duration: 0.18),
+                value: inlineConfiguringProvider
+            )
 
         case .appearanceAndShortcut:
-            HStack {
-                Button(WelcomeCopy.step2BackButton) {
-                    withAnimation(motionSuppressed ? nil : .easeInOut(duration: 0.18)) {
-                        currentStep = .subscriptionConnect
-                    }
+            HStack(spacing: 8) {
+                backGhostButton {
+                    navigate(to: .subscriptionConnect)
                 }
-                .fluentButton()
                 Spacer()
-                Button(WelcomeCopy.step3FinishButton) {
+                WelcomePrimaryCTAButton(
+                    title: "打开看板",
+                    fill: Self.bruceActionGreen
+                ) {
                     _ = coordinator.completeWelcomeWizard()
                     onFinish()
                 }
-                .fluentButton(.primary)
                 .keyboardShortcut(.defaultAction)
             }
+        }
+    }
+
+    private func backGhostButton(action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack(spacing: 4) {
+                Image(systemName: "arrow.left")
+                    .font(.system(size: 11, weight: .medium))
+                Text("上一步")
+                    .font(.system(size: 12, weight: .medium))
+            }
+            .foregroundStyle(SettingsDemoTokens.text2)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(WelcomePressScaleButtonStyle())
+    }
+}
+
+// MARK: - Step 1 阶梯揭示源行
+
+private struct WelcomeStaggeredSourceRow: View {
+    @Environment(\.motionSuppressed) private var motionSuppressed
+
+    let source: WelcomeLocalSourceItem
+    let index: Int
+    let revealEpoch: Int
+
+    @State private var revealed = false
+    @State private var revealTask: Task<Void, Never>?
+
+    var body: some View {
+        HStack(spacing: 9) {
+            if let agentID = source.agentID {
+                AgentBrandBadge(
+                    asset: AgentBrandPalette.asset(forAgent: agentID),
+                    seriesHex: source.brandHex,
+                    size: AgentBrandBadge.configurationSize,
+                    followsTheme: false,
+                    fallbackMonogram: String(source.name.prefix(1)).uppercased(),
+                    frameless: true
+                )
+            } else {
+                RoundedRectangle(cornerRadius: 4.5, style: .continuous)
+                    .fill(Color(hex: source.brandHex).opacity(0.16))
+                    .frame(
+                        width: AgentBrandBadge.configurationSize,
+                        height: AgentBrandBadge.configurationSize
+                    )
+                    .overlay(
+                        Text("CC")
+                            .font(.system(size: 8.5, weight: .bold, design: .monospaced))
+                            .foregroundStyle(Color(hex: source.brandHex))
+                    )
+            }
+
+            VStack(alignment: .leading, spacing: 1.5) {
+                HStack(spacing: 6) {
+                    Text(source.name)
+                        .font(.system(size: 12.5, weight: .semibold))
+                        .foregroundStyle(SettingsDemoTokens.text)
+                        .lineLimit(1)
+                    if let badge = source.subBadge {
+                        Text(badge)
+                            .font(.system(size: 9, weight: .medium, design: .monospaced))
+                            .foregroundStyle(SettingsDemoTokens.text3)
+                            .padding(.horizontal, 5)
+                            .padding(.vertical, 1)
+                            .background(
+                                SettingsDemoTokens.surface,
+                                in: RoundedRectangle(cornerRadius: 4, style: .continuous)
+                            )
+                    }
+                }
+                Text(source.pathHint)
+                    .font(.system(size: 10, design: .monospaced))
+                    .foregroundStyle(SettingsDemoTokens.text3)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+            }
+
+            Spacer(minLength: 6)
+
+            Text(source.isReady ? "就绪" : "未安装")
+                .font(.system(size: 11, weight: .semibold))
+                .foregroundStyle(source.isReady ? SettingsDemoTokens.ok : SettingsDemoTokens.text3)
+        }
+        .padding(.horizontal, 10)
+        .padding(.vertical, 7)
+        .background(
+            SettingsDemoTokens.surfaceSoft,
+            in: RoundedRectangle(cornerRadius: 8, style: .continuous)
+        )
+        .opacity((revealed || motionSuppressed ? 1.0 : 0.0) * (source.isReady ? 1.0 : 0.52))
+        .offset(y: revealed || motionSuppressed ? 0 : 7)
+        .onAppear {
+            triggerReveal()
+        }
+        .onChange(of: revealEpoch) { _, _ in
+            guard !motionSuppressed else { return }
+            revealTask?.cancel()
+            revealed = false
+            revealTask = Task { @MainActor in
+                // 让出至少一帧, 避免 SwiftUI 将 false -> true 合并成无动画的同一事务.
+                try? await Task.sleep(for: .milliseconds(16))
+                guard !Task.isCancelled else { return }
+                triggerReveal()
+            }
+        }
+        .onDisappear {
+            revealTask?.cancel()
+            revealTask = nil
+        }
+    }
+
+    private func triggerReveal() {
+        if motionSuppressed {
+            revealed = true
+            return
+        }
+        let delay = Double(min(index, 8)) * 0.030
+        withAnimation(.spring(response: 0.34, dampingFraction: 0.85).delay(delay)) {
+            revealed = true
+        }
+    }
+}
+
+// MARK: - Step 2 交互服务商网格卡 (悬停轻提 + 按压回弹 + 状态点弹入)
+
+private struct WelcomeProviderGridTile: View {
+    @Environment(\.motionSuppressed) private var motionSuppressed
+
+    let provider: SubscriptionProviderID
+    let isConnected: Bool
+    let action: () -> Void
+
+    @State private var isHovered = false
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 6) {
+                ProviderBrandBadge(
+                    providerID: provider.rawValue,
+                    name: provider.displayName,
+                    size: 16
+                )
+                Text(provider.displayName)
+                    .font(.system(size: 11.5, weight: .medium))
+                    .foregroundStyle(SettingsDemoTokens.text)
+                    .lineLimit(1)
+                Spacer(minLength: 2)
+                if isConnected {
+                    FluentStatusDot(level: .ok)
+                        .transition(
+                            motionSuppressed
+                                ? .identity
+                                : .scale(scale: 0.3).combined(with: .opacity)
+                        )
+                }
+            }
+            .padding(.horizontal, 8)
+            .frame(height: 34)
+            .background(
+                isConnected
+                    ? SettingsDemoTokens.ok.opacity(isHovered ? 0.15 : 0.10)
+                    : (isHovered ? SettingsDemoTokens.surfaceHover : SettingsDemoTokens.surface),
+                in: RoundedRectangle(cornerRadius: 8, style: .continuous)
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                    .strokeBorder(
+                        isConnected
+                            ? SettingsDemoTokens.ok.opacity(0.40)
+                            : (isHovered ? SettingsDemoTokens.borderStrong : SettingsDemoTokens.separator),
+                        lineWidth: 1
+                    )
+            )
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(WelcomePressScaleButtonStyle())
+        .onHover { hovering in
+            withAnimation(motionSuppressed ? nil : .easeOut(duration: 0.13)) {
+                isHovered = hovering
+            }
+        }
+        .animation(
+            motionSuppressed ? nil : .spring(response: 0.28, dampingFraction: 0.72),
+            value: isConnected
+        )
+    }
+}
+
+// MARK: - 触感主按钮与通用按压缩放样式
+
+private struct WelcomePrimaryCTAButton: View {
+    @Environment(\.motionSuppressed) private var motionSuppressed
+
+    let title: String
+    let fill: Color
+    let action: () -> Void
+
+    @State private var isHovered = false
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 5) {
+                Text(title)
+                    .font(.system(size: 12.5, weight: .semibold))
+                Image(systemName: "arrow.right")
+                    .font(.system(size: 11, weight: .semibold))
+                    .offset(x: isHovered && !motionSuppressed ? 2.5 : 0)
+            }
+            .foregroundStyle(.white)
+            .padding(.horizontal, 15)
+            .frame(height: 33)
+            .background(
+                fill.opacity(isHovered ? 0.90 : 1.0),
+                in: RoundedRectangle(cornerRadius: 8, style: .continuous)
+            )
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(WelcomePressScaleButtonStyle())
+        .onHover { hovering in
+            withAnimation(motionSuppressed ? nil : .easeOut(duration: 0.15)) {
+                isHovered = hovering
+            }
+        }
+    }
+}
+
+private struct WelcomePressScaleButtonStyle: ButtonStyle {
+    @Environment(\.motionSuppressed) private var motionSuppressed
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .scaleEffect(configuration.isPressed && !motionSuppressed ? 0.97 : 1.0)
+            .animation(
+                motionSuppressed ? nil : .spring(response: 0.20, dampingFraction: 0.75),
+                value: configuration.isPressed
+            )
+    }
+}
+
+// MARK: - Step 3 四主题色板可视化缩略卡 (经 ThemeSpec 驱动, 零主题名分支)
+
+private struct WelcomeThemeSwatchCard: View {
+    @Environment(\.motionSuppressed) private var motionSuppressed
+
+    let style: InterfaceStylePreference
+    let colorScheme: ColorScheme
+    let selected: Bool
+    let action: () -> Void
+
+    @State private var isHovered = false
+
+    var body: some View {
+        let spec = ThemeSpec(ResolvedTheme(interfaceStyle: style), colorScheme: colorScheme)
+        let swatchRadius = min(8, spec.cardRadius)
+
+        Button(action: action) {
+            VStack(alignment: .leading, spacing: 6) {
+                ZStack {
+                    RoundedRectangle(cornerRadius: swatchRadius, style: .continuous)
+                        .fill(spec.panelFill)
+
+                    if spec.showsDotGrid {
+                        Canvas { context, size in
+                            let step: CGFloat = 7
+                            var y: CGFloat = 4
+                            while y < size.height {
+                                var x: CGFloat = 4
+                                while x < size.width {
+                                    context.fill(
+                                        Path(CGRect(x: x, y: y, width: 1, height: 1)),
+                                        with: .color(spec.secondary.opacity(0.22))
+                                    )
+                                    x += step
+                                }
+                                y += step
+                            }
+                        }
+                        .clipShape(RoundedRectangle(cornerRadius: swatchRadius, style: .continuous))
+                    }
+
+                    VStack(alignment: .leading, spacing: 0) {
+                        HStack {
+                            Text("124M")
+                                .font(
+                                    spec.usesInstrumentType
+                                        ? NothingFont.display(12, weight: .bold)
+                                        : NothingFont.ui(12, weight: .bold)
+                                )
+                                .foregroundStyle(spec.heroStyle(for: 124_300_000))
+                            Spacer()
+                            RoundedRectangle(
+                                cornerRadius: spec.dotRadius == 0 ? 0 : 3,
+                                style: .continuous
+                            )
+                            .fill(spec.accent)
+                            .frame(width: 6, height: 6)
+                        }
+
+                        Spacer(minLength: 4)
+
+                        swatchMeter(spec: spec)
+                    }
+                    .padding(6)
+                }
+                .frame(height: 38)
+                .overlay(
+                    RoundedRectangle(cornerRadius: swatchRadius, style: .continuous)
+                        .strokeBorder(
+                            spec.border == .clear ? Color.primary.opacity(0.10) : spec.border,
+                            lineWidth: 1
+                        )
+                )
+
+                HStack(spacing: 4) {
+                    Text(style.displayName)
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundStyle(SettingsDemoTokens.text)
+                    Spacer()
+                    if selected {
+                        Image(systemName: "checkmark.circle.fill")
+                            .font(.system(size: 13))
+                            .foregroundStyle(SettingsDemoTokens.accent)
+                            .transition(
+                                motionSuppressed
+                                    ? .identity
+                                    : .scale(scale: 0.45).combined(with: .opacity)
+                            )
+                    }
+                }
+            }
+            .padding(7)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(
+                selected
+                    ? SettingsDemoTokens.accent.opacity(0.11)
+                    : (isHovered ? SettingsDemoTokens.surfaceHover : SettingsDemoTokens.surface),
+                in: RoundedRectangle(cornerRadius: 10, style: .continuous)
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                    .strokeBorder(
+                        selected
+                            ? SettingsDemoTokens.accent
+                            : (isHovered ? SettingsDemoTokens.accent.opacity(0.45) : SettingsDemoTokens.borderStrong),
+                        lineWidth: selected ? 1.5 : 1
+                    )
+            )
+            .scaleEffect(isHovered && !selected && !motionSuppressed ? 1.012 : 1.0)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(WelcomePressScaleButtonStyle())
+        .onHover { hovering in
+            withAnimation(motionSuppressed ? nil : .easeOut(duration: 0.14)) {
+                isHovered = hovering
+            }
+        }
+        .animation(
+            motionSuppressed ? nil : .spring(response: 0.28, dampingFraction: 0.76),
+            value: selected
+        )
+    }
+
+    @ViewBuilder
+    private func swatchMeter(spec: ThemeSpec) -> some View {
+        switch spec.meter {
+        case .segmented:
+            HStack(spacing: 1.5) {
+                ForEach(0..<10, id: \.self) { index in
+                    RoundedRectangle(cornerRadius: spec.meterSegmentRadius, style: .continuous)
+                        .fill(index < 6 ? spec.levelNormal : spec.meterTrack)
+                        .frame(height: 4)
+                }
+            }
+        case .continuous:
+            GeometryReader { proxy in
+                ZStack(alignment: .leading) {
+                    Capsule()
+                        .fill(spec.meterTrack)
+                    Capsule()
+                        .fill(spec.levelNormal)
+                        .frame(width: proxy.size.width * 0.62)
+                }
+            }
+            .frame(height: 4)
         }
     }
 }
