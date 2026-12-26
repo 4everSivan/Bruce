@@ -19,10 +19,10 @@ enum SubscriptionCardLayout {
     static let rowGap: CGFloat = 6
     /// 告警底色向两侧伸入卡片内边距的宽度 (内边距 14pt, 余 6pt).
     static let tintOutset: CGFloat = 8
-    /// 量条段数 (C295): 半宽 10 段，三列 7 段 / 整宽 21 段保持相近段宽与视觉节奏.
-    static let thirdSegments = 7
-    static let halfSegments = 10
-    static let fullSegments = 21
+    /// 量条段数: 三列 / 半宽 / 整宽，单段宽度近似一致 (~4.9pt).
+    static let thirdSegments = 13
+    static let halfSegments = 20
+    static let fullSegments = 42
     /// 旧数据的量条填充透明度.
     static let staleFillOpacity = 0.5
 }
@@ -91,8 +91,10 @@ struct MeterBar: View {
     @ViewBuilder
     var body: some View {
         if amountDetailText != nil {
-            // 有金额明细的量条可悬停/点击固定, 长按排序手势应放行该区域交互.
-            meterCore.subscriptionReorderExcludeControl()
+            // 有金额明细的量条可悬停/点击固定, 内外层排序与整卡短点手势均应放行该区域交互.
+            meterCore
+                .subscriptionReorderExcludeControl()
+                .dashboardStackReorderExcludeControl()
         } else {
             meterCore
         }
@@ -478,6 +480,7 @@ struct ProviderRefreshButton: View {
         .accessibilityLabel(presentation.accessibilityLabel)
         .accessibilityHint(presentation.accessibilityHint)
         .subscriptionReorderExcludeControl(isActive: isReorderExcluded)
+        .dashboardStackReorderExcludeControl(isActive: isReorderExcluded)
     }
 }
 

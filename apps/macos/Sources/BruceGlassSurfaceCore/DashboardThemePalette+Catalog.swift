@@ -212,10 +212,10 @@ extension DashboardThemePalette {
             heroTop: .overlay(0.92, 1),
             heroBottom: .overlay(0.92, 1),
             heroGlow: .clear,
-            heroBackdropTint: .hex(0x0A7AFF, 0x8CC8FF),
+            heroBackdropTint: .hex(0x3D4B5C, 0xCFE0F5),
             heroBackdropGlow: .fixed(
-                light: DashboardColorToken(0x0A7AFF, alpha: 0.09),
-                dark: DashboardColorToken(0x3D97FF, alpha: 0.14)
+                light: DashboardColorToken(0x4C6888, alpha: 0.045),
+                dark: DashboardColorToken(0xC8DDF8, alpha: 0.055)
             ),
             levelNormal: .hex(0x0A7AFF, 0x3D97FF),
             levelWarning: AlertColor.warning,
@@ -256,7 +256,7 @@ extension DashboardThemePalette {
             agentBadgeSize: 12,
             folderTabRadius: 7, folderTabUsesTrueColor: true, folderTabShowsTopAccent: false,
             meter: .continuous, dayColumn: .solid, agentBadge: .filled, cardEdge: .hairline,
-            heroBackdrop: .glassCrosshatch, castsWindowShadow: true
+            heroBackdrop: .opticalHairlineGrid, castsWindowShadow: true
         ),
         typography: .system(rounded: false, heroWeight: .semibold, heroSuffixFollowsHero: true, heroFont: .spaceGrotesk),
         series: DashboardThemeSeries(
@@ -434,8 +434,8 @@ extension DashboardThemePalette {
             heroGlow: .clear,
             heroBackdropTint: .hex(0x1D1D1F, 0xF2F2F5),
             heroBackdropGlow: .fixed(
-                light: DashboardColorToken(0x1D1D1F, alpha: 0.035),
-                dark: DashboardColorToken(0xFFFFFF, alpha: 0.045)
+                light: DashboardColorToken(0x1D1D1F, alpha: 0.028),
+                dark: DashboardColorToken(0xFFFFFF, alpha: 0.038)
             ),
             levelNormal: .hex(0x2C2C2F, 0xE4E4E8),
             levelWarning: AlertColor.warning,
@@ -476,7 +476,7 @@ extension DashboardThemePalette {
             agentBadgeSize: 12,
             folderTabRadius: 6, folderTabUsesTrueColor: false, folderTabShowsTopAccent: false,
             meter: .segmented, dayColumn: .dots, agentBadge: .filled, cardEdge: .hairline,
-            heroBackdrop: .architecturalLines, castsWindowShadow: true
+            heroBackdrop: .brushedMicroRules, castsWindowShadow: true
         ),
         typography: .system(rounded: false, heroWeight: .semibold, heroSuffixFollowsHero: true, heroFont: .spaceGrotesk),
         series: DashboardThemeSeries(
@@ -633,10 +633,10 @@ extension DashboardThemePalette {
             heroTop: .hex(0x218649, 0x86E8AF),
             heroBottom: .hex(0x125C30, 0x3FBF77),
             heroGlow: .clear,
-            heroBackdropTint: .hex(0x1B7A41, 0x5FD391),
+            heroBackdropTint: .hex(0x285B3E, 0x7EC99E),
             heroBackdropGlow: .fixed(
-                light: DashboardColorToken(0x1B7A41, alpha: 0.08),
-                dark: DashboardColorToken(0x5FD391, alpha: 0.11)
+                light: DashboardColorToken(0x1E633B, alpha: 0.04),
+                dark: DashboardColorToken(0x7EC99E, alpha: 0.05)
             ),
             levelNormal: .hex(0x2B9A57, 0x41BF78),
             levelWarning: AlertColor.warning,
@@ -677,7 +677,7 @@ extension DashboardThemePalette {
             agentBadgeSize: 12,
             folderTabRadius: 7, folderTabUsesTrueColor: false, folderTabShowsTopAccent: false,
             meter: .segmented, dayColumn: .dots, agentBadge: .filled, cardEdge: .hairline,
-            heroBackdrop: .topographicContours, castsWindowShadow: true
+            heroBackdrop: .washiLinenWeave, castsWindowShadow: true
         ),
         typography: .system(rounded: true, heroWeight: .semibold, heroSuffixFollowsHero: true, heroFont: .spaceGrotesk),
         series: DashboardThemeSeries(

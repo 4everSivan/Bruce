@@ -10,7 +10,8 @@ import SwiftUI
 /// - 非 Nothing 主题 (原生 / 石墨 / 松绿) 采用已内置 Space Grotesk 大数字、H1 平衡双栏
 ///   (纵向栈与 Tab 双模式均不渲染左上眉标) 与 T1 主题专属 5 档升温色板;
 /// - 纵向级联收起态采用方案 A (C295): 始终保留 Hero 行 + 分隔线 + 四格细分，仅折叠月度卡片与热力图;
-/// - 四套主题各自渲染底部渐隐专属静态底纹 (Nothing 点阵 / 原生微十字+柔光 / 石墨 45° 纯灰斜纹 / 松绿等高弧纹+柔雾);
+/// - 四套主题各自渲染底部渐隐专属静态材质底纹 (Nothing 16pt 点阵 / 原生 0.5pt 光学微格 / 石墨 0.5pt 水平阳极微纹 / 松绿和纸亚麻微织纹);
+/// - 数据原位更新动效 (C295): 受 `panelVisible && !motionSuppressed` 门控, Hero 总量、估算费用、环比/省费胶囊、四格细分、半年汇总、按月卡片与变更热力图格均支持平滑原位过渡, 首次挂载零伪入场、零定时器、零 repeatForever;
 /// - 原卡内模型用量排行已迁至设置中心「模型用量」, 热力图标题行右侧保留「模型排行 →」深链.
 /// 颜色、字体与图形样式一律取自 `ThemeSpec`, 不按主题名分支.
 struct UsageHeroCard: View {
@@ -35,6 +36,11 @@ struct UsageHeroCard: View {
     @State private var hoveredHeatmapCell: HoveredHeatmapCell? = nil
     /// T55 A1: 热力图波浪入场代数; 展开或面板重新可见时递增一次.
     @State private var heatmapRevealGeneration: Int = 1
+
+    /// C044 / C295: 仅在面板可见且未开启减弱动态效果时执行原位数据更新过渡.
+    private var allowsDataUpdateAnimation: Bool {
+        panelVisible && !motionSuppressed
+    }
 
     init(
         viewModel: UsageHeroViewModel,
@@ -156,12 +162,29 @@ struct UsageHeroCard: View {
                     .fixedSize()
                 Spacer(minLength: 6)
                 if let costText = viewModel.costText {
-                    theme.number(costText, size: 15)
-                        .font(theme.font(.cost, instrument: NothingFont.mono(15)))
-                        .monospacedDigit()
-                        .foregroundStyle(theme.primary)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.85)
+                    AnimatedUsageMetric(
+                        text: costText,
+                        value: UsageMetricAnimator.parseCurrency(costText),
+                        panelVisible: panelVisible,
+                        duration: 0.38,
+                        delay: 0.02
+                    ) { displayed, pulse, opacity in
+                        theme.number(displayed, size: 15)
+                            .font(theme.font(.cost, instrument: NothingFont.mono(15)))
+                            .monospacedDigit()
+                            .foregroundStyle(theme.primary)
+                            .overlay {
+                                theme.number(displayed, size: 15)
+                                    .font(theme.font(.cost, instrument: NothingFont.mono(15)))
+                                    .monospacedDigit()
+                                    .foregroundStyle(theme.accent)
+                                    .opacity(0.45 * pulse)
+                            }
+                            .scaleEffect(1 + 0.025 * pulse, anchor: .trailing)
+                            .opacity(opacity)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.85)
+                    }
                 }
             }
         } else {
@@ -184,90 +207,168 @@ struct UsageHeroCard: View {
         let summary = viewModel.collapsedSummary
         let hasDelta = summary.dayDeltaText != nil
         let hasSavings = summary.cacheSavingsText != nil
+        let costDisplay = viewModel.costText ?? "—"
+        let pillKey = "\(summary.dayDeltaText ?? "")|\(summary.cacheSavingsText ?? "")"
 
         return VStack(alignment: .trailing, spacing: 4) {
-            theme.number(viewModel.costText ?? "—", size: 15)
-                .font(theme.font(.cost, instrument: NothingFont.mono(15)))
-                .monospacedDigit()
-                .foregroundStyle(viewModel.costText != nil ? theme.primary : theme.tertiary)
-                .lineLimit(1)
-                .minimumScaleFactor(0.85)
+            AnimatedUsageMetric(
+                text: costDisplay,
+                value: UsageMetricAnimator.parseCurrency(costDisplay),
+                panelVisible: panelVisible,
+                duration: 0.38,
+                delay: 0.02
+            ) { displayed, pulse, opacity in
+                theme.number(displayed, size: 15)
+                    .font(theme.font(.cost, instrument: NothingFont.mono(15)))
+                    .monospacedDigit()
+                    .foregroundStyle(viewModel.costText != nil ? theme.primary : theme.tertiary)
+                    .overlay {
+                        theme.number(displayed, size: 15)
+                            .font(theme.font(.cost, instrument: NothingFont.mono(15)))
+                            .monospacedDigit()
+                            .foregroundStyle(theme.accent)
+                            .opacity(0.45 * pulse)
+                    }
+                    .scaleEffect(1 + 0.025 * pulse, anchor: .trailing)
+                    .opacity(opacity)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.85)
+                    .animation(
+                        allowsDataUpdateAnimation ? .easeOut(duration: 0.28) : nil,
+                        value: viewModel.costText != nil
+                    )
+            }
 
             if hasDelta || hasSavings {
-                HStack(alignment: .firstTextBaseline, spacing: 4) {
-                    if let delta = summary.dayDeltaText {
-                        Text(delta)
-                            .font(theme.font(.microNumberStrong, instrument: NothingFont.mono(9, weight: .bold)))
-                            .foregroundStyle(
-                                summary.dayDeltaNegative
-                                    ? theme.negativeDelta
-                                    : (delta == "持平" ? theme.secondary : theme.statusOK)
-                            )
+                AnimatedUsagePulseBox(
+                    triggerKey: pillKey,
+                    panelVisible: panelVisible,
+                    duration: 0.38,
+                    delay: 0.03
+                ) { pillPulse in
+                    HStack(alignment: .firstTextBaseline, spacing: 4) {
+                        if let delta = summary.dayDeltaText {
+                            let deltaColor: Color = summary.dayDeltaNegative
+                                ? theme.negativeDelta
+                                : (delta == "持平" ? theme.secondary : theme.statusOK)
+                            AnimatedUsageMetric(
+                                text: delta,
+                                value: UsageMetricAnimator.parseDayDelta(delta),
+                                panelVisible: panelVisible,
+                                duration: 0.36,
+                                delay: 0.03
+                            ) { displayed, _, opacity in
+                                Text(displayed)
+                                    .font(theme.font(.microNumberStrong, instrument: NothingFont.mono(9, weight: .bold)))
+                                    .foregroundStyle(deltaColor)
+                                    .opacity(opacity)
+                                    .animation(
+                                        allowsDataUpdateAnimation ? .easeOut(duration: 0.28) : nil,
+                                        value: deltaColor
+                                    )
+                            }
+                        }
+                        if hasDelta && hasSavings {
+                            Text("·")
+                                .font(theme.font(.micro, instrument: NothingFont.mono(9)))
+                                .foregroundStyle(theme.tertiary)
+                        }
+                        if let savings = summary.cacheSavingsText {
+                            let savingsDisplay = "省 \(savings)"
+                            AnimatedUsageMetric(
+                                text: savingsDisplay,
+                                value: UsageMetricAnimator.parseCurrency(savingsDisplay),
+                                panelVisible: panelVisible,
+                                duration: 0.36,
+                                delay: 0.04
+                            ) { displayed, pulse, opacity in
+                                Text(displayed)
+                                    .font(theme.font(.microNumber, instrument: NothingFont.mono(9)))
+                                    .foregroundStyle(theme.secondary)
+                                    .overlay {
+                                        Text(displayed)
+                                            .font(theme.font(.microNumber, instrument: NothingFont.mono(9)))
+                                            .foregroundStyle(theme.accent)
+                                            .opacity(0.45 * pulse)
+                                    }
+                                    .opacity(opacity)
+                            }
+                        }
                     }
-                    if hasDelta && hasSavings {
-                        Text("·")
-                            .font(theme.font(.micro, instrument: NothingFont.mono(9)))
-                            .foregroundStyle(theme.tertiary)
-                    }
-                    if let savings = summary.cacheSavingsText {
-                        Text("省 \(savings)")
-                            .font(theme.font(.microNumber, instrument: NothingFont.mono(9)))
-                            .foregroundStyle(theme.secondary)
+                    .monospacedDigit()
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.85)
+                    .padding(.horizontal, 7)
+                    .padding(.vertical, 2)
+                    .background(theme.chipFill, in: Capsule())
+                    .overlay {
+                        Capsule()
+                            .strokeBorder(theme.accent.opacity(0.28 * pillPulse), lineWidth: 1)
                     }
                 }
-                .monospacedDigit()
-                .lineLimit(1)
-                .minimumScaleFactor(0.85)
-                .padding(.horizontal, 7)
-                .padding(.vertical, 2)
-                .background(theme.chipFill, in: Capsule())
+                .transition(.opacity)
             }
         }
+        .animation(allowsDataUpdateAnimation ? .easeOut(duration: 0.24) : nil, value: hasDelta || hasSavings)
         .fixedSize(horizontal: true, vertical: true)
     }
 
-    /// Hero 总量数字: 极长数值弹性压缩防碰撞 (C275); 静态渲染, 不呼吸 (C233).
+    /// Hero 总量数字: 极长数值弹性压缩防碰撞 (C275); 静态渲染, 不呼吸 (C233);
+    /// 数据原位刷新时按 `@MainActor Animatable` 平滑计数并随 T1 升温色过渡 (C295).
     /// Nothing 把小数点画成 4x4 实心方块压基线 (左右各 3.5pt); 非 Nothing 主题使用 Space Grotesk + T1 升温色.
     private var heroNumber: some View {
         let thermalGlow = theme.heroThermalGlow(for: viewModel.totalTokens)
-        return HStack(alignment: .firstTextBaseline, spacing: 0) {
-            if !theme.usesInstrumentType {
-                systemHeroText
-            } else if let dotIndex = viewModel.totalTokensText.firstIndex(of: ".") {
-                Text(String(viewModel.totalTokensText[..<dotIndex]))
-                Rectangle()
-                    .fill(theme.accent)
-                    .frame(width: 4, height: 4)
-                    .padding(.horizontal, 3.5)
-                Text(String(viewModel.totalTokensText[viewModel.totalTokensText.index(after: dotIndex)...]))
-            } else {
-                Text(viewModel.totalTokensText)
+        return AnimatedUsageMetric(
+            text: viewModel.totalTokensText,
+            value: .tokenCount(Double(viewModel.totalTokens)),
+            panelVisible: panelVisible,
+            duration: 0.44
+        ) { displayed, pulse, opacity in
+            HStack(alignment: .firstTextBaseline, spacing: 0) {
+                if !theme.usesInstrumentType {
+                    systemHeroText(for: displayed)
+                } else if let dotIndex = displayed.firstIndex(of: ".") {
+                    Text(String(displayed[..<dotIndex]))
+                    Rectangle()
+                        .fill(theme.accent)
+                        .frame(width: 4, height: 4)
+                        .padding(.horizontal, 3.5)
+                    Text(String(displayed[displayed.index(after: dotIndex)...]))
+                } else {
+                    Text(displayed)
+                }
             }
+            .font(theme.font(.hero, instrument: NothingFont.display(44, weight: .bold)))
+            .tracking(theme.tracking(-0.88))
+            .monospacedDigit()
+            .lineLimit(1)
+            .minimumScaleFactor(0.72)
+            .foregroundStyle(theme.heroStyle(for: viewModel.totalTokens))
+            .scaleEffect(1 + 0.014 * pulse, anchor: .leading)
+            .opacity(opacity)
+            // C271: 数字本体静态氛围辉光 (方案 C); 纯阴影, 无动画无定时器. 只有 Nothing 给出 heroGlow.
+            .shadow(
+                color: theme.heroGlow.opacity(colorScheme == .dark ? 0.55 : 0.42),
+                radius: colorScheme == .dark ? 5 : 3
+            )
+            .shadow(
+                color: theme.heroGlow.opacity(colorScheme == .dark ? 0.30 : 0.24),
+                radius: colorScheme == .dark ? 16 : 11
+            )
+            // T55 T1: 非 Nothing 深色高热档柔和热晕 (浅色与低载为 clear/0).
+            .shadow(color: thermalGlow.color, radius: thermalGlow.radius)
+            .animation(
+                allowsDataUpdateAnimation ? .easeOut(duration: 0.38) : nil,
+                value: viewModel.usageTier
+            )
         }
-        .font(theme.font(.hero, instrument: NothingFont.display(44, weight: .bold)))
-        .tracking(theme.tracking(-0.88))
-        .monospacedDigit()
-        .lineLimit(1)
-        .minimumScaleFactor(0.72)
-        .foregroundStyle(theme.heroStyle(for: viewModel.totalTokens))
-        // C271: 数字本体静态氛围辉光 (方案 C); 纯阴影, 无动画无定时器. 只有 Nothing 给出 heroGlow.
-        .shadow(
-            color: theme.heroGlow.opacity(colorScheme == .dark ? 0.55 : 0.42),
-            radius: colorScheme == .dark ? 5 : 3
-        )
-        .shadow(
-            color: theme.heroGlow.opacity(colorScheme == .dark ? 0.30 : 0.24),
-            radius: colorScheme == .dark ? 16 : 11
-        )
-        // T55 T1: 非 Nothing 深色高热档柔和热晕 (浅色与低载为 clear/0).
-        .shadow(color: thermalGlow.color, radius: thermalGlow.radius)
     }
 
     /// "149.8M" 拆成数字与单位两段; Space Grotesk 本身小数点紧致, 直接等宽数字紧字距.
     @ViewBuilder
-    private var systemHeroText: some View {
-        let digits = viewModel.totalTokensText.prefix { !$0.isLetter }
-        let suffix = viewModel.totalTokensText.dropFirst(digits.count)
+    private func systemHeroText(for text: String) -> some View {
+        let digits = text.prefix { !$0.isLetter }
+        let suffix = text.dropFirst(digits.count)
         if theme.usesGroteskHero {
             Text(String(digits))
                 .tracking(-1.8)
@@ -296,7 +397,7 @@ struct UsageHeroCard: View {
 
     private var breakdownRow: some View {
         HStack(alignment: .top, spacing: 0) {
-            ForEach(Array(viewModel.breakdown.enumerated()), id: \.offset) { index, item in
+            ForEach(Array(viewModel.breakdown.enumerated()), id: \.element.label) { index, item in
                 if index > 0 {
                     Rectangle()
                         .fill(theme.border)
@@ -310,14 +411,31 @@ struct UsageHeroCard: View {
                         .foregroundStyle(theme.secondary)
                         .lineLimit(1)
                         .minimumScaleFactor(0.85)
-                    theme.number(item.valueText, size: 13)
-                        .font(theme.font(.figure, instrument: NothingFont.mono(12.5, weight: .bold)))
-                        .monospacedDigit()
-                        .foregroundStyle(theme.primary)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.85)
-                        // 数值自取高度, 不因标签行高取整而被压缩.
-                        .fixedSize(horizontal: false, vertical: true)
+                    AnimatedUsageMetric(
+                        text: item.valueText,
+                        value: UsageMetricAnimator.parseBreakdown(item),
+                        panelVisible: panelVisible,
+                        duration: 0.36,
+                        delay: Double(index) * 0.024
+                    ) { displayed, pulse, opacity in
+                        theme.number(displayed, size: 13)
+                            .font(theme.font(.figure, instrument: NothingFont.mono(12.5, weight: .bold)))
+                            .monospacedDigit()
+                            .foregroundStyle(theme.primary)
+                            .overlay {
+                                theme.number(displayed, size: 13)
+                                    .font(theme.font(.figure, instrument: NothingFont.mono(12.5, weight: .bold)))
+                                    .monospacedDigit()
+                                    .foregroundStyle(theme.accent)
+                                    .opacity(0.45 * pulse)
+                            }
+                            .scaleEffect(1 + 0.028 * pulse, anchor: .leading)
+                            .opacity(opacity)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.85)
+                            // 数值自取高度, 不因标签行高取整而被压缩.
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.leading, index == 0 ? 0 : 9)
@@ -338,9 +456,39 @@ struct UsageHeroCard: View {
                 if let halfYear = viewModel.halfYear {
                     HStack(alignment: .firstTextBaseline, spacing: 0) {
                         theme.number("近半年 ", size: 10)
-                        theme.number(halfYear.totalText, size: 10)
-                            .font(theme.font(.microNumberStrong, instrument: NothingFont.mono(9, weight: .bold)))
-                        theme.number(" · 月均 \(halfYear.averageText)", size: 10)
+                        AnimatedUsageMetric(
+                            text: halfYear.totalText,
+                            value: UsageMetricAnimator.parseTokenCount(halfYear.totalText),
+                            panelVisible: panelVisible,
+                            duration: 0.36,
+                            delay: 0.02
+                        ) { displayed, pulse, opacity in
+                            theme.number(displayed, size: 10)
+                                .font(theme.font(.microNumberStrong, instrument: NothingFont.mono(9, weight: .bold)))
+                                .overlay {
+                                    theme.number(displayed, size: 10)
+                                        .font(theme.font(.microNumberStrong, instrument: NothingFont.mono(9, weight: .bold)))
+                                        .foregroundStyle(theme.accent)
+                                        .opacity(0.45 * pulse)
+                                }
+                                .opacity(opacity)
+                        }
+                        theme.number(" · 月均 ", size: 10)
+                        AnimatedUsageMetric(
+                            text: halfYear.averageText,
+                            value: UsageMetricAnimator.parseTokenCount(halfYear.averageText),
+                            panelVisible: panelVisible,
+                            duration: 0.36,
+                            delay: 0.04
+                        ) { displayed, pulse, opacity in
+                            theme.number(displayed, size: 10)
+                                .overlay {
+                                    theme.number(displayed, size: 10)
+                                        .foregroundStyle(theme.accent)
+                                        .opacity(0.45 * pulse)
+                                }
+                                .opacity(opacity)
+                        }
                     }
                     .font(theme.font(.microNumber, instrument: NothingFont.mono(9)))
                     .tracking(theme.tracking(0.54))
@@ -355,7 +503,7 @@ struct UsageHeroCard: View {
                 ),
                 spacing: 6
             ) {
-                ForEach(Array(viewModel.monthly.enumerated()), id: \.offset) { _, month in
+                ForEach(viewModel.monthly, id: \.stableIdentity) { month in
                     chipContent(month)
                 }
             }
@@ -371,35 +519,60 @@ struct UsageHeroCard: View {
             .foregroundStyle(theme.secondary)
     }
 
-    /// 纯静态月度 chip (T55 去掉点击与选中态, 仅当月单独取底色与描边).
+    /// 纯静态月度 chip (T55 去掉点击与选中态, 仅当月单独取底色与描边; C295 数据刷新时平滑滚动数值并轻触描边高亮).
     private func chipContent(_ month: UsageMonthlyTotal) -> some View {
-        VStack(alignment: .leading, spacing: 1) {
-            Text(month.label)
-                .font(theme.font(.micro, instrument: NothingFont.mono(9)))
-                .tracking(theme.tracking(0.81))
-                .foregroundStyle(month.isCurrent ? theme.chipCurrentInk : theme.secondary)
-            theme.number(month.totalText, size: 13)
-                .font(theme.font(.chip, instrument: NothingFont.mono(12.5)))
-                .monospacedDigit()
-                .foregroundStyle(theme.primary)
-                .lineLimit(1)
-                .minimumScaleFactor(0.85)
+        AnimatedUsageMetric(
+            text: month.totalText,
+            value: UsageMetricAnimator.parseTokenCount(month.totalText),
+            panelVisible: panelVisible,
+            duration: 0.38,
+            delay: 0.03
+        ) { displayed, pulse, opacity in
+            VStack(alignment: .leading, spacing: 1) {
+                Text(month.label)
+                    .font(theme.font(.micro, instrument: NothingFont.mono(9)))
+                    .tracking(theme.tracking(0.81))
+                    .foregroundStyle(month.isCurrent ? theme.chipCurrentInk : theme.secondary)
+                theme.number(displayed, size: 13)
+                    .font(theme.font(.chip, instrument: NothingFont.mono(12.5)))
+                    .monospacedDigit()
+                    .foregroundStyle(theme.primary)
+                    .overlay {
+                        theme.number(displayed, size: 13)
+                            .font(theme.font(.chip, instrument: NothingFont.mono(12.5)))
+                            .monospacedDigit()
+                            .foregroundStyle(theme.accent)
+                            .opacity(0.45 * pulse)
+                    }
+                    .scaleEffect(1 + 0.025 * pulse, anchor: .leading)
+                    .opacity(opacity)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.85)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, 8)
+            .padding(.vertical, 5)
+            .background {
+                ZStack {
+                    RoundedRectangle(cornerRadius: theme.innerRadius, style: .continuous)
+                        .fill(month.isCurrent ? theme.chipCurrentFill : theme.chipFill)
+                    RoundedRectangle(cornerRadius: theme.innerRadius, style: .continuous)
+                        .fill(theme.accent.opacity(0.08 * pulse))
+                }
+            }
+            .overlay {
+                ZStack {
+                    RoundedRectangle(cornerRadius: theme.innerRadius, style: .continuous)
+                        .strokeBorder(
+                            month.isCurrent ? theme.chipCurrentBorder : theme.chipBorder,
+                            lineWidth: 1
+                        )
+                    RoundedRectangle(cornerRadius: theme.innerRadius, style: .continuous)
+                        .strokeBorder(theme.accent.opacity(0.32 * pulse), lineWidth: 1)
+                }
+            }
+            .accessibilityElement(children: .combine)
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.horizontal, 8)
-        .padding(.vertical, 5)
-        .background(
-            month.isCurrent ? theme.chipCurrentFill : theme.chipFill,
-            in: RoundedRectangle(cornerRadius: theme.innerRadius, style: .continuous)
-        )
-        .overlay(
-            RoundedRectangle(cornerRadius: theme.innerRadius, style: .continuous)
-                .strokeBorder(
-                    month.isCurrent ? theme.chipCurrentBorder : theme.chipBorder,
-                    lineWidth: 1
-                )
-        )
-        .accessibilityElement(children: .combine)
     }
 
     // MARK: 用量热力图 (T55: P1 悬停详细浮泡 + A1 波浪入场与今日脉动 + 右侧「模型排行 →」深链)
@@ -422,6 +595,7 @@ struct UsageHeroCard: View {
                 }
                 .buttonStyle(.plain)
                 .help("前往设置中心「模型用量」查看完整模型排行")
+                .dashboardStackReorderExcludeControl()
             }
         }
     }
@@ -854,7 +1028,22 @@ private final class HeatmapLayerView: NSView {
         self.motionSuppressed = motionSuppressed
 
         if dataChanged {
+            let previousCells = self.cells
             let rebuilt = cells.count != cellLayers.count
+            let changedIndices: Set<Int>
+            if !rebuilt,
+               !generationChanged,
+               panelVisible,
+               !motionSuppressed
+            {
+                changedIndices = UsageMetricAnimator.changedHeatmapCellIndices(
+                    previous: previousCells.map(\.data),
+                    current: cells.map(\.data)
+                )
+            } else {
+                changedIndices = []
+            }
+
             CATransaction.begin()
             CATransaction.setDisableActions(true)
             if rebuilt {
@@ -877,6 +1066,10 @@ private final class HeatmapLayerView: NSView {
             self.cornerRadius = cornerRadius
             needsLayout = true
             layoutSubtreeIfNeeded()
+
+            if !changedIndices.isEmpty {
+                animateChangedCells(changedIndices, previousCells: previousCells)
+            }
         }
 
         if !panelVisible || motionSuppressed {
@@ -1066,6 +1259,39 @@ private final class HeatmapLayerView: NSView {
         todayPulseLayer.add(group, forKey: "t55.todayPulse")
     }
 
+    private func animateChangedCells(_ indices: Set<Int>, previousCells: [Cell]) {
+        guard panelVisible, !motionSuppressed else { return }
+        let outCurve = CAMediaTimingFunction(controlPoints: 0.22, 1.0, 0.36, 1.0)
+        let settleCurve = CAMediaTimingFunction(name: .easeInEaseOut)
+        for index in indices where cellLayers.indices.contains(index) && previousCells.indices.contains(index) {
+            let cellLayer = cellLayers[index]
+            let oldColor = previousCells[index].color
+            let newColor = cells[index].color
+
+            if oldColor != newColor {
+                cellLayer.removeAnimation(forKey: "c295.cellColorUpdate")
+                let colorAnim = CABasicAnimation(keyPath: "backgroundColor")
+                colorAnim.fromValue = oldColor
+                colorAnim.toValue = newColor
+                colorAnim.duration = 0.38
+                colorAnim.timingFunction = outCurve
+                colorAnim.isRemovedOnCompletion = true
+                cellLayer.add(colorAnim, forKey: "c295.cellColorUpdate")
+            }
+
+            if index != hoveredIndex {
+                cellLayer.removeAnimation(forKey: "c295.cellPopUpdate")
+                let scaleAnim = CAKeyframeAnimation(keyPath: "transform.scale")
+                scaleAnim.values = [1.0, 1.24, 1.0]
+                scaleAnim.keyTimes = [0.0, 0.35, 1.0]
+                scaleAnim.timingFunctions = [outCurve, settleCurve]
+                scaleAnim.duration = 0.40
+                scaleAnim.isRemovedOnCompletion = true
+                cellLayer.add(scaleAnim, forKey: "c295.cellPopUpdate")
+            }
+        }
+    }
+
     private func stopAllAnimations() {
         for layer in cellLayers {
             layer.removeAllAnimations()
@@ -1075,27 +1301,264 @@ private final class HeatmapLayerView: NSView {
     }
 }
 
-// MARK: - 点阵背景
+// MARK: - 原位数据更新动画器 (C295: @MainActor Animatable, 零 Timer / 零循环 / 零首帧伪入场)
 
-/// 用量卡点阵底纹 (Nothing): 16pt 网格 2pt 圆点, 次级墨色,
-/// Token 用量卡四主题专属静态浅色氛围底纹 (design/03 规则 33 · C295).
+private extension UsageMonthlyTotal {
+    var stableIdentity: String {
+        key.isEmpty ? label : key
+    }
+}
+
+/// 单值原位更新包装器: 首次挂载以 `progress = 1.0` 直出终值, 仅在 `panelVisible && !motionSuppressed`
+/// 且展示文案实际变更时以递增单调步进驱动 `Animatable` 叶子平滑计数与单次高光微抬, 彻底避免 SwiftUI 状态合并吞动画。
+private struct AnimatedUsageMetric<Content: View>: View {
+    let text: String
+    let value: UsageMetricValue?
+    let panelVisible: Bool
+    var duration: Double = 0.38
+    var delay: Double = 0
+    @ViewBuilder let content: (_ displayedText: String, _ pulse: Double, _ opacity: Double) -> Content
+
+    @Environment(\.motionSuppressed) private var motionSuppressed
+    @State private var previousText: String
+    @State private var currentText: String
+    @State private var previousValue: UsageMetricValue?
+    @State private var currentValue: UsageMetricValue?
+    @State private var baseStep: Double = -1
+    @State private var animatedStep: Double = 0
+
+    init(
+        text: String,
+        value: UsageMetricValue?,
+        panelVisible: Bool,
+        duration: Double = 0.38,
+        delay: Double = 0,
+        @ViewBuilder content: @escaping (_ displayedText: String, _ pulse: Double, _ opacity: Double) -> Content
+    ) {
+        self.text = text
+        self.value = value
+        self.panelVisible = panelVisible
+        self.duration = duration
+        self.delay = delay
+        self.content = content
+        _previousText = State(initialValue: text)
+        _currentText = State(initialValue: text)
+        _previousValue = State(initialValue: value)
+        _currentValue = State(initialValue: value)
+    }
+
+    private var allowsUpdateAnimation: Bool {
+        panelVisible && !motionSuppressed
+    }
+
+    var body: some View {
+        AnimatedUsageMetricLeaf(
+            animatedStep: animatedStep,
+            baseStep: baseStep,
+            previousText: previousText,
+            currentText: currentText,
+            previousValue: previousValue,
+            currentValue: currentValue,
+            content: content
+        )
+        .onChange(of: text) { _, nextText in
+            guard nextText != currentText else { return }
+            let nextValue = value
+            if allowsUpdateAnimation {
+                var snapTx = Transaction()
+                snapTx.disablesAnimations = true
+                withTransaction(snapTx) {
+                    previousText = currentText
+                    previousValue = currentValue
+                    currentText = nextText
+                    currentValue = nextValue
+                    baseStep = animatedStep
+                }
+                let targetStep = animatedStep + 1
+                withAnimation(
+                    .timingCurve(0.22, 1.0, 0.36, 1.0, duration: duration).delay(delay)
+                ) {
+                    animatedStep = targetStep
+                }
+            } else {
+                snap(to: nextText, value: nextValue)
+            }
+        }
+        .onChange(of: panelVisible) { _, visible in
+            if !visible {
+                snap(to: text, value: value)
+            }
+        }
+        .onChange(of: motionSuppressed) { _, suppressed in
+            if suppressed {
+                snap(to: text, value: value)
+            }
+        }
+    }
+
+    private func snap(to nextText: String, value nextValue: UsageMetricValue?) {
+        var transaction = Transaction()
+        transaction.disablesAnimations = true
+        withTransaction(transaction) {
+            previousText = nextText
+            currentText = nextText
+            previousValue = nextValue
+            currentValue = nextValue
+            baseStep = animatedStep - 1
+        }
+    }
+}
+
+private struct AnimatedUsageMetricLeaf<Content: View>: View, @MainActor Animatable {
+    var animatedStep: Double
+    let baseStep: Double
+    let previousText: String
+    let currentText: String
+    let previousValue: UsageMetricValue?
+    let currentValue: UsageMetricValue?
+    let content: (_ displayedText: String, _ pulse: Double, _ opacity: Double) -> Content
+
+    var animatableData: Double {
+        get { animatedStep }
+        set { animatedStep = newValue }
+    }
+
+    var body: some View {
+        let progress = min(max(animatedStep - baseStep, 0), 1)
+        let isNumeric = UsageMetricAnimator.canInterpolate(from: previousValue, to: currentValue)
+        let displayed = UsageMetricAnimator.interpolatedText(
+            fromText: previousText,
+            toText: currentText,
+            fromValue: previousValue,
+            toValue: currentValue,
+            progress: progress
+        )
+        let pulse = UsageMetricAnimator.emphasisPulse(progress: progress)
+        let opacity = UsageMetricAnimator.crossfadeOpacity(
+            progress: progress,
+            isNumericInterpolation: isNumeric
+        )
+        content(displayed, pulse, opacity)
+    }
+}
+
+/// 组合容器单次脉冲驱动器 (如 H1 环比/省费胶囊外框轻闪): 同源单调步进, 零 Timer。
+private struct AnimatedUsagePulseBox<Content: View>: View {
+    let triggerKey: String
+    let panelVisible: Bool
+    var duration: Double = 0.38
+    var delay: Double = 0
+    @ViewBuilder let content: (_ pulse: Double) -> Content
+
+    @Environment(\.motionSuppressed) private var motionSuppressed
+    @State private var lastKey: String
+    @State private var baseStep: Double = -1
+    @State private var animatedStep: Double = 0
+
+    init(
+        triggerKey: String,
+        panelVisible: Bool,
+        duration: Double = 0.38,
+        delay: Double = 0,
+        @ViewBuilder content: @escaping (_ pulse: Double) -> Content
+    ) {
+        self.triggerKey = triggerKey
+        self.panelVisible = panelVisible
+        self.duration = duration
+        self.delay = delay
+        self.content = content
+        _lastKey = State(initialValue: triggerKey)
+    }
+
+    private var allowsUpdateAnimation: Bool {
+        panelVisible && !motionSuppressed
+    }
+
+    var body: some View {
+        AnimatedUsagePulseLeaf(
+            animatedStep: animatedStep,
+            baseStep: baseStep,
+            content: content
+        )
+        .onChange(of: triggerKey) { _, nextKey in
+            guard nextKey != lastKey else { return }
+            if allowsUpdateAnimation {
+                var snapTx = Transaction()
+                snapTx.disablesAnimations = true
+                withTransaction(snapTx) {
+                    lastKey = nextKey
+                    baseStep = animatedStep
+                }
+                let targetStep = animatedStep + 1
+                withAnimation(
+                    .timingCurve(0.22, 1.0, 0.36, 1.0, duration: duration).delay(delay)
+                ) {
+                    animatedStep = targetStep
+                }
+            } else {
+                snap(to: nextKey)
+            }
+        }
+        .onChange(of: panelVisible) { _, visible in
+            if !visible {
+                snap(to: triggerKey)
+            }
+        }
+        .onChange(of: motionSuppressed) { _, suppressed in
+            if suppressed {
+                snap(to: triggerKey)
+            }
+        }
+    }
+
+    private func snap(to nextKey: String) {
+        var transaction = Transaction()
+        transaction.disablesAnimations = true
+        withTransaction(transaction) {
+            lastKey = nextKey
+            baseStep = animatedStep - 1
+        }
+    }
+}
+
+private struct AnimatedUsagePulseLeaf<Content: View>: View, @MainActor Animatable {
+    var animatedStep: Double
+    let baseStep: Double
+    let content: (_ pulse: Double) -> Content
+
+    var animatableData: Double {
+        get { animatedStep }
+        set { animatedStep = newValue }
+    }
+
+    var body: some View {
+        let progress = min(max(animatedStep - baseStep, 0), 1)
+        content(UsageMetricAnimator.emphasisPulse(progress: progress))
+    }
+}
+
+// MARK: - 四主题材质底纹背景
+
+/// Token 用量卡四主题专属静态浅色材质底纹 (design/03 规则 33 · C295).
 /// 仅依据 `DashboardThemeShape.HeroBackdrop` 枚举分支，零主题名判断、零动画零模糊，
-/// 统一施以底部渐隐遮罩，只衬托上半区 Hero 与四格细分，不干扰月度与热力图。
+/// 统一施以底部渐隐遮罩（非 Nothing 同步施加极细左右缘羽化），只衬托上半区 Hero 与四格细分，不干扰月度与热力图。
 private struct UsageHeroBackdropView: View {
     let style: DashboardThemeShape.HeroBackdrop
     let tint: Color
     let glow: Color
 
+    @Environment(\.colorScheme) private var colorScheme
+
     var body: some View {
         ZStack {
             glowLayer
-            patternCanvas
+            patternLayer
         }
         .mask(
             LinearGradient(
                 stops: [
-                    .init(color: .black, location: style == .dotGrid ? 0.42 : 0.36),
-                    .init(color: .clear, location: 0.88),
+                    .init(color: .black, location: verticalFadeStart),
+                    .init(color: .clear, location: verticalFadeEnd),
                 ],
                 startPoint: .top,
                 endPoint: .bottom
@@ -1105,31 +1568,77 @@ private struct UsageHeroBackdropView: View {
         .accessibilityHidden(true)
     }
 
+    private var verticalFadeStart: CGFloat {
+        switch style {
+        case .dotGrid: 0.42
+        case .opticalHairlineGrid: 0.22
+        case .brushedMicroRules: 0.24
+        case .washiLinenWeave: 0.26
+        }
+    }
+
+    private var verticalFadeEnd: CGFloat {
+        style == .dotGrid ? 0.88 : 0.84
+    }
+
     @ViewBuilder
     private var glowLayer: some View {
         switch style {
         case .dotGrid:
             EmptyView()
-        case .glassCrosshatch:
-            RadialGradient(
-                colors: [glow, .clear],
-                center: UnitPoint(x: 0.88, y: 0.08),
-                startRadius: 4,
-                endRadius: 230
-            )
-        case .architecturalLines:
+        case .opticalHairlineGrid:
+            // 原生 Liquid Glass: 极淡顶部光学折射垂向高光，无角落色斑
             LinearGradient(
-                colors: [glow, .clear],
-                startPoint: .topLeading,
-                endPoint: UnitPoint(x: 0.62, y: 0.62)
+                stops: [
+                    .init(color: glow, location: 0.0),
+                    .init(color: glow.opacity(0.30), location: 0.28),
+                    .init(color: .clear, location: 0.60),
+                ],
+                startPoint: .top,
+                endPoint: .bottom
             )
-        case .topographicContours:
-            RadialGradient(
-                colors: [glow, .clear],
-                center: UnitPoint(x: 0.92, y: 0.06),
-                startRadius: 4,
-                endRadius: 240
+        case .brushedMicroRules:
+            // 石墨: 极克制顶部阳极金属垂向柔光，严格纯中性灰
+            LinearGradient(
+                stops: [
+                    .init(color: glow, location: 0.0),
+                    .init(color: .clear, location: 0.48),
+                ],
+                startPoint: .top,
+                endPoint: .bottom
             )
+        case .washiLinenWeave:
+            // 松绿: 极淡顶部松雾自然垂向浸润，无角落雷达光斑
+            LinearGradient(
+                stops: [
+                    .init(color: glow, location: 0.0),
+                    .init(color: glow.opacity(0.32), location: 0.30),
+                    .init(color: .clear, location: 0.62),
+                ],
+                startPoint: .top,
+                endPoint: .bottom
+            )
+        }
+    }
+
+    @ViewBuilder
+    private var patternLayer: some View {
+        if style == .dotGrid {
+            patternCanvas
+        } else {
+            patternCanvas
+                .mask(
+                    LinearGradient(
+                        stops: [
+                            .init(color: .clear, location: 0.0),
+                            .init(color: .black, location: 0.05),
+                            .init(color: .black, location: 0.95),
+                            .init(color: .clear, location: 1.0),
+                        ],
+                        startPoint: .leading,
+                        endPoint: .trailing
+                    )
+                )
         }
     }
 
@@ -1150,61 +1659,64 @@ private struct UsageHeroBackdropView: View {
                     }
                 }
 
-            case .glassCrosshatch:
-                let spacing: CGFloat = 22
-                let arm: CGFloat = 2.4
-                let cols = Int(size.width / spacing) + 1
-                let rows = Int(size.height / spacing) + 1
+            case .opticalHairlineGrid:
+                // 原生: 24pt 对称精密光学 0.5pt 发丝微格 (对齐半像素，零十字噪点)
+                let pitch: CGFloat = 24
+                let remainderX = size.width.truncatingRemainder(dividingBy: pitch)
+                let startX = remainderX > 0 ? remainderX / 2 : pitch / 2
                 var path = Path()
-                for col in 0..<cols {
-                    for row in 0..<rows {
-                        let x = spacing / 2 + CGFloat(col) * spacing
-                        let y = spacing / 2 + CGFloat(row) * spacing
-                        path.move(to: CGPoint(x: x, y: y - arm))
-                        path.addLine(to: CGPoint(x: x, y: y + arm))
-                        path.move(to: CGPoint(x: x - arm, y: y))
-                        path.addLine(to: CGPoint(x: x + arm, y: y))
+                var x = startX
+                while x < size.width {
+                    let snappedX = floor(x) + 0.5
+                    path.move(to: CGPoint(x: snappedX, y: 0))
+                    path.addLine(to: CGPoint(x: snappedX, y: size.height))
+                    x += pitch
+                }
+                var y: CGFloat = 18
+                while y < size.height {
+                    let snappedY = floor(y) + 0.5
+                    path.move(to: CGPoint(x: 0, y: snappedY))
+                    path.addLine(to: CGPoint(x: size.width, y: snappedY))
+                    y += pitch
+                }
+                ctx.stroke(path, with: .color(tint), lineWidth: 0.5)
+
+            case .brushedMicroRules:
+                // 石墨: 7pt 精密水平阳极拉丝 0.5pt 微纹 (纯中性灰，德系硬件表面质感)
+                let pitch: CGFloat = 7
+                var path = Path()
+                var y: CGFloat = 6
+                while y < size.height {
+                    let snappedY = floor(y) + 0.5
+                    path.move(to: CGPoint(x: 0, y: snappedY))
+                    path.addLine(to: CGPoint(x: size.width, y: snappedY))
+                    y += pitch
+                }
+                ctx.stroke(path, with: .color(tint), lineWidth: 0.5)
+
+            case .washiLinenWeave:
+                // 松绿: 16×7.5pt 交错和纸亚麻微织纹 (自然长短交替纤丝，无同心弧线)
+                let colPitch: CGFloat = 16
+                let rowPitch: CGFloat = 7.5
+                let cols = Int(size.width / colPitch) + 2
+                let rows = Int(size.height / rowPitch) + 1
+                var path = Path()
+                for row in 0..<rows {
+                    let y = floor(5 + CGFloat(row) * rowPitch) + 0.5
+                    let rowOffset: CGFloat = (row % 2 == 0) ? 4 : (4 + colPitch / 2)
+                    for col in 0..<cols {
+                        let x = rowOffset + CGFloat(col) * colPitch
+                        guard x < size.width + 6 else { continue }
+                        let length: CGFloat = ((row + col) % 2 == 0) ? 4.2 : 2.4
+                        path.move(to: CGPoint(x: x, y: y))
+                        path.addLine(to: CGPoint(x: x + length, y: y))
                     }
                 }
                 ctx.stroke(
                     path,
                     with: .color(tint),
-                    style: StrokeStyle(lineWidth: 0.85, lineCap: .round)
+                    style: StrokeStyle(lineWidth: 0.65, lineCap: .round)
                 )
-
-            case .architecturalLines:
-                // 45° 精密斜向微纹 (间距 12pt，严格纯中性灰)
-                let step: CGFloat = 12 * sqrt(2)
-                var path = Path()
-                var offset = -size.height
-                while offset < size.width + size.height {
-                    path.move(to: CGPoint(x: offset, y: 0))
-                    path.addLine(to: CGPoint(x: offset + size.height, y: size.height))
-                    offset += step
-                }
-                ctx.stroke(path, with: .color(tint), lineWidth: 0.75)
-
-            case .topographicContours:
-                // 右上舒展有机地形等高弧纹 (按 364×160 参考画布对齐右上锚点)
-                let scale = max(size.width / 364.0, 1.0)
-                let dx = size.width - 364.0 * scale
-                let curves: [(CGPoint, CGPoint, CGPoint, CGPoint)] = [
-                    (CGPoint(x: 298, y: -12), CGPoint(x: 286, y: 28), CGPoint(x: 320, y: 56), CGPoint(x: 376, y: 58)),
-                    (CGPoint(x: 262, y: -14), CGPoint(x: 248, y: 40), CGPoint(x: 296, y: 82), CGPoint(x: 378, y: 84)),
-                    (CGPoint(x: 222, y: -14), CGPoint(x: 205, y: 54), CGPoint(x: 270, y: 108), CGPoint(x: 380, y: 112)),
-                    (CGPoint(x: 178, y: -14), CGPoint(x: 158, y: 68), CGPoint(x: 242, y: 134), CGPoint(x: 382, y: 140)),
-                    (CGPoint(x: 130, y: -14), CGPoint(x: 108, y: 82), CGPoint(x: 210, y: 158), CGPoint(x: 384, y: 168)),
-                    (CGPoint(x: 78, y: -14), CGPoint(x: 56, y: 96), CGPoint(x: 176, y: 180), CGPoint(x: 386, y: 196)),
-                ]
-                func map(_ p: CGPoint) -> CGPoint {
-                    CGPoint(x: dx + p.x * scale, y: p.y * scale)
-                }
-                var path = Path()
-                for (p0, c1, c2, p3) in curves {
-                    path.move(to: map(p0))
-                    path.addCurve(to: map(p3), control1: map(c1), control2: map(c2))
-                }
-                ctx.stroke(path, with: .color(tint), lineWidth: 0.9)
             }
         }
         .opacity(patternOpacity)
@@ -1212,10 +1724,14 @@ private struct UsageHeroBackdropView: View {
 
     private var patternOpacity: Double {
         switch style {
-        case .dotGrid: 0.13
-        case .glassCrosshatch: 0.18
-        case .architecturalLines: 0.085
-        case .topographicContours: 0.15
+        case .dotGrid:
+            return 0.13
+        case .opticalHairlineGrid:
+            return colorScheme == .dark ? 0.085 : 0.075
+        case .brushedMicroRules:
+            return colorScheme == .dark ? 0.060 : 0.052
+        case .washiLinenWeave:
+            return colorScheme == .dark ? 0.105 : 0.092
         }
     }
 }

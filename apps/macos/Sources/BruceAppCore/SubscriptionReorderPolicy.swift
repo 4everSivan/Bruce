@@ -66,14 +66,22 @@ package struct SubscriptionReorderSpringParameters: Equatable, Sendable {
 package enum SubscriptionReorderPolicy: Sendable {
     // MARK: 交互与物理常量 (C283 定稿参数，与 local/subscription-card-polish-demo.html 一致)
 
-    /// 长按蓄力时长 (秒): 300ms (C283: 让左→右充能条肉眼完整走满 100%).
-    package static let longPressDuration: TimeInterval = 0.30
+    /// 长按蓄力总时长 (秒): 420ms = 180ms 点击静默宽限 + 240ms 顶部进度条 0%→100% 平滑推进 (C295).
+    package static let longPressDuration: TimeInterval = 0.42
+    /// 蓄力视觉显现前的点击静默宽限期 (秒): 180ms，常规鼠标/触控板点击在此期间完成释放，
+    /// 不显示顶部蓄力进度条、微沉缩放与抓手光标，彻底消除点击卡片时的闪烁噪点 (C295).
+    package static let armVisualRevealDelay: TimeInterval = 0.18
     /// 蓄力走满 100% 后的满格确认微闪停顿 (秒): 55ms (motionSuppressed 时跳过).
     package static let armHoldDuration: TimeInterval = 0.055
     /// 满宽蓄力条左右两端淡入淡出羽化占比 (12%，消除圆角与直线间硬缺口).
     package static let armEdgeFadeFraction: Double = 0.12
     /// 蓄力期取消位移阈值 (pt): 指针移动严格大于 8pt 即取消蓄力，避免与滚动/短点冲突.
     package static let armCancelMovementThreshold: CGFloat = 8.0
+    /// 点击卡片展开/收起的短点时长上限 (秒): 280ms，覆盖常规及从容鼠标/触控板点击，
+    /// 并与 420ms 长按留出 140ms 中途取消缓冲，避免看到进度条推进后松手取消拖拽时误触发收放 (C295).
+    package static let quickClickMaxDuration: TimeInterval = 0.28
+    /// 点击卡片展开/收起允许的最大指针位移 (pt): 8pt，与蓄力取消阈值一致，消除 6~8pt 死区 (C295).
+    package static let quickClickMaxMovement: CGFloat = 8.0
     /// 纵向卡片蓄力微沉缩放比例 / 满格确认微压比例.
     package static let armScaleVertical: CGFloat = 0.984
     package static let armHoldScaleVertical: CGFloat = 0.980
@@ -431,6 +439,53 @@ package enum SubscriptionReorderPolicy: Sendable {
         isCollapsed: Bool
     ) -> Bool {
         inHeader || isCollapsed
+    }
+
+    /// 纵向级联顶层卡片上鼠标按下的外层处理模式 (design/03 规则 34 · C295).
+    package enum DashboardStackPointerAction: Equatable, Sendable {
+        /// 吞下按下事件并启动 300ms 外层长按浮出排序；若 `< 220ms` 且位移 `≤ 6pt` 抬起则展开/收起卡片.
+        case armOuterDragAndQuickToggle
+        /// 不吞下按下事件，仅旁路观察 `< 220ms` 且位移 `≤ 6pt` 的短点以收起/展开卡片，避免拦截卡内交互.
+        case observeQuickToggleOnly
+        /// 完全放行给卡内按钮、展开态订阅内层拖拽列表或单卡标题原生按钮.
+        case passThrough
+    }
+
+    /// 裁决纵向级联顶层卡片按下左键后的外层行为，确保整卡点击展开/收缩与长按拖拽零冲突 (C295):
+    /// - 命中排除控件（含按钮与展开态订阅内层可排序列表）→ `.passThrough`；
+    /// - 可拖拽多卡 (`canReorderOuter`) 且位于标题行或收起态整卡 → `.armOuterDragAndQuickToggle`；
+    /// - 仅 1 张顶卡且位于标题行 → `.passThrough`（交还 `CollapsibleCardHeader` 原生按钮防双触发）；
+    /// - 展开态非控件正文区（或单卡正文区）→ `.observeQuickToggleOnly`。
+    package static func stackPointerAction(
+        inHeader: Bool,
+        isCollapsed: Bool,
+        canReorderOuter: Bool,
+        isExcludedControl: Bool
+    ) -> DashboardStackPointerAction {
+        guard !isExcludedControl else { return .passThrough }
+        if canReorderOuter && shouldStartDashboardCardReorder(inHeader: inHeader, isCollapsed: isCollapsed) {
+            return .armOuterDragAndQuickToggle
+        }
+        if !canReorderOuter && inHeader {
+            return .passThrough
+        }
+        return .observeQuickToggleOnly
+    }
+
+    /// 判定一次按下→抬起是否构成有效短点（展开/收起卡片），严格隔离长按蓄力中止与拖滑 (C295):
+    /// - 从未进入拖拽态、蓄力期间未超距移出；
+    /// - 按住时长在 `0 ..< quickClickMaxDuration (280ms)` 区间内；
+    /// - 指针直线位移 `≤ quickClickMaxMovement (8pt)`。
+    package static func isQuickClick(
+        elapsed: TimeInterval,
+        start: CGPoint,
+        end: CGPoint,
+        didEnterDrag: Bool = false,
+        didExceedMovement: Bool = false
+    ) -> Bool {
+        guard !didEnterDrag, !didExceedMovement else { return false }
+        guard elapsed >= 0, elapsed < quickClickMaxDuration else { return false }
+        return hypot(end.x - start.x, end.y - start.y) <= quickClickMaxMovement
     }
 
     /// 将纵向级联可见顶层卡片的拖拽重排结果无损合并回完整 `cardOrder` (C295).

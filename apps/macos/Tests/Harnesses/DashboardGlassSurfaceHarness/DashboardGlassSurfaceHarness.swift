@@ -698,9 +698,9 @@ struct DashboardGlassSurfaceHarness {
     private static func heroBackdropPalettesAreDistinctAndGraphiteIsMonochrome() throws {
         let expectedBackdrops: [(InterfaceStylePreference, DashboardThemeShape.HeroBackdrop)] = [
             (.nothing, .dotGrid),
-            (.native, .glassCrosshatch),
-            (.graphite, .architecturalLines),
-            (.pine, .topographicContours),
+            (.native, .opticalHairlineGrid),
+            (.graphite, .brushedMicroRules),
+            (.pine, .washiLinenWeave),
         ]
         var seen: Set<DashboardThemeShape.HeroBackdrop> = []
         for (style, expected) in expectedBackdrops {
@@ -733,8 +733,8 @@ struct DashboardGlassSurfaceHarness {
                     )
                 } else {
                     try expect(
-                        (glow?.alpha ?? 0) > 0 && (glow?.alpha ?? 1) < 0.25,
-                        "C295: \(style.rawValue) \(appearance.rawValue) heroBackdropGlow 应保持轻柔半透明"
+                        (glow?.alpha ?? 0) > 0 && (glow?.alpha ?? 1) <= 0.10,
+                        "C295: \(style.rawValue) \(appearance.rawValue) heroBackdropGlow 应保持极轻柔克制半透明 (<=0.10)"
                     )
                 }
             }

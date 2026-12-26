@@ -1,0 +1,171 @@
+{
+  "$schema": "adflow-change-card-v1",
+  "id": "C296",
+  "title": "恢复 macOS 订阅用量卡原 20 格量条、完整窗口标签与同行重置时间样式",
+  "version": "0.21.0",
+  "created": "2026-12-26",
+  "type": "BugFix",
+  "status": "cancelled",
+  "branch": "fix/C296-restore-subscription-card-style",
+  "is_hotfix": false,
+  "handoff": {
+    "tested": {
+      "snapshot": "0be8ac257515d7b87758ee8aca6b1c24498835c2af05c79f9848c991128ad265",
+      "run_id": "local-20261226-203320",
+      "checks": "c2c73b5e15eb6985f22e8bbacf655fd054c84e9fec4dfa1a39d862c4c5c22eee",
+      "head": "d7c8babc6a03370b4c9223a3a8e97ccb71c0b48a"
+    },
+    "next_action": "请用户在已重启的 /Applications/Bruce.app (PID 4868) 中目视核验订阅用量卡已恢复原 20/13/42 格、完整窗口标签与同行重置时间，且保留 C295 方案 A 收起、120Hz 顶卡排序与四主题 Token 底纹；明确确认后推进 verified → 回写 design/03 与 CHANGELOG → closed，再按授权合入 main",
+    "blockers": [],
+    "unverified": [
+      "macOS 真机重新打包部署至 /Applications/Bruce.app 并目视验收（应用已打包安装并运行于 PID 4868，等待用户目视确认）"
+    ],
+    "ruled_out": [
+      "核对 git diff b3315d0a..5c9378cc 确认仅 SubscriptionCardPolicy.swift、SubscriptionCardComponents.swift 与 SubscriptionProviderSectionView.swift 三处修改了订阅卡内部样式，SubscriptionCard.swift 仅承载 C295 方案 A 收起前 2 项与收起态禁用内层排序，无需回退"
+    ],
+    "pending_decisions": [
+      "等待用户目视验收 /Applications/Bruce.app (PID 4868) 并确认是否推进 C296 收口与合入本地 main"
+    ],
+    "checkpoint": {
+      "branch": "fix/C296-restore-subscription-card-style",
+      "head": "d7c8babc6a03370b4c9223a3a8e97ccb71c0b48a",
+      "snapshot": "0be8ac257515d7b87758ee8aca6b1c24498835c2af05c79f9848c991128ad265"
+    }
+  },
+  "target": {
+    "module": "apps/macos（BruceAppCore.SubscriptionCardPolicy；BruceApp.SubscriptionCardComponents 与 SubscriptionProviderSectionView；PanelViewModelHarness 与 NativeLifecycleHarness）",
+    "design_doc": "docs/devel/design/03-菜单栏状态与多风格原生渲染.md",
+    "design_topic": "MenuBarIndicator",
+    "design_version": {
+      "commit": "8d37cf0cf74e78e3d4ecf4c84cd5f30fc9b26066",
+      "date": "2026-12-26"
+    }
+  },
+  "implements": [
+    "design/03 规则 32 订阅用量卡并列版式与分段量条（macOS）"
+  ],
+  "related": [
+    {
+      "id": "C295",
+      "reason": "C295 在实施纵向级联方案 A 收起态时同步改写了共享订阅卡的量条段数、窗口标签与重置时间位置，本卡仅回退这 3 项样式改动并保留其余全部能力"
+    },
+    {
+      "id": "C283",
+      "reason": "确立 macOS 订阅卡 20/13/42 分段量条、三列紧凑短标签 compactWindowLabel 与标题同行重置时间排布基线"
+    }
+  ],
+  "why": "C295 打包部署后用户核验真机界面，指出共享订阅用量卡的内部样式被一并修改，并明确要求仅将量条段数、窗口标签与重置时间位置恢复为原有样式，同时完整保留 C295 的纵向级联方案 A 收起态、120Hz 顶层长按排序与四主题 Token 卡底纹。",
+  "not_doing": [
+    "不回退 C295 纵向级联方案 A 收起态（Token 保留 Hero + 4 列细分、订阅展示前 2 项 + +N 并隐藏底部图例栏、Agent 保持 T60 Top-3）",
+    "不回退 C295 纵向级联顶层卡片 120Hz 长按浮出/FLIP 排序与订阅收起态禁用内层排序及行悬停高亮",
+    "不回退 C295 四套主题 Token 卡专属静态底纹",
+    "不改动已收口的历史变更卡 C295.json 及 Windows 端订阅卡"
+  ],
+  "symptom": {
+    "description": "macOS 看板纵向级联展开态、收起态与 Tab 模式下的订阅用量卡被修改为 10 格（三列 7 格 / 整宽 21 格）粗分段条、简写窗口标签（5h / 周限 / 月限）及量条下方独立行重置时间，与既定订阅卡视觉风格不一致",
+    "source": "2026-12-26 用户检查新部署的 /Applications/Bruce.app（main 5c9378cc）后反馈「为什么要把我的订阅用量卡片的样式给改了？」，并确认仅恢复上述 3 项样式"
+  },
+  "reproduce": {
+    "steps": [
+      "在 C295 合入后的 main (5c9378cc) 构建并打开 macOS /Applications/Bruce.app",
+      "查看纵向级联展开/收起态或 Tab 模式下的订阅用量卡（如 Claude、ChatGPT 等分段量条服务）"
+    ],
+    "actual": "半宽量条为 10 段（三列 7 段 / 整宽 21 段），上行窗口标签被改写为 5h / 周限 / 月限，重置时间位于量条下方独立一行",
+    "expected": "恢复半宽 20 段（三列 13 段 / 整宽 42 段）、原有完整窗口标签（三列紧凑态用 compactWindowLabel）以及同行「标签 · 重置时间」排布，同时保持 C295 方案 A 收起前 2 项 + +N、顶卡 120Hz 排序与四主题 Token 底纹不变"
+  },
+  "root_cause": {
+    "cause": "C295 在还原纵向级联收起参考图时，直接修改了全局共享的 SubscriptionCardLayout 段数常量、新增 SubscriptionCardPolicy.shortWindowLabel 并修改 MeterCell / WindowCell 将重置时间挪至量条下方，导致展开态与 Tab 模式的订阅用量卡内部样式也被连带变更",
+    "confirmed_by": "对照 git diff b3315d0a..5c9378cc 确认仅 SubscriptionCardPolicy.swift、SubscriptionCardComponents.swift 与 SubscriptionProviderSectionView.swift 三处引入了上述 3 项样式改动"
+  },
+  "changes": [
+    {
+      "scope": "分段量条段数常量（SubscriptionCardComponents.swift）",
+      "before": "SubscriptionCardLayout.thirdSegments = 7、halfSegments = 10、fullSegments = 21",
+      "after": "恢复为 thirdSegments = 13、halfSegments = 20、fullSegments = 42（单段宽度近似一致 ~4.9pt）",
+      "impact": "macOS 全部采用分段量条主题（Nothing / 石墨 / 松绿）的订阅用量卡（展开态、收起前 2 项与 Tab 模式）"
+    },
+    {
+      "scope": "窗口标签策略（SubscriptionCardPolicy.swift & SubscriptionProviderSectionView.swift）",
+      "before": "WindowCell 调用 SubscriptionCardPolicy.shortWindowLabel 将窗口标签统一改写为 5h / 周限 / 月限 / 日限",
+      "after": "移除未再使用的 SubscriptionCardPolicy.shortWindowLabel，WindowCell 恢复在常规两列/整宽下直接显示完整 row.label，仅三列紧凑单行（compact == true）使用既有 SubscriptionCardPolicy.compactWindowLabel(row.label)",
+      "impact": "macOS 订阅用量卡窗口标题显示与 BruceAppCore 策略函数"
+    },
+    {
+      "scope": "重置时间排布（SubscriptionProviderSectionView.swift）",
+      "before": "MeterCell 新增 footerText 参数，WindowCell 将 row.resetText 渲染在 MeterBar 下方独立一行",
+      "after": "移除 MeterCell.footerText 与量条下方行，WindowCell 恢复将 CellSuffix(text: row.resetText, compact: compact) 与窗口标签同行排列于量条上方，继续保留 isHoverEnabled 收起态悬停开关",
+      "impact": "macOS 订阅用量卡各窗口行排布；完整保留 C295 收起态前 2 项 + +N、禁用内层排序/悬停、顶卡 120Hz 排序与四主题 Token 底纹"
+    }
+  ],
+  "design": {
+    "modified": true,
+    "rule_diff": {
+      "before": "design/03 规则 32（C295 修订）：订阅分段量条为半宽 10 段（三列 7 段 / 整宽 21 段），上行显示 shortWindowLabel 短窗标签（5h / 周限 / 月限 / 日限），重置时间独立移至量条下方",
+      "after": "design/03 规则 32（C296 修订）：恢复分段量条半宽 20 段（三列 13 段 / 整宽 42 段）、常规完整窗口标签（三列紧凑单行沿用 compactWindowLabel）与量条上方同行「标签 · 重置时间」排布；保留 C295 的纵向级联收起态前 2 项 + +N、折叠第 3 项起与底栏、以及收起态禁用内层排序与行悬停高亮"
+    }
+  },
+  "regression_test": "PanelViewModelHarness（SubscriptionCardPolicyCases）锁定 compactWindowLabel 与收起前 2 项 + +N 裁剪；NativeLifecycleHarness（subscriptionCardPolishAndMotionGuards 与 verticalCascadeCollapseAndStackReorderGuards）锁定 halfSegments = 20、thirdSegments = 13、fullSegments = 42、compactWindowLabel、CellSuffix 同行重置时间及无 footerText 回归，同时继续锁定 C295 顶卡 120Hz 排序、方案 A 收起与四主题 Token 底纹",
+  "verification": {
+    "result": null,
+    "run_id": "local-20261226-203320",
+    "user_quote": "",
+    "signoff": "",
+    "signoff_run_id": "",
+    "checks": [
+      {
+        "item": "全量本地验证 scripts/verify-local.sh",
+        "true_if": "zsh scripts/verify-local.sh 退出码为 0，Rust / fixture / Swift build / 全部 20 个 XCTest Harness 与 Node 契约测试全部通过，含本卡回归单测与源码守卫",
+        "false_if": "任一构建、单测、clippy 或门禁校验失败",
+        "evidence": "在分支 fix/C296-restore-subscription-card-style 上执行 zsh scripts/verify-local.sh (run_id=local-20261226-203320) 退出码 0：Python 资产门禁 7 项自检+11 项白名单、54 份 fixture 扫描、Windows 前端冒烟、Rust fmt/test/clippy、20 个 macOS XCTest Harness（含 PanelViewModelHarness 78/78、NativeLifecycleHarness 38/38、DashboardGlassSurfaceHarness 16/16、BruceOnboardingCoreHarness 189/189）、变更总账一致 (cards=20)、Widget 性能 5/5 与 Node 顶层契约测试 44/44 全部通过",
+        "result": true
+      },
+      {
+        "rule": "design/03 规则 32",
+        "item": "订阅卡 20/13/42 段数、原有窗口标签与同行重置时间回归验证",
+        "true_if": "PanelViewModelHarness 验证 compactWindowLabel 与 collapsedSections(前 2 项)/collapsedHiddenCount(+N) 全绿；NativeLifecycleHarness 源码守卫确认 halfSegments = 20、thirdSegments = 13、fullSegments = 42、compactWindowLabel、CellSuffix 同行排布且不含 shortWindowLabel / footerText",
+        "false_if": "仍残留 10/7/21 段数、shortWindowLabel 或量条下置 footerText",
+        "evidence": "实测 PanelViewModelHarness 78/78（SubscriptionCardPolicyCases 覆盖 compactWindowLabel 与 collapsedSectionLimit==2 / collapsedSections / collapsedHiddenCount）与 NativeLifecycleHarness 38/38（subscriptionCardPolishAndMotionGuards、verticalCascadeCollapseAndStackReorderGuards 锁定 halfSegments=20 / thirdSegments=13 / fullSegments=42、CellSuffix 同行重置时间、isHoverEnabled 及无 shortWindowLabel/footerText 残留）全部通过",
+        "result": true
+      },
+      {
+        "item": "相邻功能回归：C295 方案 A 收起、120Hz 顶卡排序与四主题 Token 底纹",
+        "true_if": "DashboardGlassSurfaceHarness（四主题 Token 底纹）、PanelViewModelHarness（顶卡排序与双层门控）、NativeLifecycleHarness（方案 A 收起与旧拖拽柄退役）与 PanelParityHarness 全部通过，行为与改动前一致",
+        "false_if": "方案 A 收起态、120Hz 顶卡排序、收起态禁用内层排序或四主题 Token 底纹出现任何回归",
+        "evidence": "实测 DashboardGlassSurfaceHarness 16/16（四主题 Token 底纹与固定 sRGB 令牌）、PanelViewModelHarness 78/78（顶层卡片重排与双层门控）、PanelParityHarness 与 NativeLifecycleHarness 38/38（UsageHeroCard 方案 A 收起、SubscriptionCard 前 2 项 + +N 与禁用收起态内层排序、旧拖拽柄退役）全部通过",
+        "result": true
+      },
+      {
+        "item": "macOS 真机重新打包部署至 /Applications/Bruce.app 并目视验收",
+        "true_if": "从本卡分支重新构建并安装 /Applications/Bruce.app，签名校验与运行进程正常，用户目视确认订阅用量卡已恢复原有 20 格/完整标签/同行重置时间样式且保留全部 C295 新能力",
+        "false_if": "未完成重新打包部署、应用运行异常或用户目视发现样式偏差",
+        "evidence": "已从 fix/C296-restore-subscription-card-style 执行 zsh scripts/build-test-app.sh --install（Exit 0，含 Collector install/upgrade/rollback/cache rebuild smoke 通过），diff -rq 与 local/dist/Bruce.app 一致，codesign --verify --deep --strict 通过（arm64，BruceApp SHA256 ea8289570ffd4054d6174ddcc675c99eb22f79be98b6b75e0a4a33c61f8e3d2a），停止旧实例 PID 94902 并经 open -n -a /Applications/Bruce.app 重启为 PID 4868，凭据 credentials.json 0600 保持原样；尚待用户在真机界面目视确认。",
+        "gap": "新版 /Applications/Bruce.app（PID 4868）已就绪运行，尚待用户在真机菜单栏看板中目视确认订阅用量卡样式恢复与 C295 其余能力均符合预期。",
+        "result": false
+      }
+    ]
+  },
+  "sync": {
+    "design_pinned": false,
+    "commit": "",
+    "tag": ""
+  },
+  "seal": {
+    "contract": 1,
+    "status": "cancelled",
+    "at": "2026-12-26",
+    "rejections": 0,
+    "digest": "7ce82decde40152e62740637544cc4878cd106f7216bcc5048c66fbf1a82bfec"
+  },
+  "gate": {
+    "tool": "adflow-verify",
+    "version": "1.11.0",
+    "ran_at": "",
+    "exit_code": null
+  },
+  "cancellation": {
+    "date": "2026-12-26",
+    "from_status": "in_progress",
+    "reason": "并入 C295 驳回返工一并交付（同一主题单卡闭环）",
+    "user_quote": "并入 C295 返工一并交付并取消 C296（同一主题单卡闭环，减少重复收口）"
+  }
+}

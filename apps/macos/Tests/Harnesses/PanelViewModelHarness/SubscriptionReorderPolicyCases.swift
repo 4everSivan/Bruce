@@ -491,16 +491,26 @@ enum SubscriptionReorderPolicyCases {
             ),
             "应进入蓄力态"
         )
-        try expect(kernel.phase == .arming && kernel.cursorState == .closedHand, "按下应立刻切换为 closedHand")
-        try expect(kernel.shouldRunDisplayLink && !kernel.shouldMountOverlay, "蓄力期推进进度条但不挂载浮出子面板")
+        try expect(
+            kernel.phase == .arming
+                && !kernel.isArmVisuallyActive
+                && kernel.armProgress == 0
+                && kernel.armingScale == 1.0
+                && kernel.cursorState == .pointingHand,
+            "按下进入 140ms 点击静默期：不闪顶部蓄力进度条、不缩放且光标保持 pointingHand"
+        )
+        try expect(kernel.shouldRunDisplayLink && !kernel.shouldMountOverlay, "静默期推进计时但不挂载浮出子面板")
 
         // 蓄力期内移动 > 8pt 立即取消并停止帧循环
         kernel.updatePointer(CGPoint(x: 112, y: 30), now: 1.05)
         try expect(kernel.phase == .idle && !kernel.shouldRunDisplayLink, "蓄力期移动 >8pt 应取消蓄力并立即停帧")
 
-        // B. 满 300ms 进入 55ms 满格微闪停顿，355ms 后浮出 + 插入线无畸变端帽几何 + 阶梯延迟避让 + 面板隐藏立即停帧卸载 (C283)
+        // B. 180ms 点击静默期后 0%→100% 蓄力推进至 420ms，进入 55ms 满格微闪停顿，475ms 后浮出 (C283/C295)
         try expect(
-            SubscriptionReorderPolicy.longPressDuration == 0.30
+            SubscriptionReorderPolicy.longPressDuration == 0.42
+                && SubscriptionReorderPolicy.armVisualRevealDelay == 0.18
+                && SubscriptionReorderPolicy.quickClickMaxDuration == 0.28
+                && SubscriptionReorderPolicy.quickClickMaxMovement == 8.0
                 && SubscriptionReorderPolicy.armHoldDuration == 0.055
                 && SubscriptionReorderPolicy.armEdgeFadeFraction == 0.12
                 && SubscriptionReorderPolicy.slotHorizontalOutset == 10
@@ -512,7 +522,7 @@ enum SubscriptionReorderPolicyCases {
                 && SubscriptionReorderPolicy.floatSettleScaleSpring == SubscriptionReorderSpringParameters(stiffness: 230, damping: 19)
                 && SubscriptionReorderPolicy.siblingFlipSpring == SubscriptionReorderSpringParameters(stiffness: 220, damping: 24)
                 && SubscriptionReorderPolicy.floatElevationSpring == SubscriptionReorderSpringParameters(stiffness: 175, damping: 22),
-            "C283 定稿几何与弹簧物理参数必须一致"
+            "C283/C295 定稿几何、静默宽限与弹簧物理参数必须一致"
         )
         _ = kernel.beginArming(
             itemID: "kimi",
@@ -523,29 +533,40 @@ enum SubscriptionReorderPolicyCases {
             pointer: CGPoint(x: 100, y: 30),
             now: 2.0
         )
-        let midArm = kernel.tick(now: 2.15)
+        let dragSessionID = kernel.sessionID
+        let silentArm = kernel.tick(now: 2.12)
         try expect(
-            !midArm.didLiftOut && kernel.phase == .arming && !kernel.isArmCompleteHold && kernel.armingScale < 1.0,
-            "150ms 时仍处于蓄力微沉"
+            !silentArm.didLiftOut && kernel.phase == .arming && !kernel.isArmVisuallyActive
+                && kernel.armProgress == 0 && kernel.armingScale == 1.0 && kernel.cursorState == .pointingHand
+                && kernel.didSessionStayPureArming(sessionID: dragSessionID),
+            "120ms 仍在 180ms 点击静默宽限期内，绝不显示蓄力条或抓手光标"
         )
-        let holdTick = kernel.tick(now: 2.30)
+        let midArm = kernel.tick(now: 2.30)
+        try expect(
+            !midArm.didLiftOut && kernel.phase == .arming && kernel.isArmVisuallyActive
+                && !kernel.isArmCompleteHold && kernel.armProgress > 0 && kernel.armProgress < 1
+                && kernel.armingScale < 1.0 && kernel.cursorState == .closedHand,
+            "300ms 越过静默期后应显示 0→100% 蓄力条、微沉缩放并切为 closedHand"
+        )
+        let holdTick = kernel.tick(now: 2.42)
         try expect(
             !holdTick.didLiftOut && kernel.phase == .arming && kernel.isArmCompleteHold && kernel.armProgress == 1.0 && !kernel.shouldMountOverlay,
-            "300ms 满格时应先进入 55ms 满格确认停顿，尚未浮出"
+            "420ms 满格时应先进入 55ms 满格确认停顿，尚未浮出"
         )
-        let stillHolding = kernel.tick(now: 2.33)
+        let stillHolding = kernel.tick(now: 2.45)
         try expect(
             !stillHolding.didLiftOut && kernel.phase == .arming && kernel.isArmCompleteHold,
-            "330ms 仍处于 55ms 满格确认停顿内"
+            "450ms 仍处于 55ms 满格确认停顿内"
         )
-        let lifted = kernel.tick(now: 2.356)
+        let lifted = kernel.tick(now: 2.476)
         try expect(
-            lifted.didLiftOut && kernel.phase == .dragging && !kernel.isArmCompleteHold && kernel.shouldMountOverlay,
-            "300ms + 55ms 满格停顿结束后应浮出并挂载子 NSPanel"
+            lifted.didLiftOut && kernel.phase == .dragging && !kernel.isArmCompleteHold && kernel.shouldMountOverlay
+                && !kernel.didSessionStayPureArming(sessionID: dragSessionID),
+            "420ms + 55ms 满格停顿结束后应浮出并挂载子 NSPanel，同时标记已进入拖拽态"
         )
 
         // 移到第 3 项下方 (gap 4): 验证插入线展开、端帽等比无畸变与错峰避让
-        kernel.updatePointer(CGPoint(x: 100, y: 220), now: 2.24)
+        kernel.updatePointer(CGPoint(x: 100, y: 220), now: 2.50)
         _ = kernel.tick(now: 2.25)
         try expect(kernel.currentGap == 4, "指针在末项中线下应命中 gap 4")
         try expect(kernel.rippleDebugInfo(for: "claude")?.layer == 0, "紧挨 gap 4 的末项 n = 0")
@@ -582,13 +603,13 @@ enum SubscriptionReorderPolicyCases {
             pointer: CGPoint(x: 100, y: 30),
             now: 10.0
         )
-        _ = suppressedKernel.tick(now: 10.30)
+        _ = suppressedKernel.tick(now: 10.42)
         try expect(
             suppressedKernel.phase == .dragging && !suppressedKernel.isArmCompleteHold,
-            "motionSuppressed 下满 300ms 应跳过满格停顿直接浮出"
+            "motionSuppressed 下满 420ms 应跳过满格停顿直接浮出"
         )
-        suppressedKernel.updatePointer(CGPoint(x: 140, y: 170), now: 10.24)
-        _ = suppressedKernel.tick(now: 10.25)
+        suppressedKernel.updatePointer(CGPoint(x: 140, y: 170), now: 10.44)
+        _ = suppressedKernel.tick(now: 10.45)
         try expect(suppressedKernel.currentGap == 3, "motionSuppressed 下仍可命中新落点")
         try expect(suppressedKernel.floatingCardRenderState?.tiltDegrees == 0, "motionSuppressed 下禁止速度微倾")
         try expect(suppressedKernel.rippleDebugInfo(for: "kimi")?.delayMilliseconds == 0, "motionSuppressed 下避让延迟为 0")
@@ -959,6 +980,140 @@ enum SubscriptionReorderPolicyCases {
         try expect(
             !SubscriptionReorderPolicy.shouldStartDashboardCardReorder(inHeader: false, isCollapsed: false),
             "C295: 展开态正文区不得触发顶卡长按排序，须交还给卡内交互"
+        )
+
+        // 6. 短点展开/收起门槛与长按蓄力中止隔离（280ms / 8pt）及 LIFO 监视器会话竞态免疫
+        let p0 = CGPoint(x: 100, y: 100)
+        try expect(
+            SubscriptionReorderPolicy.isQuickClick(
+                elapsed: 0.22, start: p0, end: CGPoint(x: 104, y: 106)
+            ),
+            "C295: 220ms 且位移 7.2pt 应判为有效短点"
+        )
+        try expect(
+            !SubscriptionReorderPolicy.isQuickClick(
+                elapsed: 0.28, start: p0, end: p0
+            ),
+            "C295: 达到 280ms 中途取消蓄力不得误判为短点"
+        )
+        try expect(
+            !SubscriptionReorderPolicy.isQuickClick(
+                elapsed: 0.34, start: p0, end: p0
+            ),
+            "C295: 340ms 蓄力中途松手不得误触发展开/收起"
+        )
+        try expect(
+            !SubscriptionReorderPolicy.isQuickClick(
+                elapsed: 0.10, start: p0, end: CGPoint(x: 109, y: 100)
+            ),
+            "C295: 位移超过 8pt 不得判为短点"
+        )
+        try expect(
+            !SubscriptionReorderPolicy.isQuickClick(
+                elapsed: 0.10, start: p0, end: p0, didEnterDrag: true
+            ),
+            "C295: 已进入拖拽态绝不得判为短点"
+        )
+        try expect(
+            !SubscriptionReorderPolicy.isQuickClick(
+                elapsed: 0.10, start: p0, end: p0, didExceedMovement: true
+            ),
+            "C295: 拖拽中途超距移出再拖回原点绝不得判为短点"
+        )
+
+        // 6b. 模拟 AppKit LIFO 监视器顺序：engine.localPointerMonitor 先执行 finishDrag(cancelled: false)
+        // 把 phase 归回 .idle，随后 Coordinator 读取 didSessionStayPureArming(sessionID:) 必须仍为 true
+        var clickKernel = SubscriptionReorderSessionKernel(panelVisible: true, motionSuppressed: false)
+        let cardRects = [
+            CGRect(x: 8, y: 8, width: 364, height: 110),
+            CGRect(x: 8, y: 126, width: 364, height: 150),
+        ]
+        let stackRect = CGRect(x: 8, y: 8, width: 364, height: 268)
+        _ = clickKernel.beginArming(
+            itemID: "usage",
+            axis: .vertical,
+            itemIDs: ["usage", "subscription"],
+            staticRects: cardRects,
+            listRect: stackRect,
+            pointer: CGPoint(x: 100, y: 50),
+            now: 10.0
+        )
+        let pureClickSession = clickKernel.sessionID
+        _ = clickKernel.finishDrag(cancelled: false, now: 10.12)
+        try expect(
+            clickKernel.phase == .idle && clickKernel.didSessionStayPureArming(sessionID: pureClickSession),
+            "C295: 蓄力期正常抬手经 LIFO 先收口为 .idle 后，didSessionStayPureArming 仍须返回 true 保障短点必触发"
+        )
+        // 6c. 蓄力期移动超距取消 -> didSessionStayPureArming 必须为 false
+        _ = clickKernel.beginArming(
+            itemID: "usage",
+            axis: .vertical,
+            itemIDs: ["usage", "subscription"],
+            staticRects: cardRects,
+            listRect: stackRect,
+            pointer: CGPoint(x: 100, y: 50),
+            now: 11.0
+        )
+        let movedSession = clickKernel.sessionID
+        try expect(!clickKernel.didSessionStayPureArming(sessionID: pureClickSession), "旧会话号不得命中新会话")
+        clickKernel.updatePointer(CGPoint(x: 120, y: 50), now: 11.05)
+        try expect(
+            clickKernel.phase == .idle && !clickKernel.didSessionStayPureArming(sessionID: movedSession),
+            "C295: 蓄力期移动超距取消后 didSessionStayPureArming 必须返回 false"
+        )
+        // 6d. 蓄力期 Esc 强制取消 (cancelled: true) -> didSessionStayPureArming 必须为 false
+        _ = clickKernel.beginArming(
+            itemID: "usage",
+            axis: .vertical,
+            itemIDs: ["usage", "subscription"],
+            staticRects: cardRects,
+            listRect: stackRect,
+            pointer: CGPoint(x: 100, y: 50),
+            now: 12.0
+        )
+        let escSession = clickKernel.sessionID
+        _ = clickKernel.finishDrag(cancelled: true, now: 12.05)
+        try expect(
+            clickKernel.phase == .idle && !clickKernel.didSessionStayPureArming(sessionID: escSession),
+            "C295: Esc 强制取消蓄力后 didSessionStayPureArming 必须返回 false"
+        )
+
+        // 7. 顶卡鼠标按下行为裁决表
+        try expect(
+            SubscriptionReorderPolicy.stackPointerAction(
+                inHeader: false, isCollapsed: true, canReorderOuter: true, isExcludedControl: false
+            ) == .armOuterDragAndQuickToggle,
+            "C295: 多卡收起态非控件正文应同时支持外层长按拖拽与短点展开"
+        )
+        try expect(
+            SubscriptionReorderPolicy.stackPointerAction(
+                inHeader: true, isCollapsed: false, canReorderOuter: true, isExcludedControl: false
+            ) == .armOuterDragAndQuickToggle,
+            "C295: 多卡展开态标题行应支持外层长按拖拽与短点收起"
+        )
+        try expect(
+            SubscriptionReorderPolicy.stackPointerAction(
+                inHeader: false, isCollapsed: false, canReorderOuter: true, isExcludedControl: false
+            ) == .observeQuickToggleOnly,
+            "C295: 展开态非控件正文区应仅旁路观察短点收缩，不吞事件不触发外层拖拽"
+        )
+        try expect(
+            SubscriptionReorderPolicy.stackPointerAction(
+                inHeader: false, isCollapsed: false, canReorderOuter: true, isExcludedControl: true
+            ) == .passThrough,
+            "C295: 命中卡内按钮或展开态订阅内层拖拽列表时外层必须完全放行"
+        )
+        try expect(
+            SubscriptionReorderPolicy.stackPointerAction(
+                inHeader: true, isCollapsed: true, canReorderOuter: false, isExcludedControl: false
+            ) == .passThrough,
+            "C295: 单卡场景标题行放行给 CollapsibleCardHeader 原生按钮防双触发"
+        )
+        try expect(
+            SubscriptionReorderPolicy.stackPointerAction(
+                inHeader: false, isCollapsed: true, canReorderOuter: false, isExcludedControl: false
+            ) == .observeQuickToggleOnly,
+            "C295: 单卡场景正文区仍应支持短点展开/收起"
         )
     }
 

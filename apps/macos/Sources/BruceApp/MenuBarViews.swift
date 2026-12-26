@@ -297,12 +297,9 @@ struct MenuBarDashboardView: View {
 
             Spacer(minLength: 0)
 
-            // 右侧：Tab 模式下展示三图标分段切换（角标融合），Stack 模式下展示 Agent 运行状态
+            // 右侧：仅 Tab 模式展示三图标分段切换；Stack 模式保持顶栏留白简洁 (C295 移除运行中 Agent 文案)
             if model.layoutMode == .tabbed {
                 headerTabSwitcher(activeCount: activeCount)
-                    .transition(.opacity)
-            } else {
-                headerAgentStatusText(activeCount: activeCount)
                     .transition(.opacity)
             }
         }
@@ -329,24 +326,6 @@ struct MenuBarDashboardView: View {
                 }
                 .buttonStyle(.plain)
                 .help("\(cardID.title)\(cardID == .hourly && activeCount > 0 ? " (\(activeCount) 个运行中)" : "")")
-            }
-        }
-    }
-
-    /// 原版纯文本运行状态指示
-    @ViewBuilder
-    private func headerAgentStatusText(activeCount: Int) -> some View {
-        HStack(spacing: 4) {
-            if activeCount > 0 {
-                Text(theme.usesInstrumentType
-                    ? "\(activeCount) AGENTS RUNNING"
-                    : "\(activeCount) 个 Agent 运行中")
-                    .font(theme.font(.label, instrument: NothingFont.mono(9)))
-                    .foregroundStyle(theme.headerStatus)
-            } else {
-                Text(theme.usesInstrumentType ? "STANDBY" : "空闲")
-                    .font(theme.font(.label, instrument: NothingFont.mono(9)))
-                    .foregroundStyle(theme.tertiary)
             }
         }
     }
@@ -689,9 +668,10 @@ struct MenuBarDashboardView: View {
         let displacement = stackReorderEngine.displacement(for: rawID)
         let cardShape = RoundedRectangle(cornerRadius: theme.cardRadius, style: .continuous)
 
+        let cardSpaceName = stackReorderRegistry.coordinateSpaceName
         renderCard(cardID, panel: panel, isFloatingPreview: false)
-            .onGeometryChange(for: CGSize.self, of: { $0.size }) { size in
-                stackReorderRegistry.updateCardSize(size, for: cardID)
+            .onGeometryChange(for: CGRect.self, of: { $0.frame(in: .named(cardSpaceName)) }) { rect in
+                stackReorderRegistry.updateCardFrame(rect, for: cardID)
             }
             .saturation(isGhost ? 0.32 : 1)
             .opacity(isGhost ? theme.dragMotion.ghostContentOpacity : (isHidden ? 0 : 1))
@@ -803,7 +783,8 @@ struct MenuBarDashboardView: View {
                             coordinator.setSubscriptionProviderOrder(order)
                         },
                         hostWindow: hostWindow,
-                        isOuterReorderActive: isFloatingPreview || stackReorderEngine.phase != .idle
+                        isOuterReorderActive: isFloatingPreview || stackReorderEngine.phase != .idle,
+                        todayActivity: model.subscriptionTodayActivity
                     )
                 }
             } else if let empty = panel.subscriptionEmpty {

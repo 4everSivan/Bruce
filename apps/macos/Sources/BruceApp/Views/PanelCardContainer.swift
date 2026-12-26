@@ -158,24 +158,29 @@ struct CollapsibleCardHeader<Status: View, Mini: View>: View {
                     .foregroundStyle(theme.cardTitle)
                     .frame(width: resolvedTitleWidth, alignment: .leading)
                 // 收起摘要与展开态状态件常驻同一个占位盒, 两者都贴右缘;
+                // Color.clear 占位确保当 status 与 mini 均为 EmptyView()（如 Token 卡）时仍撑满剩余宽度，
+                // 让三张卡片右上角箭头逐像素右齐。
                 // C233: 直接换位, 不随收放事务淡入淡出 (半透明叠在一起读作糊成一团).
                 ZStack(alignment: .trailing) {
+                    Color.clear.frame(height: 1)
                     mini
-                        .frame(maxWidth: .infinity)
+                        .frame(maxWidth: .infinity, alignment: .trailing)
                         .opacity(isCollapsed ? 1 : 0)
                         .allowsHitTesting(false)
                     status
                         .opacity(isCollapsed ? 0 : 1)
                 }
+                .frame(maxWidth: .infinity, alignment: .trailing)
                 .animation(nil, value: isCollapsed)
+                let showsChevron = isCollapsed || hovering
                 Image(systemName: "chevron.right")
                     .font(.system(size: 9, weight: .semibold))
                     .foregroundStyle(theme.quiet)
                     .rotationEffect(.degrees(isCollapsed ? 0 : 90))
-                    .opacity(hovering ? 1 : 0)
+                    .opacity(showsChevron ? 1 : 0)
                     .animation(
                         motionSuppressed ? nil : .easeInOut(duration: 0.15),
-                        value: hovering
+                        value: showsChevron
                     )
             }
             .contentShape(Rectangle())

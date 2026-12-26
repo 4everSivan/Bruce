@@ -282,6 +282,7 @@ struct HourlyLineCard: View {
                 agentFolderTabButton(row)
             }
         }
+        .dashboardStackReorderExcludeControl()
     }
 
     private var allFolderTabButton: some View {
@@ -676,6 +677,7 @@ struct HourlyLineCard: View {
                             .onTapGesture {
                                 selectTab(.agent(row.agentID))
                             }
+                            .dashboardStackReorderExcludeControl()
                     }
                 }
             }
@@ -746,6 +748,7 @@ struct HourlyLineCard: View {
                     }
                 }
             }
+            .dashboardStackReorderExcludeControl()
         }
     }
 
@@ -1390,6 +1393,7 @@ struct HourlyLineCard: View {
             RoundedRectangle(cornerRadius: trackRadius, style: .continuous)
                 .strokeBorder(theme.segmentBorder, lineWidth: 1)
         }
+        .dashboardStackReorderExcludeControl()
     }
 
     private func spanSegmentButton(_ span: AgentChartSpan, title: String, thumbRadius: CGFloat) -> some View {
@@ -1489,6 +1493,7 @@ struct HourlyLineCard: View {
         .disabled(isRefreshing)
         .help("刷新 Agent 用量")
         .accessibilityLabel("刷新 Agent 用量")
+        .dashboardStackReorderExcludeControl()
     }
 
     private var emptyTodayState: some View {

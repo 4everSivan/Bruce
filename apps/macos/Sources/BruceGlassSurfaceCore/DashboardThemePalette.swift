@@ -127,16 +127,16 @@ public struct DashboardThemeShape: Equatable, Sendable {
         case hairline
     }
 
-    /// Token 用量卡四主题专属浅色底纹样式 (design/03 规则 33 · C295).
+    /// Token 用量卡四主题专属浅色材质底纹样式 (design/03 规则 33 · C295).
     public enum HeroBackdrop: String, Equatable, Sendable, CaseIterable {
         /// Nothing: 既有 16pt 终端点阵.
         case dotGrid
-        /// 原生 Native: 右上柔焦蓝光微晕 + 22pt 微十字坐标阵.
-        case glassCrosshatch
-        /// 石墨 Graphite: 德系工业 45° 纯中性灰斜向微纹.
-        case architecturalLines
-        /// 松绿 Pine: 右上舒展有机等高线弧纹 + 极轻松雾微晕.
-        case topographicContours
+        /// 原生 Native: 0.5pt 精密光学微格 + 极淡顶部玻璃折射高光.
+        case opticalHairlineGrid
+        /// 石墨 Graphite: 0.5pt 精密水平阳极拉丝微纹 + 极淡顶部金属微光 (严格纯中性灰).
+        case brushedMicroRules
+        /// 松绿 Pine: 交错和纸亚麻微织纹 + 极淡顶部松雾微光.
+        case washiLinenWeave
     }
 
     public let panelRadius: Double

@@ -83,6 +83,16 @@ final class SubscriptionReorderEngine: ObservableObject {
         overlayController.isMounted
     }
 
+    /// 当前最近一次蓄力会话的单调递增编号 (C295).
+    var currentSessionID: UInt64 {
+        kernel.sessionID
+    }
+
+    /// 校验指定会话是否始终停留在纯粹蓄力阶段 (未升级拖拽、未被超距/Esc/失焦中止), 免疫 AppKit 监视器派发顺序竞态 (C295).
+    func didSessionStayPureArming(sessionID: UInt64) -> Bool {
+        kernel.didSessionStayPureArming(sessionID: sessionID)
+    }
+
     init(
         panelVisible: Bool = true,
         motionSuppressed: Bool = false,
@@ -300,6 +310,7 @@ final class SubscriptionReorderEngine: ObservableObject {
         } else if kernel.shouldMountOverlay {
             updateOverlayPositionAndVisuals()
         }
+        syncCursor()
 
         if step.didFinishSettle || !step.needsNextFrame || !kernel.shouldRunDisplayLink {
             stopDisplayLink()
@@ -535,7 +546,7 @@ final class SubscriptionReorderEngine: ObservableObject {
         activeAxis = kernel.phase == .idle ? nil : kernel.axis
         hoveredItemID = kernel.hoveredID
         draggedID = kernel.draggedID
-        armingID = kernel.phase == .arming ? kernel.draggedID : nil
+        armingID = (kernel.phase == .arming && kernel.isArmVisuallyActive) ? kernel.draggedID : nil
         armingProgress = kernel.armProgress
         isArmCompleteHold = kernel.isArmCompleteHold
         armingScale = kernel.armingScale

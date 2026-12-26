@@ -243,8 +243,15 @@ package struct SubscriptionReorderSessionKernel: Sendable {
 
     package private(set) var armStartTime: TimeInterval = 0
     package private(set) var armProgress: Double = 0
+    /// 是否已越过点击静默期并进入可见蓄力阶段 (C295: 0..<180ms 不闪进度条/边框/缩放/抓手光标).
+    package private(set) var isArmVisuallyActive: Bool = false
     /// 蓄力走满 100% 后的 55ms 满格微闪停顿期 (C283).
     package private(set) var isArmCompleteHold: Bool = false
+    /// 单调递增蓄力会话号与会话终态记录 (C295): 彻底隔离 AppKit LIFO/FIFO 本地监视器派发顺序，
+    /// 保证 `engine.localPointerMonitor` 先把 `.arming` 收口为 `.idle` 后，交互宿主仍能准确判定本次抬手是否为纯粹蓄力态短点.
+    package private(set) var sessionID: UInt64 = 0
+    package private(set) var currentSessionEnteredDragging: Bool = false
+    package private(set) var currentSessionWasInterrupted: Bool = false
     private var armHoldStartTime: TimeInterval? = nil
     package private(set) var startPointer: CGPoint = .zero
     package private(set) var pointer: CGPoint = .zero
@@ -306,11 +313,13 @@ package struct SubscriptionReorderSessionKernel: Sendable {
         panelVisible && (phase == .dragging || phase == .settling)
     }
 
-    /// 当前应展示的光标语义状态 (design/03 规则 34).
+    /// 当前应展示的光标语义状态 (design/03 规则 34 · C295).
     package var cursorState: SubscriptionReorderCursorState {
         guard panelVisible else { return .default }
         switch phase {
-        case .arming, .dragging:
+        case .arming:
+            return isArmVisuallyActive ? .closedHand : .pointingHand
+        case .dragging:
             return .closedHand
         case .settling:
             return .default
@@ -322,9 +331,9 @@ package struct SubscriptionReorderSessionKernel: Sendable {
         }
     }
 
-    /// 当前蓄力卡片的微沉缩放比例 (`motionSuppressed` 下跳过微沉缩放，直接为 1).
+    /// 当前蓄力卡片的微沉缩放比例 (`motionSuppressed` 或静默宽限期内保持 1.0，避免普通短点闪缩).
     package var armingScale: CGFloat {
-        guard phase == .arming else { return 1.0 }
+        guard phase == .arming, isArmVisuallyActive else { return 1.0 }
         if motionSuppressed { return 1.0 }
         if isArmCompleteHold {
             return SubscriptionReorderPolicy.armHoldScale(for: axis)
@@ -387,12 +396,22 @@ package struct SubscriptionReorderSessionKernel: Sendable {
         return (item.layer, item.delayMilliseconds, item.spring.value)
     }
 
+    /// 校验指定蓄力会话自按下起是否从未进入拖拽、也未被超距/Esc/失焦中止 (C295).
+    package func didSessionStayPureArming(sessionID targetSessionID: UInt64) -> Bool {
+        sessionID == targetSessionID
+            && !currentSessionEnteredDragging
+            && !currentSessionWasInterrupted
+    }
+
     // MARK: 门控更新
 
     /// 更新面板可见性; 面板隐藏时立即中止在途手势、清零位移、恢复光标并停帧 (C044).
     package mutating func setPanelVisible(_ visible: Bool) {
         panelVisible = visible
         if !visible {
+            if phase == .arming {
+                currentSessionWasInterrupted = true
+            }
             hoveredID = nil
             hoveredSectionCount = 0
             resetToIdle()
@@ -467,6 +486,9 @@ package struct SubscriptionReorderSessionKernel: Sendable {
         guard phase == .idle else { return false }
 
         let srcRect = staticRects[srcIdx]
+        self.sessionID &+= 1
+        self.currentSessionEnteredDragging = false
+        self.currentSessionWasInterrupted = false
         self.phase = .arming
         self.axis = axis
         self.draggedID = itemID
@@ -480,6 +502,7 @@ package struct SubscriptionReorderSessionKernel: Sendable {
             : Double(listRect.height + 4.0)
         self.armStartTime = now
         self.armProgress = 0
+        self.isArmVisuallyActive = SubscriptionReorderPolicy.armVisualRevealDelay <= 0 || longPressDuration <= 0
         self.isArmCompleteHold = false
         self.armHoldStartTime = nil
         self.startPointer = pointer
@@ -510,6 +533,7 @@ package struct SubscriptionReorderSessionKernel: Sendable {
         if phase == .arming {
             pointer = nextPointer
             if SubscriptionReorderPolicy.shouldCancelArming(start: startPointer, current: nextPointer) {
+                currentSessionWasInterrupted = true
                 resetToIdle()
             }
             return
@@ -525,11 +549,12 @@ package struct SubscriptionReorderSessionKernel: Sendable {
         lastMoveTime = now
     }
 
-    /// 120Hz 帧步进驱动: 推进蓄力进度 (含 55ms 满格微闪停顿)、弹簧物理、延迟避让与落位收敛.
+    /// 120Hz 帧步进驱动: 推进蓄力进度 (含 140ms 点击静默期与 55ms 满格微闪停顿)、弹簧物理、延迟避让与落位收敛.
     package mutating func tick(
         now: TimeInterval,
         longPressDuration: TimeInterval = SubscriptionReorderPolicy.longPressDuration,
-        armHoldDuration: TimeInterval = SubscriptionReorderPolicy.armHoldDuration
+        armHoldDuration: TimeInterval = SubscriptionReorderPolicy.armHoldDuration,
+        armVisualRevealDelay: TimeInterval = SubscriptionReorderPolicy.armVisualRevealDelay
     ) -> SubscriptionReorderStepResult {
         guard panelVisible else {
             resetToIdle()
@@ -546,6 +571,7 @@ package struct SubscriptionReorderSessionKernel: Sendable {
 
         case .arming:
             if longPressDuration <= 0 {
+                isArmVisuallyActive = true
                 armProgress = 1.0
                 isArmCompleteHold = false
                 armHoldStartTime = nil
@@ -553,6 +579,7 @@ package struct SubscriptionReorderSessionKernel: Sendable {
                 return SubscriptionReorderStepResult(didLiftOut: true, needsNextFrame: true)
             }
             if isArmCompleteHold {
+                isArmVisuallyActive = true
                 armProgress = 1.0
                 let held = max(0.0, now - (armHoldStartTime ?? now))
                 if motionSuppressed || armHoldDuration <= 0 || held + 1e-9 >= armHoldDuration {
@@ -564,7 +591,9 @@ package struct SubscriptionReorderSessionKernel: Sendable {
                 return SubscriptionReorderStepResult(needsNextFrame: true)
             }
             let elapsed = max(0.0, now - armStartTime)
+            let effectiveDelay = min(max(0.0, armVisualRevealDelay), max(0.0, longPressDuration - 0.001))
             if elapsed + 1e-9 >= longPressDuration {
+                isArmVisuallyActive = true
                 armProgress = 1.0
                 if !motionSuppressed && armHoldDuration > 0 {
                     isArmCompleteHold = true
@@ -574,7 +603,14 @@ package struct SubscriptionReorderSessionKernel: Sendable {
                 activateLiftOut(now: now)
                 return SubscriptionReorderStepResult(didLiftOut: true, needsNextFrame: true)
             }
-            armProgress = min(1.0, elapsed / longPressDuration)
+            if elapsed + 1e-9 < effectiveDelay {
+                isArmVisuallyActive = false
+                armProgress = 0.0
+            } else {
+                isArmVisuallyActive = true
+                let visualSpan = max(0.001, longPressDuration - effectiveDelay)
+                armProgress = min(1.0, (elapsed - effectiveDelay) / visualSpan)
+            }
             return SubscriptionReorderStepResult(needsNextFrame: true)
 
         case .dragging:
@@ -612,6 +648,9 @@ package struct SubscriptionReorderSessionKernel: Sendable {
         resolvePostCommitRects: ((SubscriptionReorderCommitIntent) -> (landedRect: CGRect, afterRectsByID: [String: CGRect])?)? = nil
     ) -> SubscriptionReorderCommitIntent? {
         if phase == .arming {
+            if cancelled {
+                currentSessionWasInterrupted = true
+            }
             resetToIdle()
             return nil
         }
@@ -725,12 +764,16 @@ package struct SubscriptionReorderSessionKernel: Sendable {
 
     /// 立即中止全部在途状态并归零 (用于 Esc / 失焦 / 面板关闭 / 销毁).
     package mutating func cancel() {
+        if phase == .arming {
+            currentSessionWasInterrupted = true
+        }
         resetToIdle()
     }
 
     // MARK: 内部物理步进
 
     private mutating func activateLiftOut(now: TimeInterval) {
+        currentSessionEnteredDragging = true
         phase = .dragging
         let initX = Double(pointer.x - grabOffset.x)
         let initY = Double(pointer.y - grabOffset.y)
@@ -969,6 +1012,7 @@ package struct SubscriptionReorderSessionKernel: Sendable {
         trackSpan = 0
         armStartTime = 0
         armProgress = 0
+        isArmVisuallyActive = false
         isArmCompleteHold = false
         armHoldStartTime = nil
         velocityX = 0

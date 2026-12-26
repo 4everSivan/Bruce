@@ -20,6 +20,7 @@ final class DashboardStackReorderGeometryRegistry: ObservableObject {
     var hasAttachedAnchor: Bool { anchorView != nil }
 
     private var cardSizes: [DashboardCardID: CGSize] = [:]
+    private var cardFrames: [DashboardCardID: CGRect] = [:]
     private var headerHeights: [DashboardCardID: CGFloat] = [:]
     private var stackListRect: CGRect = .zero
     private var controlRects: [UUID: CGRect] = [:]
@@ -79,6 +80,12 @@ final class DashboardStackReorderGeometryRegistry: ObservableObject {
         cardSizes[cardID] = size
     }
 
+    func updateCardFrame(_ frame: CGRect, for cardID: DashboardCardID) {
+        guard frame.width > 0, frame.height > 0 else { return }
+        cardFrames[cardID] = frame
+        cardSizes[cardID] = frame.size
+    }
+
     func updateHeaderHeight(_ height: CGFloat, for cardID: DashboardCardID) {
         guard height > 0 else { return }
         headerHeights[cardID] = height
@@ -89,6 +96,8 @@ final class DashboardStackReorderGeometryRegistry: ObservableObject {
     }
 
     /// 计算当前可见顶层卡片的冻结基准矩形与卡栈容器矩形.
+    /// 优先走纯布局计算；在折叠/展开 0.30s 过渡帧中若子项与容器测量存在瞬时 >0.5pt 相位差，
+    /// 自动回退至各卡未经位移变换的实测 `cardFrames`，确保点击命中零失效 (C295).
     func itemRects(
         cardIDs: [DashboardCardID]
     ) -> (rects: [CGRect], listRect: CGRect)? {
@@ -99,15 +108,24 @@ final class DashboardStackReorderGeometryRegistry: ObservableObject {
                 rawSizes[cardID.rawValue] = size
             }
         }
-        guard let rects = SubscriptionReorderLayout.itemRects(
+        if let rects = SubscriptionReorderLayout.itemRects(
             itemIDs: cardIDs.map(\.rawValue),
             sizes: rawSizes,
             listRect: stackListRect,
             axis: .vertical
-        ) else {
+        ) {
+            return (rects, stackListRect)
+        }
+        let measured = cardIDs.compactMap { cardFrames[$0] }
+        guard measured.count == cardIDs.count,
+              measured.allSatisfy({ $0.width > 0 && $0.height > 0 })
+        else {
             return nil
         }
-        return (rects, stackListRect)
+        let fallbackListRect = stackListRect.width > 0 && stackListRect.height > 0
+            ? stackListRect
+            : measured.dropFirst().reduce(measured[0]) { $0.union($1) }
+        return (measured, fallbackListRect)
     }
 
     /// 由未经位移变换的卡片基准矩形与标题行自然高度推导标题行命中带.
@@ -127,12 +145,12 @@ final class DashboardStackReorderGeometryRegistry: ObservableObject {
 
     // MARK: 交互控件排除区
 
-    func updateControlRect(_ rect: CGRect, token: UUID) {
+    func updateControlRect(_ rect: CGRect, token: UUID, expansion: CGFloat = 2) {
         guard rect.width > 0, rect.height > 0 else {
             controlRects.removeValue(forKey: token)
             return
         }
-        controlRects[token] = rect.insetBy(dx: -2, dy: -2)
+        controlRects[token] = expansion > 0 ? rect.insetBy(dx: -expansion, dy: -expansion) : rect
     }
 
     func removeControlRect(token: UUID) {
@@ -172,6 +190,7 @@ private struct DashboardStackReorderHeaderModifier: ViewModifier {
 
 private struct DashboardStackReorderExcludeControlModifier: ViewModifier {
     let isActive: Bool
+    let expansion: CGFloat
     @Environment(\.dashboardStackReorderRegistry) private var registry
     @State private var token = UUID()
 
@@ -182,7 +201,7 @@ private struct DashboardStackReorderExcludeControlModifier: ViewModifier {
                 isActive ? proxy.frame(in: .named(spaceName)) : .zero
             }) { rect in
                 if isActive {
-                    registry?.updateControlRect(rect, token: token)
+                    registry?.updateControlRect(rect, token: token, expansion: expansion)
                 } else {
                     registry?.removeControlRect(token: token)
                 }
@@ -204,9 +223,9 @@ extension View {
         modifier(DashboardStackReorderHeaderModifier(cardID: cardID))
     }
 
-    /// 标记收起态卡片内的独立操作控件 (如告警行「去设置 / 重试」)，点击时交还控件不触发外层拖拽.
-    func dashboardStackReorderExcludeControl(isActive: Bool = true) -> some View {
-        modifier(DashboardStackReorderExcludeControlModifier(isActive: isActive))
+    /// 标记卡片内的独立操作控件或内层托管区，点击时交还控件不触发外层拖拽 (`expansion` 默认外扩 2pt，托管区传 0 避免边界缝隙).
+    func dashboardStackReorderExcludeControl(isActive: Bool = true, expansion: CGFloat = 2) -> some View {
+        modifier(DashboardStackReorderExcludeControlModifier(isActive: isActive, expansion: expansion))
     }
 }
 
@@ -292,13 +311,15 @@ struct DashboardStackReorderInteractionHost: NSViewRepresentable {
             let timestamp: TimeInterval
         }
 
-        private struct HeaderClickCandidate {
+        private struct CardClickCandidate {
             let cardID: DashboardCardID
             let startPoint: CGPoint
             let startTime: TimeInterval
+            let armingSessionID: UInt64?
+            var didExceedMovement: Bool = false
         }
 
-        private var headerClickCandidate: HeaderClickCandidate?
+        private var clickCandidate: CardClickCandidate?
 
         init(registry: DashboardStackReorderGeometryRegistry, engine: SubscriptionReorderEngine) {
             self.registry = registry
@@ -319,8 +340,10 @@ struct DashboardStackReorderInteractionHost: NSViewRepresentable {
 
         func updateMonitoring() {
             let windowAvailable = (configuration.hostWindow ?? registry.anchorWindow) != nil
+            // C295: 只要存在至少 1 张可见顶卡即启用监听以支持整卡短点展开/收起；
+            // 外层长按拖拽仍严格受 SubscriptionReorderPolicy.canReorder(sectionCount:) 门控。
             let shouldMonitor = configuration.panelVisible
-                && SubscriptionReorderPolicy.canReorder(sectionCount: configuration.visibleCardIDs.count)
+                && !configuration.visibleCardIDs.isEmpty
                 && registry.hasAttachedAnchor
                 && windowAvailable
             if shouldMonitor {
@@ -329,14 +352,14 @@ struct DashboardStackReorderInteractionHost: NSViewRepresentable {
                 stopMonitor()
             }
             if !configuration.panelVisible {
-                headerClickCandidate = nil
+                clickCandidate = nil
             }
         }
 
         private func startMonitorIfNeeded() {
             guard monitor == nil else { return }
             monitor = NSEvent.addLocalMonitorForEvents(
-                matching: [.mouseMoved, .leftMouseDown, .leftMouseUp]
+                matching: [.mouseMoved, .leftMouseDown, .leftMouseDragged, .leftMouseUp]
             ) { [weak self] event in
                 guard let self else { return event }
                 let snapshot = EventSnapshot(
@@ -366,7 +389,7 @@ struct DashboardStackReorderInteractionHost: NSViewRepresentable {
             }
             previousAcceptsMouseMovedEvents = nil
             mouseMovedWindow = nil
-            headerClickCandidate = nil
+            clickCandidate = nil
             if engine.phase == .idle, engine.hoveredItemID != nil {
                 engine.updateHover(itemID: nil, sectionCount: 0)
             }
@@ -419,6 +442,9 @@ struct DashboardStackReorderInteractionHost: NSViewRepresentable {
                 return false
             case .leftMouseDown:
                 return handleMouseDown(timestamp: snapshot.timestamp, at: point)
+            case .leftMouseDragged:
+                handleMouseDragged(at: point)
+                return false
             case .leftMouseUp:
                 return handleMouseUp(timestamp: snapshot.timestamp, at: point)
             default:
@@ -426,17 +452,20 @@ struct DashboardStackReorderInteractionHost: NSViewRepresentable {
             }
         }
 
-        private func hitCard(at point: CGPoint) -> (
-            cardID: DashboardCardID,
-            sourceIndex: Int,
-            inHeader: Bool,
-            rects: [CGRect],
-            listRect: CGRect
-        )? {
+        private struct CardHit {
+            let cardID: DashboardCardID
+            let sourceIndex: Int
+            let inHeader: Bool
+            let isCollapsed: Bool
+            let action: SubscriptionReorderPolicy.DashboardStackPointerAction
+            let rects: [CGRect]
+            let listRect: CGRect
+        }
+
+        private func hitCard(at point: CGPoint) -> CardHit? {
             let visibleIDs = configuration.visibleCardIDs
-            guard SubscriptionReorderPolicy.canReorder(sectionCount: visibleIDs.count),
+            guard !visibleIDs.isEmpty,
                   registry.isPointVisibleInViewport(point),
-                  !registry.containsControl(at: point),
                   let snapshot = registry.itemRects(cardIDs: visibleIDs),
                   let sourceIndex = snapshot.rects.firstIndex(where: { $0.contains(point) })
             else {
@@ -446,87 +475,149 @@ struct DashboardStackReorderInteractionHost: NSViewRepresentable {
             let cardRect = snapshot.rects[sourceIndex]
             let inHeader = registry.headerBandRect(for: cardID, in: cardRect).contains(point)
             let isCollapsed = configuration.collapsedCards.contains(cardID)
-            guard SubscriptionReorderPolicy.shouldStartDashboardCardReorder(
+            let canReorderOuter = SubscriptionReorderPolicy.canReorder(sectionCount: visibleIDs.count)
+            let isExcluded = registry.containsControl(at: point)
+            let action = SubscriptionReorderPolicy.stackPointerAction(
                 inHeader: inHeader,
-                isCollapsed: isCollapsed
-            ) else {
-                return nil
-            }
-            return (cardID, sourceIndex, inHeader, snapshot.rects, snapshot.listRect)
+                isCollapsed: isCollapsed,
+                canReorderOuter: canReorderOuter,
+                isExcludedControl: isExcluded
+            )
+            return CardHit(
+                cardID: cardID,
+                sourceIndex: sourceIndex,
+                inHeader: inHeader,
+                isCollapsed: isCollapsed,
+                action: action,
+                rects: snapshot.rects,
+                listRect: snapshot.listRect
+            )
         }
 
         private func hoveredCardID(at point: CGPoint) -> DashboardCardID? {
-            hitCard(at: point)?.cardID
+            guard let hit = hitCard(at: point),
+                  hit.action == .armOuterDragAndQuickToggle else {
+                return nil
+            }
+            return hit.cardID
         }
 
         private func handleMouseDown(timestamp: TimeInterval, at point: CGPoint) -> Bool {
+            clickCandidate = nil
             guard engine.phase == .idle || engine.phase == .settling else { return false }
             guard let hit = hitCard(at: point) else { return false }
 
-            let frozenCardIDs = configuration.visibleCardIDs
-            let frozenRawIDs = frozenCardIDs.map(\.rawValue)
-            let frozenRects = hit.rects
-            let frozenListRect = hit.listRect
-            let hostWindow = configuration.hostWindow ?? registry.anchorWindow
-            let theme = configuration.theme
-            let colorScheme = configuration.colorScheme
-            let floatingBuilder = configuration.floatingContent
-            let registry = self.registry
+            switch hit.action {
+            case .passThrough:
+                return false
 
-            let started = engine.beginArming(
-                itemID: hit.cardID.rawValue,
-                axis: .vertical,
-                itemIDs: frozenRawIDs,
-                staticRects: frozenRects,
-                listRect: frozenListRect,
-                pointer: point,
-                hostWindow: hostWindow,
-                theme: theme,
-                colorScheme: colorScheme,
-                floatingHorizontalPadding: 0,
-                containerToScreenRect: { [weak registry] rect in
-                    registry?.containerToScreenRect(rect) ?? .zero
-                },
-                screenToContainerPoint: { [weak registry] screenPoint in
-                    registry?.containerPoint(fromScreen: screenPoint) ?? .zero
-                },
-                floatingContent: { floatingBuilder(hit.cardID) },
-                onCommit: { [weak self] intent in
-                    self?.commit(
-                        intent,
-                        visibleCardIDs: frozenCardIDs,
-                        rects: frozenRects
-                    )
-                }
-            )
-            guard started else { return false }
-
-            if hit.inHeader {
-                headerClickCandidate = HeaderClickCandidate(
+            case .observeQuickToggleOnly:
+                guard engine.phase == .idle else { return false }
+                clickCandidate = CardClickCandidate(
                     cardID: hit.cardID,
                     startPoint: point,
-                    startTime: timestamp
+                    startTime: timestamp,
+                    armingSessionID: nil
                 )
-            } else {
-                headerClickCandidate = nil
+                return false
+
+            case .armOuterDragAndQuickToggle:
+                let frozenCardIDs = configuration.visibleCardIDs
+                let frozenRawIDs = frozenCardIDs.map(\.rawValue)
+                let frozenRects = hit.rects
+                let frozenListRect = hit.listRect
+                let hostWindow = configuration.hostWindow ?? registry.anchorWindow
+                let theme = configuration.theme
+                let colorScheme = configuration.colorScheme
+                let floatingBuilder = configuration.floatingContent
+                let registry = self.registry
+
+                let started = engine.beginArming(
+                    itemID: hit.cardID.rawValue,
+                    axis: .vertical,
+                    itemIDs: frozenRawIDs,
+                    staticRects: frozenRects,
+                    listRect: frozenListRect,
+                    pointer: point,
+                    hostWindow: hostWindow,
+                    theme: theme,
+                    colorScheme: colorScheme,
+                    floatingHorizontalPadding: 0,
+                    containerToScreenRect: { [weak registry] rect in
+                        registry?.containerToScreenRect(rect) ?? .zero
+                    },
+                    screenToContainerPoint: { [weak registry] screenPoint in
+                        registry?.containerPoint(fromScreen: screenPoint) ?? .zero
+                    },
+                    floatingContent: { floatingBuilder(hit.cardID) },
+                    onCommit: { [weak self] intent in
+                        self?.commit(
+                            intent,
+                            visibleCardIDs: frozenCardIDs,
+                            rects: frozenRects
+                        )
+                    }
+                )
+                guard started else { return false }
+
+                clickCandidate = CardClickCandidate(
+                    cardID: hit.cardID,
+                    startPoint: point,
+                    startTime: timestamp,
+                    armingSessionID: engine.currentSessionID
+                )
+                return true
             }
-            return true
+        }
+
+        private func handleMouseDragged(at point: CGPoint) {
+            guard var candidate = clickCandidate, !candidate.didExceedMovement else { return }
+            let distance = hypot(point.x - candidate.startPoint.x, point.y - candidate.startPoint.y)
+            if distance > SubscriptionReorderPolicy.quickClickMaxMovement {
+                candidate.didExceedMovement = true
+                clickCandidate = candidate
+            }
         }
 
         private func handleMouseUp(timestamp: TimeInterval, at point: CGPoint) -> Bool {
-            guard let candidate = headerClickCandidate else { return false }
-            headerClickCandidate = nil
+            guard let candidate = clickCandidate else { return false }
+            clickCandidate = nil
             let elapsed = timestamp - candidate.startTime
-            let distance = hypot(point.x - candidate.startPoint.x, point.y - candidate.startPoint.y)
-            guard elapsed < SubscriptionReorderPolicy.longPressDuration,
-                  distance <= SubscriptionReorderPolicy.armCancelMovementThreshold else {
+
+            if let armingSessionID = candidate.armingSessionID {
+                // C295: 经 sessionID 判定本次按下是否始终处于纯粹蓄力态（免疫 AppKit LIFO 监视器顺序竞态）；
+                // 仅在未升级拖拽、未被超距/Esc 中止、且满足 <280ms ∧ ≤8pt 短点时切换收放。
+                let stayedPureArming = engine.didSessionStayPureArming(sessionID: armingSessionID)
+                guard SubscriptionReorderPolicy.isQuickClick(
+                    elapsed: elapsed,
+                    start: candidate.startPoint,
+                    end: point,
+                    didEnterDrag: !stayedPureArming,
+                    didExceedMovement: candidate.didExceedMovement
+                ) else {
+                    return false
+                }
+                if engine.phase == .arming {
+                    engine.endDrag(cancelled: true)
+                }
+                configuration.onHeaderQuickClick(candidate.cardID)
+                return true
+            }
+
+            guard engine.phase == .idle,
+                  registry.isPointVisibleInViewport(point),
+                  !registry.containsControl(at: point),
+                  SubscriptionReorderPolicy.isQuickClick(
+                      elapsed: elapsed,
+                      start: candidate.startPoint,
+                      end: point,
+                      didEnterDrag: false,
+                      didExceedMovement: candidate.didExceedMovement
+                  ) else {
                 return false
             }
-            if engine.phase == .arming {
-                engine.endDrag(cancelled: true)
-            }
             configuration.onHeaderQuickClick(candidate.cardID)
-            return true
+            return false
         }
 
         private func commit(
