@@ -3,38 +3,106 @@ import Carbon.HIToolbox
 import BruceOnboardingCore
 import SwiftUI
 
-/// 全局快捷键录制控件: 点击进入录制态, 捕获下一个按键组合并提交校验.
-/// 本地事件监视仅在设置窗口为 key 时生效, 不会拦截其他应用按键.
+/// 全局快捷键交互式录制胶囊 (C293):
+/// 点击胶囊进入录制态, 捕获下一个按键组合并提交校验; 已设快捷键在胶囊内附 `✕` 清除.
+/// 校验失败以轻弹层提示, 保持所属行高恒定不打破 Bento 网格对齐.
 struct GlobalHotkeyRecorder: View {
     @EnvironmentObject private var coordinator: OnboardingCoordinator
     @State private var isRecording = false
     @State private var recordingError: String?
     @State private var keyDownMonitor: Any?
+    @State private var isHovering = false
+
+    private var hasHotkey: Bool {
+        coordinator.dashboardHotkey != nil
+    }
+
+    private var pillLabel: String {
+        if isRecording { return "请按下快捷键…" }
+        return coordinator.dashboardHotkey?.displayString ?? "点击录制"
+    }
+
+    private var pillLabelColor: Color {
+        if isRecording { return SettingsDemoTokens.accent }
+        return hasHotkey ? SettingsDemoTokens.text : SettingsDemoTokens.text3
+    }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack(spacing: 8) {
-                Text(coordinator.dashboardHotkey?.displayString ?? "未设置")
-                    .font(.system(.title3, design: .monospaced).weight(.medium))
-                    .foregroundStyle(coordinator.dashboardHotkey == nil ? .secondary : .primary)
-                    .accessibilityLabel(coordinator.dashboardHotkey?.displayString ?? "未设置全局快捷键")
-                Spacer()
-                Button(isRecording ? "请按下快捷键… (Esc 取消)" : "录制") {
-                    isRecording ? stopRecording() : startRecording()
-                }
-                Button("清除") {
+        HStack(spacing: 6) {
+            Button {
+                isRecording ? stopRecording() : startRecording()
+            } label: {
+                Text(pillLabel)
+                    .font(.system(size: 11.5, weight: .semibold, design: .monospaced))
+                    .foregroundStyle(pillLabelColor)
+                    .lineLimit(1)
+                    .fixedSize(horizontal: true, vertical: false)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(
+                isRecording
+                    ? "正在录制全局快捷键，按 Esc 取消"
+                    : (coordinator.dashboardHotkey?.displayString ?? "未设置全局快捷键，点击录制")
+            )
+
+            if hasHotkey && !isRecording {
+                Button {
                     coordinator.setDashboardHotkey(nil)
                     recordingError = nil
+                } label: {
+                    Image(systemName: "xmark")
+                        .font(.system(size: 9.5, weight: .semibold))
+                        .foregroundStyle(SettingsDemoTokens.text3)
+                        .frame(width: 14, height: 14)
+                        .contentShape(Rectangle())
                 }
-                .disabled(coordinator.dashboardHotkey == nil || isRecording)
+                .buttonStyle(.plain)
+                .help("清除快捷键")
+                .accessibilityLabel("清除全局快捷键")
             }
-            Text("按快捷键后立即生效, 可在任意应用中切换仪表盘")
-                .font(.caption)
-                .foregroundStyle(.secondary)
+        }
+        .padding(.leading, 10)
+        .padding(.trailing, hasHotkey && !isRecording ? 7 : 10)
+        .frame(height: 26)
+        .background(
+            SettingsDemoTokens.segTrack,
+            in: RoundedRectangle(cornerRadius: 6, style: .continuous)
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 6, style: .continuous)
+                .strokeBorder(
+                    isRecording
+                        ? SettingsDemoTokens.accent
+                        : (isHovering ? SettingsDemoTokens.borderStrong : SettingsDemoTokens.separator),
+                    lineWidth: isRecording ? 1.2 : 1
+                )
+        )
+        .shadow(
+            color: isRecording ? SettingsDemoTokens.accent.opacity(0.22) : .clear,
+            radius: 3,
+            x: 0,
+            y: 0
+        )
+        .onHover { hovering in
+            isHovering = hovering
+        }
+        .help(isRecording ? "请按下包含修饰键的组合，Esc 取消" : "点击录制全局唤出快捷键")
+        .popover(
+            isPresented: Binding(
+                get: { recordingError != nil },
+                set: { presented in
+                    if !presented { recordingError = nil }
+                }
+            ),
+            arrowEdge: .top
+        ) {
             if let recordingError {
                 Label(recordingError, systemImage: "exclamationmark.triangle.fill")
-                    .font(.caption)
-                    .foregroundStyle(.orange)
+                    .font(.system(size: 11.5))
+                    .foregroundStyle(SettingsDemoTokens.warn)
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 8)
             }
         }
         .onDisappear(perform: stopRecording)
@@ -54,7 +122,6 @@ struct GlobalHotkeyRecorder: View {
             NSEvent.removeMonitor(keyDownMonitor)
             self.keyDownMonitor = nil
         }
-        recordingError = nil
         isRecording = false
     }
 
@@ -62,6 +129,7 @@ struct GlobalHotkeyRecorder: View {
         // Esc 且无修饰键: 取消录制
         if event.keyCode == UInt16(kVK_Escape),
            Self.modifiers(from: event.modifierFlags).isEmpty {
+            recordingError = nil
             stopRecording()
             return
         }
@@ -72,13 +140,14 @@ struct GlobalHotkeyRecorder: View {
         switch hotkey.validation {
         case .valid:
             coordinator.setDashboardHotkey(hotkey)
+            recordingError = nil
             stopRecording()
         case .requiresModifier:
-            recordingError = "快捷键需至少一个修饰键, 请重试"
+            recordingError = "快捷键需至少一个修饰键，请重试"
         case .unsupportedKey:
-            recordingError = "该键不支持, 请换一个"
+            recordingError = "该键不支持，请换一个"
         case .systemReserved:
-            recordingError = "该组合被系统保留, 请换一个"
+            recordingError = "该组合被系统保留，请换一个"
         }
     }
 

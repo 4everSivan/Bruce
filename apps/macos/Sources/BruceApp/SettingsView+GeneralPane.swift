@@ -4,13 +4,55 @@ import Foundation
 import SwiftUI
 
 extension SettingsView {
-    // MARK: - 通用面板
+    // MARK: - 通用面板 (C293: 对称 50/50 严密对齐 2×2 Bento 网格)
 
-    /// 通用偏好: 外观, 看板界面风格, 自动刷新与菜单栏指标.
+    private static let topRowCardHeight: CGFloat = 292
+    private static let bottomRowHeight: CGFloat = 43
+
+    /// 通用偏好: 上排「外观 / 菜单栏」等高齐平, 下排「运行与快捷键 / 授权与隐私」4×43pt 等高贯通.
     var generalPane: some View {
-        VStack(alignment: .leading, spacing: 14) {
+        VStack(alignment: .leading, spacing: 16) {
+            // ROW 1: 外观 ｜ 菜单栏
+            HStack(alignment: .top, spacing: 14) {
+                appearanceColumn
+                    .frame(maxWidth: .infinity)
+                menuBarColumn
+                    .frame(maxWidth: .infinity)
+            }
+
+            // ROW 2: 运行与快捷键 ｜ 授权与隐私
+            HStack(alignment: .top, spacing: 14) {
+                runtimeAndShortcutsColumn
+                    .frame(maxWidth: .infinity)
+                privacyAndConsentColumn
+                    .frame(maxWidth: .infinity)
+            }
+        }
+    }
+
+    // MARK: - Row 1 Left: 外观
+
+    private var appearanceColumn: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            bentoCaptionBar("外观")
+
             FluentCard {
-                FluentRow("配色模式") {
+                // 界面风格 4 格微缩看板选卡 (T50: 列出全部主题并写入 coordinator.setInterfaceStyle)
+                HStack(spacing: 8) {
+                    ForEach(InterfaceStylePreference.allCases, id: \.self) { style in
+                        ThemeStyleTileButton(
+                            style: style,
+                            selected: coordinator.interfaceStyle == style
+                        ) {
+                            coordinator.setInterfaceStyle(style)
+                        }
+                    }
+                }
+                .padding(.horizontal, 12)
+                .padding(.vertical, 10)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+
+                bentoRow("配色模式", divided: true) {
                     FluentSegmentedPicker(
                         options: [
                             ("跟随系统", AppearancePreference.system),
@@ -23,25 +65,9 @@ extension SettingsView {
                         )
                     )
                 }
-                FluentRow(
-                    "界面风格",
-                    divided: true
-                ) {
-                    FluentSegmentedPicker(
-                        options: InterfaceStylePreference.allCases.map { ($0.displayName, $0) },
-                        selection: Binding(
-                            get: { coordinator.interfaceStyle },
-                            set: { coordinator.setInterfaceStyle($0) }
-                        ),
-                        accessibilityHintText: "选择看板界面风格"
-                    )
-                }
-                // C145: 全局界面动效总开关. 「始终播放」只作用于 Bruce 自身动效,
-                // 用于本机已开启系统「减弱动态效果」但希望看到应用内过渡的场景.
-                FluentRow(
-                    "界面动效",
-                    divided: true
-                ) {
+
+                // C145: 全局界面动效总开关.
+                bentoRow("界面动效", divided: true) {
                     FluentSegmentedPicker(
                         options: [
                             ("跟随系统", MotionPreference.system),
@@ -55,44 +81,131 @@ extension SettingsView {
                         accessibilityHintText: "选择界面动效策略"
                     )
                 }
-                FluentRow(
-                    "仪表盘卡片布局",
-                    divided: true
-                ) {
-                    FluentSegmentedPicker(
-                        options: [
-                            ("纵向级联", DashboardLayoutMode.stack),
-                            ("顶栏 Tab", DashboardLayoutMode.tabbed),
-                        ],
-                        selection: Binding(
-                            get: { model.layoutMode },
-                            set: { model.setLayoutMode($0) }
-                        )
-                    )
+
+                // 仪表盘卡片布局 2 格线框示意卡
+                HStack(spacing: 8) {
+                    DashboardLayoutTileButton(
+                        title: "纵向级联",
+                        mode: .stack,
+                        selected: model.layoutMode == .stack
+                    ) {
+                        model.setLayoutMode(.stack)
+                    }
+                    DashboardLayoutTileButton(
+                        title: "顶栏 Tab",
+                        mode: .tabbed,
+                        selected: model.layoutMode == .tabbed
+                    ) {
+                        model.setLayoutMode(.tabbed)
+                    }
                 }
-                FluentRow(
-                    "刷新间隔",
-                    sub: "订阅额度最快 3 分钟查询一次",
-                    divided: true
-                ) {
+                .padding(10)
+                .overlay(alignment: .top) {
+                    SettingsDemoTokens.separator.frame(height: 1)
+                }
+            }
+            .frame(height: Self.topRowCardHeight)
+        }
+    }
+
+    // MARK: - Row 1 Right: 菜单栏
+
+    private var menuBarColumn: some View {
+        let iconOnly = menuBarIconOnlyOptimistic ?? coordinator.menuBarIconOnly
+        let count = model.menuBarMetrics.count
+        let maxCount = MenuBarMetricConfiguration.maximumCount
+
+        return VStack(alignment: .leading, spacing: 6) {
+            bentoCaptionBar("菜单栏") {
+                if !iconOnly {
+                    Text("\(count) / \(maxCount)")
+                        .font(.system(size: 10.5, weight: .medium, design: .monospaced))
+                        .monospacedDigit()
+                        .foregroundStyle(
+                            count >= maxCount ? SettingsDemoTokens.warn : SettingsDemoTokens.text3
+                        )
+                }
+            }
+
+            FluentCard {
+                menuBarPreviewStrip(expanded: iconOnly)
+
+                bentoRow("仅显示图标", height: 40, divided: true) {
+                    Toggle("", isOn: Binding(
+                        get: { menuBarIconOnlyOptimistic ?? coordinator.menuBarIconOnly },
+                        set: { performOptimisticMenuBarIconOnly($0) }
+                    ))
+                    .toggleStyle(.switch)
+                    .labelsHidden()
+                }
+                .optimisticRowFeedback(
+                    failure: menuBarIconOnlyFailure,
+                    onRetry: {
+                        let target = menuBarIconOnlyRetryTarget ?? !coordinator.menuBarIconOnly
+                        performOptimisticMenuBarIconOnly(target)
+                    },
+                    onDismiss: {
+                        menuBarIconOnlyFailure = nil
+                        menuBarIconOnlyRetryTarget = nil
+                    }
+                )
+
+                if !iconOnly {
+                    SettingsDemoTokens.separator.frame(height: 1)
+                    menuBarReorderableCardsSection
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                }
+            }
+            .frame(height: Self.topRowCardHeight)
+        }
+    }
+
+    // MARK: - Row 2 Left: 运行与快捷键
+
+    private var runtimeAndShortcutsColumn: some View {
+        let customUnderFloor = !OnboardingConfiguration.presetRefreshIntervalMinutes
+            .contains(coordinator.refreshIntervalMinutes)
+            && coordinator.refreshIntervalMinutes < 3
+
+        return VStack(alignment: .leading, spacing: 6) {
+            bentoCaptionBar("运行与快捷键")
+
+            FluentCard {
+                HStack(alignment: .center, spacing: 8) {
+                    HStack(spacing: 6) {
+                        Text("刷新间隔")
+                            .font(.system(size: 12.5))
+                            .foregroundStyle(SettingsDemoTokens.text)
+                            .fixedSize()
+                        if customUnderFloor {
+                            Text("订阅≥3分")
+                                .font(.system(size: 10, weight: .medium))
+                                .foregroundStyle(SettingsDemoTokens.warn)
+                                .padding(.horizontal, 5)
+                                .padding(.vertical, 2)
+                                .background(
+                                    SettingsDemoTokens.warn.opacity(0.14),
+                                    in: RoundedRectangle(cornerRadius: 4, style: .continuous)
+                                )
+                                .fixedSize()
+                        }
+                    }
+                    Spacer(minLength: 6)
                     // C160: 预设 3 / 6 分钟, 其余 1–1440 分钟经「自定义」输入.
                     RefreshIntervalControl(coordinator: coordinator)
                 }
-                // C209: 「锁屏暂停订阅刷新」与「额度预警气泡」开关行已退役,
-                // 锁屏保护与预警气泡为恒开默认行为 (见 design/02 §7.2 与 §15).
-                FluentRow(
-                    "开机自启动",
-                    divided: true
-                ) {
-                    HStack(spacing: 8) {
+                .padding(.horizontal, 13)
+                .frame(height: Self.bottomRowHeight)
+                .help("订阅额度最快 3 分钟查询一次")
+
+                bentoRow("开机自启动", divided: true) {
+                    HStack(spacing: 6) {
                         if coordinator.launchAtLoginStatus.needsApproval {
-                            Text("需在系统设置中允许")
-                                .font(.system(size: 12))
-                                .foregroundStyle(SettingsDemoTokens.warn)
-                            Button("打开系统设置") {
+                            Button("系统设置") {
                                 coordinator.openSystemLoginItemsSettings()
                             }
                             .fluentButton()
+                            .help("需在系统设置中允许开机自启动")
                         }
                         Toggle(
                             "",
@@ -116,22 +229,52 @@ extension SettingsView {
                         launchAtLoginRetryTarget = nil
                     }
                 )
-                FluentRow(
-                    "凭据存储",
-                    divided: true
-                ) {
+
+                bentoRow("全局快捷键", divided: true) {
+                    GlobalHotkeyRecorder()
+                }
+
+                // C211 / C293: 固定卡片快捷键就近配对键帽与功能名, 去掉重复副标题.
+                bentoRow("卡片快捷键", divided: true) {
                     HStack(spacing: 8) {
-                        // C154: 已配置为静默态, 不再重复渲染状态文字; 仅未配置/被阻断需要用户处置时提示.
+                        cardShortcutBadge("⌘1", label: "用量")
+                        cardShortcutBadge("⌘2", label: "订阅")
+                        cardShortcutBadge("⌘3", label: "Agent")
+                    }
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel("卡片快捷键：⌘1 用量 · ⌘2 订阅 · ⌘3 Agent 用量，固定不可修改")
+                }
+            }
+        }
+    }
+
+    // MARK: - Row 2 Right: 授权与隐私 (C293: 原独立页与凭据/CLI 三合一)
+
+    private var privacyAndConsentColumn: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            bentoCaptionBar("授权与隐私")
+
+            FluentCard {
+                bentoRow("模型用量") {
+                    Toggle("", isOn: moduleBinding(.agentUsage))
+                        .labelsHidden()
+                        .toggleStyle(.switch)
+                }
+                .help("只读扫描本机会话目录与 CC Switch 数据库")
+
+                bentoRow("凭据存储", divided: true) {
+                    HStack(spacing: 8) {
+                        // C154: 已配置为静默态, 仅未配置/被阻断需要处置时提示.
                         switch coordinator.keychainAccessState {
                         case .allowed:
                             EmptyView()
                         case .notConfigured:
                             Text("未配置")
-                                .font(.system(size: 12.5))
+                                .font(.system(size: 12))
                                 .foregroundStyle(SettingsDemoTokens.warn)
                         case .blocked:
                             Text("访问被阻断")
-                                .font(.system(size: 12.5))
+                                .font(.system(size: 12))
                                 .foregroundStyle(SettingsDemoTokens.warn)
                         }
                         Button("配置") {
@@ -139,102 +282,230 @@ extension SettingsView {
                             keychainGuideShowsStatus = true
                             showsKeychainAccessGuide = true
                         }
-                        // C155: 与订阅额度行的同名「配置」按钮统一为中性次按钮.
                         .fluentButton()
                     }
                 }
-                FluentRow(
-                    "外部 CLI 来源",
-                    sub: "仅读取已开启来源，不保存凭证"
-                ) {
-                    Button("管理") {
-                        showsExternalKeychainSourceManager = true
+
+                // C293: 外部 CLI 来源由二级弹窗升级为行内切换胶囊, 省去弹窗跳转.
+                bentoRow("外部 CLI 来源", divided: true) {
+                    HStack(spacing: 6) {
+                        externalCLISourcePill(
+                            title: "Claude",
+                            source: .claudeCLI
+                        )
+                        externalCLISourcePill(
+                            title: "Grok",
+                            source: .grokCLI
+                        )
                     }
-                    .fluentButton()
                 }
-                // 原「版本」行已迁入维护页「软件更新」卡 (07 §4.2 R3 方案 B), 避免同窗三处版本.
-            }
-            .sheet(isPresented: $showsExternalKeychainSourceManager) {
-                ExternalKeychainSourceManagerView()
-                    .environmentObject(coordinator)
-            }
+                .help("仅读取已开启来源，不保存凭证")
 
-            paneCaption("全局快捷键")
-
-            FluentCard {
-                GlobalHotkeyRecorder()
-                    .padding(.horizontal, 14)
-                    .padding(.vertical, 10)
-                // C211: 固定卡片快捷键只读说明, 归入「全局快捷键」分组; 无录制/编辑控件.
-                FluentRow(
-                    "卡片快捷键",
-                    sub: "⌘1 用量 · ⌘2 订阅 · ⌘3 Agent 用量",
-                    divided: true
-                ) {
-                    HStack(spacing: 5) {
-                        ForEach(["⌘1", "⌘2", "⌘3"], id: \.self) { key in
-                            Text(key)
-                                .font(.system(size: 11, weight: .semibold, design: .monospaced))
-                                .foregroundStyle(SettingsDemoTokens.text2)
-                                .padding(.horizontal, 6)
-                                .padding(.vertical, 3)
-                                .background(
-                                    SettingsDemoTokens.surfaceHover,
-                                    in: RoundedRectangle(cornerRadius: 4, style: .continuous)
+                // 授权状态 + 按需 ⓘ 范围弹层 + 撤销/确认主按钮
+                HStack(alignment: .center, spacing: 8) {
+                    HStack(spacing: 6) {
+                        FluentStatusDot(level: coordinator.consentConfirmed ? .ok : .warn)
+                        Text(coordinator.consentConfirmed ? "已授权" : "未授权")
+                            .font(.system(size: 12, weight: .medium))
+                            .foregroundStyle(
+                                coordinator.consentConfirmed
+                                    ? SettingsDemoTokens.ok
+                                    : SettingsDemoTokens.warn
+                            )
+                        Button {
+                            showsConsentScopePopover.toggle()
+                        } label: {
+                            Text("i")
+                                .font(.system(size: 10, weight: .semibold, design: .serif))
+                                .foregroundStyle(SettingsDemoTokens.text3)
+                                .frame(width: 16, height: 16)
+                                .overlay(
+                                    Circle().strokeBorder(SettingsDemoTokens.separator, lineWidth: 1)
                                 )
-                                .overlay {
-                                    RoundedRectangle(cornerRadius: 4, style: .continuous)
-                                        .strokeBorder(SettingsDemoTokens.separator, lineWidth: 1)
-                                }
+                                .contentShape(Circle())
+                        }
+                        .buttonStyle(.plain)
+                        .help("查看当前授权范围")
+                        .accessibilityLabel("查看当前授权范围")
+                        .popover(isPresented: $showsConsentScopePopover, arrowEdge: .top) {
+                            consentScopePopoverContent
                         }
                     }
-                    .accessibilityElement(children: .ignore)
-                    .accessibilityLabel("卡片快捷键：Command 1、Command 2、Command 3，固定不可修改")
-                }
-            }
 
-            paneCaption("菜单栏指标")
+                    Spacer(minLength: 6)
 
-            FluentCard {
-                menuBarPreviewStrip
-
-                SettingsDemoTokens.separator.frame(height: 1)
-
-                HStack {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("仅显示图标")
-                            .font(.system(size: 13, weight: .medium))
-                            .foregroundStyle(SettingsDemoTokens.text)
+                    if coordinator.consentConfirmed {
+                        Button("撤销全部授权") {
+                            coordinator.revokeAllConsent()
+                        }
+                        .fluentButton(.danger)
+                        .accessibilityHint("停止所有模块的自动采集")
+                    } else {
+                        Button("确认授权") {
+                            coordinator.confirmConsent(
+                                selectedModules: coordinator.selectedModules
+                            )
+                        }
+                        .fluentButton(.primary)
+                        .disabled(coordinator.selectedModules.isEmpty)
+                        .accessibilityHint("允许已选模块按 \(coordinator.refreshIntervalMinutes) 分钟周期采集")
                     }
-                    Spacer()
-                    Toggle("", isOn: Binding(
-                        get: { menuBarIconOnlyOptimistic ?? coordinator.menuBarIconOnly },
-                        set: { performOptimisticMenuBarIconOnly($0) }
-                    ))
-                    .toggleStyle(.switch)
-                    .labelsHidden()
                 }
-                .padding(.horizontal, 14)
-                .padding(.vertical, 10)
-                .optimisticRowFeedback(
-                    failure: menuBarIconOnlyFailure,
-                    onRetry: {
-                        let target = menuBarIconOnlyRetryTarget ?? !coordinator.menuBarIconOnly
-                        performOptimisticMenuBarIconOnly(target)
-                    },
-                    onDismiss: {
-                        menuBarIconOnlyFailure = nil
-                        menuBarIconOnlyRetryTarget = nil
-                    }
-                )
-
-                if !(menuBarIconOnlyOptimistic ?? coordinator.menuBarIconOnly) {
+                .padding(.horizontal, 13)
+                .frame(height: Self.bottomRowHeight)
+                .background(SettingsDemoTokens.surfaceSoft)
+                .overlay(alignment: .top) {
                     SettingsDemoTokens.separator.frame(height: 1)
-                    menuBarReorderableCardsSection
                 }
             }
         }
     }
+
+    // MARK: - Bento 局部构件
+
+    private func bentoCaptionBar<Tail: View>(
+        _ title: String,
+        @ViewBuilder tail: () -> Tail
+    ) -> some View {
+        HStack(alignment: .center) {
+            paneCaption(title)
+            Spacer()
+            tail()
+        }
+        .frame(height: 18)
+    }
+
+    private func bentoCaptionBar(_ title: String) -> some View {
+        bentoCaptionBar(title) { EmptyView() }
+    }
+
+    private func bentoRow<Tail: View>(
+        _ title: String,
+        height: CGFloat = bottomRowHeight,
+        divided: Bool = false,
+        @ViewBuilder tail: () -> Tail
+    ) -> some View {
+        HStack(alignment: .center, spacing: 10) {
+            Text(title)
+                .font(.system(size: 12.5))
+                .foregroundStyle(SettingsDemoTokens.text)
+                .fixedSize()
+            Spacer(minLength: 6)
+            tail()
+        }
+        .padding(.horizontal, 13)
+        .frame(height: height)
+        .overlay(alignment: .top) {
+            if divided {
+                SettingsDemoTokens.separator.frame(height: 1)
+            }
+        }
+    }
+
+    private func cardShortcutBadge(_ key: String, label: String) -> some View {
+        HStack(spacing: 4) {
+            Text(key)
+                .font(.system(size: 11, weight: .semibold, design: .monospaced))
+                .foregroundStyle(SettingsDemoTokens.text)
+                .padding(.horizontal, 5)
+                .padding(.vertical, 2)
+                .background(
+                    SettingsDemoTokens.surfaceHover,
+                    in: RoundedRectangle(cornerRadius: 4, style: .continuous)
+                )
+                .overlay {
+                    RoundedRectangle(cornerRadius: 4, style: .continuous)
+                        .strokeBorder(SettingsDemoTokens.separator, lineWidth: 1)
+                }
+            Text(label)
+                .font(.system(size: 11.5))
+                .foregroundStyle(SettingsDemoTokens.text2)
+        }
+        .fixedSize()
+    }
+
+    private func externalCLISourcePill(
+        title: String,
+        source: KeychainExternalSource
+    ) -> some View {
+        let isOn = coordinator.externalKeychainSources.contains(source)
+        return Button {
+            coordinator.setExternalKeychainSource(source, enabled: !isOn)
+        } label: {
+            HStack(spacing: 4) {
+                if isOn {
+                    Image(systemName: "checkmark")
+                        .font(.system(size: 9.5, weight: .bold))
+                        .foregroundStyle(SettingsDemoTokens.accent)
+                }
+                Text(title)
+                    .font(.system(size: 11.5, weight: .medium))
+                    .foregroundStyle(isOn ? SettingsDemoTokens.text : SettingsDemoTokens.text3)
+            }
+            .padding(.horizontal, 9)
+            .frame(height: 25)
+            .background(
+                isOn
+                    ? SettingsDemoTokens.accent.opacity(0.14)
+                    : SettingsDemoTokens.surfaceSoft,
+                in: RoundedRectangle(cornerRadius: 5, style: .continuous)
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: 5, style: .continuous)
+                    .strokeBorder(
+                        isOn
+                            ? SettingsDemoTokens.accent.opacity(0.48)
+                            : SettingsDemoTokens.separator,
+                        lineWidth: 1
+                    )
+            )
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("\(title) CLI 来源")
+        .accessibilityValue(isOn ? "已开启" : "未开启")
+    }
+
+    private var consentScopePopoverContent: some View {
+        let enabledProviders = coordinator.enabledConfiguredSubscriptionProviders
+        return VStack(alignment: .leading, spacing: 7) {
+            Text("当前授权范围")
+                .font(.system(size: 12, weight: .semibold))
+                .foregroundStyle(SettingsDemoTokens.text)
+            consentScopeLine("只读扫描本机会话目录与 CC Switch 数据库")
+            consentScopeLine("每 \(coordinator.refreshIntervalMinutes) 分钟自动刷新已授权模块")
+            if enabledProviders.isEmpty {
+                consentScopeLine("未配置启用的订阅 Provider，不访问云端额度接口")
+            } else {
+                let names = enabledProviders.map(\.displayName).joined(separator: " / ")
+                consentScopeLine("查询已启用订阅的云端额度：\(names)")
+            }
+        }
+        .padding(12)
+        .frame(width: 290, alignment: .leading)
+    }
+
+    private func consentScopeLine(_ text: String) -> some View {
+        Label(text, systemImage: "checkmark.circle")
+            .font(.system(size: 11.5))
+            .foregroundStyle(SettingsDemoTokens.text2)
+            .fixedSize(horizontal: false, vertical: true)
+    }
+
+    func moduleBinding(_ module: CollectorModule) -> Binding<Bool> {
+        Binding(
+            get: { coordinator.selectedModules.contains(module) },
+            set: { selected in
+                if selected {
+                    coordinator.selectedModules.insert(module)
+                } else {
+                    coordinator.selectedModules.remove(module)
+                }
+            }
+        )
+    }
+
+    // MARK: - 凭据存储面板
 
     func presentKeychainAccessGuideIfNeeded() {
         guard !didEvaluateKeychainAccessGuide else { return }
@@ -366,11 +637,212 @@ extension SettingsView {
     }
 }
 
-// MARK: - 刷新间隔 (C160)
+// MARK: - 外观微缩选卡 (C293: 同心渐进圆角 + 视觉自解释)
+
+private struct ThemeStyleTileButton: View {
+    let style: InterfaceStylePreference
+    let selected: Bool
+    let action: () -> Void
+
+    @State private var isHovering = false
+
+    var body: some View {
+        Button(action: action) {
+            VStack(spacing: 6) {
+                swatchPreview
+                    .frame(height: 52)
+                Text(style.displayName)
+                    .font(.system(size: 11.5, weight: selected ? .semibold : .medium))
+                    .foregroundStyle(selected ? SettingsDemoTokens.text : SettingsDemoTokens.text2)
+                    .lineLimit(1)
+                    .padding(.bottom, 2)
+            }
+            .padding(4)
+            .frame(maxWidth: .infinity)
+            .background(
+                selected
+                    ? SettingsDemoTokens.accent.opacity(0.10)
+                    : SettingsDemoTokens.surfaceSoft,
+                in: RoundedRectangle(cornerRadius: 7, style: .continuous)
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: 7, style: .continuous)
+                    .strokeBorder(
+                        selected
+                            ? SettingsDemoTokens.accent
+                            : (isHovering ? SettingsDemoTokens.borderStrong : SettingsDemoTokens.separator),
+                        lineWidth: selected ? 1.4 : 1
+                    )
+            )
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .onHover { isHovering = $0 }
+        .accessibilityLabel("界面风格 \(style.displayName)")
+        .accessibilityAddTraits(selected ? .isSelected : [])
+    }
+
+    @ViewBuilder
+    private var swatchPreview: some View {
+        let palette = swatchPalette
+        VStack(alignment: .leading, spacing: 0) {
+            HStack {
+                if style == .nothing {
+                    Text(":::")
+                        .font(.system(size: 8, weight: .bold, design: .monospaced))
+                        .tracking(1.5)
+                        .foregroundStyle(palette.fg.opacity(0.85))
+                } else {
+                    Capsule()
+                        .fill(palette.fg.opacity(0.55))
+                        .frame(width: 24, height: 5)
+                }
+                Spacer(minLength: 2)
+                Circle()
+                    .fill(palette.dot)
+                    .frame(width: 6, height: 6)
+            }
+
+            Spacer(minLength: 4)
+
+            if style == .nothing {
+                VStack(alignment: .leading, spacing: 5) {
+                    GeometryReader { proxy in
+                        ZStack(alignment: .leading) {
+                            Rectangle().fill(Color.white.opacity(0.14))
+                            Rectangle()
+                                .fill(palette.fg)
+                                .frame(width: proxy.size.width * 0.74)
+                        }
+                    }
+                    .frame(height: 3)
+                    HStack(spacing: 4) {
+                        Rectangle().fill(Color.white.opacity(0.22)).frame(height: 3)
+                        Rectangle().fill(Color.white.opacity(0.48)).frame(width: 14, height: 3)
+                    }
+                }
+            } else {
+                VStack(alignment: .leading, spacing: 4) {
+                    GeometryReader { proxy in
+                        ZStack(alignment: .leading) {
+                            Capsule().fill(Color.white.opacity(0.12))
+                            Capsule()
+                                .fill(palette.accent)
+                                .frame(width: proxy.size.width * 0.66)
+                        }
+                    }
+                    .frame(height: 3)
+                    Capsule()
+                        .fill(Color.white.opacity(0.22))
+                        .frame(width: 26, height: 2.5)
+                }
+                .padding(5)
+                .background(palette.card, in: RoundedRectangle(cornerRadius: 2.5, style: .continuous))
+            }
+        }
+        .padding(7)
+        .background(palette.bg, in: RoundedRectangle(cornerRadius: 3.5, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 3.5, style: .continuous)
+                .strokeBorder(Color.white.opacity(0.08), lineWidth: 0.75)
+        )
+    }
+
+    private var swatchPalette: (bg: Color, card: Color, fg: Color, accent: Color, dot: Color) {
+        switch style {
+        case .nothing:
+            return (Color(hex: "141416"), Color(hex: "1E1E22"), Color(hex: "F5F5F5"), Color(hex: "E5E5E5"), Color(hex: "E5534B"))
+        case .native:
+            return (Color(hex: "182334"), Color.white.opacity(0.10), Color(hex: "EFF6FF"), Color(hex: "4C9CFF"), Color(hex: "4C9CFF"))
+        case .graphite:
+            return (Color(hex: "222224"), Color(hex: "303034"), Color(hex: "E5E5E5"), Color(hex: "A1A1AA"), Color(hex: "A1A1AA"))
+        case .pine:
+            return (Color(hex: "13241F"), Color(hex: "1C342C"), Color(hex: "ECFDF5"), Color(hex: "34D399"), Color(hex: "34D399"))
+        }
+    }
+}
+
+private struct DashboardLayoutTileButton: View {
+    let title: String
+    let mode: DashboardLayoutMode
+    let selected: Bool
+    let action: () -> Void
+
+    @State private var isHovering = false
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 9) {
+                wireframeIcon
+                Text(title)
+                    .font(.system(size: 12, weight: selected ? .semibold : .medium))
+                    .foregroundStyle(SettingsDemoTokens.text)
+                    .lineLimit(1)
+                Spacer(minLength: 0)
+            }
+            .padding(.horizontal, 11)
+            .frame(maxWidth: .infinity)
+            .frame(height: 44)
+            .background(
+                selected
+                    ? SettingsDemoTokens.accent.opacity(0.10)
+                    : SettingsDemoTokens.surfaceSoft,
+                in: RoundedRectangle(cornerRadius: 7, style: .continuous)
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: 7, style: .continuous)
+                    .strokeBorder(
+                        selected
+                            ? SettingsDemoTokens.accent
+                            : (isHovering ? SettingsDemoTokens.borderStrong : SettingsDemoTokens.separator),
+                        lineWidth: selected ? 1.4 : 1
+                    )
+            )
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .onHover { isHovering = $0 }
+        .accessibilityLabel("仪表盘卡片布局 \(title)")
+        .accessibilityAddTraits(selected ? .isSelected : [])
+    }
+
+    private var wireframeIcon: some View {
+        let primaryFill = selected ? SettingsDemoTokens.accent : SettingsDemoTokens.text3
+        return Group {
+            if mode == .stack {
+                VStack(alignment: .leading, spacing: 3) {
+                    RoundedRectangle(cornerRadius: 1).fill(primaryFill).frame(height: 3)
+                    RoundedRectangle(cornerRadius: 1).fill(SettingsDemoTokens.text3.opacity(0.65)).frame(height: 3)
+                    RoundedRectangle(cornerRadius: 1).fill(SettingsDemoTokens.text3.opacity(0.40)).frame(width: 14, height: 3)
+                }
+            } else {
+                VStack(spacing: 3) {
+                    HStack(spacing: 2) {
+                        RoundedRectangle(cornerRadius: 1).fill(primaryFill).frame(height: 3)
+                        RoundedRectangle(cornerRadius: 1).fill(SettingsDemoTokens.text3.opacity(0.40)).frame(height: 3)
+                        RoundedRectangle(cornerRadius: 1).fill(SettingsDemoTokens.text3.opacity(0.40)).frame(height: 3)
+                    }
+                    RoundedRectangle(cornerRadius: 1.5)
+                        .fill(SettingsDemoTokens.text3.opacity(0.32))
+                        .frame(maxHeight: .infinity)
+                }
+            }
+        }
+        .padding(4)
+        .frame(width: 28, height: 24)
+        .background(SettingsDemoTokens.bg, in: RoundedRectangle(cornerRadius: 4, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 4, style: .continuous)
+                .strokeBorder(SettingsDemoTokens.separator, lineWidth: 1)
+        )
+        .accessibilityHidden(true)
+    }
+}
+
+// MARK: - 刷新间隔 (C160 / C167 / C293)
 
 /// 刷新间隔选择: 预设 3 / 6 分钟, 其余合法值经「自定义」输入 (1–1440 整数分钟).
-/// 自定义值默认只以「X 分钟 + 编辑」只读呈现, 只有用户点击分段或「编辑」后才渲染
-/// 并聚焦输入框 —— 避免设置窗口打开时输入框被系统当作初始焦点 (C160).
+/// 自定义值默认以只读胶囊呈现, 只有点击分段或数值胶囊后才渲染并聚焦输入框 (C160).
 private struct RefreshIntervalControl: View {
     @ObservedObject var coordinator: OnboardingCoordinator
     @State private var customEditing = false
@@ -394,7 +866,7 @@ private struct RefreshIntervalControl: View {
     }
 
     var body: some View {
-        HStack(spacing: 8) {
+        HStack(spacing: 6) {
             FluentSegmentedPicker(
                 options: OnboardingConfiguration.presetRefreshIntervalMinutes.map {
                     ("\($0) 分钟", Choice.preset($0))
@@ -411,12 +883,14 @@ private struct RefreshIntervalControl: View {
                         }
                     }
                 ),
-                accessibilityHintText: "选择自动刷新间隔"
+                accessibilityHintText: "选择自动刷新间隔",
+                horizontalPadding: 7.5,
+                verticalPadding: 3
             )
             if customEditing {
                 TextField("", text: $customText)
                     .textFieldStyle(.roundedBorder)
-                    .frame(width: 56)
+                    .frame(width: 46)
                     .focused($customFocused)
                     .onAppear { customFocused = true }
                     .onSubmit { commitCustom(leavingField: false) }
@@ -424,25 +898,38 @@ private struct RefreshIntervalControl: View {
                         let digits = next.filter { $0.isASCII && $0.isNumber }
                         if digits != next { customText = digits }
                     }
-                Text("分钟")
-                    .font(.system(size: 11.5))
+                Text("分")
+                    .font(.system(size: 11))
                     .foregroundStyle(SettingsDemoTokens.text2)
                     .fixedSize()
             } else if !isPreset {
-                Text("\(minutes) 分钟")
-                    .font(.system(size: 11.5))
-                    .foregroundStyle(SettingsDemoTokens.text2)
-                    .fixedSize()
-                Button("编辑") { beginCustomEditing() }
-                    .fluentButton(.link)
+                Button {
+                    beginCustomEditing()
+                } label: {
+                    Text("\(minutes) 分")
+                        .font(.system(size: 11, weight: .medium, design: .monospaced))
+                        .foregroundStyle(SettingsDemoTokens.text)
+                        .padding(.horizontal, 6)
+                        .padding(.vertical, 3)
+                        .background(
+                            SettingsDemoTokens.surfaceHover,
+                            in: RoundedRectangle(cornerRadius: 4, style: .continuous)
+                        )
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 4, style: .continuous)
+                                .strokeBorder(SettingsDemoTokens.separator, lineWidth: 1)
+                        )
+                }
+                .buttonStyle(.plain)
+                .help("点击修改自定义刷新间隔")
+                .accessibilityLabel("自定义刷新间隔 \(minutes) 分钟，点击编辑")
             }
         }
         .onAppear { customText = String(minutes) }
         .onChange(of: minutes) { _, next in
             if !customFocused { customText = String(next) }
         }
-        // C167: 焦点离开输入框 (点别处 / 切走窗口) 同样提交, 与 Windows `change` 同语义;
-        // 选预设时输入框先被收起 (customEditing 已为 false), 这里不会再写一次.
+        // C167: 焦点离开输入框同样提交, 与 Windows `change` 同语义.
         .onChange(of: customFocused) { _, focused in
             if !focused && customEditing {
                 commitCustom(leavingField: true)
@@ -456,8 +943,7 @@ private struct RefreshIntervalControl: View {
         customEditing = true
     }
 
-    /// 回车或焦点离开时提交. 非法值回到当前生效值: 回车时留在输入框便于改正, 焦点离开时收起,
-    /// 不留下「看起来已保存」的未保存数字; 值未变不重写配置, 避免无谓重启刷新计时 (C167).
+    /// 回车或焦点离开时提交. 非法值回到当前生效值; 值未变不重写配置 (C167).
     private func commitCustom(leavingField: Bool) {
         guard let value = OnboardingConfiguration.customRefreshIntervalMinutes(from: customText) else {
             customText = String(minutes)

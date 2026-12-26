@@ -36,7 +36,8 @@ struct SettingsWindowMetricsHarness {
         try degenerateInputs()
         try subscriptionCategoryTitleAndSettingsPolicy()
         try subscriptionAccountPlanAndQuotaDigest()
-        print("SettingsWindowMetrics tests passed: 7")
+        try generalBentoSidebarConvergenceAndWelcomePath()
+        print("SettingsWindowMetrics tests passed: 8")
     }
 
     /// 默认 1000pt 内容宽度: 侧栏 176pt, 右侧面板保持 823pt.
@@ -322,5 +323,24 @@ struct SettingsWindowMetricsHarness {
 
         let ocDigest = SubscriptionSettingsPolicy.accountQuotaDigest(from: opencodeBlocked, now: fixedNow)
         try expect(ocDigest?.isStaleSnapshot == true && (ocDigest?.tooltip.contains("已拦截") ?? false), "出口阻断快照应标记 isStaleSnapshot 并提示已拦截")
+    }
+
+    /// C293: macOS 侧栏移除独立「授权与隐私」收敛为 6 项，欢迎引导路径同步指向通用页.
+    private static func generalBentoSidebarConvergenceAndWelcomePath() throws {
+        let expected: [SettingsCategory] = [
+            .general, .agentUsage, .requestLog, .modelPricing, .subscription, .maintenance,
+        ]
+        try expect(
+            SettingsCategory.allCases == expected,
+            "macOS 设置侧栏应收敛为 6 项（不含独立授权与隐私）, 实际 \(SettingsCategory.allCases.map(\.rawValue))"
+        )
+        try expect(
+            !SettingsCategory.allCases.map(\.title).contains("授权与隐私"),
+            "侧栏不应再包含独立「授权与隐私」分类"
+        )
+        try expect(
+            WelcomeCopy.step1ConsentBody.contains("设置 → 通用 → 授权与隐私"),
+            "首次引导 Step 1 授权撤回路径应同步更新为「设置 → 通用 → 授权与隐私」"
+        )
     }
 }

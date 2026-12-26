@@ -15,8 +15,8 @@ const MAC_SETTINGS = [
   "apps/macos/Sources/BruceApp/SettingsView+GeneralPane.swift",
   "apps/macos/Sources/BruceApp/SettingsView+MenuBarMetrics.swift",
   "apps/macos/Sources/BruceApp/SettingsView+SubscriptionPane.swift",
-  "apps/macos/Sources/BruceApp/SettingsView+ConsentPane.swift",
   "apps/macos/Sources/BruceApp/SettingsView+MaintenancePane.swift",
+  "apps/macos/Sources/BruceApp/GlobalHotkeyRecorder.swift",
   "apps/macos/Sources/BruceApp/Settings/AgentUsageWorkbenchView.swift",
   "apps/macos/Sources/BruceApp/Settings/TimelineChartCard.swift",
   "apps/macos/Sources/BruceApp/Settings/CanonicalModelAnalyticsCard.swift",
@@ -120,8 +120,16 @@ test("UT-settings_copy-001: 双端设置源码不再含已清理的冗余文案"
 
 test("UT-settings_copy-002: 双端设置源码保留清理后关键短文案", () => {
   const expectations = [
-    ["apps/macos/Sources/BruceApp/SettingsView+GeneralPane.swift", ["订阅额度最快 3 分钟查询一次", "仅读取已开启来源，不保存凭证", "⌘1 用量 · ⌘2 订阅 · ⌘3 Agent 用量"]],
-    ["apps/macos/Sources/BruceApp/SettingsView+ConsentPane.swift", ["只读扫描本机会话目录与 CC Switch 数据库", "查询已启用订阅的云端额度："]],
+    [
+      "apps/macos/Sources/BruceApp/SettingsView+GeneralPane.swift",
+      [
+        "订阅额度最快 3 分钟查询一次",
+        "仅读取已开启来源，不保存凭证",
+        "⌘1 用量 · ⌘2 订阅 · ⌘3 Agent 用量",
+        "只读扫描本机会话目录与 CC Switch 数据库",
+        "查询已启用订阅的云端额度：",
+      ],
+    ],
     ["apps/macos/Sources/BruceApp/SettingsView+MaintenancePane.swift", ["仅删除快照缓存", "不含凭证与业务数据"]],
     ["apps/macos/Sources/BruceApp/Settings/ModelPricing/ModelPricingSettingsView.swift", ["模型计费", "月度账单", "Coding Plan", "模型单价"]],
     ["apps/macos/Sources/BruceApp/Settings/ModelPricing/CodingPlanMatrixView.swift", ["Claude 价目采自第三方"]],
@@ -190,4 +198,25 @@ test("UT-settings_copy-005: macOS 模型计费已彻底退役手动校准与旧�
       assert.ok(!src.includes(token), `${file} 不应残留已退役手动校准符号/文案: ${token}`);
     }
   }
+});
+
+test("UT-settings_copy-006: macOS 通用页 2×2 Bento 去噪与授权隐私侧栏收敛契约 (C293)", () => {
+  const categorySrc = read("apps/macos/Sources/BruceAppCore/SettingsCategory.swift");
+  assert.ok(!categorySrc.includes("case .consent"), "macOS 侧栏分类不应保留独立 .consent");
+  assert.ok(!categorySrc.includes('"授权与隐私"'), "macOS 侧栏分类标题不应保留独立「授权与隐私」");
+
+  const generalSrc = read("apps/macos/Sources/BruceApp/SettingsView+GeneralPane.swift");
+  assert.ok(generalSrc.includes('bentoCaptionBar("外观")'), "通用页上排左卡应为「外观」");
+  assert.ok(generalSrc.includes('bentoCaptionBar("菜单栏")'), "通用页上排右卡应为「菜单栏」");
+  assert.ok(generalSrc.includes('bentoCaptionBar("运行与快捷键")'), "通用页下排左卡应为「运行与快捷键」");
+  assert.ok(generalSrc.includes('bentoCaptionBar("授权与隐私")'), "通用页下排右卡应为「授权与隐私」");
+  assert.ok(!generalSrc.includes("ExternalKeychainSourceManagerView"), "外部 CLI 来源应已内联，不再弹出旧管理 sheet");
+
+  const menuBarSrc = read("apps/macos/Sources/BruceApp/SettingsView+MenuBarMetrics.swift");
+  for (const noisy of ['"菜单栏实时预览"', '"已选指标"', '"待选指标"', '"已达到 3 项展示上限"', '"#\\(order)"']) {
+    assert.ok(!menuBarSrc.includes(noisy), `菜单栏指标卡片不应残留冗余次要标签: ${noisy}`);
+  }
+
+  const hotkeySrc = read("apps/macos/Sources/BruceApp/GlobalHotkeyRecorder.swift");
+  assert.ok(!hotkeySrc.includes("按快捷键后立即生效"), "全局快捷键录制胶囊不应残留冗余副标题");
 });

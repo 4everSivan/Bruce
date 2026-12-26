@@ -41,8 +41,8 @@ struct SettingsView: View {
     /// C156: 同一面板的两种用途 —— 首次未配置的自动引导 (false) 与主动查看/重新配置 (true).
     @State var keychainGuideShowsStatus = false
     @State var didEvaluateKeychainAccessGuide = false
-    // 外部 CLI 来源由独立 sheet 管理, 避免在通用页内堆叠两个开关.
-    @State var showsExternalKeychainSourceManager = false
+    // C293: 外部 CLI 来源已升级为通用页「授权与隐私」卡内联切换胶囊, 授权范围收进 ⓘ 按需弹层.
+    @State var showsConsentScopePopover = false
     // 数据管理: 清理确认
     @State var showsClearCacheConfirm = false
     /// 维护页诊断包异步导出进度状态 (C287: 0.5s 显露 + 1s 剩余时间)
@@ -205,7 +205,6 @@ struct SettingsView: View {
         case .requestLog: RequestLogView(collectorURL: model.collectorExecutableURL)
         case .modelPricing: modelPricingPane
         case .subscription: subscriptionPane
-        case .consent: consentPane
         case .maintenance: maintenancePane
         }
     }

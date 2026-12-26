@@ -23,7 +23,7 @@ package enum WelcomeCopy {
     package static let step1SectionTitle = "本机 AI Agent 会话源（只读扫描）"
     package static let step1RescanButton = "重新扫描"
     package static let step1ConsentTitle = "一步启用：本地会话统计 + 本机凭据加密存储"
-    package static let step1ConsentBody = "只读扫描已发现的 Agent 目录与 CC Switch 数据库（每 30 分钟自动刷新）；订阅凭据统一保存在本机受保护文件（macOS 权限 0600，Windows NTFS 仅当前用户并叠加 DPAPI 加密），不写入任何第三方数据库。可随时在「设置 → 授权与隐私」撤销。"
+    package static let step1ConsentBody = "只读扫描已发现的 Agent 目录与 CC Switch 数据库（每 30 分钟自动刷新）；订阅凭据统一保存在本机受保护文件（macOS 权限 0600，Windows NTFS 仅当前用户并叠加 DPAPI 加密），不写入任何第三方数据库。可随时在「设置 → 通用 → 授权与隐私」撤销。"
     package static let step1PrimaryButton = "启用本地统计并继续 →"
 
     package static let step2Eyebrow = "STEP 02 · SUBSCRIPTION QUOTA"
