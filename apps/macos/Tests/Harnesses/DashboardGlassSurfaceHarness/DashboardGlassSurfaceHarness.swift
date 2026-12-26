@@ -39,7 +39,8 @@ struct DashboardGlassSurfaceHarness {
         try dragMotionNativeAndPineKeepThemeAccentAndContrast()
         try heroThermalPalettesCoverNonNothingAndKeepContrast()
         try folderTabShapesAndNothingFilledGlyphContrast()
-        print("DashboardGlassSurfaceHarness: 全部通过 (14)")
+        try alertBubbleSurfaceAndRadiiCoverAllThemes()
+        print("DashboardGlassSurfaceHarness: 全部通过 (15)")
     }
 
     private static let newStyles: [InterfaceStylePreference] = [.native, .graphite, .pine]
@@ -600,5 +601,94 @@ struct DashboardGlassSurfaceHarness {
                 }
             }
         }
+    }
+
+    // MARK: C292 状态预警气泡四主题表面与圆角
+
+    private static func alertBubbleSurfaceAndRadiiCoverAllThemes() throws {
+        let expectedRadii: [(InterfaceStylePreference, Double)] = [
+            (.nothing, 8), (.native, 14), (.graphite, 11), (.pine, 12),
+        ]
+        for (style, expected) in expectedRadii {
+            let actual = palette(style).shape.alertBubbleRadius
+            try expect(
+                actual == expected,
+                "C292: \(style.rawValue) 预警气泡圆角必须为 \(expected)pt, got \(actual)"
+            )
+        }
+
+        for appearance in DashboardAppearance.allCases {
+            for style in InterfaceStylePreference.allCases {
+                for supportsGlass in [true, false] {
+                    for reduceTransparency in [true, false] {
+                        let surface = DashboardPanelSurfacePolicy.resolveAlertBubble(
+                            style: style,
+                            appearance: appearance,
+                            supportsSystemGlass: supportsGlass,
+                            reduceTransparency: reduceTransparency
+                        )
+                        switch surface {
+                        case let .systemGlass(tint):
+                            try expect(
+                                style == .native && supportsGlass && !reduceTransparency,
+                                "C292: \(style.rawValue) 不应使用系统玻璃气泡"
+                            )
+                            try expect(tint.alpha > 0.5, "C292: 玻璃气泡衬底过薄")
+                        case let .solid(color):
+                            try expect(
+                                style != .native || !supportsGlass || reduceTransparency,
+                                "C292: 原生主题支持系统玻璃时预警气泡必须使用系统玻璃"
+                            )
+                            try expect(color.alpha == 1, "C292: \(style.rawValue) 实色气泡底必须不透明")
+                        }
+                    }
+                }
+            }
+        }
+
+        try expect(
+            DashboardPanelSurfacePolicy.alertBubbleSolidFill(style: .nothing, appearance: .light)
+                == DashboardColorToken(0xFFFFFF)
+                && DashboardPanelSurfacePolicy.alertBubbleSolidFill(style: .nothing, appearance: .dark)
+                == DashboardColorToken(0x000000),
+            "C292: Nothing 预警气泡保持纯白/纯黑实色基线"
+        )
+        try expect(
+            DashboardPanelSurfacePolicy.alertBubbleSolidFill(style: .graphite, appearance: .dark)
+                == DashboardColorToken(0x1F1F21)
+                && DashboardPanelSurfacePolicy.alertBubbleSolidFill(style: .pine, appearance: .dark)
+                == DashboardColorToken(0x141C18),
+            "C292: 石墨与松绿深色预警气泡与卡片实色底一致"
+        )
+
+        var contrastFailures: [String] = []
+        for style in newStyles {
+            let colors = palette(style).colors
+            for appearance in DashboardAppearance.allCases {
+                let bg = DashboardPanelSurfacePolicy.alertBubbleSolidFill(
+                    style: style,
+                    appearance: appearance
+                )
+                let checks: [(String, DashboardThemeColor)] = [
+                    ("display", colors.display),
+                    ("secondary", colors.secondary),
+                    ("levelNormalInk", colors.levelNormalInk),
+                    ("levelWarningInk", colors.levelWarningInk),
+                    ("levelCriticalInk", colors.levelCriticalInk),
+                    ("issueInk", colors.issueInk),
+                ]
+                for (name, ink) in checks {
+                    let token = (ink.token(for: appearance) ?? .clear).composited(over: bg)
+                    let ratio = token.contrast(with: bg)
+                    if ratio < 4.5 {
+                        contrastFailures.append("\(style.rawValue) \(appearance.rawValue) \(name) \(String(format: "%.2f", ratio))")
+                    }
+                }
+            }
+        }
+        try expect(
+            contrastFailures.isEmpty,
+            "C292 预警气泡文字对比度不足 4.5: \(contrastFailures.joined(separator: "; "))"
+        )
     }
 }

@@ -645,7 +645,7 @@ final class MenuBarStatusItemController: NSObject, NSWindowDelegate, AppearanceT
         }
     }
 
-    /// 弹出通用状态预警气泡 (方案 A · 280pt 胶囊微卡，支持额度超限与网络出口阻断多态)
+    /// 弹出通用状态预警气泡 (C292 · 308pt 胶囊微卡，支持额度超限与网络出口阻断多态及四套主题)
     /// C209: 「额度预警气泡」开关已退役, 气泡恒可投递, 仅受展示策略约束.
     func showStatusAlertBubble(items: [StatusBubbleAlertItem]) {
         // 设计 03 §14: 主面板可见时静默跳过气泡, 避免与仪表盘卡片叠加 (C187).
@@ -655,7 +655,9 @@ final class MenuBarStatusItemController: NSObject, NSWindowDelegate, AppearanceT
         guard let button = statusItem?.button else { return }
         quotaAlertBubbleController.show(
             items: items,
+            theme: coordinator.resolvedTheme,
             colorScheme: coordinator.appearanceMode.colorScheme,
+            motionSuppressed: coordinator.motionSuppressed,
             relativeTo: button
         )
     }

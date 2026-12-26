@@ -57,7 +57,7 @@ extension InterfaceStylePreference {
 
 // MARK: - 主题环境
 
-/// 看板的已解析主题. 只由看板根视图注入; 设置、引导与预警气泡不注入, 恒为默认的 Nothing.
+/// 看板与预警气泡的已解析主题. 设置与引导不注入, 恒为默认的 Nothing.
 private struct BruceResolvedThemeKey: EnvironmentKey {
     static let defaultValue = ResolvedTheme.nothing
 }

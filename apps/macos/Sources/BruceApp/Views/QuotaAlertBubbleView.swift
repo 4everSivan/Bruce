@@ -2,48 +2,24 @@ import SwiftUI
 import BruceAppCore
 import BruceOnboardingCore
 
-// MARK: - Nothing 风格 Token 契约
+// MARK: - 状态预警微气泡视图 (design/03 §14 & §33 · C292)
 
-private enum BubbleNothingTokens {
-    static func display(_ scheme: ColorScheme) -> Color {
-        scheme == .dark ? Color(hex: "#FFFFFF") : Color(hex: "#000000")
-    }
-    static func secondary(_ scheme: ColorScheme) -> Color {
-        scheme == .dark ? Color(hex: "#999999") : Color(hex: "#666666")
-    }
-    static func border(_ scheme: ColorScheme) -> Color {
-        scheme == .dark ? Color(hex: "#222222") : Color(hex: "#E8E8E8")
-    }
-    static func borderVisible(_ scheme: ColorScheme) -> Color {
-        scheme == .dark ? Color(hex: "#333333") : Color(hex: "#CCCCCC")
-    }
-    static func surface(_ scheme: ColorScheme) -> Color {
-        scheme == .dark ? Color(hex: "#000000") : Color(hex: "#FFFFFF")
-    }
-    static func emptySegment(_ scheme: ColorScheme) -> Color {
-        scheme == .dark ? Color(hex: "#222222") : Color(hex: "#E0E0E0")
-    }
-    static let success = Color(hex: "#4A9E5C")
-    static let warning = Color(hex: "#D4A843")
-    static let accent = Color(hex: "#D71921")
-}
-
-// MARK: - 订阅额度预警胶囊微卡 (方案 A · 280pt 方案)
-
-/// 订阅额度预警气泡视图 (方案 A · 280pt 胶囊微卡)
+/// 订阅额度与网络出口状态预警微气泡视图 (308pt 紧凑单卡, 四主题自适应).
+///
 /// 规格契约:
-/// - 宽度固定 280pt;
-/// - 全主题自适应:
-///   - C271 起仅保留 Nothing 形态;
-///   - Nothing: 纯黑/白底座 + 8pt 硬朗方角 + Space Grotesk / Space Mono 点阵字体 + 14 段方块点阵迷你进度条;
-/// - 左侧 24pt 品牌瓷砖徽章 (ProviderBrandBadge, Nothing 模式自动跟随 3pt 方角与柔彩图元);
-/// - 多态条目支持:
-///   - 额度预警 (.quota): 首行服务名 + 窗口名 + 进度百分比; 次行量条 + 右置 R3-A 电子表秒级倒计时; 点击直达主看板;
-///   - 出口阻断 (.egressIssue): 首行服务名 + [⚠️ 国内直连] / [⚠️ US ≠ JP] 标签; 次行保护文案; 点击直达设置中心;
-/// - 右侧: 14pt 关闭微按钮;
-/// - 视图可见期间以 1s 内部定时器跳动读秒, 关闭后销毁, 保持 0% CPU 空转.
+/// - 宽度固定 308pt (`QuotaAlertBubbleLayout.width`), 左侧品牌徽章 30pt (`QuotaAlertBubbleLayout.iconSize`),
+///   量条高度 5pt (`QuotaAlertBubbleLayout.meterHeight`);
+/// - 全部颜色、字体、圆角、边框与量条样式取自 `ThemeSpec`, 视图层零主题名分支:
+///   - Nothing: 8pt 硬朗方角 + 1px 实线描边 + Doto/Space Grotesk/Space Mono + 14 段方角量条;
+///   - 原生 / 石墨 / 松绿: 各自 14 / 11 / 12pt 连续圆角 + 顶部发丝高光边 + 系统/圆体字体与 SF Mono 数字 +
+///     连续胶囊或微圆角分段量条 + 图形色/文字色双分保证深浅对比度;
+/// - 多条告警项之间以 1px 发丝线分隔, 关闭按钮收敛于首行右侧并带悬停态;
+/// - 视图可见期间以 1s 内部定时器跳动读秒, 离窗即销毁, 保持 0% CPU 空转;
+/// - 全部入场缩放与量条填充过渡受 `\.motionSuppressed` (C145) 门控.
 struct QuotaAlertBubbleView: View {
     let items: [StatusBubbleAlertItem]
+    /// 独立预览时可为 true 以绘制实色底板; 在 `QuotaAlertBubblePanel` 中由底层 AppKit 表面承载, 默认 false.
+    var rendersBackdrop: Bool = false
     var onOpenDashboard: () -> Void = {}
     var onOpenSettings: () -> Void = {}
     var onClose: () -> Void = {}
@@ -51,12 +27,14 @@ struct QuotaAlertBubbleView: View {
 
     init(
         items: [StatusBubbleAlertItem],
+        rendersBackdrop: Bool = false,
         onOpenDashboard: @escaping () -> Void = {},
         onOpenSettings: @escaping () -> Void = {},
         onClose: @escaping () -> Void = {},
         onHoverChange: @escaping (Bool) -> Void = { _ in }
     ) {
         self.items = items
+        self.rendersBackdrop = rendersBackdrop
         self.onOpenDashboard = onOpenDashboard
         self.onOpenSettings = onOpenSettings
         self.onClose = onClose
@@ -65,23 +43,28 @@ struct QuotaAlertBubbleView: View {
 
     init(
         alerts: [QuotaAlert],
+        rendersBackdrop: Bool = false,
         onOpenDashboard: @escaping () -> Void = {},
         onOpenSettings: @escaping () -> Void = {},
         onClose: @escaping () -> Void = {},
         onHoverChange: @escaping (Bool) -> Void = { _ in }
     ) {
         self.items = alerts.map { .quota($0) }
+        self.rendersBackdrop = rendersBackdrop
         self.onOpenDashboard = onOpenDashboard
         self.onOpenSettings = onOpenSettings
         self.onClose = onClose
         self.onHoverChange = onHoverChange
     }
 
-    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.theme) private var theme
+    @Environment(\.displayScale) private var displayScale
+    @Environment(\.motionSuppressed) private var motionSuppressed
 
     @State private var now: Date = Date()
     @State private var timer: Timer?
-    @State private var hasAppeared: Bool = false
+    @State private var contentPresented: Bool = false
+    @State private var meterRevealed: Bool = false
 
     private static let isoFormatterWithFractional: ISO8601DateFormatter = {
         let f = ISO8601DateFormatter()
@@ -95,30 +78,47 @@ struct QuotaAlertBubbleView: View {
         return f
     }()
 
+    private var bubbleShape: RoundedRectangle {
+        RoundedRectangle(cornerRadius: CGFloat(theme.alertBubbleRadius), style: .continuous)
+    }
+
+    private var effectiveContentScale: CGFloat {
+        guard QuotaAlertBubbleMotion.allowsMotion(motionSuppressed: motionSuppressed) else {
+            return 1.0
+        }
+        return contentPresented ? 1.0 : QuotaAlertBubbleMotion.enterInitialScale
+    }
+
     var body: some View {
-        // 卡片主体 (移除顶部尖头，呈现精致极简微卡底座)
-        VStack(spacing: 8) {
-            ForEach(items) { item in
+        VStack(spacing: 0) {
+            ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
+                if index > 0 {
+                    Rectangle()
+                        .fill(theme.border)
+                        .frame(height: 1 / displayScale)
+                        .padding(.vertical, QuotaAlertBubbleLayout.rowSpacing)
+                }
+
                 switch item {
                 case .quota(let alert):
-                    quotaAlertRow(alert: alert)
+                    quotaAlertRow(alert: alert, showsCloseButton: index == 0)
                 case .egressIssue(let egressAlert):
-                    egressAlertRow(alert: egressAlert)
+                    egressAlertRow(alert: egressAlert, showsCloseButton: index == 0)
                 }
             }
         }
-        .padding(.horizontal, 10)
-        .padding(.vertical, 8)
-        .frame(width: 280)
-        .background(
-            RoundedRectangle(cornerRadius: 8, style: .continuous)
-                .fill(BubbleNothingTokens.surface(colorScheme))
-        )
-        .overlay(
-            RoundedRectangle(cornerRadius: 8, style: .continuous)
-                .stroke(BubbleNothingTokens.borderVisible(colorScheme), lineWidth: 1)
-        )
-        .contentShape(Rectangle())
+        .scaleEffect(effectiveContentScale, anchor: .top)
+        .padding(.horizontal, QuotaAlertBubbleLayout.horizontalPadding)
+        .padding(.vertical, QuotaAlertBubbleLayout.verticalPadding)
+        .frame(width: QuotaAlertBubbleLayout.width)
+        .background {
+            if rendersBackdrop {
+                bubbleShape.fill(theme.alertBubbleFill)
+            }
+        }
+        .overlay { bubbleEdge }
+        .clipShape(bubbleShape)
+        .contentShape(bubbleShape)
         .onHover { isHovered in
             onHoverChange(isHovered)
         }
@@ -129,11 +129,18 @@ struct QuotaAlertBubbleView: View {
                     now = Date()
                 }
             }
-            // 刷新同款 spring 动画: 进度条从 0 平滑增长至目标用量
-            DispatchQueue.main.async {
-                withAnimation(.spring(duration: 0.85, bounce: 0)) {
-                    hasAppeared = true
+            if QuotaAlertBubbleMotion.allowsMotion(motionSuppressed: motionSuppressed) {
+                DispatchQueue.main.async {
+                    withAnimation(.timingCurve(0.22, 1.0, 0.36, 1.0, duration: QuotaAlertBubbleMotion.enterDuration)) {
+                        contentPresented = true
+                    }
+                    withAnimation(.timingCurve(0.22, 1.0, 0.36, 1.0, duration: QuotaAlertBubbleMotion.meterFillDuration)) {
+                        meterRevealed = true
+                    }
                 }
+            } else {
+                contentPresented = true
+                meterRevealed = true
             }
         }
         .onDisappear {
@@ -142,128 +149,120 @@ struct QuotaAlertBubbleView: View {
         }
     }
 
+    // MARK: - 外框发丝/实线描边
+
+    @ViewBuilder
+    private var bubbleEdge: some View {
+        switch theme.cardEdge {
+        case .solid:
+            bubbleShape.strokeBorder(theme.borderStrong, lineWidth: 1)
+        case .hairline:
+            bubbleShape.strokeBorder(
+                LinearGradient(
+                    colors: [theme.cardEdgeTop, theme.cardEdgeBottom],
+                    startPoint: .top,
+                    endPoint: .bottom
+                ),
+                lineWidth: 1 / displayScale
+            )
+        }
+    }
+
     // MARK: - 单服务额度超限告警条目 (点击跳主看板)
 
     @ViewBuilder
-    private func quotaAlertRow(alert: QuotaAlert) -> some View {
-        let alertColor = alertTierColor(tier: alert.tier)
+    private func quotaAlertRow(alert: QuotaAlert, showsCloseButton: Bool) -> some View {
+        let level = alertMeterLevel(tier: alert.tier)
+        let markColor = theme.levelMark(level)
+        let inkColor = theme.levelInk(level)
         let percent = Int(alert.usedPercent.rounded())
         let countdown = formatCountdown(resetsAt: alert.resetsAt, resetText: alert.resetText)
-        let usedFraction = hasAppeared ? min(max(alert.usedPercent / 100.0, 0.0), 1.0) : 0.0
+        let shouldReveal = !QuotaAlertBubbleMotion.allowsMotion(motionSuppressed: motionSuppressed)
+            || meterRevealed
+        let usedFraction = shouldReveal ? min(max(alert.usedPercent / 100.0, 0.0), 1.0) : 0.0
 
-        HStack(alignment: .center, spacing: 8) {
-            // 左侧品牌瓷砖徽章 (24pt)
+        HStack(alignment: .center, spacing: 10) {
             Button {
                 onOpenDashboard()
             } label: {
                 ProviderBrandBadge(
-                    providerID: alert.providerID ?? SubscriptionPresentationPolicy.providerID(forServiceID: alert.serviceID),
+                    providerID: alert.providerID
+                        ?? SubscriptionPresentationPolicy.providerID(forServiceID: alert.serviceID),
                     name: alert.serviceName,
-                    size: 24
+                    size: QuotaAlertBubbleLayout.iconSize
                 )
             }
             .buttonStyle(.plain)
 
-            // 中段信息区 (首行: 服务名 ... [每 5 小时] 倒计时; 次行: 量条 + 百分比)
             Button {
                 onOpenDashboard()
             } label: {
-                VStack(alignment: .leading, spacing: 4) {
-                    // 首行: 服务名 (左) ... [每5小时] (卡片感) + 倒计时 (右, 间距 6pt)
-                    HStack(alignment: .center, spacing: 4) {
+                VStack(alignment: .leading, spacing: 5) {
+                    HStack(alignment: .center, spacing: 6) {
                         Text(alert.serviceName)
-                            .font(NothingFont.ui(11, weight: .semibold))
-                            .foregroundStyle(BubbleNothingTokens.display(colorScheme))
+                            .font(theme.font(.name, instrument: NothingFont.ui(12, weight: .semibold)))
+                            .foregroundStyle(theme.display)
                             .lineLimit(1)
                             .truncationMode(.tail)
 
                         Spacer(minLength: 4)
 
-                        // 每5小时 (单行不折行卡片) + 倒计时 (高优先级布局，绝不被服务名挤压折行)
                         HStack(alignment: .center, spacing: 6) {
                             windowCardChip(alert.windowLabel)
 
                             if let countdown {
                                 Text(countdown)
-                                    .font(NothingFont.mono(9.5, weight: .bold))
-                                    .foregroundStyle(alertColor)
+                                    .font(theme.font(.microNumberStrong, instrument: NothingFont.mono(9.5, weight: .bold)))
+                                    .monospacedDigit()
+                                    .foregroundStyle(inkColor)
                                     .fixedSize()
                             }
                         }
                         .layoutPriority(1)
                     }
 
-                    // 次行: 进度条 (左) + 百分比放到进度条右边
-                    HStack(alignment: .center, spacing: 6) {
-                        // 14 段方块点阵迷你进度条 (03 §6 规则 298), 带逐段点亮动画.
-                        ZStack(alignment: .leading) {
-                            HStack(spacing: 1.5) {
-                                ForEach(0..<14, id: \.self) { _ in
-                                    Rectangle()
-                                        .fill(BubbleNothingTokens.emptySegment(colorScheme))
-                                        .frame(height: 4)
-                                }
-                            }
-                            NothingFilledSegmentsShape(
-                                fraction: usedFraction,
-                                segmentCount: 14,
-                                spacing: 1.5
-                            )
-                            .fill(alertColor)
-                        }
-                        .frame(height: 4)
+                    HStack(alignment: .center, spacing: 8) {
+                        quotaMeter(usedFraction: usedFraction, fill: markColor)
 
-                        // 百分比置于进度条右边
                         Text("\(percent)%")
-                            .font(NothingFont.mono(11, weight: .bold))
-                            .foregroundStyle(alertColor)
+                            .font(theme.font(.value, instrument: NothingFont.mono(11.5, weight: .bold)))
+                            .monospacedDigit()
+                            .foregroundStyle(inkColor)
                             .fixedSize()
                     }
                 }
             }
             .buttonStyle(.plain)
 
-            // 右侧关闭微按钮
-            Button {
-                onClose()
-            } label: {
-                Image(systemName: "xmark")
-                    .font(NothingFont.mono(8.5, weight: .bold))
-                    .foregroundStyle(BubbleNothingTokens.secondary(colorScheme))
-                    .frame(width: 14, height: 14)
-            }
-            .buttonStyle(.plain)
-            .help("关闭提示")
+            trailingCloseSlot(visible: showsCloseButton)
         }
     }
 
     // MARK: - 单服务出口阻断异常条目 (点击跳设置中心订阅面板)
 
     @ViewBuilder
-    private func egressAlertRow(alert: EgressAlertItem) -> some View {
-        HStack(alignment: .center, spacing: 8) {
-            // 左侧品牌瓷砖徽章 (24pt)
+    private func egressAlertRow(alert: EgressAlertItem, showsCloseButton: Bool) -> some View {
+        HStack(alignment: .center, spacing: 10) {
             Button {
                 onOpenSettings()
             } label: {
                 ProviderBrandBadge(
-                    providerID: alert.providerID ?? SubscriptionPresentationPolicy.providerID(forServiceID: alert.serviceID),
+                    providerID: alert.providerID
+                        ?? SubscriptionPresentationPolicy.providerID(forServiceID: alert.serviceID),
                     name: alert.serviceName,
-                    size: 24
+                    size: QuotaAlertBubbleLayout.iconSize
                 )
             }
             .buttonStyle(.plain)
 
-            // 中段信息区 (首行: 服务名 ... [⚠️ 国内直连] 标签; 次行: 拦截保护文案)
             Button {
                 onOpenSettings()
             } label: {
-                VStack(alignment: .leading, spacing: 3) {
-                    // 首行: 服务名 (左) + 琥珀色微胶囊标签 (右)
-                    HStack(alignment: .center, spacing: 4) {
+                VStack(alignment: .leading, spacing: 4) {
+                    HStack(alignment: .center, spacing: 6) {
                         Text(alert.serviceName)
-                            .font(NothingFont.ui(11, weight: .semibold))
-                            .foregroundStyle(BubbleNothingTokens.display(colorScheme))
+                            .font(theme.font(.name, instrument: NothingFont.ui(12, weight: .semibold)))
+                            .foregroundStyle(theme.display)
                             .lineLimit(1)
                             .truncationMode(.tail)
 
@@ -273,69 +272,100 @@ struct QuotaAlertBubbleView: View {
                             .layoutPriority(1)
                     }
 
-                    // 次行: 精炼拦截保护文案
                     Text(alert.explanation)
-                        .font(NothingFont.mono(9))
-                        .foregroundStyle(BubbleNothingTokens.secondary(colorScheme))
+                        .font(theme.font(.micro, instrument: NothingFont.mono(9.5)))
+                        .foregroundStyle(theme.secondary)
                         .lineLimit(1)
                         .truncationMode(.tail)
                 }
             }
             .buttonStyle(.plain)
 
-            // 右侧关闭微按钮
-            Button {
-                onClose()
-            } label: {
-                Image(systemName: "xmark")
-                    .font(NothingFont.mono(8.5, weight: .bold))
-                    .foregroundStyle(BubbleNothingTokens.secondary(colorScheme))
-                    .frame(width: 14, height: 14)
-            }
-            .buttonStyle(.plain)
-            .help("关闭提示")
+            trailingCloseSlot(visible: showsCloseButton)
         }
     }
 
-    /// 琥珀色出口拦截微胶囊标签
+    // MARK: - 主题自适应量条与辅助组件
+
     @ViewBuilder
-    private func egressBadge(_ text: String) -> some View {
-        Text(text)
-            .font(NothingFont.mono(8.5, weight: .bold))
-            .foregroundStyle(BubbleNothingTokens.warning)
-            .lineLimit(1)
-            .fixedSize(horizontal: true, vertical: false)
-            .padding(.horizontal, 4)
-            .padding(.vertical, 1)
-            .background(
-                RoundedRectangle(cornerRadius: 3, style: .continuous)
-                    .fill(BubbleNothingTokens.emptySegment(colorScheme).opacity(0.40))
-            )
-            .overlay(
-                RoundedRectangle(cornerRadius: 3, style: .continuous)
-                    .strokeBorder(BubbleNothingTokens.borderVisible(colorScheme), lineWidth: 1)
-            )
+    private func quotaMeter(usedFraction: Double, fill: Color) -> some View {
+        switch theme.meter {
+        case .segmented:
+            let segmentRadius = CGFloat(theme.meterSegmentRadius)
+            ZStack(alignment: .leading) {
+                HStack(spacing: 1.5) {
+                    ForEach(0..<QuotaAlertBubbleLayout.segmentedMeterCount, id: \.self) { _ in
+                        RoundedRectangle(cornerRadius: segmentRadius, style: .continuous)
+                            .fill(theme.meterTrack)
+                            .frame(height: QuotaAlertBubbleLayout.meterHeight)
+                    }
+                }
+                AlertSegmentedFillShape(
+                    fraction: usedFraction,
+                    segmentCount: QuotaAlertBubbleLayout.segmentedMeterCount,
+                    spacing: 1.5,
+                    cornerRadius: segmentRadius
+                )
+                .fill(fill)
+            }
+            .frame(height: QuotaAlertBubbleLayout.meterHeight)
+
+        case .continuous:
+            GeometryReader { proxy in
+                ZStack(alignment: .leading) {
+                    Capsule().fill(theme.meterTrack)
+                    Capsule()
+                        .fill(fill)
+                        .frame(
+                            width: usedFraction > 0.0005
+                                ? max(QuotaAlertBubbleLayout.meterHeight, proxy.size.width * usedFraction)
+                                : 0
+                        )
+                        .opacity(usedFraction > 0.0005 ? 1 : 0)
+                }
+            }
+            .frame(height: QuotaAlertBubbleLayout.meterHeight)
+        }
     }
 
-    /// 「每5小时」卡片感标签 Chip (带圆角底座与边框，严格单行不折行)
+    @ViewBuilder
+    private func trailingCloseSlot(visible: Bool) -> some View {
+        if visible {
+            QuotaAlertCloseButton(action: onClose)
+        } else {
+            Color.clear.frame(width: 18, height: 18)
+        }
+    }
+
+    /// 出口拦截微胶囊标签
+    @ViewBuilder
+    private func egressBadge(_ text: String) -> some View {
+        let shape = RoundedRectangle(cornerRadius: CGFloat(theme.tagRadius), style: .continuous)
+        Text(text)
+            .font(theme.font(.captionNumberStrong, instrument: NothingFont.mono(8.5, weight: .bold)))
+            .foregroundStyle(theme.issueInk)
+            .lineLimit(1)
+            .fixedSize(horizontal: true, vertical: false)
+            .padding(.horizontal, 5)
+            .padding(.vertical, 1)
+            .background(shape.fill(theme.issueFill))
+            .overlay(shape.strokeBorder(theme.issueLine, lineWidth: 1))
+    }
+
+    /// 周期窗口微胶囊标签 (严格单行不折行)
     @ViewBuilder
     private func windowCardChip(_ label: String) -> some View {
         let text = formattedWindowLabel(label)
+        let shape = RoundedRectangle(cornerRadius: CGFloat(theme.tagRadius), style: .continuous)
         Text(text)
-            .font(NothingFont.mono(8.5))
-            .foregroundStyle(BubbleNothingTokens.secondary(colorScheme))
+            .font(theme.font(.caption, instrument: NothingFont.mono(8.5)))
+            .foregroundStyle(theme.secondary)
             .lineLimit(1)
             .fixedSize(horizontal: true, vertical: false)
-            .padding(.horizontal, 4)
-            .padding(.vertical, 0.5)
-            .background(
-                RoundedRectangle(cornerRadius: 3, style: .continuous)
-                    .fill(BubbleNothingTokens.emptySegment(colorScheme).opacity(0.35))
-            )
-            .overlay(
-                RoundedRectangle(cornerRadius: 3, style: .continuous)
-                    .strokeBorder(BubbleNothingTokens.borderVisible(colorScheme), lineWidth: 1)
-            )
+            .padding(.horizontal, 4.5)
+            .padding(.vertical, 1)
+            .background(shape.fill(theme.chipFill))
+            .overlay(shape.strokeBorder(theme.border, lineWidth: 1))
     }
 
     private func formattedWindowLabel(_ label: String) -> String {
@@ -357,14 +387,14 @@ struct QuotaAlertBubbleView: View {
 
     // MARK: - 辅助计算
 
-    private func alertTierColor(tier: Int) -> Color {
+    private func alertMeterLevel(tier: Int) -> MeterLevel {
         switch tier {
-        case 95:
-            return BubbleNothingTokens.accent
-        case 80:
-            return BubbleNothingTokens.warning
+        case 95...:
+            return .critical
+        case 80...:
+            return .warning
         default:
-            return BubbleNothingTokens.success
+            return .normal
         }
     }
 
@@ -388,12 +418,38 @@ struct QuotaAlertBubbleView: View {
     }
 }
 
-// MARK: - Nothing 分段量条动画路径 Shape
+// MARK: - 关闭微按钮 (带悬停微底反馈)
 
-private struct NothingFilledSegmentsShape: Shape {
+private struct QuotaAlertCloseButton: View {
+    let action: () -> Void
+
+    @Environment(\.theme) private var theme
+    @State private var hovering = false
+
+    var body: some View {
+        Button(action: action) {
+            Image(systemName: "xmark")
+                .font(.system(size: 8.5, weight: .bold))
+                .foregroundStyle(hovering ? theme.display : theme.secondary)
+                .frame(width: 18, height: 18)
+                .background(
+                    Circle().fill(hovering ? theme.controlFill : Color.clear)
+                )
+                .contentShape(Circle())
+        }
+        .buttonStyle(.plain)
+        .onHover { hovering = $0 }
+        .help("关闭提示")
+    }
+}
+
+// MARK: - 分段量条可动画填充 Shape
+
+private struct AlertSegmentedFillShape: Shape {
     var fraction: Double
     let segmentCount: Int
     let spacing: CGFloat
+    let cornerRadius: CGFloat
 
     var animatableData: Double {
         get { fraction }
@@ -406,12 +462,21 @@ private struct NothingFilledSegmentsShape: Shape {
         let filledCount = min(segmentCount, max(0, Int((fraction * Double(segmentCount)).rounded())))
         var path = Path()
         for index in 0..<filledCount {
-            path.addRect(CGRect(
+            let segRect = CGRect(
                 x: CGFloat(index) * (segmentWidth + spacing),
                 y: 0,
                 width: segmentWidth,
                 height: rect.height
-            ))
+            )
+            if cornerRadius > 0 {
+                path.addRoundedRect(
+                    in: segRect,
+                    cornerSize: CGSize(width: cornerRadius, height: cornerRadius),
+                    style: .continuous
+                )
+            } else {
+                path.addRect(segRect)
+            }
         }
         return path
     }

@@ -20,6 +20,7 @@ extension DashboardThemePalette {
         colors: DashboardThemeColors(
             // 旧实现把 #F5F5F5 当作 calibrated 色写入, 屏幕上一直是 #F7F7F7; 保持逐像素一致.
             panelFill: .hex(0xF7F7F7, 0x000000),
+            alertBubbleFill: .hex(0xFFFFFF, 0x000000),
             chromeFill: .hex(0xF5F5F5, 0x000000),
             chromeLine: .hex(0xE8E8E8, 0x222222),
             panelBorder: .hex(0xE8E8E8, 0x222222),
@@ -81,7 +82,7 @@ extension DashboardThemePalette {
             agentGlyph: .clear
         ),
         shape: DashboardThemeShape(
-            panelRadius: 14, cardRadius: 8, innerRadius: 6, controlRadius: 6,
+            panelRadius: 14, cardRadius: 8, alertBubbleRadius: 8, innerRadius: 6, controlRadius: 6,
             issueRadius: 8, tagRadius: 3, segmentTrackRadius: 3, segmentThumbRadius: 2,
             swatchRadius: 0, modelSwatchRadius: 1, heatCellRadius: 0, dotRadius: 0,
             barRadius: 0, meterSegmentRadius: 0, logoMinRadius: 3, logoRadiusRatio: 0.2,
@@ -179,6 +180,7 @@ extension DashboardThemePalette {
         style: .native,
         colors: DashboardThemeColors(
             panelFill: .hex(0xECECEE, 0x1E1E20),
+            alertBubbleFill: .hex(0xECECEE, 0x1E1E20),
             chromeFill: .clear,
             chromeLine: .overlay(0.07, 0.08),
             panelBorder: .clear,
@@ -240,7 +242,7 @@ extension DashboardThemePalette {
             agentGlyph: .hex(0xFFFFFF, 0xFFFFFF)
         ),
         shape: DashboardThemeShape(
-            panelRadius: 20, cardRadius: 12, innerRadius: 7, controlRadius: 13,
+            panelRadius: 20, cardRadius: 12, alertBubbleRadius: 14, innerRadius: 7, controlRadius: 13,
             issueRadius: 8, tagRadius: 4, segmentTrackRadius: 7, segmentThumbRadius: 5,
             swatchRadius: 2.5, modelSwatchRadius: 2.5, heatCellRadius: 2.5, dotRadius: 1.5,
             barRadius: 5, meterSegmentRadius: 5, logoMinRadius: 4, logoRadiusRatio: 0.235,
@@ -393,6 +395,7 @@ extension DashboardThemePalette {
         style: .graphite,
         colors: DashboardThemeColors(
             panelFill: .hex(0xECECEF, 0x151516),
+            alertBubbleFill: .hex(0xFFFFFF, 0x1F1F21),
             chromeFill: .hex(0xECECEF, 0x151516),
             chromeLine: .overlay(0.06, 0.06),
             panelBorder: .overlay(0.10, 0.10),
@@ -454,7 +457,7 @@ extension DashboardThemePalette {
             agentGlyph: .hex(0xFFFFFF, 0x1F1F21)
         ),
         shape: DashboardThemeShape(
-            panelRadius: 16, cardRadius: 10, innerRadius: 6, controlRadius: 7,
+            panelRadius: 16, cardRadius: 10, alertBubbleRadius: 11, innerRadius: 6, controlRadius: 7,
             issueRadius: 7, tagRadius: 4, segmentTrackRadius: 6, segmentThumbRadius: 4,
             swatchRadius: 2, modelSwatchRadius: 2, heatCellRadius: 2, dotRadius: 1.5,
             barRadius: 2, meterSegmentRadius: 1.5, logoMinRadius: 4, logoRadiusRatio: 0.235,
@@ -588,6 +591,7 @@ extension DashboardThemePalette {
         style: .pine,
         colors: DashboardThemeColors(
             panelFill: .hex(0xEAF0EC, 0x0C1210),
+            alertBubbleFill: .hex(0xFFFFFF, 0x141C18),
             chromeFill: .hex(0xEAF0EC, 0x0C1210),
             chromeLine: .overlay(0.06, 0.06),
             panelBorder: .overlay(0.09, 0.09),
@@ -649,7 +653,7 @@ extension DashboardThemePalette {
             agentGlyph: .hex(0xFFFFFF, 0x141C18)
         ),
         shape: DashboardThemeShape(
-            panelRadius: 18, cardRadius: 11, innerRadius: 7, controlRadius: 9,
+            panelRadius: 18, cardRadius: 11, alertBubbleRadius: 12, innerRadius: 7, controlRadius: 9,
             issueRadius: 8, tagRadius: 4, segmentTrackRadius: 7, segmentThumbRadius: 5,
             swatchRadius: 2.5, modelSwatchRadius: 2.5, heatCellRadius: 2.5, dotRadius: 1.5,
             barRadius: 3, meterSegmentRadius: 2, logoMinRadius: 4, logoRadiusRatio: 0.235,

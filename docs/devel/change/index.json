@@ -1,7 +1,7 @@
 {
   "$schema": "adflow-change-index-v1",
   "version": "1.0",
-  "updated_at": "2026-12-25",
+  "updated_at": "2026-12-26",
   "topics": {
     "SystemOverview": {
       "design_doc": "docs/devel/design/00-系统总体设计.md",
@@ -13,7 +13,8 @@
     "MenuBarIndicator": {
       "design_doc": "docs/devel/design/03-菜单栏状态与多风格原生渲染.md",
       "changes": [
-        "C283"
+        "C283",
+        "C292"
       ]
     },
     "PricingEngine": {
@@ -207,6 +208,14 @@
       "version": "0.21.0",
       "branch": "fix/C291-subscription-header-toolbar",
       "file": "docs/devel/change/C291.json"
+    },
+    "C292": {
+      "status": "in_progress",
+      "title": "macOS 额度告警气泡放大图标与顶栏间隔、接入四主题与柔落微浮动画",
+      "version": "0.21.0",
+      "branch": "quota_alert_modal_redesign",
+      "file": "docs/devel/change/C292.json",
+      "topic": "MenuBarIndicator"
     }
   }
 }

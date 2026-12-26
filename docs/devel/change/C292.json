@@ -1,0 +1,146 @@
+{
+  "$schema": "adflow-change-card-v1",
+  "id": "C292",
+  "title": "macOS 额度告警气泡放大图标与顶栏间隔、接入四主题与柔落微浮动画",
+  "version": "0.21.0",
+  "created": "2026-12-26",
+  "type": "Enhancement",
+  "status": "in_progress",
+  "branch": "quota_alert_modal_redesign",
+  "is_hotfix": false,
+  "handoff": {
+    "tested": {
+      "snapshot": "783b1bbf15cb66ca0ea837c9e94a50887186dbf8cb7deca57f28ad5bc2192de6",
+      "run_id": "local-20261226-111918",
+      "checks": "060b837d0684f2722ca46c96834d00da353ee6ab64e66ba7d44e53b4aa33d8e7",
+      "head": "17b8bf1f56a4e2994c379d438e3d8928fc19c709"
+    },
+    "next_action": "请用户确认验收（或按需安装真机 Bruce.app 目视复核四套主题 × 深/浅外观与 220ms 柔落动画），确认后同步 verified 并回写 design/03 与 CHANGELOG 收口 closed",
+    "blockers": [],
+    "unverified": [
+      "真机 Bruce.app 实测四套主题（含 macOS 26+ 原生玻璃）× 深/浅模式下的 30pt 图标、308pt 宽度、10pt 顶栏间隔与 220ms 柔落微浮动画观感"
+    ],
+    "ruled_out": [],
+    "pending_decisions": [],
+    "checkpoint": {
+      "branch": "quota_alert_modal_redesign",
+      "head": "17b8bf1f56a4e2994c379d438e3d8928fc19c709",
+      "snapshot": "783b1bbf15cb66ca0ea837c9e94a50887186dbf8cb7deca57f28ad5bc2192de6"
+    }
+  },
+  "target": {
+    "module": "macOS 状态预警微气泡（BruceAppCore 气泡布局/定位/动效策略；BruceGlassSurfaceCore 气泡四主题底面与圆角 token；BruceApp QuotaAlertBubblePanel / QuotaAlertBubbleView / MenuBarStatusItemController / GlassTheme；PanelViewModelHarness / DashboardGlassSurfaceHarness / NativeLifecycleHarness）",
+    "design_doc": "docs/devel/design/03-菜单栏状态与多风格原生渲染.md",
+    "design_topic": "MenuBarIndicator",
+    "design_version": {
+      "commit": "6f8affb1da1e125b415810fbe402db5b374c0a2b",
+      "date": "2026-12-25"
+    }
+  },
+  "implements": [
+    "design/03 §14 订阅额度预警图标锚定气泡规范",
+    "design/03 §9 全局界面动效总开关 (motionSuppressed)",
+    "design/03 §33 看板多主题：Nothing / 原生 / 石墨 / 松绿"
+  ],
+  "related": [
+    {
+      "id": "C159",
+      "reason": "首次引入双端图标锚定额度预警气泡（280pt 胶囊微卡），本卡在 macOS 端基于该结构升级尺寸、顶距、四主题与柔落微浮动画"
+    },
+    {
+      "id": "T50",
+      "reason": "建立看板四套主题（Nothing / 原生 / 石墨 / 松绿）与 ThemeSpec / DashboardPanelSurfacePolicy，本卡将 macOS 预警气泡纳入同一主题体系"
+    },
+    {
+      "id": "C145",
+      "reason": "建立全局动效抑制总开关 motionSuppressed，本卡将预警气泡入场/退场与量条过渡纳入同一门控"
+    }
+  ],
+  "why": "当前 macOS 状态预警气泡固定 280pt 过窄、品牌图标 24pt 偏小、距顶部菜单栏仅 4pt 贴边偏挤、入场零动画瞬闪且未接入 motionSuppressed，并且硬编码 Nothing 纯黑/白视觉与主看板四套主题（Nothing / 原生玻璃 / 石墨 / 松绿）脱节。经四主题精调台确认在保留现有极简紧凑单卡结构的基础上，调整为图标 30pt、宽度 308pt、顶栏间隔 10pt、柔落微浮 220ms 入场动画并全量适配四套主题。",
+  "not_doing": [
+    "不改动 Windows 端额度告警弹窗（quota-alert.html / quota-alert.js / window.rs），按用户确认本次仅处理 macOS",
+    "不改动额度阶梯判定状态机（50/80/95）、出口阻断边沿触发策略、主看板可见时静默跳过规则与点击跳转路由语义",
+    "不增加复杂卡片顶眉、底部自动消失倒计时流光条、灵动岛多阶段变形或独立多窗通知栈"
+  ],
+  "changes": [
+    {
+      "scope": "BruceAppCore 预警气泡几何、锚点定位与动效策略（QuotaAlertBubblePolicy）",
+      "before": "宽度 280pt、图标 24pt、顶栏间距 4pt、淡出时长 0.35s 与窗口定位计算散落在 QuotaAlertBubblePanel 与 QuotaAlertBubbleView 内，缺少有效锚点带校验与 motionSuppressed 判定",
+      "after": "新增 QuotaAlertBubbleLayout（宽 308pt、图标 30pt、顶栏间隔 10pt、内边距 12×10pt、量条高 5pt）、QuotaAlertBubbleMotion（柔落微浮入场 220ms 降落 8pt + 0.97→1.0 缩放、退场 180ms 上收 6pt 淡出，及 motionSuppressed 门控）与 QuotaAlertBubblePlacementResolver（带 macOS 27 菜单栏锚点带校验、水平/垂直屏内夹取与安全回退定位）",
+      "impact": "macOS 预警气泡定位与动效单一真源，可由 PanelViewModelHarness 完整单测"
+    },
+    {
+      "scope": "BruceGlassSurfaceCore 四主题预警气泡表面与圆角规格",
+      "before": "DashboardPanelSurfacePolicy 仅提供主看板底面解析，DashboardThemeShape 无预警气泡圆角，设计 03 §33 声明预警气泡不随主题变化",
+      "after": "DashboardThemeShape 新增 alertBubbleRadius（Nothing 8pt / 原生 14pt / 石墨 11pt / 松绿 12pt）；DashboardPanelSurfacePolicy 新增 resolveAlertBubble，使原生主题在 macOS 26+ 且未开启降低透明度时呈现真实 NSGlassEffectView 系统玻璃（降级为中性实色），Nothing 保持纯白/纯黑实色基线，石墨与松绿取各自卡片实色底面",
+      "impact": "BruceGlassSurfaceCore 主题目录与 DashboardGlassSurfaceHarness 单测"
+    },
+    {
+      "scope": "macOS 预警气泡承载 Panel、四主题视图与菜单栏装配（QuotaAlertBubblePanel / QuotaAlertBubbleView / MenuBarStatusItemController）",
+      "before": "QuotaAlertBubblePanel 直接 orderFrontRegardless 瞬闪无入场动画、hasShadow 恒 false、不接受 ResolvedTheme 与 motionSuppressed；QuotaAlertBubbleView 硬编码私有 BubbleNothingTokens（仅 Nothing 风格）且每行重复渲染关闭按钮",
+      "after": "MenuBarStatusItemController 传入 coordinator.resolvedTheme 与 coordinator.motionSuppressed；QuotaAlertBubblePanel 改为底层 AppKit 表面视图（实色 / macOS 26+ NSGlassEffectView）与 NSHostingView 兄弟层装配、随主题切换 castsWindowShadow 窗口投影与 appearance，执行 220ms 柔落微浮入场与 180ms 轻收退场（带代际号防竞态，motionSuppressed 时直出终态）；QuotaAlertBubbleView 全面迁移至 ThemeSpec（零主题名分支），图标 30pt、宽度 308pt、量条随 theme.meter 切换分段/连续（5pt 高）、文字色与图形色双分保障浅深可读性、多条间增 1px 分隔线且关闭按钮收敛至首行右侧并带悬停态",
+      "impact": "macOS 菜单栏状态预警气泡（额度预警与出口阻断多态）全四套主题 × 深/浅模式"
+    }
+  ],
+  "design": {
+    "modified": true,
+    "rule_diff": {
+      "before": "design/03 §14 规定气泡固定宽度 280pt、图标 24pt、距菜单栏 6pt（代码实际 4pt）、仅 Nothing 形态；§33 规定额度预警气泡不随主题变化",
+      "after": "design/03 §14 与 §33（macOS）：macOS 预警气泡在保留极简紧凑单卡结构下升级为宽 308pt、品牌徽章 30pt、距顶部菜单栏 10pt、量条高 5pt；全量接入 Nothing / 原生（macOS 26+ 系统玻璃）/ 石墨 / 松绿四套主题（通过 ThemeSpec 与 DashboardPanelSurfacePolicy.resolveAlertBubble 下发，视图零主题名分支；圆角 8/14/11/12pt；Nothing 无阴影 1px 边框，其余三套主题带系统窗口投影与发丝描边）；入场采用 220ms 柔落微浮（下移 8pt + 0.97→1 缩放 + 淡入，零过冲曲线 (0.22, 1, 0.36, 1)），退场 180ms 上收 6pt 淡出，并受 motionSuppressed 全局门控约束；Windows 端暂维持现状（差异归入既有 TD-016）"
+    }
+  },
+  "verification": {
+    "result": null,
+    "run_id": "local-20261226-111918",
+    "user_quote": "",
+    "signoff": "",
+    "signoff_run_id": "",
+    "checks": [
+      {
+        "item": "全量测试",
+        "true_if": "zsh scripts/verify-local.sh 全部通过（Exit 0），含本卡新增的预警气泡策略、四主题底面与源码守卫测试",
+        "false_if": "存在任何构建、单测、clippy 或门禁脚本失败",
+        "evidence": "zsh scripts/verify-local.sh 全部通过（Exit 0，耗时 4m41s，日志 local/C292-verify-local.log）：Rust fmt/test/clippy 通过；Collector fixture 54 文件 0 泄密；Windows 前端 142/142 通过；macOS BruceApp 构建与全部 20 个 XCTest 套件通过（含 PanelViewModelHarness 0.137s、DashboardGlassSurfaceHarness 14/14、NativeLifecycleHarness 34/34、RefreshSchedulerHarness 4/4、BruceOnboardingCoreHarness）；Widget 性能 5/5 与顶层 Node 契约单测 43/43 全绿",
+        "result": true
+      },
+      {
+        "rule": "design/03 §14 & §9",
+        "item": "预警气泡尺寸常量、10pt 顶栏锚点定位、越界夹取与柔落微浮 220ms 动效门控",
+        "true_if": "PanelViewModelHarness 新增测试断言宽度 308pt、图标 30pt、顶栏间隔 10pt、柔落微浮入场 0.22s / 8pt 与退场 0.18s / 6pt、合法/非法锚点与屏幕左右夹取正确，且 motionSuppressed=true 时禁用动效",
+        "false_if": "任一尺寸/间距/定位/夹取或动效门控断言失败",
+        "evidence": "PanelViewModelHarness 新增 QuotaAlertBubblePolicyCases 全部通过（0.137s）：覆盖 QuotaAlertBubbleLayout（308pt / 30pt / 10pt / 5pt / 14 段）、QuotaAlertBubbleMotion（0.22s / 0.18s / 8pt / 6pt / 0.97 / motionSuppressed 门控）、QuotaAlertBubblePlacementResolver 菜单栏居中与 10pt 顶距、左右 8pt 夹取、nil 与 macOS 27 y=-14 异常锚点安全回退以及 AppKit Y-up 柔落起止点",
+        "result": true
+      },
+      {
+        "rule": "design/03 §33",
+        "item": "四套主题预警气泡表面与圆角策略、视图零主题名分支与防竞态装配",
+        "true_if": "DashboardGlassSurfaceHarness 覆盖四套主题 × 深/浅 × 玻璃支持/降低透明度下的 resolveAlertBubble 与 alertBubbleRadius（8/14/11/12pt）；NativeLifecycleHarness 断言 QuotaAlertBubbleView 零主题名分支、移除 BubbleNothingTokens、MenuBarStatusItemController 透传 theme 与 motionSuppressed 且 QuotaAlertBubblePanel 具备柔落微浮动画与代际防竞态保护",
+        "false_if": "气泡视图残留硬编码 Nothing 色表或主题名分支、原生主题未在 macOS 26+ 启用系统玻璃或降级失败、菜单栏调用未透传主题与动效抑制状态",
+        "evidence": "DashboardGlassSurfaceHarness 14/14 通过（0.002s）：alertBubbleSurfaceAndRadiiCoverAllThemes 断言四主题圆角 8/14/11/12pt、原生主题 macOS 26+ 系统玻璃与降低透明度回退、Nothing 纯白/纯黑基线、石墨/松绿深色卡片底色及三套新主题 6 类前景文字在 alertBubbleFill 上深浅对比度均 ≥ 4.5；NativeLifecycleHarness 34/34 通过：Views/QuotaAlertBubbleView 已纳入 dashboardViews 零主题名分支守卫，quotaAlertBubbleFourThemeAndSoftDropGuards 确认移除 BubbleNothingTokens 并验证柔落动画、NSGlassEffectView、transitionGeneration、离窗销毁控制器与 MenuBarStatusItemController 参数透传",
+        "result": true
+      },
+      {
+        "item": "相邻功能：主看板面板与 Windows 端预警气泡未受影响",
+        "true_if": "主看板四主题单测、RefreshScheduler 告警调度与多态路由测试全绿，且未修改 apps/win/ 下任何预警气泡文件",
+        "false_if": "主看板主题渲染/调度告警出现回归，或误改 Windows 端文件",
+        "evidence": "DashboardGlassSurfaceHarness 主看板既有 13 项测试、RefreshSchedulerHarness 4/4（含额度预警状态对拍与多态状态告警中心测试）与 Windows 前端 142/142 全部通过；git status 确认 apps/win/ 下零改动",
+        "result": true
+      }
+    ]
+  },
+  "sync": {
+    "design_pinned": false,
+    "commit": "",
+    "tag": ""
+  },
+  "seal": {
+    "contract": 1
+  },
+  "gate": {
+    "tool": "adflow-verify",
+    "version": "1.11.0",
+    "ran_at": "",
+    "exit_code": null
+  },
+  "owner": "antigravity"
+}

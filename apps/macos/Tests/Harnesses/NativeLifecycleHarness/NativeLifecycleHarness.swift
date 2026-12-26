@@ -97,7 +97,8 @@ struct NativeLifecycleHarness {
         try tokenCardRedesignAndWorkbenchGuards()
         try asyncFeedbackMotionAndIntegrationGuards()
         try agentUsageCardRedesignGuards()
-        print("Native lifecycle tests passed: 34")
+        try quotaAlertBubbleFourThemeAndSoftDropGuards()
+        print("Native lifecycle tests passed: 35")
     }
 
     /// C271 / T50: 旧风格退役、主题取值口径、Tab 页标题上移与 Hero 静态辉光的源码守卫.
@@ -125,7 +126,7 @@ struct NativeLifecycleHarness {
             "MenuBarViews", "Views/PanelCardContainer", "Views/UsageHeroCard",
             "Views/HourlyLineCard", "Views/AgentBrandBadge", "Views/SubscriptionCard", "Views/SubscriptionCardComponents",
             "Views/SubscriptionProviderSectionView", "Views/EgressFlagCornerBadge",
-            "Views/SubscriptionEmptyCard",
+            "Views/SubscriptionEmptyCard", "Views/QuotaAlertBubbleView",
             "SubscriptionReorderInteraction",
         ]
         for name in dashboardViews {
@@ -2062,6 +2063,52 @@ struct NativeLifecycleHarness {
             badge.contains("var roundedFilled: Bool = false")
                 && badge.contains("theme.agentFilledGlyphColor(agentID)"),
             "T60: AgentBrandBadge 必须支持顶栏圆角实底模式并走 ThemeSpec 自动高对比度图形色"
+        )
+    }
+
+    /// C292: 预警气泡四主题接入、30pt 图标 / 308pt 宽度 / 10pt 顶栏间隔与柔落微浮动画源码守卫.
+    private static func quotaAlertBubbleFourThemeAndSoftDropGuards() throws {
+        let macos = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+        func source(_ rel: String) throws -> String {
+            try String(contentsOf: macos.appendingPathComponent(rel), encoding: .utf8)
+        }
+
+        let bubbleView = try source("Sources/BruceApp/Views/QuotaAlertBubbleView.swift")
+        try expect(
+            !bubbleView.contains("BubbleNothingTokens")
+                && bubbleView.contains("QuotaAlertBubbleLayout.width")
+                && bubbleView.contains("QuotaAlertBubbleLayout.iconSize")
+                && bubbleView.contains("theme.alertBubbleRadius")
+                && bubbleView.contains("theme.meter")
+                && bubbleView.contains("theme.levelMark(")
+                && bubbleView.contains("theme.levelInk(")
+                && bubbleView.contains("@Environment(\\.motionSuppressed)"),
+            "C292: QuotaAlertBubbleView 必须移除硬编码 Nothing 色表并全面消费 ThemeSpec 与 motionSuppressed"
+        )
+
+        let bubblePanel = try source("Sources/BruceApp/QuotaAlertBubblePanel.swift")
+        try expect(
+            bubblePanel.contains("QuotaAlertBubblePlacementResolver.resolve(")
+                && bubblePanel.contains("QuotaAlertBubblePlacementResolver.enterStartOrigin(")
+                && bubblePanel.contains("QuotaAlertBubblePlacementResolver.exitEndOrigin(")
+                && bubblePanel.contains("QuotaAlertBubbleMotion.enterDuration")
+                && bubblePanel.contains("QuotaAlertBubbleMotion.exitDuration")
+                && bubblePanel.contains("DashboardPanelSurfacePolicy.resolveAlertBubble(")
+                && bubblePanel.contains("NSGlassEffectView")
+                && bubblePanel.contains("transitionGeneration")
+                && bubblePanel.contains("panel.contentViewController = nil"),
+            "C292: QuotaAlertBubblePanel 必须接入 10pt 锚点定位、柔落微浮动画、四主题玻璃表面、代际防竞态与离窗卸载"
+        )
+
+        let controller = try source("Sources/BruceApp/MenuBarStatusItemController.swift")
+        try expect(
+            controller.contains("theme: coordinator.resolvedTheme,")
+                && controller.contains("motionSuppressed: coordinator.motionSuppressed,"),
+            "C292: MenuBarStatusItemController.showStatusAlertBubble 必须透传 resolvedTheme 与 motionSuppressed"
         )
     }
 }

@@ -9,6 +9,8 @@ public struct DashboardThemeColors: Equatable, Sendable {
     // MARK: 面板与卡片
     /// 面板底色. 原生主题在系统玻璃不可用时用它作实色底.
     public let panelFill: DashboardThemeColor
+    /// 预警气泡实色底 (C292). 原生主题在系统玻璃不可用或开启降低透明度时使用此实色回退.
+    public let alertBubbleFill: DashboardThemeColor
     /// 顶栏与底栏底色.
     public let chromeFill: DashboardThemeColor
     public let chromeLine: DashboardThemeColor
@@ -124,6 +126,8 @@ public struct DashboardThemeShape: Equatable, Sendable {
 
     public let panelRadius: Double
     public let cardRadius: Double
+    /// 菜单栏状态预警气泡外壳圆角 (pt, design/03 §14 · C292).
+    public let alertBubbleRadius: Double
     public let innerRadius: Double
     public let controlRadius: Double
     /// 整段告警染色.
