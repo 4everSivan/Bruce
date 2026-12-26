@@ -10,26 +10,31 @@
   "is_hotfix": false,
   "handoff": {
     "tested": {
-      "snapshot": "9efd96814b7fe34b2277e82b87c9ec8599328d3bed4eca875d73895d964ee110",
-      "run_id": "local-20261226-234847",
-      "checks": "94f193403d19b2fb63dcdd0802f35aa646bb395d76ecec015b275dfb89e7feb7",
-      "head": "8b4af4d43f55e12c80712ac58c7fbee830e16054"
+      "snapshot": "0054c4773086428892778663f05707849fe56d25cf005e6866d47c4e5dcdbbdb",
+      "run_id": "local-20261227-001847",
+      "checks": "5809d73027cd588dcbf2fb6df014ee89e0ed80a4e6a261ee32f56dbeebfe8c41",
+      "head": "30a164668955c5810a14299a560826a0b215ca28"
     },
-    "next_action": "呈报 C297 实测回执待人工验收确认；确认后同步 verified/closed，随后开展 M32 T62（Google One AI 共享采集层与四色图标基座）",
+    "next_action": "已与 M32（T62/T63/T64）一同完成最终全量实测，呈报 4 张卡回执待用户统一验收；确认后按授权收口并合入 main",
     "blockers": [],
     "unverified": [
-      "macOS 真机 Bruce.app 与 Windows 真机界面目视检查（本轮仅完成全量自动化单测、双端品牌对拍与官网同步检验，尚未执行 build-test-app.sh 打包目检）"
+      "macOS 真机 Bruce.app 与 Windows 真机界面目视检查（尚未执行 build-test-app.sh --universal --install 打包安装目检）"
     ],
     "ruled_out": [
-      "生成产物或官网图标漂移 — gen-provider-glyphs --check (20 provider)、gen-coding-plans --check 与 check-site-sync (12 icons) 全绿",
+      "生成产物或官网图标漂移 — gen-provider-glyphs --check (21 provider)、gen-coding-plans --check 与 check-site-sync (13 icons) 全绿",
       "Claude Code 被误改或双端品牌表不一致 — SubscriptionBrandGlyphHarnessTests 13/13 与 Windows frontend.test.mjs 142/142 对拍全绿"
     ],
-    "pending_decisions": [],
+    "pending_decisions": [
+      "用户确认是否先执行 build-test-app.sh --universal --install 真机目检，或直接对 C297/T62/T63/T64 批量验收并授权收口合入"
+    ],
     "checkpoint": {
-      "branch": "feat/C297-claude-anthropic-icon-split",
-      "head": "8b4af4d43f55e12c80712ac58c7fbee830e16054",
-      "snapshot": "9efd96814b7fe34b2277e82b87c9ec8599328d3bed4eca875d73895d964ee110"
-    }
+      "branch": "feat/T64-macos-dashboard-d2b-swa-and-3col-digest",
+      "head": "30a164668955c5810a14299a560826a0b215ca28",
+      "snapshot": "0054c4773086428892778663f05707849fe56d25cf005e6866d47c4e5dcdbbdb"
+    },
+    "retired_run_ids": [
+      "local-20261226-234847"
+    ]
   },
   "target": {
     "module": "品牌图形生成管线 / macOS 与 Windows 订阅及模型品牌色板 / 官网订阅源与对拍夹具",
@@ -87,7 +92,7 @@
   },
   "verification": {
     "result": null,
-    "run_id": "local-20261226-234847",
+    "run_id": "local-20261227-001847",
     "user_quote": "",
     "signoff": "",
     "signoff_run_id": "",
@@ -96,7 +101,7 @@
         "item": "全量自动化验证",
         "true_if": "zsh scripts/verify-local.sh 退出码为 0，含品牌图形生成一致性（--check）、coding-plans 生成校验、官网同步校验、macOS 全部 XCTest、Windows 前端单测及顶层 Node 契约全绿",
         "false_if": "任一生成校验、单测、clippy 或官网契约失败",
-        "evidence": "2026-12-26 23:48 执行 zsh scripts/verify-local.sh 退出码 0（末行「Bruce 本地验证全部通过」）：Rust fmt/test/clippy -D warnings 与 collector-policy-ffi 全绿；全部 21 个 macOS XCTest Harness 通过；provider 品牌图形 --check 一致（20 个 provider）；Coding plans catalog --check 通过（16 subscription + 1 balance）；官网同步检查通过（12 个厂商图标）；顶层 Node 契约 44/44 通过；另执行 node --test apps/win/tests/frontend.test.mjs 142/142 通过。",
+        "evidence": "2026-12-27 00:18 在提交 30a16466 执行 zsh scripts/verify-local.sh 退出码 0（末行「Bruce 本地验证全部通过」）：Rust fmt/test/clippy -D warnings 与 collector-policy-ffi 全绿；全部 21 个 macOS XCTest Harness 通过（含 SubscriptionBrandGlyphHarnessTests 13/13）；provider 品牌图形 --check 一致（21 个 provider）；Coding plans catalog --check 通过（16 subscription + 1 balance）；官网同步检查通过（13 个厂商图标）；顶层 Node 契约 44/44 通过；另执行 node --test apps/win/tests/frontend.test.mjs 142/142 通过。",
         "result": true
       },
       {
