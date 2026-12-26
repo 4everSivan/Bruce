@@ -1098,14 +1098,7 @@ extension SettingsView {
     }
 
     func providerConfigKind(_ id: SubscriptionProviderID) -> ProviderConfigKind {
-        switch id {
-        case .kimi, .deepseek, .volcengine, .zhipu, .stepfun, .jev, .cline, .opencodeGo, .ollama:
-            return .apiKey
-        case .claude, .grok:
-            return .localCLI
-        case .codex, .grokBot:
-            return .oauthLogin
-        }
+        SubscriptionProviderConfigCatalog.kind(for: id)
     }
 
     @ViewBuilder
@@ -1159,213 +1152,30 @@ extension SettingsView {
     }
 
     private func consoleLink(for id: SubscriptionProviderID) -> (title: String, url: URL)? {
-        switch id {
-        case .stepfun:
-            return URL(string: "https://platform.stepfun.com").map { ("打开 StepFun 控制台", $0) }
-        case .cline:
-            return URL(string: "https://app.cline.bot").map { ("打开 Cline 控制台", $0) }
-        case .opencodeGo:
-            return URL(string: "https://opencode.ai/console").map { ("打开 OpenCode Console", $0) }
-        case .ollama:
-            return URL(string: "https://ollama.com/settings/keys").map { ("打开 Ollama 控制台", $0) }
-        case .jev:
-            return URL(string: "https://console.typesafe.ai/keys").map { ("打开 TypeSafe 控制台", $0) }
-        default:
-            return nil
-        }
+        SubscriptionProviderConfigCatalog.consoleLink(for: id)
     }
 
     func apiKeyFields(for id: SubscriptionProviderID) -> [APIKeyFieldDescriptor] {
-        switch id {
-        case .kimi:
-            return [APIKeyFieldDescriptor(
-                id: "apiKey", label: "API Key",
-                placeholder: "输入 Kimi API Key",
-                accessibilityLabel: "Kimi For Coding API key"
-            )]
-        case .deepseek:
-            return [APIKeyFieldDescriptor(
-                id: "apiKey", label: "API Key",
-                placeholder: "输入 DeepSeek API Key",
-                accessibilityLabel: "DeepSeek API key"
-            )]
-        case .volcengine:
-            return [
-                APIKeyFieldDescriptor(
-                    id: "accessKey", label: "Access Key",
-                    placeholder: "Access Key",
-                    accessibilityLabel: "火山引擎 Access Key"
-                ),
-                APIKeyFieldDescriptor(
-                    id: "secretKey", label: "Secret Key",
-                    placeholder: "Secret Key",
-                    accessibilityLabel: "火山引擎 Secret Key"
-                ),
-            ]
-        case .zhipu:
-            return [APIKeyFieldDescriptor(
-                id: "apiKey", label: "API Key",
-                placeholder: "输入 Z.ai API Key",
-                accessibilityLabel: "Z.ai API key"
-            )]
-        case .stepfun:
-            return [APIKeyFieldDescriptor(
-                id: "apiKey", label: "API Key",
-                placeholder: "输入 StepFun API Key",
-                accessibilityLabel: "StepFun API Key"
-            )]
-        case .jev:
-            return [
-                APIKeyFieldDescriptor(
-                    id: "apiKey", label: "API Key",
-                    placeholder: "输入 Jev API Key",
-                    accessibilityLabel: "TypeSafe Jev API Key"
-                ),
-                APIKeyFieldDescriptor(
-                    id: "balance", label: "账户余额 (USD)",
-                    placeholder: "选填（如 10.00）",
-                    accessibilityLabel: "TypeSafe Jev 账户余额",
-                    isOptional: true
-                ),
-            ]
-        case .cline:
-            return [APIKeyFieldDescriptor(
-                id: "apiKey", label: "API Key",
-                placeholder: "输入 Cline API Key",
-                accessibilityLabel: "Cline API Key"
-            )]
-        case .opencodeGo:
-            return [
-                APIKeyFieldDescriptor(
-                    id: "apiKey", label: "API Key",
-                    placeholder: "oc_sk_...",
-                    accessibilityLabel: "OpenCode Console API Key"
-                ),
-                APIKeyFieldDescriptor(
-                    id: "workspaceId", label: "Workspace ID",
-                    placeholder: "wrk_...（选填）",
-                    accessibilityLabel: "OpenCode Workspace ID",
-                    isOptional: true
-                ),
-            ]
-        case .ollama:
-            return [APIKeyFieldDescriptor(
-                id: "apiKey", label: "API Key",
-                placeholder: "输入 Ollama API Key",
-                accessibilityLabel: "Ollama API Key"
-            )]
-        case .claude, .grok, .codex, .grokBot:
-            return []
-        }
+        SubscriptionProviderConfigCatalog.apiKeyFields(for: id)
     }
 
     func canSaveProviderConfig(_ id: SubscriptionProviderID) -> Bool {
-        let draft = configDrafts[id] ?? ProviderConfigDraft()
-        switch providerConfigKind(id) {
-        case .apiKey:
-            return apiKeyFields(for: id).allSatisfy { field in
-                if field.isOptional { return true }
-                return !(draft.values[field.id] ?? "")
-                    .trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-            }
-        case .localCLI:
-            return !draft.pasteText
-                .trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-        case .oauthLogin:
-            return false
-        }
+        SubscriptionProviderConfigCatalog.canSave(
+            id,
+            draft: configDrafts[id] ?? ProviderConfigDraft()
+        )
     }
 
     func saveProviderConfig(
         _ id: SubscriptionProviderID,
         completion: @escaping (Bool) -> Void
     ) {
-        let draft = configDrafts[id] ?? ProviderConfigDraft()
-        let values = draft.values
-        let customLabel = draft.accountLabel.trimmingCharacters(in: .whitespacesAndNewlines)
-
-        let finishWithLabel: (String?) -> ((Bool) -> Void) = { derivedAccountID in
-            { success in
-                if success, let derivedAccountID, !customLabel.isEmpty {
-                    coordinator.applyCustomLabelForNewAccount(
-                        provider: id,
-                        accountID: derivedAccountID,
-                        label: customLabel
-                    )
-                }
-                completion(success)
-            }
-        }
-
-        switch id {
-        case .kimi:
-            let key = (values["apiKey"] ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-            coordinator.saveAndVerifyKimi(
-                apiKey: key,
-                completion: finishWithLabel(ProviderAccountIDGenerator.kimiAccountID(apiKey: key))
-            )
-        case .deepseek:
-            let key = (values["apiKey"] ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-            coordinator.saveAndVerifyDeepSeek(
-                apiKey: key,
-                completion: finishWithLabel(ProviderAccountIDGenerator.deepseekAccountID(apiKey: key))
-            )
-        case .volcengine:
-            let ak = (values["accessKey"] ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-            coordinator.saveAndVerifyVolcengine(
-                accessKey: ak,
-                secretKey: values["secretKey"] ?? "",
-                completion: finishWithLabel(ProviderAccountIDGenerator.volcengineAccountID(accessKey: ak))
-            )
-        case .zhipu:
-            let key = (values["apiKey"] ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-            coordinator.saveAndVerifyZhipu(
-                apiKey: key,
-                baseURL: draft.zhipuSiteIsCN
-                    ? "https://open.bigmodel.cn/api/paas/v4"
-                    : "https://api.z.ai/api/paas/v4",
-                completion: finishWithLabel(ProviderAccountIDGenerator.zhipuAccountID(apiKey: key))
-            )
-        case .stepfun:
-            let key = (values["apiKey"] ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-            coordinator.saveAndVerifyStepFun(
-                apiKey: key,
-                completion: finishWithLabel(ProviderAccountIDGenerator.stepfunAccountID(apiKey: key))
-            )
-        case .jev:
-            let key = (values["apiKey"] ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-            let balanceText = (values["balance"] ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-            coordinator.saveAndVerifyJev(
-                apiKey: key,
-                balance: Double(balanceText),
-                completion: finishWithLabel(ProviderAccountIDGenerator.jevAccountID(apiKey: key))
-            )
-        case .cline:
-            let key = (values["apiKey"] ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-            coordinator.saveAndVerifyCline(
-                apiKey: key,
-                completion: finishWithLabel(ProviderAccountIDGenerator.clineAccountID(apiKey: key))
-            )
-        case .opencodeGo:
-            let key = (values["apiKey"] ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-            coordinator.saveAndVerifyOpenCodeGo(
-                apiKey: key,
-                workspaceId: (values["workspaceId"] ?? "").trimmingCharacters(in: .whitespacesAndNewlines),
-                completion: finishWithLabel(ProviderAccountIDGenerator.opencodeGoAccountID(apiKey: key))
-            )
-        case .ollama:
-            let key = (values["apiKey"] ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-            coordinator.saveAndVerifyOllama(
-                apiKey: key,
-                completion: finishWithLabel(ProviderAccountIDGenerator.ollamaAccountID(apiKey: key))
-            )
-        case .claude:
-            coordinator.importClaudeFromPaste(draft.pasteText, completion: completion)
-        case .grok:
-            coordinator.importGrokFromPaste(draft.pasteText, completion: completion)
-        case .codex, .grokBot:
-            completion(false)
-        }
+        SubscriptionProviderConfigCatalog.save(
+            id,
+            draft: configDrafts[id] ?? ProviderConfigDraft(),
+            coordinator: coordinator,
+            completion: completion
+        )
     }
 
     func draftBinding(for id: SubscriptionProviderID) -> Binding<ProviderConfigDraft> {

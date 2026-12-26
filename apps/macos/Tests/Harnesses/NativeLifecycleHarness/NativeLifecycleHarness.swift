@@ -98,8 +98,10 @@ struct NativeLifecycleHarness {
         try asyncFeedbackMotionAndIntegrationGuards()
         try agentUsageCardRedesignGuards()
         try quotaAlertBubbleFourThemeAndSoftDropGuards()
+        try welcomeLocalSourceNormalizationAndPreviewBuilder()
+        try welcomeOnboardingRedesignVariantBGuards()
         try verticalCascadeCollapseAndStackReorderGuards()
-        print("Native lifecycle tests passed: 36")
+        print("Native lifecycle tests passed: 38")
     }
 
     /// C271 / T50: 旧风格退役、主题取值口径、Tab 页标题上移与 Hero 静态辉光的源码守卫.
@@ -2039,8 +2041,9 @@ struct NativeLifecycleHarness {
                 && card.contains("square.grid.2x2.fill")
                 && card.contains("theme.folderTabUsesTrueColor")
                 && card.contains("theme.folderTabShowsTopAccent")
-                && card.contains("roundedFilled: true"),
-            "T60: HourlyLineCard 必须采用单层纯图标相连文件夹页签并经 ThemeSpec 驱动圆角实底徽章"
+                && card.contains("roundedFilled: true")
+                && card.contains(".frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)"),
+            "T60/C294: HourlyLineCard 必须采用单层纯图标相连文件夹页签，且未选中底线须撑满页签高度并贴底对齐"
         )
         try expect(
             card.contains("tokenCompositionStrip")
@@ -2112,6 +2115,194 @@ struct NativeLifecycleHarness {
             controller.contains("theme: coordinator.resolvedTheme,")
                 && controller.contains("motionSuppressed: coordinator.motionSuppressed,"),
             "C292: MenuBarStatusItemController.showStatusAlertBubble 必须透传 resolvedTheme 与 motionSuppressed"
+        )
+    }
+
+    /// T61: 欢迎向导 Step 1 探针归一化（Antigravity CLI/IDE 聚合、零伪造就绪态）与右侧活体看板预览构建单测.
+    private static func welcomeLocalSourceNormalizationAndPreviewBuilder() throws {
+        // 1. 尚未扫描 (probes == nil) 不得伪造任何 .available
+        let emptyNormalized = WelcomeLocalSourceNormalizer.normalize(probes: nil)
+        try expect(emptyNormalized.count == 11, "T61: 标准探测项应为 11 项 (含合并后的 Antigravity 与 CC Switch)")
+        try expect(
+            WelcomeLocalSourceNormalizer.readyCount(in: emptyNormalized) == 0,
+            "T61: 探针缺失时不得伪造就绪态"
+        )
+        let agEmpty = emptyNormalized.first(where: { $0.id == "antigravity" })
+        try expect(
+            agEmpty?.agentID == "antigravity"
+                && agEmpty?.subBadge == "CLI · IDE"
+                && agEmpty?.isReady == false,
+            "T61: Antigravity 元数据必须独立登记且绑定 antigravity 图标与 CLI · IDE 角标"
+        )
+
+        // 2. Antigravity 双根任一可用即就绪, 且合并为单条不重复
+        let cliOnly = WelcomeLocalSourceNormalizer.normalize(probes: [
+            DependencyProbe(kind: .sessionDirectory, status: .available, detail: "Claude Code"),
+            DependencyProbe(kind: .sessionDirectory, status: .available, detail: "Antigravity CLI"),
+            DependencyProbe(kind: .sessionDirectory, status: .missing, detail: "Antigravity IDE"),
+            DependencyProbe(kind: .sqliteDatabase, status: .available, detail: SQLiteSchemaProfile.ccSwitch.displayName),
+        ])
+        try expect(cliOnly.count == 11, "T61: Antigravity CLI/IDE 双根必须合并为单条")
+        try expect(
+            cliOnly.first(where: { $0.id == "antigravity" })?.isReady == true,
+            "T61: Antigravity CLI 可用时合并项必须就绪"
+        )
+        try expect(
+            WelcomeLocalSourceNormalizer.readyCount(in: cliOnly) == 3,
+            "T61: Claude Code + Antigravity + CC Switch 应统计为 3 个就绪源"
+        )
+
+        let ideOnly = WelcomeLocalSourceNormalizer.normalize(probes: [
+            DependencyProbe(kind: .sessionDirectory, status: .missing, detail: "Antigravity CLI"),
+            DependencyProbe(kind: .sessionDirectory, status: .available, detail: "Antigravity IDE"),
+        ])
+        try expect(
+            ideOnly.first(where: { $0.id == "antigravity" })?.isReady == true,
+            "T61: Antigravity IDE 可用时合并项同样必须就绪"
+        )
+
+        // 3. 收起仅展示就绪, 展开将就绪置前避免顶部跳动
+        let collapsed = WelcomeLocalSourceNormalizer.visibleItems(from: cliOnly, showAll: false)
+        let expanded = WelcomeLocalSourceNormalizer.visibleItems(from: cliOnly, showAll: true)
+        try expect(collapsed.count == 3 && collapsed.allSatisfy(\.isReady), "T61: 默认收起仅展示就绪源")
+        try expect(
+            expanded.count == 11 && Array(expanded.prefix(3)) == collapsed,
+            "T61: 展开全部时已就绪行必须固定在前且包含全部 11 项"
+        )
+
+        // 4. 右侧活体看板预览构建: 待机态 -> 激活态 -> 已连服务商联动 -> 真实数据优先
+        let emptyPanel = PanelViewModel(usage: nil, subscription: nil, hourly: nil, diagnostics: [])
+        let standby = WelcomeDashboardPreviewBuilder.build(
+            livePanel: emptyPanel,
+            activated: false,
+            connectedProviderIDs: [],
+            readyAgentIDs: ["claude-code", "antigravity"]
+        )
+        try expect(
+            standby.usageStack.totalTokens == 0
+                && standby.usageStack.costText == nil
+                && standby.runningAgentCount == 0
+                && standby.menuBarMetricsText == "Bruce",
+            "T61: 未激活时右侧预览必须处于待机态 (0 / Bruce)"
+        )
+
+        let active = WelcomeDashboardPreviewBuilder.build(
+            livePanel: emptyPanel,
+            activated: true,
+            connectedProviderIDs: [.deepseek, .kimi],
+            readyAgentIDs: ["claude-code", "codex", "antigravity"]
+        )
+        try expect(
+            active.usageStack.totalTokens > 0
+                && active.usageStack.monthly.isEmpty
+                && !active.usageTabbed.monthly.isEmpty
+                && !active.usageTabbed.heatmap.isEmpty
+                && active.runningAgentCount == 3
+                && active.menuBarMetricsText.contains("% / "),
+            "T61: 激活后级联预览须裁剪按月/热力图以控高, 单卡保留完整明细并更新菜单栏指标"
+        )
+        try expect(
+            active.subscription.sections.map(\.badgeProviderID) == ["deepseek", "kimi"],
+            "T61: Step 2 新连接的服务商必须即时反映在右侧订阅预览段"
+        )
+
+        let liveUsage = UsageHeroViewModel(
+            totalTokens: 58_000_000,
+            costText: "≈ ¥4.10",
+            breakdown: [UsageBreakdownItem(label: "输入", value: 2_000_000)],
+            days: [],
+            legend: [],
+            isLive: true,
+            heatmap: [],
+            monthly: [UsageMonthlyTotal(label: "12月", totalText: "1.2B", isCurrent: true, key: "2026-12")]
+        )
+        let livePanel = PanelViewModel(usage: liveUsage, subscription: nil, hourly: nil, diagnostics: [])
+        let livePreview = WelcomeDashboardPreviewBuilder.build(
+            livePanel: livePanel,
+            activated: true,
+            connectedProviderIDs: [],
+            readyAgentIDs: ["claude-code"]
+        )
+        try expect(
+            livePreview.usageStack.totalTokens == 58_000_000
+                && livePreview.usageStack.monthly.isEmpty
+                && livePreview.usageTabbed.monthly.count == 1,
+            "T61: 真实采集有数据时右侧预览必须优先展示真实用量"
+        )
+    }
+
+    /// T61: 方案 B 极简去噪版欢迎向导（840×540、Step 2 原地连接不断流、四主题零分支、实景看板复用）源码守卫.
+    private static func welcomeOnboardingRedesignVariantBGuards() throws {
+        let macos = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+        func source(_ rel: String) throws -> String {
+            try String(contentsOf: macos.appendingPathComponent(rel), encoding: .utf8)
+        }
+
+        let welcome = try source("Sources/BruceApp/WelcomeOnboardingView.swift")
+        let preview = try source("Sources/BruceApp/WelcomeLivePreviewCanvas.swift")
+        let inlineForm = try source("Sources/BruceApp/WelcomeInlineProviderForm.swift")
+        let settingsMetrics = try source("Sources/BruceApp/SettingsView+MenuBarMetrics.swift")
+
+        try expect(
+            welcome.contains("static let contentWidth: CGFloat = 840")
+                && welcome.contains("static let contentHeight: CGFloat = 540")
+                && welcome.contains("static let leftColumnWidth: CGFloat = 396"),
+            "T61: WelcomeWindowController 与左栏必须锁定方案 B 840×540 / 396pt 尺寸"
+        )
+        try expect(
+            welcome.contains("WelcomeLocalSourceNormalizer.normalize(")
+                && welcome.contains("WelcomeInlineProviderForm(")
+                && welcome.contains("WelcomeLivePreviewCanvas(")
+                && welcome.contains("WelcomeThemeSwatchCard(")
+                && welcome.contains("coordinator.setAppearanceMode(")
+                && !welcome.contains("onOpenProviderSettings")
+                && !welcome.contains("dualRingPreviewGauge"),
+            "T61: WelcomeOnboardingView 必须接入探针归一化、Step 2 原地配置、配色切换与右侧实景画布, 并移除旧版跳出断流与双同心环"
+        )
+        try expect(
+            preview.contains("MenuBarOrbitGauge(")
+                && preview.contains("PanelCardContainer")
+                && preview.contains("UsageHeroCard(")
+                && preview.contains("SubscriptionCard(")
+                && preview.contains("HourlyLineCard(")
+                && preview.contains("BruceResolvedTheme")
+                && settingsMetrics.contains("MenuBarOrbitGauge("),
+            "T61: 右侧活体预览必须直接复用真实 Bruce 看板组件与共享 C183 MenuBarOrbitGauge"
+        )
+        try expect(
+            inlineForm.contains("SubscriptionProviderConfigCatalog.save(")
+                && inlineForm.contains("CodexDeviceLoginProgressBox(")
+                && inlineForm.contains("GrokBotLoginProgressBox(")
+                && inlineForm.contains("SubscriptionInlineErrorView("),
+            "T61: WelcomeInlineProviderForm 必须复用共用配置目录与 OAuth/错误组件"
+        )
+        for (name, text) in [("WelcomeOnboardingView", welcome), ("WelcomeLivePreviewCanvas", preview)] {
+            for branch in ["interfaceStyle ==", "case .nothing", "case .native", "case .graphite", "case .pine"] {
+                try expect(!text.contains(branch), "T61: \(name) 不得按主题名硬编码分支 (\(branch))")
+            }
+            try expect(
+                !text.contains(".repeatForever("),
+                "T61: \(name) 严禁引入 repeatForever 装饰性无限循环动效"
+            )
+            try expect(
+                text.contains("motionSuppressed"),
+                "T61: \(name) 全部动画必须受 motionSuppressed 门控"
+            )
+        }
+        try expect(
+            welcome.contains("matchedGeometryEffect(")
+                && welcome.contains("directionalStepTransition")
+                && preview.contains("subscriptionPulse"),
+            "T61: 欢迎向导必须包含共享几何步进胶囊、定向步骤转场与右侧订阅脉冲反馈"
+        )
+        let gauge = try source("Sources/BruceApp/Views/MenuBarOrbitGauge.swift")
+        try expect(
+            gauge.contains("Animatable") && gauge.contains("var animatableData: Double"),
+            "T61: MenuBarOrbitGauge 必须支持 Animatable 轨道平滑插值"
         )
     }
 

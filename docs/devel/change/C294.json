@@ -1,0 +1,73 @@
+{
+  "$schema": "adflow-change-card-v1",
+  "id": "C294",
+  "title": "修复 macOS Agent 用量卡未选中文件夹页签底线居中贯穿图标",
+  "version": "0.21.0",
+  "created": "2026-12-26",
+  "type": "BugFix",
+  "status": "closed",
+  "branch": "fix/C294-agent-folder-tab-baseline",
+  "handoff": {
+    "base": "b3315d0a3b8c2829f79a270817e509ead3c2687b",
+    "tested": {
+      "snapshot": "bb4c64e121340b6a4755839275b373e35db7427c589478e10d2b398f1539c1ed",
+      "run_id": "local-20261226-115702",
+      "checks": "72d7c0faaa0a059b1ee0788401b3b4dbe3746ffc1d033f8eef8bc71877b27bd5",
+      "head": "ba181af1b3d547daf22ea30a5c2f3bfeced2812f"
+    },
+    "next_action": "已关闭轻量卡 C294 并生成回执，等待用户确认合入本地 main 并重新打包部署 /Applications/Bruce.app",
+    "blockers": [],
+    "unverified": [
+      "macOS Bruce.app 安装态真机目检未选中 Agent 页签底线（待授权重打包部署后核验）"
+    ],
+    "ruled_out": [],
+    "pending_decisions": [],
+    "checkpoint": {
+      "branch": "fix/C294-agent-folder-tab-baseline",
+      "head": "ba181af1b3d547daf22ea30a5c2f3bfeced2812f",
+      "snapshot": "bb4c64e121340b6a4755839275b373e35db7427c589478e10d2b398f1539c1ed"
+    }
+  },
+  "target": {},
+  "why": "macOS 仪表盘 Agent 用量卡顶栏文件夹页签的 folderTabBackground 在未选中且非悬停态时，其 ZStack(alignment: .bottom) 仅包含 1pt 高的底线，未撑满页签高度，被 .background(...) 默认垂直居中后将 1pt 横线直接绘制在未选中图标正中间。",
+  "changes": [
+    {
+      "before": "HourlyLineCard.folderTabBackground 的 ZStack(alignment: .bottom) 未指定 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)，未选中非悬停态塌缩为 1pt 高并在 38×31pt 页签内居中渲染，导致底线横穿图标中部。",
+      "after": "为 folderTabBackground 的 ZStack 添加 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)，确保无论选中、悬停还是静默态均撑满 38×31pt 页签区域，使未选中底线与选中页签脚部及右侧延展线严格齐平；并在 NativeLifecycleHarness 补充回归守卫。"
+    }
+  ],
+  "verification": {
+    "result": true,
+    "run_id": "local-20261226-115702",
+    "checks": [
+      {
+        "item": "全量测试与未选中页签贴底回归守卫",
+        "true_if": "zsh scripts/verify-local.sh 全部通过（Exit 0），含 NativeLifecycleHarness 断言 HourlyLineCard.folderTabBackground 显式撑满并贴底对齐",
+        "false_if": "存在任何构建、单测、clippy 或门禁脚本失败",
+        "evidence": "2026-12-26 在提交 ba181af1（2 代码/测试文件净改 8 行 + CHANGELOG）执行 zsh scripts/verify-local.sh 返回 Exit 0（日志 local/C294-verify-local.log，末行「Bruce 本地验证全部通过」）：Python 资产门禁、fixture 54 文件零敏感项、Windows 前端与冒烟、Rust workspace fmt/test/clippy、Swift 构建与全部 21 个 XCTest Harness（含 Native lifecycle tests passed: 35，校验 HourlyLineCard.folderTabBackground 显式撑满并贴底对齐）、变更总账一致及顶层 Node 契约单测（ℹ pass 44）全绿。",
+        "result": true
+      }
+    ]
+  },
+  "sync": {
+    "commit": "ba181af1b3d547daf22ea30a5c2f3bfeced2812f"
+  },
+  "seal": {
+    "contract": 1,
+    "status": "closed",
+    "at": "2026-12-26",
+    "rejections": 0,
+    "digest": "ab02d4fcfa103f523e5044c66a64e5df59a989a24c9a68d170db3b806aeeb946"
+  },
+  "gate": {
+    "tool": "adflow-verify",
+    "version": "1.11.0",
+    "ran_at": "2026-12-26",
+    "exit_code": 0,
+    "from_status": "in_progress",
+    "target_status": "closed",
+    "input_digest": "446bda0877f14b776c24d2f9e946378d82d6356504d056f9858170d976aa36cb",
+    "snapshot": "bb4c64e121340b6a4755839275b373e35db7427c589478e10d2b398f1539c1ed"
+  },
+  "lane": "light"
+}
