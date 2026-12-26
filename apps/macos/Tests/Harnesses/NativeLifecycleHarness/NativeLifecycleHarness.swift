@@ -2038,8 +2038,9 @@ struct NativeLifecycleHarness {
                 && card.contains("square.grid.2x2.fill")
                 && card.contains("theme.folderTabUsesTrueColor")
                 && card.contains("theme.folderTabShowsTopAccent")
-                && card.contains("roundedFilled: true"),
-            "T60: HourlyLineCard 必须采用单层纯图标相连文件夹页签并经 ThemeSpec 驱动圆角实底徽章"
+                && card.contains("roundedFilled: true")
+                && card.contains(".frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)"),
+            "T60/C294: HourlyLineCard 必须采用单层纯图标相连文件夹页签，且未选中底线须撑满页签高度并贴底对齐"
         )
         try expect(
             card.contains("tokenCompositionStrip")

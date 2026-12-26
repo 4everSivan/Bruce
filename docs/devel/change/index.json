@@ -225,6 +225,13 @@
       "branch": "redesign_settings_layout",
       "file": "docs/devel/change/C293.json",
       "topic": "PricingEngine"
+    },
+    "C294": {
+      "status": "closed",
+      "title": "修复 macOS Agent 用量卡未选中文件夹页签底线居中贯穿图标",
+      "version": "0.21.0",
+      "branch": "fix/C294-agent-folder-tab-baseline",
+      "file": "docs/devel/change/C294.json"
     }
   }
 }
