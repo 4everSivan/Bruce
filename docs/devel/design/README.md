@@ -24,9 +24,9 @@
 |---|---|---|---|---|---|
 | [00-系统总体设计.md](00-系统总体设计.md) | `SystemOverview` | `DESIGN-SYS` | 系统宏观架构全景、分层定义与功能矩阵 | 现行基线 | 2026-11-06 |
 | [01-数据采集与多模型计费引擎.md](01-数据采集与多模型计费引擎.md) | `TokenUsage` | `DESIGN-COLLECTOR` | 11 个 Agent 扫描（含 dsh zstd 与 Antigravity 双根会话源）、增量缓存、用量历史台账（T51 补充时区一致性与迁移自愈，待实施）、macOS 宿主防 `TZ` 污染（T52，待实施）、模型定价与 Token 费用核算 | 现行基线 | 2026-12-24 |
-| [02-订阅额度与凭据安全存储.md](02-订阅额度与凭据安全存储.md) | `SubscriptionQuota` | `DESIGN-SUBSCRIPTION` | 10 家 Provider 额度适配、POSIX 0600 凭据存储、原子落盘与防扰 | 现行基线 | 2026-11-06 |
-| [03-菜单栏状态与多风格原生渲染.md](03-菜单栏状态与多风格原生渲染.md) | `MenuBarIndicator` | `DESIGN-DASHBOARD` | 赛博精密环形仪表、纯图标模式、看板多主题、订阅卡并列版式与仪表盘订阅卡片长按浮出拖拽排序（T53–T54 待实施） | 现行基线 | 2026-12-24 |
-| [04-设置中心与价格校准交互.md](04-设置中心与价格校准交互.md) | `PricingEngine` | `DESIGN-SETTINGS` | 菜单栏实时预览条、全模型价格表与设置中心交互规则；2026-12-23 macOS 配置页品牌图标统一 18px 无框规格（T47 已实施）；2026-12-24 macOS 订阅额度页移除排序入口迁至仪表盘（T54 已实施；Windows 暂保留至 TD-017）；2026-12-25 macOS 手动改价退役迁移至 `design/18`（M29 待实施；Windows 暂保留至 TD-019） | 现行基线 | 2026-12-25 |
+| [02-订阅额度与凭据安全存储.md](02-订阅额度与凭据安全存储.md) | `SubscriptionQuota` | `DESIGN-SUBSCRIPTION` | 12 家 Provider 额度适配（含 Google One AI Hybrid 查额、多色图标引擎与零弹窗安全切号，M32）、Claude `A\` 图标拆分（C297）、POSIX 0600 凭据存储与设置中心 A3 分栏 | 现行基线 | 2026-12-26 |
+| [03-菜单栏状态与多风格原生渲染.md](03-菜单栏状态与多风格原生渲染.md) | `MenuBarIndicator` | `DESIGN-DASHBOARD` | 赛博精密环形仪表、看板四主题、订阅卡并列版式与长按浮出排序、Google One AI `D2-B` 同行切池 / `SW-A` 行尾切号及全局 5h 优先与单行最多 3 账号收起态（M32） | 现行基线 | 2026-12-26 |
+| [04-设置中心与价格校准交互.md](04-设置中心与价格校准交互.md) | `PricingEngine` | `DESIGN-SETTINGS` | 菜单栏实时预览条、全模型价格表与设置中心交互规则；2026-12-23 macOS 配置页品牌图标统一 18px 无框规格；2026-12-26 Claude `A\` 与 `claude-code` 菊花纹拆分（C297 三端同步）；macOS 通用页 2×2 Bento（C293） | 现行基线 | 2026-12-26 |
 | [05-Windows平台适配.md](05-Windows平台适配.md) | `WindowsCompat` | `DESIGN-WINDOWS` | Windows 托盘常驻看板（Tauri 2）、collector 单引擎双平台、Rust 视图模型与双端 fixture 对拍 | 现行基线 | 2026-11-06 |
 | [06-Agent用量分析与Token统计工作台.md](06-Agent用量分析与Token统计工作台.md) | `AgentAnalytics` | `DESIGN-ANALYTICS` | 设置中心全景工作台、时序折线分析、多源模型自动归一化合并、多 Agent 横向对比与代码仓下钻；2026-12-23 macOS 徽章规格统一 18px 无框（T47 已实施；Windows 不做） | 现行基线 | 2026-12-24 |
 | [07-软件更新.md](07-软件更新.md) | `SoftwareUpdate` | `DESIGN-UPDATE` | 应用内检查更新与自动升级：latest.json 清单契约、双端设置中心维护页更新卡（方案 B，demo 为规格基准）、macOS 自替换安装器与 Windows updater 插件 | 现行基线 | 2026-10-26 |
@@ -37,7 +37,7 @@
 | [12-开机自启动.md](12-开机自启动.md) | `LaunchAtLogin` | `DESIGN-LAUNCH-AT-LOGIN` | macOS 原生开机自启动（SMAppService API）、设置中心「通用」面板开关、首次启动向导可选联动与系统权限拦截引导 | 现行基线 | 2026-11-03 |
 | [13-官方网站.md](13-官方网站.md) | `OfficialWebsite` | `DESIGN-WEBSITE` | 官网单页落地主仓：宋体 + Times 的时装画册版式、三主题面板牌堆与设置窗口高保真重建、VERSION 注入构建、站点同步门禁与 Pages 独立发布 | 现行基线 | 2026-11-05 |
 | [14-Agent请求日志.md](14-Agent请求日志.md) | `RequestLog` | `DESIGN-REQUESTLOG` | 请求粒度用量台账：独立 SQLite、复用观测去重键、30 天明细、Bridge 查询模块；前端为侧栏分类 + 摘要条 + 表格 + 居中 Sheet；2026-12-22 补充多源计时/速度与 mac 页面刷新架构（不新增入口、仅 mac，Windows 落 future）；2026-12-23 交互修订：去重计数、Agent 行内单选图标胶囊、固定 50 条/页居中分页、macOS 配置页图标统一 18px 无框（T47 已实施；Windows 不做） | 现行基线 | 2026-12-24 |
-| [15-Antigravity接入.md](15-Antigravity接入.md) | `AntigravityUsage` | `DESIGN-ANTIGRAVITY` | 第 11 个本机源：Antigravity CLI/IDE 双根、step 合并、Token 口径、模型继承与请求日志联动（额度 P3 另议） | 现行基线 | 2026-11-19 |
+| [15-Antigravity接入.md](15-Antigravity接入.md) | `AntigravityUsage` | `DESIGN-ANTIGRAVITY` | 第 11 个本机源：Antigravity CLI/IDE 双根、step 合并、Token 口径、模型继承与请求日志联动；2026-12-26 P3 Google One AI 订阅额度与手动安全切号转入现行基线（M32，详规见 design/02 规则 22） | 现行基线 | 2026-12-26 |
 | [17-请求日志供应商与模型汇总.md](17-请求日志供应商与模型汇总.md) | `RequestLogStats` | `DESIGN-REQUESTLOG-STATS` | 请求日志页供应商/模型汇总增量基线：C053 模块拆分、schema v3 `provider_id`、单遍流式统计引擎、多源供应商提取与 mac 三页签（M23：T44–T46 已实现；Windows 落 TD-015）；2026-12-23 页面交互修订（T47 已实施；仅 macOS，Windows 不做；与 design/14 §4.2.12 同步） | 现行基线 | 2026-12-24 |
 | [18-模型计费与CodingPlan月度账单.md](18-模型计费与CodingPlan月度账单.md) | `MonthlyBilling` | `DESIGN-MONTHLY-BILLING` | 模型计费架构重构：声明式 `config/coding-plans.json` 与三表正交扩展契约、独立 `billing-ledger-v1.sqlite`（通用余额差分/充值识别/历史月快照）、Bridge `module="billing"` 聚合、退役 macOS 手动改价、1 厂商 1 行多账号汇总、方案 1 极简取消计费与三页签全高铺满工作台（M29：T56–T59 待实施；Windows 落 TD-019） | 现行基线 | 2026-12-25 |
 
@@ -45,7 +45,7 @@
 
 | 文档 | 对应 Topic | 文档 ID | 来源 | 状态 | 最后更新 |
 |---|---|---|---|---|---|
-| [16-Antigravity-Manager调研.md](16-Antigravity-Manager调研.md) | `AntigravityManagerQuota` | `RESEARCH-ANTIGRAVITY-MANAGER` | 外部开源项目 Antigravity-Manager v5.0.6 源码静态调研 | 草稿 | 2026-12-16 |
+| [16-Antigravity-Manager调研.md](16-Antigravity-Manager调研.md) | `AntigravityManagerQuota` | `RESEARCH-ANTIGRAVITY-MANAGER` | 外部开源项目 Antigravity-Manager v5.0.6/v5.0.8 与 cc-switch 源码静态调研（核心方案已转入 M32） | 草稿 | 2026-12-26 |
 
 新方向于此登记后由人机协同推进评审并转入现行基线。
 
