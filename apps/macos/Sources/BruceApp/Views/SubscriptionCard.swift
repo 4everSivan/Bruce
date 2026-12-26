@@ -41,6 +41,12 @@ struct SubscriptionCard: View {
     var isOuterReorderActive: Bool = false
     /// C295: 今日真实消费信号（当日额度增量 + 当日本机关联 Agent/模型 Token），供收起态动态选卡排除今日未用服务.
     var todayActivity: SubscriptionCardPolicy.TodayActivity = .empty
+    /// T64: 各支持切号 Provider 的当前本机活跃 accountID (`providerRawValue -> accountID`).
+    var activeAccountIDs: [String: String] = [:]
+    /// T64: 正在切换中的 accountID (`providerRawValue -> accountID`).
+    var switchingAccountIDs: [String: String] = [:]
+    /// T64 SW-A: 展开态非活跃账号行尾 ⇄ 切换回调.
+    var onSwitchAccount: ((SubscriptionProviderID, String) -> Void)? = nil
 
     @Environment(\.theme) private var theme
     @Environment(\.motionSuppressed) private var motionSuppressed
@@ -52,6 +58,8 @@ struct SubscriptionCard: View {
     @State private var expandedBodyHeight: CGFloat = 0
     /// T54: 多账号展开态由卡片统一持有, 浮出副本可读取一致状态.
     @State private var expandedSectionIDs: Set<String>? = nil
+    /// T64 D2-B: 双池选中态由卡片统一持有, 保证浮出副本与收起/展开切池一致.
+    @State private var selectedPools: [String: String] = [:]
     /// C283: 由各 provider 段上报的实时悬停 ID (含单段卡片及鼠标移入刷新按钮期间, 防高亮闪烁).
     @State private var hoveredSectionID: String? = nil
 
@@ -188,11 +196,15 @@ struct SubscriptionCard: View {
                     panelVisible: panelVisible,
                     initiallyExpanded: false,
                     expandedBinding: expandedBinding(for: section.id),
+                    selectedPoolBinding: selectedPoolBinding(for: section.id),
                     isDraggingAny: isOuterReorderActive,
                     isFloatingPreview: false,
                     isExternallyHovered: false,
                     isHoverEnabled: false,
-                    onHoverChange: { _ in }
+                    onHoverChange: { _ in },
+                    activeAccountID: activeAccountIDs[section.badgeProviderID],
+                    switchingAccountID: switchingAccountIDs[section.badgeProviderID],
+                    onSwitchAccount: switchAccountHandler(for: section)
                 )
             }
         }
@@ -503,11 +515,15 @@ struct SubscriptionCard: View {
             panelVisible: panelVisible,
             initiallyExpanded: false,
             expandedBinding: expandedBinding,
+            selectedPoolBinding: selectedPoolBinding(for: section.id),
             isDraggingAny: isDraggingAny,
             isFloatingPreview: false,
             isExternallyHovered: isExternallyHovered,
             isHoverEnabled: isHoverEnabled,
-            onHoverChange: onHoverChange
+            onHoverChange: onHoverChange,
+            activeAccountID: activeAccountIDs[section.badgeProviderID],
+            switchingAccountID: switchingAccountIDs[section.badgeProviderID],
+            onSwitchAccount: switchAccountHandler(for: section)
         )
     }
 
@@ -624,11 +640,36 @@ struct SubscriptionCard: View {
                 panelVisible: panelVisible,
                 initiallyExpanded: false,
                 expandedBinding: .constant(effectiveExpandedSectionIDs.contains(id)),
+                selectedPoolBinding: .constant(selectedPools[id] ?? "gemini"),
                 isDraggingAny: true,
                 isFloatingPreview: true,
-                isHoverEnabled: false
+                isHoverEnabled: false,
+                activeAccountID: activeAccountIDs[section.badgeProviderID],
+                switchingAccountID: switchingAccountIDs[section.badgeProviderID]
             )
         )
+    }
+
+    private func selectedPoolBinding(for id: String) -> Binding<String> {
+        Binding(
+            get: { selectedPools[id] ?? "gemini" },
+            set: { selectedPools[id] = $0 }
+        )
+    }
+
+    private func switchAccountHandler(
+        for section: SubscriptionProviderSection
+    ) -> ((String) -> Void)? {
+        guard let onSwitchAccount,
+              let provider = SubscriptionRefreshControlPolicy.providerID(
+                  forSectionID: section.id
+              ),
+              provider == .googleOne else {
+            return nil
+        }
+        return { accountID in
+            onSwitchAccount(provider, accountID)
+        }
     }
 
     /// 解析 section 的刷新按钮呈现与动作; 未知 Provider 或缺呈现状态时

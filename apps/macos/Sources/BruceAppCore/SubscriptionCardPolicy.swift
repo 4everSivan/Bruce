@@ -6,8 +6,8 @@ import Foundation
 /// 订阅用量卡的展示判定 (design/03 规则 32 · T49): 额度排布、账号摘要、失败分级与多服务合并.
 /// 全部为纯函数; 视图只取结果排版, 不自行解读状态码.
 package enum SubscriptionCardPolicy: Sendable {
-    /// 多账号收起态最多展示的账号数 (两行两列).
-    package static let digestLimit = 4
+    /// 多账号收起态最多展示的账号数 (T64: 单行最多 3 个账号, 对齐 C283 5h/周/月单行三列规范).
+    package static let digestLimit = 3
     /// 纵向级联订阅用量卡收起态最多展示的服务数 (design/03 规则 32 · C295 方案 A).
     package static let collapsedSectionLimit = 2
     /// 纵向级联订阅卡收起态标题行右侧最多堆叠展示的折叠服务微缩徽章数，超出后以 `+N` 汇总.
@@ -489,25 +489,198 @@ package enum SubscriptionCardPolicy: Sendable {
         return trimmed
     }
 
-    // MARK: 多账号摘要
+    /// T64: 三列紧凑多账号收起态的极简窗口后缀 (`5h` / `周` / `月`), 避免账号名被挤压截断.
+    package static func compactDigestWindowSuffix(_ label: String) -> String {
+        let trimmed = label.trimmingCharacters(in: .whitespaces)
+        if trimmed == "每 5 小时" || trimmed == "每5小时" || trimmed == "5小时" || trimmed == "5 小时" {
+            return "5h"
+        }
+        if trimmed == "每周" || trimmed == "7 天" || trimmed == "7天" {
+            return "周"
+        }
+        if trimmed == "每月" || trimmed == "30 天" || trimmed == "30天" {
+            return "月"
+        }
+        return compactWindowLabel(trimmed)
+    }
 
-    /// 收起态的一格: 账号与其用量最高的窗口 (无窗口时为 nil).
+    // MARK: 双池分组 (T64: Google One AI D2-B 仅 Gemini / Claude & GPT 2 池)
+
+    /// 规范池序: 仅允许 `gemini` 与 `third_party`, 绝不虚构第 3 池.
+    package static let canonicalDualPoolOrder: [String] = ["gemini", "third_party"]
+
+    /// 返回段内出现的真实双池列表 (按规范顺序); 无双池语义返回空.
+    package static func availablePools(in section: SubscriptionProviderSection) -> [String] {
+        let allWindows = section.isMultiAccount
+            ? section.accounts.flatMap(\.windows)
+            : section.windows
+        let present = Set(allWindows.compactMap(\.pool))
+        let ordered = canonicalDualPoolOrder.filter { present.contains($0) }
+        if ordered.count >= 2 {
+            return ordered
+        }
+        if section.badgeProviderID == "googleOne" && !ordered.isEmpty {
+            return canonicalDualPoolOrder
+        }
+        return []
+    }
+
+    /// 过滤指定池的窗口; 若窗口本身无 pool 标签则原样透传.
+    package static func filteringPool(
+        _ pool: String?,
+        in windows: [SubscriptionWindowRow]
+    ) -> [SubscriptionWindowRow] {
+        guard let pool, windows.contains(where: { $0.pool != nil }) else {
+            return windows
+        }
+        return windows.filter { $0.pool == pool }
+    }
+
+    // MARK: 多账号摘要 (T64: 全局 5h 优先 + 活跃置顶 + 单行最多 3 账号)
+
+    /// 从 Collector service ID (如 `google_one_abc123`) 提取纯 accountID.
+    package static func rawAccountID(fromServiceID serviceID: String, providerID: String) -> String {
+        let prefixes: [String]
+        switch providerID {
+        case "googleOne", "google_one", "google-one":
+            prefixes = ["google_one_", "googleOne_", "google-one_"]
+        case "grokBot", "grok-bot":
+            prefixes = ["grokbot_", "grok_bot_"]
+        case "opencodeGo", "opencode-go":
+            prefixes = ["opencode_go_"]
+        default:
+            prefixes = ["\(providerID)_"]
+        }
+        for prefix in prefixes where serviceID.hasPrefix(prefix) {
+            return String(serviceID.dropFirst(prefix.count))
+        }
+        return serviceID
+    }
+
+    /// 判定账号是否为当前活跃账号 (优先运行期 `activeAccountID`, 回退 `account.isActive`).
+    package static func isActiveAccount(
+        _ account: CodexAccountViewModel,
+        activeAccountID: String?,
+        providerID: String = "googleOne"
+    ) -> Bool {
+        if let activeAccountID, !activeAccountID.isEmpty {
+            let raw = rawAccountID(fromServiceID: account.id, providerID: providerID)
+            return raw.caseInsensitiveCompare(activeAccountID) == .orderedSame
+                || account.id.caseInsensitiveCompare(activeAccountID) == .orderedSame
+        }
+        return account.isActive
+    }
+
+    /// 账号排序: 当前活跃账号恒定置顶第 1 位, 其余账号保持原相对顺序 (T64 SW-A / S2 同口径).
+    package static func orderedAccounts(
+        _ accounts: [CodexAccountViewModel],
+        activeAccountID: String? = nil,
+        providerID: String = "googleOne"
+    ) -> [CodexAccountViewModel] {
+        let active = accounts.filter {
+            isActiveAccount($0, activeAccountID: activeAccountID, providerID: providerID)
+        }
+        guard !active.isEmpty else { return accounts }
+        let rest = accounts.filter {
+            !isActiveAccount($0, activeAccountID: activeAccountID, providerID: providerID)
+        }
+        return active + rest
+    }
+
+    /// 全局多账号收起态窗口裁决 (design/03 规则 32 · T64):
+    /// - 周限已用完 (`>= 100%`) 时优先展示周限;
+    /// - 否则若存在 5h 窗口且未用完 (`< 100%`) 优先展示 5h;
+    /// - 若 5h 已用完 (`>= 100%`) 且存在周限, 切换展示周限;
+    /// - 无 5h/周限组合的服务回退到用量最高的峰值窗口.
+    package static func preferredDigestWindow(
+        for windows: [SubscriptionWindowRow]
+    ) -> SubscriptionWindowRow? {
+        guard !windows.isEmpty else { return nil }
+        let fiveHour = windows.first(where: isFiveHourWindow)
+        let weekly = windows.first(where: isWeeklyWindow)
+
+        if let weekly, weekly.usedPercent >= 100.0 {
+            return weekly
+        }
+        if let fiveHour {
+            if fiveHour.usedPercent < 100.0 {
+                return fiveHour
+            }
+            return weekly ?? fiveHour
+        }
+        return windows.max { $0.usedPercent < $1.usedPercent }
+    }
+
+    private static func isFiveHourWindow(_ row: SubscriptionWindowRow) -> Bool {
+        guard !row.ownRow else { return false }
+        if let minutes = row.windowMinutes {
+            return minutes == 300
+        }
+        let trimmed = row.label.trimmingCharacters(in: .whitespaces).lowercased()
+        return trimmed == "每 5 小时" || trimmed == "每5小时" || trimmed == "5小时" || trimmed == "5 小时" || trimmed == "5h"
+    }
+
+    private static func isWeeklyWindow(_ row: SubscriptionWindowRow) -> Bool {
+        guard !row.ownRow else { return false }
+        if let minutes = row.windowMinutes {
+            return minutes == 10_080
+        }
+        let trimmed = row.label.trimmingCharacters(in: .whitespaces).lowercased()
+        return trimmed == "每周" || trimmed == "7 天" || trimmed == "7天" || trimmed == "weekly"
+    }
+
+    /// 收起态的一格: 账号与其按 T64 规则选出的摘要窗口 (无窗口时为 nil).
     package struct AccountDigest: Equatable, Sendable, Identifiable {
         package let account: CodexAccountViewModel
         package let peak: SubscriptionWindowRow?
+        package let isActive: Bool
         package var id: String { account.id }
+
+        package init(
+            account: CodexAccountViewModel,
+            peak: SubscriptionWindowRow?,
+            isActive: Bool = false
+        ) {
+            self.account = account
+            self.peak = peak
+            self.isActive = isActive
+        }
     }
 
-    /// 每个账号取用量最高的窗口; 超过 `digestLimit` 个账号时只留用量最高的几个, 原顺序不变.
-    package static func accountDigest(_ accounts: [CodexAccountViewModel]) -> [AccountDigest] {
-        let all = accounts.map { account in
-            AccountDigest(
+    /// 全局多账号收起态摘要 (T64):
+    /// 1. 活跃账号恒定排第 1 位且永不被 `digestLimit` (= 3) 裁切;
+    /// 2. 窗口遵循 `preferredDigestWindow`（5h 未用完优先 5h，用完或周限 100% 切周限）;
+    /// 3. 超过 3 个账号时仅保留 3 个 (单行三列), 第 4 个及以后仅展开态可见.
+    package static func accountDigest(
+        _ accounts: [CodexAccountViewModel],
+        activeAccountID: String? = nil,
+        providerID: String = "googleOne",
+        pool: String? = nil
+    ) -> [AccountDigest] {
+        let ordered = orderedAccounts(accounts, activeAccountID: activeAccountID, providerID: providerID)
+        let all = ordered.map { account in
+            let scopedWindows = filteringPool(pool, in: account.windows)
+            let active = isActiveAccount(account, activeAccountID: activeAccountID, providerID: providerID)
+            return AccountDigest(
                 account: account,
-                peak: account.windows.max { $0.usedPercent < $1.usedPercent }
+                peak: preferredDigestWindow(for: scopedWindows),
+                isActive: active
             )
         }
         guard all.count > digestLimit else { return all }
-        // 用量相同时按原顺序取前者, 避免两次刷新之间展示的账号来回跳.
+
+        // 若首位为活跃账号, 锁定首位, 其余槽位从非活跃账号按摘要用量挑前 (digestLimit - 1) 个并维持相对顺序.
+        if all[0].isActive {
+            let tail = Array(all.dropFirst())
+            let keptTailOffsets = tail.enumerated().sorted { lhs, rhs in
+                let left = lhs.element.peak?.usedPercent ?? -1
+                let right = rhs.element.peak?.usedPercent ?? -1
+                return left == right ? lhs.offset < rhs.offset : left > right
+            }.prefix(digestLimit - 1).map(\.offset).sorted()
+            return [all[0]] + keptTailOffsets.map { tail[$0] }
+        }
+
+        // 无活跃语义的多账号服务: 留用量最高的 3 个并保持原相对顺序, 同值取靠前者.
         let kept = all.enumerated().sorted { lhs, rhs in
             let left = lhs.element.peak?.usedPercent ?? -1
             let right = rhs.element.peak?.usedPercent ?? -1

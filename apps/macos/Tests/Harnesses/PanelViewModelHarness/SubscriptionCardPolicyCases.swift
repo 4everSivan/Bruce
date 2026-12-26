@@ -14,8 +14,9 @@ enum SubscriptionCardPolicyCases {
     static func run() throws {
         try windowsPairUpAndKeepOwnRows()
         try collapsedSelectionPrioritizesActiveConsumptionAndRestoresHiddenOrder()
-        try digestKeepsTightestWindowPerAccount()
-        try digestKeepsFourBusiestAccountsInOrder()
+        try digestPrefersFiveHourUnlessExhaustedOrWeeklyFull()
+        try digestKeepsThreeAccountsMaxAndLocksActiveFirst()
+        try dualPoolFilteringAndCompactLabels()
         try fullyDownSeparatesPartialFailure()
         try accountReasonsAppearOnlyWhenUseful()
         try sharedOutageNeedsThreeAndMajority()
@@ -29,24 +30,26 @@ enum SubscriptionCardPolicyCases {
         _ label: String,
         _ percent: Double,
         ownRow: Bool = false,
-        minutes: Int? = nil
+        minutes: Int? = nil,
+        pool: String? = nil
     ) -> SubscriptionWindowRow {
         SubscriptionWindowRow(
             label: label,
             usedPercent: percent,
             resetText: "",
             ownRow: ownRow,
-            windowMinutes: minutes
+            windowMinutes: minutes,
+            pool: pool
         )
     }
 
     private static func account(
         _ id: String, _ windows: [SubscriptionWindowRow] = [], status: String = "ok",
-        note: String? = nil, time: String? = nil, at: Date? = nil
+        note: String? = nil, time: String? = nil, at: Date? = nil, isActive: Bool = false
     ) -> CodexAccountViewModel {
         CodexAccountViewModel(
             id: id, name: id, plan: nil, status: status, note: note, windows: windows,
-            lastSuccessText: time, lastSuccessAt: at
+            lastSuccessText: time, lastSuccessAt: at, isActive: isActive
         )
     }
 
@@ -386,32 +389,97 @@ enum SubscriptionCardPolicyCases {
         )
     }
 
-    private static func digestKeepsTightestWindowPerAccount() throws {
+    /// T64: 全局多账号收起态窗口裁决 — 5h 未用完优先 5h（即使周限更高），5h==100% 或周限==100% 切周限，无 5h 退回峰值.
+    private static func digestPrefersFiveHourUnlessExhaustedOrWeeklyFull() throws {
         let digest = SubscriptionCardPolicy.accountDigest([
-            account("a", [window("每 5 小时", 12), window("每周", 80)]),
-            account("b", [window("每 5 小时", 90), window("每周", 10)]),
-            account("c"),
+            // 5h 12% < 100%, 周限 80% < 100% -> 仍优先 5h
+            account("prefer5h", [window("每 5 小时", 12, minutes: 300), window("每周", 80, minutes: 10_080)]),
+            // 5h 100% 已用完 -> 切周限
+            account("exhausted5h", [window("每 5 小时", 100, minutes: 300), window("每周", 42, minutes: 10_080)]),
+            // 周限 100% 已用完 -> 即使 5h 只有 10% 也切周限
+            account("exhaustedWeek", [window("每 5 小时", 10, minutes: 300), window("每周", 100, minutes: 10_080)]),
         ])
-        try expect(digest.map(\.account.id) == ["a", "b", "c"], "账号顺序应保持不变")
+        try expect(digest.map(\.account.id) == ["prefer5h", "exhausted5h", "exhaustedWeek"], "3 账号顺序不变")
         try expect(
-            digest.map(\.peak?.label) == ["每周", "每 5 小时", nil],
-            "每个账号应取用量最高的窗口, 无窗口为 nil: \(digest.map(\.peak?.label))"
+            digest.map(\.peak?.label) == ["每 5 小时", "每周", "每周"],
+            "5h 未用完须优先 5h，5h 或周限用完须切周限: \(digest.map(\.peak?.label))"
+        )
+
+        // 无 5h/周组合的服务退回峰值窗口, 无窗口为 nil
+        let fallback = SubscriptionCardPolicy.accountDigest([
+            account("monthly", [window("每月", 35, minutes: 43_200), window("加油包", 75)]),
+            account("empty"),
+        ])
+        try expect(
+            fallback.map(\.peak?.label) == ["加油包", nil],
+            "无 5h/周组合须退回峰值窗口, 无窗口为 nil: \(fallback.map(\.peak?.label))"
         )
     }
 
-    private static func digestKeepsFourBusiestAccountsInOrder() throws {
+    /// T64: 单行最多 3 个账号 (`digestLimit == 3`), 活跃账号恒定第 1 位永不被裁切, 第 4 个及以后仅展开可见.
+    private static func digestKeepsThreeAccountsMaxAndLocksActiveFirst() throws {
+        try expect(SubscriptionCardPolicy.digestLimit == 3, "全局多账号收起上限必须为 3 (单行三列)")
+
         let percents: [Double] = [10, 90, 30, 30, 70, 30]
         let accounts = percents.enumerated().map { account("a\($0.offset)", [window("每周", $0.element)]) }
         try expect(
-            SubscriptionCardPolicy.accountDigest(accounts).map(\.account.id) == ["a1", "a2", "a3", "a4"],
-            "应留用量最高的 4 个且保持原顺序, 同值取靠前的"
+            SubscriptionCardPolicy.accountDigest(accounts).map(\.account.id) == ["a1", "a2", "a4"],
+            "无活跃语义时应留用量最高的 3 个且保持原顺序, 同值取靠前者: \(SubscriptionCardPolicy.accountDigest(accounts).map(\.account.id))"
         )
         try expect(
-            SubscriptionCardPolicy.accountDigest(Array(accounts.prefix(4))).count == 4,
-            "恰好 4 个账号不应删减"
+            SubscriptionCardPolicy.accountDigest(Array(accounts.prefix(3))).count == 3,
+            "恰好 3 个账号不应删减"
         )
-        let withEmpty = SubscriptionCardPolicy.accountDigest([account("none")] + accounts.prefix(4))
+        let withEmpty = SubscriptionCardPolicy.accountDigest([account("none")] + accounts.prefix(3))
         try expect(!withEmpty.contains { $0.account.id == "none" }, "无窗口的账号应最先让位")
+
+        // 活跃账号在第 4 位且用量最低 (0%)，收起态必须置顶第 1 位且不被 3 账号上限裁切
+        let googleAccounts = [
+            account("google_one_a1", [window("每 5 小时", 85, minutes: 300, pool: "gemini")]),
+            account("google_one_a2", [window("每 5 小时", 60, minutes: 300, pool: "gemini")]),
+            account("google_one_a3", [window("每 5 小时", 40, minutes: 300, pool: "gemini")]),
+            account("google_one_a4", [window("每 5 小时", 0, minutes: 300, pool: "gemini")]),
+        ]
+        let activeDigest = SubscriptionCardPolicy.accountDigest(
+            googleAccounts,
+            activeAccountID: "a4",
+            providerID: "googleOne",
+            pool: "gemini"
+        )
+        try expect(
+            activeDigest.map(\.account.id) == ["google_one_a4", "google_one_a1", "google_one_a2"],
+            "活跃账号必须锁定第 1 位不被裁切，其余 2 槽取最忙账号: \(activeDigest.map(\.account.id))"
+        )
+        try expect(
+            activeDigest[0].isActive && !activeDigest[1].isActive && !activeDigest[2].isActive,
+            "仅首位活跃账号标记 isActive"
+        )
+    }
+
+    /// T64: Google One AI 双池分组过滤与三列紧凑后缀校验.
+    private static func dualPoolFilteringAndCompactLabels() throws {
+        let dualWindows = [
+            window("每 5 小时", 85, minutes: 300, pool: "gemini"),
+            window("每周", 95, minutes: 10_080, pool: "gemini"),
+            window("每 5 小时", 0, minutes: 300, pool: "third_party"),
+            window("每周", 20, minutes: 10_080, pool: "third_party"),
+        ]
+        let sec = section("google_one_abc", windows: dualWindows)
+        try expect(
+            SubscriptionCardPolicy.availablePools(in: sec) == ["gemini", "third_party"],
+            "Google One AI 仅应暴露 gemini 与 third_party 2 个真实池"
+        )
+        try expect(
+            SubscriptionCardPolicy.filteringPool("gemini", in: dualWindows).map(\.usedPercent) == [85, 95],
+            "gemini 池过滤须精确返回 Gemini 窗口"
+        )
+        try expect(
+            SubscriptionCardPolicy.filteringPool("third_party", in: dualWindows).map(\.usedPercent) == [0, 20],
+            "third_party 池过滤须精确返回 Claude & GPT 窗口"
+        )
+        try expect(SubscriptionCardPolicy.compactDigestWindowSuffix("每 5 小时") == "5h", "紧凑后缀 5h")
+        try expect(SubscriptionCardPolicy.compactDigestWindowSuffix("每周") == "周", "紧凑后缀 周")
+        try expect(SubscriptionCardPolicy.compactDigestWindowSuffix("每月") == "月", "紧凑后缀 月")
     }
 
     private static func fullyDownSeparatesPartialFailure() throws {

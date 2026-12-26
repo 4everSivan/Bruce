@@ -30,6 +30,12 @@ struct SubscriptionProviderSectionView: View {
     var isHoverEnabled: Bool = true
     /// C283: 向外层卡片同步本段悬停状态，联动隐去相邻分隔线与维持悬停底色.
     var onHoverChange: (Bool) -> Void = { _ in }
+    /// T64: 当前本机活跃账号 ID (用于置顶第 1 位 + 5pt 绿点标识).
+    var activeAccountID: String? = nil
+    /// T64: 正在切换中的账号 ID (行尾 ⇄ 显示轻量进度态).
+    var switchingAccountID: String? = nil
+    /// T64 SW-A: 展开态非活跃账号行尾 ⇄ 切换回调 (参数为纯 accountID).
+    var onSwitchAccount: ((String) -> Void)? = nil
 
     @Environment(\.theme) private var theme
     @Environment(\.motionSuppressed) private var motionSuppressed
@@ -40,6 +46,9 @@ struct SubscriptionProviderSectionView: View {
     /// T54: 多账号展开态可由外层持有 (仪表盘订阅卡可据此渲染一致的浮出副本);
     /// nil 时退回内部 `@State`.
     private let expandedBinding: Binding<Bool>?
+    /// T64 D2-B: 双池选中态 (`"gemini"` / `"third_party"`), 支持外层绑定保持浮出副本一致.
+    @State private var localSelectedPool: String = "gemini"
+    private let selectedPoolBinding: Binding<String>?
     /// 展开态账号列表的自然高度 (C148).
     @State private var accountsHeight: CGFloat = 0
     /// 收起态账号摘要的自然高度 (C148).
@@ -54,11 +63,15 @@ struct SubscriptionProviderSectionView: View {
         panelVisible: Bool = true,
         initiallyExpanded: Bool = false,
         expandedBinding: Binding<Bool>? = nil,
+        selectedPoolBinding: Binding<String>? = nil,
         isDraggingAny: Bool = false,
         isFloatingPreview: Bool = false,
         isExternallyHovered: Bool = false,
         isHoverEnabled: Bool = true,
-        onHoverChange: @escaping (Bool) -> Void = { _ in }
+        onHoverChange: @escaping (Bool) -> Void = { _ in },
+        activeAccountID: String? = nil,
+        switchingAccountID: String? = nil,
+        onSwitchAccount: ((String) -> Void)? = nil
     ) {
         self.section = section
         self.isFirst = isFirst
@@ -67,15 +80,44 @@ struct SubscriptionProviderSectionView: View {
         self.onOpenSettings = onOpenSettings
         self.panelVisible = panelVisible
         self.expandedBinding = expandedBinding
+        self.selectedPoolBinding = selectedPoolBinding
         self.isDraggingAny = isDraggingAny
         self.isFloatingPreview = isFloatingPreview
         self.isExternallyHovered = isExternallyHovered
         self.isHoverEnabled = isHoverEnabled
         self.onHoverChange = onHoverChange
+        self.activeAccountID = activeAccountID
+        self.switchingAccountID = switchingAccountID
+        self.onSwitchAccount = onSwitchAccount
         _expanded = State(initialValue: initiallyExpanded)
     }
 
     // MARK: 派生状态
+
+    private var availablePools: [String] {
+        SubscriptionCardPolicy.availablePools(in: section)
+    }
+
+    private var hasDualPools: Bool {
+        availablePools.count >= 2
+    }
+
+    private var selectedPool: String {
+        let raw = selectedPoolBinding?.wrappedValue ?? localSelectedPool
+        return availablePools.contains(raw) ? raw : (availablePools.first ?? "gemini")
+    }
+
+    private func selectPool(_ pool: String) {
+        if let selectedPoolBinding {
+            selectedPoolBinding.wrappedValue = pool
+        } else {
+            localSelectedPool = pool
+        }
+    }
+
+    private var activePoolFilter: String? {
+        hasDualPools ? selectedPool : nil
+    }
 
     private var isExpanded: Bool {
         expandedBinding?.wrappedValue ?? expanded
@@ -241,14 +283,25 @@ struct SubscriptionProviderSectionView: View {
                     .lineLimit(1)
             }
             Spacer(minLength: 6)
-            // C224 / T49 / C283: 未悬停且未刷新时刷新按钮宽度收为 0，旧数据时间直接右齐量条右缘.
+            // C224 / T49 / C283 / T64 D2-B:
+            // 1) 未悬停且未刷新时刷新按钮宽 0pt 且间距 0pt，[✦ | A\] 切池器紧贴最右缘；
+            // 2) 悬停或刷新中时刷新按钮在最右侧 0.16s 平滑滑出，自然左推切池器，展开/切池零抖动。
             HStack(spacing: 0) {
                 if let text = lastSuccessText {
                     LastSuccessLabel(text: text)
                 }
+                if hasDualPools {
+                    DualPoolIconSwitcher(
+                        selectedPool: selectedPool,
+                        isHoverEnabled: isHoverEnabled,
+                        onSelect: selectPool
+                    )
+                    .padding(.leading, lastSuccessText != nil ? 6 : 0)
+                }
                 if let refreshControl {
                     let showsRefresh = showsRefreshSlot(for: refreshControl)
-                    let leadingGap: CGFloat = (showsRefresh && lastSuccessText != nil) ? 6 : 0
+                    let hasPreceding = lastSuccessText != nil || hasDualPools
+                    let leadingGap: CGFloat = (showsRefresh && hasPreceding) ? 6 : 0
                     ProviderRefreshButton(
                         presentation: refreshControl.presentation,
                         action: refreshControl.action,
@@ -268,7 +321,7 @@ struct SubscriptionProviderSectionView: View {
                 }
             }
         }
-        .frame(minHeight: 16)
+        .frame(height: 16)
     }
 
     @ViewBuilder
@@ -311,7 +364,7 @@ struct SubscriptionProviderSectionView: View {
             BalanceColumns(section: section)
         } else {
             WindowGrid(
-                windows: section.windows,
+                windows: SubscriptionCardPolicy.filteringPool(activePoolFilter, in: section.windows),
                 soleSpansFullWidth: true,
                 isStale: section.lastSuccessText != nil,
                 panelVisible: panelVisible
@@ -319,23 +372,28 @@ struct SubscriptionProviderSectionView: View {
         }
     }
 
-    // C148: 两种状态的正文都保持自然高度, 容器高度只跟当前状态走一个数值,
-    // 由 `.animation(value: isExpanded)` 插值 —— 展开与收起都是单向行程.
+    // C148 / T64: 两种状态的正文都保持自然高度, 容器高度只跟当前状态走一个数值,
+    // 由 `.animation(value: isExpanded)` 插值 —— 展开与收起都是单向行程, 顶栏零抖动.
     private var multiAccountContent: some View {
-        ZStack(alignment: .top) {
+        let digests = SubscriptionCardPolicy.accountDigest(
+            section.accounts,
+            activeAccountID: activeAccountID,
+            providerID: section.badgeProviderID,
+            pool: activePoolFilter
+        )
+        return ZStack(alignment: .top) {
             if isExpanded {
                 accountRows
                     .padding(.top, 3)
                     .readingNaturalHeight(into: $accountsHeight)
                     .transition(.opacity.animation(motionSuppressed ? nil : .easeOut(duration: 0.20)))
             } else {
-                CellGrid(items: SubscriptionCardPolicy.accountDigest(section.accounts)) { item in
-                    AccountDigestCell(
-                        digest: item,
-                        marksFailure: !isFullyDown,
-                        panelVisible: panelVisible
-                    )
-                }
+                AccountDigestRow(
+                    digests: digests,
+                    marksFailure: !isFullyDown,
+                    panelVisible: panelVisible,
+                    pool: activePoolFilter
+                )
                 .readingNaturalHeight(into: $digestHeight)
                 .transition(.opacity.animation(motionSuppressed ? nil : .easeOut(duration: 0.20)))
             }
@@ -348,19 +406,42 @@ struct SubscriptionProviderSectionView: View {
         .animation(motionSuppressed ? nil : DashboardMotionTiming.contentResizeCurve, value: isExpanded)
     }
 
-    /// 展开态: 账号平铺成行, 与单账号段同列宽; 只有部分账号失败时才逐行染色.
+    /// 展开态: 活跃账号恒定第 1 位, 账号平铺成行, 与单账号段同列宽; SW-A 非活跃行尾呈 ⇄ 切号.
     private var accountRows: some View {
+        let ordered = SubscriptionCardPolicy.orderedAccounts(
+            section.accounts,
+            activeAccountID: activeAccountID,
+            providerID: section.badgeProviderID
+        )
         let reasonIDs = isInSharedOutage
             ? []
             : SubscriptionCardPolicy.accountIDsShowingReason(in: section)
         let tintedIDs = isFullyDown
             ? []
-            : Set(section.accounts.filter(SubscriptionCardPolicy.isFailed).map(\.id))
+            : Set(ordered.filter(SubscriptionCardPolicy.isFailed).map(\.id))
         return VStack(alignment: .leading, spacing: 0) {
-            ForEach(Array(section.accounts.enumerated()), id: \.element.id) { index, account in
+            ForEach(Array(ordered.enumerated()), id: \.element.id) { index, account in
                 let isTintedRow = tintedIDs.contains(account.id)
-                let followsTintedRow = index > 0 && tintedIDs.contains(section.accounts[index - 1].id)
-                let isLast = index == section.accounts.count - 1
+                let followsTintedRow = index > 0 && tintedIDs.contains(ordered[index - 1].id)
+                let isLast = index == ordered.count - 1
+                let isActive = SubscriptionCardPolicy.isActiveAccount(
+                    account,
+                    activeAccountID: activeAccountID,
+                    providerID: section.badgeProviderID
+                )
+                let rawID = SubscriptionCardPolicy.rawAccountID(
+                    fromServiceID: account.id,
+                    providerID: section.badgeProviderID
+                )
+                let isSwitching = switchingAccountID.map {
+                    $0.caseInsensitiveCompare(rawID) == .orderedSame
+                } ?? false
+                let anySwitching = switchingAccountID != nil
+                let filteredWindows = SubscriptionCardPolicy.filteringPool(
+                    activePoolFilter,
+                    in: account.windows
+                )
+
                 // 每个账号上方一条细线, 与服务名分层; 染色行自带边界, 相邻细线隐去.
                 Rectangle()
                     .fill(theme.border)
@@ -368,10 +449,16 @@ struct SubscriptionProviderSectionView: View {
                     .opacity(isTintedRow || followsTintedRow ? 0 : 1)
                 AccountRow(
                     account: account,
+                    windows: filteredWindows,
+                    isActive: isActive,
                     isTinted: isTintedRow,
                     reason: reasonIDs.contains(account.id)
                         ? SubscriptionCardPolicy.failureReason(for: account)
                         : nil,
+                    isSwitching: isSwitching,
+                    isSwitchDisabled: anySwitching,
+                    isHoverEnabled: isHoverEnabled,
+                    onSwitch: (!isActive && onSwitchAccount != nil) ? { onSwitchAccount?(rawID) } : nil,
                     panelVisible: panelVisible
                 )
                 .padding(.top, isTintedRow ? 1 : 7)
@@ -475,33 +562,147 @@ private struct LastSuccessLabel: View {
     }
 }
 
-// MARK: - 额度网格
+// MARK: - D2-B 双池图标切池器 (T64: 16pt 锁高, Gemini ✦ / Claude & GPT A\)
 
-/// 两列网格: 末行只有一项时右格留空, 所有格子里的量条等长可比.
-private struct CellGrid<Item: Identifiable, Cell: View>: View {
-    let items: [Item]
-    @ViewBuilder let cell: (Item) -> Cell
+private struct DualPoolIconSwitcher: View {
+    let selectedPool: String
+    let isHoverEnabled: Bool
+    let onSelect: (String) -> Void
 
-    private struct Pair: Identifiable {
-        let first: Item
-        let second: Item?
-        var id: Item.ID { first.id }
-    }
+    @Environment(\.theme) private var theme
 
-    private var pairs: [Pair] {
-        stride(from: 0, to: items.count, by: 2).map {
-            Pair(first: items[$0], second: $0 + 1 < items.count ? items[$0 + 1] : nil)
-        }
-    }
+    private static let pools: [(id: String, glyphID: String, tooltip: String)] = [
+        ("gemini", "gemini", "Gemini Models"),
+        ("third_party", "claude", "Claude and GPT models"),
+    ]
 
     var body: some View {
-        VStack(alignment: .leading, spacing: SubscriptionCardLayout.rowGap) {
-            ForEach(pairs) { pair in
-                TwoColumns {
-                    cell(pair.first)
-                } trailing: {
-                    if let second = pair.second { cell(second) }
+        HStack(spacing: 1) {
+            ForEach(Self.pools, id: \.id) { pool in
+                let isSelected = selectedPool == pool.id
+                Button {
+                    onSelect(pool.id)
+                } label: {
+                    PoolMiniGlyph(
+                        glyphID: pool.glyphID,
+                        color: isSelected ? theme.ink : theme.quiet
+                    )
+                    .frame(width: 17, height: 14)
+                    .background(
+                        isSelected ? theme.controlPressed : Color.clear,
+                        in: RoundedRectangle(cornerRadius: 3, style: .continuous)
+                    )
+                    .contentShape(Rectangle())
                 }
+                .buttonStyle(.plain)
+                .help(pool.tooltip)
+                .accessibilityLabel("切换至 \(pool.tooltip)")
+                .accessibilityAddTraits(isSelected ? .isSelected : [])
+            }
+        }
+        .padding(1)
+        .frame(height: 16)
+        .background(
+            theme.controlFill,
+            in: RoundedRectangle(cornerRadius: 4, style: .continuous)
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 4, style: .continuous)
+                .strokeBorder(theme.controlBorder, lineWidth: 0.75)
+        )
+        .fixedSize()
+        .subscriptionReorderExcludeControl()
+        .dashboardStackReorderExcludeControl(isActive: isHoverEnabled)
+    }
+}
+
+private struct PoolMiniGlyph: View {
+    let glyphID: String
+    let color: Color
+
+    var body: some View {
+        if let shapes = ProviderBrandGlyph.resolvedShapes(for: glyphID, size: 12) {
+            ZStack {
+                ForEach(Array(shapes.enumerated()), id: \.offset) { _, shape in
+                    Path(shape.path)
+                        .fill(color, style: FillStyle(eoFill: shape.eoFill))
+                        .opacity(shape.opacity)
+                }
+            }
+            .frame(width: 12, height: 12)
+        } else {
+            Text(glyphID == "gemini" ? "✦" : "A")
+                .font(.system(size: 8.5, weight: .semibold))
+                .foregroundStyle(color)
+        }
+    }
+}
+
+// MARK: - 额度网格
+
+/// T64 全局多账号收起态单行排布: 2 账号走 2 列 (14pt, 20 段), 3 账号复用 C283 ThreeColumns (8pt, 13 段), 与单账号严格等高.
+private struct AccountDigestRow: View {
+    let digests: [SubscriptionCardPolicy.AccountDigest]
+    let marksFailure: Bool
+    let panelVisible: Bool
+    let pool: String?
+
+    var body: some View {
+        if digests.count >= 3 {
+            ThreeColumns {
+                AccountDigestCell(
+                    digest: digests[0],
+                    marksFailure: marksFailure,
+                    segmentCount: SubscriptionCardLayout.thirdSegments,
+                    compact: true,
+                    panelVisible: panelVisible,
+                    pool: pool
+                )
+            } second: {
+                AccountDigestCell(
+                    digest: digests[1],
+                    marksFailure: marksFailure,
+                    segmentCount: SubscriptionCardLayout.thirdSegments,
+                    compact: true,
+                    panelVisible: panelVisible,
+                    pool: pool
+                )
+            } third: {
+                AccountDigestCell(
+                    digest: digests[2],
+                    marksFailure: marksFailure,
+                    segmentCount: SubscriptionCardLayout.thirdSegments,
+                    compact: true,
+                    panelVisible: panelVisible,
+                    pool: pool
+                )
+            }
+        } else if digests.count == 2 {
+            TwoColumns {
+                AccountDigestCell(
+                    digest: digests[0],
+                    marksFailure: marksFailure,
+                    panelVisible: panelVisible,
+                    pool: pool
+                )
+            } trailing: {
+                AccountDigestCell(
+                    digest: digests[1],
+                    marksFailure: marksFailure,
+                    panelVisible: panelVisible,
+                    pool: pool
+                )
+            }
+        } else if let first = digests.first {
+            TwoColumns {
+                AccountDigestCell(
+                    digest: first,
+                    marksFailure: marksFailure,
+                    panelVisible: panelVisible,
+                    pool: pool
+                )
+            } trailing: {
+                EmptyView()
             }
         }
     }
@@ -835,12 +1036,15 @@ private struct WindowCell: View {
 
 // MARK: - 账号
 
-/// 收起态的一个账号: 「账号名 · 窗口名」与该账号用量最高的窗口.
+/// 收起态的一个账号: 活跃账号首位带 5pt 绿点 + 「账号名 · 窗口名」与按 5h 优先规则选出的摘要窗口.
 private struct AccountDigestCell: View {
     let digest: SubscriptionCardPolicy.AccountDigest
     /// 只坏一部分账号时, 在失败账号的格子上加感叹号; 整个服务失败时由段级告警统一说明.
     let marksFailure: Bool
+    var segmentCount: Int = SubscriptionCardLayout.halfSegments
+    var compact: Bool = false
     var panelVisible: Bool = true
+    var pool: String? = nil
 
     @Environment(\.theme) private var theme
 
@@ -850,21 +1054,39 @@ private struct AccountDigestCell: View {
         MeterCell(
             percent: digest.peak?.usedPercent,
             percentText: digest.peak?.percentText ?? "--",
+            segmentCount: segmentCount,
             isStale: account.lastSuccessText != nil,
+            compact: compact,
             panelVisible: panelVisible
         ) {
             if marksFailure, SubscriptionCardPolicy.isFailed(account) {
                 Image(systemName: "exclamationmark.circle.fill")
-                    .font(.system(size: 9, weight: .semibold))
+                    .font(.system(size: compact ? 8 : 9, weight: .semibold))
                     .foregroundStyle(theme.issueBadge)
                     .accessibilityLabel("刷新失败")
+            } else if digest.isActive {
+                Circle()
+                    .fill(theme.statusOK)
+                    .frame(width: 5, height: 5)
+                    .accessibilityLabel("当前使用中")
             }
             HStack(alignment: .firstTextBaseline, spacing: 0) {
                 Text(account.name)
-                    .font(theme.font(.microStrong, instrument: .system(size: 9.5, weight: .semibold)))
+                    .font(
+                        compact
+                            ? theme.font(.caption, instrument: .system(size: 8.5, weight: .semibold))
+                            : theme.font(.microStrong, instrument: .system(size: 9.5, weight: .semibold))
+                    )
                     .foregroundStyle(theme.ink)
                     .truncationMode(.tail)
-                if let peak = digest.peak { CellSuffix(text: peak.label) }
+                if let peak = digest.peak {
+                    CellSuffix(
+                        text: compact
+                            ? SubscriptionCardPolicy.compactDigestWindowSuffix(peak.label)
+                            : peak.label,
+                        compact: compact
+                    )
+                }
             }
         }
         .help(tooltip)
@@ -872,8 +1094,10 @@ private struct AccountDigestCell: View {
 
     /// 格子只放得下一个窗口, 其余窗口与上次成功时间放进 tooltip.
     private var tooltip: String {
-        let name = account.name + (account.tag.map { "（\($0)）" } ?? "")
-        let windows = account.windows.map { row in
+        let activeTag = digest.isActive ? " · 使用中" : ""
+        let name = account.name + (account.tag.map { "（\($0)）" } ?? "") + activeTag
+        let scoped = SubscriptionCardPolicy.filteringPool(pool, in: account.windows)
+        let windows = scoped.map { row in
             "\(row.label) \(row.percentText)" + (row.resetText.isEmpty ? "" : " · \(row.resetText)")
         }
         return ([name] + windows + [account.lastSuccessText].compactMap { $0 })
@@ -881,19 +1105,32 @@ private struct AccountDigestCell: View {
     }
 }
 
-/// 展开态的一个账号: 名称行 + 与单账号段同列宽的额度格.
+/// 展开态的一个账号: 名称行 (活跃绿点 / 非活跃 SW-A 行尾 ⇄ 切号) + 与单账号段同列宽的额度格.
 private struct AccountRow: View {
     let account: CodexAccountViewModel
+    let windows: [SubscriptionWindowRow]
+    let isActive: Bool
     let isTinted: Bool
     /// 该账号自己的失败原因; nil 表示不需要逐行说明.
     let reason: String?
+    var isSwitching: Bool = false
+    var isSwitchDisabled: Bool = false
+    var isHoverEnabled: Bool = true
+    var onSwitch: (() -> Void)? = nil
     var panelVisible: Bool = true
 
     @Environment(\.theme) private var theme
+    @State private var switchHovered = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 5) {
+                if isActive {
+                    Circle()
+                        .fill(theme.statusOK)
+                        .frame(width: 5, height: 5)
+                        .accessibilityLabel("当前使用中")
+                }
                 Text(account.name)
                     .font(theme.font(.section, instrument: .system(size: 10.5, weight: .semibold)))
                     .foregroundStyle(theme.ink)
@@ -906,6 +1143,9 @@ private struct AccountRow: View {
                 if let text = account.lastSuccessText {
                     LastSuccessLabel(text: text)
                 }
+                if let onSwitch {
+                    switchButton(action: onSwitch)
+                }
             }
             if let reason {
                 Text(reason)
@@ -915,9 +1155,9 @@ private struct AccountRow: View {
                     .padding(.top, 1)
                     .help(reason)
             }
-            if !account.windows.isEmpty {
+            if !windows.isEmpty {
                 WindowGrid(
-                    windows: account.windows,
+                    windows: windows,
                     soleSpansFullWidth: false,
                     isStale: account.lastSuccessText != nil,
                     panelVisible: panelVisible
@@ -933,6 +1173,37 @@ private struct AccountRow: View {
                     .padding(.horizontal, -SubscriptionCardLayout.tintOutset)
             }
         }
+    }
+
+    @ViewBuilder
+    private func switchButton(action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Group {
+                if isSwitching && panelVisible {
+                    ProgressView()
+                        .controlSize(.mini)
+                        .scaleEffect(0.62)
+                } else {
+                    Image(systemName: "arrow.left.arrow.right")
+                        .font(.system(size: 9, weight: .medium))
+                        .foregroundStyle(switchHovered ? theme.ink : theme.quiet)
+                }
+            }
+            .frame(width: 18, height: 15)
+            .background(
+                switchHovered ? theme.controlFill : Color.clear,
+                in: RoundedRectangle(cornerRadius: 3.5, style: .continuous)
+            )
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .disabled(isSwitchDisabled)
+        .opacity(isSwitchDisabled && !isSwitching ? 0.45 : 1)
+        .onHover { switchHovered = $0 }
+        .help("切换到 \(account.name)")
+        .accessibilityLabel("切换到账号 \(account.name)")
+        .subscriptionReorderExcludeControl()
+        .dashboardStackReorderExcludeControl(isActive: isHoverEnabled)
     }
 }
 

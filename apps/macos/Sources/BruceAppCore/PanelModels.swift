@@ -677,6 +677,8 @@ package struct SubscriptionWindowRow: Equatable, Sendable {
     package let windowMinutes: Int?
     /// T41: 窗口金额明细 (有值时触碰进度条显示消耗/剩余).
     package let amountDetail: SubscriptionWindowAmountDetail?
+    /// T64: 可选双池分组标识 (Google One AI: `"gemini"` / `"third_party"`).
+    package let pool: String?
 
     package init(
         label: String,
@@ -684,7 +686,8 @@ package struct SubscriptionWindowRow: Equatable, Sendable {
         resetText: String,
         ownRow: Bool,
         windowMinutes: Int? = nil,
-        amountDetail: SubscriptionWindowAmountDetail? = nil
+        amountDetail: SubscriptionWindowAmountDetail? = nil,
+        pool: String? = nil
     ) {
         self.label = label
         self.usedPercent = usedPercent
@@ -693,6 +696,7 @@ package struct SubscriptionWindowRow: Equatable, Sendable {
         self.ownRow = ownRow
         self.windowMinutes = windowMinutes
         self.amountDetail = amountDetail
+        self.pool = pool
     }
 
     /// T41: 进度条内展示的「消耗 · 剩余」文案; 无金额明细时为 nil.
@@ -746,6 +750,8 @@ package struct CodexAccountViewModel: Equatable, Sendable {
     /// 账号标记 (例如国外站/国际站标记, 仅在多账号时按需展示).
     package let tag: String?
     package let hasProtectedSnapshot: Bool
+    /// T64: 是否为当前本机活跃账号 (Google One AI 首位置顶 + 绿点标识).
+    package let isActive: Bool
 
     package init(
         id: String,
@@ -757,7 +763,8 @@ package struct CodexAccountViewModel: Equatable, Sendable {
         lastSuccessText: String? = nil,
         lastSuccessAt: Date? = nil,
         tag: String? = nil,
-        hasProtectedSnapshot: Bool = false
+        hasProtectedSnapshot: Bool = false,
+        isActive: Bool = false
     ) {
         self.id = id
         self.name = name
@@ -769,6 +776,7 @@ package struct CodexAccountViewModel: Equatable, Sendable {
         self.lastSuccessAt = lastSuccessAt
         self.tag = tag
         self.hasProtectedSnapshot = hasProtectedSnapshot
+        self.isActive = isActive
     }
 }
 
