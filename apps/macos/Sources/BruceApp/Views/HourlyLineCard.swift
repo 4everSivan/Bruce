@@ -387,6 +387,9 @@ struct HourlyLineCard: View {
                     .frame(height: 1)
             }
         }
+        // C294: 未选中且非悬停时 ZStack 仅含 1pt 底线，必须撑满页签高度并贴底对齐，
+        // 避免 .background(...) 默认居中把底线画在图标正中间。
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
     }
 
     private func selectTab(_ tab: AgentCardTab) {
