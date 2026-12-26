@@ -5,10 +5,32 @@
   "version": "0.21.0",
   "created": "2026-12-26",
   "type": "Enhancement",
-  "status": "draft",
+  "status": "in_progress",
   "branch": "feat/C297-claude-anthropic-icon-split",
   "is_hotfix": false,
-  "handoff": {},
+  "handoff": {
+    "tested": {
+      "snapshot": "9efd96814b7fe34b2277e82b87c9ec8599328d3bed4eca875d73895d964ee110",
+      "run_id": "local-20261226-234847",
+      "checks": "94f193403d19b2fb63dcdd0802f35aa646bb395d76ecec015b275dfb89e7feb7",
+      "head": "8b4af4d43f55e12c80712ac58c7fbee830e16054"
+    },
+    "next_action": "呈报 C297 实测回执待人工验收确认；确认后同步 verified/closed，随后开展 M32 T62（Google One AI 共享采集层与四色图标基座）",
+    "blockers": [],
+    "unverified": [
+      "macOS 真机 Bruce.app 与 Windows 真机界面目视检查（本轮仅完成全量自动化单测、双端品牌对拍与官网同步检验，尚未执行 build-test-app.sh 打包目检）"
+    ],
+    "ruled_out": [
+      "生成产物或官网图标漂移 — gen-provider-glyphs --check (20 provider)、gen-coding-plans --check 与 check-site-sync (12 icons) 全绿",
+      "Claude Code 被误改或双端品牌表不一致 — SubscriptionBrandGlyphHarnessTests 13/13 与 Windows frontend.test.mjs 142/142 对拍全绿"
+    ],
+    "pending_decisions": [],
+    "checkpoint": {
+      "branch": "feat/C297-claude-anthropic-icon-split",
+      "head": "8b4af4d43f55e12c80712ac58c7fbee830e16054",
+      "snapshot": "9efd96814b7fe34b2277e82b87c9ec8599328d3bed4eca875d73895d964ee110"
+    }
+  },
   "target": {
     "module": "品牌图形生成管线 / macOS 与 Windows 订阅及模型品牌色板 / 官网订阅源与对拍夹具",
     "design_doc": "docs/devel/design/02-订阅额度与凭据安全存储.md",
@@ -65,7 +87,7 @@
   },
   "verification": {
     "result": null,
-    "run_id": "",
+    "run_id": "local-20261226-234847",
     "user_quote": "",
     "signoff": "",
     "signoff_run_id": "",
@@ -74,31 +96,31 @@
         "item": "全量自动化验证",
         "true_if": "zsh scripts/verify-local.sh 退出码为 0，含品牌图形生成一致性（--check）、coding-plans 生成校验、官网同步校验、macOS 全部 XCTest、Windows 前端单测及顶层 Node 契约全绿",
         "false_if": "任一生成校验、单测、clippy 或官网契约失败",
-        "evidence": "",
-        "result": null
+        "evidence": "2026-12-26 23:48 执行 zsh scripts/verify-local.sh 退出码 0（末行「Bruce 本地验证全部通过」）：Rust fmt/test/clippy -D warnings 与 collector-policy-ffi 全绿；全部 21 个 macOS XCTest Harness 通过；provider 品牌图形 --check 一致（20 个 provider）；Coding plans catalog --check 通过（16 subscription + 1 balance）；官网同步检查通过（12 个厂商图标）；顶层 Node 契约 44/44 通过；另执行 node --test apps/win/tests/frontend.test.mjs 142/142 通过。",
+        "result": true
       },
       {
         "rule": "design/02 规则 8",
         "item": "Claude 订阅图标与深色高对比品牌色",
         "true_if": "Claude 订阅徽章（macOS ProviderBrandBadge / Windows provider-brand / 官网）使用 anthropic（A\\）图形与 #191919 品牌色，归入 isDarkBrand 且深色表面高对比 #EAE6DF；SOURCES.json 登记 CC0-1.0 来源",
         "false_if": "订阅徽章仍显示菊花纹、色值未更新、深色主题对比度不足或生成产物漂移",
-        "evidence": "",
-        "result": null
+        "evidence": "docs/assets/provider-icons/anthropic.svg 与 website/assets/provider-icons/anthropic.svg 逐字节一致并在 SOURCES.json 登记 Simple Icons CC0-1.0；ProviderBrandPalette.hex(for: \"claude\") == \"#191919\"、isDarkBrand(\"claude\") == true、nothingDarkHex(for: \"claude\") == \"#EAE6DF\"；Windows app.js/settings-subscription.js、config/coding-plans.json、website/js/{data,egress}.js 同步更新；SubscriptionBrandGlyphHarnessTests 与 check-site-sync 通过。",
+        "result": true
       },
       {
         "rule": "design/04 规则 11",
         "item": "Claude Code Agent 与全量 Claude 模型图标严格分离",
         "true_if": "claude-code Agent 在 macOS/Windows 均保持 claude 菊花纹（#D97757 / #F2EEE6）；claude/haiku/fable/mythos/anthropic 模型均命中 anthropic（A\\）图形（#191919 / #F2EEE6）；双端 agent-brand-parity fixture 对拍通过",
         "false_if": "claude-code 被误改为 A\\、任一 Claude 系列模型仍显示菊花纹或双端品牌表不一致",
-        "evidence": "",
-        "result": null
+        "evidence": "AgentBrandPalette 与 Windows agent-brand.js 将 claude-code 映射至 claudeCode（claude.svg 菊花纹，#D97757 / #F2EEE6），将 claude/sonnet/opus/haiku/fable/mythos/anthropic 模型映射至 claude（anthropic.svg A\\，#191919 / #F2EEE6）；tests/fixtures/agent-brand-parity/cases.json 补齐 6 项 Claude 模型键，SubscriptionBrandGlyphHarnessTests（含几何不等断言）与 Windows frontend.test.mjs C166 对拍全绿；website/js/analysis.js 同步拆分。",
+        "result": true
       },
       {
         "item": "其余厂商与既有测试不回归",
         "true_if": "Codex、Gemini、DeepSeek、Ollama、Z.ai 等其他所有 Provider/Agent 图形、品牌色与菜单栏/设置页测试保持不变",
         "false_if": "任一非 Claude 品牌图形或测试发生意外变更",
-        "evidence": "",
-        "result": null
+        "evidence": "SubscriptionBrandGlyphHarnessTests 全量 13 项、u_provider_brand、u_coding_plans_contract、u_website_contract 及 Windows frontend.test.mjs 142/142 均零回归通过。",
+        "result": true
       }
     ]
   },
@@ -115,5 +137,6 @@
     "version": "1.11.0",
     "ran_at": "",
     "exit_code": null
-  }
+  },
+  "owner": "sivan"
 }

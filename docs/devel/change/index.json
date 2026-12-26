@@ -253,7 +253,7 @@
       "topic": "MenuBarIndicator"
     },
     "C297": {
-      "status": "draft",
+      "status": "in_progress",
       "title": "Claude 订阅与模型图标切换为 Anthropic A\\ 图形，菊花纹仅保留给 Claude Code",
       "version": "0.21.0",
       "branch": "feat/C297-claude-anthropic-icon-split",
