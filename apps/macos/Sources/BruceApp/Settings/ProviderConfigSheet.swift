@@ -393,6 +393,26 @@ struct AddSubscriptionAccountSheet: View {
     }
 
     var body: some View {
+        if id == .googleOne {
+            VStack(alignment: .leading, spacing: 0) {
+                header
+                VStack(alignment: .leading, spacing: 10) {
+                    GoogleOneLoginFields(onImported: onClose)
+                    SubscriptionInlineErrorView(provider: id)
+                }
+                .padding(.horizontal, 16)
+                .padding(.bottom, 16)
+            }
+            .frame(width: 400)
+            .fixedSize(horizontal: false, vertical: true)
+            .background(SettingsDemoTokens.window)
+            .onExitCommand(perform: onClose)
+        } else {
+            standardSheet
+        }
+    }
+
+    private var standardSheet: some View {
         ZStack {
             VStack(alignment: .leading, spacing: 0) {
                 header
@@ -606,8 +626,6 @@ struct AddSubscriptionAccountSheet: View {
                     )
                 }
             }
-        } else if id == .googleOne {
-            GoogleOneLoginFields(onImported: onClose)
         } else {
             VStack(alignment: .leading, spacing: 10) {
                 Button("浏览器登录") {
@@ -1210,24 +1228,29 @@ struct GoogleOneLoginFields: View {
     var isWarn = false
     let onImported: () -> Void
 
-    private var loginTitle: String {
-        expectedID == nil ? "浏览器登录" : (isWarn ? "重新授权" : "刷新授权")
+    private func login() {
+        coordinator.loginGoogleOne(expectedID: expectedID)
+    }
+
+    private func importLocal() {
+        coordinator.importGoogleOneFromCLI(expectedID: expectedID) { ok in
+            if ok { onImported() }
+        }
     }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            HStack(spacing: 8) {
-                Button(loginTitle) {
-                    coordinator.loginGoogleOne(expectedID: expectedID)
-                }
-                .fluentButton(expectedID == nil || isWarn ? .primary : .plain)
-
-                Button(expectedID == nil ? "从本机导入" : "从本机重新导入") {
-                    coordinator.importGoogleOneFromCLI(expectedID: expectedID) { ok in
-                        if ok { onImported() }
+            Group {
+                if expectedID == nil {
+                    GoogleOneLoginChoices(login: login, importLocal: importLocal)
+                } else {
+                    HStack(spacing: 8) {
+                        Button(isWarn ? "重新授权" : "刷新授权", action: login)
+                            .fluentButton(isWarn ? .primary : .plain)
+                        Button("从本机重新导入", action: importLocal)
+                            .fluentButton(.plain)
                     }
                 }
-                .fluentButton(.plain)
             }
             .disabled(model.busySubscriptionProviders.contains(.googleOne))
 
@@ -1242,6 +1265,8 @@ struct GoogleOneLoginFields: View {
                     guard !Task.isCancelled, coordinator.googleOneLoginStage == .succeeded else { return }
                     coordinator.cancelGoogleOneLogin()
                 }
+            } else if model.busySubscriptionProviders.contains(.googleOne) {
+                ProgressView("正在导入账号…").controlSize(.small)
             } else if !model.googleOneAgySupported {
                 Text("请安装或升级能显示登录邮箱的官方 agy CLI")
                     .font(.system(size: 11))

@@ -851,6 +851,7 @@ extension SettingsView {
                 totalAccountCount: totalCount
             )
             : nil
+        let poolRows = digest?.poolRows ?? []
         let healthy = account.authorizationState == .connected && !account.storageBlocked
         let statusText = accountStatusNote(provider: provider, account: account)
         let isActiveGoogleOne = provider == .googleOne
@@ -875,7 +876,7 @@ extension SettingsView {
             }
             .accessibilityHidden(true)
 
-            VStack(alignment: .leading, spacing: 2.5) {
+            VStack(alignment: .leading, spacing: poolRows.isEmpty ? 2.5 : 6) {
                 HStack(spacing: 6) {
                     Text(shortName)
                         .font(.system(size: 12.5, weight: isActiveGoogleOne ? .semibold : .medium))
@@ -894,20 +895,37 @@ extension SettingsView {
                     if let plan, !plan.isEmpty {
                         SubscriptionPlanTag(text: plan)
                     }
+                    if !poolRows.isEmpty {
+                        ViewThatFits(in: .horizontal) {
+                            HStack(spacing: 6) {
+                                accountStatus(healthy: healthy, text: statusText)
+                            }
+                            FluentStatusDot(level: healthy ? .ok : .warn)
+                                .accessibilityLabel(statusText)
+                        }
+                        .layoutPriority(-1)
+                        .help(statusText)
+                        if digest?.isStaleSnapshot == true {
+                            Text("快照")
+                                .font(.system(size: 10.5))
+                                .foregroundStyle(SettingsDemoTokens.text2)
+                                .fixedSize()
+                        }
+                    }
                 }
 
-                HStack(spacing: 6) {
-                    FluentStatusDot(level: healthy ? .ok : .warn)
-                    Text(statusText)
-                        .font(.system(size: 11))
-                        .foregroundStyle(healthy ? SettingsDemoTokens.ok : SettingsDemoTokens.warn)
-                        .fixedSize()
-
-                    if let digest, !digest.isEmpty {
-                        Rectangle()
-                            .fill(SettingsDemoTokens.separator)
-                            .frame(width: 1, height: 10)
-                        accountQuotaInlineView(digest)
+                if !poolRows.isEmpty, let digest {
+                    GoogleOneQuotaSummary(rows: poolRows)
+                        .help(digest.tooltip)
+                } else {
+                    HStack(spacing: 6) {
+                        accountStatus(healthy: healthy, text: statusText)
+                        if let digest, !digest.isEmpty {
+                            Rectangle()
+                                .fill(SettingsDemoTokens.separator)
+                                .frame(width: 1, height: 10)
+                            accountQuotaInlineView(digest)
+                        }
                     }
                 }
             }
@@ -1078,6 +1096,15 @@ extension SettingsView {
     }
 
     @ViewBuilder
+    private func accountStatus(healthy: Bool, text: String) -> some View {
+        FluentStatusDot(level: healthy ? .ok : .warn)
+        Text(text)
+            .font(.system(size: 11))
+            .foregroundStyle(healthy ? SettingsDemoTokens.ok : SettingsDemoTokens.warn)
+            .fixedSize()
+    }
+
+    @ViewBuilder
     private func accountQuotaInlineView(_ digest: AccountQuotaDigest) -> some View {
         HStack(spacing: 5) {
             if let balanceText = digest.balanceText {
@@ -1099,7 +1126,7 @@ extension SettingsView {
                             .foregroundStyle(SettingsDemoTokens.text2)
                         Text("\(window.usedPercent)%")
                             .fontWeight(.medium)
-                            .foregroundStyle(quotaValueColor(window.level))
+                            .foregroundStyle(window.level.settingsColor)
                     }
                 }
                 if digest.isStaleSnapshot {
@@ -1113,14 +1140,6 @@ extension SettingsView {
         .lineLimit(1)
         .truncationMode(.tail)
         .help(digest.tooltip)
-    }
-
-    private func quotaValueColor(_ level: AccountQuotaWindowDigest.Level) -> Color {
-        switch level {
-        case .normal: return SettingsDemoTokens.text
-        case .warning: return SettingsDemoTokens.warn
-        case .critical: return SettingsDemoTokens.danger
-        }
     }
 
     private func accountStatusNote(

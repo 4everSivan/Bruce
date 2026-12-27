@@ -76,17 +76,38 @@ package struct AccountQuotaWindowDigest: Equatable, Sendable {
     package let usedPercent: Int
     package let resetText: String?
     package let level: Level
+    package let pool: String?
 
-    package init(label: String, usedPercent: Int, resetText: String?, level: Level) {
+    package init(label: String, usedPercent: Int, resetText: String?, level: Level, pool: String? = nil) {
         self.label = label
         self.usedPercent = usedPercent
         self.resetText = resetText
         self.level = level
+        self.pool = pool
     }
 }
 
 /// 账号行内联纯文字额度摘要: 窗口型或余额型二选一 (无数据返回 nil 静默不占位).
 package struct AccountQuotaDigest: Equatable, Sendable {
+    /// 一个真实额度池占一行。缺失的周期保留为空，不能补成 0%。
+    package struct PoolRow: Equatable, Sendable {
+        package let title: String
+        package let fiveHour: AccountQuotaWindowDigest?
+        package let weekly: AccountQuotaWindowDigest?
+    }
+
+    package var poolRows: [PoolRow] {
+        SubscriptionCardPolicy.canonicalDualPoolOrder.compactMap { pool in
+            let entries = windows.filter { $0.pool == pool }
+            guard !entries.isEmpty else { return nil }
+            return PoolRow(
+                title: pool == "gemini" ? "Gemini" : "Claude & GPT",
+                fiveHour: entries.first { $0.label == "5h" },
+                weekly: entries.first { $0.label == "每周" }
+            )
+        }
+    }
+
     package let windows: [AccountQuotaWindowDigest]
     package let balanceText: String?
     package let isStaleSnapshot: Bool
@@ -110,12 +131,19 @@ package struct AccountQuotaDigest: Equatable, Sendable {
         if let balanceText, !balanceText.isEmpty {
             return "余额 \(balanceText)"
         }
-        return windows.map { window in
+        func detail(_ window: AccountQuotaWindowDigest) -> String {
             if let reset = window.resetText, !reset.isEmpty {
                 return "\(window.label) 已用 \(window.usedPercent)%（\(reset)）"
             }
             return "\(window.label) 已用 \(window.usedPercent)%"
-        }.joined(separator: " · ")
+        }
+        let rows = poolRows
+        if !rows.isEmpty {
+            return rows.map { row in
+                row.title + "   " + [row.fiveHour, row.weekly].compactMap { $0 }.map(detail).joined(separator: " · ")
+            }.joined(separator: "\n")
+        }
+        return windows.map(detail).joined(separator: " · ")
     }
 }
 
@@ -309,23 +337,34 @@ package enum SubscriptionSettingsPolicy {
         now: Date = Date()
     ) -> AccountQuotaDigest? {
         let isStale = service.egress?.status == .blocked || service.freshness == "stale"
+        let isGoogleOne = SubscriptionPresentationPolicy.providerID(for: service) == "googleOne"
 
         let windows: [AccountQuotaWindowDigest] = service.windows.compactMap { raw in
             guard let object = raw.objectValue,
-                  let used = object["usedPercent"]?.doubleValue else {
+                  let used = object["usedPercent"]?.doubleValue, used.isFinite else {
                 return nil
             }
             let clamped = min(100, max(0, used))
             let rawLabel = (object["label"]?.stringValue ?? "")
                 .trimmingCharacters(in: .whitespacesAndNewlines)
             let windowMinutes = object["windowMinutes"]?.intValue
-            let compactLabel = compactWindowLabel(rawLabel: rawLabel, windowMinutes: windowMinutes)
+            var compactLabel = compactWindowLabel(rawLabel: rawLabel, windowMinutes: windowMinutes)
+            var pool: String?
+            if isGoogleOne {
+                let key = object["windowKey"]?.stringValue ?? ""
+                pool = object["pool"]?.stringValue ?? SubscriptionCardPolicy.canonicalDualPoolOrder.first {
+                    key.hasPrefix($0 + "_")
+                }
+                if key.hasSuffix("_5h") || windowMinutes == 300 { compactLabel = "5h" }
+                if key.hasSuffix("_weekly") || windowMinutes == 10_080 { compactLabel = "每周" }
+            }
             let resetText = parseResetText(object: object, isBlocked: service.egress?.status == .blocked, now: now)
             return AccountQuotaWindowDigest(
                 label: compactLabel,
                 usedPercent: Int(clamped.rounded()),
                 resetText: resetText,
-                level: AccountQuotaWindowDigest.Level(usedPercent: clamped)
+                level: AccountQuotaWindowDigest.Level(usedPercent: clamped),
+                pool: pool
             )
         }
 
@@ -343,7 +382,7 @@ package enum SubscriptionSettingsPolicy {
 
         guard !windows.isEmpty else { return nil }
         return AccountQuotaDigest(
-            windows: Array(windows.prefix(3)),
+            windows: isGoogleOne ? windows : Array(windows.prefix(3)),
             balanceText: nil,
             isStaleSnapshot: isStale
         )
@@ -409,11 +448,13 @@ package enum SubscriptionSettingsPolicy {
         now: Date
     ) -> String? {
         if isBlocked { return "已拦截" }
-        if let raw = object["resetsAt"]?.stringValue,
-           let resetDate = ISODate.parse(raw) {
+        let reset = object["resetsAt"]
+        let date = reset?.stringValue.flatMap(ISODate.parse)
+            ?? reset?.doubleValue.flatMap { $0.isFinite && $0 > 0 ? Date(timeIntervalSince1970: $0) : nil }
+        if let resetDate = date {
             let seconds = resetDate.timeIntervalSince(now)
             if seconds <= 0 { return "刷新中" }
-            let totalMinutes = Int(seconds / 60)
+            guard let totalMinutes = Int(exactly: (seconds / 60).rounded(.down)) else { return nil }
             let days = totalMinutes / (60 * 24)
             let hours = (totalMinutes % (60 * 24)) / 60
             let mins = totalMinutes % 60

@@ -39,7 +39,8 @@
         "C297",
         "C298",
         "C299",
-        "C300"
+        "C300",
+        "C301"
       ]
     },
     "TokenUsage": {
@@ -285,6 +286,14 @@
       "version": "0.21.0",
       "branch": "fix/agy-inactive-quota-history",
       "file": "docs/devel/change/C300.json",
+      "topic": "SubscriptionQuota"
+    },
+    "C301": {
+      "status": "in_progress",
+      "title": "修正 AGY 设置页双池额度显示和添加账号弹窗布局",
+      "version": "0.21.0",
+      "branch": "fix/agy-settings-quota-login",
+      "file": "docs/devel/change/C301.json",
       "topic": "SubscriptionQuota"
     }
   }

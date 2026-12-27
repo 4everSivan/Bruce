@@ -36,6 +36,7 @@ struct SettingsWindowMetricsHarness {
         try degenerateInputs()
         try subscriptionCategoryTitleAndSettingsPolicy()
         try subscriptionAccountPlanAndQuotaDigest()
+        try googleOneQuotaRows()
         try generalBentoSidebarConvergenceAndWelcomePath()
         print("SettingsWindowMetrics tests passed: 8")
     }
@@ -232,6 +233,37 @@ struct SettingsWindowMetricsHarness {
             for: .codex, groups: groups, runtimeEgress: runtimeBlocked
         )
         try expect(runtimeFailState.isFailed, "运行时 Collector 出口阻断必须覆盖通道历史通过态并触发失败")
+    }
+
+    private static func googleOneQuotaRows() throws {
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        func window(_ pool: String, _ slot: String, _ used: Int) -> JSONValue {
+            .object(["pool": .string(pool), "windowKey": .string(pool + "_" + slot),
+                     "label": .string(slot == "5h" ? "每 5 小时" : "7d"), "usedPercent": .integer(used),
+                     "resetsAt": .integer(1_800_003_600)])
+        }
+        let buckets = [window("third_party", "weekly", 100), window("gemini", "weekly", 98),
+                       window("third_party", "5h", 56), window("gemini", "5h", 0)]
+        func digest(_ windows: [JSONValue], provider: String = "googleOne") -> AccountQuotaDigest? {
+            SubscriptionSettingsPolicy.accountQuotaDigest(from: AgentServiceItem(
+                id: "sample", name: "Sample", status: "empty", windows: windows,
+                kind: "windows", freshness: "stale", provider: provider
+            ), now: now)
+        }
+        guard let result = digest(buckets), result.poolRows.count == 2 else {
+            throw SettingsWindowMetricsFailure.expectation("AGY 应展示两个额度池")
+        }
+        let rows = result.poolRows
+        try expect(result.windows.count == 4 && result.isStaleSnapshot, "四个周期和快照标记均须保留")
+        try expect(rows[0].title == "Gemini" && rows[0].fiveHour?.usedPercent == 0
+                   && rows[0].weekly?.usedPercent == 98, "Gemini 的零值与周额度不可丢失")
+        try expect(rows[1].title == "Claude & GPT" && rows[1].fiveHour?.level == .warning
+                   && rows[1].weekly?.usedPercent == 100, "第三方池额度不能被三项上限截断")
+        try expect(result.tooltip.contains("每周 已用 100%") && result.tooltip.contains("1h 0m 后重置"),
+                   "悬停提示应包含分池数值和 CLI 时间戳")
+        let partial = digest([buckets[0]])?.poolRows
+        try expect(partial?.count == 1 && partial?.first?.fiveHour == nil, "缺失周期不应补零或跨池借用")
+        try expect(digest(buckets, provider: "codex")?.windows.count == 3, "其他服务的摘要规则保持不变")
     }
 
     /// C288: 账号去前缀、单账号套餐标签精确匹配与纯文字额度摘要 (窗口型 / 余额型 / 阻断快照).

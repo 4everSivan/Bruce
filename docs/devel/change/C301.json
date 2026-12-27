@@ -1,0 +1,143 @@
+{
+  "$schema": "adflow-change-card-v1",
+  "id": "C301",
+  "title": "修正 AGY 设置页双池额度显示和添加账号弹窗布局",
+  "version": "0.21.0",
+  "created": "2026-12-27",
+  "type": "BugFix",
+  "status": "in_progress",
+  "branch": "fix/agy-settings-quota-login",
+  "is_hotfix": false,
+  "handoff": {
+    "tested": {
+      "snapshot": "43b30bc83d7a1acc74ab5d936a8e095d3a9c402e76b7a807ecd2c6ca71b18954",
+      "run_id": "local-20261227-213702",
+      "checks": "ad6562f8adc29bbaaa9fddbd010c9c2e77f06f747efbe0d1259ed11ab447afc1",
+      "head": "441f5bf9c7959752aa000ba6f86827f59108b29d"
+    },
+    "next_action": "测试预览包中两种添加方式与双池展示，保持待人工验收。",
+    "blockers": [],
+    "unverified": [
+      "未在真实账号完成添加、取消和切换验证。"
+    ],
+    "ruled_out": [
+      "采集存在四窗口，丢项发生于设置页摘要阶段。"
+    ],
+    "pending_decisions": [],
+    "checkpoint": {
+      "branch": "fix/agy-settings-quota-login",
+      "head": "441f5bf9c7959752aa000ba6f86827f59108b29d",
+      "snapshot": "43b30bc83d7a1acc74ab5d936a8e095d3a9c402e76b7a807ecd2c6ca71b18954"
+    }
+  },
+  "target": {
+    "module": "macOS 订阅设置的 Google One 额度摘要与添加账号表单",
+    "design_doc": "docs/devel/design/02-订阅额度与凭据安全存储.md",
+    "design_topic": "SubscriptionQuota",
+    "design_version": {
+      "commit": "87721a7258bb1076b8debea154493382f7be6fa9",
+      "date": "2026-12-27"
+    }
+  },
+  "implements": [
+    "design/02 规则 21、22"
+  ],
+  "related": [
+    {
+      "id": "C300",
+      "reason": "保留未激活账号的历史快照标识"
+    },
+    {
+      "id": "C298",
+      "reason": "沿用浏览器登录和本机导入"
+    }
+  ],
+  "why": "双池四个窗口共用三项上限会漏掉每周额度，添加表单固定高度造成大片留白。",
+  "not_doing": [
+    "不改额度采集、登录授权、切号、其他订阅的布局和已有卡验收状态"
+  ],
+  "symptom": {
+    "description": "设置页重复显示 5h、缺少第二池每周额度，添加账号按钮挤在左上角。",
+    "source": "用户提供的两张设置页截图"
+  },
+  "reproduce": {
+    "steps": [
+      "在设置打开 Google One AI 的双池账号并点击添加账号"
+    ],
+    "actual": "四个窗口仅显示三个且池名丢失，添加弹窗有两个关闭入口和大量留白",
+    "expected": "两池分别按 5h 和每周完整展示，添加账号入口与用途清晰、内容自适应"
+  },
+  "root_cause": {
+    "cause": "摘要丢弃 pool 后统一 prefix(3)，表单复用长表单的滚动容器和固定下限。",
+    "confirmed_by": "对照截图、SubscriptionSettingsPolicy 和 ProviderConfigSheet 实现"
+  },
+  "changes": [
+    {
+      "scope": "Google One 账号摘要与添加表单",
+      "before": "混排且截断，固定高度弹窗",
+      "after": "按真实池分行并对齐两个周期，添加表单按内容排布两种入口",
+      "impact": "仅调整 AGY 设置展示，保留现有操作和主题"
+    }
+  ],
+  "design": {
+    "modified": true,
+    "rule_diff": {
+      "before": "规则 21 通用单行摘要和添加弹窗",
+      "after": "规则 21、22 AGY 双池按周期对齐展示，添加表单按内容自适应"
+    }
+  },
+  "regression_test": "SettingsWindowMetricsHarness 断言四窗口、缺项、顺序和快照；深浅色实渲染复核",
+  "verification": {
+    "result": null,
+    "run_id": "local-20261227-213702",
+    "user_quote": "",
+    "signoff": "",
+    "signoff_run_id": "",
+    "checks": [
+      {
+        "item": "全量测试",
+        "true_if": "全部通过，退出码为 0，含本卡的回归测试",
+        "false_if": "存在任何测试失败、报错或缺少本卡的回归测试",
+        "evidence": "zsh scripts/verify-local.sh 退出 0，见 local/C301-verify.log。",
+        "result": true
+      },
+      {
+        "item": "双池额度",
+        "true_if": "双池按 5h、每周对齐，快照与零值保留，缺项不借值",
+        "false_if": "重复窗口、丢项或跨池误配",
+        "evidence": "SettingsWindowMetricsHarness 验证两个池的四个周期值、乱序、缺项、阈值、过期标记和其他订阅上限。",
+        "result": true
+      },
+      {
+        "item": "添加表单与视觉",
+        "true_if": "两入口均可用，延续授权和取消，深浅色和窄宽度渲染清晰",
+        "false_if": "截断、大面积留白、重复关闭入口或操作丢失",
+        "evidence": "NativeLifecycleHarness 通过。模拟账号实渲染深浅色 524、386、328 pt，检查入口、窄宽度降级和关闭控件。见 local/C301-render/。",
+        "result": true
+      },
+      {
+        "item": "实机复核",
+        "true_if": "真实账号设置页和两种添加入口手工复核通过",
+        "false_if": "未实测或仍有显示、交互问题",
+        "evidence": "仅使用模拟数据与现有回归，未实际登录。",
+        "result": false,
+        "gap": "未在真实账号完成添加、取消和切换验证。"
+      }
+    ]
+  },
+  "sync": {
+    "design_pinned": false,
+    "commit": "",
+    "tag": ""
+  },
+  "seal": {
+    "contract": 1
+  },
+  "gate": {
+    "tool": "adflow-verify",
+    "version": "1.11.0",
+    "ran_at": "",
+    "exit_code": null
+  },
+  "owner": "codex"
+}
