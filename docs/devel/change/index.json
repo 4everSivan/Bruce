@@ -262,7 +262,7 @@
       "topic": "SubscriptionQuota"
     },
     "C298": {
-      "status": "in_progress",
+      "status": "verified",
       "title": "修正已合入的 AGY 导入和查额边界，仅通过官方 CLI 识别与查询，停用凭据切号",
       "version": "0.21.0",
       "branch": "fix/agy-official-cli-import",
