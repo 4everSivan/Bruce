@@ -37,7 +37,8 @@
         "C278",
         "C288",
         "C297",
-        "C298"
+        "C298",
+        "C299"
       ]
     },
     "TokenUsage": {
@@ -267,6 +268,14 @@
       "version": "0.21.0",
       "branch": "fix/agy-official-cli-import",
       "file": "docs/devel/change/C298.json",
+      "topic": "SubscriptionQuota"
+    },
+    "C299": {
+      "status": "in_progress",
+      "title": "恢复 Google One AI 一键切号：账号凭据快照写回、官方 CLI 对齐与自动重启客户端",
+      "version": "0.21.0",
+      "branch": "fix/agy-restore-account-switch",
+      "file": "docs/devel/change/C299.json",
       "topic": "SubscriptionQuota"
     }
   }

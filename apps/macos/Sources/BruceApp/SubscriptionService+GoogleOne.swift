@@ -8,11 +8,16 @@ extension SubscriptionService {
         guard !model.busySubscriptionProviders.contains(.googleOne) else { return }
         googleOneProbeGeneration += 1
         let generation = googleOneProbeGeneration
-        let cli = GoogleOneCLI(homeURL: homeURL)
+        let home = homeURL
         Task { [weak self] in
-            let state = await Task.detached { cli.status() }.value
+            let result = await Task.detached {
+                let state = GoogleOneCLI(homeURL: home).status()
+                let snapshots = GoogleOneKeychainProbe(homeURL: home).localSnapshots()
+                return (state, snapshots)
+            }.value
             guard let self, generation == self.googleOneProbeGeneration else { return }
-            self.publishGoogleOne(state)
+            self.applyGoogleOneSnapshots(result.1, activeEmail: result.0.identity?.email)
+            self.publishGoogleOne(result.0)
         }
     }
 
@@ -30,6 +35,40 @@ extension SubscriptionService {
             agySupported: state != .unsupported && state != .unavailable && state != .unidentified
         )
         onGoogleOneActiveEmailChanged?(state.identity?.email)
+    }
+
+    /// 启动/探测时用本机钥匙串槽与 agy CLI 文件补齐或刷新已收录账号的凭据快照.
+    private func applyGoogleOneSnapshots(
+        _ snapshots: [GoogleOneStoredCredential],
+        activeEmail: String?
+    ) {
+        guard !snapshots.isEmpty else { return }
+        let store = accountStore(for: .googleOne)
+        guard let index = try? store.loadIndex(), !index.accounts.isEmpty else { return }
+        var changed = false
+        let activeLower = activeEmail?.lowercased()
+        for entry in index.accounts {
+            guard let record = try? store.loadRecord(for: entry.accountID),
+                  let identity = GoogleOneIdentity.parseStoredJSON(record.credentialJSON),
+                  let snapshot = snapshots.first(where: { $0.accountID == identity.accountID })
+            else { continue }
+            let existing = GoogleOneStoredCredential.parseStoredJSON(record.credentialJSON)
+            let isActive = snapshot.email == activeLower
+            let newerAccess = existing?.refreshToken == snapshot.refreshToken
+                && (existing?.expiryTimestamp ?? 0) < (snapshot.expiryTimestamp ?? 0)
+            let rotatedActiveToken = isActive && existing?.refreshToken != snapshot.refreshToken
+            guard existing == nil || newerAccess || rotatedActiveToken else { continue }
+            if (try? store.upsertAccount(
+                accountID: entry.accountID,
+                displayName: entry.displayName,
+                credentialJSON: snapshot.toStoredJSON()
+            )) != nil {
+                changed = true
+            }
+        }
+        if changed {
+            model.setProviderAccountSummaries((try? store.summaries()) ?? [], for: .googleOne)
+        }
     }
 
     func isGoogleOneActiveAccount(accountID: String) -> Bool {
@@ -56,21 +95,31 @@ extension SubscriptionService {
         googleOneProbeGeneration += 1
         model.setBusySubscription(true, for: .googleOne)
         model.setSettingsError(nil, for: .googleOne)
-        let cli = GoogleOneCLI(homeURL: homeURL)
+        let home = homeURL
         Task { [weak self] in
-            let state = await Task.detached { cli.status() }.value
+            let result = await Task.detached {
+                let state = GoogleOneCLI(homeURL: home).status()
+                let snapshot = state.identity.flatMap {
+                    GoogleOneKeychainProbe(homeURL: home).readMatchingCredential(email: $0.email)
+                }
+                return (state, snapshot)
+            }.value
             guard let self else { return completion(false) }
             self.model.setBusySubscription(false, for: .googleOne)
-            self.publishGoogleOne(state)
-            guard let identity = state.identity else {
-                self.model.setSettingsError(state.message, for: .googleOne)
+            self.publishGoogleOne(result.0)
+            guard let identity = result.0.identity else {
+                self.model.setSettingsError(result.0.message, for: .googleOne)
                 return completion(false)
             }
             guard expectedID == nil || identity.accountID == expectedID else {
                 self.model.setSettingsError("当前登录已变化，请确认账号后重新收录", for: .googleOne)
                 return completion(false)
             }
-            self.saveGoogleOneIdentity(identity, completion: completion)
+            self.saveGoogleOneCredential(
+                snapshot: result.1,
+                identity: identity,
+                completion: completion
+            )
         }
     }
 
@@ -107,8 +156,15 @@ extension SubscriptionService {
         switch result {
         case .confirmed(let identity):
             publishGoogleOne(.signedIn(identity))
-            saveGoogleOneIdentity(identity) { success in
-                self.googleOneLoginStage = success ? .succeeded : nil
+            let home = homeURL
+            Task.detached(priority: .userInitiated) { [weak self] in
+                let snapshot = GoogleOneKeychainProbe(homeURL: home)
+                    .readMatchingCredential(email: identity.email)
+                await MainActor.run {
+                    self?.saveGoogleOneCredential(snapshot: snapshot, identity: identity) { success in
+                        self?.googleOneLoginStage = success ? .succeeded : nil
+                    }
+                }
             }
         case .rejected(let state):
             publishGoogleOne(state)
@@ -123,23 +179,94 @@ extension SubscriptionService {
         }
     }
 
+    /// 人工显式触发的 Google One AI 一键切号（设置中心「切换」与看板 SW-A 共用）.
     func switchGoogleOneAccount(
         accountID: String,
         completion: @escaping (Result<String, Error>) -> Void = { _ in }
     ) {
-        let error = GoogleOneSwitchError.managedByClient
-        model.setSettingsError(error.description, for: .googleOne)
-        completion(.failure(error))
+        guard model.googleOneSwitchingAccountID == nil else { return }
+        let store = accountStore(for: .googleOne)
+        guard let record = try? store.loadRecord(for: accountID),
+              let identity = GoogleOneIdentity.parseStoredJSON(record.credentialJSON) else {
+            let error = GoogleOneSwitchError.missingSnapshot
+            model.setSettingsError(error.description, for: .googleOne)
+            completion(.failure(error))
+            return
+        }
+        let storedTarget = GoogleOneStoredCredential.parseStoredJSON(record.credentialJSON)
+
+        let index = (try? store.loadIndex()) ?? ProviderAccountIndex()
+        let storedIDs = Set(index.accounts.map(\.accountID))
+        let knownRefreshTokens = Dictionary(
+            index.accounts.compactMap { entry -> (String, String)? in
+                guard let existing = try? store.loadRecord(for: entry.accountID),
+                      let parsed = GoogleOneStoredCredential.parseStoredJSON(existing.credentialJSON),
+                      let refresh = parsed.refreshToken, !refresh.isEmpty else { return nil }
+                return (entry.accountID, refresh)
+            },
+            uniquingKeysWith: { _, latest in latest }
+        )
+        let shortName = SubscriptionSettingsPolicy.compactAccountName(
+            from: record.displayName,
+            provider: .googleOne
+        )
+        let appSupportURL = FileManager.default.urls(
+            for: .applicationSupportDirectory,
+            in: .userDomainMask
+        ).first?.appendingPathComponent("Bruce")
+            ?? homeURL.appendingPathComponent("Library/Application Support/Bruce")
+
+        model.setGoogleOneSwitchingAccountID(accountID)
+        model.setSettingsError(nil, for: .googleOne)
+        googleOneProbeGeneration += 1
+        let home = homeURL
+        let switchService = GoogleOneAccountSwitchService(
+            homeURL: home,
+            appSupportURL: appSupportURL
+        )
+
+        Task { @MainActor [weak self] in
+            guard let self else { return }
+            defer { self.model.setGoogleOneSwitchingAccountID(nil) }
+            do {
+                try await Task.detached(priority: .userInitiated) {
+                    let resolved: GoogleOneStoredCredential
+                    if let storedTarget, storedTarget.isSwitchable {
+                        resolved = storedTarget
+                    } else if let live = GoogleOneKeychainProbe(homeURL: home)
+                        .readMatchingCredential(email: identity.email), live.isSwitchable {
+                        resolved = live
+                    } else {
+                        throw GoogleOneSwitchError.missingSnapshot
+                    }
+                    _ = try switchService.switchAccount(
+                        to: resolved,
+                        knownStoredAccountIDs: storedIDs,
+                        knownRefreshTokens: knownRefreshTokens
+                    )
+                }.value
+                self.publishGoogleOne(.signedIn(identity))
+                self.onGoogleOneActiveEmailChanged?(identity.email)
+                self.onProviderVerified?(.googleOne)
+                completion(.success(shortName))
+            } catch {
+                let message = (error as? GoogleOneSwitchError)?.description
+                    ?? error.localizedDescription
+                self.model.setSettingsError(message, for: .googleOne)
+                completion(.failure(error))
+            }
+        }
     }
 
-    private func saveGoogleOneIdentity(
-        _ credential: GoogleOneIdentity,
+    private func saveGoogleOneCredential(
+        snapshot: GoogleOneStoredCredential?,
+        identity: GoogleOneIdentity,
         completion: @escaping (Bool) -> Void
     ) {
         addSubscriptionProvider(.googleOne)
         let store = accountStore(for: .googleOne)
         let existingDisplayNames = ((try? store.loadIndex())?.accounts ?? []).map(\.displayName)
-        let preferredLabel = credential.defaultShortLabel
+        let preferredLabel = identity.defaultShortLabel
         let composedName = ProviderAccountNaming.compose(provider: .googleOne, label: preferredLabel)
         let displayName: String
         if !existingDisplayNames.contains(where: { $0.caseInsensitiveCompare(composedName) == .orderedSame }) {
@@ -152,15 +279,16 @@ extension SubscriptionService {
         }
 
         do {
+            let credentialJSON = snapshot?.toStoredJSON() ?? identity.toStoredJSON()
             try store.upsertAccount(
-                accountID: credential.accountID,
+                accountID: identity.accountID,
                 displayName: displayName,
-                credentialJSON: credential.toStoredJSON()
+                credentialJSON: credentialJSON
             )
-            try store.updateAuthorizationState(.connected, for: credential.accountID)
+            try store.updateAuthorizationState(.connected, for: identity.accountID)
             model.setProviderAccountSummaries((try? store.summaries()) ?? [], for: .googleOne)
             model.setSubscriptionCredentialConfigured(true, for: .googleOne)
-            publishGoogleOne(.signedIn(credential))
+            publishGoogleOne(.signedIn(identity))
             completion(finishVerification(.googleOne, status: .ok))
         } catch {
             model.setSettingsError("保存 Google One AI 账号失败: \(error.localizedDescription)", for: .googleOne)

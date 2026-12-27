@@ -220,8 +220,3 @@ public struct GoogleOneCLI: Sendable {
         return .signedIn(identity)
     }
 }
-
-public enum GoogleOneSwitchError: Error, CustomStringConvertible {
-    case managedByClient
-    public var description: String { "请在官方 Antigravity 客户端切换账号后重新导入" }
-}

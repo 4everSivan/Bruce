@@ -1,7 +1,7 @@
 {
   "$schema": "adflow-task-card-v1",
   "id": "T63",
-  "title": "macOS Google One AI 账号身份管理、官方 CLI 登录与设置中心 S2",
+  "title": "macOS Google One AI 账号管理、官方 CLI 登录、凭据快照一键切号与设置中心 S2",
   "version": "0.21.0",
   "created": "2026-12-26",
   "milestone": "M32-GoogleOneAI订阅额度与账号切换",
@@ -12,10 +12,10 @@
   ],
   "handoff": {
     "tested": {
-      "snapshot": "bb3df6b3a4b09799552a28eb59eaf1b106b58b3442c7b7d820c3294028b7ac0a",
-      "run_id": "local-20261227-110729",
-      "checks": "5b0cb0c01dff1a650d62be3cab686eb43845806b774f309e8b2c56fc6af1cd30",
-      "head": "55da6844004860e3767fc2eea59edee512e88015"
+      "snapshot": "268aae74da3a50982b1db0acb01f3cfee84193134a5cbb877ccf55e34711fc5f",
+      "run_id": "local-20261227-120616",
+      "checks": "29deca9f5e7462443062ff4b0803a217fd9757eafa5c31c5306f053ac9160319",
+      "head": "23c200118d13f8e0acfccc1ba0bb8ea5831ecdd2"
     },
     "next_action": "C298 已按官方 CLI 边界同步本卡验收范围；旧卡未收口，待用户统一验收 C297/T62/T63/T64/C298 后，按 T62 completed 前置顺序领取收口 T63",
     "blockers": [],
@@ -28,15 +28,16 @@
       "错号、取消或超时误收录 — browserLogin 仅在 login 退出码 0 后核对 login --status，expectedID 不符或异常路径均拒绝（模拟 CLI 7 场景与 Swift 测试通过）"
     ],
     "pending_decisions": [
-      "用户确认是否先真机打包验收，或直接对 C297/T62/T63/T64/C298 批量验收并授权收口合入"
+      "用户确认是否先真机打包验收，或直接对 C297/T62/T63/T64/C298/C299 批量验收并授权收口合入"
     ],
     "checkpoint": {
-      "branch": "fix/agy-official-cli-import",
-      "head": "55da6844004860e3767fc2eea59edee512e88015",
-      "snapshot": "bb3df6b3a4b09799552a28eb59eaf1b106b58b3442c7b7d820c3294028b7ac0a"
+      "branch": "fix/agy-restore-account-switch",
+      "head": "23c200118d13f8e0acfccc1ba0bb8ea5831ecdd2",
+      "snapshot": "268aae74da3a50982b1db0acb01f3cfee84193134a5cbb877ccf55e34711fc5f"
     },
     "retired_run_ids": [
-      "local-20261227-001847"
+      "local-20261227-001847",
+      "local-20261227-110729"
     ]
   },
   "target": {
@@ -62,12 +63,12 @@
       "reason": "建立 macOS 首次启动欢迎与引导向导 Step 2 原地配置"
     }
   ],
-  "goal": "在 macOS BruceOnboardingCore 与设置中心 S2（C288 分栏）落地 Google One AI 多账号身份管理：仅通过官方 `agy` CLI 的 `login --status` / `login` / `usage --json` 识别身份与查额，多账号库仅存身份元数据、停用凭据切号与钥匙串读写，设置与引导共用浏览器登录表单并支持未收录账号虚线卡。",
-  "why": "Google One AI 账号身份必须来自官方 CLI 且不越界读取或写回 OAuth 凭据，需在 OnboardingCore 收敛独立可测的 CLI 身份与登录服务并接入设置中心 S2 与首次引导。",
+  "goal": "在 macOS BruceOnboardingCore 与设置中心 S2（C288 分栏）落地 Google One AI 多账号管理：官方 `agy` CLI 的 `login --status` / `login` / `usage --json` 负责身份与查额，账号库存完整 OAuth 凭据快照并支持人工一键切号（C299 恢复：写回 unified/legacy 钥匙串与 agy CLI 文件并自动重启 Antigravity），设置与引导共用浏览器登录表单并支持未收录账号虚线卡。",
+  "why": "Google One AI 账号身份需来自官方 CLI，同时用户需要在 Bruce 内便利切换本机 Antigravity 账号（与 Antigravity-Manager 同构）；需在 OnboardingCore 收敛可测的 CLI 身份、登录、凭据快照与钥匙串切号服务并接入设置中心 S2 与首次引导。",
   "not_doing": [
     "不实现看板 D2-B 同行切池、SW-A 行尾切号入口或全局多账号收起态升级（归 T64）",
-    "不写回钥匙串或切换官方登录态（停用凭据切号，仅提示在官方客户端切换后重新导入）",
-    "绝不写入 VS Code state.vscdb、绝不修改设备指纹、绝不强杀 Antigravity 进程",
+    "不实现自动热切号、后台轮询切号或代理池轮换（仅人工点击切换/⇄；C299 恢复一键切号）",
+    "绝不写入 VS Code state.vscdb、绝不修改设备指纹、绝不 kill -9/pkill/killall 强杀 Antigravity 进程",
     "不改造 Windows 端设置与登录入口（登记 TD-023）"
   ],
   "shared": {
@@ -95,6 +96,10 @@
       "date": "2026-12-27"
     },
     {
+      "decision": "C299 恢复人工一键切号：账号库改存 OAuth 凭据快照（从 unified/legacy 钥匙串槽与 agy CLI 文件按邮箱读取），切换经 `/usr/bin/security -i` stdin 写回 `gemini/antigravity-unified`（保留既有 JSON 结构）与 `gemini/antigravity`、同步 agy CLI/jetski 文件、清理 credential-user-scope、回读校验并自动重启 Antigravity；身份/查额仍以官方 CLI 为准",
+      "date": "2026-12-27"
+    },
+    {
       "decision": "设置中心与首次引导复用 GoogleOneLoginFields：浏览器登录后台等待 `agy login`（180s 超时、不捕获输出）、成功后仅从 `login --status` 确认身份，失败/超时/取消/错号均不收录",
       "date": "2026-12-27"
     },
@@ -106,51 +111,51 @@
   "tasks": [
     {
       "id": "T63-1",
-      "title": "OnboardingCore 身份注册、官方 CLI 能力探测与未收录发现",
-      "capability": "SubscriptionProviderID 新增 .googleOne；ProviderRegistry、ProviderAccountStore 与 CollectorRunInput 注入 googleOneQuotaAccounts（仅 `{\"email\"}` 身份元数据，accountID 由 sha256(lowercase(email)) 前 16 位派生）；GoogleOneCLI 通过 `agy login --status` 识别唯一登录邮箱并要求 `login --help` 含 `--status`、`usage --help` 含 `--json`（旧版阻断）；ProviderConnectionVerifier.verifyGoogleOne 与从本机导入仅读官方状态并在 expectedID 不符时拒绝；未收录发现经 login --status 与账号库比对；移除钥匙串与原生会话读取。",
+      "title": "OnboardingCore 身份注册、官方 CLI 能力探测、凭据快照与未收录发现",
+      "capability": "SubscriptionProviderID 新增 .googleOne；ProviderRegistry、ProviderAccountStore 与 CollectorRunInput 注入 googleOneQuotaAccounts；GoogleOneCLI 通过 `agy login --status` 识别唯一登录邮箱并要求 `login --help` 含 `--status`、`usage --help` 含 `--json`（旧版阻断）；ProviderConnectionVerifier.verifyGoogleOne 与从本机导入仅读官方状态并在 expectedID 不符时拒绝；按邮箱从 unified/legacy 钥匙串槽与 agy CLI token 文件快照完整 OAuth 凭据（含 nested token 解码与 0600 本地存储），启动探测自动补齐快照；未收录发现经 login --status 与账号库比对。",
       "done": true
     },
     {
       "id": "T63-2",
-      "title": "官方 CLI 浏览器登录与停用凭据切号",
-      "capability": "GoogleOneCLI.browserLogin 后台等待 `agy login`（180s 超时）且不捕获输出；退出码 0 后经 `login --status` 核对身份，首次收录与重新授权（expectedID 必须匹配）分别处理；失败/超时/取消/错号均不收录，取消只终止本次子进程；SystemGoogleOneCommandRunner 不捕获 login 输出、超时返回 timedOut、取消终止子进程；`GoogleOneLoginFields` 共用表单接入设置中心（添加/编辑/重新授权）与首次引导；切号入口保留并返回 managedByClient 提示；删除 GoogleOneAccountSwitchService、原会话解析与钥匙串写回。",
+      "title": "官方 CLI 浏览器登录与人工一键切号引擎",
+      "capability": "GoogleOneCLI.browserLogin 后台等待 `agy login`（180s 超时）且不捕获输出；退出码 0 后经 `login --status` 核对身份，首次收录与重新授权（expectedID 必须匹配）分别处理；失败/超时/取消/错号均不收录，取消只终止本次子进程；`GoogleOneLoginFields` 共用表单接入设置中心（添加/编辑/重新授权）与首次引导；GoogleOneAccountSwitchService 实现暂存 agy-login-stash（0600）、switch_incomplete 状态、`/usr/bin/security -i` stdin 写回 unified/legacy 槽、回读校验、同步 agy CLI/jetski 文件、清理 credential-user-scope 与自动重启 Antigravity。",
       "done": true
     },
     {
       "id": "T63-3",
       "title": "macOS 设置中心 S2 与欢迎向导/月度计费接入",
-      "capability": "SettingsView+SubscriptionPane 接入 Google One AI：账号列表首位恒为当前活跃账号（绿边+使用中），非活跃账号提供移除（切换按钮保留并提示在官方客户端切换后重新导入）；需重新授权账号提供「重新授权」并绑定原 accountID；本机未收录账号以虚线边框卡片置于已有账号下方（收录/忽略，无顶部横幅）；接入 WelcomeOnboardingView 与 MonthlyBillingStore（google_ai）并补全 OnboardingCore/Credentials Harness 单测。",
+      "capability": "SettingsView+SubscriptionPane 接入 Google One AI：账号列表首位恒为当前活跃账号（绿边+使用中），非活跃账号提供切换/移除；需重新授权账号提供「重新授权」并绑定原 accountID；本机未收录账号以虚线边框卡片置于已有账号下方（收录/忽略，无顶部横幅）；接入 WelcomeOnboardingView 与 MonthlyBillingStore（google_ai）并补全 OnboardingCore/Credentials Harness 单测。",
       "done": true
     }
   ],
   "acceptance": {
     "result": null,
-    "run_id": "local-20261227-110729",
+    "run_id": "local-20261227-120616",
     "user_quote": "",
     "signoff": "",
     "signoff_run_id": "",
     "checks": [
       {
         "rule": "design/02 规则 22",
-        "item": "官方 CLI 身份识别、浏览器登录与停用凭据切号",
-        "true_if": "BruceOnboardingCore 单测覆盖 `agy login --status` 唯一邮箱解析与 `--status`/`--json` 能力探测、多账号库仅存 email 身份元数据（无 access/refresh token）、browserLogin 成功/失败/超时/取消/错号均按规则收录或拒绝、重新授权身份匹配、取消/超时终止子进程且不捕获 login 输出、设置与引导共用 GoogleOneLoginFields 源码守卫、切号返回 managedByClient；源码无 security/state.vscdb/强杀/直连私有接口调用",
-        "false_if": "保存或回写 OAuth 凭据、读写钥匙串、错号或异常路径误收录、仍存在原生会话解析或缺少任一单测",
-        "evidence": "BruceOnboardingCore/{GoogleOneCLI.swift,GoogleOneAccountModels.swift} 与 GoogleOneCLITests.swift 通过全边界验证（BruceOnboardingCoreHarnessTests 195/195）：login --help 缺 --status 或 usage --help 缺 --json 判 unsupported、login --status 唯一 Signed in as 行解析、添加/刷新/错号重新授权分别 confirmed/rejected、失败/超时/取消不收录、取消阶段忽略已有登录；SystemGoogleOneCommandRunner 断言 login 输出不返回应用层、超时 timedOut=true、取消 4 秒内终止；NativeLifecycleHarness 38/38 守卫设置与引导共用 GoogleOneLoginFields、重新授权绑定原账号且无终端 agy login 残留；源码红线断言无 security/state.vscdb/强杀/oascript/--no-browser/v1internal；真实 Collector 配合模拟 CLI 集成 7 场景 PASS（双池 65%/52%、错号拒绝、旧版拦截、取消无迟到写入、身份仅存 email）。",
+        "item": "官方 CLI 身份识别、浏览器登录、凭据快照与一键切号",
+        "true_if": "BruceOnboardingCore 单测覆盖 `agy login --status` 唯一邮箱解析与 `--status`/`--json` 能力探测、browserLogin 成功/失败/超时/取消/错号均按规则收录或拒绝、重新授权身份匹配、取消/超时终止子进程且不捕获 login 输出、设置与引导共用 GoogleOneLoginFields 源码守卫；凭据快照解析 unified/legacy 嵌套 token 与 agy 文件、`/usr/bin/security -i` stdin 写回双槽保结构且凭据不进 argv、回读失败、暂存、自动重启与身份复核；源码无 state.vscdb/强杀/直连私有接口调用",
+        "false_if": "保存或回写 OAuth 凭据但未走受控切号链路、读写 state.vscdb、强杀进程、错号或异常路径误收录、缺少任一单测",
+        "evidence": "BruceOnboardingCore/{GoogleOneCLI.swift,GoogleOneAccountModels.swift,GoogleOneAccountSwitchService.swift} 与 GoogleOneCLITests.swift/GoogleOneSwitchTests.swift 通过全边界验证（BruceOnboardingCoreHarnessTests 197/197）：login --help 缺 --status 或 usage --help 缺 --json 判 unsupported、login --status 唯一 Signed in as 行解析、添加/刷新/错号重新授权分别 confirmed/rejected、失败/超时/取消不收录；unified/legacy 嵌套 token 与 JWT 邮箱解析、unified 合并保留 tier/writer 字段、legacy 往返、0600 快照存读；切号经 `/usr/bin/security -i` stdin 写回 `gemini/antigravity-unified` (-U) 与 `gemini/antigravity`（删除旧项后 -A），凭据零进 argv、回读校验、失败保留 switch_incomplete、未收录现役凭据暂存 agy-login-stash.json、同步 agy CLI/jetski 文件、清理 credential-user-scope 并调用自动重启；NativeLifecycleHarness 38/38 守卫设置与引导共用 GoogleOneLoginFields 与无终端 agy login 残留；源码红线断言无 state.vscdb/pkill/killall/osascript/硬编码密钥。",
         "result": true
       },
       {
         "rule": "design/02 规则 21",
         "item": "macOS 设置中心 S2 账号列表、首位活跃与未收录虚线卡",
-        "true_if": "SettingsView+SubscriptionPane 支持添加/校验/重新授权/移除 Google One AI 账号，当前活跃账号恒排首位，本机未收录登录以虚线边框账号卡渲染在已有账号列表下方（收录/忽略），无顶部提示横幅，且接入欢迎向导与 MonthlyBillingStore",
+        "true_if": "SettingsView+SubscriptionPane 支持添加/校验/重新授权/移除/切换 Google One AI 账号，当前活跃账号恒排首位，本机未收录登录以虚线边框账号卡渲染在已有账号列表下方（收录/忽略），无顶部提示横幅，且接入欢迎向导与 MonthlyBillingStore",
         "false_if": "活跃账号不在首位、未收录账号仍走顶部横幅或缺少 Onboarding/Credentials Harness 验证",
-        "evidence": "SubscriptionService+GoogleOne.swift、SettingsView+SubscriptionPane.swift、ProviderConfigSheet.swift 与 WelcomeInlineProviderForm.swift 完成接入：Google One AI 账号列表首位恒定为当前活跃账号（绿边+使用中），非活跃账号保留移除；本机未收录登录以虚线边框卡片渲染于已有账号下方（提供收录/忽略，无顶部横幅）；设置中心与引导复用 GoogleOneLoginFields（浏览器登录/重新授权 + 本机导入），重新授权按钮绑定原 accountID；接入 WelcomeOnboardingView 与 MonthlyBillingStore（google_ai），SubscriptionCredentialsHarnessTests 43/43 与 MonthlyBillingHarnessTests 6/6 全绿。",
+        "evidence": "SubscriptionService+GoogleOne.swift、SettingsView+SubscriptionPane.swift、ProviderConfigSheet.swift 与 WelcomeInlineProviderForm.swift 完成接入：Google One AI 账号列表首位恒定为当前活跃账号（绿边+使用中），非活跃账号提供切换/移除；本机未收录登录以虚线边框卡片渲染于已有账号下方（提供收录/忽略，无顶部横幅）；设置中心与引导复用 GoogleOneLoginFields（浏览器登录/重新授权 + 本机导入），重新授权按钮绑定原 accountID；接入 WelcomeOnboardingView 与 MonthlyBillingStore（google_ai），SubscriptionCredentialsHarnessTests 43/43 与 MonthlyBillingHarnessTests 6/6 全绿。",
         "result": true
       },
       {
         "item": "全量自动化验证",
         "true_if": "zsh scripts/verify-local.sh 退出码为 0，含 BruceOnboardingCoreHarnessTests 与 SubscriptionCredentialsHarnessTests 全绿",
         "false_if": "任一构建、测试或校验失败",
-        "evidence": "2026-12-27 11:09 执行 zsh scripts/verify-local.sh 退出码 0（run_id local-20261227-110729，末行「Bruce 本地验证全部通过」，见 local/C298-local-20261227-110729.log）：BruceOnboardingCoreHarnessTests 195/195、SubscriptionCredentialsHarnessTests 43/43、CollectorRunnerHarnessTests 31/31、全部 21 个 macOS XCTest Harness、Rust workspace/clippy 与顶层 Node 契约 44/44 全绿。",
+        "evidence": "2026-12-27 12:06 执行 zsh scripts/verify-local.sh 退出码 0（run_id local-20261227-120616，末行「Bruce 本地验证全部通过」，见 local/C299-local-20261227-120616.log）：BruceOnboardingCoreHarnessTests 197/197、SubscriptionCredentialsHarnessTests 43/43、CollectorRunnerHarnessTests 31/31、全部 21 个 macOS XCTest Harness、Rust workspace/clippy 与顶层 Node 契约 44/44 全绿。",
         "result": true
       }
     ]

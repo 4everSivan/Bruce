@@ -76,9 +76,9 @@ private struct MockAgy: GoogleOneCommandRunning {
 @MainActor func googleOneStatusAndIdentity() throws {
     let active = MockAgy().result.identity
     try coreExpect(active?.email == "user@example.org", "登录邮箱须标准化")
-    try coreExpect(active?.toStoredJSON() == #"{"email":"user@example.org"}"#, "只允许保存身份元数据")
+    try coreExpect(active?.toStoredJSON() == #"{"email":"user@example.org"}"#, "身份部分保持纯 email")
     let old = GoogleOneIdentity.parseStoredJSON(#"{"email":"user@example.org","access_token":"obsolete"}"#)
-    try coreExpect(old == active, "历史记录只能读取身份")
+    try coreExpect(old == active, "身份解析忽略快照字段")
     try coreExpect(old?.accountID == ProviderAccountIDGenerator.googleOneAccountID(email: "USER@example.org"), "账号去重")
 }
 
@@ -112,12 +112,33 @@ func googleOneRegistryRotationPreviewAndRedlines() throws {
     try coreExpect(preview.oauthIdentity == "sam***@example.org", "邮箱预览脱敏")
     let sources = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
         .deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("Sources")
-    for file in ["BruceOnboardingCore/GoogleOneCLI.swift", "BruceApp/SubscriptionService+GoogleOne.swift",
-                 "BruceOnboardingCore/GoogleOneAccountModels.swift"] {
+    for file in ["BruceOnboardingCore/GoogleOneCLI.swift", "BruceApp/SubscriptionService+GoogleOne.swift"] {
         let code = try String(contentsOf: sources.appendingPathComponent(file), encoding: .utf8)
         for forbidden in ["security", "state.vscdb", "access_token", "refresh_token", "pkill", "killall",
                           "GOC" + "SPX-", "v1internal", "osascript", "--no-browser"] {
-            try coreExpect(!code.contains(forbidden), "AGY 应只通过官方 CLI 操作")
+            try coreExpect(!code.contains(forbidden), "AGY 身份/查额路径应只通过官方 CLI 操作")
         }
     }
+    let models = try String(
+        contentsOf: sources.appendingPathComponent("BruceOnboardingCore/GoogleOneAccountModels.swift"),
+        encoding: .utf8
+    )
+    for forbidden in ["state.vscdb", "pkill", "killall", "GOC" + "SPX-", "v1internal", "osascript",
+                      "--no-browser", "client_secret"] {
+        try coreExpect(!models.contains(forbidden), "凭据快照模型不得含危险写入或密钥")
+    }
+    let switchCode = try String(
+        contentsOf: sources.appendingPathComponent("BruceOnboardingCore/GoogleOneAccountSwitchService.swift"),
+        encoding: .utf8
+    )
+    for forbidden in ["state.vscdb", "pkill", "killall", "GOC" + "SPX-", "v1internal", "osascript"] {
+        try coreExpect(!switchCode.contains(forbidden), "切号服务不得触碰危险边界")
+    }
+    try coreExpect(
+        switchCode.contains("add-generic-password")
+            && switchCode.contains("arguments: [\"-i\"]")
+            && switchCode.contains("stdin: Data(line.utf8)")
+            && switchCode.contains("restartIfRunning"),
+        "切号须经 security -i stdin 写回并自动重启客户端"
+    )
 }

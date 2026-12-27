@@ -1,0 +1,175 @@
+{
+  "$schema": "adflow-change-card-v1",
+  "id": "C299",
+  "title": "恢复 Google One AI 一键切号：账号凭据快照写回、官方 CLI 对齐与自动重启客户端",
+  "version": "0.21.0",
+  "created": "2026-12-27",
+  "type": "BugFix",
+  "status": "in_progress",
+  "branch": "fix/agy-restore-account-switch",
+  "is_hotfix": false,
+  "handoff": {
+    "tested": {
+      "snapshot": "268aae74da3a50982b1db0acb01f3cfee84193134a5cbb877ccf55e34711fc5f",
+      "run_id": "local-20261227-120616",
+      "checks": "c74f9b2e4cf47304a04f44d8cc42022fae8b6606ce10a7f86c7ec1e01fa083b7",
+      "head": "23c200118d13f8e0acfccc1ba0bb8ea5831ecdd2"
+    },
+    "next_action": "提交并打包安装 C299 Preview 供用户实测设置「切换」与看板 SW-A；4eversivan 需先重新授权刷新凭据；验收后再合入 main。",
+    "blockers": [],
+    "unverified": [
+      "设置页「切换」与看板 SW-A 点击 UI 闭环待用户实机测试",
+      "4eversivan 已保存凭据被官方 CLI 判过期/撤销，跨账号双向切换需重新登录该账号后验证",
+      "Antigravity.app 运行中自动重启路径未在本次真机验证中触发（测试时 Antigravity 未运行）"
+    ],
+    "ruled_out": [
+      "凭据进 argv 或钥匙串写入弹窗 — /usr/bin/security -i stdin 测试与真实钥匙串写回成功（readback=1）",
+      "过期/撤销账号误切 — 真机切向 4eversivan 触发 identityNotConfirmed 并自动回滚原双槽，仍确认 748badonbred",
+      "同账号有效凭据写回 — 真机写回 748badonbred 后 agy login --status/usage --json SUCCESS（2 组 4 桶）"
+    ],
+    "pending_decisions": [
+      "用户实机测试后是否验收 C299 并合入本地 main；4eversivan 需重新授权一次以完成跨账号双向验证"
+    ],
+    "checkpoint": {
+      "branch": "fix/agy-restore-account-switch",
+      "head": "23c200118d13f8e0acfccc1ba0bb8ea5831ecdd2",
+      "snapshot": "268aae74da3a50982b1db0acb01f3cfee84193134a5cbb877ccf55e34711fc5f"
+    }
+  },
+  "target": {
+    "module": "macOS Google One 账号凭据快照、钥匙串切号与 Antigravity 重启 / Bridge 与 Rust 官方 CLI 查额联动",
+    "design_doc": "docs/devel/design/02-订阅额度与凭据安全存储.md",
+    "design_topic": "SubscriptionQuota",
+    "design_version": {
+      "commit": "46fa3bd40865a492d38986f28f2e0b0b46fdc72e",
+      "date": "2026-12-27"
+    }
+  },
+  "implements": [
+    "design/02 规则 22",
+    "design/03 规则 32"
+  ],
+  "related": [
+    {
+      "id": "C298",
+      "reason": "C298 按仅官方 CLI 边界停用凭据切号并移除账号凭据快照，导致切换入口只提示去官方客户端切换"
+    },
+    {
+      "id": "T63",
+      "reason": "原 M32 零弹窗钥匙串切号服务实现，作为恢复基础"
+    },
+    {
+      "id": "T64",
+      "reason": "看板 SW-A 行尾切号入口与 C287 底部反馈胶囊"
+    },
+    {
+      "id": "T62",
+      "reason": "官方 CLI 查额引擎在切换后继续按活跃账号读取"
+    }
+  ],
+  "why": "用户明确需要像 Antigravity-Manager 一样在 Bruce 内一键切换 Google One AI 账号；C298 停用凭据写回后切换按钮与看板 SW-A 仅提示去官方客户端切换，本机账号记录也只剩 email 无法切号。",
+  "not_doing": [
+    "不实现 Antigravity-Manager 的本地代理池请求级轮换、自动热切换或代理转发",
+    "不在源码中硬编码 Google OAuth client_id / client_secret，不由 Bruce 自行换取或刷新 Google token（由官方客户端/CLI 续期）",
+    "不写 VS Code state.vscdb、不 kill -9 或强杀进程（自动重启使用正常应用退出）",
+    "不改造 Windows 端，也不代旧卡（T62/T63/T64）验收"
+  ],
+  "symptom": {
+    "description": "设置中心非活跃账号「切换」与看板展开态 SW-A ⇄ 点击后只提示「请在官方 Antigravity 客户端切换账号后重新导入」，无法在 Bruce 内切换账号；账号库仅存 email 无凭据快照。",
+    "source": "2026-12-27 用户反馈（截图）与实机核对（Antigravity 2.43.1、agy 1.6.4、keychain gemini/antigravity-unified=748badonbred、gemini/antigravity=4eversivan）"
+  },
+  "reproduce": {
+    "steps": [
+      "在设置中心订阅服务 Google One AI 账号列表点击非活跃账号「切换」，或在看板展开态点击非活跃账号行尾 ⇄"
+    ],
+    "actual": "提示「请在官方 Antigravity 客户端切换账号后重新导入」，当前活跃账号保持 748badonbred 不变",
+    "expected": "把目标账号 OAuth 凭据快照写回本机钥匙串（unified/legacy）与 agy CLI 文件，自动重启 Antigravity 后活跃账号与读数切到目标账号"
+  },
+  "root_cause": {
+    "cause": "C298 按「仅使用官方 CLI」把凭据写回、GoogleOneAccountSwitchService 与账号 OAuth 快照一并移除，账号库只保存 {\"email\"}，切号入口退化为 managedByClient 提示",
+    "confirmed_by": "对照 Antigravity-Manager v5.0.8 (0d7ccaf) 源码 integration.rs/account.rs 与实机 keychain 槽验证：其一键切号即读写 Keychain + 文件凭据并重启客户端"
+  },
+  "changes": [
+    {
+      "scope": "账号库与凭据快照",
+      "before": "账号记录仅保存 {\"email\"}，无法切号",
+      "after": "从本机钥匙串统一/旧槽与 agy CLI token 文件快照完整 OAuth 凭据（access/refresh token、expiry、id_token、email）存入 Bruce credentials.json 0600；身份仍以 agy login --status 为准",
+      "impact": "导入/浏览器登录/启动时自动补齐快照，切换依赖的快照与官方 CLI 身份保持同源"
+    },
+    {
+      "scope": "一键切号与客户端生效",
+      "before": "切换按钮与 SW-A 只提示请在官方客户端切换",
+      "after": "/usr/bin/security -i 标准输入写回 gemini/antigravity-unified（保留原 JSON 结构更新 token/id_token_email/id_token）与 gemini/antigravity，同步 agy CLI token 文件与 jetski 回退，清理 credential-user-scope，回读校验后自动重启 Antigravity.app 并用 agy login --status 复核身份",
+      "impact": "设置中心「切换」与看板 SW-A 一键切号生效，失败保留 switch_incomplete 并给出错误提示"
+    },
+    {
+      "scope": "官方 CLI 查额与登录表单",
+      "before": "C298 的 login --status / usage --json 与 GoogleOneLoginFields 共用表单",
+      "after": "保持官方 CLI 身份/查额通道与浏览器登录/重新授权行为不变",
+      "impact": "切换后 Collector 按新活跃账号查额，既有引入/授权路径继续可用"
+    }
+  ],
+  "design": {
+    "modified": true,
+    "rule_diff": {
+      "before": "规则 22 仅官方 CLI 托管、停用凭据切号；账号库只存身份元数据",
+      "after": "规则 22 恢复本机多账号凭据快照与人工一键切号（写回 unified/legacy 钥匙串与 agy CLI 文件并自动重启 Antigravity），身份/查额仍以官方 CLI 为准；design/03 规则 32 的 SW-A 与 design/15 P3 同步恢复切号"
+    }
+  },
+  "regression_test": "BruceOnboardingCoreHarness 新增 GoogleOneSwitchTests：嵌套 token 解析/编码、unified+legacy 双槽写回保结构、/usr/bin/security -i stdin 零 argv 泄露、回读失败、暂存、自动重启与身份复核 mock；真机验证 748badonbred ↔ 4eversivan 双向切换与 agy login --status/usage 一致",
+  "verification": {
+    "result": null,
+    "run_id": "local-20261227-120616",
+    "user_quote": "",
+    "signoff": "",
+    "signoff_run_id": "",
+    "checks": [
+      {
+        "item": "全量测试",
+        "true_if": "全部通过，退出码为 0，含本卡的回归测试",
+        "false_if": "存在任何测试失败、报错或缺少本卡的回归测试",
+        "evidence": "verify-local.sh 退出码 0（run_id local-20261227-120616，末行「Bruce 本地验证全部通过」，见 local/C299-local-20261227-120616.log）：Rust 全工作区测试与 clippy、21 个 Swift Harness（含 BruceOnboardingCore 197 项、PanelViewModel 78 项、NativeLifecycle 38 项等）与 44 项 Node 测试通过。",
+        "result": true
+      },
+      {
+        "rule": "design/02 规则 22",
+        "item": "凭据快照与一键切号写回",
+        "true_if": "从 unified/legacy 钥匙串槽与 agy CLI 文件读取并保存完整 OAuth 快照；切换时按真实槽名 gemini/antigravity-unified 与 gemini/antigravity 写回（保留既有 JSON 结构更新 token/id_token_email/id_token），凭据不进 argv、回读校验 refresh_token，同步 agy CLI token 文件与既有 jetski 文件、清理 credential-user-scope，自动重启 Antigravity 并以 agy login --status 复核新活跃身份",
+        "false_if": "账号仍只存 email、凭据经 argv 传递、未回读校验、未写 agy CLI 文件、未重启 Antigravity 或切换后身份仍为旧账号",
+        "evidence": "BruceOnboardingCore 197 项通过（GoogleOneSwitchTests 覆盖嵌套 token/JWT 邮箱解析、unified 合并保留 tier/writer 字段、legacy 往返、0600 快照、/usr/bin/security -i stdin 双槽写入且凭据不进 argv、回读失败、暂存、自动重启、身份复核失败自动回滚）；真实钥匙串 live 验证（local/C299-live-switch）：748badonbred 有效凭据写回 unified/legacy 成功、回读 1 次、agy login --status 与 usage --json（SUCCESS，2 组 4 桶）一致；切向 4eversivan 过期/撤销凭据返回 identityNotConfirmed 并自动回滚原双槽（rollback=true），仍确认 748badonbred。",
+        "result": true
+      },
+      {
+        "rule": "design/03 规则 32",
+        "item": "设置切换与看板 SW-A 一键切号真机",
+        "true_if": "macOS Antigravity 2.43.1 + agy 1.6.4 真机点击切换/⇄ 后成功切到目标账号，设置与看板活跃标识/读数更新且可再次切回",
+        "false_if": "任一入口仍提示去官方客户端切换、重启后账号未变或无法切回",
+        "evidence": "已完成服务层真机验证（有效凭据写回、身份复核、过期凭据自动回滚）；设置页「切换」与看板 SW-A 点击的 UI 闭环需打包安装后人工实机确认；本机 4eversivan 快照被官方 CLI 判为过期/撤销，跨账号双向切换需先重新授权该账号。",
+        "result": false,
+        "gap": "设置页/看板切换 UI 点击与跨账号双向切换待打包后人工实测；4eversivan 当前保存凭据已被官方 CLI 判过期/撤销，需重新登录该账号一次刷新快照。"
+      },
+      {
+        "item": "官方 CLI 查额与登录表单回归",
+        "true_if": "agy login --status / usage --json 解析、浏览器登录与重新授权异常路径、GoogleOneLoginFields 共用表单保持通过",
+        "false_if": "既有 CLI 身份/查额或登录表单路径出现回归",
+        "evidence": "verify-local 全量通过：BruceOnboardingCore 197 项覆盖 agy login --status 解析、--status/--json 能力探测、browserLogin 成功/失败/超时/取消/错号不收录，NativeLifecycle 38 项守卫 GoogleOneLoginFields 共用表单；agy 1.6.4 真机 login --status、usage --json（SUCCESS，2 组 4 桶）通过。",
+        "result": true
+      }
+    ]
+  },
+  "sync": {
+    "design_pinned": false,
+    "commit": "",
+    "tag": ""
+  },
+  "seal": {
+    "contract": 1
+  },
+  "gate": {
+    "tool": "adflow-verify",
+    "version": "1.11.0",
+    "ran_at": "",
+    "exit_code": null
+  },
+  "owner": "zcode"
+}
