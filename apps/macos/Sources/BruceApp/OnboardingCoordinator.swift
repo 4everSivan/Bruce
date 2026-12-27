@@ -557,8 +557,16 @@ final class OnboardingCoordinator: ObservableObject {
         subscriptions.importGoogleOneFromCLI(expectedID: expectedID, completion: completion)
     }
 
-    func launchGoogleOneAgyLoginInTerminal() {
-        subscriptions.launchGoogleOneAgyLoginInTerminal()
+    var googleOneLoginStage: DeviceLoginPresentation.Stage? {
+        subscriptions.googleOneLoginStage
+    }
+
+    func loginGoogleOne(expectedID: String? = nil) {
+        subscriptions.loginGoogleOne(expectedID: expectedID)
+    }
+
+    func cancelGoogleOneLogin() {
+        subscriptions.cancelGoogleOneLogin()
     }
 
     func switchGoogleOneAccount(

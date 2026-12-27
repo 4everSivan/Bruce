@@ -2248,6 +2248,19 @@ struct NativeLifecycleHarness {
         let welcome = try source("Sources/BruceApp/WelcomeOnboardingView.swift")
         let preview = try source("Sources/BruceApp/WelcomeLivePreviewCanvas.swift")
         let inlineForm = try source("Sources/BruceApp/WelcomeInlineProviderForm.swift")
+        let agySheet = try source("Sources/BruceApp/Settings/ProviderConfigSheet.swift")
+        let agyPane = try source("Sources/BruceApp/SettingsView+SubscriptionPane.swift")
+        try expect(
+            inlineForm.contains("GoogleOneLoginFields")
+                && inlineForm.contains("onConnected(.googleOne)")
+                && agySheet.contains("GoogleOneLoginFields(onImported:")
+                && agySheet.contains("GoogleOneLoginFields(expectedID: accountID")
+                && agySheet.contains("coordinator.loginGoogleOne(expectedID: expectedID)")
+                && agySheet.contains("coordinator.importGoogleOneFromCLI(expectedID: expectedID)")
+                && agyPane.contains("coordinator.loginGoogleOne(expectedID: account.accountID)")
+                && !inlineForm.contains("终端 agy login") && !agySheet.contains("终端 agy login"),
+            "C298: 引导和设置须共用 AGY 浏览器登录与本机导入，重新授权须绑定原账号"
+        )
         let settingsMetrics = try source("Sources/BruceApp/SettingsView+MenuBarMetrics.swift")
 
         try expect(

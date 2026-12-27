@@ -205,7 +205,9 @@ struct BruceOnboardingCoreHarness {
         try googleOneUnsupportedOrSignedOut()
         try googleOneAmbiguousOrFailed()
         try googleOneRegistryRotationPreviewAndRedlines()
-        print("BruceOnboardingCore tests passed: 193")
+        try await googleOneBrowserAuthorization()
+        try await googleOneLoginProcessLifecycle()
+        print("BruceOnboardingCore tests passed: 195")
     }
 
     static func launchAtLoginConfigPersistenceRoundTrip() throws {

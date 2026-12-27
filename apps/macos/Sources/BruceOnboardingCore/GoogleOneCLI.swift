@@ -7,9 +7,11 @@ public struct GoogleOneCommandOutput: Equatable, Sendable {
     public let exitCode: Int32
     public let stdout: Data
     public let stderr: Data
+    public let timedOut: Bool
 
-    public init(exitCode: Int32, stdout: Data = Data(), stderr: Data = Data()) {
+    public init(exitCode: Int32, stdout: Data = Data(), stderr: Data = Data(), timedOut: Bool = false) {
         self.exitCode = exitCode
+        self.timedOut = timedOut
         self.stdout = stdout
         self.stderr = stderr
     }
@@ -31,7 +33,7 @@ public protocol GoogleOneCommandRunning: Sendable {
     ) -> GoogleOneCommandOutput?
 }
 
-/// 生产子进程运行器 (C255 并发管道排空 + 有界超时, 零交互弹窗).
+/// 仅用户显式发起的 login 可唤起浏览器。取消和超时只终止本次子进程。
 public struct SystemGoogleOneCommandRunner: GoogleOneCommandRunning, Sendable {
     public init() {}
 
@@ -46,32 +48,32 @@ public struct SystemGoogleOneCommandRunner: GoogleOneCommandRunning, Sendable {
         process.currentDirectoryURL = FileManager.default.homeDirectoryForCurrentUser
         process.environment = ["HOME": FileManager.default.homeDirectoryForCurrentUser.path,
                                "PATH": "/usr/bin:/bin:/usr/sbin:/sbin", "LANG": "en_US.UTF-8"]
-        let stdoutPipe = Pipe()
-        let stderrPipe = Pipe()
-        process.standardOutput = stdoutPipe
-        process.standardError = stderrPipe
-
+        // 登录输出可能包含一次性授权链接。直接丢弃，身份只从 --status 获取。
+        let capture = arguments != ["login"]
+        let stdoutPipe = capture ? Pipe() : nil
+        let stderrPipe = capture ? Pipe() : nil
+        process.standardOutput = stdoutPipe?.fileHandleForWriting ?? FileHandle.nullDevice
+        process.standardError = stderrPipe?.fileHandleForWriting ?? FileHandle.nullDevice
         process.standardInput = FileHandle.nullDevice
+        guard !Task.isCancelled else { return nil }
         do { try process.run() } catch { return nil }
 
         let outBuf = LockedBuffer()
         let errBuf = LockedBuffer()
         let group = DispatchGroup()
-
-        group.enter()
-        DispatchQueue.global(qos: .utility).async {
-            outBuf.set(stdoutPipe.fileHandleForReading.readDataToEndOfFile())
-            group.leave()
-        }
-        group.enter()
-        DispatchQueue.global(qos: .utility).async {
-            errBuf.set(stderrPipe.fileHandleForReading.readDataToEndOfFile())
-            group.leave()
+        for (pipe, buffer) in [(stdoutPipe, outBuf), (stderrPipe, errBuf)] {
+            guard let pipe else { continue }
+            try? pipe.fileHandleForWriting.close()
+            group.enter()
+            DispatchQueue.global(qos: .utility).async {
+                buffer.set(pipe.fileHandleForReading.readDataToEndOfFile())
+                group.leave()
+            }
         }
 
         let deadline = Date().addingTimeInterval(max(0.5, timeout))
-        while process.isRunning && Date() < deadline {
-            Thread.sleep(forTimeInterval: 0.02)
+        while process.isRunning && !Task.isCancelled && Date() < deadline {
+            Thread.sleep(forTimeInterval: capture ? 0.02 : 0.1)
         }
         let timedOut = process.isRunning
         if timedOut {
@@ -88,10 +90,12 @@ public struct SystemGoogleOneCommandRunner: GoogleOneCommandRunning, Sendable {
             }
         }
         let drained = group.wait(timeout: .now() + 1) == .success
-        try? stdoutPipe.fileHandleForReading.close()
-        try? stderrPipe.fileHandleForReading.close()
+        try? stdoutPipe?.fileHandleForReading.close()
+        try? stderrPipe?.fileHandleForReading.close()
 
-        guard drained, !timedOut, !process.isRunning else { return nil }
+        guard !Task.isCancelled else { return nil }
+        if timedOut { return GoogleOneCommandOutput(exitCode: -1, timedOut: true) }
+        guard drained, !process.isRunning else { return nil }
         return GoogleOneCommandOutput(
             exitCode: process.terminationStatus,
             stdout: outBuf.get(),
@@ -130,13 +134,20 @@ public enum GoogleOneLoginState: Equatable, Sendable {
     public var message: String {
         switch self {
         case .unavailable: return "未找到 agy，请先安装官方 Antigravity CLI"
-        case .unsupported: return "当前 agy 不支持登录状态查询，请升级官方 CLI"
-        case .signedOut: return "请在官方 Antigravity CLI 登录后重新导入"
+        case .unsupported: return "当前 agy 缺少登录状态或用量查询能力，请升级官方 CLI"
+        case .signedOut: return "尚未确认登录，请重新授权或先在官方 CLI 登录"
         case .unidentified: return "agy 未报告唯一的登录邮箱，请升级官方 CLI 后重试"
         case .failed: return "无法确认 agy 登录状态，请稍后重试"
         case .signedIn: return "已确认当前登录"
         }
     }
+}
+
+/// 浏览器授权的最终结果。身份不符时只同步活跃账号，不允许写入账号记录。
+public enum GoogleOneBrowserLoginResult: Equatable, Sendable {
+    case confirmed(GoogleOneIdentity)
+    case rejected(GoogleOneLoginState)
+    case failed, timedOut, cancelled
 }
 
 public struct GoogleOneCLI: Sendable {
@@ -155,12 +166,46 @@ public struct GoogleOneCLI: Sendable {
         self.runner = runner
     }
 
+    private func capabilityError(_ executable: String) -> GoogleOneLoginState? {
+        for (command, flag) in [("login", "--status"), ("usage", "--json")] {
+            guard let help = runner.run(executable: executable, arguments: [command, "--help"], timeout: 3),
+                  !help.timedOut else { return .failed }
+            guard help.exitCode == 0, (help.stdoutString + "\n" + help.stderrString)
+                .split(whereSeparator: { $0.isWhitespace }).contains(Substring(flag)) else { return .unsupported }
+        }
+        return nil
+    }
+
+    /// 在后台等待官方 CLI 完成授权。只在命令成功后核对身份，避免误收录之前的登录。
+    /// expectedID 仅用于重新授权。取消不会注销或修改官方客户端中的账号。
+    public func browserLogin(
+        expectedID: String?,
+        onConfirming: @Sendable () async -> Void
+    ) async -> GoogleOneBrowserLoginResult {
+        guard let executable else { return .rejected(.unavailable) }
+        if let error = capabilityError(executable) { return .rejected(error) }
+        guard !Task.isCancelled else { return .cancelled }
+        let output = runner.run(executable: executable, arguments: ["login"], timeout: 180)
+        guard !Task.isCancelled else { return .cancelled }
+        if output?.timedOut == true { return .timedOut }
+        guard output?.exitCode == 0 else { return .failed }
+        await onConfirming()
+        guard !Task.isCancelled else { return .cancelled }
+        let state = readStatus(executable)
+        guard !Task.isCancelled else { return .cancelled }
+        guard let identity = state.identity, expectedID == nil || identity.accountID == expectedID else {
+            return .rejected(state)
+        }
+        return .confirmed(identity)
+    }
+
     public func status() -> GoogleOneLoginState {
         guard let executable else { return .unavailable }
-        guard let help = runner.run(executable: executable, arguments: ["login", "--help"], timeout: 3)
-        else { return .failed }
-        guard help.exitCode == 0, (help.stdoutString + "\n" + help.stderrString)
-            .split(whereSeparator: { $0.isWhitespace }).contains("--status") else { return .unsupported }
+        if let error = capabilityError(executable) { return error }
+        return readStatus(executable)
+    }
+
+    private func readStatus(_ executable: String) -> GoogleOneLoginState {
         guard let result = runner.run(executable: executable, arguments: ["login", "--status"], timeout: 5)
         else { return .failed }
         if result.exitCode == 1 { return .signedOut }
@@ -172,10 +217,6 @@ public struct GoogleOneCLI: Sendable {
               let first = lines[0].dropFirst("Signed in as ".count).split(separator: " ").first,
               let identity = GoogleOneIdentity(email: String(first).trimmingCharacters(in: CharacterSet(charactersIn: ".")))
         else { return .unidentified }
-        guard let usage = runner.run(executable: executable, arguments: ["usage", "--help"], timeout: 3)
-        else { return .failed }
-        guard usage.exitCode == 0, (usage.stdoutString + "\n" + usage.stderrString)
-            .split(whereSeparator: { $0.isWhitespace }).contains("--json") else { return .unsupported }
         return .signedIn(identity)
     }
 }

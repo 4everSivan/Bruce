@@ -1,7 +1,7 @@
 {
   "$schema": "adflow-task-card-v1",
   "id": "T62",
-  "title": "Google One AI 共享采集层、Hybrid 查额引擎与四色图标基座",
+  "title": "Google One AI 共享采集层、官方 CLI 查额引擎与四色图标基座",
   "version": "0.21.0",
   "created": "2026-12-26",
   "milestone": "M32-GoogleOneAI订阅额度与账号切换",
@@ -10,29 +10,32 @@
   "depends_on": [],
   "handoff": {
     "tested": {
-      "snapshot": "0054c4773086428892778663f05707849fe56d25cf005e6866d47c4e5dcdbbdb",
-      "run_id": "local-20261227-001847",
-      "checks": "a76849baf8ee95767bfca90ac8db666bdc93cd05a423fe0765038a244bcddef5",
-      "head": "30a164668955c5810a14299a560826a0b215ca28"
+      "snapshot": "bb3df6b3a4b09799552a28eb59eaf1b106b58b3442c7b7d820c3294028b7ac0a",
+      "run_id": "local-20261227-110729",
+      "checks": "cfddad6a5504f22cd84e3a177d389f46cbccf8bb9aa61cf05edb4102d6e30928",
+      "head": "55da6844004860e3767fc2eea59edee512e88015"
     },
-    "next_action": "呈报 T62（及叠栈已完成的 T63/T64）全量实测回执待用户统一验收；确认后依次收口 T62→T63→T64 并按授权合入 main",
+    "next_action": "C298 已按官方 CLI 边界同步本卡验收范围；旧卡未收口，待用户统一验收 T62（及叠栈已完成的 T63/T64）后依次收口并按授权合入 main",
     "blockers": [],
     "unverified": [
-      "线上真实 Google loadCodeAssist / retrieveUserQuotaSummary 端点与本机真实 agy CLI 端到端实测（本轮全部基于确定性 mock/fixture 验证，未触碰本机真实凭据或发外网请求）",
+      "兼容版官方 agy CLI 真机端到端实测（本机 agy 1.3.2 缺少 login --status / usage --json 能力，本轮全部基于确定性 mock/fixture 验证，未登录真实账号或请求在线额度）",
       "Windows 端设置中心 S2 / 看板 D2-B / SW-A UI 适配（按已批准范围延后至 TD-023；Windows 四色品牌渲染与 142/142 单测已通过）"
     ],
     "ruled_out": [
       "多色 SVG 导致既有单色图标回归 — SubscriptionBrandGlyphHarnessTests 13/13、u_provider_brand 与 Windows frontend.test.mjs 142/142 零回归通过",
-      "源码残留硬编码 Google OAuth secret 或 retrieveUserQuotaSummary 误回退 Prod — collector-provider 97/97 与 collector-bridge 68/68 单测显式断言通过"
+      "源码残留硬编码 Google OAuth secret、直连私有接口或读写钥匙串 — collector-provider 92/92 与 collector-bridge 28/28 单测断言通过"
     ],
     "pending_decisions": [
-      "用户确认是否先真机打包验收，或直接对 C297/T62/T63/T64 批量验收并授权收口合入"
+      "用户确认是否先真机打包验收，或直接对 C297/T62/T63/T64/C298 批量验收并授权收口合入"
     ],
     "checkpoint": {
-      "branch": "feat/T64-macos-dashboard-d2b-swa-and-3col-digest",
-      "head": "30a164668955c5810a14299a560826a0b215ca28",
-      "snapshot": "0054c4773086428892778663f05707849fe56d25cf005e6866d47c4e5dcdbbdb"
-    }
+      "branch": "fix/agy-official-cli-import",
+      "head": "55da6844004860e3767fc2eea59edee512e88015",
+      "snapshot": "bb3df6b3a4b09799552a28eb59eaf1b106b58b3442c7b7d820c3294028b7ac0a"
+    },
+    "retired_run_ids": [
+      "local-20261227-001847"
+    ]
   },
   "target": {
     "module": "多色品牌图标生成管线 / Rust collector-provider、collector-bridge 与 collector-policy / Coding Plan 目录与官网契约",
@@ -57,13 +60,13 @@
       "reason": "建立 config/coding-plans.json 目录与品牌生成守门"
     }
   ],
-  "goal": "落地 Google One AI（provider_id=google_one）共享采集与品牌基座：扩展多色 SVG 品牌图标管线支持四色 google-one.svg、实现 Rust Hybrid 查额引擎（直连 loadCodeAssist + retrieveUserQuotaSummary 双池与 proto3 零值恢复、旧版 agy 版本门控及 401/过期官方 CLI 续期降级，零硬编码 OAuth secret）、打通网络出口校验与 config/coding-plans.json 归因关联。",
-  "why": "Bruce 尚无 Google One AI 订阅额度采集与多色 SVG 品牌渲染引擎；先收敛共享 Rust 采集层、Bridge 协议、品牌生成管线与黄金夹具，供 macOS 首期（T63/T64）及后续 Windows 对齐（TD-023）直接复用。",
+  "goal": "落地 Google One AI（provider_id=google_one）共享采集与品牌基座：扩展多色 SVG 品牌图标管线支持四色 google-one.svg、实现 Rust 官方 CLI 查额引擎（`agy login --status` 身份核对 + `agy usage --json` 双池与 proto3 零值恢复、旧版能力门控、403/429 失败分类与 permission 跳过自动刷新，零硬编码 OAuth secret、不直连私有接口、不读写凭据）、打通网络出口校验与 config/coding-plans.json 归因关联。",
+  "why": "Bruce 尚无 Google One AI 订阅额度采集与多色 SVG 品牌渲染引擎；先收敛共享 Rust 采集层、Bridge 协议、品牌生成管线与黄金夹具，供 macOS 首期（T63/T64）及后续 Windows 对齐（TD-023）直接复用；C298 修订为只经官方 CLI 识别与查额。",
   "not_doing": [
-    "不实现 macOS OnboardingCore 钥匙串切号或设置中心 S2 UI（归 T63）",
-    "不实现 macOS 仪表盘 D2-B 切池、SW-A 切号或多账号收起态升级（归 T64）",
+    "不实现 macOS OnboardingCore 官方 CLI 身份识别、浏览器登录或设置中心 S2 UI（归 T63）",
+    "不实现 macOS 仪表盘 D2-B 切池、SW-A 切号入口或多账号收起态升级（归 T64）",
     "不改造 Windows 端设置与看板 UI（差异登记 docs/devel/todo/future.md TD-023）",
-    "不在源码、配置或二进制中硬编码任何 Google OAuth client_id 或 client_secret"
+    "不在源码、配置或二进制中硬编码任何 Google OAuth client_id 或 client_secret，不直连私有控制面接口，不读取或写回钥匙串/令牌"
   ],
   "shared": {
     "uses": [
@@ -82,7 +85,7 @@
         "to": "T63"
       },
       {
-        "interface": "Bridge 凭据字段 googleOneQuotaAccounts、GoogleOneProvider Hybrid 查额引擎与带 pool 元数据的双池 QuotaWindow 输出契约",
+        "interface": "Bridge 凭据字段 googleOneQuotaAccounts（仅 email 身份元数据）、GoogleOneProvider 官方 CLI 查额引擎与带 pool 元数据的双池 QuotaWindow 输出契约",
         "to": "T63"
       }
     ]
@@ -90,8 +93,8 @@
   "prototype": "local/claude-icon-google-one-demo.html",
   "decisions": [
     {
-      "decision": "采用 Hybrid 双通道：有效 access_token 直连 loadCodeAssist + retrieveUserQuotaSummary（Daily→Sandbox 不走 Prod），401/过期仅对活跃槽降级调用官方 agy 续期；严禁硬编码 OAuth secret",
-      "date": "2026-12-26"
+      "decision": "采用官方 CLI 托管查额（C298 修订，取代 Hybrid 直连）：仅调用 agy login --status 与 agy usage --json，本机代理端口经 HTTP_PROXY/HTTPS_PROXY 转发子进程；不直连 loadCodeAssist/retrieveUserQuotaSummary，不读取或写回钥匙串与令牌，旧版 agy 缺 --status/--json 时阻断",
+      "date": "2026-12-27"
     },
     {
       "decision": "只映射 2 个真实额度池（Gemini Models 与 Claude and GPT models，每池 5h + weekly），不虚构 Argon 第 3 池；proto3 零值缺省 remainingFraction 还原为 100% 已用",
@@ -111,20 +114,20 @@
     },
     {
       "id": "T62-2",
-      "title": "Rust Hybrid 查额引擎与 Bridge 协议契约",
-      "capability": "collector-provider 新增 GoogleOneProvider（provider_id=google_one，googleOneQuotaAccounts）：直连 loadCodeAssist（含 X-Aicode-Account-Track: consumer、5 档位归一化、Workspace 识别与 Daily→Sandbox→Prod 回退）+ retrieveUserQuotaSummary（Daily→Sandbox 回退不走 Prod、proto3 零值缺省=100%已用、仅映射 Gemini Models 与 Claude and GPT models 2 个真实池并附 pool 分组元数据）；实现 agy >= 1.5.28（--no-browser 探测）版本门控与活跃槽 401/过期 agy 降级刷新；同步 collector-bridge 白名单、request-v1.schema.json 与 schema_contract 测试。",
+      "title": "Rust 官方 CLI 查额引擎与 Bridge 协议契约",
+      "capability": "collector-provider 新增 GoogleOneProvider（provider_id=google_one，googleOneQuotaAccounts）：只服务 is_active 账号并经 `agy login --status` 核对身份（查询前后各一次，换号/非活跃拒绝不借用旧读数）；探测 `login --help` 含 `--status` 与 `usage --help` 含 `--json`，调用 `agy usage --json` 解析 command/data/groups[].buckets[] 的 gemini-5h/gemini-weekly/3p-5h/3p-weekly 为 2 个真实池（proto3 零值缺省=100%已用、plan 5 档归一）；不直连 loadCodeAssist/retrieveUserQuotaSummary、不读钥匙串、不写回 token；429/403/超时/CLI 失败分类与 googleOne permission 跳过后续自动刷新；同步 collector-bridge 白名单、request-v1.schema.json 与 schema_contract 测试。",
       "done": true
     },
     {
       "id": "T62-3",
       "title": "网络出口校验接入与跨端黄金夹具回归",
-      "capability": "将 google_one 纳入 NetworkEgressCountry 出口校验与 429 冷却/快照保护体系；补齐 Rust/Node 黄金 fixture 单测覆盖 2 池正常/耗尽 proto3 零值/401 降级/403 地区与封禁分类/旧版 agy 阻断/出口阻断快照保护，全量 verify-local 通过。",
+      "capability": "将 google_one 纳入 NetworkEgressCountry 出口校验并把本机代理端口经 HTTP_PROXY/HTTPS_PROXY 转发官方 CLI 子进程；补齐 Rust/Node 黄金 fixture 单测覆盖 2 池正常/耗尽 proto3 零值/身份不符与非活跃拒绝/旧版 agy 能力阻断/403 permission 不自动重试/429 冷却与出口阻断快照保护，全量 verify-local 通过。",
       "done": true
     }
   ],
   "acceptance": {
     "result": null,
-    "run_id": "local-20261227-001847",
+    "run_id": "local-20261227-110729",
     "user_quote": "",
     "signoff": "",
     "signoff_run_id": "",
@@ -139,17 +142,17 @@
       },
       {
         "rule": "design/02 规则 22",
-        "item": "Hybrid 查额引擎、双池解析与旧版 agy 门控",
-        "true_if": "collector-provider 单测覆盖直连 loadCodeAssist（含 X-Aicode-Account-Track: consumer 与 5 档位/Workspace 识别）+ retrieveUserQuotaSummary（Daily→Sandbox 不走 Prod、proto3 零值缺省=100%已用、仅输出 gemini 与 third_party 2 池 5h/weekly）、401/过期活跃槽 agy 降级刷新、agy 缺 --no-browser 时阻断、403 地区/封禁/验证分类、出口校验拦截与源码零硬编码 OAuth secret",
-        "false_if": "出现硬编码 OAuth secret、缺失任一边界单测、retrieveUserQuotaSummary 回退 Prod、proto3 零值被丢弃或 Bridge schema_contract 失败",
-        "evidence": "core/collector/crates/collector-provider/src/{google_one.rs,tests_google_one.rs} 实现并由 collector-provider 97 项单测覆盖：loadCodeAssist（X-Aicode-Account-Track: consumer、5 档位/Workspace 识别、Daily→Sandbox→Prod 回退）、retrieveUserQuotaSummary（Daily→Sandbox 不回退 Prod、proto3 零值缺省 remainingFraction 还原 100% 已用、仅输出 gemini 与 third_party 2 池 5h/weekly 并附 pool 元数据）、401/过期活跃槽 agy 降级刷新与 credentialUpdates 回传、agy 缺 --no-browser 时阻断、403 地区/封禁/验证分类、egressRules[\"googleOne\"] 出口拦截与源码零硬编码 Google OAuth secret 断言；collector-bridge 白名单、request-v1.schema.json 与 schema_contract（68/68）全绿。",
+        "item": "官方 CLI 查额引擎、双池解析与旧版 agy 门控",
+        "true_if": "collector-provider 单测覆盖仅活跃账号经 `agy login --status` 查询前后身份匹配（换号/非活跃拒绝）、`agy usage --json` 解析 gemini 与 third_party 2 池 5h/weekly（proto3 零值缺省=100%已用）、`login --help` 缺 `--status` 或 `usage --help` 缺 `--json` 时阻断、403 permission 后自动刷新跳过且仅显式绕过冷却可重查、429/超时/异常响应分类、出口校验与代理转发、源码零硬编码 OAuth secret 且不直连私有接口",
+        "false_if": "出现硬编码 OAuth secret、直连 loadCodeAssist/retrieveUserQuotaSummary、读写钥匙串或凭据、缺失任一边界单测或 Bridge schema_contract 失败",
+        "evidence": "core/collector/crates/collector-provider/src/{google_one.rs,tests_google_one.rs} 实现并由 collector-provider 92 项单测覆盖：仅 is_active 且 account_id 匹配账号查询、login --status 查询前后身份核对与换号/非活跃拒绝、usage --json 解析 gemini/third_party 2 池 5h/weekly 并还原 proto3 零值缺省 100% 已用、login --help 缺 --status 与 usage --help 缺 --json 阻断、403 permission 使 collector-policy 跳过后续自动刷新（仅 bypass_cooldown 放行）、429/超时/异常响应分类与旧快照 stale 保护、loopback 代理端口经 HTTP_PROXY/HTTPS_PROXY 传给子进程、源码零硬编码 Google OAuth secret 与不直连私有接口断言；collector-policy 26/26、collector-application 68/68、collector-bridge 白名单与 schema_contract（28+4）全绿。",
         "result": true
       },
       {
         "item": "全量自动化验证",
         "true_if": "zsh scripts/verify-local.sh 退出码为 0，Rust workspace/clippy -D warnings、Swift 全量测试、Windows 前端测试与顶层 Node 契约全绿",
         "false_if": "任一验证环节失败或存在 clippy/生成校验告警",
-        "evidence": "2026-12-27 00:18 在提交 30a16466 执行 zsh scripts/verify-local.sh 退出码 0（末行「Bruce 本地验证全部通过」）：Rust fmt/workspace 测试（collector-provider 97、collector-bridge 68、collector-local 121、collector-domain 46 等全绿）与 clippy --all-targets -- -D warnings 零告警、54 个 collector fixture 零敏感命中、全部 21 个 macOS XCTest Harness 通过、顶层 Node 契约 44/44 与 Windows frontend.test.mjs 142/142 通过。",
+        "evidence": "2026-12-27 11:09 执行 zsh scripts/verify-local.sh 退出码 0（run_id local-20261227-110729，末行「Bruce 本地验证全部通过」，见 local/C298-local-20261227-110729.log）：Rust fmt/workspace 测试（collector-provider 92、collector-application 68、collector-bridge 28+4、collector-policy 26+45、collector-local 121、collector-domain 46 等全绿）与 clippy --all-targets -- -D warnings 零告警、54 个 collector fixture 零敏感命中、全部 21 个 macOS XCTest Harness 通过、顶层 Node 契约 44/44 通过。",
         "result": true
       }
     ]

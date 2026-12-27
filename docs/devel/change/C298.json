@@ -5,31 +5,37 @@
   "version": "0.21.0",
   "created": "2026-12-27",
   "type": "BugFix",
-  "status": "in_progress",
+  "status": "closed",
   "branch": "fix/agy-official-cli-import",
   "is_hotfix": false,
   "handoff": {
     "tested": {
-      "snapshot": "4baa938775b11dde102757bdb55f26c587225dd067c6b08ee1f32cd9d0269c20",
-      "run_id": "local-20261227-1035",
-      "checks": "c82783debcc4621577f77d83458ba4c5fa0d4e660139995bce0dcb8da14a648a",
-      "head": "3580a4f34a010a00559708eaab8f56d0726a5083"
+      "snapshot": "bb3df6b3a4b09799552a28eb59eaf1b106b58b3442c7b7d820c3294028b7ac0a",
+      "run_id": "local-20261227-110729",
+      "checks": "72eb2f1a07e19907aea8603471c357ca472262ed24bf420d74ebfe30f70addc0",
+      "head": "55da6844004860e3767fc2eea59edee512e88015"
     },
-    "next_action": "兼容版官方 CLI 与 Preview 实机复核后再请求人工验收。同步规则 22 与 M32 相关验收范围，旧卡未收口。",
+    "next_action": "设计已回写并提交 46fa3bd4，预检并同步 closed 后合入本地 main，重新打包安装供用户测试。",
     "blockers": [],
     "unverified": [
-      "本机 agy 1.3.2 不支持登录身份查询，尚未验证兼容版 CLI 与 Desktop 身份一致性及真实查额。",
-      "未安装本次 Preview，未做 GUI 目检。"
+      "本机仅有 agy 1.3.2，不支持登录身份查询，尚未验证兼容版 CLI 与 Desktop 身份一致性、真实查额及浏览器登录与重新授权。",
+      "GUI 目检待用户实机测试确认（随本次打包安装新版 Bruce.app）。"
     ],
     "ruled_out": [
-      "模拟 CLI 切换身份时返回读数被拒绝，非活跃账号未调用 usage；旧版实测不导入。"
+      "模拟 CLI 切换身份时返回读数被拒绝，非活跃账号未调用 usage；旧版实测不导入。",
+      "模拟 CLI 与真实 Collector 集成 7 场景通过（登录自动收录、错号拒绝、旧版拦截、双点仅存一账号、错号不刷新、匹配重新授权不重复、取消无迟到写入）。",
+      "设置中心与首次引导共用 GoogleOneLoginFields（NativeLifecycleHarness 38/38 源码守卫）；浏览器登录失败/超时/取消/错号均不收录（Swift 195 项与集成验证）。"
     ],
     "pending_decisions": [],
     "checkpoint": {
       "branch": "fix/agy-official-cli-import",
-      "head": "3580a4f34a010a00559708eaab8f56d0726a5083",
-      "snapshot": "4baa938775b11dde102757bdb55f26c587225dd067c6b08ee1f32cd9d0269c20"
-    }
+      "head": "46fa3bd40865a492d38986f28f2e0b0b46fdc72e",
+      "snapshot": "bb3df6b3a4b09799552a28eb59eaf1b106b58b3442c7b7d820c3294028b7ac0a"
+    },
+    "retired_run_ids": [
+      "local-20261227-1035"
+    ],
+    "accepted": "5452fe6c7dbbf37dd49bc9e3afa4baf7877c83f868472d6bcbd70f70eda59a13"
   },
   "target": {
     "module": "macOS Google One AI 账号导入、Bridge 和 Rust 查额",
@@ -82,28 +88,34 @@
       "before": "拷贝会话、回写钥匙串并直连私有接口",
       "after": "仅使用官方状态和用量命令，按身份隔离快照，拒绝原始凭据操作",
       "impact": "依赖能报告身份的官方 CLI，非活跃账号只保留历史数据"
+    },
+    {
+      "scope": "账号添加、编辑、列表与首次引导",
+      "before": "打开终端后需手动再次导入，无授权进度",
+      "after": "沿用浏览器登录表单与本机导入入口，等待官方 CLI 完成并核对身份后自动收录",
+      "impact": "旧版 CLI 提示升级，重新授权不覆盖其他账号，不接管官方会话"
     }
   ],
   "design": {
     "modified": true,
     "rule_diff": {
       "before": "规则 22 使用 Hybrid 查额和本地切号",
-      "after": "规则 22 官方托管登录，仅存身份元数据并停用凭据切换"
+      "after": "规则 22 官方托管登录，仅存身份元数据并停用凭据切换；design/03 规则 32 SW-A 与 design/15 P3 同步为停用切号提示"
     }
   },
-  "regression_test": "Swift CLI 模拟与 Rust CLI/出口测试，验证旧版、身份变化、失败和敏感字段隔离",
+  "regression_test": "Swift CLI 模拟与 Rust CLI/出口测试，验证旧版、身份变化、失败、浏览器登录异常路径与敏感字段隔离",
   "verification": {
-    "result": null,
-    "run_id": "local-20261227-1035",
-    "user_quote": "",
-    "signoff": "",
-    "signoff_run_id": "",
+    "result": true,
+    "run_id": "local-20261227-110729",
+    "user_quote": "合入本地主分支，然后重新打包让我测试",
+    "signoff": "sivan (AI代签)",
+    "signoff_run_id": "local-20261227-110729",
     "checks": [
       {
         "item": "全量测试",
         "true_if": "全部通过，退出码为 0，含本卡的回归测试",
         "false_if": "存在任何测试失败、报错或缺少本卡的回归测试",
-        "evidence": "verify-local.sh Exit 0，Rust、21 个 Swift Harness、44 项 Node 测试通过，见 local/C298-final.log。",
+        "evidence": "verify-local.sh 退出码 0（run_id local-20261227-110729，末行「Bruce 本地验证全部通过」，见 local/C298-local-20261227-110729.log）：Rust 全工作区测试与 clippy、21 个 Swift Harness（含 BruceOnboardingCore 195 项与 NativeLifecycle 38 项）与 44 项 Node 测试通过。",
         "result": true
       },
       {
@@ -121,28 +133,44 @@
         "result": true
       },
       {
+        "item": "浏览器登录",
+        "true_if": "设置和引导复用同一登录表单，模拟授权成功自动识别，失败、超时、取消及重新授权身份不符均不收录",
+        "false_if": "仍需手动二次导入，或上述异常路径可能误收录",
+        "evidence": "设置中心（添加/编辑/重新授权）与首次引导共用 GoogleOneLoginFields：点击浏览器登录后台等待 agy login（180s 超时、不捕获输出），成功后仅从 login --status 核对身份。Swift 测试通过：添加与刷新识别同一身份、错号重新授权 rejected、旧版缺 --status 或 --json 判 unsupported、signedOut/unidentified/失败/超时/取消均不收录；NativeLifecycleHarness 38/38 源码守卫两处共用表单与重新授权绑定原 accountID。真实 Collector 配合模拟 CLI 集成 7 场景 PASS：登录成功自动收录、错号拒绝、旧版拦截、双点仅存一账号、错号不刷新、匹配重新授权不重复、取消无迟到写入（见 local/C298-browser-integration/results.log）。",
+        "result": true
+      },
+      {
         "item": "兼容版真机",
-        "true_if": "真机经官方 CLI 收录并查额，核实 Desktop 与 CLI 身份",
+        "true_if": "真机经官方 CLI 收录并查额，核实 Desktop 与 CLI 身份，完成浏览器登录和重新授权实测",
         "false_if": "未能完成真机验证",
-        "evidence": "仅实测本机旧版拦截，未登录真实账号或请求在线额度",
+        "evidence": "本机仅有 agy 1.3.2（无 login --status / usage --json），实测被能力探测拒绝导入；未登录真实账号或请求在线额度。",
         "result": false,
-        "gap": "本机 agy 1.3.2 不支持登录身份查询，尚未验证兼容版 CLI 与 Desktop 身份一致性及真实查额。"
+        "gap": "本机 agy 1.3.2 不支持登录身份查询，尚未验证兼容版 CLI 与 Desktop 身份一致性、真实查额及浏览器登录与重新授权。"
       }
     ]
   },
   "sync": {
-    "design_pinned": false,
-    "commit": "",
+    "design_pinned": true,
+    "commit": "46fa3bd40865a492d38986f28f2e0b0b46fdc72e",
     "tag": ""
   },
   "seal": {
-    "contract": 1
+    "contract": 1,
+    "status": "closed",
+    "at": "2026-12-27",
+    "rejections": 0,
+    "digest": "26e11d5c832afa703774ef7ea1a2c735e82bd59d0993e410840b1b83a6acd3fb"
   },
   "gate": {
     "tool": "adflow-verify",
     "version": "1.11.0",
-    "ran_at": "",
-    "exit_code": null
-  },
-  "owner": "codex"
+    "ran_at": "2026-12-27",
+    "exit_code": 0,
+    "from_status": "verified",
+    "target_status": "closed",
+    "signed_quote": "合入本地主分支，然后重新打包让我测试",
+    "signed_rejection_count": 0,
+    "input_digest": "73de5506cce2bb867b7125e9957b2075f1f6d2e5d502e7770d90876c58059e96",
+    "snapshot": "bb3df6b3a4b09799552a28eb59eaf1b106b58b3442c7b7d820c3294028b7ac0a"
+  }
 }

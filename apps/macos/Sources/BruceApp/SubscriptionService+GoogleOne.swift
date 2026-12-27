@@ -52,6 +52,7 @@ extension SubscriptionService {
         completion: @escaping (Bool) -> Void = { _ in }
     ) {
         guard !model.busySubscriptionProviders.contains(.googleOne) else { return completion(false) }
+        googleOneLoginStage = nil
         googleOneProbeGeneration += 1
         model.setBusySubscription(true, for: .googleOne)
         model.setSettingsError(nil, for: .googleOne)
@@ -73,40 +74,52 @@ extension SubscriptionService {
         }
     }
 
-    func launchGoogleOneAgyLoginInTerminal() {
+    /// 仅用户点击时启动一次官方登录。任务结束前保持互斥，避免取消后旧结果覆盖新请求。
+    func loginGoogleOne(expectedID: String?) {
+        guard googleOneLoginTask == nil, !model.busySubscriptionProviders.contains(.googleOne) else { return }
+        googleOneProbeGeneration += 1
+        model.setSettingsError(nil, for: .googleOne)
+        model.setBusySubscription(true, for: .googleOne)
+        googleOneLoginStage = .waitingAuthorization
         let cli = GoogleOneCLI(homeURL: homeURL)
-        Task { [weak self] in
-            let state = await Task.detached { cli.status() }.value
-            guard let self else { return }
-            guard let executable = cli.executable, state == .signedOut || state.identity != nil else {
-                self.model.setSettingsError(state.message, for: .googleOne)
-                return
+        googleOneLoginTask = Task.detached(priority: .userInitiated) { [weak self] in
+            let result = await cli.browserLogin(expectedID: expectedID) { [weak self] in
+                await self?.confirmingGoogleOneLogin()
             }
-            // Pass the resolved path as an AppleScript argument, never as script text.
-            let script = """
-            on run argv
-                set agyPath to quoted form of (item 1 of argv)
-                tell application "Terminal" to do script (agyPath & " login")
-            end run
-            """
-            let process = Process()
-            process.executableURL = URL(fileURLWithPath: "/usr/bin/osascript")
-            process.arguments = ["-e", script, executable]
-            process.standardOutput = FileHandle.nullDevice
-            process.standardError = FileHandle.nullDevice
-            process.terminationHandler = { [weak self] process in
-                let ok = process.terminationStatus == 0
-                Task { @MainActor in
-                    if ok {
-                        self?.model.postSettingsToast("请完成官方登录后点击「从本机 Antigravity 导入」", tone: .ok)
-                    } else {
-                        self?.model.setSettingsError("无法打开终端，请手动执行 agy login", for: .googleOne)
-                    }
-                }
+            await self?.finishGoogleOneLogin(result)
+        }
+    }
+
+    func cancelGoogleOneLogin() {
+        googleOneLoginTask?.cancel()
+        googleOneLoginStage = nil
+    }
+
+    private func confirmingGoogleOneLogin() {
+        guard !Task.isCancelled, googleOneLoginStage != nil else { return }
+        googleOneLoginStage = .finishing
+    }
+
+    private func finishGoogleOneLogin(_ result: GoogleOneBrowserLoginResult) {
+        googleOneLoginTask = nil
+        model.setBusySubscription(false, for: .googleOne)
+        guard !Task.isCancelled, googleOneLoginStage != nil else { return }
+        switch result {
+        case .confirmed(let identity):
+            publishGoogleOne(.signedIn(identity))
+            saveGoogleOneIdentity(identity) { success in
+                self.googleOneLoginStage = success ? .succeeded : nil
             }
-            do { try process.run() } catch {
-                self.model.setSettingsError("无法打开终端，请手动执行 agy login", for: .googleOne)
-            }
+        case .rejected(let state):
+            publishGoogleOne(state)
+            googleOneLoginStage = .failed(state.identity == nil
+                ? state.message : "登录账号与当前账号不符，请选择原账号重新授权")
+        case .failed:
+            googleOneLoginStage = .failed("官方登录未完成，请重试")
+        case .timedOut:
+            googleOneLoginStage = .timedOut
+        case .cancelled:
+            googleOneLoginStage = nil
         }
     }
 
@@ -147,9 +160,8 @@ extension SubscriptionService {
             try store.updateAuthorizationState(.connected, for: credential.accountID)
             model.setProviderAccountSummaries((try? store.summaries()) ?? [], for: .googleOne)
             model.setSubscriptionCredentialConfigured(true, for: .googleOne)
-            finishVerification(.googleOne, status: .ok)
             publishGoogleOne(.signedIn(credential))
-            completion(true)
+            completion(finishVerification(.googleOne, status: .ok))
         } catch {
             model.setSettingsError("保存 Google One AI 账号失败: \(error.localizedDescription)", for: .googleOne)
             completion(false)

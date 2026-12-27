@@ -914,7 +914,7 @@ extension SettingsView {
             .frame(maxWidth: .infinity, alignment: .leading)
 
             HStack(spacing: 3) {
-                if provider == .googleOne && !isActiveGoogleOne {
+                if provider == .googleOne && !isActiveGoogleOne && !account.needsReauthorization {
                     if isSwitchingGoogleOne {
                         ProgressView()
                             .controlSize(.mini)
@@ -935,7 +935,16 @@ extension SettingsView {
                 }
 
                 if account.needsReauthorization {
-                    if provider == .codex {
+                    if provider == .googleOne {
+                        Button("重新授权") {
+                            accountSheetMode = .editAccount(
+                                provider: provider, accountID: account.accountID, displayName: account.displayName
+                            )
+                            coordinator.loginGoogleOne(expectedID: account.accountID)
+                        }
+                        .fluentButton(.plain)
+                        .disabled(busy)
+                    } else if provider == .codex {
                         Button("重新授权") {
                             coordinator.loginCodexNewAccount()
                         }

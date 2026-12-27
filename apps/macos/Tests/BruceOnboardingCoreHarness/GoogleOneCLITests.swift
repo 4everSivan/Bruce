@@ -6,8 +6,14 @@ private struct MockAgy: GoogleOneCommandRunning {
     var status = "Signed in as User@Example.org (Google OAuth)."
     var code: Int32 = 0
     var usageHelp = "--json"
+    var login = GoogleOneCommandOutput(exitCode: 0)
 
     func run(executable: String, arguments: [String], timeout: TimeInterval) -> GoogleOneCommandOutput? {
+        if arguments == ["login"] {
+            precondition(executable == "/test/agy" && timeout == 180)
+            precondition(help.contains("--status") && usageHelp.contains("--json"))
+            return login
+        }
         precondition(executable == "/test/agy" && timeout <= 5)
         if arguments == ["login", "--help"] {
             return GoogleOneCommandOutput(exitCode: 0, stderr: Data(help.utf8))
@@ -20,6 +26,51 @@ private struct MockAgy: GoogleOneCommandRunning {
     }
 
     var result: GoogleOneLoginState { GoogleOneCLI(executable: "/test/agy", runner: self).status() }
+
+    func authorize(_ expectedID: String? = nil) async -> GoogleOneBrowserLoginResult {
+        await GoogleOneCLI(executable: "/test/agy", runner: self).browserLogin(expectedID: expectedID) {}
+    }
+}
+
+@MainActor func googleOneBrowserAuthorization() async throws {
+    guard let identity = MockAgy().result.identity else { throw CoreTestFailure.expectation("模拟身份无效") }
+    let added = await MockAgy().authorize()
+    let refreshed = await MockAgy().authorize(identity.accountID)
+    let mismatch = await MockAgy().authorize("different")
+    try coreExpect(added == .confirmed(identity) && refreshed == added, "添加和刷新须识别同一身份")
+    try coreExpect(mismatch == .rejected(.signedIn(identity)), "错号重登不得写入")
+    let cases: [(MockAgy, GoogleOneBrowserLoginResult)] = [
+        (MockAgy(help: "old"), .rejected(.unsupported)),
+        (MockAgy(usageHelp: ""), .rejected(.unsupported)),
+        (MockAgy(code: 1), .rejected(.signedOut)),
+        (MockAgy(status: "Signed in"), .rejected(.unidentified)),
+        (MockAgy(login: .init(exitCode: 1)), .failed),
+        (MockAgy(login: .init(exitCode: -1, timedOut: true)), .timedOut),
+    ]
+    for (mock, expected) in cases {
+        let result = await mock.authorize()
+        try coreExpect(result == expected, "授权未完成时禁止收录已有登录")
+    }
+    let cancelled = await Task.detached {
+        await GoogleOneCLI(executable: "/test/agy", runner: MockAgy()).browserLogin(expectedID: nil) {
+            withUnsafeCurrentTask { $0?.cancel() }
+        }
+    }.value
+    try coreExpect(cancelled == .cancelled, "确认阶段取消不得收录")
+}
+
+@MainActor func googleOneLoginProcessLifecycle() async throws {
+    let runner = SystemGoogleOneCommandRunner()
+    let output = runner.run(executable: "/bin/echo", arguments: ["login"], timeout: 1)
+    try coreExpect(output == .init(exitCode: 0), "登录输出不得返回到应用层")
+    let timedOut = runner.run(executable: "/bin/sleep", arguments: ["5"], timeout: 0.5)
+    try coreExpect(timedOut?.timedOut == true, "阻塞的 CLI 须超时退出")
+    let start = Date()
+    let task = Task.detached { runner.run(executable: "/bin/sleep", arguments: ["5"], timeout: 6) }
+    try await Task.sleep(for: .milliseconds(150))
+    task.cancel()
+    let result = await task.value
+    try coreExpect(result == nil && Date().timeIntervalSince(start) < 4, "取消时须终止本次子进程")
 }
 
 @MainActor func googleOneStatusAndIdentity() throws {
@@ -64,7 +115,8 @@ func googleOneRegistryRotationPreviewAndRedlines() throws {
     for file in ["BruceOnboardingCore/GoogleOneCLI.swift", "BruceApp/SubscriptionService+GoogleOne.swift",
                  "BruceOnboardingCore/GoogleOneAccountModels.swift"] {
         let code = try String(contentsOf: sources.appendingPathComponent(file), encoding: .utf8)
-        for forbidden in ["security", "state.vscdb", "access_token", "refresh_token", "pkill", "killall", "GOC" + "SPX-", "v1internal"] {
+        for forbidden in ["security", "state.vscdb", "access_token", "refresh_token", "pkill", "killall",
+                          "GOC" + "SPX-", "v1internal", "osascript", "--no-browser"] {
             try coreExpect(!code.contains(forbidden), "AGY 应只通过官方 CLI 操作")
         }
     }
