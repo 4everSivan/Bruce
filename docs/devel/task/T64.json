@@ -5,19 +5,19 @@
   "version": "0.21.0",
   "created": "2026-12-26",
   "milestone": "M32-GoogleOneAI订阅额度与账号切换",
-  "status": "pending",
+  "status": "completed",
   "branch": "feat/T64-macos-dashboard-d2b-swa-and-3col-digest",
   "depends_on": [
     "T63"
   ],
   "handoff": {
     "tested": {
-      "snapshot": "b0fcce62b9bae8aa7568a07dd2744de0abb0919f5e8b10e75b307936e75269dc",
-      "run_id": "local-20261227-204738",
-      "checks": "82a91453767feeefe99e2a9c12ece0d04ffeea5f600ce146d3dc69cd22ce15ae",
-      "head": "da65b876aaa15363266f0ecb154aa0ec9df45d3e"
+      "snapshot": "f131aa8b82305840a591d077ac82630d4289e7fe33bbd8c3ac03ee66b389c801",
+      "run_id": "local-20261227-223615",
+      "checks": "5400d4b1d409f9d6658958d4f07a3688420d5600e706763b53671265215d8237",
+      "head": "63d30a309163b5778d3dfb32167f76c45989c296"
     },
-    "next_action": "C298/C299 已同步本卡验收范围（C299 恢复一键切号）；旧卡未收口，待用户统一验收后按 T63 completed 前置顺序领取收口 T64",
+    "next_action": "已取得用户确认，收口并合入本地 main",
     "blockers": [],
     "unverified": [
       "macOS 真机 Bruce.app 四套主题 × 深/浅色仪表盘目视检查（D2-B 同行切池、刷新滑出动画、SW-A 行尾 ⇄ 切号、C287 底部居中反馈胶囊与单行三账号收起态等高；尚未执行 build-test-app.sh --universal --install 打包目检）",
@@ -27,19 +27,18 @@
       "四套主题引入视图层主题名分支 — NativeLifecycleHarnessTests 38/38 零主题名分支守卫与 DashboardGlassSurfaceHarnessTests 全绿",
       "多账号收起态策略回归 — PanelViewModelHarnessTests 78/78 覆盖 digestLimit=3、活跃置顶不被裁切、5h 未满优先 5h / 用完或周限 100% 切周限与双池摘要过滤"
     ],
-    "pending_decisions": [
-      "用户确认是否先真机打包验收，或直接对 C297/T62/T63/T64/C298/C299 批量验收并授权收口合入"
-    ],
+    "pending_decisions": [],
     "checkpoint": {
-      "branch": "fix/agy-restore-account-switch",
-      "head": "da65b876aaa15363266f0ecb154aa0ec9df45d3e",
-      "snapshot": "b0fcce62b9bae8aa7568a07dd2744de0abb0919f5e8b10e75b307936e75269dc"
+      "branch": "fix/subscription-add-account-sheet",
+      "head": "63d30a309163b5778d3dfb32167f76c45989c296",
+      "snapshot": "f131aa8b82305840a591d077ac82630d4289e7fe33bbd8c3ac03ee66b389c801"
     },
     "retired_run_ids": [
       "local-20261227-001847",
       "local-20261227-110729",
       "local-20261227-120616",
-      "local-20261227-121256"
+      "local-20261227-121256",
+      "local-20261227-204738"
     ]
   },
   "target": {
@@ -130,18 +129,18 @@
     }
   ],
   "acceptance": {
-    "result": null,
-    "run_id": "local-20261227-204738",
-    "user_quote": "",
-    "signoff": "",
-    "signoff_run_id": "",
+    "result": true,
+    "run_id": "local-20261227-223615",
+    "user_quote": "确认验收所有分支的任务，并按顺序安全的合并所有分支，最后清理所有分支以及打包产生的临时和缓存文件",
+    "signoff": "sivan (AI代签)",
+    "signoff_run_id": "local-20261227-223615",
     "checks": [
       {
         "rule": "design/03 规则 32",
         "item": "全局多账号收起态 5h 优先、活跃置顶与单行最多 3 账号",
         "true_if": "PanelViewModelHarness 断言 digestLimit == 3、活跃账号恒定在第 1 位不被 3 账号上限裁掉、5h < 100% 时即使周限更高也优先显示 5h、5h == 100% 或周限 == 100% 切周限、无 5h 窗口退回峰值；3+ 账号收起态走 ThreeColumns 单行三列（13 段）与单账号严格等高，第 4 个及以后账号仅展开可见",
         "false_if": "仍保留 4 格折行、活跃账号不在首位、5h 未满时错误显示周限或 3 账号收起态比单账号高",
-        "evidence": "SubscriptionCardPolicy.swift 将 digestLimit 收敛为 3、活跃账号恒置第 1 位不被裁切，digestWindow 采用「周限 >= 100% 显周限 → 5h < 100% 优先 5h → 5h >= 100% 切周限 → 退回峰值」全局规则；SubscriptionCardPolicyCases.swift（PanelViewModelHarnessTests 78/78）覆盖上述全边界及多池摘要过滤；SubscriptionProviderSectionView.swift 2 账号走 TwoColumns 20 段、3+ 账号走 ThreeColumns 13 段严格单行等高，第 4 个及以后仅展开可见。",
+        "evidence": "SubscriptionCardPolicy.swift 将 digestLimit 收敛为 3、活跃账号恒置第 1 位不被裁切，digestWindow 采用「周限 >= 100% 显周限 → 5h < 100% 优先 5h → 5h >= 100% 切周限 → 退回峰值」全局规则；SubscriptionCardPolicyCases.swift（PanelViewModelHarnessTests 78/78）覆盖上述全边界及多池摘要过滤；SubscriptionProviderSectionView.swift 2 账号走 TwoColumns 20 段、3+ 账号走 ThreeColumns 13 段严格单行等高，第 4 个及以后仅展开可见。；最终合并前全量复验 run_id local-20261227-223615（提交 63d30a309163b5778d3dfb32167f76c45989c296）退出码 0，见 local/final-acceptance-verify-local-20261227-223615.log。",
         "result": true
       },
       {
@@ -149,29 +148,37 @@
         "item": "Google One AI D2-B 同行切池、刷新滑出与 SW-A 行尾切号 + C287 底部反馈",
         "true_if": "Google One AI 顶栏右侧同行呈现 [✦ | A\\] 图标切池（16pt 高、无第 3 池、与兄弟段等高），未悬停时刷新按钮宽 0 使切换器贴最右缘，悬停时刷新按钮在最右侧动画滑出左推切换器且展开/切池零抖动；多账号展开态首位活跃账号亮绿点、非活跃账号行尾呈 ⇄ 并排除拖拽冲突，点击调用 C299 一键切号后新活跃账号置顶并经 C287 DashboardFloatingToastPill 在底部操作栏正中提示",
         "false_if": "出现高度偏差、未悬停右侧留空、展开/切池抖动、切号提示遮挡卡片、切号未生效或未复用 C287 底部居中胶囊",
-        "evidence": "PanelModels.swift、SubscriptionMapping.swift、SubscriptionProviderSectionView.swift、SubscriptionCard.swift 与 MenuBarViews.swift 实现完整 D2-B + SW-A 交互：Google One AI 顶栏同行 16pt 锁高 [✦ | A\\] 双池图标切换器，未悬停刷新按钮折叠为 0pt 宽 + 0pt 间距使切换器贴最右缘，悬停/刷新中 0.16s easeOut 滑出并平滑左推切换器且展开/切池零抖动；多账号展开态首位活跃账号标 5pt 绿点、非活跃账号行尾 ⇄ 按钮注册拖拽排除区，点击调用 T63/C299 切号服务写回凭据并自动重启 Antigravity，成功后新活跃账号置顶并经 C287 DashboardFloatingToastPill 在底部操作栏正中轻提示（失败同胶囊报错）。",
+        "evidence": "PanelModels.swift、SubscriptionMapping.swift、SubscriptionProviderSectionView.swift、SubscriptionCard.swift 与 MenuBarViews.swift 实现完整 D2-B + SW-A 交互：Google One AI 顶栏同行 16pt 锁高 [✦ | A\\] 双池图标切换器，未悬停刷新按钮折叠为 0pt 宽 + 0pt 间距使切换器贴最右缘，悬停/刷新中 0.16s easeOut 滑出并平滑左推切换器且展开/切池零抖动；多账号展开态首位活跃账号标 5pt 绿点、非活跃账号行尾 ⇄ 按钮注册拖拽排除区，点击调用 T63/C299 切号服务写回凭据并自动重启 Antigravity，成功后新活跃账号置顶并经 C287 DashboardFloatingToastPill 在底部操作栏正中轻提示（失败同胶囊报错）。；最终合并前全量复验 run_id local-20261227-223615（提交 63d30a309163b5778d3dfb32167f76c45989c296）退出码 0，见 local/final-acceptance-verify-local-20261227-223615.log。",
         "result": true
       },
       {
         "item": "全量自动化验证与四主题零分支守卫",
         "true_if": "zsh scripts/verify-local.sh 退出码为 0，含 PanelViewModelHarnessTests、NativeLifecycleHarnessTests 与 DashboardGlassSurfaceHarnessTests 全绿，视图层无主题名分支",
         "false_if": "任一构建、Harness 测试或零主题分支守卫失败",
-        "evidence": "2026-12-27 20:47 执行 zsh scripts/verify-local.sh 退出码 0（run_id local-20261227-204738，末行「Bruce 本地验证全部通过」，见 local/C299-local-20261227-204738.log）：PanelViewModelHarnessTests 78/78、NativeLifecycleHarnessTests 38/38（含四主题视图层零主题名分支守卫）、DashboardGlassSurfaceHarnessTests 全绿，全部 21 个 macOS XCTest Harness、Rust workspace/clippy 与顶层 Node 契约 44/44 全绿。",
+        "evidence": "2026-12-27 20:47 执行 zsh scripts/verify-local.sh 退出码 0（run_id local-20261227-204738，末行「Bruce 本地验证全部通过」，见 local/C299-local-20261227-204738.log）：PanelViewModelHarnessTests 78/78、NativeLifecycleHarnessTests 38/38（含四主题视图层零主题名分支守卫）、DashboardGlassSurfaceHarnessTests 全绿，全部 21 个 macOS XCTest Harness、Rust workspace/clippy 与顶层 Node 契约 44/44 全绿。；最终合并前全量复验 run_id local-20261227-223615（提交 63d30a309163b5778d3dfb32167f76c45989c296）退出码 0，见 local/final-acceptance-verify-local-20261227-223615.log。",
         "result": true
       }
     ]
   },
   "sync": {
-    "commit": "",
+    "commit": "63d30a309163b5778d3dfb32167f76c45989c296",
     "tag": ""
   },
   "seal": {
-    "contract": 1
+    "contract": 1,
+    "status": "completed",
+    "at": "2026-12-27",
+    "rejections": 0,
+    "digest": "f72465b3c82663bf280953b912c28c09e3eb8e5acdbbd8124514c3ba1c3310a3"
   },
   "gate": {
     "tool": "adflow-verify",
     "version": "1.11.0",
-    "ran_at": "",
-    "exit_code": null
+    "ran_at": "2026-12-27",
+    "exit_code": 0,
+    "from_status": "in_progress",
+    "target_status": "completed",
+    "input_digest": "01a758e430ab883d0fe6d009f56fada92ec1165a016c95db112dbd70ff6a3541",
+    "snapshot": "f131aa8b82305840a591d077ac82630d4289e7fe33bbd8c3ac03ee66b389c801"
   }
 }

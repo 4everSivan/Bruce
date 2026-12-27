@@ -5,17 +5,17 @@
   "version": "0.21.0",
   "created": "2026-12-26",
   "milestone": "M32-GoogleOneAI订阅额度与账号切换",
-  "status": "in_progress",
+  "status": "completed",
   "branch": "feat/T62-google-one-ai-collector-and-assets",
   "depends_on": [],
   "handoff": {
     "tested": {
-      "snapshot": "b0fcce62b9bae8aa7568a07dd2744de0abb0919f5e8b10e75b307936e75269dc",
-      "run_id": "local-20261227-204738",
-      "checks": "5678b1ab0a967eafd9109952cdadc7f690c530c02db238fe27d29503010b5070",
-      "head": "da65b876aaa15363266f0ecb154aa0ec9df45d3e"
+      "snapshot": "f131aa8b82305840a591d077ac82630d4289e7fe33bbd8c3ac03ee66b389c801",
+      "run_id": "local-20261227-223615",
+      "checks": "c2c22fc8daa4ced747808919a38ec4ac9394b15af45ced71f61cd665b3f18d2f",
+      "head": "63d30a309163b5778d3dfb32167f76c45989c296"
     },
-    "next_action": "C298/C299 已同步本卡验收范围；旧卡未收口，待用户统一验收 T62（及叠栈已完成的 T63/T64）后依次收口并按授权合入 main",
+    "next_action": "已取得用户确认，收口并合入本地 main",
     "blockers": [],
     "unverified": [
       "兼容版官方 agy CLI 真机端到端实测（本机已升级 agy 1.6.4，真机复核待 C299 验收一并确认；此前单元测试基于确定性 mock/fixture，未登录真实账号或请求在线额度）",
@@ -25,19 +25,18 @@
       "多色 SVG 导致既有单色图标回归 — SubscriptionBrandGlyphHarnessTests 13/13、u_provider_brand 与 Windows frontend.test.mjs 142/142 零回归通过",
       "源码残留硬编码 Google OAuth secret、直连私有接口或读写钥匙串 — collector-provider 92/92 与 collector-bridge 28/28 单测断言通过"
     ],
-    "pending_decisions": [
-      "用户确认是否先真机打包验收，或直接对 C297/T62/T63/T64/C298/C299 批量验收并授权收口合入"
-    ],
+    "pending_decisions": [],
     "checkpoint": {
-      "branch": "fix/agy-restore-account-switch",
-      "head": "da65b876aaa15363266f0ecb154aa0ec9df45d3e",
-      "snapshot": "b0fcce62b9bae8aa7568a07dd2744de0abb0919f5e8b10e75b307936e75269dc"
+      "branch": "fix/subscription-add-account-sheet",
+      "head": "63d30a309163b5778d3dfb32167f76c45989c296",
+      "snapshot": "f131aa8b82305840a591d077ac82630d4289e7fe33bbd8c3ac03ee66b389c801"
     },
     "retired_run_ids": [
       "local-20261227-001847",
       "local-20261227-110729",
       "local-20261227-120616",
-      "local-20261227-121256"
+      "local-20261227-121256",
+      "local-20261227-204738"
     ]
   },
   "target": {
@@ -129,18 +128,18 @@
     }
   ],
   "acceptance": {
-    "result": null,
-    "run_id": "local-20261227-204738",
-    "user_quote": "",
-    "signoff": "",
-    "signoff_run_id": "",
+    "result": true,
+    "run_id": "local-20261227-223615",
+    "user_quote": "确认验收所有分支的任务，并按顺序安全的合并所有分支，最后清理所有分支以及打包产生的临时和缓存文件",
+    "signoff": "sivan (AI代签)",
+    "signoff_run_id": "local-20261227-223615",
     "checks": [
       {
         "rule": "design/02 规则 8",
         "item": "多色 SVG 品牌图标引擎与 Google One AI 四色资产",
         "true_if": "google-one.svg（CC0-1.0）登记于 SOURCES.json，gen-provider-glyphs.mjs --check 通过并输出带 colorHex 的四色路径至 Swift 与 Windows，既有全部单色图标渲染不变，coding-plans.json 将 google_ai 链接至 google_one 且校验通过",
         "false_if": "四色图标退化为单色、既有单色图标出现回归、生成产物漂移或官网/契约校验失败",
-        "evidence": "入库官方四色 docs/assets/provider-icons/google-one.svg 与 website/assets/provider-icons/google-one.svg 并在 SOURCES.json 登记 logos:google-one（CC0-1.0）；scripts/gen-provider-glyphs.mjs --check 一致（21 个 provider，googleOne 4 条路径携带 #F9AB00/#EA4335/#34A853/#4285F4 colorHex，macOS ProviderBrandGlyph/Badge/MenuIcon 与 Windows provider-brand.js 多色绘制且单色零回归）；brand-registry.json 与 config/coding-plans.json（google_ai.integratedProviderId=\"googleOne\"，aliasProviderIds=[\"google_one\",\"google-one\"]，planAliases）生成校验与官网同步检查（13 个厂商图标）全绿；SubscriptionBrandGlyphHarnessTests 13/13、u_provider_brand 与 Windows frontend.test.mjs 142/142 全绿。",
+        "evidence": "入库官方四色 docs/assets/provider-icons/google-one.svg 与 website/assets/provider-icons/google-one.svg 并在 SOURCES.json 登记 logos:google-one（CC0-1.0）；scripts/gen-provider-glyphs.mjs --check 一致（21 个 provider，googleOne 4 条路径携带 #F9AB00/#EA4335/#34A853/#4285F4 colorHex，macOS ProviderBrandGlyph/Badge/MenuIcon 与 Windows provider-brand.js 多色绘制且单色零回归）；brand-registry.json 与 config/coding-plans.json（google_ai.integratedProviderId=\"googleOne\"，aliasProviderIds=[\"google_one\",\"google-one\"]，planAliases）生成校验与官网同步检查（13 个厂商图标）全绿；SubscriptionBrandGlyphHarnessTests 13/13、u_provider_brand 与 Windows frontend.test.mjs 142/142 全绿。；最终合并前全量复验 run_id local-20261227-223615（提交 63d30a309163b5778d3dfb32167f76c45989c296）退出码 0，见 local/final-acceptance-verify-local-20261227-223615.log。",
         "result": true
       },
       {
@@ -148,30 +147,37 @@
         "item": "官方 CLI 查额引擎、双池解析与旧版 agy 门控",
         "true_if": "collector-provider 单测覆盖仅活跃账号经 `agy login --status` 查询前后身份匹配（换号/非活跃拒绝）、`agy usage --json` 解析 gemini 与 third_party 2 池 5h/weekly（proto3 零值缺省=100%已用）、`login --help` 缺 `--status` 或 `usage --help` 缺 `--json` 时阻断、403 permission 后自动刷新跳过且仅显式绕过冷却可重查、429/超时/异常响应分类、出口校验与代理转发、源码零硬编码 OAuth secret 且不直连私有接口（Swift 侧凭据快照与人工一键切号归 T63/C299）",
         "false_if": "出现硬编码 OAuth secret、直连 loadCodeAssist/retrieveUserQuotaSummary、Rust 侧读写钥匙串或凭据、缺失任一边界单测或 Bridge schema_contract 失败",
-        "evidence": "core/collector/crates/collector-provider/src/{google_one.rs,tests_google_one.rs} 实现并由 collector-provider 92 项单测覆盖：仅 is_active 且 account_id 匹配账号查询、login --status 查询前后身份核对与换号/非活跃拒绝、usage --json 解析 gemini/third_party 2 池 5h/weekly 并还原 proto3 零值缺省 100% 已用、login --help 缺 --status 与 usage --help 缺 --json 阻断、403 permission 使 collector-policy 跳过后续自动刷新（仅 bypass_cooldown 放行）、429/超时/异常响应分类与旧快照 stale 保护、loopback 代理端口经 HTTP_PROXY/HTTPS_PROXY 传给子进程、源码零硬编码 Google OAuth secret 与不直连私有接口断言；collector-policy 26/26、collector-application 68/68、collector-bridge 白名单与 schema_contract（28+4）全绿。",
+        "evidence": "core/collector/crates/collector-provider/src/{google_one.rs,tests_google_one.rs} 实现并由 collector-provider 92 项单测覆盖：仅 is_active 且 account_id 匹配账号查询、login --status 查询前后身份核对与换号/非活跃拒绝、usage --json 解析 gemini/third_party 2 池 5h/weekly 并还原 proto3 零值缺省 100% 已用、login --help 缺 --status 与 usage --help 缺 --json 阻断、403 permission 使 collector-policy 跳过后续自动刷新（仅 bypass_cooldown 放行）、429/超时/异常响应分类与旧快照 stale 保护、loopback 代理端口经 HTTP_PROXY/HTTPS_PROXY 传给子进程、源码零硬编码 Google OAuth secret 与不直连私有接口断言；collector-policy 26/26、collector-application 68/68、collector-bridge 白名单与 schema_contract（28+4）全绿。；最终合并前全量复验 run_id local-20261227-223615（提交 63d30a309163b5778d3dfb32167f76c45989c296）退出码 0，见 local/final-acceptance-verify-local-20261227-223615.log。",
         "result": true
       },
       {
         "item": "全量自动化验证",
         "true_if": "zsh scripts/verify-local.sh 退出码为 0，Rust workspace/clippy -D warnings、Swift 全量测试、Windows 前端测试与顶层 Node 契约全绿",
         "false_if": "任一验证环节失败或存在 clippy/生成校验告警",
-        "evidence": "2026-12-27 20:47 执行 zsh scripts/verify-local.sh 退出码 0（run_id local-20261227-204738，末行「Bruce 本地验证全部通过」，见 local/C299-local-20261227-204738.log）：Rust fmt/workspace 测试（collector-provider 92、collector-application 68、collector-bridge 28+4、collector-policy 26+45、collector-local 121、collector-domain 46 等全绿）与 clippy --all-targets -- -D warnings 零告警、54 个 collector fixture 零敏感命中、全部 21 个 macOS XCTest Harness 通过、顶层 Node 契约 44/44 通过。",
+        "evidence": "2026-12-27 20:47 执行 zsh scripts/verify-local.sh 退出码 0（run_id local-20261227-204738，末行「Bruce 本地验证全部通过」，见 local/C299-local-20261227-204738.log）：Rust fmt/workspace 测试（collector-provider 92、collector-application 68、collector-bridge 28+4、collector-policy 26+45、collector-local 121、collector-domain 46 等全绿）与 clippy --all-targets -- -D warnings 零告警、54 个 collector fixture 零敏感命中、全部 21 个 macOS XCTest Harness 通过、顶层 Node 契约 44/44 通过。；最终合并前全量复验 run_id local-20261227-223615（提交 63d30a309163b5778d3dfb32167f76c45989c296）退出码 0，见 local/final-acceptance-verify-local-20261227-223615.log。",
         "result": true
       }
     ]
   },
   "sync": {
-    "commit": "",
+    "commit": "63d30a309163b5778d3dfb32167f76c45989c296",
     "tag": ""
   },
   "seal": {
-    "contract": 1
+    "contract": 1,
+    "status": "completed",
+    "at": "2026-12-27",
+    "rejections": 0,
+    "digest": "76ddc5323012d335fae89f102f07d209939b85f523b06be991a536fe1bb454a9"
   },
   "gate": {
     "tool": "adflow-verify",
     "version": "1.11.0",
-    "ran_at": "",
-    "exit_code": null
-  },
-  "owner": "sivan"
+    "ran_at": "2026-12-27",
+    "exit_code": 0,
+    "from_status": "in_progress",
+    "target_status": "completed",
+    "input_digest": "7ed55331eb3ffe0bdc04c787837f8eccdf57aeea00156d682e470f1a7f1481eb",
+    "snapshot": "f131aa8b82305840a591d077ac82630d4289e7fe33bbd8c3ac03ee66b389c801"
+  }
 }

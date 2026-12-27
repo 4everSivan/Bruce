@@ -5,19 +5,19 @@
   "version": "0.21.0",
   "created": "2026-12-26",
   "milestone": "M32-GoogleOneAI订阅额度与账号切换",
-  "status": "pending",
+  "status": "completed",
   "branch": "feat/T63-macos-google-one-auth-and-switch",
   "depends_on": [
     "T62"
   ],
   "handoff": {
     "tested": {
-      "snapshot": "b0fcce62b9bae8aa7568a07dd2744de0abb0919f5e8b10e75b307936e75269dc",
-      "run_id": "local-20261227-204738",
-      "checks": "0d59e747809c1e6dfdaa508f934dbfe2e56a03de3170d855800b0993aeec40bd",
-      "head": "da65b876aaa15363266f0ecb154aa0ec9df45d3e"
+      "snapshot": "f131aa8b82305840a591d077ac82630d4289e7fe33bbd8c3ac03ee66b389c801",
+      "run_id": "local-20261227-223615",
+      "checks": "635fa7ae202bb85b09c5f4159f1b5ff784687df963b9bf722505c19d0e6b491f",
+      "head": "63d30a309163b5778d3dfb32167f76c45989c296"
     },
-    "next_action": "C298 已按官方 CLI 边界同步本卡验收范围；旧卡未收口，待用户统一验收 C297/T62/T63/T64/C298 后，按 T62 completed 前置顺序领取收口 T63",
+    "next_action": "已取得用户确认，收口并合入本地 main",
     "blockers": [],
     "unverified": [
       "兼容版官方 agy CLI 真机收录、查额、浏览器登录与重新授权实测（本机 agy 1.3.2 不支持 login --status / usage --json；本轮用模拟 CLI 与临时目录全边界验证，未触碰本机真实登录态）",
@@ -27,19 +27,18 @@
       "凭据被保存、回写或触发钥匙串弹窗 — GoogleOneCLITests 与源码红线断言已移除原生会话读取、security/state.vscdb/强杀调用，多账号库仅存 email 身份元数据",
       "错号、取消或超时误收录 — browserLogin 仅在 login 退出码 0 后核对 login --status，expectedID 不符或异常路径均拒绝（模拟 CLI 7 场景与 Swift 测试通过）"
     ],
-    "pending_decisions": [
-      "用户确认是否先真机打包验收，或直接对 C297/T62/T63/T64/C298/C299 批量验收并授权收口合入"
-    ],
+    "pending_decisions": [],
     "checkpoint": {
-      "branch": "fix/agy-restore-account-switch",
-      "head": "da65b876aaa15363266f0ecb154aa0ec9df45d3e",
-      "snapshot": "b0fcce62b9bae8aa7568a07dd2744de0abb0919f5e8b10e75b307936e75269dc"
+      "branch": "fix/subscription-add-account-sheet",
+      "head": "63d30a309163b5778d3dfb32167f76c45989c296",
+      "snapshot": "f131aa8b82305840a591d077ac82630d4289e7fe33bbd8c3ac03ee66b389c801"
     },
     "retired_run_ids": [
       "local-20261227-001847",
       "local-20261227-110729",
       "local-20261227-120616",
-      "local-20261227-121256"
+      "local-20261227-121256",
+      "local-20261227-204738"
     ]
   },
   "target": {
@@ -131,18 +130,18 @@
     }
   ],
   "acceptance": {
-    "result": null,
-    "run_id": "local-20261227-204738",
-    "user_quote": "",
-    "signoff": "",
-    "signoff_run_id": "",
+    "result": true,
+    "run_id": "local-20261227-223615",
+    "user_quote": "确认验收所有分支的任务，并按顺序安全的合并所有分支，最后清理所有分支以及打包产生的临时和缓存文件",
+    "signoff": "sivan (AI代签)",
+    "signoff_run_id": "local-20261227-223615",
     "checks": [
       {
         "rule": "design/02 规则 22",
         "item": "官方 CLI 身份识别、浏览器登录、凭据快照与一键切号",
         "true_if": "BruceOnboardingCore 单测覆盖 `agy login --status` 唯一邮箱解析与 `--status`/`--json` 能力探测、browserLogin 成功/失败/超时/取消/错号均按规则收录或拒绝、重新授权身份匹配、取消/超时终止子进程且不捕获 login 输出、设置与引导共用 GoogleOneLoginFields 源码守卫；凭据快照解析 unified/legacy 嵌套 token 与 agy 文件、`/usr/bin/security -i` stdin 写回双槽保结构且凭据不进 argv、回读失败、暂存、自动重启与身份复核；源码无 state.vscdb/强杀/直连私有接口调用",
         "false_if": "保存或回写 OAuth 凭据但未走受控切号链路、读写 state.vscdb、强杀进程、错号或异常路径误收录、缺少任一单测",
-        "evidence": "BruceOnboardingCore/{GoogleOneCLI.swift,GoogleOneAccountModels.swift,GoogleOneAccountSwitchService.swift} 与 GoogleOneCLITests.swift/GoogleOneSwitchTests.swift 通过全边界验证（BruceOnboardingCoreHarnessTests 197/197）：login --help 缺 --status 或 usage --help 缺 --json 判 unsupported、login --status 唯一 Signed in as 行解析、添加/刷新/错号重新授权分别 confirmed/rejected、失败/超时/取消不收录；unified/legacy 嵌套 token 与 JWT 邮箱解析、unified 合并保留 tier/writer 字段、legacy 往返、0600 快照存读；切号经 `/usr/bin/security -i` stdin 写回 `gemini/antigravity-unified` (-U) 与 `gemini/antigravity`（删除旧项后 -A），凭据零进 argv、回读校验、失败保留 switch_incomplete、未收录现役凭据暂存 agy-login-stash.json、同步 agy CLI/jetski 文件、清理 credential-user-scope 并调用自动重启；NativeLifecycleHarness 38/38 守卫设置与引导共用 GoogleOneLoginFields 与无终端 agy login 残留；源码红线断言无 state.vscdb/pkill/killall/osascript/硬编码密钥。",
+        "evidence": "BruceOnboardingCore/{GoogleOneCLI.swift,GoogleOneAccountModels.swift,GoogleOneAccountSwitchService.swift} 与 GoogleOneCLITests.swift/GoogleOneSwitchTests.swift 通过全边界验证（BruceOnboardingCoreHarnessTests 197/197）：login --help 缺 --status 或 usage --help 缺 --json 判 unsupported、login --status 唯一 Signed in as 行解析、添加/刷新/错号重新授权分别 confirmed/rejected、失败/超时/取消不收录；unified/legacy 嵌套 token 与 JWT 邮箱解析、unified 合并保留 tier/writer 字段、legacy 往返、0600 快照存读；切号经 `/usr/bin/security -i` stdin 写回 `gemini/antigravity-unified` (-U) 与 `gemini/antigravity`（删除旧项后 -A），凭据零进 argv、回读校验、失败保留 switch_incomplete、未收录现役凭据暂存 agy-login-stash.json、同步 agy CLI/jetski 文件、清理 credential-user-scope 并调用自动重启；NativeLifecycleHarness 38/38 守卫设置与引导共用 GoogleOneLoginFields 与无终端 agy login 残留；源码红线断言无 state.vscdb/pkill/killall/osascript/硬编码密钥。；最终合并前全量复验 run_id local-20261227-223615（提交 63d30a309163b5778d3dfb32167f76c45989c296）退出码 0，见 local/final-acceptance-verify-local-20261227-223615.log。",
         "result": true
       },
       {
@@ -150,29 +149,37 @@
         "item": "macOS 设置中心 S2 账号列表、首位活跃与未收录虚线卡",
         "true_if": "SettingsView+SubscriptionPane 支持添加/校验/重新授权/移除/切换 Google One AI 账号，当前活跃账号恒排首位，本机未收录登录以虚线边框账号卡渲染在已有账号列表下方（收录/忽略），无顶部提示横幅，且接入欢迎向导与 MonthlyBillingStore",
         "false_if": "活跃账号不在首位、未收录账号仍走顶部横幅或缺少 Onboarding/Credentials Harness 验证",
-        "evidence": "SubscriptionService+GoogleOne.swift、SettingsView+SubscriptionPane.swift、ProviderConfigSheet.swift 与 WelcomeInlineProviderForm.swift 完成接入：Google One AI 账号列表首位恒定为当前活跃账号（绿边+使用中），非活跃账号提供切换/移除；本机未收录登录以虚线边框卡片渲染于已有账号下方（提供收录/忽略，无顶部横幅）；设置中心与引导复用 GoogleOneLoginFields（浏览器登录/重新授权 + 本机导入），重新授权按钮绑定原 accountID；接入 WelcomeOnboardingView 与 MonthlyBillingStore（google_ai），SubscriptionCredentialsHarnessTests 43/43 与 MonthlyBillingHarnessTests 6/6 全绿。",
+        "evidence": "SubscriptionService+GoogleOne.swift、SettingsView+SubscriptionPane.swift、ProviderConfigSheet.swift 与 WelcomeInlineProviderForm.swift 完成接入：Google One AI 账号列表首位恒定为当前活跃账号（绿边+使用中），非活跃账号提供切换/移除；本机未收录登录以虚线边框卡片渲染于已有账号下方（提供收录/忽略，无顶部横幅）；设置中心与引导复用 GoogleOneLoginFields（浏览器登录/重新授权 + 本机导入），重新授权按钮绑定原 accountID；接入 WelcomeOnboardingView 与 MonthlyBillingStore（google_ai），SubscriptionCredentialsHarnessTests 43/43 与 MonthlyBillingHarnessTests 6/6 全绿。；最终合并前全量复验 run_id local-20261227-223615（提交 63d30a309163b5778d3dfb32167f76c45989c296）退出码 0，见 local/final-acceptance-verify-local-20261227-223615.log。",
         "result": true
       },
       {
         "item": "全量自动化验证",
         "true_if": "zsh scripts/verify-local.sh 退出码为 0，含 BruceOnboardingCoreHarnessTests 与 SubscriptionCredentialsHarnessTests 全绿",
         "false_if": "任一构建、测试或校验失败",
-        "evidence": "2026-12-27 20:47 执行 zsh scripts/verify-local.sh 退出码 0（run_id local-20261227-204738，末行「Bruce 本地验证全部通过」，见 local/C299-local-20261227-204738.log）：BruceOnboardingCoreHarnessTests 197/197、SubscriptionCredentialsHarnessTests 43/43、CollectorRunnerHarnessTests 31/31、全部 21 个 macOS XCTest Harness、Rust workspace/clippy 与顶层 Node 契约 44/44 全绿。",
+        "evidence": "2026-12-27 20:47 执行 zsh scripts/verify-local.sh 退出码 0（run_id local-20261227-204738，末行「Bruce 本地验证全部通过」，见 local/C299-local-20261227-204738.log）：BruceOnboardingCoreHarnessTests 197/197、SubscriptionCredentialsHarnessTests 43/43、CollectorRunnerHarnessTests 31/31、全部 21 个 macOS XCTest Harness、Rust workspace/clippy 与顶层 Node 契约 44/44 全绿。；最终合并前全量复验 run_id local-20261227-223615（提交 63d30a309163b5778d3dfb32167f76c45989c296）退出码 0，见 local/final-acceptance-verify-local-20261227-223615.log。",
         "result": true
       }
     ]
   },
   "sync": {
-    "commit": "",
+    "commit": "63d30a309163b5778d3dfb32167f76c45989c296",
     "tag": ""
   },
   "seal": {
-    "contract": 1
+    "contract": 1,
+    "status": "completed",
+    "at": "2026-12-27",
+    "rejections": 0,
+    "digest": "346cd15c64dccba86f58165cf0efdd928b8412459b0e44c7ede80fb7d43ebc52"
   },
   "gate": {
     "tool": "adflow-verify",
     "version": "1.11.0",
-    "ran_at": "",
-    "exit_code": null
+    "ran_at": "2026-12-27",
+    "exit_code": 0,
+    "from_status": "in_progress",
+    "target_status": "completed",
+    "input_digest": "3ee6ee5e8c40ef243ad75f9b0329682c39834c3a664012204be361c505439968",
+    "snapshot": "f131aa8b82305840a591d077ac82630d4289e7fe33bbd8c3ac03ee66b389c801"
   }
 }

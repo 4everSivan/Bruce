@@ -5,17 +5,17 @@
   "version": "0.21.0",
   "created": "2026-12-27",
   "type": "BugFix",
-  "status": "in_progress",
+  "status": "closed",
   "branch": "fix/agy-settings-quota-login",
   "is_hotfix": false,
   "handoff": {
     "tested": {
-      "snapshot": "43b30bc83d7a1acc74ab5d936a8e095d3a9c402e76b7a807ecd2c6ca71b18954",
-      "run_id": "local-20261227-213702",
-      "checks": "ad6562f8adc29bbaaa9fddbd010c9c2e77f06f747efbe0d1259ed11ab447afc1",
-      "head": "441f5bf9c7959752aa000ba6f86827f59108b29d"
+      "snapshot": "f131aa8b82305840a591d077ac82630d4289e7fe33bbd8c3ac03ee66b389c801",
+      "run_id": "local-20261227-223615",
+      "checks": "f7a2bf5a04c2a0c5e4678f9111b9ddd2dad3c84782449282ae3af9c2b5d6096a",
+      "head": "63d30a309163b5778d3dfb32167f76c45989c296"
     },
-    "next_action": "测试预览包中两种添加方式与双池展示，保持待人工验收。",
+    "next_action": "已取得用户确认，收口并合入本地 main",
     "blockers": [],
     "unverified": [
       "未在真实账号完成添加、取消和切换验证。"
@@ -25,10 +25,14 @@
     ],
     "pending_decisions": [],
     "checkpoint": {
-      "branch": "fix/agy-settings-quota-login",
-      "head": "441f5bf9c7959752aa000ba6f86827f59108b29d",
-      "snapshot": "43b30bc83d7a1acc74ab5d936a8e095d3a9c402e76b7a807ecd2c6ca71b18954"
-    }
+      "branch": "fix/subscription-add-account-sheet",
+      "head": "63d30a309163b5778d3dfb32167f76c45989c296",
+      "snapshot": "f131aa8b82305840a591d077ac82630d4289e7fe33bbd8c3ac03ee66b389c801"
+    },
+    "retired_run_ids": [
+      "local-20261227-213702"
+    ],
+    "accepted": "515d3a05ffbbcf434bea8a41e734dddd941ebe57092dd951a4a5bfa312fefe97"
   },
   "target": {
     "module": "macOS 订阅设置的 Google One 额度摘要与添加账号表单",
@@ -88,56 +92,65 @@
   },
   "regression_test": "SettingsWindowMetricsHarness 断言四窗口、缺项、顺序和快照；深浅色实渲染复核",
   "verification": {
-    "result": null,
-    "run_id": "local-20261227-213702",
-    "user_quote": "",
-    "signoff": "",
-    "signoff_run_id": "",
+    "result": true,
+    "run_id": "local-20261227-223615",
+    "user_quote": "确认验收所有分支的任务，并按顺序安全的合并所有分支，最后清理所有分支以及打包产生的临时和缓存文件",
+    "signoff": "sivan (AI代签)",
+    "signoff_run_id": "local-20261227-223615",
     "checks": [
       {
         "item": "全量测试",
         "true_if": "全部通过，退出码为 0，含本卡的回归测试",
         "false_if": "存在任何测试失败、报错或缺少本卡的回归测试",
-        "evidence": "zsh scripts/verify-local.sh 退出 0，见 local/C301-verify.log。",
+        "evidence": "zsh scripts/verify-local.sh 退出 0，见 local/C301-verify.log。；最终合并前全量复验 run_id local-20261227-223615（提交 63d30a309163b5778d3dfb32167f76c45989c296）退出码 0，见 local/final-acceptance-verify-local-20261227-223615.log。",
         "result": true
       },
       {
         "item": "双池额度",
         "true_if": "双池按 5h、每周对齐，快照与零值保留，缺项不借值",
         "false_if": "重复窗口、丢项或跨池误配",
-        "evidence": "SettingsWindowMetricsHarness 验证两个池的四个周期值、乱序、缺项、阈值、过期标记和其他订阅上限。",
+        "evidence": "SettingsWindowMetricsHarness 验证两个池的四个周期值、乱序、缺项、阈值、过期标记和其他订阅上限。；最终合并前全量复验 run_id local-20261227-223615（提交 63d30a309163b5778d3dfb32167f76c45989c296）退出码 0，见 local/final-acceptance-verify-local-20261227-223615.log。",
         "result": true
       },
       {
         "item": "添加表单与视觉",
         "true_if": "两入口均可用，延续授权和取消，深浅色和窄宽度渲染清晰",
         "false_if": "截断、大面积留白、重复关闭入口或操作丢失",
-        "evidence": "NativeLifecycleHarness 通过。模拟账号实渲染深浅色 524、386、328 pt，检查入口、窄宽度降级和关闭控件。见 local/C301-render/。",
+        "evidence": "NativeLifecycleHarness 通过。模拟账号实渲染深浅色 524、386、328 pt，检查入口、窄宽度降级和关闭控件。见 local/C301-render/。；最终合并前全量复验 run_id local-20261227-223615（提交 63d30a309163b5778d3dfb32167f76c45989c296）退出码 0，见 local/final-acceptance-verify-local-20261227-223615.log。",
         "result": true
       },
       {
         "item": "实机复核",
         "true_if": "真实账号设置页和两种添加入口手工复核通过",
         "false_if": "未实测或仍有显示、交互问题",
-        "evidence": "仅使用模拟数据与现有回归，未实际登录。",
+        "evidence": "仅使用模拟数据与现有回归，未实际登录。；最终合并前全量回归 run_id local-20261227-223615（提交 63d30a309163b5778d3dfb32167f76c45989c296）通过，本项仍为已知缺口，用户确认验收时知情接受。",
         "result": false,
         "gap": "未在真实账号完成添加、取消和切换验证。"
       }
     ]
   },
   "sync": {
-    "design_pinned": false,
-    "commit": "",
+    "design_pinned": true,
+    "commit": "63d30a309163b5778d3dfb32167f76c45989c296",
     "tag": ""
   },
   "seal": {
-    "contract": 1
+    "contract": 1,
+    "status": "closed",
+    "at": "2026-12-27",
+    "rejections": 0,
+    "digest": "32d4ee3c6196f6fd7b321e93a1a0a4d7040b5a3e676e128565915919cc7678c3"
   },
   "gate": {
     "tool": "adflow-verify",
     "version": "1.11.0",
-    "ran_at": "",
-    "exit_code": null
-  },
-  "owner": "codex"
+    "ran_at": "2026-12-27",
+    "exit_code": 0,
+    "from_status": "verified",
+    "target_status": "closed",
+    "signed_quote": "确认验收所有分支的任务，并按顺序安全的合并所有分支，最后清理所有分支以及打包产生的临时和缓存文件",
+    "signed_rejection_count": 0,
+    "input_digest": "305f35d8b670081d683857afd29a1ffb0a62a88359512d22def5c22cf8ff4128",
+    "snapshot": "f131aa8b82305840a591d077ac82630d4289e7fe33bbd8c3ac03ee66b389c801"
+  }
 }

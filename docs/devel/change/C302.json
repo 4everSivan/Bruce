@@ -5,17 +5,17 @@
   "version": "0.21.0",
   "created": "2026-12-27",
   "type": "BugFix",
-  "status": "in_progress",
+  "status": "closed",
   "branch": "fix/google-one-billing-tier",
   "is_hotfix": false,
   "handoff": {
     "tested": {
-      "snapshot": "a7986072f4cd56c4e51fa07a819811f85ce69cd08194dcc7aefd3099d3f9b53b",
-      "run_id": "local-20261227-214143",
-      "checks": "e01a68aed0e370b1cad49026557d20ad4b75f00e521d56cd3174cef8d6878e3e",
-      "head": "473d92b853fe43342a4d0d992b4937236c90ed05"
+      "snapshot": "f131aa8b82305840a591d077ac82630d4289e7fe33bbd8c3ac03ee66b389c801",
+      "run_id": "local-20261227-223615",
+      "checks": "3e7fe52effaac2ae2d91a9d5f89bb0f2e31d7d7fe69bf27db4cf7a9d8bdde803",
+      "head": "63d30a309163b5778d3dfb32167f76c45989c296"
     },
-    "next_action": "用测试包复核模型计费及 Google One AI 双池界面，保留人工验收。",
+    "next_action": "已取得用户确认，收口并合入本地 main",
     "blockers": [],
     "unverified": [
       "未由用户在运行中的设置页核对实际档位、计费份数与金额。"
@@ -25,10 +25,14 @@
     ],
     "pending_decisions": [],
     "checkpoint": {
-      "branch": "fix/google-one-billing-tier",
-      "head": "473d92b853fe43342a4d0d992b4937236c90ed05",
-      "snapshot": "a7986072f4cd56c4e51fa07a819811f85ce69cd08194dcc7aefd3099d3f9b53b"
-    }
+      "branch": "fix/subscription-add-account-sheet",
+      "head": "63d30a309163b5778d3dfb32167f76c45989c296",
+      "snapshot": "f131aa8b82305840a591d077ac82630d4289e7fe33bbd8c3ac03ee66b389c801"
+    },
+    "retired_run_ids": [
+      "local-20261227-214143"
+    ],
+    "accepted": "3558b820f4e787499bef7fb17753b6a0bdef8fea8d09de1a5f194d01a3b1288f"
   },
   "target": {
     "module": "模型计费 Coding Plan 目录与订阅服务关联",
@@ -82,38 +86,38 @@
   },
   "regression_test": "MonthlyBillingHarness 校验旧目录拒绝、Pro 识别、手选持久化及主动排除。",
   "verification": {
-    "result": null,
-    "run_id": "local-20261227-214143",
-    "user_quote": "",
-    "signoff": "",
-    "signoff_run_id": "",
+    "result": true,
+    "run_id": "local-20261227-223615",
+    "user_quote": "确认验收所有分支的任务，并按顺序安全的合并所有分支，最后清理所有分支以及打包产生的临时和缓存文件",
+    "signoff": "sivan (AI代签)",
+    "signoff_run_id": "local-20261227-223615",
     "checks": [
       {
         "item": "全量测试",
         "true_if": "全部通过，退出码为 0，含本卡的回归测试",
         "false_if": "存在任何测试失败、报错或缺少本卡的回归测试",
-        "evidence": "隔离用户目录执行 zsh scripts/verify-local.sh，退出 0，含 Rust、21 个 Swift Harness、44 项顶层 Node 测试，见 local/C302-verify.log。",
+        "evidence": "隔离用户目录执行 zsh scripts/verify-local.sh，退出 0，含 Rust、21 个 Swift Harness、44 项顶层 Node 测试，见 local/C302-verify.log。；最终合并前全量复验 run_id local-20261227-223615（提交 63d30a309163b5778d3dfb32167f76c45989c296）退出码 0，见 local/final-acceptance-verify-local-20261227-223615.log。",
         "result": true
       },
       {
         "item": "旧目录升级",
         "true_if": "旧目录拒绝且启用后可识别真实目录的 Pro 别名和两份用量",
         "false_if": "错误加载旧目录或未关联账号",
-        "evidence": "旧基线在 local/C302-before.log 未能拒绝旧目录。更新后 testGoogleOneCatalogUpgradeAndTierSelection 通过，识别 Pro 别名且两份原币总价正确。",
+        "evidence": "旧基线在 local/C302-before.log 未能拒绝旧目录。更新后 testGoogleOneCatalogUpgradeAndTierSelection 通过，识别 Pro 别名且两份原币总价正确。；最终合并前全量复验 run_id local-20261227-223615（提交 63d30a309163b5778d3dfb32167f76c45989c296）退出码 0，见 local/final-acceptance-verify-local-20261227-223615.log。",
         "result": true
       },
       {
         "item": "选择与排除",
         "true_if": "刷新后保留手选，主动取消不自动恢复",
         "false_if": "选择被覆盖或错误计入",
-        "evidence": "回归覆盖手选 Pro 经编解码后优先于 Ultra 和手动排除。读取本机计费偏好，结合旧目录副本、两个模拟服务渲染已选 Pro，见 local/C302-2026-12-27.1-true-true.png。",
+        "evidence": "回归覆盖手选 Pro 经编解码后优先于 Ultra 和手动排除。读取本机计费偏好，结合旧目录副本、两个模拟服务渲染已选 Pro，见 local/C302-2026-12-27.1-true-true.png。；最终合并前全量复验 run_id local-20261227-223615（提交 63d30a309163b5778d3dfb32167f76c45989c296）退出码 0，见 local/final-acceptance-verify-local-20261227-223615.log。",
         "result": true
       },
       {
         "item": "本机复核",
         "true_if": "实际启动后确认所选档位、份数及金额",
         "false_if": "未实测或仍有异常",
-        "evidence": "未操作实际账号或在正式账单上切换计费选项。",
+        "evidence": "未操作实际账号或在正式账单上切换计费选项。；最终合并前全量回归 run_id local-20261227-223615（提交 63d30a309163b5778d3dfb32167f76c45989c296）通过，本项仍为已知缺口，用户确认验收时知情接受。",
         "result": false,
         "gap": "未由用户在运行中的设置页核对实际档位、计费份数与金额。"
       }
@@ -121,17 +125,26 @@
   },
   "sync": {
     "design_pinned": false,
-    "commit": "",
+    "commit": "63d30a309163b5778d3dfb32167f76c45989c296",
     "tag": ""
   },
   "seal": {
-    "contract": 1
+    "contract": 1,
+    "status": "closed",
+    "at": "2026-12-27",
+    "rejections": 0,
+    "digest": "436ba4d08c9b9868f6ea3c278d1254c74b6329f56dc54870deb0f155881ace42"
   },
   "gate": {
     "tool": "adflow-verify",
     "version": "1.11.0",
-    "ran_at": "",
-    "exit_code": null
-  },
-  "owner": "codex"
+    "ran_at": "2026-12-27",
+    "exit_code": 0,
+    "from_status": "verified",
+    "target_status": "closed",
+    "signed_quote": "确认验收所有分支的任务，并按顺序安全的合并所有分支，最后清理所有分支以及打包产生的临时和缓存文件",
+    "signed_rejection_count": 0,
+    "input_digest": "2038979c4bc41684c81cda0937d3474cc960afc712790445dfbfeaa846712622",
+    "snapshot": "f131aa8b82305840a591d077ac82630d4289e7fe33bbd8c3ac03ee66b389c801"
+  }
 }

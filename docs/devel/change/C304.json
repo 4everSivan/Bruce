@@ -5,17 +5,17 @@
   "version": "0.21.0",
   "created": "2026-12-27",
   "type": "BugFix",
-  "status": "in_progress",
+  "status": "closed",
   "branch": "fix/subscription-add-account-sheet",
   "is_hotfix": false,
   "handoff": {
     "tested": {
-      "snapshot": "98e0f0fa18a5077d26119f6c96953d36e659bc9bec469ab1b0d33aefd64bfecf",
-      "run_id": "local-20261227-222340",
-      "checks": "3a0ce7804ee1d3330632dc8d9ee22ade8c653bcfef6e51ecccbe891e735ee129",
-      "head": "0e36a0646862c0393256009f8072a67e319f7340"
+      "snapshot": "f131aa8b82305840a591d077ac82630d4289e7fe33bbd8c3ac03ee66b389c801",
+      "run_id": "local-20261227-223615",
+      "checks": "487075a09b15484641216fa34c3ce0fb26f9b9a75bd6020ff24981e64d55e59e",
+      "head": "63d30a309163b5778d3dfb32167f76c45989c296"
     },
-    "next_action": "用 arm64 测试包人工复核设置页与首次引导的各类添加账号表单，保持待人工验收。",
+    "next_action": "已取得用户确认，收口并合入本地 main",
     "blockers": [],
     "unverified": [
       "未在真实账号完成登录、导入与密钥提交确认。",
@@ -27,9 +27,13 @@
     "pending_decisions": [],
     "checkpoint": {
       "branch": "fix/subscription-add-account-sheet",
-      "head": "0e36a0646862c0393256009f8072a67e319f7340",
-      "snapshot": "98e0f0fa18a5077d26119f6c96953d36e659bc9bec469ab1b0d33aefd64bfecf"
-    }
+      "head": "63d30a309163b5778d3dfb32167f76c45989c296",
+      "snapshot": "f131aa8b82305840a591d077ac82630d4289e7fe33bbd8c3ac03ee66b389c801"
+    },
+    "retired_run_ids": [
+      "local-20261227-222340"
+    ],
+    "accepted": "5ee6c6fe5183acf6855e168596b0a1c01c1638a42877fd70a7129220054b626e"
   },
   "target": {
     "module": "macOS 订阅设置的添加账号与首次引导连接表单",
@@ -81,38 +85,38 @@
   },
   "regression_test": "NativeLifecycleHarness、SwiftUI 多种配置实渲染和完整回归",
   "verification": {
-    "result": null,
-    "run_id": "local-20261227-222340",
-    "user_quote": "",
-    "signoff": "",
-    "signoff_run_id": "",
+    "result": true,
+    "run_id": "local-20261227-223615",
+    "user_quote": "确认验收所有分支的任务，并按顺序安全的合并所有分支，最后清理所有分支以及打包产生的临时和缓存文件",
+    "signoff": "sivan (AI代签)",
+    "signoff_run_id": "local-20261227-223615",
     "checks": [
       {
         "item": "全量测试",
         "true_if": "全部通过，退出码为 0，含本卡的回归测试",
         "false_if": "存在任何测试失败、报错或缺少本卡的回归测试",
-        "evidence": "zsh scripts/verify-local.sh 退出 0，含 Rust 测试、21 个 Swift Harness testTarget 与 44 项顶层 Node 契约测试，见 local/C304-verify.log；NativeLifecycleHarness 新增 C304 共用表单守卫，SubscriptionRefreshControlHarnessTests 的 C303 索引回归通过，见 local/C304-targeted-tests.log。",
+        "evidence": "zsh scripts/verify-local.sh 退出 0，含 Rust 测试、21 个 Swift Harness testTarget 与 44 项顶层 Node 契约测试，见 local/C304-verify.log；NativeLifecycleHarness 新增 C304 共用表单守卫，SubscriptionRefreshControlHarnessTests 的 C303 索引回归通过，见 local/C304-targeted-tests.log。；最终合并前全量复验 run_id local-20261227-223615（提交 63d30a309163b5778d3dfb32167f76c45989c296）退出码 0，见 local/final-acceptance-verify-local-20261227-223615.log。",
         "result": true
       },
       {
         "item": "统一外观",
         "true_if": "各类表单标题、分组和间距统一，按实际内容定高",
         "false_if": "遮挡内容、按钮堆叠或过度留白",
-        "evidence": "独立 SwiftUI 实渲染工具使用实际 AddSubscriptionAccountSheet / SubscriptionAccountFields / WelcomeInlineProviderForm 代码切片与模型替身，渲染深浅色 34 张（设置弹窗 13 种状态 + 首次引导 4 类，覆盖 API Key、本机 CLI、OAuth、错误、授权进度、CC Switch 确认层与 396pt 引导栏）；统一卡片、行级操作、标题与间距，弹窗按内容定高 185–361pt（≤460pt 上限），无遮挡或过度留白。见 local/C304-render/metrics.json 与 PNG。",
+        "evidence": "独立 SwiftUI 实渲染工具使用实际 AddSubscriptionAccountSheet / SubscriptionAccountFields / WelcomeInlineProviderForm 代码切片与模型替身，渲染深浅色 34 张（设置弹窗 13 种状态 + 首次引导 4 类，覆盖 API Key、本机 CLI、OAuth、错误、授权进度、CC Switch 确认层与 396pt 引导栏）；统一卡片、行级操作、标题与间距，弹窗按内容定高 185–361pt（≤460pt 上限），无遮挡或过度留白。见 local/C304-render/metrics.json 与 PNG。；最终合并前全量复验 run_id local-20261227-223615（提交 63d30a309163b5778d3dfb32167f76c45989c296）退出码 0，见 local/final-acceptance-verify-local-20261227-223615.log。",
         "result": true
       },
       {
         "item": "保留交互",
         "true_if": "保留条件入口、确认层、进度、取消和密钥校验",
         "false_if": "入口缺失或绕过确认",
-        "evidence": "共享组件保留密钥输入与 canSave/忙碌态提交门禁、火山引擎 CC Switch 与 Codex 本机 CLI/CC Switch 条件入口、手动粘贴校验、Codex/Grok Bot/Google One 授权进度与取消、Google One expectedID 身份限制、设置页 SubscriptionConfirmationOverlay 确认层及欢迎页返回/连接/onConnected 回调；编辑账号流程未改动。NativeLifecycleHarness 的 C298/C304/T61 守卫通过。",
+        "evidence": "共享组件保留密钥输入与 canSave/忙碌态提交门禁、火山引擎 CC Switch 与 Codex 本机 CLI/CC Switch 条件入口、手动粘贴校验、Codex/Grok Bot/Google One 授权进度与取消、Google One expectedID 身份限制、设置页 SubscriptionConfirmationOverlay 确认层及欢迎页返回/连接/onConnected 回调；编辑账号流程未改动。NativeLifecycleHarness 的 C298/C304/T61 守卫通过。；最终合并前全量复验 run_id local-20261227-223615（提交 63d30a309163b5778d3dfb32167f76c45989c296）退出码 0，见 local/final-acceptance-verify-local-20261227-223615.log。",
         "result": true
       },
       {
         "item": "实机复核",
         "true_if": "真实账号完成登录、导入与密钥提交确认",
         "false_if": "未验证或存在回归",
-        "evidence": "仅使用模拟数据与现有回归，未操作真实账号或替换已安装的 Bruce.app。",
+        "evidence": "仅使用模拟数据与现有回归，未操作真实账号或替换已安装的 Bruce.app。；最终合并前全量回归 run_id local-20261227-223615（提交 63d30a309163b5778d3dfb32167f76c45989c296）通过，本项仍为已知缺口，用户确认验收时知情接受。",
         "result": false,
         "gap": "未在真实账号完成登录、导入与密钥提交确认。"
       }
@@ -120,17 +124,26 @@
   },
   "sync": {
     "design_pinned": false,
-    "commit": "",
+    "commit": "63d30a309163b5778d3dfb32167f76c45989c296",
     "tag": ""
   },
   "seal": {
-    "contract": 1
+    "contract": 1,
+    "status": "closed",
+    "at": "2026-12-27",
+    "rejections": 0,
+    "digest": "fd4a9770f7dcec991642e466edb8651d34033614dcaa16955f8b4f1d5526442b"
   },
   "gate": {
     "tool": "adflow-verify",
     "version": "1.11.0",
-    "ran_at": "",
-    "exit_code": null
-  },
-  "owner": "codex"
+    "ran_at": "2026-12-27",
+    "exit_code": 0,
+    "from_status": "verified",
+    "target_status": "closed",
+    "signed_quote": "确认验收所有分支的任务，并按顺序安全的合并所有分支，最后清理所有分支以及打包产生的临时和缓存文件",
+    "signed_rejection_count": 0,
+    "input_digest": "008b4cb8eb703c15a1ebc0434df23f8c2844571051811a66dd0fef356278d5da",
+    "snapshot": "f131aa8b82305840a591d077ac82630d4289e7fe33bbd8c3ac03ee66b389c801"
+  }
 }

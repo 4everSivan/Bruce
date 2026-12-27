@@ -5,17 +5,17 @@
   "version": "0.21.0",
   "created": "2026-12-27",
   "type": "BugFix",
-  "status": "in_progress",
+  "status": "closed",
   "branch": "fix/agy-inactive-quota-history",
   "is_hotfix": false,
   "handoff": {
     "tested": {
-      "snapshot": "dcae199d56fcfc0d68a66311a5c862af117fc1fedab4a0dc2ba097360f991b2d",
-      "run_id": "local-20261227-210733",
-      "checks": "e0a16c414bd59e99858203e31eff6b6639caa34e1e14800c5a64c4811c3535da",
-      "head": "87721a7258bb1076b8debea154493382f7be6fa9"
+      "snapshot": "f131aa8b82305840a591d077ac82630d4289e7fe33bbd8c3ac03ee66b389c801",
+      "run_id": "local-20261227-223615",
+      "checks": "950db8f90c9eafa8a3077534cf65e283ed518b1071f43b4ea236e1bc926ef122",
+      "head": "63d30a309163b5778d3dfb32167f76c45989c296"
     },
-    "next_action": "使用 C300 Preview 刷新 Google One，再人工复核双账号往返切换。保留 C299 未验收状态，正式确认后同步设计规则 22。",
+    "next_action": "已取得用户确认，收口并合入本地 main",
     "blockers": [],
     "unverified": [
       "未在真实双账号环境切换并目检看板。"
@@ -25,10 +25,14 @@
     ],
     "pending_decisions": [],
     "checkpoint": {
-      "branch": "fix/agy-inactive-quota-history",
-      "head": "87721a7258bb1076b8debea154493382f7be6fa9",
-      "snapshot": "dcae199d56fcfc0d68a66311a5c862af117fc1fedab4a0dc2ba097360f991b2d"
-    }
+      "branch": "fix/subscription-add-account-sheet",
+      "head": "63d30a309163b5778d3dfb32167f76c45989c296",
+      "snapshot": "f131aa8b82305840a591d077ac82630d4289e7fe33bbd8c3ac03ee66b389c801"
+    },
+    "retired_run_ids": [
+      "local-20261227-210733"
+    ],
+    "accepted": "79d67f14494b1e9b626668cea103c0817f14739bb805033d9e9c287e371c86de"
   },
   "target": {
     "module": "Collector 账号调度、额度快照合并与 macOS 看板状态",
@@ -84,56 +88,65 @@
   },
   "regression_test": "Rust 采集与快照合并验证非活跃跳过和同 ID 历史，Swift 映射验证成功时间和告警边界",
   "verification": {
-    "result": null,
-    "run_id": "local-20261227-210733",
-    "user_quote": "",
-    "signoff": "",
-    "signoff_run_id": "",
+    "result": true,
+    "run_id": "local-20261227-223615",
+    "user_quote": "确认验收所有分支的任务，并按顺序安全的合并所有分支，最后清理所有分支以及打包产生的临时和缓存文件",
+    "signoff": "sivan (AI代签)",
+    "signoff_run_id": "local-20261227-223615",
     "checks": [
       {
         "item": "全量测试",
         "true_if": "全部通过，退出码为 0，含本卡的回归测试",
         "false_if": "存在任何测试失败、报错或缺少本卡的回归测试",
-        "evidence": "使用离线缓存执行 zsh scripts/verify-local.sh，退出码 0。Rust、21 个 Swift Harness 与 44 项顶层 Node 回归全部通过。见 local/C300-verify.log。",
+        "evidence": "使用离线缓存执行 zsh scripts/verify-local.sh，退出码 0。Rust、21 个 Swift Harness 与 44 项顶层 Node 回归全部通过。见 local/C300-verify.log。；最终合并前全量复验 run_id local-20261227-223615（提交 63d30a309163b5778d3dfb32167f76c45989c296）退出码 0，见 local/final-acceptance-verify-local-20261227-223615.log。",
         "result": true
       },
       {
         "item": "未激活账号",
         "true_if": "唯一活跃时跳过其他明确非活跃账号，不触发查询和错误，保留同账号历史或空行",
         "false_if": "复用别人的额度、误报凭据或凭空生成成功时间",
-        "evidence": "上一版 Collector 配合模拟 CLI 三轮 A→B→A 均误报 credential。新版 arm64 Collector 三轮均为 success，每轮只查一次活跃账号。Rust 全量、Swift 定向合并及面板回归验证旧账号历史和成功时间保留、空历史不借数。见 local/C300-before.log、local/C300-after.log 和 local/C300-rust.log。",
+        "evidence": "上一版 Collector 配合模拟 CLI 三轮 A→B→A 均误报 credential。新版 arm64 Collector 三轮均为 success，每轮只查一次活跃账号。Rust 全量、Swift 定向合并及面板回归验证旧账号历史和成功时间保留、空历史不借数。见 local/C300-before.log、local/C300-after.log 和 local/C300-rust.log。；最终合并前全量复验 run_id local-20261227-223615（提交 63d30a309163b5778d3dfb32167f76c45989c296）退出码 0，见 local/final-acceptance-verify-local-20261227-223615.log。",
         "result": true
       },
       {
         "item": "真实异常",
         "true_if": "无明确活跃身份、查询中换号及活跃账号失败保留错误",
         "false_if": "把真实异常按正常未激活展示",
-        "evidence": "模拟 CLI 报告其他账号时，当前账号保留错误，usage 零调用。Rust 回归覆盖身份未知、查询中换号和出口阻断，面板回归覆盖活跃账号失败。见 local/C300-mismatch.log 和 local/C300-verify.log。",
+        "evidence": "模拟 CLI 报告其他账号时，当前账号保留错误，usage 零调用。Rust 回归覆盖身份未知、查询中换号和出口阻断，面板回归覆盖活跃账号失败。见 local/C300-mismatch.log 和 local/C300-verify.log。；最终合并前全量复验 run_id local-20261227-223615（提交 63d30a309163b5778d3dfb32167f76c45989c296）退出码 0，见 local/final-acceptance-verify-local-20261227-223615.log。",
         "result": true
       },
       {
         "item": "真机切换",
         "true_if": "两账号切换后刷新，未激活行保留上次成功，激活行展示最新数据",
         "false_if": "未验证或仍提示重新导入",
-        "evidence": "已用模拟账号复现旧版并对照修复版，未操作真实账号或已安装的客户端。",
+        "evidence": "已用模拟账号复现旧版并对照修复版，未操作真实账号或已安装的客户端。；最终合并前全量回归 run_id local-20261227-223615（提交 63d30a309163b5778d3dfb32167f76c45989c296）通过，本项仍为已知缺口，用户确认验收时知情接受。",
         "result": false,
         "gap": "未在真实双账号环境切换并目检看板。"
       }
     ]
   },
   "sync": {
-    "design_pinned": false,
-    "commit": "",
+    "design_pinned": true,
+    "commit": "63d30a309163b5778d3dfb32167f76c45989c296",
     "tag": ""
   },
   "seal": {
-    "contract": 1
+    "contract": 1,
+    "status": "closed",
+    "at": "2026-12-27",
+    "rejections": 0,
+    "digest": "1b4684c11d01baeb6ea2ccb5f2f3a0b6bf918fb2fe73768c8dbcbc6efa27b0de"
   },
   "gate": {
     "tool": "adflow-verify",
     "version": "1.11.0",
-    "ran_at": "",
-    "exit_code": null
-  },
-  "owner": "codex"
+    "ran_at": "2026-12-27",
+    "exit_code": 0,
+    "from_status": "verified",
+    "target_status": "closed",
+    "signed_quote": "确认验收所有分支的任务，并按顺序安全的合并所有分支，最后清理所有分支以及打包产生的临时和缓存文件",
+    "signed_rejection_count": 0,
+    "input_digest": "cdbdd97300d4a8a8b44c2cf0faba153f98aa2d08c8f973927204d734969d779c",
+    "snapshot": "f131aa8b82305840a591d077ac82630d4289e7fe33bbd8c3ac03ee66b389c801"
+  }
 }
