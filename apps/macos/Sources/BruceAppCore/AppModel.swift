@@ -173,15 +173,15 @@ package final class AppModel: ObservableObject {
     /// 本机是否存在 Grok CLI 登录态 (~/.grok/auth.json 含可用条目);
     /// 由 coordinator 显式刷新, 同时作为 grok provider 的 configured 语义.
     @Published package private(set) var grokLocalAvailable = false
-    /// T63: 当前本机 Antigravity 钥匙串活跃邮箱 (只读探测或手动切号结果).
+    /// T63: 当前本机 Antigravity 官方 CLI 确认的登录邮箱.
     @Published package private(set) var googleOneActiveEmail: String?
     /// T63: 发现的本机已登录但未被 Bruce 收录的 Google One AI 账号 (供设置中心 S2 虚线卡).
-    @Published package private(set) var googleOneUnmanagedLogin: GoogleOneStoredCredential?
+    @Published package private(set) var googleOneUnmanagedLogin: GoogleOneIdentity?
     /// T63: 用户在本会话显式点击「忽略」的未收录邮箱集合 (小写).
     @Published package private(set) var googleOneIgnoredEmails: Set<String> = []
-    /// T63: 本机 `agy` CLI 是否支持 `--no-browser` (`>= 1.5.28` 统一会话门控).
+    /// T63: 本机 `agy` CLI 是否支持读取登录身份.
     @Published package private(set) var googleOneAgySupported = true
-    /// T63/T64: 正在执行安全钥匙串切换的目标 Google One AI accountID.
+    /// T63/T64: 保留切号控件状态，登录由官方客户端管理.
     @Published package private(set) var googleOneSwitchingAccountID: String?
     /// 正在保存, 验证或导入的订阅 provider, 供设置页禁用对应按钮.
     @Published package private(set) var busySubscriptionProviders: Set<SubscriptionProviderID> = []
@@ -605,7 +605,7 @@ package final class AppModel: ObservableObject {
 
     package func setGoogleOneLocalState(
         activeEmail: String?,
-        unmanagedLogin: GoogleOneStoredCredential?,
+        unmanagedLogin: GoogleOneIdentity?,
         agySupported: Bool
     ) {
         googleOneActiveEmail = activeEmail

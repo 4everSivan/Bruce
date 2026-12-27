@@ -662,9 +662,9 @@ fn quota_retry_only_respects_local_usage_and_capability_gates() {
 }
 
 /// T62-3: Google One AI 经 Bridge googleOneQuotaAccounts 完整执行、遵守 egressRules["googleOne"]
-/// 出口阻断保护且正确归一化 provider = "googleOne" 与双池窗口。
+/// 出口阻断保护且正确归一化 provider = "googleOne" ，非活跃账号不发起查额。
 #[test]
-fn google_one_respects_egress_block_and_emits_two_pool_windows() {
+fn google_one_respects_egress_and_never_uses_private_http() {
     struct GoogleOneEgressHttp {
         loc: &'static str,
         quota_calls: AtomicUsize,
@@ -692,26 +692,7 @@ fn google_one_respects_egress_block_and_emits_two_pool_windows() {
                 });
             }
             self.quota_calls.fetch_add(1, Ordering::AcqRel);
-            if request.url.contains("loadCodeAssist") {
-                return Ok(HttpResponse {
-                    status: 200,
-                    body: serde_json::to_vec(&json!({
-                        "cloudaicompanionProject": "proj-egress",
-                        "paidTier": { "id": "g1-pro-tier" }
-                    }))
-                    .unwrap(),
-                });
-            }
-            Ok(HttpResponse {
-                status: 200,
-                body: serde_json::to_vec(&json!({
-                    "buckets": [
-                        { "bucketId": "gemini_5h", "remainingFraction": 0.4, "resetTime": "2026-12-26T14:00:00Z" },
-                        { "bucketId": "third_party_weekly", "resetTime": "2026-12-30T00:00:00Z" }
-                    ]
-                }))
-                .unwrap(),
-            })
+            panic!("不得直接调用额度接口");
         }
     }
 
@@ -726,9 +707,7 @@ fn google_one_respects_egress_block_and_emits_two_pool_windows() {
         json!({
             "acct1": {
                 "display_name": "Google One AI · sivan",
-                "email": "sivan@gmail.com",
-                "access_token": "ya29.fixture",
-                "expiry_timestamp": 1_900_000_000
+                "is_active": false
             }
         }),
     );
@@ -743,22 +722,16 @@ fn google_one_respects_egress_block_and_emits_two_pool_windows() {
     assert_eq!(blocked_svc["egress"]["status"], "blocked");
     assert_ne!(blocked_svc["failureKind"], "auth");
 
-    // 2. 出口匹配 (US) -> 放行并产出带 pool 元数据的双池窗口
+    // 2. 出口符合规则，但账号非活跃，仍然不请求额度
     let allowed_http = GoogleOneEgressHttp {
         loc: "US",
         quota_calls: AtomicUsize::new(0),
     };
     let allowed_out = collect_agent_usage_with_dependencies(&blocked_req, &allowed_http).unwrap();
-    assert_eq!(allowed_http.quota_calls.load(Ordering::Acquire), 2);
-    let allowed_svc = &allowed_out.artifact["services"][0];
-    assert_eq!(allowed_svc["status"], "ok");
-    assert_eq!(allowed_svc["provider"], "googleOne");
-    assert_eq!(allowed_svc["plan"], "PRO");
-    assert_eq!(allowed_svc["egress"]["status"], "allowed");
-    let windows = allowed_svc["windows"].as_array().unwrap();
-    assert_eq!(windows.len(), 2);
-    assert_eq!(windows[0]["pool"], "gemini");
-    assert_eq!(windows[0]["windowKey"], "gemini_5h");
-    assert_eq!(windows[1]["pool"], "third_party");
-    assert_eq!(windows[1]["usedPercent"], 100.0);
+    assert_eq!(allowed_http.quota_calls.load(Ordering::Acquire), 0);
+    let service = &allowed_out.artifact["services"][0];
+    assert_eq!(service["provider"], "googleOne");
+    assert_eq!(service["egress"]["status"], "allowed");
+    assert_eq!(service["status"], "error");
+    assert!(service["note"].as_str().unwrap().contains("未确认"));
 }

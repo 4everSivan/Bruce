@@ -21,14 +21,7 @@ mod tests_providers;
 #[cfg(test)]
 mod tests_proxy;
 
-pub use google_one::{
-    classify_google_one_403, ensure_agy_supports_unified_session, google_one_account_key,
-    normalize_google_one_tier, parse_agy_keychain_secret, parse_google_one_quota_summary,
-    parse_load_code_assist, AgyCliRunner, GoogleOne403Kind, GoogleOneProvider,
-    GoogleOneRefreshedToken, LoadCodeAssistResult, GOOGLE_ONE_ACCOUNT_TRACK_CONSUMER,
-    GOOGLE_ONE_ACCOUNT_TRACK_HEADER, GOOGLE_ONE_LOAD_CODE_ASSIST_URLS,
-    GOOGLE_ONE_QUOTA_SUMMARY_URLS,
-};
+pub use google_one::{google_one_account_key, parse_google_one_quota_summary, GoogleOneProvider};
 pub use grok_bot::{
     grok_bot_account_key, grok_bot_pkce_s256_digest, grok_bot_session_cookie,
     is_valid_grok_bot_account, parse_grok_bot_jwt, parse_grok_bot_usage_response, GrokBotJwtClaims,
@@ -395,6 +388,11 @@ pub struct HttpResponse {
 }
 
 pub trait HttpClient: Send + Sync {
+    /// Forward the validated egress route to official CLI subprocesses.
+    fn loopback_proxy_port(&self) -> Option<u16> {
+        None
+    }
+
     fn send(
         &self,
         request: HttpRequest,
@@ -758,7 +756,9 @@ pub fn failure_kind_for_code(code: &str) -> &'static str {
         }
         // T39: 账号不一致不得借用旧读数, 单列一类供回填策略识别。
         "CREDENTIAL_ACCOUNT_MISMATCH" => "accountMismatch",
-        "PROVIDER_OUTDATED_CLI" | "PROVIDER_CLI_UNAVAILABLE" => "credential",
+        "PROVIDER_OUTDATED_CLI" | "PROVIDER_CLI_UNAVAILABLE" | "PROVIDER_INACTIVE_ACCOUNT" => {
+            "credential"
+        }
         code if code.starts_with("CREDENTIAL_") => "credential",
         _ => "network",
     }

@@ -32,7 +32,7 @@ public enum InjectionKind: Sendable, Equatable {
     case grokBotQuotaAccounts
     /// 顶层 `ollamaQuotaAccounts` = {accountID: {display_name, api_key}} 映射 (T41)
     case ollamaQuotaAccounts
-    /// 顶层 `googleOneQuotaAccounts` = {accountID: {display_name, email, access_token, ...}} 映射 (T62/T63)
+    /// 顶层 `googleOneQuotaAccounts` = {accountID: {display_name, is_active}} 映射 (T62/T63)
     case googleOneQuotaAccounts
 }
 

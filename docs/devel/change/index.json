@@ -1,7 +1,7 @@
 {
   "$schema": "adflow-change-index-v1",
   "version": "1.0",
-  "updated_at": "2026-12-26",
+  "updated_at": "2026-12-27",
   "topics": {
     "SystemOverview": {
       "design_doc": "docs/devel/design/00-系统总体设计.md",
@@ -36,7 +36,8 @@
       "changes": [
         "C278",
         "C288",
-        "C297"
+        "C297",
+        "C298"
       ]
     },
     "TokenUsage": {
@@ -258,6 +259,14 @@
       "version": "0.21.0",
       "branch": "feat/C297-claude-anthropic-icon-split",
       "file": "docs/devel/change/C297.json",
+      "topic": "SubscriptionQuota"
+    },
+    "C298": {
+      "status": "in_progress",
+      "title": "修正已合入的 AGY 导入和查额边界，仅通过官方 CLI 识别与查询，停用凭据切号",
+      "version": "0.21.0",
+      "branch": "fix/agy-official-cli-import",
+      "file": "docs/devel/change/C298.json",
       "topic": "SubscriptionQuota"
     }
   }

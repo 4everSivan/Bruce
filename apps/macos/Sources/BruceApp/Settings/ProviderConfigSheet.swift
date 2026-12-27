@@ -610,7 +610,7 @@ struct AddSubscriptionAccountSheet: View {
             VStack(alignment: .leading, spacing: 11) {
                 HStack(spacing: 8) {
                     Button("从本机 Antigravity 导入") {
-                        coordinator.importGoogleOneFromLocalKeychain { ok in
+                        coordinator.importGoogleOneFromCLI { ok in
                             if ok { onClose() }
                         }
                     }
@@ -625,36 +625,17 @@ struct AddSubscriptionAccountSheet: View {
                 }
 
                 if !model.googleOneAgySupported {
-                    Text("检测到本机 agy CLI 缺少 --no-browser，请升级至 >= 1.5.28 以支持 2.40+ 统一会话")
+                    Text("请安装或升级能显示登录邮箱的官方 agy CLI")
                         .font(.system(size: 11))
                         .foregroundStyle(SettingsDemoTokens.warn)
                 }
 
                 DisclosureGroup(isExpanded: $draft.editing) {
-                    VStack(alignment: .leading, spacing: 8) {
-                        TextEditor(text: $draft.pasteText)
-                            .font(.system(size: 11, design: .monospaced))
-                            .frame(minHeight: 58, maxHeight: 88)
-                            .padding(4)
-                            .background(SettingsDemoTokens.window)
-                            .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
-                            .overlay(
-                                RoundedRectangle(cornerRadius: 6, style: .continuous)
-                                    .strokeBorder(SettingsDemoTokens.separator, lineWidth: 1)
-                            )
-                            .disabled(busy)
-
-                        Button("导入粘贴会话") {
-                            coordinator.importGoogleOneFromPaste(draft.pasteText) { ok in
-                                if ok { onClose() }
-                            }
-                        }
-                        .fluentButton(.plain)
-                        .disabled(busy || draft.pasteText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-                    }
-                    .padding(.top, 4)
+                    Text("请在官方客户端完成登录，确认账号后点击「从本机 Antigravity 导入」。")
+                        .font(.system(size: 11))
+                        .padding(.top, 4)
                 } label: {
-                    Text("粘贴会话 JSON / go-keyring-base64")
+                    Text("登录由官方客户端管理，已停用会话粘贴")
                         .font(.system(size: 12, weight: .medium))
                         .foregroundStyle(SettingsDemoTokens.text2)
                 }
@@ -1039,7 +1020,7 @@ struct EditSubscriptionAccountSheet: View {
         let authTitle: String = {
             switch provider {
             case .codex: return "设备码 OAuth"
-            case .googleOne: return preview.cliSourceSummary ?? "Antigravity 2.40+ 统一会话"
+            case .googleOne: return preview.cliSourceSummary ?? "Antigravity CLI"
             default: return "浏览器 PKCE"
             }
         }()
@@ -1066,7 +1047,7 @@ struct EditSubscriptionAccountSheet: View {
             } else if provider == .googleOne {
                 HStack(spacing: 8) {
                     Button("从本机重新导入") {
-                        coordinator.importGoogleOneFromLocalKeychain { ok in
+                        coordinator.importGoogleOneFromCLI(expectedID: accountID) { ok in
                             if ok { onClose() }
                         }
                     }

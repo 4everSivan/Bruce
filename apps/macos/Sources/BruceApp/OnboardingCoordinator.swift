@@ -553,15 +553,8 @@ final class OnboardingCoordinator: ObservableObject {
         subscriptions.ignoreUnmanagedGoogleOneAccount()
     }
 
-    func importGoogleOneFromLocalKeychain(completion: @escaping (Bool) -> Void = { _ in }) {
-        subscriptions.importGoogleOneFromLocalKeychain(completion: completion)
-    }
-
-    func importGoogleOneFromPaste(
-        _ rawText: String,
-        completion: @escaping (Bool) -> Void = { _ in }
-    ) {
-        subscriptions.importGoogleOneFromPaste(rawText, completion: completion)
+    func importGoogleOneFromCLI(expectedID: String? = nil, completion: @escaping (Bool) -> Void = { _ in }) {
+        subscriptions.importGoogleOneFromCLI(expectedID: expectedID, completion: completion)
     }
 
     func launchGoogleOneAgyLoginInTerminal() {

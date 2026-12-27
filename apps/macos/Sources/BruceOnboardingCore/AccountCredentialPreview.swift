@@ -160,9 +160,9 @@ public struct AccountCredentialPreview: Equatable, Sendable {
             )
 
         case .googleOne:
-            let parsed = GoogleOneStoredCredential.parseStoredJSON(raw)
+            let parsed = GoogleOneIdentity.parseStoredJSON(raw)
             let identity = parsed.flatMap { maskEmail($0.email) } ?? String(record.accountID.prefix(8))
-            let sourceSummary = (parsed?.unified ?? true) ? "Antigravity 2.40+ 统一会话" : "Antigravity 会话"
+            let sourceSummary = "Antigravity CLI"
             return AccountCredentialPreview(
                 cliSourceSummary: sourceSummary,
                 oauthIdentity: identity,

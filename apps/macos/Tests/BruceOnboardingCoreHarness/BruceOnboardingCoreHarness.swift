@@ -201,9 +201,9 @@ struct BruceOnboardingCoreHarness {
         try grokBotPollEvaluatorAndRotationContract()
         try grokBotRegistryAndDispatch()
         try accountCredentialPreviewMaskingAndParsing()
-        try googleOneUnifiedAndLegacyKeychainDecodeAndUnmanagedDetection()
-        try await googleOneSafeSwitchStashStdinZeroArgvLeakReadbackJetskiAndScopeCleanup()
-        try await googleOneSwitchReadbackFailureAndUsageQueryGateMutex()
+        try googleOneStatusAndIdentity()
+        try googleOneUnsupportedOrSignedOut()
+        try googleOneAmbiguousOrFailed()
         try googleOneRegistryRotationPreviewAndRedlines()
         print("BruceOnboardingCore tests passed: 193")
     }
