@@ -56,6 +56,10 @@ final class SubscriptionService {
     }
 
     var grokBotLoginTask: Task<Void, Never>?
+    var googleOneLoginStage: DeviceLoginPresentation.Stage? {
+        didSet { noteStateChange() }
+    }
+    var googleOneLoginTask: Task<Void, Never>?
     var googleOneProbeGeneration = 0
     /// T63: 本机 Antigravity 活跃邮箱变化回调, 同步写入 CollectorRunInput.
     var onGoogleOneActiveEmailChanged: ((String?) -> Void)?
@@ -596,14 +600,15 @@ final class SubscriptionService {
     }
 
     /// 验证完成后统一收尾: 写状态迁移, 失败原因进入设置错误提示.
+    @discardableResult
     func finishVerification(
     _ id: SubscriptionProviderID,
     status: SubscriptionVerificationStatus
-    ) {
+    ) -> Bool {
         let now = ISODate.string(from: Date())
         guard persistSubscription(id, mutate: {
             $0 = $0.applyingVerification(status, verifiedAt: now)
-        }) else { return }
+        }) else { return false }
         switch status {
             case .ok:
             model.setSettingsError(nil, for: id)
@@ -617,9 +622,8 @@ final class SubscriptionService {
             case .none:
             break
         }
+        return true
     }
-
-
 
     /// 手动添加 provider (Phase 4): 持久化空配置条目, 使"已添加"跨会话保持.
     /// 幂等; 已存在条目时不覆盖.

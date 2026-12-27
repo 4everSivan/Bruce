@@ -274,21 +274,10 @@ struct WelcomeInlineProviderForm: View {
                 }
             }
         } else if provider == .googleOne {
-            VStack(alignment: .leading, spacing: 10) {
-                Button("从本机 Antigravity 导入") {
-                    coordinator.importGoogleOneFromCLI { success in
-                        if success { onConnected(.googleOne) }
-                    }
+            GoogleOneLoginFields { onConnected(.googleOne) }
+                .onChange(of: coordinator.googleOneLoginStage) { _, stage in
+                    if stage == .succeeded { onConnected(.googleOne) }
                 }
-                .fluentButton(.primary)
-                .disabled(busy)
-
-                Button("终端 agy login") {
-                    coordinator.launchGoogleOneAgyLoginInTerminal()
-                }
-                .fluentButton(.plain)
-                .disabled(busy)
-            }
         } else {
             VStack(alignment: .leading, spacing: 10) {
                 Button("浏览器登录") {
@@ -340,6 +329,9 @@ struct WelcomeInlineProviderForm: View {
         }
         if provider == .grokBot, coordinator.grokBotLogin != nil {
             coordinator.cancelGrokBotLogin()
+        }
+        if provider == .googleOne {
+            coordinator.cancelGoogleOneLogin()
         }
         model.setSettingsError(nil, for: provider)
         onBack()

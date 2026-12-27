@@ -607,39 +607,7 @@ struct AddSubscriptionAccountSheet: View {
                 }
             }
         } else if id == .googleOne {
-            VStack(alignment: .leading, spacing: 11) {
-                HStack(spacing: 8) {
-                    Button("从本机 Antigravity 导入") {
-                        coordinator.importGoogleOneFromCLI { ok in
-                            if ok { onClose() }
-                        }
-                    }
-                    .fluentButton(.primary)
-                    .disabled(busy)
-
-                    Button("终端 agy login") {
-                        coordinator.launchGoogleOneAgyLoginInTerminal()
-                    }
-                    .fluentButton(.plain)
-                    .disabled(busy)
-                }
-
-                if !model.googleOneAgySupported {
-                    Text("请安装或升级能显示登录邮箱的官方 agy CLI")
-                        .font(.system(size: 11))
-                        .foregroundStyle(SettingsDemoTokens.warn)
-                }
-
-                DisclosureGroup(isExpanded: $draft.editing) {
-                    Text("请在官方客户端完成登录，确认账号后点击「从本机 Antigravity 导入」。")
-                        .font(.system(size: 11))
-                        .padding(.top, 4)
-                } label: {
-                    Text("登录由官方客户端管理，已停用会话粘贴")
-                        .font(.system(size: 12, weight: .medium))
-                        .foregroundStyle(SettingsDemoTokens.text2)
-                }
-            }
+            GoogleOneLoginFields(onImported: onClose)
         } else {
             VStack(alignment: .leading, spacing: 10) {
                 Button("浏览器登录") {
@@ -750,13 +718,19 @@ struct EditSubscriptionAccountSheet: View {
         model.busySubscriptionProviders.contains(provider)
     }
 
+    private var currentAccountState: ProviderAccountAuthorizationState {
+        guard provider == .googleOne else { return accountState }
+        return model.providerAccountSummaries[provider]?.first { $0.accountID == accountID }?.authorizationState
+            ?? accountState
+    }
+
     private var isWarn: Bool {
-        accountState != .connected
+        currentAccountState != .connected
     }
 
     private var statusBannerText: String {
         let stateLabel: String
-        switch accountState {
+        switch currentAccountState {
         case .connected:
             stateLabel = provider == .zhipu ? (zhipuSiteIsCN ? "国内站 · 已连接" : "国外站 · 已连接") : "已连接"
         case .needsReauthorization:
@@ -1045,21 +1019,12 @@ struct EditSubscriptionAccountSheet: View {
                     .disabled(busy)
                 }
             } else if provider == .googleOne {
-                HStack(spacing: 8) {
-                    Button("从本机重新导入") {
-                        coordinator.importGoogleOneFromCLI(expectedID: accountID) { ok in
-                            if ok { onClose() }
+                GoogleOneLoginFields(expectedID: accountID, isWarn: isWarn, onImported: onClose)
+                    .onChange(of: coordinator.googleOneLoginStage) { _, stage in
+                        if stage == .succeeded {
+                            preview = coordinator.accountCredentialPreview(for: provider, accountID: accountID)
                         }
                     }
-                    .fluentButton(isWarn ? .primary : .plain)
-                    .disabled(busy)
-
-                    Button("终端 agy login") {
-                        coordinator.launchGoogleOneAgyLoginInTerminal()
-                    }
-                    .fluentButton(.plain)
-                    .disabled(busy)
-                }
             } else {
                 if let login = coordinator.grokBotLogin {
                     GrokBotLoginProgressBox(
@@ -1237,15 +1202,79 @@ struct CodexDeviceLoginProgressBox: View {
     }
 }
 
+/// 设置和首次引导共用的 AGY 授权表单。编辑时两个入口都必须匹配原账号。
+struct GoogleOneLoginFields: View {
+    @EnvironmentObject private var model: AppModel
+    @EnvironmentObject private var coordinator: OnboardingCoordinator
+    var expectedID: String? = nil
+    var isWarn = false
+    let onImported: () -> Void
+
+    private var loginTitle: String {
+        expectedID == nil ? "浏览器登录" : (isWarn ? "重新授权" : "刷新授权")
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 8) {
+                Button(loginTitle) {
+                    coordinator.loginGoogleOne(expectedID: expectedID)
+                }
+                .fluentButton(expectedID == nil || isWarn ? .primary : .plain)
+
+                Button(expectedID == nil ? "从本机导入" : "从本机重新导入") {
+                    coordinator.importGoogleOneFromCLI(expectedID: expectedID) { ok in
+                        if ok { onImported() }
+                    }
+                }
+                .fluentButton(.plain)
+            }
+            .disabled(model.busySubscriptionProviders.contains(.googleOne))
+
+            if let stage = coordinator.googleOneLoginStage {
+                BrowserLoginProgressBox(
+                    stage: stage, finishingText: "正在确认账号…", onOpenPage: nil,
+                    onCancel: { coordinator.cancelGoogleOneLogin() }
+                )
+                .task(id: stage) {
+                    guard stage == .succeeded else { return }
+                    try? await Task.sleep(for: .milliseconds(1500))
+                    guard !Task.isCancelled, coordinator.googleOneLoginStage == .succeeded else { return }
+                    coordinator.cancelGoogleOneLogin()
+                }
+            } else if !model.googleOneAgySupported {
+                Text("请安装或升级能显示登录邮箱的官方 agy CLI")
+                    .font(.system(size: 11))
+                    .foregroundStyle(SettingsDemoTokens.warn)
+            }
+        }
+        .onDisappear { coordinator.cancelGoogleOneLogin() }
+    }
+}
+
 struct GrokBotLoginProgressBox: View {
     let login: GrokBotLoginPresentation
     let onOpenPage: () -> Void
     let onCancel: () -> Void
 
     var body: some View {
+        BrowserLoginProgressBox(
+            stage: login.stage, finishingText: "正在保存凭据…", onOpenPage: onOpenPage, onCancel: onCancel
+        )
+    }
+}
+
+/// 官方 CLI 自行管理浏览器会话，只有持有登录地址的服务才提供重新打开操作。
+private struct BrowserLoginProgressBox: View {
+    let stage: DeviceLoginPresentation.Stage
+    let finishingText: String
+    let onOpenPage: (() -> Void)?
+    let onCancel: () -> Void
+
+    var body: some View {
         VStack(alignment: .leading, spacing: 7) {
             HStack(spacing: 6) {
-                switch login.stage {
+                switch stage {
                 case .waitingAuthorization:
                     ProgressView().controlSize(.small)
                     Text("等待浏览器授权…")
@@ -1253,7 +1282,7 @@ struct GrokBotLoginProgressBox: View {
                         .foregroundStyle(SettingsDemoTokens.text2)
                 case .finishing:
                     ProgressView().controlSize(.small)
-                    Text("正在保存凭据…")
+                    Text(finishingText)
                         .font(.caption)
                         .foregroundStyle(SettingsDemoTokens.text2)
                 case .succeeded:
@@ -1271,9 +1300,11 @@ struct GrokBotLoginProgressBox: View {
                 }
             }
             HStack(spacing: 8) {
-                Button("打开登录页", action: onOpenPage)
-                    .fluentButton(.primary)
-                Button(login.stage == .waitingAuthorization || login.stage == .finishing ? "取消" : "关闭", action: onCancel)
+                if let onOpenPage {
+                    Button("打开登录页", action: onOpenPage)
+                        .fluentButton(.primary)
+                }
+                Button(stage == .waitingAuthorization || stage == .finishing ? "取消" : "关闭", action: onCancel)
                     .fluentButton(.plain)
             }
         }

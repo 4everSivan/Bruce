@@ -1,9 +1,9 @@
 # Antigravity 本机用量接入设计方案
 
 <!-- @topic: AntigravityUsage -->
-> **created**: 2026-11-19 ｜ **last-change**: 2026-12-26 ｜ **status**: baseline
-> **文档ID**: DESIGN-ANTIGRAVITY ｜ **状态**: 现行基线（2026-11-19 P1/P2 开工；2026-12-26 P3 订阅额度与切号定稿转入 M32）
-> **最后更新**: 2026-12-26 ｜ **所属总体**: [00-系统总体设计.md](00-系统总体设计.md) ｜ **对应 Topic**: `AntigravityUsage`
+> **created**: 2026-11-19 ｜ **last-change**: 2026-12-27 ｜ **status**: baseline
+> **文档ID**: DESIGN-ANTIGRAVITY ｜ **状态**: 现行基线（2026-11-19 P1/P2 开工；2026-12-26 P3 订阅额度定稿转入 M32；2026-12-27 C298 修订为官方 CLI 托管并停用凭据切号）
+> **最后更新**: 2026-12-27 ｜ **所属总体**: [00-系统总体设计.md](00-系统总体设计.md) ｜ **对应 Topic**: `AntigravityUsage`
 > 📌 **关联设计**: [01-数据采集与多模型计费引擎.md](01-数据采集与多模型计费引擎.md)（`TokenUsage`）｜ [02-订阅额度与凭据安全存储.md](02-订阅额度与凭据安全存储.md)（`SubscriptionQuota` 规则 22）｜ [14-Agent请求日志.md](14-Agent请求日志.md)（`RequestLog`）
 
 ---
@@ -39,7 +39,7 @@ Bruce 在此批之前支持 10 个本机 Agent，没有 Antigravity。2026-11-19
 ### 3.1 定位与边界
 
 1. **第 11 个本机用量源**：一个 Agent（`agent_id = "antigravity"`）统一覆盖 CLI 与 IDE，避免同一会话跨端双算。
-2. **本机用量只读 + P3 显式切号最小特权例外（2026-12-26 修订）**：本机 Token 聚合与请求日志（P1/P2）继续严格只读 `brain`、`conversation_summaries.db`、`conversations/*.db`；P3（Google One AI 订阅额度与账号切换，详规见 [02-订阅额度与凭据安全存储.md](02-订阅额度与凭据安全存储.md) 规则 22）经维护者定稿放宽唯一边界——**仅限用户在 Bruce 设置中心或看板展开态手动点击「切换」/ `⇄` 时**，经 `/usr/bin/security -i`（Windows 为 `CredWriteW`）原子写回 Antigravity 系统钥匙串槽位（兼容性覆盖 2.40+ `gemini:antigravity-unified` 与旧槽）；仍严禁写入 `state.vscdb`、严禁强杀进程、严禁硬编码 Google OAuth `client_secret`。
+2. **本机用量与订阅身份均只读（2026-12-27 C298 修订）**：本机 Token 聚合与请求日志（P1/P2）继续严格只读 `brain`、`conversation_summaries.db`、`conversations/*.db`；P3（Google One AI 订阅额度，详规见 [02-订阅额度与凭据安全存储.md](02-订阅额度与凭据安全存储.md) 规则 22）仅保存身份元数据并通过官方 `agy` CLI 的 `login --status` / `login` / `usage --json` 识别与查额——**不读取或写回 Antigravity 钥匙串槽与本地会话文件、停用凭据切号**；仍严禁写入 `state.vscdb`、严禁强杀进程、严禁硬编码 Google OAuth `client_secret`、严禁直连私有控制面接口。
 3. **先用量、后请求日志、再额度**：P1 只做 Token 聚合；P2 把同一解析器的输出接入请求日志；P3 才讨论订阅额度。
 4. **不接管配置**：不做模型切换、供应商切换、MCP/Skills 管理、会话删除或 `--gemini_dir` 私有目录。
 5. **不读正文入库**：transcript 只在内存中解析；缓存与产物只保留派生数值、模型名、时间与工程名。
@@ -320,12 +320,12 @@ Model Selection` from None to Gemini 3.6 Flash (High).
 - 请求日志的 Token 口径与本设计的聚合口径完全相同；
 - 详见 [14-Agent请求日志.md](14-Agent请求日志.md)。
 
-#### 4.2.12 订阅额度（P3，2026-12-26 定稿转入 `M32`）
+#### 4.2.12 订阅额度（P3，2026-12-26 定稿转入 `M32`；2026-12-27 C298 修订）
 
-- 2026-12-26 维护者正式定稿 P3 方案，展示名为 **Google One AI**（内部 ID `google_one`，四色 `google-one.svg`），完整业务规则、Hybrid 查额协议、2.40+ 统一会话兼容、安全零弹窗切号与仪表盘 `D2-B` / `SW-A` 交互详见：
-  - [02-订阅额度与凭据安全存储.md](02-订阅额度与凭据安全存储.md) 规则 22（Hybrid 查额、`agy >= 1.5.28` 版本门控、`loadCodeAssist` + `retrieveUserQuotaSummary` 2 池解析、`/usr/bin/security -i` 零弹窗切号与 `agy-login-stash.json` 保护）；
-  - [03-菜单栏状态与多风格原生渲染.md](03-菜单栏状态与多风格原生渲染.md) 规则 32（`D2-B` 同行图标切池、`SW-A` 行尾切号、全局 5h 优先与单行最多 3 账号收起态）。
-- 延续红线：不在 Bruce 内硬编码 OAuth client secret，不写 `state.vscdb`，不强杀进程，后台采集绝不静默切号。
+- 2026-12-26 维护者正式定稿 P3 方案，展示名为 **Google One AI**（内部 ID `google_one`，四色 `google-one.svg`）；2026-12-27 C298 修订为只经官方 `agy` CLI 识别与查额、仅存身份元数据并停用凭据切号。完整业务规则、官方 CLI 查额协议、能力门控与仪表盘 `D2-B` / `SW-A` 交互详见：
+  - [02-订阅额度与凭据安全存储.md](02-订阅额度与凭据安全存储.md) 规则 22（官方 `login --status` 身份核对、`usage --json` 双池解析、`--status`/`--json` 能力探测、仅活跃账号查额、停用凭据切号与身份元数据存储）；
+  - [03-菜单栏状态与多风格原生渲染.md](03-菜单栏状态与多风格原生渲染.md) 规则 32（`D2-B` 同行图标切池、`SW-A` 行尾切号入口停用提示、全局 5h 优先与单行最多 3 账号收起态）。
+- 延续红线：不在 Bruce 内硬编码 OAuth client secret，不直连私有控制面接口，不读取或写回钥匙串与令牌，不写 `state.vscdb`，不强杀进程，后台采集绝不静默切号。
 
 ### 4.3 验证与实现情况
 
