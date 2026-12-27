@@ -2249,17 +2249,41 @@ struct NativeLifecycleHarness {
         let preview = try source("Sources/BruceApp/WelcomeLivePreviewCanvas.swift")
         let inlineForm = try source("Sources/BruceApp/WelcomeInlineProviderForm.swift")
         let agySheet = try source("Sources/BruceApp/Settings/ProviderConfigSheet.swift")
+        let accountFields = try source("Sources/BruceApp/Settings/SubscriptionAccountFields.swift")
         let agyPane = try source("Sources/BruceApp/SettingsView+SubscriptionPane.swift")
         try expect(
-            inlineForm.contains("GoogleOneLoginFields")
+            inlineForm.contains("SubscriptionAccountFields(")
                 && inlineForm.contains("onConnected(.googleOne)")
-                && agySheet.contains("GoogleOneLoginFields(onImported:")
+                && agySheet.contains("SubscriptionAccountFields(")
+                && accountFields.contains("GoogleOneLoginFields(onImported:")
                 && agySheet.contains("GoogleOneLoginFields(expectedID: accountID")
                 && agySheet.contains("coordinator.loginGoogleOne(expectedID: expectedID)")
                 && agySheet.contains("coordinator.importGoogleOneFromCLI(expectedID: expectedID)")
                 && agyPane.contains("coordinator.loginGoogleOne(expectedID: account.accountID)")
-                && !inlineForm.contains("终端 agy login") && !agySheet.contains("终端 agy login"),
+                && !inlineForm.contains("终端 agy login") && !agySheet.contains("终端 agy login")
+                && !accountFields.contains("终端 agy login"),
             "C298: 引导和设置须共用 AGY 浏览器登录与本机导入，重新授权须绑定原账号"
+        )
+        try expect(
+            accountFields.contains("SubscriptionProviderConfigCatalog.kind(for: id)")
+                && accountFields.contains("SubscriptionProviderConfigCatalog.apiKeyFields(for: id)")
+                && accountFields.contains("SecureField(field.placeholder")
+                && accountFields.contains("coordinator.codexCLIAuthFileExists()")
+                && accountFields.contains("coordinator.codexCCAccountsFileExists()")
+                && accountFields.contains("onImportRequest(.discoverCodexFromCCSwitch)")
+                && accountFields.contains("onImportRequest(.importVolcengineFromCCSwitch)")
+                && accountFields.contains("coordinator.importClaudeFromLocal")
+                && accountFields.contains("coordinator.importGrokFromLocal")
+                && accountFields.contains("TextEditor(text: $draft.pasteText)")
+                && accountFields.contains("SubscriptionAccountAction(")
+                && accountFields.contains("SubscriptionInlineErrorView(provider: id)")
+                && agySheet.contains("SubscriptionConfirmationOverlay(")
+                && agySheet.contains("ViewThatFits(in: .vertical)")
+                && agySheet.contains(".disabled(busy || !canSave)")
+                && !agySheet.contains("private var standardSheet")
+                && !inlineForm.contains("private var apiKeyFieldsSection")
+                && !inlineForm.contains("private var localCLISection"),
+            "C304: 共用添加表单应保留受保护的密钥输入、条件导入、确认、手动粘贴及提交门禁，并移除各入口的重复表单实现"
         )
         let settingsMetrics = try source("Sources/BruceApp/SettingsView+MenuBarMetrics.swift")
 
@@ -2291,9 +2315,10 @@ struct NativeLifecycleHarness {
         )
         try expect(
             inlineForm.contains("SubscriptionProviderConfigCatalog.save(")
-                && inlineForm.contains("CodexDeviceLoginProgressBox(")
-                && inlineForm.contains("GrokBotLoginProgressBox(")
-                && inlineForm.contains("SubscriptionInlineErrorView("),
+                && inlineForm.contains("SubscriptionAccountFields(")
+                && accountFields.contains("CodexDeviceLoginProgressBox(")
+                && accountFields.contains("GrokBotLoginProgressBox(")
+                && accountFields.contains("SubscriptionInlineErrorView("),
             "T61: WelcomeInlineProviderForm 必须复用共用配置目录与 OAuth/错误组件"
         )
         for (name, text) in [("WelcomeOnboardingView", welcome), ("WelcomeLivePreviewCanvas", preview)] {

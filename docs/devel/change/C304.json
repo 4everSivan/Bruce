@@ -1,0 +1,136 @@
+{
+  "$schema": "adflow-change-card-v1",
+  "id": "C304",
+  "title": "统一订阅服务添加账号的登录、导入和密钥表单",
+  "version": "0.21.0",
+  "created": "2026-12-27",
+  "type": "BugFix",
+  "status": "in_progress",
+  "branch": "fix/subscription-add-account-sheet",
+  "is_hotfix": false,
+  "handoff": {
+    "tested": {
+      "snapshot": "98e0f0fa18a5077d26119f6c96953d36e659bc9bec469ab1b0d33aefd64bfecf",
+      "run_id": "local-20261227-222340",
+      "checks": "3a0ce7804ee1d3330632dc8d9ee22ade8c653bcfef6e51ecccbe891e735ee129",
+      "head": "0e36a0646862c0393256009f8072a67e319f7340"
+    },
+    "next_action": "用 arm64 测试包人工复核设置页与首次引导的各类添加账号表单，保持待人工验收。",
+    "blockers": [],
+    "unverified": [
+      "未在真实账号完成登录、导入与密钥提交确认。",
+      "未替换 /Applications/Bruce.app，当前安装版本仍为 C302。"
+    ],
+    "ruled_out": [
+      "C303 账号索引在冷启动、部分刷新、删除后迟到快照及索引读取失败场景均通过 SubscriptionRefreshControlHarnessTests，无回归。"
+    ],
+    "pending_decisions": [],
+    "checkpoint": {
+      "branch": "fix/subscription-add-account-sheet",
+      "head": "0e36a0646862c0393256009f8072a67e319f7340",
+      "snapshot": "98e0f0fa18a5077d26119f6c96953d36e659bc9bec469ab1b0d33aefd64bfecf"
+    }
+  },
+  "target": {
+    "module": "macOS 订阅设置的添加账号与首次引导连接表单",
+    "design_doc": "docs/devel/design/02-订阅额度与凭据安全存储.md",
+    "design_topic": "SubscriptionQuota",
+    "design_version": {
+      "commit": "87721a7258bb1076b8debea154493382f7be6fa9",
+      "date": "2026-12-27"
+    }
+  },
+  "implements": [
+    "规则 19、21、22"
+  ],
+  "related": [
+    {
+      "id": "C301",
+      "reason": "推广 Google One AI 整行入口到各类订阅"
+    }
+  ],
+  "why": "登录、导入和 API Key 配置缺乏一致的弹窗尺寸、操作层级和反馈。",
+  "not_doing": [
+    "不新增认证方式，不改变订阅凭据验证与账单，保留编辑账号流程"
+  ],
+  "symptom": {
+    "description": "Google One AI 使用了新样式，其他订阅仍显示旧版按钮和大块留白。",
+    "source": "用户要求统一所有订阅的添加账号样式"
+  },
+  "reproduce": {
+    "steps": [
+      "分别在设置打开 ChatGPT、Claude、Google One AI 和密钥型订阅的添加账号"
+    ],
+    "actual": "两套弹窗及不同的操作样式",
+    "expected": "统一卡片、行级操作、间距、表单及必要的提交按钮"
+  },
+  "root_cause": {
+    "cause": "添加弹窗按 Google One 特判，设置和欢迎页各自实现其他服务字段。",
+    "confirmed_by": "对照 AddSubscriptionAccountSheet 和 WelcomeInlineProviderForm"
+  },
+  "changes": [
+    {
+      "scope": "添加表单",
+      "before": "品牌特判和分别维护字段",
+      "after": "同一弹窗按内容定高，各入口共用操作行及配置表单，保留各自的确认、取消和提交语义",
+      "impact": "macOS 新增账号和引导表单"
+    }
+  ],
+  "design": {
+    "modified": false
+  },
+  "regression_test": "NativeLifecycleHarness、SwiftUI 多种配置实渲染和完整回归",
+  "verification": {
+    "result": null,
+    "run_id": "local-20261227-222340",
+    "user_quote": "",
+    "signoff": "",
+    "signoff_run_id": "",
+    "checks": [
+      {
+        "item": "全量测试",
+        "true_if": "全部通过，退出码为 0，含本卡的回归测试",
+        "false_if": "存在任何测试失败、报错或缺少本卡的回归测试",
+        "evidence": "zsh scripts/verify-local.sh 退出 0，含 Rust 测试、21 个 Swift Harness testTarget 与 44 项顶层 Node 契约测试，见 local/C304-verify.log；NativeLifecycleHarness 新增 C304 共用表单守卫，SubscriptionRefreshControlHarnessTests 的 C303 索引回归通过，见 local/C304-targeted-tests.log。",
+        "result": true
+      },
+      {
+        "item": "统一外观",
+        "true_if": "各类表单标题、分组和间距统一，按实际内容定高",
+        "false_if": "遮挡内容、按钮堆叠或过度留白",
+        "evidence": "独立 SwiftUI 实渲染工具使用实际 AddSubscriptionAccountSheet / SubscriptionAccountFields / WelcomeInlineProviderForm 代码切片与模型替身，渲染深浅色 34 张（设置弹窗 13 种状态 + 首次引导 4 类，覆盖 API Key、本机 CLI、OAuth、错误、授权进度、CC Switch 确认层与 396pt 引导栏）；统一卡片、行级操作、标题与间距，弹窗按内容定高 185–361pt（≤460pt 上限），无遮挡或过度留白。见 local/C304-render/metrics.json 与 PNG。",
+        "result": true
+      },
+      {
+        "item": "保留交互",
+        "true_if": "保留条件入口、确认层、进度、取消和密钥校验",
+        "false_if": "入口缺失或绕过确认",
+        "evidence": "共享组件保留密钥输入与 canSave/忙碌态提交门禁、火山引擎 CC Switch 与 Codex 本机 CLI/CC Switch 条件入口、手动粘贴校验、Codex/Grok Bot/Google One 授权进度与取消、Google One expectedID 身份限制、设置页 SubscriptionConfirmationOverlay 确认层及欢迎页返回/连接/onConnected 回调；编辑账号流程未改动。NativeLifecycleHarness 的 C298/C304/T61 守卫通过。",
+        "result": true
+      },
+      {
+        "item": "实机复核",
+        "true_if": "真实账号完成登录、导入与密钥提交确认",
+        "false_if": "未验证或存在回归",
+        "evidence": "仅使用模拟数据与现有回归，未操作真实账号或替换已安装的 Bruce.app。",
+        "result": false,
+        "gap": "未在真实账号完成登录、导入与密钥提交确认。"
+      }
+    ]
+  },
+  "sync": {
+    "design_pinned": false,
+    "commit": "",
+    "tag": ""
+  },
+  "seal": {
+    "contract": 1
+  },
+  "gate": {
+    "tool": "adflow-verify",
+    "version": "1.11.0",
+    "ran_at": "",
+    "exit_code": null
+  },
+  "owner": "codex"
+}

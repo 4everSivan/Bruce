@@ -1268,24 +1268,14 @@ extension SettingsView {
         switch mode {
         case .addAccount(let id):
             let draft = draftBinding(for: id)
-            let link = consoleLink(for: id)
             AddSubscriptionAccountSheet(
                 id: id,
                 kind: providerConfigKind(id),
                 draft: draft,
                 confirmation: $configConfirmation,
-                fields: apiKeyFields(for: id),
-                consoleLinkTitle: link?.title,
-                consoleLinkURL: link?.url,
                 canSave: canSaveProviderConfig(id),
                 onSave: { completion in
                     saveProviderConfig(id, completion: completion)
-                },
-                onImportVolcengine: { completion in
-                    coordinator.importVolcengineFromCCSwitch(completion: completion)
-                },
-                onDiscoverCodex: {
-                    coordinator.importCodexFromCCSwitch()
                 },
                 onClose: {
                     accountSheetMode = nil
@@ -1311,14 +1301,6 @@ extension SettingsView {
                 }
             )
         }
-    }
-
-    private func consoleLink(for id: SubscriptionProviderID) -> (title: String, url: URL)? {
-        SubscriptionProviderConfigCatalog.consoleLink(for: id)
-    }
-
-    func apiKeyFields(for id: SubscriptionProviderID) -> [APIKeyFieldDescriptor] {
-        SubscriptionProviderConfigCatalog.apiKeyFields(for: id)
     }
 
     func canSaveProviderConfig(_ id: SubscriptionProviderID) -> Bool {

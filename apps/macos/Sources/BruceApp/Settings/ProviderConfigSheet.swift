@@ -379,78 +379,60 @@ struct AddSubscriptionAccountSheet: View {
     let kind: ProviderConfigKind
     @Binding var draft: ProviderConfigDraft
     @Binding var confirmation: ProviderConfigConfirmation?
-    let fields: [APIKeyFieldDescriptor]
-    let consoleLinkTitle: String?
-    let consoleLinkURL: URL?
     let canSave: Bool
     let onSave: (@escaping (Bool) -> Void) -> Void
-    let onImportVolcengine: (@escaping (Bool) -> Void) -> Void
-    let onDiscoverCodex: () -> Void
     let onClose: () -> Void
 
-    private var busy: Bool {
-        model.busySubscriptionProviders.contains(id)
-    }
+    private var busy: Bool { model.busySubscriptionProviders.contains(id) }
 
     var body: some View {
-        if id == .googleOne {
-            VStack(alignment: .leading, spacing: 0) {
-                header
-                VStack(alignment: .leading, spacing: 10) {
-                    GoogleOneLoginFields(onImported: onClose)
-                    SubscriptionInlineErrorView(provider: id)
+        VStack(alignment: .leading, spacing: 0) {
+            header
+            ViewThatFits(in: .vertical) {
+                fields.fixedSize(horizontal: false, vertical: true)
+                ScrollView { fields }
+            }
+            if kind == .apiKey || (kind == .localCLI && draft.editing) {
+                HStack(spacing: 8) {
+                    Spacer()
+                    Button("取消", action: onClose)
+                        .fluentButton(.plain)
+                    Button(busy ? "正在校验…" : "保存并校验") {
+                        onSave { if $0 { onClose() } }
+                    }
+                    .fluentButton(.primary)
+                    .disabled(busy || !canSave)
+                    .keyboardShortcut(.defaultAction)
                 }
                 .padding(.horizontal, 16)
                 .padding(.bottom, 16)
             }
-            .frame(width: 400)
-            .fixedSize(horizontal: false, vertical: true)
-            .background(SettingsDemoTokens.window)
-            .onExitCommand(perform: onClose)
-        } else {
-            standardSheet
         }
-    }
-
-    private var standardSheet: some View {
-        ZStack {
-            VStack(alignment: .leading, spacing: 0) {
-                header
-                SettingsDemoTokens.separator.frame(height: 1)
-
-                ScrollView {
-                    VStack(alignment: .leading, spacing: 12) {
-                        switch kind {
-                        case .apiKey:
-                            apiKeyForm
-                        case .localCLI:
-                            localCLIForm
-                        case .oauthLogin:
-                            oauthForm
-                        }
-                        SubscriptionInlineErrorView(provider: id)
-                    }
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.horizontal, 18)
-                    .padding(.vertical, 15)
-                }
-
-                SettingsDemoTokens.separator.frame(height: 1)
-                footer
-            }
-            .frame(width: 450)
-            .frame(minHeight: 260, maxHeight: 460)
-            .background(SettingsDemoTokens.surface)
-
+        .frame(width: 410)
+        .frame(maxHeight: 460)
+        .fixedSize(horizontal: false, vertical: true)
+        .background(SettingsDemoTokens.window)
+        .disabled(confirmation != nil)
+        .overlay {
             if let confirmation {
                 SubscriptionConfirmationOverlay(
-                    request: confirmation,
-                    busy: busy,
+                    request: confirmation, busy: busy,
                     onCancel: { self.confirmation = nil },
                     onConfirm: { performConfirmation(confirmation) }
                 )
             }
         }
+        .onExitCommand {
+            if confirmation != nil { confirmation = nil } else { onClose() }
+        }
+    }
+
+    private var fields: some View {
+        SubscriptionAccountFields(
+            id: id, draft: $draft, onImportRequest: { confirmation = $0 }, onImported: onClose
+        )
+        .padding(.horizontal, 16)
+        .padding(.bottom, 16)
     }
 
     private var header: some View {
@@ -469,238 +451,16 @@ struct AddSubscriptionAccountSheet: View {
         .padding(.vertical, 13)
     }
 
-    // MARK: API Key 精简表单
-
-    @ViewBuilder
-    private var apiKeyForm: some View {
-        ForEach(fields) { field in
-            VStack(alignment: .leading, spacing: 5) {
-                HStack {
-                    Text(field.label)
-                        .font(.system(size: 12, weight: .semibold))
-                        .foregroundStyle(SettingsDemoTokens.text2)
-                    Spacer()
-                    if field.id == "apiKey", let linkTitle = consoleLinkTitle, let linkURL = consoleLinkURL {
-                        Link("\(linkTitle) ↗", destination: linkURL)
-                            .font(.system(size: 11))
-                    }
-                }
-                if field.id == "workspaceId" || field.id == "balance" {
-                    TextField(field.placeholder, text: fieldBinding(for: field.id))
-                        .textFieldStyle(.roundedBorder)
-                        .disabled(busy)
-                        .accessibilityLabel(field.accessibilityLabel)
-                } else {
-                    SecureField(field.placeholder, text: fieldBinding(for: field.id))
-                        .textFieldStyle(.roundedBorder)
-                        .disabled(busy)
-                        .accessibilityLabel(field.accessibilityLabel)
-                }
-            }
-        }
-
-        if id == .zhipu {
-            VStack(alignment: .leading, spacing: 5) {
-                Text("站点")
-                    .font(.system(size: 12, weight: .semibold))
-                    .foregroundStyle(SettingsDemoTokens.text2)
-                Picker("站点", selection: $draft.zhipuSiteIsCN) {
-                    Text("国内站 (open.bigmodel.cn)").tag(true)
-                    Text("国外站 (api.z.ai)").tag(false)
-                }
-                .labelsHidden()
-                .pickerStyle(.radioGroup)
-                .disabled(busy)
-            }
-        }
-
-        VStack(alignment: .leading, spacing: 5) {
-            Text("账号名称")
-                .font(.system(size: 12, weight: .semibold))
-                .foregroundStyle(SettingsDemoTokens.text2)
-            TextField("例如：主账号（选填）", text: $draft.accountLabel)
-                .textFieldStyle(.roundedBorder)
-                .disabled(busy)
-                .accessibilityLabel("账号名称（选填）")
-        }
-    }
-
-    // MARK: 本机 CLI 精简表单 (Claude / Grok)
-
-    private var localCLIForm: some View {
-        let available = id == .claude ? model.claudeLocalAvailable : model.grokLocalAvailable
-        return VStack(alignment: .leading, spacing: 11) {
-            HStack(spacing: 8) {
-                FluentStatusDot(level: available ? .ok : .off)
-                Text(available ? "本机 \(id.displayName) CLI 已就绪" : "未检测到本机 \(id.displayName) CLI 登录态")
-                    .font(.system(size: 12))
-                    .foregroundStyle(SettingsDemoTokens.text)
-                Spacer()
-                Button("重新检测") {
-                    coordinator.refreshOfficialLocalAvailability()
-                }
-                .fluentButton(.plain)
-                .disabled(busy)
-            }
-            .padding(.horizontal, 11)
-            .padding(.vertical, 8)
-            .background(SettingsDemoTokens.window)
-            .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
-            .overlay(
-                RoundedRectangle(cornerRadius: 6, style: .continuous)
-                    .strokeBorder(SettingsDemoTokens.separator, lineWidth: 1)
-            )
-
-            Button("从本机导入") {
-                if id == .claude {
-                    coordinator.importClaudeFromLocal { success in
-                        if success { onClose() }
-                    }
-                } else {
-                    coordinator.importGrokFromLocal { success in
-                        if success { onClose() }
-                    }
-                }
-            }
-            .fluentButton(.primary)
-            .disabled(busy)
-
-            DisclosureGroup(isExpanded: $draft.editing) {
-                TextEditor(text: $draft.pasteText)
-                    .font(.system(size: 11, design: .monospaced))
-                    .frame(minHeight: 58, maxHeight: 88)
-                    .padding(4)
-                    .background(SettingsDemoTokens.window)
-                    .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 6, style: .continuous)
-                            .strokeBorder(SettingsDemoTokens.separator, lineWidth: 1)
-                    )
-                    .disabled(busy)
-                    .padding(.top, 4)
-            } label: {
-                Text("粘贴凭证")
-                    .font(.system(size: 12, weight: .medium))
-                    .foregroundStyle(SettingsDemoTokens.text2)
-            }
-        }
-    }
-
-    // MARK: OAuth 登录精简表单 (Codex / Grok Bot)
-
-    @ViewBuilder
-    private var oauthForm: some View {
-        if id == .codex {
-            VStack(alignment: .leading, spacing: 10) {
-                HStack(spacing: 8) {
-                    Button("设备码登录") {
-                        coordinator.loginCodexNewAccount()
-                    }
-                    .fluentButton(.primary)
-                    .disabled(busy)
-
-                    if coordinator.codexCLIAuthFileExists() {
-                        Button("导入本机 CLI") {
-                            coordinator.importCodexFromLocalCLI { ok in
-                                if ok { onClose() }
-                            }
-                        }
-                        .fluentButton(.plain)
-                        .disabled(busy)
-                    }
-
-                    if coordinator.codexCCAccountsFileExists() {
-                        Button("导入 CC Switch") {
-                            confirmation = .discoverCodexFromCCSwitch
-                        }
-                        .fluentButton(.plain)
-                        .disabled(busy)
-                    }
-                }
-
-                if let login = coordinator.codexDeviceLogin {
-                    CodexDeviceLoginProgressBox(
-                        login: login,
-                        onOpenPage: { coordinator.reopenCodexLoginPage() },
-                        onCancel: { coordinator.cancelCodexLogin() }
-                    )
-                }
-            }
-        } else {
-            VStack(alignment: .leading, spacing: 10) {
-                Button("浏览器登录") {
-                    coordinator.loginGrokBotNewAccount()
-                }
-                .fluentButton(.primary)
-                .disabled(busy)
-
-                if let login = coordinator.grokBotLogin {
-                    GrokBotLoginProgressBox(
-                        login: login,
-                        onOpenPage: { coordinator.reopenGrokBotLoginPage() },
-                        onCancel: { coordinator.cancelGrokBotLogin() }
-                    )
-                }
-            }
-        }
-    }
-
-    // MARK: 页脚
-
-    private var footer: some View {
-        HStack(spacing: 8) {
-            if id == .volcengine && coordinator.ccSwitchDatabaseExists() {
-                Button("从 CC Switch 导入") {
-                    confirmation = .importVolcengineFromCCSwitch
-                }
-                .fluentButton(.plain)
-                .disabled(busy)
-            }
-
-            Spacer()
-
-            if busy {
-                ProgressView().controlSize(.small)
-            }
-
-            Button(draft.hasInput ? "取消" : "关闭") {
-                onClose()
-            }
-            .fluentButton(.plain)
-            .keyboardShortcut(.cancelAction)
-
-            if kind == .apiKey || (kind == .localCLI && draft.editing) {
-                Button("保存并校验") {
-                    onSave { success in
-                        if success { onClose() }
-                    }
-                }
-                .fluentButton(.primary)
-                .disabled(busy || !canSave)
-                .keyboardShortcut(.defaultAction)
-            }
-        }
-        .padding(.horizontal, 18)
-        .padding(.vertical, 12)
-    }
-
-    private func fieldBinding(for key: String) -> Binding<String> {
-        Binding(
-            get: { draft.values[key] ?? "" },
-            set: { draft.values[key] = $0 }
-        )
-    }
-
     private func performConfirmation(_ request: ProviderConfigConfirmation) {
         switch request {
         case .importVolcengineFromCCSwitch:
-            onImportVolcengine { success in
+            coordinator.importVolcengineFromCCSwitch { success in
                 confirmation = nil
                 if success { onClose() }
             }
         case .discoverCodexFromCCSwitch:
             confirmation = nil
-            onDiscoverCodex()
+            coordinator.importCodexFromCCSwitch { if $0 { onClose() } }
         case .removeService, .removeAccount:
             confirmation = nil
         }

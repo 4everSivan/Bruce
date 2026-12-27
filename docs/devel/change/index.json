@@ -41,7 +41,8 @@
         "C299",
         "C300",
         "C301",
-        "C303"
+        "C303",
+        "C304"
       ]
     },
     "TokenUsage": {
@@ -317,6 +318,14 @@
       "version": "0.21.0",
       "branch": "fix/chatgpt-indexed-accounts",
       "file": "docs/devel/change/C303.json",
+      "topic": "SubscriptionQuota"
+    },
+    "C304": {
+      "status": "in_progress",
+      "title": "统一订阅服务添加账号的登录、导入和密钥表单",
+      "version": "0.21.0",
+      "branch": "fix/subscription-add-account-sheet",
+      "file": "docs/devel/change/C304.json",
       "topic": "SubscriptionQuota"
     }
   }
