@@ -210,8 +210,6 @@ final class SubscriptionService {
             }
             if enabledProviders.contains(.codex) {
                 publishCodexSummaryFromIndex()
-            } else {
-                model.setCodexAccountSummary(nil)
             }
             return .ready
         } catch let error as KeychainError {
@@ -296,7 +294,7 @@ final class SubscriptionService {
         for provider in SubscriptionProviderID.allCases {
             model.setSubscriptionCredentialConfigured(false, for: provider)
         }
-        model.setCodexAccountSummary(nil)
+        model.setCodexAccountIndex(nil)
     }
 
     /// 发布全部非 Codex provider 的多账号摘要到 AppModel.
@@ -350,8 +348,6 @@ final class SubscriptionService {
 
         if enabledProviders.contains(.codex) {
             publishCodexSummaryFromIndex()
-        } else {
-            model.setCodexAccountSummary(nil)
         }
     }
 
@@ -445,31 +441,17 @@ final class SubscriptionService {
         return order
     }
 
-    /// 从 v2 账号索引发布 Codex 账号摘要 (数量与邮箱前缀, 与旧摘要格式一致).
-    func publishCodexSummaryFromIndex() {
-        guard keychainAccessConfigured else {
-            model.setCodexAccountSummary(nil)
-            return
+    /// 不等待额度查询或 token 预热。读取失败与确实没有账号分别呈现。
+    @discardableResult
+    func publishCodexSummaryFromIndex() -> Bool {
+        guard keychainAccessConfigured,
+              keychainAccessController.allows(source: .bruceStore, intent: .automatic),
+              let index = try? codexStore.loadIndex() else {
+            model.setCodexAccountIndex(nil)
+            return false
         }
-        guard let index = try? codexStore.loadIndex() else {
-            model.setCodexAccountSummary(nil)
-            return
-        }
-        let entries = index.accounts.sorted { $0.accountID < $1.accountID }
-        let prefixes = entries.map { entry -> String in
-            if let customName = entry.customName?
-                .trimmingCharacters(in: .whitespacesAndNewlines),
-               !customName.isEmpty {
-                return customName
-            }
-            if let email = entry.email, !email.isEmpty {
-                return email.split(separator: "@").first.map(String.init) ?? email
-            }
-            return String(entry.accountID.prefix(8))
-        }
-        model.setCodexAccountSummary(
-        entries.isEmpty ? nil : (entries.count, prefixes)
-        )
+        model.setCodexAccountIndex(index.accountStatuses)
+        return true
     }
 
     /// 判断 provider 是否完整配置. 按 `ProviderRegistry` 的 `ConfiguredRule` 求值:
@@ -892,21 +874,8 @@ final class SubscriptionService {
         return true
     }
 
-    /// 发布 token manager 的非敏感 Codex 账号状态, 与启动时保持同一映射.
     func publishCodexAccountStatuses() async {
-        let state = await codexTokenManager.statusSnapshot()
-        model.setCodexAccountStatuses(
-            state.accounts.map { account in
-                CodexAccountStatus(
-                    accountID: account.accountID,
-                    displayName: account.displayName,
-                    authorizationState: account.authorizationState,
-                    credentialOrigin: account.credentialOrigin,
-                    storageBlocked: account.storageBlocked,
-                    updatedAt: account.updatedAt
-                )
-            }
-        )
+        model.applyCodexRuntime(await codexTokenManager.statusSnapshot())
     }
 
     /// 更新账号授权状态 (验证失败标记 needsReauthorization, 成功后 connected).
@@ -985,8 +954,7 @@ final class SubscriptionService {
         publishCodexSummaryFromIndex()
         // C255: 真移除配置条目（而非写入空配置），并清空界面状态，回到「未添加」。
         guard removeSubscriptionFromConfig(.codex) else { return false }
-        model.setCodexAccountStatuses([])
-        model.setCodexAccountSummary(nil)
+        model.setCodexAccountIndex([])
         model.setSettingsError(nil)
         return true
     }

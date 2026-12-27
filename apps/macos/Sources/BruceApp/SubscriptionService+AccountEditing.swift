@@ -212,6 +212,7 @@ extension SubscriptionService {
     /// 校验单个账号凭据 (供编辑页「校验此账号」与顶栏校验入口使用).
     func verifyAccount(accountID: String, from id: SubscriptionProviderID) async {
         if id == .codex {
+            guard publishCodexSummaryFromIndex() else { return }
             await publishCodexAccountStatuses()
             onProviderVerified?(.codex)
             model.postSettingsToast("已刷新 Codex 账号状态", tone: .ok)
@@ -246,6 +247,7 @@ extension SubscriptionService {
     /// 服务顶栏无框校验按钮入口: 复用既有 reverify 并在通过时弹出轻量 Toast.
     func verifyProviderCredentials(_ id: SubscriptionProviderID) async {
         if id == .codex {
+            guard publishCodexSummaryFromIndex() else { return }
             await publishCodexAccountStatuses()
             onProviderVerified?(.codex)
             model.postSettingsToast("已刷新 Codex 账号状态", tone: .ok)

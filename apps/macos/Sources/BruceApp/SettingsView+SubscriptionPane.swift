@@ -582,6 +582,15 @@ extension SettingsView {
                         }
                     }
                 }
+            } else if id == .codex && model.codexIndexUnavailable {
+                VStack(spacing: 10) {
+                    Text("暂时无法读取 ChatGPT 账号")
+                        .font(.system(size: 13, weight: .medium))
+                    Button("重新读取") { coordinator.refreshCodexAccountIndex() }
+                        .fluentButton(.plain)
+                        .disabled(busy)
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
                 VStack(spacing: 10) {
                     ZStack {
@@ -614,6 +623,9 @@ extension SettingsView {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .onChange(of: id, initial: true) { _, selected in
+            if selected == .codex { coordinator.refreshCodexAccountIndex() }
+        }
     }
 
     // MARK: 顶栏 A3-a 出口路线胶囊 + 轻量弹层菜单

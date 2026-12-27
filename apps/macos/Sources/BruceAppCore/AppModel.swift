@@ -190,13 +190,25 @@ package final class AppModel: ObservableObject {
     /// 严格分离, 互不误显 (设计契约).
     @Published package private(set) var refreshingSubscriptionProviders: Set<SubscriptionProviderID> = []
     /// 各 provider 多账号摘要 (数量与账号名列表), 供设置页渲染账号列表.
-    /// Codex 摘要复用 codexAccountSummary; 其余 provider 经 ProviderAccountStore 发布.
     @Published package private(set) var providerAccountSummaries: [SubscriptionProviderID: [ProviderAccountSummary]] = [:]
-    /// Codex 已导入账号摘要 (数量与邮箱前缀), 供设置页展示.
-    @Published package private(set) var codexAccountSummary: (count: Int, emailPrefixes: [String])?
-    /// Codex 非敏感账号状态 (授权状态, 来源, 存储健康), 供设置页渲染;
-    /// 由 bootstrap 从 token manager 快照刷新.
-    @Published package private(set) var codexAccountStatuses: [CodexAccountStatus] = []
+    /// nil 表示尚未成功读取索引。只有成功读到空索引时才展示「尚未配置」。
+    @Published private var indexedCodexAccounts: [CodexAccountStatus]?
+    @Published private var codexRuntime: [String: CodexTokenManagerState.AccountState] = [:]
+    package var codexIndexUnavailable: Bool { indexedCodexAccounts == nil }
+
+    /// 仅用运行状态补充同一账号。缓存可能为空、仅预热部分账号，或晚于移除操作返回。
+    package var codexAccountStatuses: [CodexAccountStatus] {
+        (indexedCodexAccounts ?? []).map { row in
+            guard let live = codexRuntime[row.accountID] else { return row }
+            return CodexAccountStatus(
+                accountID: row.accountID, displayName: row.displayName,
+                authorizationState: row.authorizationState == .connected
+                    ? live.authorizationState : row.authorizationState,
+                credentialOrigin: row.credentialOrigin,
+                storageBlocked: live.storageBlocked, updatedAt: live.updatedAt
+            )
+        }
+    }
     /// Codex 旧凭证迁移结果 (任务 7): 只保存脱敏可展示状态, 不暴露
     /// 存储错误对象或原始 Keychain 内容. 阻断性错误关闭 Codex 外部额度,
     /// 非阻断 (cleanupPending) 保留额度并提示下次启动重试清理.
@@ -670,14 +682,22 @@ package final class AppModel: ObservableObject {
         )
     }
 
-    package func setCodexAccountSummary(
-        _ summary: (count: Int, emailPrefixes: [String])?
-    ) {
-        codexAccountSummary = summary
+    package func setCodexAccountIndex(_ rows: [CodexAccountStatus]?) {
+        guard rows != indexedCodexAccounts else { return }
+        let previous = indexedCodexAccounts ?? []
+        indexedCodexAccounts = rows
+        // 移除、重新授权或更换来源后，不让旧的运行状态覆盖新索引。
+        let unchanged = Set((rows ?? []).filter { previous.contains($0) }.map(\.accountID))
+        codexRuntime = codexRuntime.filter { unchanged.contains($0.key) }
     }
 
-    package func setCodexAccountStatuses(_ statuses: [CodexAccountStatus]) {
-        codexAccountStatuses = statuses
+    package func applyCodexRuntime(_ state: CodexTokenManagerState) {
+        let members = Set((indexedCodexAccounts ?? []).map(\.accountID))
+        var next: [String: CodexTokenManagerState.AccountState] = [:]
+        for account in state.accounts where members.contains(account.accountID) {
+            next[account.accountID] = account
+        }
+        if next != codexRuntime { codexRuntime = next }
     }
 
     /// 发布脱敏的 Codex 迁移结果 (任务 7). 只接收可展示状态,

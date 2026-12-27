@@ -533,6 +533,10 @@ final class OnboardingCoordinator: ObservableObject {
         subscriptions.ccSwitchDatabaseExists()
     }
 
+    func refreshCodexAccountIndex() {
+        subscriptions.publishCodexSummaryFromIndex()
+    }
+
     func refreshOfficialLocalAvailability() {
         subscriptions.refreshOfficialLocalAvailability()
     }

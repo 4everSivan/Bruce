@@ -40,7 +40,8 @@
         "C298",
         "C299",
         "C300",
-        "C301"
+        "C301",
+        "C303"
       ]
     },
     "TokenUsage": {
@@ -309,6 +310,14 @@
       "branch": "fix/google-one-billing-tier",
       "file": "docs/devel/change/C302.json",
       "topic": "MonthlyBilling"
+    },
+    "C303": {
+      "status": "in_progress",
+      "title": "修复 ChatGPT 已配置账号在冷启动及部分刷新后误显为空",
+      "version": "0.21.0",
+      "branch": "fix/chatgpt-indexed-accounts",
+      "file": "docs/devel/change/C303.json",
+      "topic": "SubscriptionQuota"
     }
   }
 }

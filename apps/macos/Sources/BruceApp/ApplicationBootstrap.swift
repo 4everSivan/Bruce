@@ -146,18 +146,7 @@ final class ApplicationBootstrap {
         lastStatusRefresh = now
         Task { @MainActor [weak self, codexTokenManager] in
             let state = await codexTokenManager.statusSnapshot()
-            self?.model?.setCodexAccountStatuses(
-                state.accounts.map { account in
-                    CodexAccountStatus(
-                        accountID: account.accountID,
-                        displayName: account.displayName,
-                        authorizationState: account.authorizationState,
-                        credentialOrigin: account.credentialOrigin,
-                        storageBlocked: account.storageBlocked,
-                        updatedAt: account.updatedAt
-                    )
-                }
-            )
+            self?.model?.applyCodexRuntime(state)
         }
     }
 

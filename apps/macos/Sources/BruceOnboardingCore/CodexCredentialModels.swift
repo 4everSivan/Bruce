@@ -145,6 +145,21 @@ public struct CodexAccountIndex: Codable, Equatable, Sendable {
         self.migrationCompletedAt = migrationCompletedAt
     }
 
+    /// 设置列表只需索引中的显示信息，冷启动无需读取每个账号的凭据。
+    public var accountStatuses: [CodexAccountStatus] {
+        accounts.sorted { $0.accountID < $1.accountID }.map { entry in
+            let label = entry.customName?.trimmingCharacters(in: .whitespacesAndNewlines)
+            let prefix = entry.email?.prefix(while: { $0 != "@" })
+            let name = [label, prefix.map(String.init)].compactMap { $0 }.first { !$0.isEmpty }
+                ?? String(entry.accountID.prefix(8))
+            return CodexAccountStatus(
+                accountID: entry.accountID, displayName: "Codex · " + name,
+                authorizationState: entry.authorizationState, credentialOrigin: entry.credentialOrigin,
+                storageBlocked: false, updatedAt: nil
+            )
+        }
+    }
+
     public func entry(for accountID: String) -> Entry? {
         accounts.first { $0.accountID == accountID }
     }
