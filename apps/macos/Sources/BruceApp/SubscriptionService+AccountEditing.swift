@@ -77,7 +77,7 @@ extension SubscriptionService {
         }
 
         switch provider {
-        case .codex, .grokBot:
+        case .codex, .grokBot, .googleOne:
             applyLabelChangeIfNeeded(provider: provider, accountID: accountID, label: label)
             model.postSettingsToast("已保存账号配置", tone: .ok)
             completion(true)
@@ -352,6 +352,12 @@ extension SubscriptionService {
             return ProviderConnectionVerifier.verifyJevAPIKey(key)
         case .codex:
             return nil
+        case .googleOne:
+            guard let cred = GoogleOneStoredCredential.parseStoredJSON(record.credentialJSON) else {
+                model.setSettingsError("Google One AI 凭据不完整，请重新导入", for: .googleOne)
+                return nil
+            }
+            return await verifier.verifyGoogleOne(credential: cred)
         }
     }
 

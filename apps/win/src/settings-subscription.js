@@ -14,23 +14,25 @@
   // 品牌色板 (与看板同源): 事实源 mac ProviderBrandPalette.hex, 双端逐家对齐 (C012/C026)。
   const PROVIDER_COLORS = {
     kimi: "#0a84ff", deepseek: "#4d6bfe", volcengine: "#ff6a00", zhipu: "#2D2D2D",
-    codex: "#10a37f", claude: "#d97757", grok: "#111111", opencodeGo: "#8a63d2",
-    stepfun: "#0c5efc", cline: "#18181b", grokBot: "#111111",
+    codex: "#10a37f", claude: "#191919", grok: "#111111", opencodeGo: "#8a63d2",
+    stepfun: "#0c5efc", cline: "#18181b", grokBot: "#111111", googleOne: "#4285f4",
   };
   // 品牌图形来自 provider-brand.js 生成产物 (与 app.js 内联块同源, 由 --check 锁定)。
   const PROVIDER_GLYPHS = window.BRUCE_PROVIDER_GLYPHS || {};
   function providerBadge(id, name) {
     const badge = node("span", null, { class: "pbadge", "aria-hidden": "true" });
-    badge.style.background = PROVIDER_COLORS[id] || "#8e8e93";
     const glyph = PROVIDER_GLYPHS[id];
+    const multicolor = Boolean(glyph && Array.isArray(glyph.shapes) && glyph.shapes.some(shape => Boolean(shape[2])));
+    badge.style.background = multicolor ? "rgba(255, 255, 255, 0.09)" : (PROVIDER_COLORS[id] || "#8e8e93");
     if (glyph) {
       const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
       svg.setAttribute("viewBox", glyph.vb);
       svg.setAttribute("fill", "currentColor");
-      for (const [d, opacity] of glyph.shapes) {
+      for (const [d, opacity, color] of glyph.shapes) {
         const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
         path.setAttribute("d", d);
         if (opacity !== 1) path.setAttribute("fill-opacity", String(opacity));
+        if (color) path.setAttribute("fill", color);
         svg.append(path);
       }
       badge.append(svg);

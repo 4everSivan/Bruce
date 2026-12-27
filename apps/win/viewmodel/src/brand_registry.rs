@@ -37,6 +37,7 @@ pub fn provider_display_name(provider_id: &str) -> Option<&'static str> {
         "cline" => Some("Cline"),
         "codex" => Some("ChatGPT"),
         "deepseek" => Some("DeepSeek"),
+        "googleOne" => Some("Google One AI"),
         "grok" => Some("Grok"),
         "grokBot" => Some("Grok Bot"),
         "jev" => Some("Jev"),

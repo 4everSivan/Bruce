@@ -13,9 +13,9 @@
     claude: {
       id: "claude",
       name: "Claude",
-      color: "#d97757",
+      color: "#191919",
       glyph:
-        '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.2l1.1 6.7 5.3-4.3-3.5 5.9 6.8-.9-6 3.1 6 3.1-6.8-.9 3.5 5.9-5.3-4.3L12 21.8l-1.1-6.7-5.3 4.3 3.5-5.9-6.8.9 6-3.1-6-3.1 6.8.9-3.5-5.9 5.3 4.3L12 2.2z" fill="currentColor"/></svg>',
+        '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M17.3041 3.541h-3.6718l6.696 16.918H24Zm-10.6082 0L0 20.459h3.7442l1.3693-3.5527h7.0052l1.3693 3.5528h3.7442L10.5363 3.5409Zm-.3712 10.2232 2.2914-5.9456 2.2914 5.9456Z" fill="currentColor"/></svg>',
     },
     cline: {
       id: "cline",

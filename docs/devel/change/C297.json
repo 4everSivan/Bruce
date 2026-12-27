@@ -1,0 +1,147 @@
+{
+  "$schema": "adflow-change-card-v1",
+  "id": "C297",
+  "title": "Claude 订阅与模型图标切换为 Anthropic A\\ 图形，菊花纹仅保留给 Claude Code",
+  "version": "0.21.0",
+  "created": "2026-12-26",
+  "type": "Enhancement",
+  "status": "in_progress",
+  "branch": "feat/C297-claude-anthropic-icon-split",
+  "is_hotfix": false,
+  "handoff": {
+    "tested": {
+      "snapshot": "0054c4773086428892778663f05707849fe56d25cf005e6866d47c4e5dcdbbdb",
+      "run_id": "local-20261227-001847",
+      "checks": "5809d73027cd588dcbf2fb6df014ee89e0ed80a4e6a261ee32f56dbeebfe8c41",
+      "head": "30a164668955c5810a14299a560826a0b215ca28"
+    },
+    "next_action": "已与 M32（T62/T63/T64）一同完成最终全量实测，呈报 4 张卡回执待用户统一验收；确认后按授权收口并合入 main",
+    "blockers": [],
+    "unverified": [
+      "macOS 真机 Bruce.app 与 Windows 真机界面目视检查（尚未执行 build-test-app.sh --universal --install 打包安装目检）"
+    ],
+    "ruled_out": [
+      "生成产物或官网图标漂移 — gen-provider-glyphs --check (21 provider)、gen-coding-plans --check 与 check-site-sync (13 icons) 全绿",
+      "Claude Code 被误改或双端品牌表不一致 — SubscriptionBrandGlyphHarnessTests 13/13 与 Windows frontend.test.mjs 142/142 对拍全绿"
+    ],
+    "pending_decisions": [
+      "用户确认是否先执行 build-test-app.sh --universal --install 真机目检，或直接对 C297/T62/T63/T64 批量验收并授权收口合入"
+    ],
+    "checkpoint": {
+      "branch": "feat/T64-macos-dashboard-d2b-swa-and-3col-digest",
+      "head": "30a164668955c5810a14299a560826a0b215ca28",
+      "snapshot": "0054c4773086428892778663f05707849fe56d25cf005e6866d47c4e5dcdbbdb"
+    },
+    "retired_run_ids": [
+      "local-20261226-234847"
+    ]
+  },
+  "target": {
+    "module": "品牌图形生成管线 / macOS 与 Windows 订阅及模型品牌色板 / 官网订阅源与对拍夹具",
+    "design_doc": "docs/devel/design/02-订阅额度与凭据安全存储.md",
+    "design_topic": "SubscriptionQuota",
+    "design_version": {
+      "commit": "c699f79f53f85100b58ac29877bfc37ce73ae0b3",
+      "date": "2026-12-26"
+    }
+  },
+  "implements": [
+    "design/02 规则 8",
+    "design/04 规则 11"
+  ],
+  "related": [
+    {
+      "id": "C026",
+      "reason": "确立订阅 Provider 品牌图形生成管线与品牌色板规范"
+    },
+    {
+      "id": "C166",
+      "reason": "建立双端 Agent/模型品牌身份表对拍夹具"
+    },
+    {
+      "id": "C282",
+      "reason": "前序模型分布品牌图标扩展范式"
+    }
+  ],
+  "why": "当前 Claude 订阅徽章与全部 Claude 模型行混用 Claude Code 菊花纹（claude.svg）；按用户定稿需将 Claude 订阅与所有 Claude/Anthropic 模型统一为 Simple Icons Anthropic A\\ 图形（官方炭黑 #191919），仅 claude-code Agent 保留菊花纹（#D97757）。",
+  "not_doing": [
+    "不引入多色 SVG 渲染引擎或 Google One AI 图标与采集逻辑（归 M32 / T62–T64）",
+    "不改动 Claude 订阅查额接口、OAuth 刷新、计价表或模型归一化规则",
+    "不改动非 Claude 厂商的品牌图形与品牌色"
+  ],
+  "changes": [
+    {
+      "scope": "官方矢量图标与生成管线（双端 + 官网）",
+      "before": "docs/assets/provider-icons 仅有 claude.svg 菊花纹，Claude 订阅与模型共用该图形及 #D97757 品牌色",
+      "after": "新增 Simple Icons anthropic.svg（24x24, CC0-1.0）并在 SOURCES.json 登记，保留 claude.svg 专供 claude-code Agent；gen-provider-glyphs.mjs 同步产出 Swift/Windows 图形数据与官网图标副本",
+      "impact": "订阅卡、设置中心、模型分布、请求日志及官网订阅源全部 Claude 品牌展示"
+    },
+    {
+      "scope": "订阅与模型品牌色板及对拍夹具（macOS + Windows + 官网）",
+      "before": "ProviderBrandPalette.claude 与 AgentBrandPalette.modelAssets(claude) 均映射 claude 菊花纹与 #D97757",
+      "after": "Claude 订阅切换为 anthropic 图形与 #191919（归入 isDarkBrand，深色表面高对比 #EAE6DF）；AgentBrandPalette / agent-brand.js 保持 claude-code Agent 使用 claude 菊花纹（#D97757 / #F2EEE6），全部 Claude/Anthropic 模型（claude/haiku/fable/mythos/anthropic）切换为 anthropic 图形（#191919 / #F2EEE6）；双端对拍 fixture、config/coding-plans.json 品牌色与官网契约同步",
+      "impact": "ProviderBrandPalette、AgentBrandPalette、apps/win/src/{provider-brand,agent-brand,app,settings-subscription}.js、website/js/{data,analysis}.js 及全部品牌对拍单测"
+    }
+  ],
+  "design": {
+    "modified": true,
+    "rule_diff": {
+      "before": "design/02 规则 8 与 design/04 规则 11 中 Claude 订阅与全部 Claude 模型均复用 claude.svg 菊花纹与 #D97757",
+      "after": "design/02 规则 8 与 design/04 规则 11 明确拆分：Claude 订阅与全部 Claude/Anthropic 模型使用 Simple Icons anthropic（A\\）图形与官方炭黑 #191919（归入 isDarkBrand，深色高对比 #EAE6DF），原菊花纹 claude.svg 专供 claude-code Agent"
+    }
+  },
+  "verification": {
+    "result": null,
+    "run_id": "local-20261227-001847",
+    "user_quote": "",
+    "signoff": "",
+    "signoff_run_id": "",
+    "checks": [
+      {
+        "item": "全量自动化验证",
+        "true_if": "zsh scripts/verify-local.sh 退出码为 0，含品牌图形生成一致性（--check）、coding-plans 生成校验、官网同步校验、macOS 全部 XCTest、Windows 前端单测及顶层 Node 契约全绿",
+        "false_if": "任一生成校验、单测、clippy 或官网契约失败",
+        "evidence": "2026-12-27 00:18 在提交 30a16466 执行 zsh scripts/verify-local.sh 退出码 0（末行「Bruce 本地验证全部通过」）：Rust fmt/test/clippy -D warnings 与 collector-policy-ffi 全绿；全部 21 个 macOS XCTest Harness 通过（含 SubscriptionBrandGlyphHarnessTests 13/13）；provider 品牌图形 --check 一致（21 个 provider）；Coding plans catalog --check 通过（16 subscription + 1 balance）；官网同步检查通过（13 个厂商图标）；顶层 Node 契约 44/44 通过；另执行 node --test apps/win/tests/frontend.test.mjs 142/142 通过。",
+        "result": true
+      },
+      {
+        "rule": "design/02 规则 8",
+        "item": "Claude 订阅图标与深色高对比品牌色",
+        "true_if": "Claude 订阅徽章（macOS ProviderBrandBadge / Windows provider-brand / 官网）使用 anthropic（A\\）图形与 #191919 品牌色，归入 isDarkBrand 且深色表面高对比 #EAE6DF；SOURCES.json 登记 CC0-1.0 来源",
+        "false_if": "订阅徽章仍显示菊花纹、色值未更新、深色主题对比度不足或生成产物漂移",
+        "evidence": "docs/assets/provider-icons/anthropic.svg 与 website/assets/provider-icons/anthropic.svg 逐字节一致并在 SOURCES.json 登记 Simple Icons CC0-1.0；ProviderBrandPalette.hex(for: \"claude\") == \"#191919\"、isDarkBrand(\"claude\") == true、nothingDarkHex(for: \"claude\") == \"#EAE6DF\"；Windows app.js/settings-subscription.js、config/coding-plans.json、website/js/{data,egress}.js 同步更新；SubscriptionBrandGlyphHarnessTests 与 check-site-sync 通过。",
+        "result": true
+      },
+      {
+        "rule": "design/04 规则 11",
+        "item": "Claude Code Agent 与全量 Claude 模型图标严格分离",
+        "true_if": "claude-code Agent 在 macOS/Windows 均保持 claude 菊花纹（#D97757 / #F2EEE6）；claude/haiku/fable/mythos/anthropic 模型均命中 anthropic（A\\）图形（#191919 / #F2EEE6）；双端 agent-brand-parity fixture 对拍通过",
+        "false_if": "claude-code 被误改为 A\\、任一 Claude 系列模型仍显示菊花纹或双端品牌表不一致",
+        "evidence": "AgentBrandPalette 与 Windows agent-brand.js 将 claude-code 映射至 claudeCode（claude.svg 菊花纹，#D97757 / #F2EEE6），将 claude/sonnet/opus/haiku/fable/mythos/anthropic 模型映射至 claude（anthropic.svg A\\，#191919 / #F2EEE6）；tests/fixtures/agent-brand-parity/cases.json 补齐 6 项 Claude 模型键，SubscriptionBrandGlyphHarnessTests（含几何不等断言）与 Windows frontend.test.mjs C166 对拍全绿；website/js/analysis.js 同步拆分。",
+        "result": true
+      },
+      {
+        "item": "其余厂商与既有测试不回归",
+        "true_if": "Codex、Gemini、DeepSeek、Ollama、Z.ai 等其他所有 Provider/Agent 图形、品牌色与菜单栏/设置页测试保持不变",
+        "false_if": "任一非 Claude 品牌图形或测试发生意外变更",
+        "evidence": "SubscriptionBrandGlyphHarnessTests 全量 13 项、u_provider_brand、u_coding_plans_contract、u_website_contract 及 Windows frontend.test.mjs 142/142 均零回归通过。",
+        "result": true
+      }
+    ]
+  },
+  "sync": {
+    "design_pinned": false,
+    "commit": "",
+    "tag": ""
+  },
+  "seal": {
+    "contract": 1
+  },
+  "gate": {
+    "tool": "adflow-verify",
+    "version": "1.11.0",
+    "ran_at": "",
+    "exit_code": null
+  },
+  "owner": "sivan"
+}

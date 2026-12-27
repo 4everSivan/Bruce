@@ -240,7 +240,8 @@
       return '<img class="src-chip__logo" src="assets/agent-icons/' + row.logo + '.svg" alt="" />';
     }
     if (row.icon) {
-      return '<img class="src-chip__icon" src="assets/provider-icons/' + row.icon + '.svg" alt="" />';
+      var cls = row.colorIcon ? "src-chip__icon src-chip__icon--color" : "src-chip__icon";
+      return '<img class="' + cls + '" src="assets/provider-icons/' + row.icon + '.svg" alt="" />';
     }
     return '<span class="src-chip__mono">' + (row.mono || row.name.charAt(0)) + "</span>";
   }

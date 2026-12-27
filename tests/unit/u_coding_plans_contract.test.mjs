@@ -44,7 +44,7 @@ test("T56-R1.2: 顶层契约与 16+1 供应商分类口径完整", () => {
   assert.equal(subscriptions.length, 16, "Coding Plan 订阅厂商应为 16 家");
   assert.equal(domesticSubs.length, 7, "国内 Coding Plan 应为 7 家");
   assert.equal(overseasSubs.length, 9, "国外 Coding Plan 应为 9 家");
-  assert.equal(integratedSubs.length, 10, "已接入额度监控的 Coding Plan 应为 10 家");
+  assert.equal(integratedSubs.length, 11, "已接入额度监控的 Coding Plan 应为 11 家");
   assert.equal(balances.length, 1, "余额型厂商首批应为 1 家 (DeepSeek)");
   assert.equal(balances[0].id, "deepseek");
   assert.equal(balances[0].region, "domestic");

@@ -58,9 +58,9 @@ package enum AgentBrandPalette {
                 tileHex: "#FFFFFF", markHex: "#1B1B1B", monogram: "A"
             )
         case "claude-code":
-            // CLI 无桌面 App: 官方 clay 标记 + 奶油底 (与 Claude App 图标同观感)。
+            // C297: 菊花纹图形专供 claude-code Agent (官方 clay 标记 + 奶油底)。
             return AgentBrandAsset(
-                glyphID: "claude", tileHex: "#F2EEE6", markHex: "#D97757", monogram: "C"
+                glyphID: "claudeCode", tileHex: "#F2EEE6", markHex: "#D97757", monogram: "C"
             )
         case "codex":
             return AgentBrandAsset(
@@ -109,8 +109,8 @@ package enum AgentBrandPalette {
 
     /// 顺序即优先级, 与 ModelNormalizer 的品牌判定顺序保持一致。
     private static let modelAssets: [([String], AgentBrandAsset)] = [
-        (["claude", "sonnet", "opus"], AgentBrandAsset(
-            glyphID: "claude", tileHex: "#F2EEE6", markHex: "#D97757", monogram: "C"
+        (["claude", "sonnet", "opus", "haiku", "fable", "mythos", "anthropic"], AgentBrandAsset(
+            glyphID: "claude", tileHex: "#F2EEE6", markHex: "#191919", monogram: "C"
         )),
         (["deepseek"], AgentBrandAsset(
             glyphID: "deepseek", tileHex: "#FFFFFF", markHex: "#4D6BFE", monogram: "D"

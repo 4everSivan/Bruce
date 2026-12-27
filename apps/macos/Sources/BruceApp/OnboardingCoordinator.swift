@@ -76,6 +76,12 @@ final class OnboardingCoordinator: ObservableObject {
         subscriptions.grokBotLogin
     }
 
+    /// T63: Google One AI 活跃邮箱变更时同步到 CollectorRunInputProvider.
+    var onGoogleOneActiveEmailChanged: ((String?) -> Void)? {
+        get { subscriptions.onGoogleOneActiveEmailChanged }
+        set { subscriptions.onGoogleOneActiveEmailChanged = newValue }
+    }
+
     private let scheduler: RefreshScheduler
     private let model: AppModel
     private let runtime: AppRuntime
@@ -529,6 +535,44 @@ final class OnboardingCoordinator: ObservableObject {
 
     func refreshOfficialLocalAvailability() {
         subscriptions.refreshOfficialLocalAvailability()
+    }
+
+    func refreshGoogleOneLocalState() {
+        subscriptions.refreshGoogleOneLocalState()
+    }
+
+    func isGoogleOneActiveAccount(accountID: String) -> Bool {
+        subscriptions.isGoogleOneActiveAccount(accountID: accountID)
+    }
+
+    func collectUnmanagedGoogleOneAccount(completion: @escaping (Bool) -> Void = { _ in }) {
+        subscriptions.collectUnmanagedGoogleOneAccount(completion: completion)
+    }
+
+    func ignoreUnmanagedGoogleOneAccount() {
+        subscriptions.ignoreUnmanagedGoogleOneAccount()
+    }
+
+    func importGoogleOneFromLocalKeychain(completion: @escaping (Bool) -> Void = { _ in }) {
+        subscriptions.importGoogleOneFromLocalKeychain(completion: completion)
+    }
+
+    func importGoogleOneFromPaste(
+        _ rawText: String,
+        completion: @escaping (Bool) -> Void = { _ in }
+    ) {
+        subscriptions.importGoogleOneFromPaste(rawText, completion: completion)
+    }
+
+    func launchGoogleOneAgyLoginInTerminal() {
+        subscriptions.launchGoogleOneAgyLoginInTerminal()
+    }
+
+    func switchGoogleOneAccount(
+        accountID: String,
+        completion: @escaping (Result<String, Error>) -> Void = { _ in }
+    ) {
+        subscriptions.switchGoogleOneAccount(accountID: accountID, completion: completion)
     }
 
     /// 已配置且启用的订阅 provider 列表, 供统一授权摘要展示.

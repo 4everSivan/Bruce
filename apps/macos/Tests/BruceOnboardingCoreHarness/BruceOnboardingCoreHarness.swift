@@ -201,7 +201,11 @@ struct BruceOnboardingCoreHarness {
         try grokBotPollEvaluatorAndRotationContract()
         try grokBotRegistryAndDispatch()
         try accountCredentialPreviewMaskingAndParsing()
-        print("BruceOnboardingCore tests passed: 189")
+        try googleOneUnifiedAndLegacyKeychainDecodeAndUnmanagedDetection()
+        try await googleOneSafeSwitchStashStdinZeroArgvLeakReadbackJetskiAndScopeCleanup()
+        try await googleOneSwitchReadbackFailureAndUsageQueryGateMutex()
+        try googleOneRegistryRotationPreviewAndRedlines()
+        print("BruceOnboardingCore tests passed: 193")
     }
 
     static func launchAtLoginConfigPersistenceRoundTrip() throws {

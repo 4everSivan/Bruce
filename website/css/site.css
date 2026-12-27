@@ -1337,6 +1337,10 @@ button.cta {
   display: block;
 }
 
+.src-chip__icon--color {
+  filter: none;
+}
+
 .src-chip__logo {
   width: 88%;
   height: 88%;

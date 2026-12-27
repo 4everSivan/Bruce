@@ -265,15 +265,22 @@ fn quota_skip_apps(
     items
         .iter()
         .map(|item| {
-            item.as_str().map(str::to_owned).ok_or_else(|| {
-                Diagnostic::new(
-                    "BRIDGE_INVALID_REQUEST",
-                    "protocol",
-                    "context",
-                    "quotaSkipProviders 必须是字符串数组",
-                    false,
-                )
-            })
+            item.as_str()
+                .map(|raw| match raw {
+                    "googleOne" | "google_one" => "google-one".to_owned(),
+                    "grokBot" => "grok-bot".to_owned(),
+                    "opencodeGo" => "opencode-go".to_owned(),
+                    other => other.to_owned(),
+                })
+                .ok_or_else(|| {
+                    Diagnostic::new(
+                        "BRIDGE_INVALID_REQUEST",
+                        "protocol",
+                        "context",
+                        "quotaSkipProviders 必须是字符串数组",
+                        false,
+                    )
+                })
         })
         .collect()
 }

@@ -96,7 +96,8 @@ extension PanelViewModelMapper {
                     windows: svc.windows,
                     lastSuccessText: lastSuccessText(for: svc.service, now: now),
                     lastSuccessAt: lastSuccessDate(for: svc.service),
-                    hasProtectedSnapshot: svc.service.egress?.status == .blocked && svc.service.freshness == "stale"
+                    hasProtectedSnapshot: svc.service.egress?.status == .blocked && svc.service.freshness == "stale",
+                    isActive: svc.service.isCurrent ?? false
                 )
                 // C246: 单账号失败卡; 出口阻断时策略返回 nil, 由出口卡独占提示.
                 let failureIssue = SubscriptionPresentationPolicy.failureIssue(
@@ -151,7 +152,7 @@ extension PanelViewModelMapper {
                         plan: item.service.plan,
                         status: item.service.status,
                         note: item.note,
-                        // T41: 多账号沿用既定行为 (账号子卡仅窗口行), 不展示金额明细。
+                        // T41: 多账号沿用既定行为 (账号子卡仅窗口行), 不展示金额明细; 保留 pool 供双池切换.
                         windows: item.windows.map { row in
                             SubscriptionWindowRow(
                                 label: row.label,
@@ -159,7 +160,8 @@ extension PanelViewModelMapper {
                                 resetText: row.resetText,
                                 ownRow: row.ownRow,
                                 windowMinutes: row.windowMinutes,
-                                amountDetail: nil
+                                amountDetail: nil,
+                                pool: row.pool
                             )
                         },
                         lastSuccessText: lastSuccessText(for: item.service, now: now),
@@ -169,7 +171,8 @@ extension PanelViewModelMapper {
                             providerID: providerID,
                             totalAccountCount: services.count
                         ),
-                        hasProtectedSnapshot: item.service.egress?.status == .blocked && item.service.freshness == "stale"
+                        hasProtectedSnapshot: item.service.egress?.status == .blocked && item.service.freshness == "stale",
+                        isActive: item.service.isCurrent ?? false
                     )
                 }
                 let groupStatus = SubscriptionPresentationPolicy.codexGroupStatus(
@@ -279,6 +282,7 @@ extension PanelViewModelMapper {
         let clamped = min(100, max(0, usedPercent))
         let minutes = object["windowMinutes"]?.intValue
         let resetsAt = object["resetsAt"].flatMap(Self.parseResetDate)
+        let pool = object["pool"]?.stringValue
         return SubscriptionWindowRow(
             label: PanelFormat.windowLabel(rawLabel: label, windowMinutes: minutes),
             usedPercent: clamped,
@@ -289,7 +293,8 @@ extension PanelViewModelMapper {
             ),
             ownRow: object["ownRow"]?.boolValue ?? false,
             windowMinutes: minutes,
-            amountDetail: Self.parseWindowAmountDetail(object["amountDetail"])
+            amountDetail: Self.parseWindowAmountDetail(object["amountDetail"]),
+            pool: pool
         )
     }
 
@@ -329,7 +334,8 @@ extension PanelViewModelMapper {
                 resetText: "已拦截",
                 ownRow: row.ownRow,
                 windowMinutes: row.windowMinutes,
-                amountDetail: row.amountDetail
+                amountDetail: row.amountDetail,
+                pool: row.pool
             )
         }
     }

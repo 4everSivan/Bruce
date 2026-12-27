@@ -32,6 +32,14 @@ struct ProviderBrandBadge: View {
         max(theme.logoMinRadius, size * theme.logoRadiusRatio)
     }
 
+    private var resolvedShapes: [ProviderBrandGlyphShape]? {
+        ProviderBrandGlyph.resolvedShapes(for: providerID, size: size)
+    }
+
+    private var isMulticolor: Bool {
+        resolvedShapes.map(ProviderBrandGlyph.isMulticolor) ?? false
+    }
+
     var body: some View {
         content
             .frame(width: size, height: size)
@@ -46,12 +54,12 @@ struct ProviderBrandBadge: View {
 
     @ViewBuilder
     private var content: some View {
-        if let shapes = ProviderBrandGlyph.resolvedShapes(for: providerID, size: size) {
+        if let shapes = resolvedShapes {
             ZStack {
-                // 图形已按目标尺寸适配; Path 自身即 Shape, 直接按子路径不透明度填充。
+                // 图形已按目标尺寸适配; Path 自身即 Shape, 直接按子路径颜色与不透明度填充。
                 ForEach(Array(shapes.enumerated()), id: \.offset) { _, shape in
                     Path(shape.path)
-                        .fill(glyphColor, style: FillStyle(eoFill: shape.eoFill))
+                        .fill(shape.colorHex.map { Color(hex: $0) } ?? glyphColor, style: FillStyle(eoFill: shape.eoFill))
                         .opacity(shape.opacity)
                 }
             }
@@ -65,7 +73,10 @@ struct ProviderBrandBadge: View {
     private var glyphColor: Color { nothingBrandColor }
 
     private var backgroundColor: Color {
-        nothingBrandColor.opacity(colorScheme == .dark ? 0.16 : 0.12)
+        if isMulticolor {
+            return colorScheme == .dark ? Color.white.opacity(0.09) : Color.black.opacity(0.045)
+        }
+        return nothingBrandColor.opacity(colorScheme == .dark ? 0.16 : 0.12)
     }
 
     /// Nothing 分支深色兜底 + 远端新增供应商动态品牌色回落 (T56, R1.4)。

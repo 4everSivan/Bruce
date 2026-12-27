@@ -15,8 +15,8 @@
       "integratedProviderId": "claude",
       "brandIconId": "claude",
       "brandColor": {
-        "light": "#d97757",
-        "dark": "#d97757"
+        "light": "#191919",
+        "dark": "#EAE6DF"
       },
       "modelMatching": {
         "vendors": ["Anthropic"],
@@ -724,12 +724,13 @@
     },
     {
       "id": "google_ai",
-      "displayName": "Google AI",
+      "displayName": "Google One AI",
       "region": "overseas",
       "currency": "USD",
       "billingKind": "subscription",
-      "integratedProviderId": null,
-      "brandIconId": "gemini",
+      "integratedProviderId": "googleOne",
+      "aliasProviderIds": ["google_one", "google-one"],
+      "brandIconId": "googleOne",
       "brandColor": {
         "light": "#4285f4",
         "dark": "#669df6"
@@ -739,8 +740,12 @@
         "modelPrefixes": ["gemini-"],
         "agentIds": ["antigravity"]
       },
-      "planAliases": {},
-      "quotaRule": "含 Gemini CLI / Antigravity",
+      "planAliases": {
+        "plus": ["plus", "ai_plus", "ai plus", "g1-plus-tier", "google_ai_plus"],
+        "pro": ["pro", "ai_pro", "ai pro", "g1-pro-tier", "standard-tier", "google_ai_pro"],
+        "ultra": ["ultra", "ai_ultra", "ai ultra", "g1-ultra-tier", "helium", "google_ai_ultra"]
+      },
+      "quotaRule": "含 Gemini CLI / Antigravity 双池（5h + 周）",
       "priceSource": "blog.google / creditforstartups（2026）",
       "tiers": [
         {

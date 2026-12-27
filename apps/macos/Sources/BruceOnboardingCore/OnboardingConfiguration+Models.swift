@@ -19,6 +19,8 @@ public enum SubscriptionProviderID: String, Codable, Sendable, CaseIterable {
     case grokBot
     /// Ollama 订阅额度 (T41): API Key 直连 /api/balance + /api/me.
     case ollama
+    /// Google One AI 订阅额度 (T62/T63): Hybrid 双池查额与安全零弹窗钥匙串切号.
+    case googleOne
 }
 
 // MARK: - SubscriptionVerificationStatus

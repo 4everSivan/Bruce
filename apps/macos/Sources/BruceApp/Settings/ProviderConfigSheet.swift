@@ -127,7 +127,7 @@ enum SubscriptionProviderConfigCatalog {
             return .apiKey
         case .claude, .grok:
             return .localCLI
-        case .codex, .grokBot:
+        case .codex, .grokBot, .googleOne:
             return .oauthLogin
         }
     }
@@ -228,7 +228,7 @@ enum SubscriptionProviderConfigCatalog {
                 placeholder: "输入 Ollama API Key",
                 accessibilityLabel: "Ollama API Key"
             )]
-        case .claude, .grok, .codex, .grokBot:
+        case .claude, .grok, .codex, .grokBot, .googleOne:
             return []
         }
     }
@@ -338,7 +338,7 @@ enum SubscriptionProviderConfigCatalog {
             coordinator.importClaudeFromPaste(draft.pasteText, completion: completion)
         case .grok:
             coordinator.importGrokFromPaste(draft.pasteText, completion: completion)
-        case .codex, .grokBot:
+        case .codex, .grokBot, .googleOne:
             completion(false)
         }
     }
@@ -604,6 +604,59 @@ struct AddSubscriptionAccountSheet: View {
                         onOpenPage: { coordinator.reopenCodexLoginPage() },
                         onCancel: { coordinator.cancelCodexLogin() }
                     )
+                }
+            }
+        } else if id == .googleOne {
+            VStack(alignment: .leading, spacing: 11) {
+                HStack(spacing: 8) {
+                    Button("从本机 Antigravity 导入") {
+                        coordinator.importGoogleOneFromLocalKeychain { ok in
+                            if ok { onClose() }
+                        }
+                    }
+                    .fluentButton(.primary)
+                    .disabled(busy)
+
+                    Button("终端 agy login") {
+                        coordinator.launchGoogleOneAgyLoginInTerminal()
+                    }
+                    .fluentButton(.plain)
+                    .disabled(busy)
+                }
+
+                if !model.googleOneAgySupported {
+                    Text("检测到本机 agy CLI 缺少 --no-browser，请升级至 >= 1.5.28 以支持 2.40+ 统一会话")
+                        .font(.system(size: 11))
+                        .foregroundStyle(SettingsDemoTokens.warn)
+                }
+
+                DisclosureGroup(isExpanded: $draft.editing) {
+                    VStack(alignment: .leading, spacing: 8) {
+                        TextEditor(text: $draft.pasteText)
+                            .font(.system(size: 11, design: .monospaced))
+                            .frame(minHeight: 58, maxHeight: 88)
+                            .padding(4)
+                            .background(SettingsDemoTokens.window)
+                            .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
+                            .overlay(
+                                RoundedRectangle(cornerRadius: 6, style: .continuous)
+                                    .strokeBorder(SettingsDemoTokens.separator, lineWidth: 1)
+                            )
+                            .disabled(busy)
+
+                        Button("导入粘贴会话") {
+                            coordinator.importGoogleOneFromPaste(draft.pasteText) { ok in
+                                if ok { onClose() }
+                            }
+                        }
+                        .fluentButton(.plain)
+                        .disabled(busy || draft.pasteText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                    }
+                    .padding(.top, 4)
+                } label: {
+                    Text("粘贴会话 JSON / go-keyring-base64")
+                        .font(.system(size: 12, weight: .medium))
+                        .foregroundStyle(SettingsDemoTokens.text2)
                 }
             }
         } else {
@@ -983,9 +1036,16 @@ struct EditSubscriptionAccountSheet: View {
     }
 
     private var oauthEditFields: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        let authTitle: String = {
+            switch provider {
+            case .codex: return "设备码 OAuth"
+            case .googleOne: return preview.cliSourceSummary ?? "Antigravity 2.40+ 统一会话"
+            default: return "浏览器 PKCE"
+            }
+        }()
+        return VStack(alignment: .leading, spacing: 10) {
             kvCard(rows: [
-                ("授权", provider == .codex ? "设备码 OAuth" : "浏览器 PKCE", false),
+                ("授权", authTitle, false),
                 ("账号", preview.oauthIdentity ?? String(accountID.prefix(8)), true),
             ])
 
@@ -1001,6 +1061,22 @@ struct EditSubscriptionAccountSheet: View {
                         coordinator.loginCodexNewAccount()
                     }
                     .fluentButton(isWarn ? .primary : .plain)
+                    .disabled(busy)
+                }
+            } else if provider == .googleOne {
+                HStack(spacing: 8) {
+                    Button("从本机重新导入") {
+                        coordinator.importGoogleOneFromLocalKeychain { ok in
+                            if ok { onClose() }
+                        }
+                    }
+                    .fluentButton(isWarn ? .primary : .plain)
+                    .disabled(busy)
+
+                    Button("终端 agy login") {
+                        coordinator.launchGoogleOneAgyLoginInTerminal()
+                    }
+                    .fluentButton(.plain)
                     .disabled(busy)
                 }
             } else {

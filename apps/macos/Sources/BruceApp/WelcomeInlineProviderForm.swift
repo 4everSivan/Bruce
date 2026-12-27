@@ -273,6 +273,22 @@ struct WelcomeInlineProviderForm: View {
                     )
                 }
             }
+        } else if provider == .googleOne {
+            VStack(alignment: .leading, spacing: 10) {
+                Button("从本机 Antigravity 导入") {
+                    coordinator.importGoogleOneFromLocalKeychain { success in
+                        if success { onConnected(.googleOne) }
+                    }
+                }
+                .fluentButton(.primary)
+                .disabled(busy)
+
+                Button("终端 agy login --no-browser") {
+                    coordinator.launchGoogleOneAgyLoginInTerminal()
+                }
+                .fluentButton(.plain)
+                .disabled(busy)
+            }
         } else {
             VStack(alignment: .leading, spacing: 10) {
                 Button("浏览器登录") {

@@ -37,6 +37,8 @@ public enum SubscriptionCredentialAccount {
     public static let grokBotAccount = "grok-bot:account"
     /// Ollama 旧/单条 API Key 槽 (T41; 运行时走多账号裸 key 库)
     public static let ollamaAPIKey = "ollama:api-key"
+    /// Google One AI 多账号凭据槽 (T63 / design/02 规则 22)
+    public static let googleOneAccount = "google-one:account"
 }
 
 /// Codex 旧 Keychain 键别名 (旧键只供迁移读取; 其余 v2 键直接经 CodexCredentialKeys 引用).

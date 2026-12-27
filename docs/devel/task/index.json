@@ -247,6 +247,14 @@
       "tasks": [
         "T61"
       ]
+    },
+    "M32-GoogleOneAI订阅额度与账号切换": {
+      "status": "pending",
+      "tasks": [
+        "T62",
+        "T63",
+        "T64"
+      ]
     }
   },
   "topics": {
@@ -263,7 +271,9 @@
       "design_doc": "docs/devel/design/02-订阅额度与凭据安全存储.md",
       "tasks": [
         "T41",
-        "T42"
+        "T42",
+        "T62",
+        "T63"
       ]
     },
     "AgentAnalytics": {
@@ -333,7 +343,8 @@
         "T53",
         "T54",
         "T55",
-        "T60"
+        "T60",
+        "T64"
       ]
     },
     "TokenUsage": {
@@ -635,6 +646,40 @@
       "topic": "FirstLaunchWelcome",
       "milestone": "M31-首次启动欢迎与引导向导重构",
       "depends_on": []
+    },
+    "T62": {
+      "status": "in_progress",
+      "title": "Google One AI 共享采集层、Hybrid 查额引擎与四色图标基座",
+      "version": "0.21.0",
+      "branch": "feat/T62-google-one-ai-collector-and-assets",
+      "file": "docs/devel/task/T62.json",
+      "topic": "SubscriptionQuota",
+      "milestone": "M32-GoogleOneAI订阅额度与账号切换",
+      "depends_on": []
+    },
+    "T63": {
+      "status": "pending",
+      "title": "macOS Google One AI 账号管理、安全零弹窗钥匙串切号与设置中心 S2",
+      "version": "0.21.0",
+      "branch": "feat/T63-macos-google-one-auth-and-switch",
+      "file": "docs/devel/task/T63.json",
+      "topic": "SubscriptionQuota",
+      "milestone": "M32-GoogleOneAI订阅额度与账号切换",
+      "depends_on": [
+        "T62"
+      ]
+    },
+    "T64": {
+      "status": "pending",
+      "title": "macOS 仪表盘 D2-B 同行切池、SW-A 行尾切号与全局 5h 优先/单行三账号收起态",
+      "version": "0.21.0",
+      "branch": "feat/T64-macos-dashboard-d2b-swa-and-3col-digest",
+      "file": "docs/devel/task/T64.json",
+      "topic": "MenuBarIndicator",
+      "milestone": "M32-GoogleOneAI订阅额度与账号切换",
+      "depends_on": [
+        "T63"
+      ]
     }
   }
 }

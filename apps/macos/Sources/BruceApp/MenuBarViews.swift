@@ -467,7 +467,10 @@ struct MenuBarDashboardView: View {
                         onReorderProviders: { order in
                             coordinator.setSubscriptionProviderOrder(order)
                         },
-                        hostWindow: hostWindow
+                        hostWindow: hostWindow,
+                        activeAccountIDs: dashboardActiveAccountIDs,
+                        switchingAccountIDs: dashboardSwitchingAccountIDs,
+                        onSwitchAccount: handleDashboardAccountSwitch
                     )
                 }
             } else if let empty = panel.subscriptionEmpty {
@@ -532,7 +535,10 @@ struct MenuBarDashboardView: View {
                     onReorderProviders: { order in
                         coordinator.setSubscriptionProviderOrder(order)
                     },
-                    hostWindow: hostWindow
+                    hostWindow: hostWindow,
+                    activeAccountIDs: dashboardActiveAccountIDs,
+                    switchingAccountIDs: dashboardSwitchingAccountIDs,
+                    onSwitchAccount: handleDashboardAccountSwitch
                 )
             }
         } else if let hourly = panel.hourly {
@@ -784,7 +790,10 @@ struct MenuBarDashboardView: View {
                         },
                         hostWindow: hostWindow,
                         isOuterReorderActive: isFloatingPreview || stackReorderEngine.phase != .idle,
-                        todayActivity: model.subscriptionTodayActivity
+                        todayActivity: model.subscriptionTodayActivity,
+                        activeAccountIDs: dashboardActiveAccountIDs,
+                        switchingAccountIDs: dashboardSwitchingAccountIDs,
+                        onSwitchAccount: handleDashboardAccountSwitch
                     )
                 }
             } else if let empty = panel.subscriptionEmpty {
@@ -872,6 +881,42 @@ struct MenuBarDashboardView: View {
             )
         }
         return controls
+    }
+
+    /// T64: 仪表盘订阅卡活跃账号 ID 映射 (Google One AI 首位活跃与 5pt 绿点标识).
+    private var dashboardActiveAccountIDs: [String: String] {
+        guard let email = model.googleOneActiveEmail, !email.isEmpty else {
+            return [:]
+        }
+        return [
+            SubscriptionProviderID.googleOne.rawValue:
+                ProviderAccountIDGenerator.googleOneAccountID(email: email),
+        ]
+    }
+
+    /// T64: 仪表盘订阅卡切换进行中账号 ID 映射.
+    private var dashboardSwitchingAccountIDs: [String: String] {
+        guard let id = model.googleOneSwitchingAccountID, !id.isEmpty else {
+            return [:]
+        }
+        return [SubscriptionProviderID.googleOne.rawValue: id]
+    }
+
+    /// T64 SW-A: 看板展开态行尾 ⇄ 安全切号，完成后复用 C287 底部操作栏居中反馈胶囊提示.
+    private func handleDashboardAccountSwitch(
+        provider: SubscriptionProviderID,
+        accountID: String
+    ) {
+        guard provider == .googleOne else { return }
+        coordinator.switchGoogleOneAccount(accountID: accountID) { result in
+            switch result {
+            case .success(let shortName):
+                model.postDashboardToast("已切换至 \(shortName)", tone: .ok)
+            case .failure(let error):
+                let detail = (error as? GoogleOneSwitchError)?.description ?? "切换失败"
+                model.postDashboardToast(detail, tone: .danger)
+            }
+        }
     }
 
     // MARK: 底栏

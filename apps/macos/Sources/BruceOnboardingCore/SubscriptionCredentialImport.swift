@@ -54,6 +54,7 @@ extension SubscriptionProviderID {
         case .cline: return "Cline"
         case .grokBot: return "Grok Bot"
         case .ollama: return "Ollama"
+        case .googleOne: return "Google One AI"
         }
     }
 

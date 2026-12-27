@@ -142,13 +142,15 @@ package struct CredentialUpdateCoordinator: Sendable {
         )
     }
 
-    /// 将 Collector 侧 provider 标识 (如 `grok-bot`) 归一为 `SubscriptionProviderID`.
+    /// 将 Collector 侧 provider 标识 (如 `grok-bot` / `google-one`) 归一为 `SubscriptionProviderID`.
     package static func providerID(for rawProvider: String) -> SubscriptionProviderID? {
         switch rawProvider {
         case "grok-bot":
             return .grokBot
         case "opencode-go":
             return .opencodeGo
+        case "google-one", "google_one":
+            return .googleOne
         default:
             return SubscriptionProviderID(rawValue: rawProvider)
         }

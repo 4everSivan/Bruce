@@ -36,7 +36,11 @@
     { "prefix": "step", "provider": "stepfun" },
     { "prefix": "cline", "provider": "cline" },
     { "prefix": "jev", "provider": "jev" },
-    { "prefix": "ollama", "provider": "ollama" }
+    { "prefix": "ollama", "provider": "ollama" },
+    { "prefix": "googleOne", "provider": "googleOne" },
+    { "prefix": "googleone", "provider": "googleOne" },
+    { "prefix": "google_one", "provider": "googleOne" },
+    { "prefix": "google-one", "provider": "googleOne" }
   ],
   "providerDisplayNames": {
     "codex": "ChatGPT",
@@ -51,7 +55,8 @@
     "jev": "Jev",
     "cline": "Cline",
     "grokBot": "Grok Bot",
-    "ollama": "Ollama"
+    "ollama": "Ollama",
+    "googleOne": "Google One AI"
   },
   "statusLabels": {
     "ok": "正常",

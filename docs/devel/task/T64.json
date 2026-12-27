@@ -1,0 +1,170 @@
+{
+  "$schema": "adflow-task-card-v1",
+  "id": "T64",
+  "title": "macOS 仪表盘 D2-B 同行切池、SW-A 行尾切号与全局 5h 优先/单行三账号收起态",
+  "version": "0.21.0",
+  "created": "2026-12-26",
+  "milestone": "M32-GoogleOneAI订阅额度与账号切换",
+  "status": "pending",
+  "branch": "feat/T64-macos-dashboard-d2b-swa-and-3col-digest",
+  "depends_on": [
+    "T63"
+  ],
+  "handoff": {
+    "tested": {
+      "snapshot": "0054c4773086428892778663f05707849fe56d25cf005e6866d47c4e5dcdbbdb",
+      "run_id": "local-20261227-001847",
+      "checks": "1854d9b1a49caa83c80b725018dc9b97207dcb9cf17e6c58ccc9215ab6c1b362",
+      "head": "30a164668955c5810a14299a560826a0b215ca28"
+    },
+    "next_action": "T64 代码与全量自动化测试已在当前分支就绪；待用户对 C297/T62/T63/T64 统一验收确认并在 T63 completed 后顺序领取收口 T64",
+    "blockers": [],
+    "unverified": [
+      "macOS 真机 Bruce.app 四套主题 × 深/浅色仪表盘目视检查（D2-B 同行切池、刷新滑出动画、SW-A 行尾 ⇄ 切号、C287 底部居中反馈胶囊与单行三账号收起态等高；尚未执行 build-test-app.sh --universal --install 打包目检）",
+      "Windows 端看板 D2-B / SW-A 与三账号收起态策略对齐（按已批准范围延后至 TD-023）"
+    ],
+    "ruled_out": [
+      "四套主题引入视图层主题名分支 — NativeLifecycleHarnessTests 38/38 零主题名分支守卫与 DashboardGlassSurfaceHarnessTests 全绿",
+      "多账号收起态策略回归 — PanelViewModelHarnessTests 78/78 覆盖 digestLimit=3、活跃置顶不被裁切、5h 未满优先 5h / 用完或周限 100% 切周限与双池摘要过滤"
+    ],
+    "pending_decisions": [
+      "用户确认是否先真机打包验收，或直接对 C297/T62/T63/T64 批量验收并授权收口合入"
+    ],
+    "checkpoint": {
+      "branch": "feat/T64-macos-dashboard-d2b-swa-and-3col-digest",
+      "head": "30a164668955c5810a14299a560826a0b215ca28",
+      "snapshot": "0054c4773086428892778663f05707849fe56d25cf005e6866d47c4e5dcdbbdb"
+    }
+  },
+  "target": {
+    "module": "macOS BruceAppCore 订阅卡策略与视图模型 / macOS BruceApp 仪表盘订阅段视图与 C287 底部反馈胶囊联动",
+    "design_doc": "docs/devel/design/03-菜单栏状态与多风格原生渲染.md",
+    "design_topic": "MenuBarIndicator",
+    "design_version": {
+      "commit": "c699f79f53f85100b58ac29877bfc37ce73ae0b3",
+      "date": "2026-12-26"
+    }
+  },
+  "implements": [
+    "design/03 规则 32"
+  ],
+  "related": [
+    {
+      "id": "C283",
+      "reason": "提供三列紧凑单行 ThreeColumns 与悬停折叠刷新按钮规范"
+    },
+    {
+      "id": "C287",
+      "reason": "提供底部操作栏居中悬浮反馈胶囊 DashboardFloatingToastPill"
+    },
+    {
+      "id": "C295",
+      "reason": "纵向级联收起态三信号活跃 Top-2 与双层防冲突拖拽引擎"
+    }
+  ],
+  "goal": "按已确认原型在 macOS 仪表盘落地 Google One AI D2-B 同行图标切池、SW-A 展开态行尾切号（复用 C287 底部操作栏居中反馈胶囊）以及全局多账号收起态升级（5h 优先用完切周限、活跃账号置顶、最多单行 3 账号对齐 C283 三列规范）。",
+  "why": "双池模型额度需在不破坏订阅段等高的前提下清晰切换，多账号收起态需与 5h/周/月单行三列版式保持视觉统一并消除悬停/展开抖动，同时提供克制防误触的看板内切号体验。",
+  "not_doing": [
+    "不实现顶栏 ⇄ 弹层切号（SW-B）或收起格点击微确认（SW-C）",
+    "不添加 Argon 第 3 额度池或冗余卡片说明文案",
+    "不改造 Windows 端看板视图与策略（登记 TD-023），保持 Windows 对拍契约零破坏"
+  ],
+  "shared": {
+    "uses": [
+      {
+        "interface": "SubscriptionProviderID.googleOne、GoogleOneAccountSwitchService 与活跃邮箱状态",
+        "from": "T63"
+      },
+      {
+        "interface": "Bridge 双池 QuotaWindow（pool=gemini|third_party）与四色 google_one 徽章",
+        "from": "T62"
+      }
+    ],
+    "provides": [
+      {
+        "interface": "全局 SubscriptionCardPolicy.accountDigest（digestLimit=3、5h 优先、活跃置顶）与仪表盘 D2-B / SW-A 完整交互闭环",
+        "to": "M32 终验收"
+      }
+    ]
+  },
+  "prototype": "local/claude-icon-google-one-demo.html",
+  "decisions": [
+    {
+      "decision": "Google One AI 仪表盘采用 D2-B：仅 2 池（✦ Gemini / A\\ Claude & GPT）与标题同行锁高 16pt；未悬停时刷新按钮宽 0pt 使切换器贴最右缘，悬停后在最右侧动画滑出并将切换器平滑左推，展开/切池零抖动",
+      "date": "2026-12-26"
+    },
+    {
+      "decision": "仪表盘切号采用 SW-A（展开态非活跃行尾 ⇄），首项恒为当前活跃账号；切号完成复用 C287 DashboardFloatingToastPill 在底部操作栏正中提示",
+      "date": "2026-12-26"
+    },
+    {
+      "decision": "全局多账号收起态统一为「5h 未用完优先 5h，用完或周限 100% 切周限」且单行最多 3 个账号（对齐 C283 三列单行窗口规范），超出 3 个仅展开可见",
+      "date": "2026-12-26"
+    }
+  ],
+  "tasks": [
+    {
+      "id": "T64-1",
+      "title": "全局多账号收起态策略升级（5h 优先 + 最多单行 3 账号 + 活跃置顶）",
+      "capability": "SubscriptionCardPolicy 将 digestLimit 由 4 收敛至 3，活跃账号恒定排第 1 位不被裁切；摘要窗口裁决升级为「周限 100% 优先显周限，否则 5h < 100% 优先显 5h，5h == 100% 切周限（无 5h/周组合退回峰值窗口）」，全局应用于所有多账号服务；补全 PanelViewModelHarness 策略边界单测。",
+      "done": true
+    },
+    {
+      "id": "T64-2",
+      "title": "仪表盘 Google One AI D2-B 同行图标切池与三账号单行紧凑排版",
+      "capability": "SubscriptionMapping 与 SubscriptionProviderSection 承载双池（Gemini / Claude & GPT）与活跃账号状态；SubscriptionProviderSectionView 顶栏在 Google One AI 右侧同行渲染 16pt 锁高 [✦ | A\\] 图标切换器（未悬停刷新按钮收 0pt 使切换器贴最右缘，悬停/刷新中在最右侧 0.16s 滑出左推切换器，展开与切池原地更新零抖动）；多账号收起态 2 账号走 2 列 20 段、3+ 账号复用 C283 ThreeColumns 排 1 行 3 列 13 段（严格与单账号等高），多出账号仅展开可见。",
+      "done": true
+    },
+    {
+      "id": "T64-3",
+      "title": "SW-A 展开态行尾切号与 C287 底部居中反馈闭环",
+      "capability": "支持切号服务的多账号展开态首位活跃账号标 5pt 绿点、非活跃账号行尾呈现极简 ⇄ 按钮（登记拖拽排除区、点击旋转反馈并调用 T63 安全切号服务），切换完成后新活跃账号自动置顶并复用 C287 DashboardFloatingToastPill 在底部操作栏正中轻提示；同步四主题×深浅色与 C295 今日活跃联动并完成全量 verify-local 验收。",
+      "done": true
+    }
+  ],
+  "acceptance": {
+    "result": null,
+    "run_id": "local-20261227-001847",
+    "user_quote": "",
+    "signoff": "",
+    "signoff_run_id": "",
+    "checks": [
+      {
+        "rule": "design/03 规则 32",
+        "item": "全局多账号收起态 5h 优先、活跃置顶与单行最多 3 账号",
+        "true_if": "PanelViewModelHarness 断言 digestLimit == 3、活跃账号恒定在第 1 位不被 3 账号上限裁掉、5h < 100% 时即使周限更高也优先显示 5h、5h == 100% 或周限 == 100% 切周限、无 5h 窗口退回峰值；3+ 账号收起态走 ThreeColumns 单行三列（13 段）与单账号严格等高，第 4 个及以后账号仅展开可见",
+        "false_if": "仍保留 4 格折行、活跃账号不在首位、5h 未满时错误显示周限或 3 账号收起态比单账号高",
+        "evidence": "SubscriptionCardPolicy.swift 将 digestLimit 收敛为 3、活跃账号恒置第 1 位不被裁切，digestWindow 采用「周限 >= 100% 显周限 → 5h < 100% 优先 5h → 5h >= 100% 切周限 → 退回峰值」全局规则；SubscriptionCardPolicyCases.swift（PanelViewModelHarnessTests 78/78）覆盖上述全边界及多池摘要过滤；SubscriptionProviderSectionView.swift 2 账号走 TwoColumns 20 段、3+ 账号走 ThreeColumns 13 段严格单行等高，第 4 个及以后仅展开可见。",
+        "result": true
+      },
+      {
+        "rule": "design/03 规则 32",
+        "item": "Google One AI D2-B 同行切池、刷新滑出与 SW-A 行尾切号 + C287 底部反馈",
+        "true_if": "Google One AI 顶栏右侧同行呈现 [✦ | A\\] 图标切池（16pt 高、无第 3 池、与兄弟段等高），未悬停时刷新按钮宽 0 使切换器贴最右缘，悬停时刷新按钮在最右侧动画滑出左推切换器且展开/切池零抖动；多账号展开态首位活跃账号亮绿点、非活跃账号行尾呈 ⇄ 并排除拖拽冲突，切号完成后置顶并经 C287 DashboardFloatingToastPill 在底部操作栏正中提示",
+        "false_if": "出现高度偏差、未悬停右侧留空、展开/切池抖动、切号提示遮挡卡片或未复用 C287 底部居中胶囊",
+        "evidence": "PanelModels.swift、SubscriptionMapping.swift、SubscriptionProviderSectionView.swift、SubscriptionCard.swift 与 MenuBarViews.swift 实现完整 D2-B + SW-A 交互：Google One AI 顶栏同行 16pt 锁高 [✦ | A\\] 双池图标切换器，未悬停刷新按钮折叠为 0pt 宽 + 0pt 间距使切换器贴最右缘，悬停/刷新中 0.16s easeOut 滑出并平滑左推切换器且展开/切池零抖动；多账号展开态首位活跃账号标 5pt 绿点、非活跃账号行尾 ⇄ 按钮注册拖拽排除区，切号调用 T63 服务后置顶并复用 C287 DashboardFloatingToastPill 在底部操作栏正中轻提示。",
+        "result": true
+      },
+      {
+        "item": "全量自动化验证与四主题零分支守卫",
+        "true_if": "zsh scripts/verify-local.sh 退出码为 0，含 PanelViewModelHarnessTests、NativeLifecycleHarnessTests 与 DashboardGlassSurfaceHarnessTests 全绿，视图层无主题名分支",
+        "false_if": "任一构建、Harness 测试或零主题分支守卫失败",
+        "evidence": "2026-12-27 00:18 在提交 30a16466 执行 zsh scripts/verify-local.sh 退出码 0（末行「Bruce 本地验证全部通过」）：PanelViewModelHarnessTests 78/78、NativeLifecycleHarnessTests 38/38（含四主题视图层零主题名分支守卫）、DashboardGlassSurfaceHarnessTests 全绿，全部 21 个 macOS XCTest Harness、Rust workspace/clippy、顶层 Node 契约 44/44 与 Windows frontend.test.mjs 142/142 全绿。",
+        "result": true
+      }
+    ]
+  },
+  "sync": {
+    "commit": "",
+    "tag": ""
+  },
+  "seal": {
+    "contract": 1
+  },
+  "gate": {
+    "tool": "adflow-verify",
+    "version": "1.11.0",
+    "ran_at": "",
+    "exit_code": null
+  }
+}

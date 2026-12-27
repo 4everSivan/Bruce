@@ -89,8 +89,8 @@
       vendor: "Anthropic",
       color: "#D97757",
       tile: "#F2EEE6",
-      mark: "#D97757",
-      glyph: "claude",
+      mark: "#191919",
+      glyph: "anthropic",
       usdPerM: 0.2793,
       channels: [
         { raw: "claude-sonnet-4-6-20260219", agentId: "claude-code", ratio: 0.7521 },
@@ -132,8 +132,8 @@
       vendor: "Anthropic",
       color: "#B45309",
       tile: "#F2EEE6",
-      mark: "#B45309",
-      glyph: "claude",
+      mark: "#191919",
+      glyph: "anthropic",
       usdPerM: 0.3195,
       channels: [{ raw: "claude-opus-4-6", agentId: "claude-code", ratio: 1.0 }],
     },
@@ -162,6 +162,8 @@
   };
 
   var GLYPHS = {
+    anthropic:
+      '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M17.3041 3.541h-3.6718l6.696 16.918H24Zm-10.6082 0L0 20.459h3.7442l1.3693-3.5527h7.0052l1.3693 3.5528h3.7442L10.5363 3.5409Zm-.3712 10.2232 2.2914-5.9456 2.2914 5.9456Z" fill="currentColor"/></svg>',
     claude:
       '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.2l1.1 6.7 5.3-4.3-3.5 5.9 6.8-.9-6 3.1 6 3.1-6.8-.9 3.5 5.9-5.3-4.3L12 21.8l-1.1-6.7-5.3 4.3 3.5-5.9-6.8.9 6-3.1-6-3.1 6.8.9-3.5-5.9 5.3 4.3L12 2.2z" fill="currentColor"/></svg>',
     codex:
