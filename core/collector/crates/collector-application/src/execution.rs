@@ -89,6 +89,13 @@ pub(crate) fn execute_quota_accounts(
     // (build_account_plan / build_codex_account_plans 均由 map 键生成), 且每轮只执行一次,
     // 不再叠加永不阻塞的账号许可与两层永不合并的 single-flight。
     let worker_count = context.limits.account_tasks.min(plans.len());
+    // 只有一个明确活跃的账号时，其他显式非活跃账号才是正常待用状态。
+    // 无法确定当前登录时仍走原有身份核验和故障提示。
+    let has_active_agy = plans
+        .iter()
+        .filter(|plan| agy_activity(plan) == Some(true))
+        .count()
+        == 1;
     let next = Arc::new(AtomicUsize::new(0));
     let egress_cache = ProbeCache::default();
     let results = Arc::new(Mutex::new(
@@ -105,7 +112,7 @@ pub(crate) fn execute_quota_accounts(
                 if index >= plans.len() {
                     break;
                 }
-                let result = execute_one(context, &plans[index], egress_cache);
+                let result = execute_one(context, &plans[index], egress_cache, has_active_agy);
                 results.lock().expect("quota result mutex poisoned")[index] = Some(result);
             });
         }
@@ -134,10 +141,18 @@ pub(crate) fn execute_quota_accounts(
     output
 }
 
+fn agy_activity(plan: &AccountPlan) -> Option<bool> {
+    if plan.service.app != "google-one" {
+        return None;
+    }
+    plan.credential.as_ref()?.get("is_active")?.as_bool()
+}
+
 fn execute_one(
     context: &RunContext<'_>,
     plan: &AccountPlan,
     egress_cache: &ProbeCache,
+    has_active_agy: bool,
 ) -> ServiceExecution {
     let mut diagnostics = Vec::new();
     let service = service_template(&plan.service, &context.captured_at);
@@ -147,6 +162,21 @@ fn execute_one(
         diagnostics.push(diagnostic.clone());
         return ServiceExecution {
             service: failed_service(service, &diagnostic),
+            diagnostics,
+            credential_updates: Vec::new(),
+            credential_challenges: Vec::new(),
+        };
+    }
+    if has_active_agy && agy_activity(plan) == Some(false) {
+        // 保留账号行供切换，不做出口探测或查额。只有同 ID 的旧快照能提供采集时间。
+        let mut service = service;
+        service["status"] = Value::from("empty");
+        service["freshness"] = Value::from("unavailable");
+        if let Some(object) = service.as_object_mut() {
+            object.remove("capturedAt");
+        }
+        return ServiceExecution {
+            service,
             diagnostics,
             credential_updates: Vec::new(),
             credential_challenges: Vec::new(),

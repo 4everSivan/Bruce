@@ -198,6 +198,7 @@ struct RefreshSchedulerHarness {
         try backoffIntentPreservesScope()
         print("Refresh scheduler: merger preserves non-target services/agents/cost")
         try mergerPreservesNonTargetServicesAgentsAndCost()
+        try mergerRetainsIdleGoogleOneHistory()
         print("Refresh scheduler: merger target success fresh")
         try mergerTargetSuccessMarkedFresh()
         print("Refresh scheduler: merger target failure stale")

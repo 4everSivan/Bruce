@@ -734,4 +734,22 @@ fn google_one_respects_egress_and_never_uses_private_http() {
     assert_eq!(service["egress"]["status"], "allowed");
     assert_eq!(service["status"], "error");
     assert!(service["note"].as_str().unwrap().contains("未确认"));
+
+    // 唯一活跃账号的出口被阻断时仍必须保留真实错误。旧账号不进入探测或查额。
+    blocked_req
+        .credentials
+        .get_mut("googleOneQuotaAccounts")
+        .unwrap()["acct2"] = json!({"display_name":"Google One AI · active","is_active":true});
+    let switched = collect_agent_usage_with_dependencies(&blocked_req, &blocked_http).unwrap();
+    let rows = switched.artifact["services"].as_array().unwrap();
+    let idle = rows.iter().find(|s| s["id"] == "google_one_acct1").unwrap();
+    assert_eq!(idle["status"], "empty");
+    assert_eq!(idle["freshness"], "unavailable");
+    assert_eq!(idle["isCurrent"], false);
+    assert!(idle.get("capturedAt").is_none() && idle.get("egress").is_none());
+    assert!(idle["failureKind"].is_null() && idle["note"] == "");
+    let active = rows.iter().find(|s| s["id"] == "google_one_acct2").unwrap();
+    assert_eq!(active["egress"]["status"], "blocked");
+    assert_eq!(active["status"], "error");
+    assert_eq!(blocked_http.quota_calls.load(Ordering::Acquire), 0);
 }

@@ -1,0 +1,139 @@
+{
+  "$schema": "adflow-change-card-v1",
+  "id": "C300",
+  "title": "修复 AGY 切号后未激活账号误报重新导入",
+  "version": "0.21.0",
+  "created": "2026-12-27",
+  "type": "BugFix",
+  "status": "in_progress",
+  "branch": "fix/agy-inactive-quota-history",
+  "is_hotfix": false,
+  "handoff": {
+    "tested": {
+      "snapshot": "dcae199d56fcfc0d68a66311a5c862af117fc1fedab4a0dc2ba097360f991b2d",
+      "run_id": "local-20261227-210733",
+      "checks": "e0a16c414bd59e99858203e31eff6b6639caa34e1e14800c5a64c4811c3535da",
+      "head": "87721a7258bb1076b8debea154493382f7be6fa9"
+    },
+    "next_action": "使用 C300 Preview 刷新 Google One，再人工复核双账号往返切换。保留 C299 未验收状态，正式确认后同步设计规则 22。",
+    "blockers": [],
+    "unverified": [
+      "未在真实双账号环境切换并目检看板。"
+    ],
+    "ruled_out": [
+      "旧版本在模拟环境稳定复现，原因是未激活也被作为凭据错误；新版本三轮各仅一次 usage，错号时零次。"
+    ],
+    "pending_decisions": [],
+    "checkpoint": {
+      "branch": "fix/agy-inactive-quota-history",
+      "head": "87721a7258bb1076b8debea154493382f7be6fa9",
+      "snapshot": "dcae199d56fcfc0d68a66311a5c862af117fc1fedab4a0dc2ba097360f991b2d"
+    }
+  },
+  "target": {
+    "module": "Collector 账号调度、额度快照合并与 macOS 看板状态",
+    "design_doc": "docs/devel/design/02-订阅额度与凭据安全存储.md",
+    "design_topic": "SubscriptionQuota",
+    "design_version": {
+      "commit": "87721a7258bb1076b8debea154493382f7be6fa9",
+      "date": "2026-12-27"
+    }
+  },
+  "implements": [
+    "design/02 规则 22"
+  ],
+  "related": [
+    {
+      "id": "C299",
+      "reason": "手动切号后旧账号转为非活跃"
+    }
+  ],
+  "why": "正常切换不应要求重新导入旧账号，也不能把历史额度当作实时额度。",
+  "not_doing": [
+    "不改前端布局、切换与登录，不访问外部凭据，不自动切换查额，不代验收 C299"
+  ],
+  "symptom": {
+    "description": "非活跃账号同时显示上次成功时间和要求重新导入的橙色错误。",
+    "source": "2026-12-27 用户切号后看板截图"
+  },
+  "reproduce": {
+    "steps": [
+      "已收录两个账号，成功查询 A 后切换至 B 并刷新额度"
+    ],
+    "actual": "A 仍显示上次成功 20:57，出现未确认登录的橙色提示",
+    "expected": "保留 A 的历史额度和成功时间，B 单独刷新，A 不触发失败提示"
+  },
+  "root_cause": {
+    "cause": "已明确非活跃的账号也进入查询，和身份核对失败共用凭据错误。",
+    "confirmed_by": "GoogleOneProvider::query 对 is_active=false 返回 PROVIDER_INACTIVE_ACCOUNT，快照回填保留错误状态。"
+  },
+  "changes": [
+    {
+      "scope": "额度刷新与显示",
+      "before": "非活跃账号产生凭据错误",
+      "after": "存在唯一活跃账号时跳过明确非活跃的账号，仅保留同账号历史；无历史保留空行。身份不明仍报错。",
+      "impact": "Google One 多账号订阅看板和定向刷新"
+    }
+  ],
+  "design": {
+    "modified": true,
+    "rule_diff": {
+      "before": "规则 22 非活跃和查询途中换号均按凭据错误处理",
+      "after": "已知非活跃不参与调度，保留历史且不计失败；身份未知或核对失败保留原防护"
+    }
+  },
+  "regression_test": "Rust 采集与快照合并验证非活跃跳过和同 ID 历史，Swift 映射验证成功时间和告警边界",
+  "verification": {
+    "result": null,
+    "run_id": "local-20261227-210733",
+    "user_quote": "",
+    "signoff": "",
+    "signoff_run_id": "",
+    "checks": [
+      {
+        "item": "全量测试",
+        "true_if": "全部通过，退出码为 0，含本卡的回归测试",
+        "false_if": "存在任何测试失败、报错或缺少本卡的回归测试",
+        "evidence": "使用离线缓存执行 zsh scripts/verify-local.sh，退出码 0。Rust、21 个 Swift Harness 与 44 项顶层 Node 回归全部通过。见 local/C300-verify.log。",
+        "result": true
+      },
+      {
+        "item": "未激活账号",
+        "true_if": "唯一活跃时跳过其他明确非活跃账号，不触发查询和错误，保留同账号历史或空行",
+        "false_if": "复用别人的额度、误报凭据或凭空生成成功时间",
+        "evidence": "上一版 Collector 配合模拟 CLI 三轮 A→B→A 均误报 credential。新版 arm64 Collector 三轮均为 success，每轮只查一次活跃账号。Rust 全量、Swift 定向合并及面板回归验证旧账号历史和成功时间保留、空历史不借数。见 local/C300-before.log、local/C300-after.log 和 local/C300-rust.log。",
+        "result": true
+      },
+      {
+        "item": "真实异常",
+        "true_if": "无明确活跃身份、查询中换号及活跃账号失败保留错误",
+        "false_if": "把真实异常按正常未激活展示",
+        "evidence": "模拟 CLI 报告其他账号时，当前账号保留错误，usage 零调用。Rust 回归覆盖身份未知、查询中换号和出口阻断，面板回归覆盖活跃账号失败。见 local/C300-mismatch.log 和 local/C300-verify.log。",
+        "result": true
+      },
+      {
+        "item": "真机切换",
+        "true_if": "两账号切换后刷新，未激活行保留上次成功，激活行展示最新数据",
+        "false_if": "未验证或仍提示重新导入",
+        "evidence": "已用模拟账号复现旧版并对照修复版，未操作真实账号或已安装的客户端。",
+        "result": false,
+        "gap": "未在真实双账号环境切换并目检看板。"
+      }
+    ]
+  },
+  "sync": {
+    "design_pinned": false,
+    "commit": "",
+    "tag": ""
+  },
+  "seal": {
+    "contract": 1
+  },
+  "gate": {
+    "tool": "adflow-verify",
+    "version": "1.11.0",
+    "ran_at": "",
+    "exit_code": null
+  },
+  "owner": "codex"
+}

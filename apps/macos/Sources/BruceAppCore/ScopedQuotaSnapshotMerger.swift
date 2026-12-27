@@ -173,18 +173,20 @@ struct ScopedQuotaSnapshotMerger: Sendable {
     ) -> JSONValue {
         guard case .object(var service) = round else { return round }
         let status = service["status"]?.stringIdValue
-        if status == "ok" || status == "empty" {
+        let idleGoogleOne = status == "empty" && providerOfService(round) == .googleOne
+            && service["isCurrent"] == .boolean(false)
+        if status == "ok" || (status == "empty" && !idleGoogleOne) {
             if service["freshness"] == nil {
                 service["freshness"] = .string("fresh")
             }
             return .object(service)
         }
-        // 失败: 有合格旧成功数据 -> stale 并复制展示字段; 否则 unavailable.
-        applyFailureState(&service, previous: previous)
+        // 真实失败与未激活账号都只保留同 ID 的旧展示字段，不覆盖本轮状态。
+        applyHistory(&service, previous: previous)
         return .object(service)
     }
 
-    private func applyFailureState(
+    private func applyHistory(
         _ service: inout [String: JSONValue],
         previous: [String: JSONValue]?
     ) {

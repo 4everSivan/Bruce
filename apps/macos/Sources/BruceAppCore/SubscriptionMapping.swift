@@ -43,7 +43,9 @@ extension PanelViewModelMapper {
                 continue
             }
 
-            if service.status != "ok" {
+            let providerID = SubscriptionPresentationPolicy.providerID(for: service)
+            let idleGoogleOne = providerID == "googleOne" && service.status == "empty" && service.isCurrent == false
+            if service.status != "ok" && !idleGoogleOne {
                 diagnostics.append(.serviceIssue(
                     serviceID: service.id,
                     status: service.status,
@@ -57,7 +59,6 @@ extension PanelViewModelMapper {
             // C186: 出口阻断快照的重置时间列统一显示「已拦截」，阻断优先于窗口过期「刷新中」。
             let displayWindows = applyingEgressBlockedText(windows, service: service)
 
-            let providerID = SubscriptionPresentationPolicy.providerID(for: service)
             if SubscriptionPresentationPolicy.isProviderTemporarilyDisabled(providerID) {
                 continue
             }
@@ -175,11 +176,13 @@ extension PanelViewModelMapper {
                         isActive: item.service.isCurrent ?? false
                     )
                 }
-                let groupStatus = SubscriptionPresentationPolicy.codexGroupStatus(
-                    from: accountVMs.map(\.status)
+                // 未激活的 AGY 行展示独立历史，但不参与当前刷新结果和风险窗口汇总。
+                let queried = providerID == "googleOne" ? accountVMs.filter { $0.status != "empty" } : accountVMs
+                let groupStatus = queried.isEmpty ? "empty" : SubscriptionPresentationPolicy.codexGroupStatus(
+                    from: queried.map(\.status)
                 )
                 let collapsed = SubscriptionPresentationPolicy.collapsedWindow(
-                    from: accountVMs
+                    from: queried
                 )
                 // C246: 多账号按 provider 聚合一张失败卡, 逐账号原因收进 tooltip.
                 let failureAccounts = zip(accountVMs, services).map { account, item in

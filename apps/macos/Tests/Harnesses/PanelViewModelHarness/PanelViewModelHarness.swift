@@ -314,6 +314,7 @@ struct PanelViewModelHarness {
         try subscriptionEmptyStatusStillRenders()
         try quota100PercentRendersNormally()
         try codexErrorShowsLastSuccessTime()
+        try googleOneInactiveShowsHistoryWithoutWarning()
         try codexFreshnessStaleShowsLastSuccess()
         try codexFreshnessUnavailableHidesLastSuccess()
         try singleAccountStaleSectionCarriesLastSuccess()
@@ -1828,6 +1829,33 @@ struct PanelViewModelHarness {
             return false
         }
         try expect(issues.isEmpty, "100% 额度不应产生 serviceIssue 诊断: \(vm.diagnostics)")
+    }
+
+    private static func googleOneInactiveShowsHistoryWithoutWarning() throws {
+        let idle = makeService(
+            id: "google_one_old", name: "Google One AI · old", status: "empty", kind: "windows",
+            windows: [makeWindow(label: "每周", usedPercent: 98, windowMinutes: 10080)],
+            app: "google-one", isCurrent: false, capturedAt: "2026-07-30T13:50:00Z", freshness: "stale"
+        )
+        for failed in [false, true] {
+            let active = makeService(
+                id: "google_one_current", name: "Google One AI · current", status: failed ? "error" : "ok",
+                kind: "windows", app: "google-one", isCurrent: true, failureKind: failed ? "credential" : nil
+            )
+            let vm = makeMapper().make(
+                agentUsage: makeAgentUsageArtifact(agents: [], services: [idle, active]),
+                moduleStatuses: readyStatuses
+            )
+            guard let section = vm.subscription?.sections.first, let account = section.accounts.first else {
+                throw PanelTestFailure.expectation("未激活账号必须留在看板中")
+            }
+            try expect(section.status == active.status && (section.failureIssue != nil) == failed,
+                       "未激活不能导致全组告警，也不能掩盖当前账号错误")
+            try expect(account.lastSuccessText == "上次成功 13:50" && account.windows.first?.usedPercent == 98,
+                       "应展示同账号历史额度和时间")
+            try expect(!SubscriptionCardPolicy.accountIDsShowingReason(in: section).contains(account.id),
+                       "非活跃账号不应提示重新导入")
+        }
     }
 
     // 13.1.2: freshness=stale 的 Codex 账号显示"上次成功 HH:mm" (保留的旧

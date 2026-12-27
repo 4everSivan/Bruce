@@ -404,6 +404,31 @@ extension RefreshSchedulerHarness {
         try refreshExpect(obj["totalCostUsd"] == JSONValue.null, "totalCostUsd 应保留 (null)")
     }
 
+    static func mergerRetainsIdleGoogleOneHistory() throws {
+        let time = "2026-12-27T20:57:00Z"
+        let previous = scopeArtifact(services: [
+            scopeService(id: "google_one_old", status: "error", freshness: "stale", capturedAt: time,
+                         extra: ["windows": .array([.object(["usedPercent": .double(98)])]),
+                                 "note": .string("请重新导入"), "failureKind": .string("credential")])
+        ])
+        let first = scopeArtifact(services: [
+            scopeService(id: "google_one_new", status: "ok", capturedAt: "2026-12-27T21:00:00Z"),
+            scopeService(id: "google_one_old", status: "empty", extra: ["isCurrent": .boolean(false)]),
+            scopeService(id: "google_one_other", status: "empty", extra: ["isCurrent": .boolean(false)])
+        ])
+        let result = ScopedQuotaSnapshotMerger().merge(
+            previous: previous, first: first, retry: nil, targetProviders: [.googleOne], decisions: []
+        )
+        let old = scopeServiceByID("google_one_old", in: result.artifact)
+        try refreshExpect(old?["freshness"] == .string("stale") && old?["capturedAt"] == .string(time),
+                          "切号后须保留旧账号实际成功时间")
+        try refreshExpect(old?["windows"] == .array([.object(["usedPercent": .double(98)])])
+                          && old?["note"] == nil && old?["failureKind"] == nil, "仅保留额度，不继承误告警")
+        let other = scopeServiceByID("google_one_other", in: result.artifact)
+        try refreshExpect(other?["freshness"] == .string("unavailable") && other?["windows"] == nil,
+                          "无历史账号不能借用其他账号的额度")
+    }
+
     /// 目标成功: 标 fresh, 不伪造成功.
     static func mergerTargetSuccessMarkedFresh() throws {
         let first = scopeArtifact(

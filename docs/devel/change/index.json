@@ -38,7 +38,8 @@
         "C288",
         "C297",
         "C298",
-        "C299"
+        "C299",
+        "C300"
       ]
     },
     "TokenUsage": {
@@ -276,6 +277,14 @@
       "version": "0.21.0",
       "branch": "fix/agy-restore-account-switch",
       "file": "docs/devel/change/C299.json",
+      "topic": "SubscriptionQuota"
+    },
+    "C300": {
+      "status": "in_progress",
+      "title": "修复 AGY 切号后未激活账号误报重新导入",
+      "version": "0.21.0",
+      "branch": "fix/agy-inactive-quota-history",
+      "file": "docs/devel/change/C300.json",
       "topic": "SubscriptionQuota"
     }
   }

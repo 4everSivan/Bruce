@@ -232,6 +232,13 @@ fn object_failed(object: &Map<String, Value>) -> bool {
     is_failed_status(object.get("status").and_then(Value::as_str).unwrap_or(""))
 }
 
+/// 仅 Google One 账号调度器生成的待用行。身份核验失败仍为 error。
+fn is_idle_google_one(object: &Map<String, Value>) -> bool {
+    object.get("provider").and_then(Value::as_str) == Some("googleOne")
+        && object.get("status").and_then(Value::as_str) == Some("empty")
+        && object.get("isCurrent").and_then(Value::as_bool) == Some(false)
+}
+
 /// 服务所属 provider (C118): 优先 collector 显式下发的 `provider`, 旧 artifact 缺省时
 /// 回退按 service id 前缀推断。
 pub fn provider_id(service: &Value) -> &str {
@@ -368,6 +375,10 @@ pub fn plan(input: &PlanInput<'_>) -> QuotaRunPolicy {
 
     let mut by_provider: BTreeMap<&str, Vec<&Value>> = BTreeMap::new();
     for service in previous_services {
+        // 历史账号的过期窗口不能触发活跃账号反复查额。
+        if service.as_object().is_some_and(is_idle_google_one) {
+            continue;
+        }
         by_provider
             .entry(provider_id(service))
             .or_default()
@@ -491,7 +502,7 @@ fn object_forbids_borrowing(object: &Map<String, Value>) -> bool {
 /// 本轮 service 的新鲜度: 失败时借用合格旧展示字段并标 stale, 无合格历史 (或失败类型
 /// 禁止借用) 标 unavailable 并去掉 `capturedAt`; 成功且未带 freshness 时补 fresh (已带的保留)。
 fn apply_freshness(object: &mut Map<String, Value>, previous: Option<&Value>) {
-    if !object_failed(object) {
+    if !object_failed(object) && !is_idle_google_one(object) {
         object
             .entry("freshness")
             .or_insert_with(|| Value::String("fresh".to_owned()));
@@ -577,6 +588,9 @@ fn stamp_attempt(object: &mut Map<String, Value>, now_iso: &str, now_ms: i64) {
 
 /// 被跳过 provider 的回填标注: 失败 / 冷却 / 成功快照已过间隔 → stale, 否则缺省补 fresh。
 fn mark_carried(object: &mut Map<String, Value>, cooling: bool, now_ms: i64, interval_secs: i64) {
+    if is_idle_google_one(object) {
+        return;
+    }
     // 旧 artifact 的瞬态失败没有 egressRetryAt: 补一个首档退避, 避免永久停留在被跳过状态;
     // 退避已耗尽的不再补排 (C238)。
     if transient_egress_reason(object).is_some()
@@ -655,8 +669,10 @@ pub fn merge(
     let annotate = |service: &Value, previous: Option<&Value>| {
         let mut service = service.clone();
         if let Some(object) = service.as_object_mut() {
-            inherit_egress_retry_count(object, previous);
-            stamp_attempt(object, &now_iso, now_ms);
+            if !is_idle_google_one(object) {
+                inherit_egress_retry_count(object, previous);
+                stamp_attempt(object, &now_iso, now_ms);
+            }
             apply_freshness(object, previous);
         }
         service
@@ -715,6 +731,9 @@ fn annotate_where(
             .and_then(Value::as_str)
             .and_then(|id| previous_by_id.get(id).copied());
         if let Some(object) = service.as_object_mut() {
+            if is_idle_google_one(object) {
+                continue;
+            }
             inherit_egress_retry_count(object, previous);
             stamp_attempt(object, &now_iso, now_ms);
             if !object_failed(object) {
@@ -756,6 +775,51 @@ pub fn annotate_provider(artifact: &mut Value, provider: &str, now_ms: i64) {
 mod google_one_tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn idle_account_retains_only_its_history_without_scheduling_another_query() {
+        let now = 1800000000000;
+        let old = json!({"services":[{"id":"google_one_a","provider":"googleOne","status":"ok",
+            "capturedAt":"2026-12-26T00:00:00Z","kind":"windows",
+            "windows":[{"usedPercent":32,"resetsAt":1799999999}]}]});
+        let current = json!({"services":[
+            {"id":"google_one_b","provider":"googleOne","status":"ok","capturedAt":timestamp_iso(now)},
+            {"id":"google_one_a","provider":"googleOne","status":"empty","isCurrent":false},
+            {"id":"google_one_c","provider":"googleOne","status":"empty","isCurrent":false}
+        ]});
+        let mut targeted = merge_round(Some(&old), &current);
+        annotate_provider(&mut targeted, "googleOne", now);
+        let full = merge(
+            Some(&old),
+            &current,
+            &QuotaRunPolicy::include_all(),
+            now,
+            180,
+        );
+        for result in [&full, &targeted] {
+            let rows = index_by_id(services(Some(result)));
+            let a = rows["google_one_a"];
+            assert_eq!(a["freshness"], "stale");
+            assert_eq!(a["status"], "empty");
+            assert_eq!(a["capturedAt"], old["services"][0]["capturedAt"]);
+            assert_eq!(a["windows"][0]["usedPercent"], 32);
+            assert!(a.get("quotaAttemptedAt").is_none());
+            assert_eq!(rows["google_one_b"]["freshness"], "fresh");
+            assert_eq!(rows["google_one_c"]["freshness"], "unavailable");
+            assert!(rows["google_one_c"].get("capturedAt").is_none());
+            assert!(rows["google_one_c"].get("windows").is_none());
+            let policy = plan(&PlanInput {
+                previous: Some(result),
+                enabled_providers: None,
+                now_ms: now + 1000,
+                interval_secs: 180,
+                force_refresh: false,
+                bypass_cooldown: false,
+                suppress_external_quotas: false,
+            });
+            assert!(policy.is_skipped("googleOne"));
+        }
+    }
 
     #[test]
     fn google_one_denial_holds_auto_refresh_and_preserves_only_matching_history() {
