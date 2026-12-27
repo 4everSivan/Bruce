@@ -644,8 +644,8 @@ struct PricingCatalogSyncHarness {
         let tempDir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: tempDir, withIntermediateDirectories: true)
         defer {
-            BuiltinModelPricingCatalog.resetToBuiltin()
-            BuiltinCodingPlanCatalog.resetToBuiltin()
+            BuiltinModelPricingCatalog.setActiveCatalog(nil)
+            BuiltinCodingPlanCatalog.setActiveCatalog(nil)
             try? FileManager.default.removeItem(at: tempDir)
         }
 
@@ -697,8 +697,8 @@ struct PricingCatalogSyncHarness {
         let tempDir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: tempDir, withIntermediateDirectories: true)
         defer {
-            BuiltinModelPricingCatalog.resetToBuiltin()
-            BuiltinCodingPlanCatalog.resetToBuiltin()
+            BuiltinModelPricingCatalog.setActiveCatalog(nil)
+            BuiltinCodingPlanCatalog.setActiveCatalog(nil)
             try? FileManager.default.removeItem(at: tempDir)
         }
 
@@ -752,7 +752,7 @@ struct PricingCatalogSyncHarness {
         let tempDir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: tempDir, withIntermediateDirectories: true)
         defer {
-            BuiltinCodingPlanCatalog.resetToBuiltin()
+            BuiltinCodingPlanCatalog.setActiveCatalog(nil)
             try? FileManager.default.removeItem(at: tempDir)
         }
 
@@ -903,7 +903,7 @@ struct PricingCatalogSyncHarness {
         )
 
         // Builtin state -> context["pricingCatalog"] is nil
-        BuiltinModelPricingCatalog.resetToBuiltin()
+        BuiltinModelPricingCatalog.setActiveCatalog(nil)
         let inputBuiltin = try await provider.runInput(for: .agentUsage)
         try expect(inputBuiltin.context["pricingCatalog"] == nil, "内置基线状态时不注入 pricingCatalog")
 
@@ -924,7 +924,7 @@ struct PricingCatalogSyncHarness {
         try expect(inputSynced.context["pricingCatalog"] != nil, "已同步状态注入 pricingCatalog")
 
         // Cleanup
-        BuiltinModelPricingCatalog.resetToBuiltin()
+        BuiltinModelPricingCatalog.setActiveCatalog(nil)
     }
 
     private static func resolveRepoRoot() -> URL {

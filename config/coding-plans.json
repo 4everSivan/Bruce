@@ -1,7 +1,7 @@
 {
   "$comment": "Bruce 供应商 Coding Plan 与账单目录唯一事实源 (design/18)；Claude 价目仅采自第三方公开比价，严禁引用官方域名。",
   "schemaVersion": 1,
-  "updatedAt": "2026-12-25.1",
+  "updatedAt": "2026-12-27.1",
   "fxRates": {
     "USD_CNY": 7.2
   },

@@ -95,6 +95,12 @@
     "AntigravityUsage": {
       "design_doc": "docs/devel/design/15-Antigravity接入.md",
       "changes": []
+    },
+    "MonthlyBilling": {
+      "design_doc": "docs/devel/design/18-模型计费与CodingPlan月度账单.md",
+      "changes": [
+        "C302"
+      ]
     }
   },
   "cards": {
@@ -295,6 +301,14 @@
       "branch": "fix/agy-settings-quota-login",
       "file": "docs/devel/change/C301.json",
       "topic": "SubscriptionQuota"
+    },
+    "C302": {
+      "status": "in_progress",
+      "title": "修复旧同步目录导致 Google One AI 计费档位未关联",
+      "version": "0.21.0",
+      "branch": "fix/google-one-billing-tier",
+      "file": "docs/devel/change/C302.json",
+      "topic": "MonthlyBilling"
     }
   }
 }

@@ -29,7 +29,7 @@ struct ModelPricingBrandIcon: View {
                 ZStack {
                     ForEach(Array(shapes.enumerated()), id: \.offset) { _, shape in
                         Path(shape.path)
-                            .fill(color, style: FillStyle(eoFill: shape.eoFill))
+                            .fill(shape.colorHex.map { Color(hex: $0) } ?? color, style: FillStyle(eoFill: shape.eoFill))
                             .opacity(shape.opacity)
                     }
                 }

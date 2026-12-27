@@ -4,7 +4,7 @@
 
 extension BuiltinCodingPlanCatalog {
     public static let builtinSchemaVersion: Int = 1
-    public static let builtinUpdatedAt: String = "2026-12-25.1"
+    public static let builtinUpdatedAt: String = "2026-12-27.1"
     public static let builtinFxRates = CodingPlanFxRates(usdCny: 7.2)
     public static let builtinVendors: [CodingPlanVendor] = [
         CodingPlanVendor(

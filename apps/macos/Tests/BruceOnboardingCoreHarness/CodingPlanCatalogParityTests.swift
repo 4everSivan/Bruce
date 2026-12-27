@@ -5,7 +5,7 @@ import Foundation
 
 @MainActor
 func codingPlanBuiltinCatalogCompleteness() throws {
-    BuiltinCodingPlanCatalog.resetToBuiltin()
+    BuiltinCodingPlanCatalog.setActiveCatalog(nil)
     let subs = BuiltinCodingPlanCatalog.subscriptionVendors
     let balances = BuiltinCodingPlanCatalog.balanceVendors
     let domesticSubs = subs.filter { $0.region == .domestic }
