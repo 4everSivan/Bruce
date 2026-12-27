@@ -12,10 +12,10 @@
   ],
   "handoff": {
     "tested": {
-      "snapshot": "268aae74da3a50982b1db0acb01f3cfee84193134a5cbb877ccf55e34711fc5f",
-      "run_id": "local-20261227-120616",
-      "checks": "29deca9f5e7462443062ff4b0803a217fd9757eafa5c31c5306f053ac9160319",
-      "head": "23c200118d13f8e0acfccc1ba0bb8ea5831ecdd2"
+      "snapshot": "3e953733737060f1245c67bc42cd7cef20fd946cb6622e2bc458605685413d65",
+      "run_id": "local-20261227-121256",
+      "checks": "590bd364ca728717f6e78b7a584ec38a950aea51085add18eeb27d509a154d45",
+      "head": "36c8c66e4019ed81fa5721ce06f9a6eb447c65c7"
     },
     "next_action": "C298 已按官方 CLI 边界同步本卡验收范围；旧卡未收口，待用户统一验收 C297/T62/T63/T64/C298 后，按 T62 completed 前置顺序领取收口 T63",
     "blockers": [],
@@ -32,12 +32,13 @@
     ],
     "checkpoint": {
       "branch": "fix/agy-restore-account-switch",
-      "head": "23c200118d13f8e0acfccc1ba0bb8ea5831ecdd2",
-      "snapshot": "268aae74da3a50982b1db0acb01f3cfee84193134a5cbb877ccf55e34711fc5f"
+      "head": "36c8c66e4019ed81fa5721ce06f9a6eb447c65c7",
+      "snapshot": "3e953733737060f1245c67bc42cd7cef20fd946cb6622e2bc458605685413d65"
     },
     "retired_run_ids": [
       "local-20261227-001847",
-      "local-20261227-110729"
+      "local-20261227-110729",
+      "local-20261227-120616"
     ]
   },
   "target": {
@@ -130,7 +131,7 @@
   ],
   "acceptance": {
     "result": null,
-    "run_id": "local-20261227-120616",
+    "run_id": "local-20261227-121256",
     "user_quote": "",
     "signoff": "",
     "signoff_run_id": "",
@@ -155,7 +156,7 @@
         "item": "全量自动化验证",
         "true_if": "zsh scripts/verify-local.sh 退出码为 0，含 BruceOnboardingCoreHarnessTests 与 SubscriptionCredentialsHarnessTests 全绿",
         "false_if": "任一构建、测试或校验失败",
-        "evidence": "2026-12-27 12:06 执行 zsh scripts/verify-local.sh 退出码 0（run_id local-20261227-120616，末行「Bruce 本地验证全部通过」，见 local/C299-local-20261227-120616.log）：BruceOnboardingCoreHarnessTests 197/197、SubscriptionCredentialsHarnessTests 43/43、CollectorRunnerHarnessTests 31/31、全部 21 个 macOS XCTest Harness、Rust workspace/clippy 与顶层 Node 契约 44/44 全绿。",
+        "evidence": "2026-12-27 12:12 执行 zsh scripts/verify-local.sh 退出码 0（run_id local-20261227-121256，末行「Bruce 本地验证全部通过」，见 local/C299-local-20261227-121256.log）：BruceOnboardingCoreHarnessTests 197/197、SubscriptionCredentialsHarnessTests 43/43、CollectorRunnerHarnessTests 31/31、全部 21 个 macOS XCTest Harness、Rust workspace/clippy 与顶层 Node 契约 44/44 全绿。",
         "result": true
       }
     ]

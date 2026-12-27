@@ -235,6 +235,11 @@ public protocol AntigravityAppControlling: Sendable {
 public struct SystemAntigravityAppController: AntigravityAppControlling, Sendable {
     public init() {}
 
+    private static func isProcessAlive(_ pid: pid_t) -> Bool {
+        if kill(pid, 0) == 0 { return true }
+        return errno == EPERM
+    }
+
     public func restartIfRunning() throws -> Bool {
         let bundleID = "com.google.antigravity"
         var apps = NSRunningApplication.runningApplications(withBundleIdentifier: bundleID)
@@ -250,12 +255,13 @@ public struct SystemAntigravityAppController: AntigravityAppControlling, Sendabl
         for app in apps {
             _ = app.terminate()
         }
-        let deadline = Date().addingTimeInterval(12)
-        while Date() < deadline && apps.contains(where: { !$0.isTerminated }) {
+        let pids = apps.map(\.processIdentifier).filter { $0 > 0 }
+        let deadline = Date().addingTimeInterval(15)
+        while Date() < deadline && pids.contains(where: { Self.isProcessAlive($0) }) {
             Thread.sleep(forTimeInterval: 0.1)
         }
-        if apps.contains(where: { !$0.isTerminated }) {
-            throw GoogleOneSwitchError.restartFailed("Antigravity 未能在 12 秒内正常退出")
+        if pids.contains(where: { Self.isProcessAlive($0) }) {
+            throw GoogleOneSwitchError.restartFailed("Antigravity 未能在 15 秒内正常退出")
         }
         let configuration = NSWorkspace.OpenConfiguration()
         configuration.activates = true

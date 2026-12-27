@@ -12,10 +12,10 @@
   ],
   "handoff": {
     "tested": {
-      "snapshot": "268aae74da3a50982b1db0acb01f3cfee84193134a5cbb877ccf55e34711fc5f",
-      "run_id": "local-20261227-120616",
-      "checks": "e20881c15f26fc2a7ef659b43912f4837af17db1c3ddd723267ecf59b80ea9d6",
-      "head": "23c200118d13f8e0acfccc1ba0bb8ea5831ecdd2"
+      "snapshot": "3e953733737060f1245c67bc42cd7cef20fd946cb6622e2bc458605685413d65",
+      "run_id": "local-20261227-121256",
+      "checks": "41c3d51b1c74a457c9145a0e071603d0f326ede59ebbb5522bd5eca4a48f3d42",
+      "head": "36c8c66e4019ed81fa5721ce06f9a6eb447c65c7"
     },
     "next_action": "C298/C299 已同步本卡验收范围（C299 恢复一键切号）；旧卡未收口，待用户统一验收后按 T63 completed 前置顺序领取收口 T64",
     "blockers": [],
@@ -32,12 +32,13 @@
     ],
     "checkpoint": {
       "branch": "fix/agy-restore-account-switch",
-      "head": "23c200118d13f8e0acfccc1ba0bb8ea5831ecdd2",
-      "snapshot": "268aae74da3a50982b1db0acb01f3cfee84193134a5cbb877ccf55e34711fc5f"
+      "head": "36c8c66e4019ed81fa5721ce06f9a6eb447c65c7",
+      "snapshot": "3e953733737060f1245c67bc42cd7cef20fd946cb6622e2bc458605685413d65"
     },
     "retired_run_ids": [
       "local-20261227-001847",
-      "local-20261227-110729"
+      "local-20261227-110729",
+      "local-20261227-120616"
     ]
   },
   "target": {
@@ -129,7 +130,7 @@
   ],
   "acceptance": {
     "result": null,
-    "run_id": "local-20261227-120616",
+    "run_id": "local-20261227-121256",
     "user_quote": "",
     "signoff": "",
     "signoff_run_id": "",
@@ -154,7 +155,7 @@
         "item": "全量自动化验证与四主题零分支守卫",
         "true_if": "zsh scripts/verify-local.sh 退出码为 0，含 PanelViewModelHarnessTests、NativeLifecycleHarnessTests 与 DashboardGlassSurfaceHarnessTests 全绿，视图层无主题名分支",
         "false_if": "任一构建、Harness 测试或零主题分支守卫失败",
-        "evidence": "2026-12-27 12:06 执行 zsh scripts/verify-local.sh 退出码 0（run_id local-20261227-120616，末行「Bruce 本地验证全部通过」，见 local/C299-local-20261227-120616.log）：PanelViewModelHarnessTests 78/78、NativeLifecycleHarnessTests 38/38（含四主题视图层零主题名分支守卫）、DashboardGlassSurfaceHarnessTests 全绿，全部 21 个 macOS XCTest Harness、Rust workspace/clippy 与顶层 Node 契约 44/44 全绿。",
+        "evidence": "2026-12-27 12:12 执行 zsh scripts/verify-local.sh 退出码 0（run_id local-20261227-121256，末行「Bruce 本地验证全部通过」，见 local/C299-local-20261227-121256.log）：PanelViewModelHarnessTests 78/78、NativeLifecycleHarnessTests 38/38（含四主题视图层零主题名分支守卫）、DashboardGlassSurfaceHarnessTests 全绿，全部 21 个 macOS XCTest Harness、Rust workspace/clippy 与顶层 Node 契约 44/44 全绿。",
         "result": true
       }
     ]

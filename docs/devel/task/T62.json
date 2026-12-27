@@ -10,10 +10,10 @@
   "depends_on": [],
   "handoff": {
     "tested": {
-      "snapshot": "268aae74da3a50982b1db0acb01f3cfee84193134a5cbb877ccf55e34711fc5f",
-      "run_id": "local-20261227-120616",
-      "checks": "84e73f4c7c5703c4bdb8e17410674682de2c523ee8bbc9b726bb77dcf91b8de8",
-      "head": "23c200118d13f8e0acfccc1ba0bb8ea5831ecdd2"
+      "snapshot": "3e953733737060f1245c67bc42cd7cef20fd946cb6622e2bc458605685413d65",
+      "run_id": "local-20261227-121256",
+      "checks": "f05a8333a422c7b1dfa45e8edc5db93a3f2097c9f4c86d43d2a3518215d798bf",
+      "head": "36c8c66e4019ed81fa5721ce06f9a6eb447c65c7"
     },
     "next_action": "C298/C299 已同步本卡验收范围；旧卡未收口，待用户统一验收 T62（及叠栈已完成的 T63/T64）后依次收口并按授权合入 main",
     "blockers": [],
@@ -30,12 +30,13 @@
     ],
     "checkpoint": {
       "branch": "fix/agy-restore-account-switch",
-      "head": "23c200118d13f8e0acfccc1ba0bb8ea5831ecdd2",
-      "snapshot": "268aae74da3a50982b1db0acb01f3cfee84193134a5cbb877ccf55e34711fc5f"
+      "head": "36c8c66e4019ed81fa5721ce06f9a6eb447c65c7",
+      "snapshot": "3e953733737060f1245c67bc42cd7cef20fd946cb6622e2bc458605685413d65"
     },
     "retired_run_ids": [
       "local-20261227-001847",
-      "local-20261227-110729"
+      "local-20261227-110729",
+      "local-20261227-120616"
     ]
   },
   "target": {
@@ -128,7 +129,7 @@
   ],
   "acceptance": {
     "result": null,
-    "run_id": "local-20261227-120616",
+    "run_id": "local-20261227-121256",
     "user_quote": "",
     "signoff": "",
     "signoff_run_id": "",
@@ -153,7 +154,7 @@
         "item": "全量自动化验证",
         "true_if": "zsh scripts/verify-local.sh 退出码为 0，Rust workspace/clippy -D warnings、Swift 全量测试、Windows 前端测试与顶层 Node 契约全绿",
         "false_if": "任一验证环节失败或存在 clippy/生成校验告警",
-        "evidence": "2026-12-27 12:06 执行 zsh scripts/verify-local.sh 退出码 0（run_id local-20261227-120616，末行「Bruce 本地验证全部通过」，见 local/C299-local-20261227-120616.log）：Rust fmt/workspace 测试（collector-provider 92、collector-application 68、collector-bridge 28+4、collector-policy 26+45、collector-local 121、collector-domain 46 等全绿）与 clippy --all-targets -- -D warnings 零告警、54 个 collector fixture 零敏感命中、全部 21 个 macOS XCTest Harness 通过、顶层 Node 契约 44/44 通过。",
+        "evidence": "2026-12-27 12:12 执行 zsh scripts/verify-local.sh 退出码 0（run_id local-20261227-121256，末行「Bruce 本地验证全部通过」，见 local/C299-local-20261227-121256.log）：Rust fmt/workspace 测试（collector-provider 92、collector-application 68、collector-bridge 28+4、collector-policy 26+45、collector-local 121、collector-domain 46 等全绿）与 clippy --all-targets -- -D warnings 零告警、54 个 collector fixture 零敏感命中、全部 21 个 macOS XCTest Harness 通过、顶层 Node 契约 44/44 通过。",
         "result": true
       }
     ]

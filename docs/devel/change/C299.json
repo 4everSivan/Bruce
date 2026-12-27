@@ -10,31 +10,34 @@
   "is_hotfix": false,
   "handoff": {
     "tested": {
-      "snapshot": "268aae74da3a50982b1db0acb01f3cfee84193134a5cbb877ccf55e34711fc5f",
-      "run_id": "local-20261227-120616",
-      "checks": "c74f9b2e4cf47304a04f44d8cc42022fae8b6606ce10a7f86c7ec1e01fa083b7",
-      "head": "23c200118d13f8e0acfccc1ba0bb8ea5831ecdd2"
+      "snapshot": "3e953733737060f1245c67bc42cd7cef20fd946cb6622e2bc458605685413d65",
+      "run_id": "local-20261227-121256",
+      "checks": "7fe18632c94be65f44aada2ad7f62b98e95018d1d006a293ff29e47f23d3e463",
+      "head": "36c8c66e4019ed81fa5721ce06f9a6eb447c65c7"
     },
     "next_action": "提交并打包安装 C299 Preview 供用户实测设置「切换」与看板 SW-A；4eversivan 需先重新授权刷新凭据；验收后再合入 main。",
     "blockers": [],
     "unverified": [
       "设置页「切换」与看板 SW-A 点击 UI 闭环待用户实机测试",
-      "4eversivan 已保存凭据被官方 CLI 判过期/撤销，跨账号双向切换需重新登录该账号后验证",
-      "Antigravity.app 运行中自动重启路径未在本次真机验证中触发（测试时 Antigravity 未运行）"
+      "4eversivan 已保存凭据被官方 CLI 判过期/撤销，跨账号双向切换需重新登录该账号后验证"
     ],
     "ruled_out": [
       "凭据进 argv 或钥匙串写入弹窗 — /usr/bin/security -i stdin 测试与真实钥匙串写回成功（readback=1）",
       "过期/撤销账号误切 — 真机切向 4eversivan 触发 identityNotConfirmed 并自动回滚原双槽，仍确认 748badonbred",
-      "同账号有效凭据写回 — 真机写回 748badonbred 后 agy login --status/usage --json SUCCESS（2 组 4 桶）"
+      "同账号有效凭据写回 — 真机写回 748badonbred 后 agy login --status/usage --json SUCCESS（2 组 4 桶）",
+      "自动重启 Antigravity 假失败 — NSRunningApplication.isTerminated 不更新导致超时误报，改用 kill(pid,0) 探活后真机 PID 3119→3280 重启成功"
     ],
     "pending_decisions": [
       "用户实机测试后是否验收 C299 并合入本地 main；4eversivan 需重新授权一次以完成跨账号双向验证"
     ],
     "checkpoint": {
       "branch": "fix/agy-restore-account-switch",
-      "head": "23c200118d13f8e0acfccc1ba0bb8ea5831ecdd2",
-      "snapshot": "268aae74da3a50982b1db0acb01f3cfee84193134a5cbb877ccf55e34711fc5f"
-    }
+      "head": "36c8c66e4019ed81fa5721ce06f9a6eb447c65c7",
+      "snapshot": "3e953733737060f1245c67bc42cd7cef20fd946cb6622e2bc458605685413d65"
+    },
+    "retired_run_ids": [
+      "local-20261227-120616"
+    ]
   },
   "target": {
     "module": "macOS Google One 账号凭据快照、钥匙串切号与 Antigravity 重启 / Bridge 与 Rust 官方 CLI 查额联动",
@@ -119,7 +122,7 @@
   "regression_test": "BruceOnboardingCoreHarness 新增 GoogleOneSwitchTests：嵌套 token 解析/编码、unified+legacy 双槽写回保结构、/usr/bin/security -i stdin 零 argv 泄露、回读失败、暂存、自动重启与身份复核 mock；真机验证 748badonbred ↔ 4eversivan 双向切换与 agy login --status/usage 一致",
   "verification": {
     "result": null,
-    "run_id": "local-20261227-120616",
+    "run_id": "local-20261227-121256",
     "user_quote": "",
     "signoff": "",
     "signoff_run_id": "",
@@ -128,7 +131,7 @@
         "item": "全量测试",
         "true_if": "全部通过，退出码为 0，含本卡的回归测试",
         "false_if": "存在任何测试失败、报错或缺少本卡的回归测试",
-        "evidence": "verify-local.sh 退出码 0（run_id local-20261227-120616，末行「Bruce 本地验证全部通过」，见 local/C299-local-20261227-120616.log）：Rust 全工作区测试与 clippy、21 个 Swift Harness（含 BruceOnboardingCore 197 项、PanelViewModel 78 项、NativeLifecycle 38 项等）与 44 项 Node 测试通过。",
+        "evidence": "verify-local.sh 退出码 0（run_id local-20261227-121256，末行「Bruce 本地验证全部通过」，见 local/C299-local-20261227-121256.log）：Rust 全工作区测试与 clippy、21 个 Swift Harness（含 BruceOnboardingCore 197 项、PanelViewModel 78 项、NativeLifecycle 38 项等）与 44 项 Node 测试通过。",
         "result": true
       },
       {
@@ -136,7 +139,7 @@
         "item": "凭据快照与一键切号写回",
         "true_if": "从 unified/legacy 钥匙串槽与 agy CLI 文件读取并保存完整 OAuth 快照；切换时按真实槽名 gemini/antigravity-unified 与 gemini/antigravity 写回（保留既有 JSON 结构更新 token/id_token_email/id_token），凭据不进 argv、回读校验 refresh_token，同步 agy CLI token 文件与既有 jetski 文件、清理 credential-user-scope，自动重启 Antigravity 并以 agy login --status 复核新活跃身份",
         "false_if": "账号仍只存 email、凭据经 argv 传递、未回读校验、未写 agy CLI 文件、未重启 Antigravity 或切换后身份仍为旧账号",
-        "evidence": "BruceOnboardingCore 197 项通过（GoogleOneSwitchTests 覆盖嵌套 token/JWT 邮箱解析、unified 合并保留 tier/writer 字段、legacy 往返、0600 快照、/usr/bin/security -i stdin 双槽写入且凭据不进 argv、回读失败、暂存、自动重启、身份复核失败自动回滚）；真实钥匙串 live 验证（local/C299-live-switch）：748badonbred 有效凭据写回 unified/legacy 成功、回读 1 次、agy login --status 与 usage --json（SUCCESS，2 组 4 桶）一致；切向 4eversivan 过期/撤销凭据返回 identityNotConfirmed 并自动回滚原双槽（rollback=true），仍确认 748badonbred。",
+        "evidence": "BruceOnboardingCore 197 项通过（GoogleOneSwitchTests 覆盖嵌套 token/JWT 邮箱解析、unified 合并保留 tier/writer 字段、legacy 往返、0600 快照、/usr/bin/security -i stdin 双槽写入且凭据不进 argv、回读失败、暂存、自动重启、身份复核失败自动回滚）；真实钥匙串 live 验证（local/C299-live-switch）：748badonbred 有效凭据写回 unified/legacy 成功、回读 1 次、agy login --status 与 usage --json（SUCCESS，2 组 4 桶）一致；切向 4eversivan 过期/撤销凭据返回 identityNotConfirmed 并自动回滚原双槽（rollback=true），仍确认 748badonbred；运行中 Antigravity 自动重启真机验证（PID 3119 → restarted=true → 新 PID 3280）。",
         "result": true
       },
       {
