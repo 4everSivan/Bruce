@@ -5,7 +5,7 @@
   "version": "0.21.0",
   "created": "2026-12-27",
   "type": "BugFix",
-  "status": "verified",
+  "status": "closed",
   "branch": "fix/agy-official-cli-import",
   "is_hotfix": false,
   "handoff": {
@@ -156,22 +156,21 @@
   },
   "seal": {
     "contract": 1,
-    "status": "verified",
+    "status": "closed",
     "at": "2026-12-27",
     "rejections": 0,
-    "digest": "0d49699b6568927ce9d7dcf6f7cc6a979b5a994b444e414d2844faa3103bd231"
+    "digest": "26e11d5c832afa703774ef7ea1a2c735e82bd59d0993e410840b1b83a6acd3fb"
   },
   "gate": {
     "tool": "adflow-verify",
     "version": "1.11.0",
     "ran_at": "2026-12-27",
     "exit_code": 0,
-    "from_status": "in_progress",
-    "target_status": "verified",
+    "from_status": "verified",
+    "target_status": "closed",
     "signed_quote": "合入本地主分支，然后重新打包让我测试",
     "signed_rejection_count": 0,
-    "input_digest": "bd2f36e663b222b3f6c52568aeda40cd114bc387e99c7a8193b875ea3e405b6c",
+    "input_digest": "73de5506cce2bb867b7125e9957b2075f1f6d2e5d502e7770d90876c58059e96",
     "snapshot": "bb3df6b3a4b09799552a28eb59eaf1b106b58b3442c7b7d820c3294028b7ac0a"
-  },
-  "owner": "codex"
+  }
 }
