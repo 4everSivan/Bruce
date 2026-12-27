@@ -353,7 +353,7 @@ extension SubscriptionService {
         case .codex:
             return nil
         case .googleOne:
-            guard let cred = GoogleOneStoredCredential.parseStoredJSON(record.credentialJSON) else {
+            guard let cred = GoogleOneIdentity.parseStoredJSON(record.credentialJSON) else {
                 model.setSettingsError("Google One AI 凭据不完整，请重新导入", for: .googleOne)
                 return nil
             }

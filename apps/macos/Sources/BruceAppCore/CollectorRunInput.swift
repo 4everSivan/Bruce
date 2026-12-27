@@ -180,7 +180,7 @@ package final class OnboardingRunInputProvider: CollectorRunInputProviding {
     /// 旧库迁移完成前不开放 v2 Codex quota 输入 (任务 11).
     /// 默认 true 兼容未装配 store 的旧测试; App 启动时按迁移结果设置.
     private var codexMigrationCompleted = true
-    /// T63: 当前本机 Antigravity 钥匙串活跃邮箱 (由本机探测或手动切号更新, 零 I/O).
+    /// T63: 当前本机 Antigravity 官方 CLI 确认的邮箱，Collector 会在查额前后复核.
     package var googleOneActiveEmail: String?
     /// 通用多账号 store 缓存 (按 provider).
     private lazy var accountStores: [SubscriptionProviderID: ProviderAccountStore] = {
@@ -853,26 +853,12 @@ package final class OnboardingRunInputProvider: CollectorRunInputProviding {
                 var accounts: [String: JSONValue] = [:]
                 for entry in index.accounts {
                     guard let record = try? store.loadRecord(for: entry.accountID),
-                          let cred = GoogleOneStoredCredential.parseStoredJSON(record.credentialJSON) else {
-                        continue
-                    }
-                    let isActive = activeLower != nil && cred.email.lowercased() == activeLower
-                    var payload: [String: JSONValue] = [
+                          let identity = GoogleOneIdentity.parseStoredJSON(record.credentialJSON),
+                          identity.accountID == entry.accountID else { continue }
+                    accounts[entry.accountID] = .object([
                         "display_name": .string(entry.displayName),
-                        "email": .string(cred.email),
-                        "unified": .boolean(cred.unified),
-                        "is_active": .boolean(isActive),
-                    ]
-                    if !cred.accessToken.isEmpty {
-                        payload["access_token"] = .string(cred.accessToken)
-                    }
-                    if let expiry = cred.expiryTimestamp {
-                        payload["expiry_timestamp"] = .integer(Int(expiry))
-                    }
-                    if let projectID = cred.projectID, !projectID.isEmpty {
-                        payload["project_id"] = .string(projectID)
-                    }
-                    accounts[entry.accountID] = .object(payload)
+                        "is_active": .boolean(identity.email == activeLower),
+                    ])
                 }
                 if !accounts.isEmpty {
                     credentials["googleOneQuotaAccounts"] = .object(accounts)

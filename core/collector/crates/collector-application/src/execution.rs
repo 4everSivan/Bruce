@@ -64,6 +64,10 @@ struct ProxyHttpClient<'a> {
 }
 
 impl HttpClient for ProxyHttpClient<'_> {
+    fn loopback_proxy_port(&self) -> Option<u16> {
+        Some(self.port)
+    }
+
     fn send(
         &self,
         request: HttpRequest,

@@ -56,8 +56,7 @@ final class SubscriptionService {
     }
 
     var grokBotLoginTask: Task<Void, Never>?
-    /// T63: Google One AI 切号与在途查询并发互斥门控.
-    let googleOneUsageQueryGate = UsageQueryGate()
+    var googleOneProbeGeneration = 0
     /// T63: 本机 Antigravity 活跃邮箱变化回调, 同步写入 CollectorRunInput.
     var onGoogleOneActiveEmailChanged: ((String?) -> Void)?
 

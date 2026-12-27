@@ -1,0 +1,148 @@
+{
+  "$schema": "adflow-change-card-v1",
+  "id": "C298",
+  "title": "修正已合入的 AGY 导入和查额边界，仅通过官方 CLI 识别与查询，停用凭据切号",
+  "version": "0.21.0",
+  "created": "2026-12-27",
+  "type": "BugFix",
+  "status": "in_progress",
+  "branch": "fix/agy-official-cli-import",
+  "is_hotfix": false,
+  "handoff": {
+    "tested": {
+      "snapshot": "4baa938775b11dde102757bdb55f26c587225dd067c6b08ee1f32cd9d0269c20",
+      "run_id": "local-20261227-1035",
+      "checks": "c82783debcc4621577f77d83458ba4c5fa0d4e660139995bce0dcb8da14a648a",
+      "head": "3580a4f34a010a00559708eaab8f56d0726a5083"
+    },
+    "next_action": "兼容版官方 CLI 与 Preview 实机复核后再请求人工验收。同步规则 22 与 M32 相关验收范围，旧卡未收口。",
+    "blockers": [],
+    "unverified": [
+      "本机 agy 1.3.2 不支持登录身份查询，尚未验证兼容版 CLI 与 Desktop 身份一致性及真实查额。",
+      "未安装本次 Preview，未做 GUI 目检。"
+    ],
+    "ruled_out": [
+      "模拟 CLI 切换身份时返回读数被拒绝，非活跃账号未调用 usage；旧版实测不导入。"
+    ],
+    "pending_decisions": [],
+    "checkpoint": {
+      "branch": "fix/agy-official-cli-import",
+      "head": "3580a4f34a010a00559708eaab8f56d0726a5083",
+      "snapshot": "4baa938775b11dde102757bdb55f26c587225dd067c6b08ee1f32cd9d0269c20"
+    }
+  },
+  "target": {
+    "module": "macOS Google One AI 账号导入、Bridge 和 Rust 查额",
+    "design_doc": "docs/devel/design/02-订阅额度与凭据安全存储.md",
+    "design_topic": "SubscriptionQuota",
+    "design_version": {
+      "commit": "c699f79f53f85100b58ac29877bfc37ce73ae0b3",
+      "date": "2026-12-26"
+    }
+  },
+  "implements": [
+    "design/02 规则 22"
+  ],
+  "related": [
+    {
+      "id": "T62",
+      "reason": "修正 M32 已合入的凭据依赖，原卡仍待验收"
+    },
+    {
+      "id": "T63",
+      "reason": "修正 M32 已合入的凭据依赖，原卡仍待验收"
+    },
+    {
+      "id": "T64",
+      "reason": "修正 M32 已合入的凭据依赖，原卡仍待验收"
+    }
+  ],
+  "why": "用户确认仅使用官方 CLI，避免第三方软件直接使用 OAuth 凭据和读写外部登录态。",
+  "not_doing": [
+    "不改界面布局，不升级或安装客户端，不迁移第三方凭据，不代验收原卡"
+  ],
+  "symptom": {
+    "description": "本机登录无法导入，旧实现把保存当作验证成功并直连私有接口。",
+    "source": "2026-12-27 用户反馈与本机只读核对"
+  },
+  "reproduce": {
+    "steps": [
+      "在 agy 1.3.2 检查 login 帮助并以模拟原生会话验证解析器"
+    ],
+    "actual": "缺少 login 子命令，原生嵌套会话解析失败",
+    "expected": "无法从官方接口确认身份时拒绝导入并提示升级，不读取凭据"
+  },
+  "root_cause": {
+    "cause": "将外部会话格式和私有接口当成稳定契约",
+    "confirmed_by": "实机 CLI 帮助、合成样本及官方服务条款核对"
+  },
+  "changes": [
+    {
+      "scope": "导入、校验、查额及切号",
+      "before": "拷贝会话、回写钥匙串并直连私有接口",
+      "after": "仅使用官方状态和用量命令，按身份隔离快照，拒绝原始凭据操作",
+      "impact": "依赖能报告身份的官方 CLI，非活跃账号只保留历史数据"
+    }
+  ],
+  "design": {
+    "modified": true,
+    "rule_diff": {
+      "before": "规则 22 使用 Hybrid 查额和本地切号",
+      "after": "规则 22 官方托管登录，仅存身份元数据并停用凭据切换"
+    }
+  },
+  "regression_test": "Swift CLI 模拟与 Rust CLI/出口测试，验证旧版、身份变化、失败和敏感字段隔离",
+  "verification": {
+    "result": null,
+    "run_id": "local-20261227-1035",
+    "user_quote": "",
+    "signoff": "",
+    "signoff_run_id": "",
+    "checks": [
+      {
+        "item": "全量测试",
+        "true_if": "全部通过，退出码为 0，含本卡的回归测试",
+        "false_if": "存在任何测试失败、报错或缺少本卡的回归测试",
+        "evidence": "verify-local.sh Exit 0，Rust、21 个 Swift Harness、44 项 Node 测试通过，见 local/C298-final.log。",
+        "result": true
+      },
+      {
+        "item": "导入和查额隔离",
+        "true_if": "模拟登录仅存身份，查询前后身份匹配且双池可解析",
+        "false_if": "使用外部凭据、错配身份或直接联网",
+        "evidence": "Swift 身份元数据测试通过。真实 Collector 配合模拟 CLI，双池读数 65% / 52%，换号丢弃结果，无令牌写回。",
+        "result": true
+      },
+      {
+        "item": "旧版及失败处理",
+        "true_if": "不支持或非活跃时不查额，拒绝切号和凭据粘贴",
+        "false_if": "错误回退至私有通道或误报成功",
+        "evidence": "本机 agy 1.3.2 被拒绝导入。7 个隔离场景通过，覆盖 403、429、超时和异常响应。已移除原生会话读写，见 local/C298-simulation-final.log。",
+        "result": true
+      },
+      {
+        "item": "兼容版真机",
+        "true_if": "真机经官方 CLI 收录并查额，核实 Desktop 与 CLI 身份",
+        "false_if": "未能完成真机验证",
+        "evidence": "仅实测本机旧版拦截，未登录真实账号或请求在线额度",
+        "result": false,
+        "gap": "本机 agy 1.3.2 不支持登录身份查询，尚未验证兼容版 CLI 与 Desktop 身份一致性及真实查额。"
+      }
+    ]
+  },
+  "sync": {
+    "design_pinned": false,
+    "commit": "",
+    "tag": ""
+  },
+  "seal": {
+    "contract": 1
+  },
+  "gate": {
+    "tool": "adflow-verify",
+    "version": "1.11.0",
+    "ran_at": "",
+    "exit_code": null
+  },
+  "owner": "codex"
+}

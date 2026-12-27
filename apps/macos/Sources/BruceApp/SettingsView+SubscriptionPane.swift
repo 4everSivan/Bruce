@@ -1007,7 +1007,7 @@ extension SettingsView {
 
     /// T63 S2: 本机 Antigravity 已登录但未收录的账号以虚线边框账号卡置于已有账号下方 (无顶部横幅).
     private func googleOneUnmanagedAccountCard(
-        _ credential: GoogleOneStoredCredential,
+        _ credential: GoogleOneIdentity,
         busy: Bool
     ) -> some View {
         HStack(spacing: 10) {

@@ -63,7 +63,7 @@ package struct CredentialUpdateCoordinator: Sendable {
             }
             // Codex 不消费 Collector rotation 条目.
             guard update.provider != "codex",
-                  let providerID = Self.providerID(for: update.provider) else {
+                  let providerID = Self.providerID(for: update.provider), providerID != .googleOne else {
                 result.skippedCount += 1
                 continue
             }

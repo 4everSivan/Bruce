@@ -354,8 +354,16 @@ pub fn plan(input: &PlanInput<'_>) -> QuotaRunPolicy {
             rate_limited_providers: BTreeSet::new(),
         };
     }
+    let agy_denied = !input.bypass_cooldown
+        && previous_services.iter().any(|service| {
+            provider_id(service) == "googleOne" && service["failureKind"] == "permission"
+        });
     if (input.force_refresh && input.bypass_cooldown) || input.interval_secs <= 0 {
-        return QuotaRunPolicy::include_all();
+        let mut policy = QuotaRunPolicy::include_all();
+        if agy_denied {
+            policy.skip_providers.insert("googleOne".to_owned());
+        }
+        return policy;
     }
 
     let mut by_provider: BTreeMap<&str, Vec<&Value>> = BTreeMap::new();
@@ -385,6 +393,11 @@ pub fn plan(input: &PlanInput<'_>) -> QuotaRunPolicy {
         // 无历史 service (新启用 / 首次采集): 必须查询。
         if services.is_empty() {
             due = true;
+            continue;
+        }
+        // A permission denial requires an explicit user action, even across reset boundaries.
+        if provider == "googleOne" && agy_denied {
+            skip.insert(provider.clone());
             continue;
         }
         if !input.bypass_cooldown && is_cooling(services, input.now_ms) {
@@ -737,4 +750,37 @@ pub fn annotate_provider(artifact: &mut Value, provider: &str, now_ms: i64) {
     annotate_where(artifact, None, now_ms, |service| {
         provider_id(service) == provider
     });
+}
+
+#[cfg(test)]
+mod google_one_tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn google_one_denial_holds_auto_refresh_and_preserves_only_matching_history() {
+        let old = json!({"services":[{"id":"google_one_a","provider":"googleOne","status":"ok",
+            "capturedAt":"2026-12-26T00:00:00Z","windows":[{"usedPercent":32}]}]});
+        let denied = json!({"services":[{"id":"google_one_a","provider":"googleOne",
+            "status":"error","failureKind":"permission"},{"id":"google_one_b","provider":"googleOne",
+            "status":"error","failureKind":"credential"}]});
+        let previous = merge_round(Some(&old), &denied);
+        assert_eq!(previous["services"][0]["freshness"], "stale");
+        assert_eq!(previous["services"][0]["windows"][0]["usedPercent"], 32);
+        assert!(previous["services"][1].get("windows").is_none());
+        let mut input = PlanInput {
+            previous: Some(&previous),
+            enabled_providers: None,
+            now_ms: 1800000000000,
+            interval_secs: 180,
+            force_refresh: true,
+            bypass_cooldown: false,
+            suppress_external_quotas: false,
+        };
+        assert!(plan(&input).is_skipped("googleOne"));
+        input.interval_secs = 0;
+        assert!(plan(&input).is_skipped("googleOne"));
+        input.bypass_cooldown = true;
+        assert!(!plan(&input).is_skipped("googleOne"));
+    }
 }
