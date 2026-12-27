@@ -149,6 +149,19 @@ private func keyringSecret(_ json: String) -> String {
             && GoogleOneStoredCredential.parseStoredJSON(#"{"email":"a@example.org"}"#) == nil,
         "身份解析兼容快照，身份-only 旧记录不算快照"
     )
+    let enabledConfig = SubscriptionProviderConfiguration(enabled: true)
+    let preserved = enabledConfig.applyingVerification(
+        .failed(reason: "identity mismatch"), verifiedAt: "2026-12-27T12:00:00Z", preserveEnabled: true
+    )
+    let disabledOnFailure = enabledConfig.applyingVerification(
+        .needsRelogin, verifiedAt: "2026-12-27T12:00:00Z"
+    )
+    try coreExpect(
+        preserved.enabled && disabledOnFailure.enabled == false && enabledConfig.applyingVerification(
+            .ok, verifiedAt: "2026-12-27T12:00:00Z"
+        ).enabled,
+        "多账号校验失败须保留服务启用状态，默认 fail-closed 语义不变"
+    )
 }
 
 @MainActor func googleOneSwitchService() throws {

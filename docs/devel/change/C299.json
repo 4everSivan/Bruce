@@ -10,33 +10,35 @@
   "is_hotfix": false,
   "handoff": {
     "tested": {
-      "snapshot": "3e953733737060f1245c67bc42cd7cef20fd946cb6622e2bc458605685413d65",
-      "run_id": "local-20261227-121256",
-      "checks": "7fe18632c94be65f44aada2ad7f62b98e95018d1d006a293ff29e47f23d3e463",
-      "head": "36c8c66e4019ed81fa5721ce06f9a6eb447c65c7"
+      "snapshot": "b0fcce62b9bae8aa7568a07dd2744de0abb0919f5e8b10e75b307936e75269dc",
+      "run_id": "local-20261227-204738",
+      "checks": "ad44368f783b34f766829116f498e87c0a7bb33749af522d30cb43ec5829b8e7",
+      "head": "da65b876aaa15363266f0ecb154aa0ec9df45d3e"
     },
-    "next_action": "提交并打包安装 C299 Preview 供用户实测设置「切换」与看板 SW-A；4eversivan 需先重新授权刷新凭据；验收后再合入 main。",
+    "next_action": "提交并打包安装 C299 Preview 修复，恢复被误停用的 Google One 服务；供用户复核「校验此账号」不再清空账号与 4eversivan 重新授权后的切换。",
     "blockers": [],
     "unverified": [
-      "设置页「切换」与看板 SW-A 点击 UI 闭环待用户实机测试",
+      "设置页「切换」与看板 SW-A 点击 UI 闭环与「校验此账号」真机复核待用户实测",
       "4eversivan 已保存凭据被官方 CLI 判过期/撤销，跨账号双向切换需重新登录该账号后验证"
     ],
     "ruled_out": [
       "凭据进 argv 或钥匙串写入弹窗 — /usr/bin/security -i stdin 测试与真实钥匙串写回成功（readback=1）",
       "过期/撤销账号误切 — 真机切向 4eversivan 触发 identityNotConfirmed 并自动回滚原双槽，仍确认 748badonbred",
       "同账号有效凭据写回 — 真机写回 748badonbred 后 agy login --status/usage --json SUCCESS（2 组 4 桶）",
-      "自动重启 Antigravity 假失败 — NSRunningApplication.isTerminated 不更新导致超时误报，改用 kill(pid,0) 探活后真机 PID 3119→3280 重启成功"
+      "自动重启 Antigravity 假失败 — NSRunningApplication.isTerminated 不更新导致超时误报，改用 kill(pid,0) 探活后真机 PID 3119→3280 重启成功",
+      "校验导致账号消失 — reverify/verifyRecord 的 verifyGoogleOne 以非活跃账号判失败触发 fail-closed 停用服务并清空账号摘要；已改为按当前活跃身份+快照判定并以 preserveEnabled 保留服务与账号"
     ],
     "pending_decisions": [
-      "用户实机测试后是否验收 C299 并合入本地 main；4eversivan 需重新授权一次以完成跨账号双向验证"
+      "用户实机复核校验入口与账号恢复后是否验收 C299 并合入本地 main"
     ],
     "checkpoint": {
       "branch": "fix/agy-restore-account-switch",
-      "head": "36c8c66e4019ed81fa5721ce06f9a6eb447c65c7",
-      "snapshot": "3e953733737060f1245c67bc42cd7cef20fd946cb6622e2bc458605685413d65"
+      "head": "da65b876aaa15363266f0ecb154aa0ec9df45d3e",
+      "snapshot": "b0fcce62b9bae8aa7568a07dd2744de0abb0919f5e8b10e75b307936e75269dc"
     },
     "retired_run_ids": [
-      "local-20261227-120616"
+      "local-20261227-120616",
+      "local-20261227-121256"
     ]
   },
   "target": {
@@ -110,6 +112,12 @@
       "before": "C298 的 login --status / usage --json 与 GoogleOneLoginFields 共用表单",
       "after": "保持官方 CLI 身份/查额通道与浏览器登录/重新授权行为不变",
       "impact": "切换后 Collector 按新活跃账号查额，既有引入/授权路径继续可用"
+    },
+    {
+      "scope": "Google One 校验凭据入口",
+      "before": "「校验此账号」/顶栏校验比较当前活跃 CLI 身份与账号邮箱，非活跃账号返回失败；finishVerification 的 fail-closed 将整个服务 enabled=false 并清空账号摘要，界面看似账号全被清理",
+      "after": "顶栏校验以当前活跃身份 + 该账号快照为准，单账号校验按快照完整性判定；Google One 校验结果以 preserveEnabled 写回，只更新失败状态/单账号 needsReauthorization，不停用服务也不清空账号列表",
+      "impact": "校验不再导致 Google One 账号从设置页消失，存储的账号记录与快照保持可用"
     }
   ],
   "design": {
@@ -122,7 +130,7 @@
   "regression_test": "BruceOnboardingCoreHarness 新增 GoogleOneSwitchTests：嵌套 token 解析/编码、unified+legacy 双槽写回保结构、/usr/bin/security -i stdin 零 argv 泄露、回读失败、暂存、自动重启与身份复核 mock；真机验证 748badonbred ↔ 4eversivan 双向切换与 agy login --status/usage 一致",
   "verification": {
     "result": null,
-    "run_id": "local-20261227-121256",
+    "run_id": "local-20261227-204738",
     "user_quote": "",
     "signoff": "",
     "signoff_run_id": "",
@@ -131,7 +139,7 @@
         "item": "全量测试",
         "true_if": "全部通过，退出码为 0，含本卡的回归测试",
         "false_if": "存在任何测试失败、报错或缺少本卡的回归测试",
-        "evidence": "verify-local.sh 退出码 0（run_id local-20261227-121256，末行「Bruce 本地验证全部通过」，见 local/C299-local-20261227-121256.log）：Rust 全工作区测试与 clippy、21 个 Swift Harness（含 BruceOnboardingCore 197 项、PanelViewModel 78 项、NativeLifecycle 38 项等）与 44 项 Node 测试通过。",
+        "evidence": "verify-local.sh 退出码 0（run_id local-20261227-204738，末行「Bruce 本地验证全部通过」，见 local/C299-local-20261227-204738.log）：Rust 全工作区测试与 clippy、21 个 Swift Harness（含 BruceOnboardingCore 197 项、PanelViewModel 78 项、NativeLifecycle 38 项等）与 44 项 Node 测试通过。",
         "result": true
       },
       {
@@ -157,6 +165,14 @@
         "false_if": "既有 CLI 身份/查额或登录表单路径出现回归",
         "evidence": "verify-local 全量通过：BruceOnboardingCore 197 项覆盖 agy login --status 解析、--status/--json 能力探测、browserLogin 成功/失败/超时/取消/错号不收录，NativeLifecycle 38 项守卫 GoogleOneLoginFields 共用表单；agy 1.6.4 真机 login --status、usage --json（SUCCESS，2 组 4 桶）通过。",
         "result": true
+      },
+      {
+        "item": "单账号校验不误停服务",
+        "true_if": "在 Google One 多账号场景点击编辑页「校验此账号」或服务顶栏「校验凭据」任意账号，不会把服务 enabled 置为 false、不会清空账号摘要或删除账号记录；仅按结果更新服务/账号状态",
+        "false_if": "校验后服务被停用、账号列表变空或需要重新添加账号",
+        "evidence": "单元断言：applyingVerification(preserveEnabled:true) 在校验失败/needsRelogin 时保留 enabled，默认 fail-closed 语义不变；源码守卫：verifyRecord(.googleOne) 按快照完整性判定、verifyGoogleOneProvider 以当前活跃身份+快照判定且 preserveEnabled:true、编辑页校验调用 preserveEnabled: id == .googleOne；待打包后真机点击复核。",
+        "result": false,
+        "gap": "待打包安装后人工点击「校验此账号」/顶栏校验真机复核"
       }
     ]
   },

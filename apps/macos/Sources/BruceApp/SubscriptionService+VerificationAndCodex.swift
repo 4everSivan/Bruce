@@ -661,15 +661,39 @@ extension SubscriptionService {
                 status: await verifier.verifyOllama(apiKey: key)
             )
         case .googleOne:
-            guard let cred = GoogleOneIdentity.parseStoredJSON(record.credentialJSON) else {
-                model.setSettingsError("Google One AI 凭据不完整, 请重新导入", for: .googleOne)
-                return
-            }
-            finishVerification(
-                .googleOne,
-                status: await verifier.verifyGoogleOne(credential: cred)
-            )
+            await verifyGoogleOneProvider()
         }
+    }
+
+    /// Google One 多账号服务级校验：以当前官方 CLI 活跃身份 + 该账号的本机凭据快照为准.
+    /// 校验失败只更新服务状态并保留 enabled，绝不停用服务或清空账号列表.
+    private func verifyGoogleOneProvider() async {
+        let store = accountStore(for: .googleOne)
+        let index = (try? store.loadIndex()) ?? ProviderAccountIndex()
+        guard !index.accounts.isEmpty else {
+            model.setSettingsError("Google One AI 未找到已保存账号", for: .googleOne)
+            finishVerification(.googleOne, status: .needsRelogin, preserveEnabled: true)
+            return
+        }
+        let home = homeURL
+        let state = await Task.detached { GoogleOneCLI(homeURL: home).status() }.value
+        guard let identity = state.identity else {
+            model.setSettingsError("Google One AI 验证失败: \(state.message)", for: .googleOne)
+            finishVerification(.googleOne, status: .needsRelogin, preserveEnabled: true)
+            return
+        }
+        guard index.accounts.contains(where: { $0.accountID == identity.accountID }),
+              let record = try? store.loadRecord(for: identity.accountID),
+              let snapshot = GoogleOneStoredCredential.parseStoredJSON(record.credentialJSON),
+              snapshot.isSwitchable else {
+            model.setSettingsError(
+                "Google One AI 验证失败: 当前活跃账号缺少本机凭据快照，请先重新授权或从本机导入",
+                for: .googleOne
+            )
+            finishVerification(.googleOne, status: .needsRelogin, preserveEnabled: true)
+            return
+        }
+        finishVerification(.googleOne, status: .ok)
     }
 
     /// 取 provider 最近更新的账号记录 (index 按更新时间升序, 末位最新).

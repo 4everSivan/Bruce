@@ -239,7 +239,7 @@ extension SubscriptionService {
                     model.setProviderAccountSummaries(summaries, for: id)
                 }
             }
-            finishVerification(id, status: status)
+            finishVerification(id, status: status, preserveEnabled: id == .googleOne)
         }
     }
 
@@ -353,11 +353,11 @@ extension SubscriptionService {
         case .codex:
             return nil
         case .googleOne:
-            guard let cred = GoogleOneIdentity.parseStoredJSON(record.credentialJSON) else {
-                model.setSettingsError("Google One AI 凭据不完整，请重新导入", for: .googleOne)
-                return nil
+            guard let snapshot = GoogleOneStoredCredential.parseStoredJSON(record.credentialJSON),
+                  snapshot.isSwitchable else {
+                return .needsRelogin
             }
-            return await verifier.verifyGoogleOne(credential: cred)
+            return .ok
         }
     }
 

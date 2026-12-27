@@ -71,15 +71,18 @@ extension SubscriptionProviderID {
 
 extension SubscriptionProviderConfiguration {
     /// 验证后的状态迁移: 记录状态与时间, 仅 ok 时启用 (fail-closed).
-    /// failed / needsRelogin 一律保持禁用, 凭证本体是否保留由调用方决定.
+    /// failed / needsRelogin 一律保持禁用 (多账号服务可用 preserveEnabled 保留开关状态).
     public func applyingVerification(
         _ status: SubscriptionVerificationStatus,
-        verifiedAt: String
+        verifiedAt: String,
+        preserveEnabled: Bool = false
     ) -> SubscriptionProviderConfiguration {
         var copy = self
         copy.verificationStatus = status
         copy.lastVerifiedAt = verifiedAt
-        copy.enabled = (status == .ok)
+        if !preserveEnabled || status == .ok {
+            copy.enabled = (status == .ok)
+        }
         return copy
     }
 }

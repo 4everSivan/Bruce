@@ -141,4 +141,23 @@ func googleOneRegistryRotationPreviewAndRedlines() throws {
             && switchCode.contains("restartIfRunning"),
         "切号须经 security -i stdin 写回并自动重启客户端"
     )
+    let editing = try String(
+        contentsOf: sources.appendingPathComponent("BruceApp/SubscriptionService+AccountEditing.swift"),
+        encoding: .utf8
+    )
+    let verification = try String(
+        contentsOf: sources.appendingPathComponent("BruceApp/SubscriptionService+VerificationAndCodex.swift"),
+        encoding: .utf8
+    )
+    let modelsFile = try String(
+        contentsOf: sources.appendingPathComponent("BruceOnboardingCore/SubscriptionCredentialImport.swift"),
+        encoding: .utf8
+    )
+    try coreExpect(
+        editing.contains("preserveEnabled: id == .googleOne")
+            && verification.contains("verifyGoogleOneProvider")
+            && verification.contains("preserveEnabled: true")
+            && modelsFile.contains("preserveEnabled: Bool = false"),
+        "Google One 校验失败不得停用服务或清空账号列表"
+    )
 }

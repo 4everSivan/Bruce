@@ -600,14 +600,16 @@ final class SubscriptionService {
     }
 
     /// 验证完成后统一收尾: 写状态迁移, 失败原因进入设置错误提示.
+    /// 多账号服务 (Google One) 校验失败不得停用整个服务与清空账号列表.
     @discardableResult
     func finishVerification(
     _ id: SubscriptionProviderID,
-    status: SubscriptionVerificationStatus
+    status: SubscriptionVerificationStatus,
+    preserveEnabled: Bool = false
     ) -> Bool {
         let now = ISODate.string(from: Date())
         guard persistSubscription(id, mutate: {
-            $0 = $0.applyingVerification(status, verifiedAt: now)
+            $0 = $0.applyingVerification(status, verifiedAt: now, preserveEnabled: preserveEnabled)
         }) else { return false }
         switch status {
             case .ok:
