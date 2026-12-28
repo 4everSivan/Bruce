@@ -1,0 +1,168 @@
+{
+  "$schema": "adflow-task-card-v1",
+  "id": "T66",
+  "title": "macOS CodeBuddy 本机登录态零配置跟随与订阅卡积分展示",
+  "version": "0.21.0",
+  "created": "2026-12-28",
+  "milestone": "M33-CodeBuddy订阅积分接入",
+  "status": "pending",
+  "branch": "feat/T66-codebuddy-macos-subscription",
+  "depends_on": [
+    "T65"
+  ],
+  "handoff": {},
+  "target": {
+    "module": "macOS BruceOnboardingCore / BruceAppCore / 设置中心订阅服务与仪表盘订阅卡",
+    "design_doc": "docs/devel/design/02-订阅额度与凭据安全存储.md",
+    "design_topic": "SubscriptionQuota",
+    "design_version": {
+      "commit": "5f9ab351ed38691cc3f7879584517677bc81ff90",
+      "date": "2026-12-28"
+    }
+  },
+  "implements": [
+    "design/02 规则 23",
+    "design/02 规则 19",
+    "design/02 规则 20"
+  ],
+  "related": [
+    {
+      "id": "T63",
+      "reason": "macOS 新订阅 Provider 的宿主接入范式（Provider 注册、凭据注入与设置中心账号区）"
+    },
+    {
+      "id": "T41",
+      "reason": "触碰进度条金额明细交互（amountDetail）的既有实现"
+    }
+  ],
+  "goal": "在 macOS 接入 CodeBuddy 订阅服务：注册 Provider 与本机 CLI 壳配置入口，只读探测本机 CodeBuddy CLI 凭据文件并每轮经 Bridge 注入（令牌不落盘、不续期），提供登录态四态与「重新检测」，在看板以「本周期积分」窗口展示已用百分比、最早到期与触碰明细，在设置页账号行展示套餐标签与纯文字摘要。",
+  "why": "让已登录 CodeBuddy CLI 的用户零配置看到本周期积分的剩余、已用与最早到期；复用通用门禁、429 冷却、旧值保留与失败告警行，不新增凭据落盘面。",
+  "not_doing": [
+    "不改 Rust 采集层、Bridge 契约与品牌资产（归 T65）",
+    "不支持企业账号额度、WorkBuddy 桌面端通道、账号切换与令牌粘贴；单账号不提供自定义重命名",
+    "不在 Bruce 凭据文件保存 CodeBuddy 令牌，不续期、不写回 CodeBuddy 凭据文件与登出标记",
+    "不改 Windows 端（当前版本不适配 Windows）"
+  ],
+  "shared": {
+    "uses": [
+      {
+        "interface": "Bridge 凭据字段 codebuddyQuotaAccounts 与 CodeBuddyProvider 的「本周期积分」窗口输出契约（usedPercent / resetsAt / amountDetail currency=credits）",
+        "from": "T65"
+      },
+      {
+        "interface": "CodeBuddy 品牌图形数据与官网订阅样张",
+        "from": "T65"
+      }
+    ]
+  },
+  "decisions": [
+    {
+      "decision": "展示采用进度条 + 触碰明细（与 Ollama 一致），不常显剩余积分行；首期只取最早一笔到期作倒计时",
+      "date": "2026-12-28"
+    },
+    {
+      "decision": "令牌每轮现读注入、不落盘；仅 access 过期时显示待续期并提示运行一次 CodeBuddy CLI",
+      "date": "2026-12-28"
+    }
+  ],
+  "tasks": [
+    {
+      "id": "T66-1",
+      "title": "Provider 注册与本机登录态只读探测",
+      "capability": "SubscriptionProviderID 新增 codebuddy，ProviderRegistry 描述符使用 InjectionKind codebuddyQuotaAccounts 与仅凭本机探测的 configuredRule；新增只读探测器按白名单读取 CodeBuddy CLI 凭据文件（大小上限、识别登出标记、解析失败按瞬时不可读且不移动文件），产出 有效 / 待续期 / 已失效 / 未登录 四态；只读取规则 23 白名单字段，令牌与其余字段不落盘、不进日志。",
+      "rules": [
+        "design/02 规则 23"
+      ],
+      "done": false
+    },
+    {
+      "id": "T66-2",
+      "title": "每轮凭据注入与在线校验",
+      "capability": "CollectorRunInput 在 CodeBuddy 启用时每轮现读并注入 credentials.codebuddyQuotaAccounts（accountID = sha256(uid@domain) 前 16 位）；「重新检测」触发一次定向刷新并按结果更新验证状态；启用开关、移除门禁与仅展示验证通过项套用规则 6 / 7。",
+      "rules": [
+        "design/02 规则 23",
+        "design/02 规则 7"
+      ],
+      "done": false
+    },
+    {
+      "id": "T66-3",
+      "title": "设置中心本机 CLI 壳",
+      "capability": "按规则 19 的本机 CLI 壳呈现 CodeBuddy 配置区：零配置跟随说明、状态行（有效 / 待续期 / 登录失效 / 未检测到登录）与「重新检测」，不提供令牌粘贴入口；账号行展示套餐标签与纯文字额度摘要，账号标签取凭据昵称否则「账号 1」。",
+      "rules": [
+        "design/02 规则 19"
+      ],
+      "done": false
+    },
+    {
+      "id": "T66-4",
+      "title": "看板积分窗口与触碰明细",
+      "capability": "PanelModels.amountDetailText 在 currency == credits 时改用 creditsText 产出「消耗 X · 剩余 Y」（无货币符号），既有货币窗口文案不变；resetsAt 倒计时、过期「刷新中」、失败告警行与 stale 保留沿用通用机制；补 PanelViewModelHarness / DashboardGlassSurfaceHarness 用例。",
+      "rules": [
+        "design/02 规则 20"
+      ],
+      "done": false
+    }
+  ],
+  "acceptance": {
+    "result": null,
+    "run_id": "",
+    "user_quote": "",
+    "signoff": "",
+    "signoff_run_id": "",
+    "checks": [
+      {
+        "rule": "design/02 规则 23",
+        "item": "本机凭据只读探测与令牌不落盘",
+        "true_if": "Harness 以沙箱临时凭据文件覆盖探测路径：正常登录产出有效态并注入 codebuddyQuotaAccounts（accountID 为 sha256(uid@domain) 前 16 位，服务 ID 不含原始 uid）；登出标记与文件缺失判未登录、JSON 损坏按瞬时不可读且不移动文件；refresh 过期判已失效、仅 access 过期判待续期；探测只读取规则 23 白名单字段；运行后 Bruce credentials.json、日志与 artifact 不含 CodeBuddy 令牌与手机号",
+        "false_if": "令牌或非白名单字段进入 Bruce 凭据文件 / 日志 / artifact、损坏文件被移动或标记为凭据损坏、原始 uid 出现在服务 ID、测试触及真实凭据文件",
+        "evidence": "",
+        "result": null
+      },
+      {
+        "rule": "design/02 规则 19",
+        "item": "设置中心本机 CLI 壳",
+        "true_if": "CodeBuddy 服务可添加、启停、移除（规则 6 门禁，无半添加死锁态）；配置区仅含零配置跟随说明、状态行（有效 / 待续期 / 登录失效 / 未检测到登录）与「重新检测」，无令牌粘贴入口；未检测到登录时给出在 CodeBuddy CLI 登录的引导；账号行展示套餐标签与纯文字额度摘要",
+        "false_if": "出现令牌粘贴入口、无法移除的半添加态、状态与实际登录态不符或账号行出现进度条",
+        "evidence": "",
+        "result": null
+      },
+      {
+        "rule": "design/02 规则 20",
+        "item": "看板积分窗口与触碰明细",
+        "true_if": "currency == credits 的窗口触碰进度条显示「消耗 X · 剩余 Y」（千分位 + 两位小数，无货币符号与 credits 前缀），USD / CNY 窗口文案不变；resetsAt 缺失不显示倒计时、过期窗口显示「刷新中」；「重新检测」与保存后的定向刷新即时出现在仪表盘，且仅验证通过项进入订阅段",
+        "false_if": "积分文案带货币符号或 credits 前缀、既有货币窗口文案变化、未验证服务进入订阅段或定向刷新后看板不更新",
+        "evidence": "",
+        "result": null
+      },
+      {
+        "rule": "design/02 规则 23",
+        "item": "本机真实登录态端到端（人工实测）",
+        "true_if": "维护者本机已登录 CodeBuddy CLI 时：看板出现 CodeBuddy 订阅卡与「本周期积分」窗口（已用百分比、最早到期倒计时），触碰显示消耗 / 剩余，数值与官网「套餐与积分」页同量级；设置页账号行显示套餐标签；全程 Bruce 凭据文件无 CodeBuddy 令牌",
+        "false_if": "看板无 CodeBuddy 服务、CLI 实际登录有效却出现失败告警行、数值明显不符或 Bruce 凭据文件出现 CodeBuddy 令牌",
+        "evidence": "",
+        "result": null
+      },
+      {
+        "item": "全量测试",
+        "true_if": "全部通过，退出码为 0",
+        "false_if": "存在任何测试失败或报错",
+        "evidence": "",
+        "result": null
+      }
+    ]
+  },
+  "sync": {
+    "commit": "",
+    "tag": ""
+  },
+  "seal": {
+    "contract": 1
+  },
+  "gate": {
+    "tool": "adflow-verify",
+    "version": "1.11.0",
+    "ran_at": "",
+    "exit_code": null
+  }
+}

@@ -1,0 +1,172 @@
+{
+  "$schema": "adflow-task-card-v1",
+  "id": "T65",
+  "title": "CodeBuddy 订阅积分共享采集层、品牌资产与官网契约",
+  "version": "0.21.0",
+  "created": "2026-12-28",
+  "milestone": "M33-CodeBuddy订阅积分接入",
+  "status": "pending",
+  "branch": "feat/T65-codebuddy-quota-collector-and-assets",
+  "depends_on": [],
+  "handoff": {},
+  "target": {
+    "module": "Rust collector-provider 与 collector-bridge / 品牌图标生成管线 / 官网订阅契约",
+    "design_doc": "docs/devel/design/02-订阅额度与凭据安全存储.md",
+    "design_topic": "SubscriptionQuota",
+    "design_version": {
+      "commit": "5f9ab351ed38691cc3f7879584517677bc81ff90",
+      "date": "2026-12-28"
+    }
+  },
+  "implements": [
+    "design/02 规则 23",
+    "design/02 规则 3",
+    "design/02 规则 8"
+  ],
+  "related": [
+    {
+      "id": "T41",
+      "reason": "前序新订阅 Provider 的共享采集层范式（credits 窗口与 amountDetail 输出契约、FixtureHttp 测试）"
+    },
+    {
+      "id": "T62",
+      "reason": "Provider 注册、Bridge 白名单登记、品牌图标管线与官网契约的对齐范式"
+    }
+  ],
+  "goal": "落地 CodeBuddy（provider_id=codebuddy）共享采集与品牌基座：实现 Rust CodeBuddyProvider（个人号汇总 + 资源包到期明细直连查额，请求头对齐 CodeBuddy CLI，站点白名单，令牌不续期不写回）、Bridge 凭据字段 codebuddyQuotaAccounts 的白名单与 schema 登记、解析与失败分类单测，以及品牌图形资产与官网订阅契约，供 macOS 首期（T66）直接复用。",
+  "why": "Bruce 尚无 CodeBuddy 订阅积分采集；官方未公开额度接口，维护者已按 cc-switch v4.0.64 实证的腾讯计费后端通道确认方案（design/02 规则 23）。先收敛共享 Rust 采集层、Bridge 协议与品牌资产，macOS 宿主接入（T66）在其之上交付。",
+  "not_doing": [
+    "不实现 macOS 本机登录态探测、Bridge 注入、设置中心本机 CLI 壳与看板展示（归 T66）",
+    "不查询企业账号接口：凭据带 enterprise_id 时输出 empty 与「暂不支持企业账号额度」（否决记录见规则 23）",
+    "不续期 CodeBuddy 令牌，不读写其凭据文件、登出标记或钥匙串，不经 WorkBuddy 桌面端 WBIPC 通道",
+    "不关联 config/coding-plans.json（tencent 条目为 TokenHub 套餐，档位与 WorkBuddy Code 不符）",
+    "不改 Windows 端入口与 UI（当前版本不适配 Windows）；Windows 侧图形数据仅随生成管线产出"
+  ],
+  "shared": {
+    "uses": [
+      {
+        "interface": "collector-provider Provider 抽象、QuotaWindow（windowKey / amountDetail）输出契约与 FixtureHttp 测试范式",
+        "from": "T41"
+      },
+      {
+        "interface": "品牌图标生成管线 gen-provider-glyphs.mjs、SOURCES.json 登记与官网契约检查",
+        "from": "T62"
+      }
+    ],
+    "provides": [
+      {
+        "interface": "Bridge 凭据字段 codebuddyQuotaAccounts 与 CodeBuddyProvider：输入 {accountID: {display_name, access_token, uid, domain, 到期时间}}，输出单条 windowKey=credits「本周期积分」窗口（usedPercent / resetsAt / amountDetail currency=credits）与 plan",
+        "to": "T66"
+      },
+      {
+        "interface": "CodeBuddy 品牌图形数据（macOS ProviderBrandGlyphData）与官网订阅样张",
+        "to": "T66"
+      }
+    ]
+  },
+  "decisions": [
+    {
+      "decision": "令牌只由宿主每轮注入，Bruce 不保存副本、不写回、绝不续期（续期会使 CLI 的 refreshToken 失效）",
+      "date": "2026-12-28"
+    },
+    {
+      "decision": "直连腾讯计费后端未公开接口（汇总 + 免费类 / 付费类资源包到期明细），明细失败降级为无倒计时；站点限 codebuddy.cn / codebuddy.ai",
+      "date": "2026-12-28"
+    },
+    {
+      "decision": "首期仅个人账号、仅 macOS；Windows 不在本期范围；不关联 Coding Plan",
+      "date": "2026-12-28"
+    }
+  ],
+  "tasks": [
+    {
+      "id": "T65-1",
+      "title": "CodeBuddyProvider 查额引擎与 Bridge 协议契约",
+      "capability": "collector-provider 新增 CodeBuddyProvider（读取 codebuddyQuotaAccounts）：校验 domain 精确等于或为 codebuddy.cn / codebuddy.ai 的子域、access_token 非空与到期状态（refresh 过期拒绝查询、access 过期返回待续期）；按「汇总 → 免费类 / 付费类资源包明细」顺序 POST，请求头 Authorization: Bearer、X-User-Id、X-Product: SaaS、X-Domain、Accept-Language（取界面语言）；超时 5 秒不重试；401 / 403 / 429 / 5xx / 网络 / 形状异常按 failureKind 分类；凭据带 enterprise_id 时输出 empty 与「暂不支持企业账号额度」且不请求企业接口；同步 collector-bridge ALLOWED_CREDENTIAL_FIELDS、request-v1.schema.json 与 schema_contract 测试。",
+      "rules": [
+        "design/02 规则 23",
+        "design/02 规则 3"
+      ],
+      "done": false
+    },
+    {
+      "id": "T65-2",
+      "title": "响应解析与积分窗口输出",
+      "capability": "parse_codebuddy_summary 解析 {code,msg,data} 与 Packages[] 的 CycleTotalCapacity / CycleRemainCapacity / CycleUsedCapacity（数字或数字字符串，非法与非正当 0）求和，SubscriptionPackageName 作 plan；parse_codebuddy_packages 按 ResourceId 去重、跳过 CapacityType=4 的按天切片，解析每笔剩余（CapacityRemainPrecise → CycleCapacityRemainPrecise → CycleCapacityRemain）与到期（DeductionEndTime / ExpiredTime 与 CycleEndTime 较早者，毫秒或北京时间字符串，超 10 年视为不过期）；输出 windowKey=credits「本周期积分」窗口（usedPercent、最早到期 resetsAt、amountDetail currency=credits），明细失败降级为 resetsAt=null，total<=0 输出 empty。",
+      "rules": [
+        "design/02 规则 23"
+      ],
+      "done": false
+    },
+    {
+      "id": "T65-3",
+      "title": "品牌资产与官网契约",
+      "capability": "入库 CodeBuddy 品牌图形矢量源并登记来源与许可证（SOURCES.json），经 gen-provider-glyphs.mjs 生成双端图形数据且 --check 一致、既有图标零回归；brand-registry 与官网订阅源样张、契约测试同步。",
+      "rules": [
+        "design/02 规则 8"
+      ],
+      "done": false
+    }
+  ],
+  "acceptance": {
+    "result": null,
+    "run_id": "",
+    "user_quote": "",
+    "signoff": "",
+    "signoff_run_id": "",
+    "checks": [
+      {
+        "rule": "design/02 规则 23",
+        "item": "查额请求、站点白名单与令牌纪律",
+        "true_if": "FixtureHttp 断言按「汇总 → 免费类 / 付费类明细」顺序 POST 的路径、空 JSON 体与明细请求体（PageNumber / PageSize / PackageCodes / Status，免费类带当天切片区间，付费类带 NeedRenewInfo），请求头含 Authorization: Bearer、X-User-Id、X-Product: SaaS、X-Domain、Accept-Language；domain 不在 codebuddy.cn / codebuddy.ai（含子串伪装如 codebuddy.cn.attacker.com）时不发请求并返回认不出站点；refresh 过期不查询、access 过期返回待续期；凭据带 enterprise_id 时不请求企业接口并输出 empty；全程无任何续期请求",
+        "false_if": "缺少任一必带请求头、向非白名单域名发送令牌、过期仍查询、出现任何续期或写回动作、对企业账号发起请求",
+        "evidence": "",
+        "result": null
+      },
+      {
+        "rule": "design/02 规则 23",
+        "item": "响应解析与积分窗口映射",
+        "true_if": "单测覆盖：数字与数字字符串数值求和、非法与非正当 0、脏包跳过、code != 0 取 msg 作原因、ResourceId 去重、CapacityType=4 按天切片跳过、每笔剩余三级回退、到期取资源到期与周期结束较早者、北京时间字符串与毫秒两种时间、超 10 年视为不过期、明细失败降级 resetsAt=null、total<=0 输出 empty；输出窗口 label「本周期积分」、windowKey=credits、windowMode=unknown、amountDetail.currency=credits，resetsAt 为剩余大于 0 的各笔最早到期",
+        "false_if": "任一映射与规则 23 不符、明细失败导致整卡失败、脏数据把整卡打成解析失败或渲染 0% 窗口",
+        "evidence": "",
+        "result": null
+      },
+      {
+        "rule": "design/02 规则 3",
+        "item": "Bridge 凭据字段白名单与 schema 登记",
+        "true_if": "collector-bridge ALLOWED_CREDENTIAL_FIELDS 含 codebuddyQuotaAccounts，request-v1.schema.json 登记该字段且 schema_contract 测试通过；响应 stdout、诊断与日志不含令牌明文",
+        "false_if": "白名单或 schema 缺项、schema_contract 失败、令牌明文进入响应 / 日志 / fixture",
+        "evidence": "",
+        "result": null
+      },
+      {
+        "rule": "design/02 规则 8",
+        "item": "品牌图形与官网契约",
+        "true_if": "CodeBuddy 图形矢量源登记于 SOURCES.json（含来源与许可证），gen-provider-glyphs.mjs --check 通过并输出双端图形数据，既有图标渲染零回归，官网订阅样张与契约测试通过",
+        "false_if": "生成产物漂移、既有图标回归或官网契约校验失败",
+        "evidence": "",
+        "result": null
+      },
+      {
+        "item": "全量测试",
+        "true_if": "全部通过，退出码为 0",
+        "false_if": "存在任何测试失败或报错",
+        "evidence": "",
+        "result": null
+      }
+    ]
+  },
+  "sync": {
+    "commit": "",
+    "tag": ""
+  },
+  "seal": {
+    "contract": 1
+  },
+  "gate": {
+    "tool": "adflow-verify",
+    "version": "1.11.0",
+    "ran_at": "",
+    "exit_code": null
+  }
+}

@@ -255,6 +255,13 @@
         "T63",
         "T64"
       ]
+    },
+    "M33-CodeBuddy订阅积分接入": {
+      "status": "pending",
+      "tasks": [
+        "T65",
+        "T66"
+      ]
     }
   },
   "topics": {
@@ -273,7 +280,9 @@
         "T41",
         "T42",
         "T62",
-        "T63"
+        "T63",
+        "T65",
+        "T66"
       ]
     },
     "AgentAnalytics": {
@@ -679,6 +688,28 @@
       "milestone": "M32-GoogleOneAI订阅额度与账号切换",
       "depends_on": [
         "T63"
+      ]
+    },
+    "T65": {
+      "status": "pending",
+      "title": "CodeBuddy 订阅积分共享采集层、品牌资产与官网契约",
+      "version": "0.21.0",
+      "branch": "feat/T65-codebuddy-quota-collector-and-assets",
+      "file": "docs/devel/task/T65.json",
+      "topic": "SubscriptionQuota",
+      "milestone": "M33-CodeBuddy订阅积分接入",
+      "depends_on": []
+    },
+    "T66": {
+      "status": "pending",
+      "title": "macOS CodeBuddy 本机登录态零配置跟随与订阅卡积分展示",
+      "version": "0.21.0",
+      "branch": "feat/T66-codebuddy-macos-subscription",
+      "file": "docs/devel/task/T66.json",
+      "topic": "SubscriptionQuota",
+      "milestone": "M33-CodeBuddy订阅积分接入",
+      "depends_on": [
+        "T65"
       ]
     }
   }
