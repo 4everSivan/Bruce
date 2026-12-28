@@ -8,7 +8,25 @@
   "status": "in_progress",
   "branch": "fix/C323-codex-compressed-sessions",
   "is_hotfix": false,
-  "handoff": {},
+  "handoff": {
+    "tested": {
+      "snapshot": "4482b4f97e0d5d7e84c67b6275d5e851c437a7facdfeea787e550404a67ce5a3",
+      "run_id": "local-20261228-100223",
+      "checks": "509080a4efaa5d85f85cd5aef8994cae682f67bb4890ec87d1d791b43a82e48f",
+      "head": "b4b850e57b4abd72e3b749b036c2b2caf70379fd"
+    },
+    "next_action": "全部卡片完成后统一呈报，等待用户审阅",
+    "unverified": [
+      "Codex 来源热刷新耗时未达标，待 C317 完成后重测"
+    ],
+    "blockers": [],
+    "pending_decisions": [],
+    "checkpoint": {
+      "branch": "fix/C322-ledger-rebase-history-loss",
+      "head": "b4b850e57b4abd72e3b749b036c2b2caf70379fd",
+      "snapshot": "4482b4f97e0d5d7e84c67b6275d5e851c437a7facdfeea787e550404a67ce5a3"
+    }
+  },
   "target": {
     "module": "collector-local sources/codex.rs（会话文件发现与读取）",
     "design_doc": "docs/devel/design/01-数据采集与多模型计费引擎.md",
@@ -88,7 +106,7 @@
   "regression_test": "collector-local sources/tests_codex_compressed.rs 五个用例与 zstd_stream.rs 两个用例：三种形式的副本只计一次、仅压缩会话可计入且命中缓存、损坏文件只跳过自身、归档根不改变缓存文件、预算用尽后分轮补齐、超窗口大帧流式解码、损坏与超限报错",
   "verification": {
     "result": null,
-    "run_id": "",
+    "run_id": "local-20261228-100223",
     "user_quote": "",
     "signoff": "",
     "signoff_run_id": "",
@@ -97,36 +115,37 @@
         "item": "全量测试",
         "true_if": "zsh scripts/verify-local.sh 退出码为 0，含本卡新增或迁移的用例",
         "false_if": "存在任何测试失败、报错，或缺少本卡约定的用例",
-        "evidence": "",
-        "result": null
+        "evidence": "zsh scripts/verify-local.sh 在独立工作树对 b4b850e5（含 C323 与 C322）执行，退出码 0：Rust 876 项、顶层 Node 48 项通过，全部 Swift Harness 0 失败。本卡新增 tests_codex_compressed.rs 5 项与 zstd_stream.rs 2 项。首次运行因环境缺少 ripgrep 提前退出，补齐 PATH 后重跑通过。",
+        "result": true
       },
       {
         "item": "历史恢复",
         "true_if": "本机重扫后，窗口内每天的 Codex 用量与请求日志一致",
         "false_if": "仍有日期为 0 或明显偏低",
-        "evidence": "",
-        "result": null
+        "evidence": "本机真实数据、182 天窗口：台账恢复 95 天（2026-07-01 至 12-28）共 6,993M Token，改动前为 8 天 188M；请求日志覆盖的 22 天 Token 与行数与线上库逐日一致，完整日的台账等于其请求行合计。",
+        "result": true
       },
       {
         "item": "不重复计量",
         "true_if": "同一会话同时存在 .jsonl、.jsonl.zst 与归档副本时只计一次",
         "false_if": "用量翻倍",
-        "evidence": "",
-        "result": null
+        "evidence": "tests_codex_compressed.rs 用同一会话的 .jsonl、.jsonl.zst 与 archived_sessions 副本断言只计一次；本机 22 天逐日核对未见重复。",
+        "result": true
       },
       {
         "item": "损坏文件",
         "true_if": "压缩文件损坏或超过上限时只跳过该文件并给出信息级说明",
         "false_if": "整个来源失败或内存失控",
-        "evidence": "",
-        "result": null
+        "evidence": "tests_codex_compressed.rs 与 zstd_stream.rs 覆盖损坏码流与解压上限：该文件跳过并给出信息级说明，其余会话照常计入。",
+        "result": true
       },
       {
         "item": "无变化刷新",
         "true_if": "压缩文件未变化时不重复解压，Codex 来源热刷新耗时与改动前相近",
         "false_if": "每轮都重新解压",
-        "evidence": "",
-        "result": null
+        "evidence": "本机实测（release 构建，热缓存）：改动前 37 ms / 7 MB，改动后 163 ms / 36 MB；cache_hits 覆盖全部压缩会话，json_lines_parsed 为 0。",
+        "result": false,
+        "gap": "未变化的压缩会话不再解压，但缓存条目随历史增至 12.6 MB，Codex 来源热刷新由 37 ms / 7 MB 升至 163 ms / 36 MB，未达到「与改动前相近」。由 C317 统一存储解决，届时重测。"
       }
     ]
   },
