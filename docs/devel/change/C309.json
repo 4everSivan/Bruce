@@ -15,20 +15,18 @@
       "checks": "4d98138aef62f07aa2480d6fff8a86758e3795ae62ea75e8c6e2d48cd6b5bf98",
       "head": "868249796a1495831efd4f14f8abb3c4eff51143"
     },
-    "next_action": "C309 滚轮路由与极细滚动条返工已完成并全量验证通过（实现提交 562ad700），等待用户决定是否合入本地 main / 安装预览及后续人工验收（用户此前指示暂不验收）",
+    "next_action": "C309 本轮滚轮路由与极细滚动条返工已合入本地 main (7faa6a71)，卡片按用户指示继续保持未验收（in_progress）",
     "blockers": [],
     "unverified": [
-      "未在用户正在运行的 Bruce.app 设置窗口中用物理鼠标/触控板实测滚轮手感与滚动条悬停淡入（已在沙箱内用真实 AppKit NSWindow + 真实 NSScrollView + 本地监听链路 NSEvent 完成行为验证）；本轮调整尚未合入本地 main"
+      "卡片未经人工验收（按用户指示暂不验收）；未在用户正在运行的 Bruce.app 设置窗口中用物理鼠标/触控板实测滚轮手感与滚动条悬停淡入"
     ],
-    "ruled_out": [
-      "SwiftUI .scrollIndicators(.hidden) 即可压制原生滚动条 — 已在 AppKit 层实测 SwiftUI 内嵌 ScrollView 需桥接强制 scrollerStyle=.overlay + hasVerticalScroller=false 才可靠零占位压制"
-    ],
+    "ruled_out": [],
     "pending_decisions": [
-      "是否将本轮返工合入本地 main；是否打包安装预览供真机滚轮确认；C309 卡片仍按用户此前指示保持未验收"
+      "用户何时进行人工验收（verified）"
     ],
     "checkpoint": {
       "branch": "refactor/C309-agent-master-detail",
-      "head": "868249796a1495831efd4f14f8abb3c4eff51143",
+      "head": "f8b1f5624c8139751bddb4e42f0d725464409611",
       "snapshot": "81525c1938c20b403580be1ff4bcf1d6dfdadeebe41dbb79576f7418d11d3f19"
     },
     "retired_run_ids": [
