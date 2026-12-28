@@ -5,7 +5,7 @@
   "version": "0.21.0",
   "created": "2026-12-28",
   "milestone": "M33-CodeBuddy订阅积分接入",
-  "status": "in_progress",
+  "status": "completed",
   "branch": "feat/T65-codebuddy-quota-collector-and-assets",
   "depends_on": [],
   "handoff": {
@@ -136,11 +136,11 @@
     }
   ],
   "acceptance": {
-    "result": null,
+    "result": true,
     "run_id": "local-20261228-160244",
-    "user_quote": "",
-    "signoff": "",
-    "signoff_run_id": "",
+    "user_quote": "确认",
+    "signoff": "sivan (AI代签)",
+    "signoff_run_id": "local-20261228-160244",
     "checks": [
       {
         "rule": "design/02 规则 23",
@@ -184,17 +184,24 @@
     ]
   },
   "sync": {
-    "commit": "",
+    "commit": "32916ff59e90068fd1993635c3dbc91d5a6f4ee8",
     "tag": ""
   },
   "seal": {
-    "contract": 1
+    "contract": 1,
+    "status": "completed",
+    "at": "2026-12-28",
+    "rejections": 0,
+    "digest": "1e4fe3d4db5555b6db5b2e88c2ee9b01403f3d6a589bc3a331433a1c323e6c68"
   },
   "gate": {
     "tool": "adflow-verify",
     "version": "1.11.0",
-    "ran_at": "",
-    "exit_code": null
-  },
-  "owner": "sivan"
+    "ran_at": "2026-12-28",
+    "exit_code": 0,
+    "from_status": "in_progress",
+    "target_status": "completed",
+    "input_digest": "3661bfb158ca7e145f84ba3ad143792085bd24b27aa990fc1286246528766d76",
+    "snapshot": "54f1ae8a7672ddeaa65558182cbe093db24ec9b568db1f546861ae308b765d99"
+  }
 }

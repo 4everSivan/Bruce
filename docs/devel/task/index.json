@@ -691,7 +691,7 @@
       ]
     },
     "T65": {
-      "status": "in_progress",
+      "status": "completed",
       "title": "CodeBuddy 订阅积分共享采集层、品牌资产与官网契约",
       "version": "0.21.0",
       "branch": "feat/T65-codebuddy-quota-collector-and-assets",
