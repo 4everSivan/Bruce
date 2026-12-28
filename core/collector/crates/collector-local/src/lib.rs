@@ -3,7 +3,9 @@
 //! Local file and SQLite adapters.
 
 mod cache_util;
+mod compact;
 mod jsonl_cache;
+mod scan_store;
 mod sources;
 mod sqlite_cache;
 
@@ -12,9 +14,7 @@ use collector_domain::{
 };
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
-use std::fs;
 use std::io::{self, BufRead};
-use std::path::Path;
 
 pub use collector_domain::default_cache_root;
 
@@ -36,6 +36,7 @@ pub fn source_derivation_version(source_id: &str) -> u32 {
     }
 }
 
+pub use scan_store::{remove_legacy_scan_caches, RequestDemand, ScanCache};
 pub use sources::{
     codex_roots_with_archives, scan_antigravity_cached, scan_claude_cached, scan_codebuddy_cached,
     scan_codex_cached_with_cancellation, scan_dsh_cached, scan_grok_cached, scan_kimi_cli_cached,
@@ -104,40 +105,6 @@ impl ScanStats {
         self.truncated_lines = self.truncated_lines.saturating_add(other.truncated_lines);
         self.bytes_read = self.bytes_read.saturating_add(other.bytes_read);
     }
-}
-
-/// Resolve the default incremental cache root.
-///
-/// macOS/Linux keep the historical `~/Library/Application Support` layout;
-/// Windows resolves under `%LOCALAPPDATA%` (env first, `~/AppData/Local`
-/// 清理 C116 前 Kimi Code CLI 旧版缓存引擎遗留的条目与清单 (`<64 位十六进制>.json` /
-/// `manifest-<64 位十六进制>.json`), 返回删除数。
-///
-/// 缓存根下其余引擎的文件都带 `jsonl-` / `manifest-jsonl-` / `sqlite-` / `codex-tree-` 前缀,
-/// 不会命中; 缓存可再生, 删除失败只影响磁盘占用, 静默忽略。
-pub fn remove_legacy_kimi_cache(cache_root: &Path) -> u64 {
-    let Ok(entries) = fs::read_dir(cache_root) else {
-        return 0;
-    };
-    let is_digest = |value: &str| value.len() == 64 && value.bytes().all(|b| b.is_ascii_hexdigit());
-    let mut removed = 0;
-    for entry in entries.flatten() {
-        let name = entry.file_name();
-        let Some(name) = name.to_str() else {
-            continue;
-        };
-        let Some(stem) = name.strip_suffix(".json") else {
-            continue;
-        };
-        let legacy = is_digest(stem) || stem.strip_prefix("manifest-").is_some_and(is_digest);
-        if legacy
-            && entry.file_type().is_ok_and(|kind| kind.is_file())
-            && fs::remove_file(entry.path()).is_ok()
-        {
-            removed += 1;
-        }
-    }
-    removed
 }
 
 /// 目录递归深度上限: 全部会话目录遍历 (本文件的缓存 walker、sources.rs 的
@@ -510,24 +477,39 @@ mod tests {
 
     /// C116: 只清理旧版 Kimi 引擎遗留文件, 其余引擎的缓存与非缓存文件不动。
     #[test]
-    fn legacy_kimi_cache_cleanup_only_touches_legacy_names() {
-        let root = std::env::temp_dir().join(format!("bruce-legacy-kimi-{}", std::process::id()));
+    fn legacy_cache_cleanup_only_touches_names_this_project_used() {
+        let root = std::env::temp_dir().join(format!("bruce-legacy-cache-{}", std::process::id()));
         let _ = fs::remove_dir_all(&root);
-        fs::create_dir_all(&root).unwrap();
+        fs::create_dir_all(root.join("antigravity")).unwrap();
         let digest = "a".repeat(64);
         let keep = [
+            "scan-store-v1.sqlite".to_owned(),
+            "notes.json".to_owned(),
+            format!("{}.json", "a".repeat(63)),
+            format!("{digest}.json.tmp"),
+            format!("other-{digest}.json"),
+            "antigravity/notes.json".to_owned(),
+        ];
+        let remove = [
+            format!("{digest}.json"),
+            format!("manifest-{digest}.json"),
             format!("jsonl-{digest}.json"),
             format!("manifest-jsonl-{digest}.json"),
             format!("sqlite-{digest}.json"),
+            format!("zcode-requests-{digest}.json"),
+            format!("codex-files-v1-{digest}.json"),
+            format!("dsh-sessions-v1-{digest}.json"),
             "codex-tree-v1.json".to_owned(),
-            format!("{}.json", "a".repeat(63)),
-            format!("{digest}.json.tmp"),
+            "codex-files-v1.json".to_owned(),
+            "dsh-sessions-v1.json".to_owned(),
+            format!("antigravity/{digest}.json"),
+            format!("antigravity/timing-{digest}.json"),
         ];
-        let remove = [format!("{digest}.json"), format!("manifest-{digest}.json")];
         for name in keep.iter().chain(remove.iter()) {
             fs::write(root.join(name), "{}").unwrap();
         }
-        assert_eq!(super::remove_legacy_kimi_cache(&root), 2);
+        assert_eq!(super::remove_legacy_scan_caches(&root), remove.len() as u64);
+        assert_eq!(super::remove_legacy_scan_caches(&root), 0);
         for name in &keep {
             assert!(root.join(name).exists(), "误删 {name}");
         }

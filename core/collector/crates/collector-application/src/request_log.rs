@@ -10,12 +10,66 @@ use collector_domain::{
     UsageSample, LOCAL_REQUEST_LOG_UNAVAILABLE, LOCAL_SOURCE_NOTICE, REQUEST_LOG_AGENT_IDS,
     REQUEST_LOG_MAX_PER_SOURCE,
 };
-use collector_request_log::{RequestLogEntry, RequestLogFilter, RequestLogPage, RequestLogStore};
+use collector_local::RequestDemand;
+use collector_request_log::{
+    RequestLogEntry, RequestLogFilter, RequestLogPage, RequestLogStore, SyncStamp, SyncUpdate,
+};
 use serde_json::{json, Value};
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::Ordering;
 use std::time::Instant;
+
+/// 本轮向各来源要哪些请求行 (C317)。
+///
+/// 请求日志记着每个来源已写入到哪个版本: 口径未变且当日已全量重放过的来源只需给出之后的变化,
+/// 其余 (首次写入、价卡或映射变化、跨日校准、库被替换) 须给出保留期内全部行。
+pub(crate) struct RequestLogPlan {
+    synced: std::collections::BTreeMap<String, String>,
+}
+
+impl RequestLogPlan {
+    pub(crate) fn new(context: &RunContext<'_>, pricing: &PricingTable) -> Self {
+        let synced = request_log_path(context)
+            .filter(|path| path.is_file())
+            .and_then(|path| RequestLogStore::open_read_only(&path).ok())
+            .and_then(|store| store.synced_revisions(&sync_stamp(context, pricing)).ok())
+            .unwrap_or_default();
+        Self { synced }
+    }
+
+    pub(crate) fn demand(&self, agent_id: &str) -> RequestDemand<'_> {
+        if !REQUEST_LOG_AGENT_IDS.contains(&agent_id) {
+            return RequestDemand::Skip;
+        }
+        self.synced
+            .get(agent_id)
+            .map_or(RequestDemand::All, |revision| {
+                RequestDemand::Since(revision)
+            })
+    }
+}
+
+fn request_log_path(context: &RunContext<'_>) -> Option<PathBuf> {
+    let home = context
+        .request
+        .context
+        .get("home")
+        .and_then(Value::as_str)?;
+    Some(source_path(
+        context,
+        "request_log_db",
+        paths::resolve_request_log_path(Path::new(home)),
+    ))
+}
+
+fn sync_stamp(context: &RunContext<'_>, pricing: &PricingTable) -> SyncStamp {
+    SyncStamp {
+        pricing: request_log_pricing_fingerprint(pricing),
+        mapping: REQUEST_LOG_MAPPING_VERSION,
+        calibrated_on: context.window.today.clone(),
+    }
+}
 
 /// Persist request-granularity rows after the aggregate scan and pricing table
 /// are ready. Failure is informational: the request log is a rebuildable
@@ -26,14 +80,9 @@ pub(crate) fn persist_request_logs(
     pricing: &PricingTable,
     diagnostics: &mut Vec<Diagnostic>,
 ) {
-    let Some(home) = context.request.context.get("home").and_then(Value::as_str) else {
+    let Some(path) = request_log_path(context) else {
         return;
     };
-    let path = source_path(
-        context,
-        "request_log_db",
-        paths::resolve_request_log_path(Path::new(home)),
-    );
     let cutoff = request_log_cutoff_millis(context.window.now.timestamp_millis());
     // Shared aggregators also emit rows for agents outside the request-log
     // scope (CodeBuddy / DSH); only in-scope agents reach the store (C249).
@@ -76,12 +125,6 @@ pub(crate) fn persist_request_logs(
         return;
     }
 
-    // C260/C273: 请求行内容与价卡指纹均与上次落盘一致时, 近 30 天明细无需重新计价
-    // 重放 (每轮 20 万行的定价 + clone + upsert); 仍打开库执行一次保留期清理。
-    // 2026-12-22: open 可能把 v1/v2 库迁移到 v3; 迁移必须强制重放补齐 timing_source
-    // 与 provider_id, 即使 .replay.json 仍然匹配 (例如用户恢复旧库备份但保留了标记)。
-    let source_signature = request_log_source_signature(&in_scope);
-    let pricing_fingerprint = request_log_pricing_fingerprint(pricing);
     let started = Instant::now();
     let mut store = match RequestLogStore::open(&path) {
         Ok(store) => store,
@@ -97,43 +140,54 @@ pub(crate) fn persist_request_logs(
         }
     };
     let migrated = store.migrated();
-    let skip_replay =
-        existed && !migrated && replay_marker_matches(&path, source_signature, pricing_fingerprint);
+    // C260/C317: 各来源都没有要写的行时不重放; 仍打开库执行一次保留期清理。
+    let skip_replay = existed && !migrated && rows_total == 0;
     context
         .metrics
         .request_log_replay_skipped
         .store(usize::from(skip_replay), Ordering::Release);
 
-    let mut entries = Vec::new();
-    if !skip_replay {
-        for (agent_id, result) in &in_scope {
-            for request in &result.requests.rows {
-                let (cost_usd, pricing_model) = request_cost(pricing, request);
-                entries.push(RequestLogEntry {
-                    agent_id: (*agent_id).to_owned(),
-                    request_key: request.key.clone(),
-                    occurred_at: request.timestamp_millis,
-                    model: request.model.clone(),
-                    raw_model: request.raw_model.clone(),
-                    provider_id: request.provider_id.clone(),
-                    project: request.project.clone(),
-                    input: request.input,
-                    output: request.output,
-                    cache_read: request.cache_read,
-                    cache_creation: request.cache_creation,
-                    cache_creation_1h: request.cache_creation_1h,
-                    cost_usd,
-                    pricing_model,
-                    status_code: 200,
-                    fidelity: request.fidelity.clone(),
-                    latency_ms: request.timing.map(|timing| timing.latency_ms),
-                    first_token_ms: request.timing.and_then(|timing| timing.first_token_ms),
-                    timing_source: request.timing.map(|timing| timing.source),
-                });
-            }
+    let mut entries = Vec::with_capacity(rows_total);
+    let mut updates = Vec::with_capacity(in_scope.len());
+    for (agent_id, result) in &in_scope {
+        for request in &result.requests.rows {
+            let (cost_usd, pricing_model) = request_cost(pricing, request);
+            entries.push(RequestLogEntry {
+                agent_id: (*agent_id).to_owned(),
+                request_key: request.key.clone(),
+                occurred_at: request.timestamp_millis,
+                model: request.model.clone(),
+                raw_model: request.raw_model.clone(),
+                provider_id: request.provider_id.clone(),
+                project: request.project.clone(),
+                input: request.input,
+                output: request.output,
+                cache_read: request.cache_read,
+                cache_creation: request.cache_creation,
+                cache_creation_1h: request.cache_creation_1h,
+                cost_usd,
+                pricing_model,
+                status_code: 200,
+                fidelity: request.fidelity.clone(),
+                latency_ms: request.timing.map(|timing| timing.latency_ms),
+                first_token_ms: request.timing.and_then(|timing| timing.first_token_ms),
+                timing_source: request.timing.map(|timing| timing.source),
+            });
         }
+        let requests = &result.requests;
+        updates.push(SyncUpdate {
+            agent_id: (*agent_id).to_owned(),
+            base: requests.base.clone(),
+            // 2026-12-22: 旧库刚迁移而该来源本轮没有行 (可能只是暂时读不到) 时不登记版本,
+            // 下一轮仍要全量重放以补齐 timing_source 与 provider_id。
+            revision: requests
+                .revision
+                .clone()
+                .filter(|_| !(migrated && requests.rows.is_empty())),
+        });
     }
-    let result = store.merge(&entries, cutoff);
+    let stamp = sync_stamp(context, pricing);
+    let result = store.merge_synced(&entries, cutoff, Some((&stamp, &updates)));
     let elapsed_ms = usize::try_from(started.elapsed().as_millis()).unwrap_or(usize::MAX);
     context
         .metrics
@@ -149,9 +203,8 @@ pub(crate) fn persist_request_logs(
                 .metrics
                 .request_log_rows_pruned
                 .store(outcome.pruned, Ordering::Release);
-            if !skip_replay && !(migrated && entries.is_empty()) {
-                write_replay_marker(&path, source_signature, pricing_fingerprint);
-            }
+            // C317: 重放标记已并入请求日志库, 清理此前的旁路文件。
+            let _ = fs::remove_file(legacy_replay_marker_path(&path));
         }
         Err(error) => diagnostics.push(Diagnostic::new(
             LOCAL_REQUEST_LOG_UNAVAILABLE,
@@ -163,21 +216,12 @@ pub(crate) fn persist_request_logs(
     }
 }
 
-/// C260: 请求日志重放标记的 schema 版本; 版本不符时保守重放。
+/// 「请求行 → `RequestLogEntry` 字段映射」的版本; 与已写入行的版本不同即全量重放。
 ///
 /// 计价与模型解析的代码变化已由 [`request_log_pricing_fingerprint`] 的探针自动覆盖;
-/// 只有改动「请求行 → `RequestLogEntry` 的字段映射」(如 status_code / fidelity /
-/// 延迟口径) 而计价结果不变时, 才需要手动递增本常量强制重放一次。
-///
-/// C273: 2 = 来源签名改为请求行内容签名 (旧形状标记自动失效, 升级后重放一次)。
-/// 2026-12-22: 3 = 计时来源 timing_source 纳入映射与签名。
-/// 2026-12-22: 4 = provider_id 纳入映射与签名。
-pub(crate) const REQUEST_LOG_REPLAY_SCHEMA_VERSION: u64 = 4;
-
-/// C272: 重放标记读写的尝试次数与退避。Windows 上 Defender / 索引器会短暂占用
-/// 刚写入的文件, 单次失败不应让标记丢失或让本轮误判为需要重放。
-const REPLAY_MARKER_ATTEMPTS: usize = 3;
-const REPLAY_MARKER_RETRY_DELAY: std::time::Duration = std::time::Duration::from_millis(15);
+/// 只有改动映射 (如 status_code / fidelity / 延迟口径) 而计价结果不变时, 才需要手动递增。
+/// 5 = C317 起版本随请求日志库保存 (此前 1–4 记在 `.replay.json`)。
+const REQUEST_LOG_MAPPING_VERSION: u64 = 5;
 
 /// 计价探针 (模型名, 发生时刻 ms, input, cache_creation_1h): 覆盖精确命中、大小写 /
 /// 厂商前缀 / 日期后缀归一、峰谷时段、长上下文分档、1h 缓存写与未知模型。
@@ -203,11 +247,11 @@ pub(crate) const REQUEST_COST_PROBES: [(&str, i64, u64, u64); 14] = [
     ),
 ];
 
-/// C260 重放标记的计价指纹 = 价卡内容 + 计价逻辑探针结果。
+/// 已写入行的计价指纹 = 价卡内容 + 计价逻辑探针结果 (C260)。
 ///
 /// 价卡指纹只覆盖表内容; 升级后若归一 / 分档 / 计费公式代码变化而表不变, 仅凭它会
 /// 继续跳过重放, 让近 30 天明细保留旧口径。这里对固定探针跑真实的 `request_cost`,
-/// 把 (计价模型, 费用位模式) 折进指纹: 逻辑一变标记即失配, 自动重放一次。
+/// 把 (计价模型, 费用位模式) 折进指纹: 逻辑一变指纹即失配, 自动重放一次。
 pub(crate) fn request_log_pricing_fingerprint(pricing: &PricingTable) -> u64 {
     let mut hash = pricing.fingerprint();
     for (model, timestamp_millis, input, cache_creation_1h) in REQUEST_COST_PROBES {
@@ -239,78 +283,6 @@ pub(crate) fn request_log_pricing_fingerprint(pricing: &PricingTable) -> u64 {
     hash
 }
 
-/// C273: 范围内请求行的内容签名 (agent 集合 / found / 截断数 / 每行业务字段)。
-///
-/// 直接覆盖真正要落库的内容: 来源未变时签名稳定; 行数不变但 Token / 模型 / 耗时
-/// 等数值就地变化时签名也会失配, 因此跳过判定不再依赖 cache 事件计数, 不会被
-/// Windows 共享缓存目录上的瞬时读取失败 / 校验失败 / 删除误判为「来源已变化」。
-fn request_log_source_signature(in_scope: &[(&str, &LocalAgentResult)]) -> u64 {
-    let mut hash = 0xcbf2_9ce4_8422_2325_u64;
-    for (agent_id, result) in in_scope {
-        fnv1a_text(&mut hash, agent_id);
-        fnv1a(&mut hash, &[u8::from(result.found)]);
-        fnv1a(
-            &mut hash,
-            &(result.requests.rows.len() as u64).to_le_bytes(),
-        );
-        fnv1a(&mut hash, &result.requests.truncated.to_le_bytes());
-        for row in &result.requests.rows {
-            fnv1a_text(&mut hash, &row.key);
-            fnv1a(&mut hash, &row.timestamp_millis.to_le_bytes());
-            for text in [
-                row.model.as_deref(),
-                row.raw_model.as_deref(),
-                row.project.as_deref(),
-                row.provider_id.as_deref(),
-            ] {
-                fnv1a_option_text(&mut hash, text);
-            }
-            for value in [
-                row.input,
-                row.output,
-                row.cache_read,
-                row.cache_creation,
-                row.cache_creation_1h,
-            ] {
-                fnv1a(&mut hash, &value.to_le_bytes());
-            }
-            fnv1a_text(&mut hash, &row.fidelity);
-            match row.timing {
-                Some(timing) => {
-                    fnv1a(&mut hash, &[1]);
-                    fnv1a_text(&mut hash, timing.source.as_str());
-                    fnv1a(&mut hash, &timing.latency_ms.to_le_bytes());
-                    match timing.first_token_ms {
-                        Some(value) => {
-                            fnv1a(&mut hash, &[1]);
-                            fnv1a(&mut hash, &value.to_le_bytes());
-                        }
-                        None => fnv1a(&mut hash, &[0]),
-                    }
-                }
-                None => fnv1a(&mut hash, &[0]),
-            }
-        }
-    }
-    hash
-}
-
-/// 长度前缀的文本哈希: 避免相邻字段串接造成跨字段碰撞。
-fn fnv1a_text(hash: &mut u64, text: &str) {
-    fnv1a(hash, &(text.len() as u64).to_le_bytes());
-    fnv1a(hash, text.as_bytes());
-}
-
-fn fnv1a_option_text(hash: &mut u64, text: Option<&str>) {
-    match text {
-        Some(text) => {
-            fnv1a(hash, &[1]);
-            fnv1a_text(hash, text);
-        }
-        None => fnv1a(hash, &[0]),
-    }
-}
-
 fn fnv1a(hash: &mut u64, bytes: &[u8]) {
     for byte in bytes {
         *hash ^= u64::from(*byte);
@@ -318,89 +290,14 @@ fn fnv1a(hash: &mut u64, bytes: &[u8]) {
     }
 }
 
-fn replay_marker_path(db: &Path) -> PathBuf {
+/// C317 之前的重放标记旁路文件。
+fn legacy_replay_marker_path(db: &Path) -> PathBuf {
     let mut name = db
         .file_name()
         .map(|name| name.to_os_string())
         .unwrap_or_default();
     name.push(".replay.json");
     db.with_file_name(name)
-}
-
-pub(crate) fn replay_marker_matches(
-    db: &Path,
-    source_signature: u64,
-    pricing_fingerprint: u64,
-) -> bool {
-    let path = replay_marker_path(db);
-    let mut body = None;
-    for attempt in 0..REPLAY_MARKER_ATTEMPTS {
-        match fs::read_to_string(&path) {
-            Ok(content) => {
-                body = Some(content);
-                break;
-            }
-            // 首次运行或标记被清理是正常状态, 不重试。
-            Err(error) if error.kind() == std::io::ErrorKind::NotFound => return false,
-            Err(_) if attempt + 1 == REPLAY_MARKER_ATTEMPTS => return false,
-            // C272: Windows 上刚写完的标记可能被 Defender / 索引器瞬时占用。
-            Err(_) => std::thread::sleep(REPLAY_MARKER_RETRY_DELAY),
-        }
-    }
-    let Some(body) = body else {
-        return false;
-    };
-    let Ok(value) = serde_json::from_str::<Value>(&body) else {
-        return false;
-    };
-    value.get("schema_version").and_then(Value::as_u64) == Some(REQUEST_LOG_REPLAY_SCHEMA_VERSION)
-        && value.get("source_signature").and_then(Value::as_u64) == Some(source_signature)
-        && value.get("pricing_fingerprint").and_then(Value::as_u64) == Some(pricing_fingerprint)
-}
-
-pub(crate) fn write_replay_marker(db: &Path, source_signature: u64, pricing_fingerprint: u64) {
-    let marker = replay_marker_path(db);
-    let Some(parent) = marker.parent() else {
-        return;
-    };
-    if fs::create_dir_all(parent).is_err() {
-        return;
-    }
-    let body = json!({
-        "schema_version": REQUEST_LOG_REPLAY_SCHEMA_VERSION,
-        "source_signature": source_signature,
-        "pricing_fingerprint": pricing_fingerprint,
-    });
-    // C272: 先写临时文件再 rename 原子替换, 覆盖写遇到瞬时占用时退避重试;
-    // 标记只是跳过提示, 最终失败最多导致下一轮重放, 不计诊断。
-    let body = body.to_string();
-    for attempt in 0..REPLAY_MARKER_ATTEMPTS {
-        if write_replay_marker_once(&marker, &body) {
-            return;
-        }
-        if attempt + 1 < REPLAY_MARKER_ATTEMPTS {
-            std::thread::sleep(REPLAY_MARKER_RETRY_DELAY);
-        }
-    }
-}
-
-fn write_replay_marker_once(marker: &Path, body: &str) -> bool {
-    let mut name = marker
-        .file_name()
-        .map(|name| name.to_os_string())
-        .unwrap_or_default();
-    name.push(format!(".tmp-{}", std::process::id()));
-    let temp = marker.with_file_name(name);
-    if fs::write(&temp, body).is_err() {
-        let _ = fs::remove_file(&temp);
-        return false;
-    }
-    // rename 让并发读者只看到完整标记; Windows 上可原子覆盖已存在的目标。
-    if fs::rename(&temp, marker).is_err() {
-        let _ = fs::remove_file(&temp);
-        return false;
-    }
-    true
 }
 
 /// Read-only request-log page for the `request-log` Bridge module.

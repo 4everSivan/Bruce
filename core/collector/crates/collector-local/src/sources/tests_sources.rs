@@ -1,5 +1,6 @@
 use super::tests_cache::{temp_root, window};
 use super::{scan_codex, scan_codex_cached, SourceScan};
+use crate::scan_store::ScanStore;
 use collector_runtime::CancellationToken;
 use serde_json::{json, Value};
 use std::fs;
@@ -1234,11 +1235,6 @@ fn codex_file_cache_reparses_only_changed_files_and_survives_rollover() {
         scan_codex(std::slice::from_ref(&root), &day).contribution
     );
 
-    // 旧整树缓存文件被清理
-    fs::write(cache_dir.join("codex-tree-v1.json"), "{}").unwrap();
-    scan_codex_cached(std::slice::from_ref(&root), &day, &cache_dir);
-    assert!(!cache_dir.join("codex-tree-v1.json").exists());
-
     fs::remove_dir_all(root).ok();
     fs::remove_dir_all(cache_dir).ok();
 }
@@ -1305,14 +1301,8 @@ fn codex_unreadable_rollout_is_not_cached_as_empty() {
             Some("Codex 会话文件读取失败 1 个, 本轮沿用上次结果或暂未计入, 下次刷新重试"),
             "{round}"
         );
-        let cache = fs::read_to_string(super::codex::codex_cache_path_for_tests(
-            &cache_dir,
-            std::slice::from_ref(&root),
-        ))
-        .unwrap();
-        let cache: Value = serde_json::from_str(&cache).unwrap();
         assert_eq!(
-            cache["files"].as_object().unwrap().len(),
+            ScanStore::rows_for_tests(&cache_dir).len(),
             1,
             "{round}: 失败文件不得写入缓存条目"
         );
@@ -1405,11 +1395,9 @@ fn codex_file_cache_left_empty_or_truncated_is_rebuilt() {
     let cold = scan_codex_cached(std::slice::from_ref(&root), &w, &cache_dir);
     assert_eq!(cold.contribution, expected.contribution);
 
-    let cache_path =
-        super::codex::codex_cache_path_for_tests(&cache_dir, std::slice::from_ref(&root));
-    let intact = fs::read(&cache_path).unwrap();
+    let intact = ScanStore::rows_for_tests(&cache_dir).remove(0).3;
     for damaged in [&intact[..0], &intact[..intact.len() / 2]] {
-        fs::write(&cache_path, damaged).unwrap();
+        ScanStore::execute_for_tests(&cache_dir, "UPDATE file SET payload = ?1", damaged);
         let repaired = scan_codex_cached(std::slice::from_ref(&root), &w, &cache_dir);
         assert_eq!(repaired.contribution, expected.contribution);
         assert_eq!(repaired.stats.cache_corruptions, 1);
@@ -1418,7 +1406,7 @@ fn codex_file_cache_left_empty_or_truncated_is_rebuilt() {
         assert!(repaired.diagnostic.is_none(), "缓存自愈不是故障");
         assert_eq!(
             repaired.notice.as_deref(),
-            Some("Codex 缓存文件格式异常, 已整体重建")
+            Some("Codex 缓存内容异常, 已重新解析受影响的会话")
         );
 
         let warm = scan_codex_cached(std::slice::from_ref(&root), &w, &cache_dir);
@@ -1599,21 +1587,14 @@ fn codex_provider_extracts_from_session_meta_and_survives_cache() {
         Some("openai"),
         "cache hit preserves provider"
     );
-    let cache_body = fs::read_dir(&cache_dir)
-        .unwrap()
-        .filter_map(|entry| entry.ok())
-        .filter(|entry| {
-            entry
-                .file_name()
-                .to_string_lossy()
-                .starts_with("codex-files-")
-        })
-        .map(|entry| fs::read_to_string(entry.path()).unwrap())
-        .collect::<Vec<_>>()
-        .join("\n");
-    assert!(
-        cache_body.contains("\"providers\":[\"openai\"]"),
-        "codex cache wire must intern providers at file level"
+    let cache_body = ScanStore::rows_for_tests(&cache_dir)
+        .iter()
+        .map(|(.., payload)| String::from_utf8_lossy(payload).into_owned())
+        .collect::<String>();
+    assert_eq!(
+        cache_body.matches("openai").count(),
+        1,
+        "codex cache must intern providers at file level"
     );
     assert!(
         !cache_body.contains("base_instructions") && !cache_body.contains(&huge),

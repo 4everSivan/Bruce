@@ -64,27 +64,20 @@ fn merge_codex_copies_fills_provider_from_preferred_copy() {
 }
 
 #[test]
-fn codex_file_entry_wire_interns_providers() {
+fn codex_file_entry_round_trips_and_interns_providers() {
     let entry = CodexFileEntry {
-        size: 10,
-        modified_ns: 20,
-        device: 30,
-        inode: 40,
         observations: vec![
             observation("r:r1", Some("openai")),
             observation("r:r2", Some("openai")),
             observation("r:r3", None),
         ],
-        counter_resets: 0,
+        counter_resets: 2,
         usage_probe: UsageProbe::default(),
     };
-    let wire = serde_json::to_value(&entry).unwrap();
-    assert_eq!(wire["providers"], serde_json::json!(["openai"]));
-    assert_eq!(wire["observations"][0]["p"], 0);
-    assert_eq!(wire["observations"][1]["p"], 0);
-    assert!(wire["observations"][2].get("p").is_none());
-    assert!(wire["observations"][0].get("provider_id").is_none());
-    let restored: CodexFileEntry = serde_json::from_value(wire).unwrap();
-    assert_eq!(restored, entry);
-    assert_eq!(CODEX_FILE_CACHE_SCHEMA, 6);
+    let wire = encode(&entry);
+    let text = String::from_utf8_lossy(&wire);
+    assert_eq!(text.matches("openai").count(), 1);
+    assert_eq!(text.matches("gpt-6.2").count(), 1);
+    assert_eq!(decode::<CodexFileEntry>(&wire), Some(entry));
+    assert_eq!(CODEX_FILE_CACHE_SCHEMA, 7);
 }

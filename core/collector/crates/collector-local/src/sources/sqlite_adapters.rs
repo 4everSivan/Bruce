@@ -3,8 +3,9 @@ use super::finish;
 use super::{
     number_u64, project_from_zcode, record, timestamp_number, SourceScan, SourceScanError,
 };
-use crate::cache_util::{load_json_cache, write_json_atomic, CacheLoad};
+use crate::cache_util::CacheLoad;
 use crate::jsonl_cache::UsageProbe;
+use crate::scan_store::{RequestDemand, ScanCache, ScanStore, SnapshotInputs};
 use crate::sqlite_cache::{
     scan_sqlite_cached, SqliteCacheConfig, SqliteCursor, SqliteIncrementalAdapter,
     SqliteReadResult, SqliteSignature,
@@ -21,7 +22,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use sha2::{Digest, Sha256};
 use std::io;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 #[cfg(test)]
 fn sqlite_error(window: &CollectionWindow, message: &str) -> SourceScan {
@@ -364,24 +365,27 @@ impl SqliteIncrementalAdapter for OpenCodeSqliteAdapter {
     }
 }
 
-fn opencode_cache_config(cache_root: &Path, window: &CollectionWindow) -> SqliteCacheConfig {
+fn opencode_cache_config<'a>(
+    cache: ScanCache<'a>,
+    window: &CollectionWindow,
+) -> SqliteCacheConfig<'a> {
     SqliteCacheConfig {
-        cache_root: cache_root.to_owned(),
+        cache,
         source_id: "opencode".to_owned(),
         parser_version: 1,
         window: window.clone(),
     }
 }
 
-pub fn scan_opencode_cached(
+pub fn scan_opencode_cached<'a>(
     path: &Path,
     window: &CollectionWindow,
-    cache_root: &Path,
+    cache: impl Into<ScanCache<'a>>,
     cancellation: &CancellationToken,
 ) -> Result<SourceScan, SourceScanError> {
     scan_sqlite_cached(
         path,
-        &opencode_cache_config(cache_root, window),
+        &opencode_cache_config(cache.into(), window),
         &OpenCodeSqliteAdapter,
         cancellation,
     )
@@ -796,30 +800,34 @@ impl SqliteIncrementalAdapter for ZCodeSqliteAdapter {
     }
 }
 
-fn zcode_cache_config(cache_root: &Path, window: &CollectionWindow) -> SqliteCacheConfig {
+fn zcode_cache_config<'a>(
+    cache: ScanCache<'a>,
+    window: &CollectionWindow,
+) -> SqliteCacheConfig<'a> {
     SqliteCacheConfig {
-        cache_root: cache_root.to_owned(),
+        cache,
         source_id: "zcode".to_owned(),
         parser_version: 1,
         window: window.clone(),
     }
 }
 
-pub fn scan_zcode_cached(
+pub fn scan_zcode_cached<'a>(
     path: &Path,
     window: &CollectionWindow,
-    cache_root: &Path,
+    cache: impl Into<ScanCache<'a>>,
     cancellation: &CancellationToken,
 ) -> Result<SourceScan, SourceScanError> {
+    let cache = cache.into();
     let mut scan = scan_sqlite_cached(
         path,
-        &zcode_cache_config(cache_root, window),
+        &zcode_cache_config(cache, window),
         &ZCodeSqliteAdapter,
         cancellation,
     )?;
     // Request rows are a side-channel: the aggregate cache stays the source of
     // truth for usage; a failed request read only removes ZCode detail rows.
-    match scan_zcode_requests_cached(path, window, cache_root, cancellation) {
+    match scan_zcode_requests_cached(path, window, cache, cancellation) {
         Ok(requests) => scan.requests = requests,
         // C257: 取消/超时是 Runtime 错误，必须向上传播，不能降级成「读取失败」提示。
         Err(SourceScanError::Runtime(error)) => return Err(error.into()),
@@ -835,63 +843,64 @@ pub fn scan_zcode_cached(
     Ok(scan)
 }
 
-/// C260: ZCode 请求行侧缓存 —— 库签名不变时直接复用上次的全表扫描结果,
-/// 避免每轮刷新都重开外部库扫 30 天明细。签名与聚合缓存共用
-/// `SqliteSignature` (大小 / 时间戳 / WAL / change counter), 两者新鲜度一致。
-const ZCODE_REQUEST_CACHE_SCHEMA_VERSION: u32 = 3;
-
+/// 上次交出请求行时的来源状态 (C317)。请求行本身保存在请求日志里, 这里不再留第二份。
 #[derive(Debug, Serialize, Deserialize)]
-struct ZCodeRequestCache {
-    schema_version: u32,
-    signature: SqliteSignature,
-    #[allow(dead_code)]
-    cutoff: i64,
-    requests: RequestRows,
+struct ZCodeRequestState {
+    revision: String,
+    truncated: usize,
 }
 
-fn zcode_request_cache_path(path: &Path, cache_root: &Path) -> PathBuf {
-    let mut hasher = Sha256::new();
-    hasher.update(b"bruce-zcode-request-cache-v1\0");
-    hasher.update(path.to_string_lossy().as_bytes());
-    cache_root.join(format!("zcode-requests-{:x}.json", hasher.finalize()))
-}
+const ZCODE_REQUEST_SCOPE: &str = "zcode-requests";
+/// 请求行口径版本; 字段映射变化时递增, 令已保存的版本失配并重新取全量。
+const ZCODE_REQUEST_PARSER: &str = "zcode-requests/4";
 
 fn scan_zcode_requests_cached(
     path: &Path,
     window: &CollectionWindow,
-    cache_root: &Path,
+    cache: ScanCache<'_>,
     cancellation: &CancellationToken,
 ) -> Result<RequestRows, SourceScanError> {
-    if !path.is_file() {
+    if !path.is_file() || cache.requests == RequestDemand::Skip {
         return Ok(RequestRows::default());
     }
-    let cutoff = request_log_cutoff_millis(window.now.timestamp_millis());
-    let signature = SqliteSignature::from_path(path).ok();
-    let cache_path = zcode_request_cache_path(path, cache_root);
-    if let Some(signature) = &signature {
-        if let CacheLoad::Entry(cache) = load_json_cache::<ZCodeRequestCache>(&cache_path) {
-            let cache = *cache;
-            if cache.schema_version == ZCODE_REQUEST_CACHE_SCHEMA_VERSION
-                && cache.signature == *signature
+    let key = format!("{:x}", Sha256::digest(path.to_string_lossy().as_bytes()));
+    // 签名先于读取取得: 读取期间的写入会让下一轮签名不同而重读, 不会漏行。
+    let revision = SqliteSignature::from_path(path).ok().map(|signature| {
+        let mut inputs = SnapshotInputs::new(ZCODE_REQUEST_SCOPE, ZCODE_REQUEST_PARSER, window);
+        inputs.path(path);
+        signature.describe(&mut inputs);
+        inputs.finish().into_identity()
+    });
+    let mut store = ScanStore::open(cache.root, &mut ScanStats::default());
+    if let (Some(revision), RequestDemand::Since(known)) = (&revision, cache.requests) {
+        if known == revision {
+            if let CacheLoad::Entry(state) =
+                store.load_json::<ZCodeRequestState>(ZCODE_REQUEST_SCOPE, &key)
             {
-                cancellation.check()?;
-                // 保留期随 now 前移: 只剔除过期行, 窗口外的行本来就不计入截断。
-                let mut requests = cache.requests;
-                requests.rows.retain(|row| row.timestamp_millis >= cutoff);
-                return Ok(requests);
+                if state.revision == *revision {
+                    return Ok(RequestRows {
+                        rows: Vec::new(),
+                        truncated: state.truncated,
+                        base: Some(state.revision.clone()),
+                        revision: Some(state.revision),
+                    });
+                }
             }
         }
     }
-    let requests = scan_zcode_requests(path, window, cancellation)?;
-    if let Some(signature) = signature {
-        let cache = ZCodeRequestCache {
-            schema_version: ZCODE_REQUEST_CACHE_SCHEMA_VERSION,
-            signature,
-            cutoff,
-            requests: requests.clone(),
+    let mut requests = scan_zcode_requests(path, window, cancellation)?;
+    if let Some(revision) = revision {
+        let state = ZCodeRequestState {
+            revision: revision.clone(),
+            truncated: requests.truncated,
         };
-        // 缓存可再生: 写失败只影响下一轮重扫, 不改 scan 结果。
-        let _ = write_json_atomic(&cache_path, &cache, cancellation);
+        // 存不下状态只影响下一轮是否重读, 不改本轮结果; 此时不声明版本。
+        if store
+            .save_json(ZCODE_REQUEST_SCOPE, &key, &state, cancellation)
+            .is_ok()
+        {
+            requests.revision = Some(revision);
+        }
     }
     Ok(requests)
 }

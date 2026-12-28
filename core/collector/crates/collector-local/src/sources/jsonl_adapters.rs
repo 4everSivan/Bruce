@@ -15,6 +15,7 @@ use crate::jsonl_cache::{
     scan_jsonl_file_from_offset_with_truncated, CachedFilePayload, DedupeKey, JsonlAggregator,
     JsonlCacheAdapter, JsonlCacheConfig, JsonlObservation, UsageProbe,
 };
+use crate::scan_store::ScanCache;
 use crate::ScanStats;
 use collector_domain::{
     normalize_provider_id, CollectionWindow, RequestRecord, RequestRows, RequestTiming,
@@ -35,13 +36,13 @@ const JSONL_CACHE_PARSER_VERSION: u32 = 2;
 pub const GROK_PARSER_VERSION: u32 = 3;
 const JSONL_CACHE_AGGREGATION_VERSION: u32 = 2;
 
-pub(super) fn jsonl_cache_config(
-    cache_root: &Path,
+pub(super) fn jsonl_cache_config<'a>(
+    cache: impl Into<ScanCache<'a>>,
     source_id: &str,
     window: &CollectionWindow,
-) -> JsonlCacheConfig {
+) -> JsonlCacheConfig<'a> {
     JsonlCacheConfig {
-        cache_root: cache_root.to_owned(),
+        cache: cache.into(),
         source_id: source_id.to_owned(),
         parser_version: if source_id == "grok" {
             GROK_PARSER_VERSION
@@ -531,15 +532,15 @@ impl JsonlCacheAdapter for KimiUsageJsonlAdapter {
     }
 }
 
-pub fn scan_kimi_tree_cached(
+pub fn scan_kimi_tree_cached<'a>(
     root: &Path,
     window: &CollectionWindow,
-    cache_root: &Path,
+    cache: impl Into<ScanCache<'a>>,
     cancellation: &CancellationToken,
 ) -> Result<SourceScan, SourceScanError> {
     scan_cached_jsonl_tree(
         root,
-        &jsonl_cache_config(cache_root, "kimi-work", window),
+        &jsonl_cache_config(cache, "kimi-work", window),
         &KimiUsageJsonlAdapter {
             source_id: "kimi-work",
         },
@@ -548,15 +549,15 @@ pub fn scan_kimi_tree_cached(
 }
 
 /// Kimi Code CLI (`~/.kimi-code/sessions`) 的缓存扫描 (C116)。
-pub fn scan_kimi_cli_cached(
+pub fn scan_kimi_cli_cached<'a>(
     root: &Path,
     window: &CollectionWindow,
-    cache_root: &Path,
+    cache: impl Into<ScanCache<'a>>,
     cancellation: &CancellationToken,
 ) -> Result<SourceScan, SourceScanError> {
     scan_cached_jsonl_tree(
         root,
-        &jsonl_cache_config(cache_root, "kimi-code-cli", window),
+        &jsonl_cache_config(cache, "kimi-code-cli", window),
         &KimiUsageJsonlAdapter {
             source_id: "kimi-code-cli",
         },
@@ -1066,15 +1067,15 @@ pub(super) fn scan_claude_cached_with_stat_hook(
     )
 }
 
-pub fn scan_claude_cached(
+pub fn scan_claude_cached<'a>(
     root: &Path,
     window: &CollectionWindow,
-    cache_root: &Path,
+    cache: impl Into<ScanCache<'a>>,
     cancellation: &CancellationToken,
 ) -> Result<SourceScan, SourceScanError> {
     scan_cached_jsonl_tree(
         root,
-        &jsonl_cache_config(cache_root, "claude-code", window),
+        &jsonl_cache_config(cache, "claude-code", window),
         &ClaudeJsonlAdapter,
         cancellation,
     )
@@ -1151,15 +1152,15 @@ impl JsonlCacheAdapter for CodeBuddyJsonlAdapter {
     }
 }
 
-pub fn scan_codebuddy_cached(
+pub fn scan_codebuddy_cached<'a>(
     root: &Path,
     window: &CollectionWindow,
-    cache_root: &Path,
+    cache: impl Into<ScanCache<'a>>,
     cancellation: &CancellationToken,
 ) -> Result<SourceScan, SourceScanError> {
     scan_cached_jsonl_tree(
         root,
-        &jsonl_cache_config(cache_root, "codebuddy", window),
+        &jsonl_cache_config(cache, "codebuddy", window),
         &CodeBuddyJsonlAdapter,
         cancellation,
     )
@@ -1248,12 +1249,13 @@ impl JsonlCacheAdapter for GrokJsonlAdapter {
     }
 }
 
-pub fn scan_grok_cached(
+pub fn scan_grok_cached<'a>(
     roots: &[PathBuf],
     window: &CollectionWindow,
-    cache_root: &Path,
+    cache: impl Into<ScanCache<'a>>,
     cancellation: &CancellationToken,
 ) -> Result<SourceScan, SourceScanError> {
+    let cache = cache.into();
     let mut builder = UsageContributionBuilder::new(window.clone());
     let mut stats = ScanStats::default();
     let mut found = false;
@@ -1262,7 +1264,7 @@ pub fn scan_grok_cached(
     for root in roots {
         let current = scan_cached_jsonl_tree(
             root,
-            &jsonl_cache_config(cache_root, "grok", window),
+            &jsonl_cache_config(cache, "grok", window),
             &GrokJsonlAdapter,
             cancellation,
         );
@@ -1383,15 +1385,15 @@ impl JsonlCacheAdapter for PiJsonlAdapter {
     }
 }
 
-pub fn scan_pi_cached(
+pub fn scan_pi_cached<'a>(
     root: &Path,
     window: &CollectionWindow,
-    cache_root: &Path,
+    cache: impl Into<ScanCache<'a>>,
     cancellation: &CancellationToken,
 ) -> Result<SourceScan, SourceScanError> {
     scan_cached_jsonl_tree(
         root,
-        &jsonl_cache_config(cache_root, "pi", window),
+        &jsonl_cache_config(cache, "pi", window),
         &PiJsonlAdapter,
         cancellation,
     )

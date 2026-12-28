@@ -1,6 +1,6 @@
 //! C323: Codex 压缩会话 (`.jsonl.zst`) 与归档会话目录。
 
-use super::codex::{codex_cache_path_for_tests, scan_codex_cached, scan_codex_cached_with_budget};
+use super::codex::{codex_scope_for_tests, scan_codex_cached, scan_codex_cached_with_budget};
 use super::codex_roots_with_archives;
 use super::tests_cache::{temp_root, window};
 use super::tests_dsh::zstd_raw_frame;
@@ -112,7 +112,6 @@ fn a_damaged_compressed_session_only_skips_itself() {
 
 #[test]
 fn archive_roots_follow_sessions_roots_without_moving_the_cache() {
-    let cache = Path::new("/cache");
     let base = vec![PathBuf::from("/h/.codex/sessions"), PathBuf::from("/other")];
     let with_archives = codex_roots_with_archives(base.clone());
     assert_eq!(
@@ -120,8 +119,8 @@ fn archive_roots_follow_sessions_roots_without_moving_the_cache() {
         [PathBuf::from("/h/.codex/archived_sessions")]
     );
     assert_eq!(
-        codex_cache_path_for_tests(cache, &base),
-        codex_cache_path_for_tests(cache, &with_archives)
+        codex_scope_for_tests(&base),
+        codex_scope_for_tests(&with_archives)
     );
 }
 

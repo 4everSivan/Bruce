@@ -4,14 +4,13 @@ use super::{
     finish, line_may_match, number_u64, parse_json_line, scan_jsonl_file_with_truncated,
     SourceScan, SourceScanError,
 };
-use crate::cache_util::{
-    file_identity, fingerprint_head_tail, load_json_cache, source_roots_digest, write_json_atomic,
-    CacheLoad,
-};
+use crate::cache_util::{file_identity, fingerprint_head_tail, source_roots_digest};
+use crate::compact::{decode, encode, Compact, Reader, Writer};
 use crate::jsonl_cache::{
-    file_drift_notice, truncated_usage_notice, CachedUsageObservation, UsageProbe,
-    FILE_DRIFT_STREAK,
+    file_drift_notice, truncated_usage_notice, CachedUsageObservation, JsonlFileSignature,
+    UsageProbe, FILE_DRIFT_STREAK,
 };
+use crate::scan_store::{ScanCache, ScanStore, SnapshotInputs, StoredFile};
 
 /// Codex rollout 中参与聚合的行类型 (C110 解析前预筛; C190 起含单次响应记录)。
 const CODEX_NEEDLES: &[&[u8]] = &[b"turn_context", b"token_count", b"token_usage_record"];
@@ -31,8 +30,7 @@ use collector_domain::{
     normalize_provider_id, CollectionWindow, RequestRecord, RequestTiming, UsageContributionBuilder,
 };
 use collector_runtime::CancellationToken;
-use serde::de::Error as _;
-use serde::{Deserialize, Deserializer, Serialize, Serializer};
+use serde::Deserialize;
 use serde_json::Value;
 use sha2::{Digest, Sha256};
 use std::borrow::Cow;
@@ -248,7 +246,10 @@ pub(super) fn collect_codex_files(
     if depth > MAX_DIRECTORY_SCAN_DEPTH {
         return Ok(());
     }
-    let entries = match fs::read_dir(root) {
+    // C317: 规范化只按目录做一次。条目元数据不跟随符号链接, 普通文件的规范路径就是
+    // 「规范目录 + 文件名」, 不必逐文件重新解析每一级目录。
+    let canonical_root = fs::canonicalize(root).unwrap_or_else(|_| root.to_path_buf());
+    let entries = match fs::read_dir(&canonical_root) {
         Ok(entries) => entries,
         Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(()),
         Err(error) if error.kind() == io::ErrorKind::PermissionDenied => {
@@ -269,8 +270,7 @@ pub(super) fn collect_codex_files(
             continue;
         };
         if metadata.is_dir() {
-            let canonical_dir = fs::canonicalize(&path).unwrap_or_else(|_| path.clone());
-            if guard.visited_dirs.insert(canonical_dir) {
+            if guard.visited_dirs.insert(path.clone()) {
                 collect_codex_files(
                     &path,
                     cutoff_ts,
@@ -302,8 +302,7 @@ pub(super) fn collect_codex_files(
         }
 
         cancellation.check()?;
-        let canonical = fs::canonicalize(&path).unwrap_or(path);
-        let file_name = canonical
+        let file_name = path
             .file_name()
             .and_then(|value| value.to_str())
             .unwrap_or_default();
@@ -315,7 +314,7 @@ pub(super) fn collect_codex_files(
             } else {
                 cancellation.check()?;
                 match fingerprint_head_tail(
-                    &canonical,
+                    &path,
                     metadata.len(),
                     CODEX_FINGERPRINT_CHUNK_BYTES,
                     cancellation,
@@ -324,7 +323,7 @@ pub(super) fn collect_codex_files(
                     Err(SourceScanError::Runtime(error)) => return Err(error.into()),
                     Err(_) => {
                         stats.io_errors = stats.io_errors.saturating_add(1);
-                        (format!("path:{}", canonical.display()), None)
+                        (format!("path:{}", path.display()), None)
                     }
                 }
             };
@@ -333,7 +332,7 @@ pub(super) fn collect_codex_files(
             .entry(group_key)
             .or_default()
             .push(CodexFileCandidate {
-                path: canonical,
+                path,
                 modified,
                 modified_ns: since_epoch.as_nanos() as u64,
                 size: metadata.len(),
@@ -625,25 +624,13 @@ pub(crate) fn scan_codex_with_cancellation(
 /// 供同会话副本取并集 —— 升版同时让 C197 前被写成空观测的条目整体重解析一次;
 /// v3 (C191): 仅含累计计数的事件在计数回退时按新基线计量, 条目记录回退次数;
 /// v4 (C193): 计入 `cache_write_input_tokens` (单列 cache_creation, 从 input 扣除), 条目带口径哨兵。
-/// v6 (design/17 §4.2.2): 每条观测携带 `provider_id` (文件级 providers 驻留表).
-const CODEX_FILE_CACHE_SCHEMA: u32 = 6;
+/// v6 (design/17 §4.2.2): 每条观测携带 `provider_id` (文件级 providers 驻留表);
+/// v7 (C317): 统一存储的二进制载荷。
+const CODEX_FILE_CACHE_SCHEMA: u32 = 7;
 
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
-struct CodexFileCache {
-    schema_version: u32,
-    /// 解析无时区时间戳所用的时区; 天数 / today 不进身份。
-    timezone: String,
-    files: BTreeMap<String, CodexFileEntry>,
-}
-
+/// 一个 rollout 文件的存储载荷; 文件身份在索引列, 不在这里。
 #[derive(Debug, Clone, PartialEq)]
 struct CodexFileEntry {
-    size: u64,
-    /// 整数纳秒: serde_json 默认浮点解析不保证往返精确, f64 秒约 1/8 的 mtime
-    /// 读回后差 1 ULP, 会让未变化的文件每轮都判为变化 (与 JSONL / SQLite 缓存同口径)。
-    modified_ns: u64,
-    device: u64,
-    inode: u64,
     observations: Vec<CachedUsageObservation>,
     /// C191: 仅含累计计数的事件中累计值回退 (按新基线重置) 的次数; 随条目持久化,
     /// 命中缓存的轮次说明同样可见。
@@ -652,136 +639,18 @@ struct CodexFileEntry {
     usage_probe: UsageProbe,
 }
 
-#[derive(Serialize, Deserialize)]
-struct CodexFileEntryWire {
-    size: u64,
-    modified_ns: u64,
-    device: u64,
-    inode: u64,
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    providers: Vec<String>,
-    observations: Vec<CodexObservationWire>,
-    #[serde(default, skip_serializing_if = "is_zero_u32")]
-    counter_resets: u32,
-    #[serde(default)]
-    usage_probe: UsageProbe,
-}
-
-#[derive(Serialize, Deserialize)]
-struct CodexObservationWire {
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    dedupe_key: Option<String>,
-    timestamp_millis: i64,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    model: Option<String>,
-    #[serde(rename = "p", default, skip_serializing_if = "Option::is_none")]
-    provider: Option<u32>,
-    #[serde(default, skip_serializing_if = "is_zero_u64")]
-    input: u64,
-    #[serde(default, skip_serializing_if = "is_zero_u64")]
-    output: u64,
-    #[serde(default, skip_serializing_if = "is_zero_u64")]
-    cache_read: u64,
-    #[serde(default, skip_serializing_if = "is_zero_u64")]
-    cache_creation: u64,
-    #[serde(default, skip_serializing_if = "is_zero_u64")]
-    cache_creation_1h: u64,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    project: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    timing: Option<RequestTiming>,
-}
-
-fn is_zero_u64(value: &u64) -> bool {
-    *value == 0
-}
-
-fn is_zero_u32(value: &u32) -> bool {
-    *value == 0
-}
-
-impl Serialize for CodexFileEntry {
-    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
-        let mut providers = Vec::<String>::new();
-        let mut provider_index = HashMap::<String, u32>::new();
-        let observations = self
-            .observations
-            .iter()
-            .map(|observation| {
-                let provider = observation.provider_id.as_deref().map(|provider| {
-                    let index = *provider_index
-                        .entry(provider.to_owned())
-                        .or_insert_with(|| {
-                            providers.push(provider.to_owned());
-                            (providers.len() - 1) as u32
-                        });
-                    index
-                });
-                CodexObservationWire {
-                    dedupe_key: observation.dedupe_key.clone(),
-                    timestamp_millis: observation.timestamp_millis,
-                    model: observation.model.clone(),
-                    provider,
-                    input: observation.input,
-                    output: observation.output,
-                    cache_read: observation.cache_read,
-                    cache_creation: observation.cache_creation,
-                    cache_creation_1h: observation.cache_creation_1h,
-                    project: observation.project.clone(),
-                    timing: observation.timing,
-                }
-            })
-            .collect();
-        CodexFileEntryWire {
-            size: self.size,
-            modified_ns: self.modified_ns,
-            device: self.device,
-            inode: self.inode,
-            providers,
-            observations,
-            counter_resets: self.counter_resets,
-            usage_probe: self.usage_probe,
-        }
-        .serialize(serializer)
+impl Compact for CodexFileEntry {
+    fn write(&self, out: &mut Writer) {
+        out.list(&self.observations);
+        self.counter_resets.write(out);
+        self.usage_probe.write(out);
     }
-}
 
-impl<'de> Deserialize<'de> for CodexFileEntry {
-    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
-        let wire = CodexFileEntryWire::deserialize(deserializer)?;
-        let mut observations = Vec::with_capacity(wire.observations.len());
-        for observation in wire.observations {
-            let provider_id = match observation.provider {
-                Some(index) => Some(
-                    wire.providers
-                        .get(index as usize)
-                        .cloned()
-                        .ok_or_else(|| D::Error::custom("codex provider index out of range"))?,
-                ),
-                None => None,
-            };
-            observations.push(CachedUsageObservation {
-                dedupe_key: observation.dedupe_key,
-                timestamp_millis: observation.timestamp_millis,
-                model: observation.model,
-                provider_id,
-                input: observation.input,
-                output: observation.output,
-                cache_read: observation.cache_read,
-                cache_creation: observation.cache_creation,
-                cache_creation_1h: observation.cache_creation_1h,
-                project: observation.project,
-                timing: observation.timing,
-            });
-        }
-        Ok(Self {
-            size: wire.size,
-            modified_ns: wire.modified_ns,
-            device: wire.device,
-            inode: wire.inode,
-            observations,
-            counter_resets: wire.counter_resets,
-            usage_probe: wire.usage_probe,
+    fn read(input: &mut Reader<'_>) -> Option<Self> {
+        Some(Self {
+            observations: input.list()?,
+            counter_resets: u32::read(input)?,
+            usage_probe: UsageProbe::read(input)?,
         })
     }
 }
@@ -797,41 +666,34 @@ fn counter_reset_notice(sessions: u64) -> String {
     format!("Codex {sessions} 个会话的累计用量计数中途回退, 已按新基线计入")
 }
 
-impl CodexFileEntry {
-    fn matches(&self, candidate: &CodexFileCandidate) -> bool {
-        self.size == candidate.size
-            && self.modified_ns == candidate.modified_ns
-            && self.device == candidate.device
-            && self.inode == candidate.inode
+impl CodexFileCandidate {
+    fn signature(&self) -> JsonlFileSignature {
+        JsonlFileSignature {
+            device: self.device,
+            inode: self.inode,
+            size: self.size,
+            modified_ns: self.modified_ns,
+        }
     }
 }
 
-/// C269: 缓存文件名带上源根集合摘要, 多个 Codex 根共用同一缓存目录时互不覆盖。
-/// C323: 归档根由对应的 `sessions` 根派生, 不进摘要 —— 否则升级后旧缓存文件会成为孤儿,
-/// 且全部会话要重解析一次 (条目按文件路径寻址, 新增根只会增加条目)。
-fn codex_file_cache_path(cache_root: &Path, roots: &[PathBuf]) -> PathBuf {
+/// C269: 存储范围带上源根集合摘要, 多组 Codex 根共用同一存储时互不覆盖。
+/// C323: 归档根由对应的 `sessions` 根派生, 不进摘要 (条目按文件路径寻址, 新增根只会增加条目)。
+fn codex_scope(roots: &[PathBuf]) -> String {
     let roots: Vec<PathBuf> = roots
         .iter()
         .filter(|root| root.file_name() != Some(CODEX_ARCHIVED_DIRECTORY.as_ref()))
         .cloned()
         .collect();
-    let digest = source_roots_digest("bruce-codex-files-v1", &roots);
-    cache_root.join(format!("codex-files-v1-{digest}.json"))
-}
-
-/// C117 前的整树缓存文件, 迁移后删除。
-fn legacy_codex_tree_cache_path(cache_root: &Path) -> PathBuf {
-    cache_root.join("codex-tree-v1.json")
-}
-
-/// C269 前的单文件缓存名 (未按源根区分); 命中旧文件时删除, 由新条目重建。
-fn legacy_codex_file_cache_path(cache_root: &Path) -> PathBuf {
-    cache_root.join("codex-files-v1.json")
+    format!(
+        "codex:{}",
+        source_roots_digest("bruce-codex-files-v1", &roots)
+    )
 }
 
 #[cfg(test)]
-pub(super) fn codex_cache_path_for_tests(cache_root: &Path, roots: &[PathBuf]) -> PathBuf {
-    codex_file_cache_path(cache_root, roots)
+pub(super) fn codex_scope_for_tests(roots: &[PathBuf]) -> String {
+    codex_scope(roots)
 }
 
 fn codex_path_key(path: &Path) -> String {
@@ -1299,28 +1161,23 @@ pub(crate) fn scan_codex_cached(
         .unwrap_or_else(|_| SourceScan::empty(window))
 }
 
-pub fn scan_codex_cached_with_cancellation(
+pub fn scan_codex_cached_with_cancellation<'a>(
     roots: &[PathBuf],
     window: &CollectionWindow,
-    cache_root: &Path,
+    cache: impl Into<ScanCache<'a>>,
     cancellation: &CancellationToken,
 ) -> Result<SourceScan, SourceScanError> {
-    scan_codex_cached_with_budget(
-        roots,
-        window,
-        cache_root,
-        cancellation,
-        CODEX_COMPRESSED_BUDGET,
-    )
+    scan_codex_cached_with_budget(roots, window, cache, cancellation, CODEX_COMPRESSED_BUDGET)
 }
 
-pub(super) fn scan_codex_cached_with_budget(
+pub(super) fn scan_codex_cached_with_budget<'a>(
     roots: &[PathBuf],
     window: &CollectionWindow,
-    cache_root: &Path,
+    cache: impl Into<ScanCache<'a>>,
     cancellation: &CancellationToken,
     compressed_budget: Duration,
 ) -> Result<SourceScan, SourceScanError> {
+    let cache = cache.into();
     let mut stats = ScanStats::default();
     let mut groups = BTreeMap::<String, Vec<CodexFileCandidate>>::new();
     for root in roots {
@@ -1345,34 +1202,40 @@ pub(super) fn scan_codex_cached_with_budget(
     let has_selected_codex_files = groups.values().any(|candidates| !candidates.is_empty());
     let groups = resolve_codex_files(groups, cancellation, &mut stats)?;
 
-    let cache_path = codex_file_cache_path(cache_root, roots);
-    // C269: 旧版未按源根区分的文件只服务单根历史; 已由新条目接管, 静默清理。
-    let _ = fs::remove_file(legacy_codex_file_cache_path(cache_root));
-    let mut previous = match load_json_cache::<CodexFileCache>(&cache_path) {
-        CacheLoad::Entry(cache)
-            if cache.schema_version == CODEX_FILE_CACHE_SCHEMA
-                && cache.timezone == window.timezone_name =>
-        {
-            cache.files
+    let scope = codex_scope(roots);
+    let identity = format!("codex/{CODEX_FILE_CACHE_SCHEMA}/{}", window.timezone_name);
+    let mut inputs = SnapshotInputs::new(&scope, &identity, window);
+    for group in &groups {
+        inputs.number(group.len() as u64);
+        for candidate in group {
+            inputs.path(&candidate.path);
+            candidate.signature().describe(&mut inputs);
         }
-        CacheLoad::Entry(_) => {
-            stats.cache_invalidations = stats.cache_invalidations.saturating_add(1);
-            BTreeMap::new()
+    }
+    let snapshot = inputs.finish();
+    let mut store = ScanStore::open(cache.root, &mut stats);
+    if stats.io_errors == 0 {
+        let files = groups.iter().map(Vec::len).sum::<usize>() as u64;
+        if let Some(scan) = store.reuse_snapshot(&snapshot, cache.requests, &stats, files) {
+            return Ok(scan);
         }
-        CacheLoad::Corrupt => {
-            stats.cache_corruptions = stats.cache_corruptions.saturating_add(1);
-            BTreeMap::new()
-        }
-        CacheLoad::Missing => BTreeMap::new(),
+    }
+
+    let mut previous = store.index(&scope);
+    let is_current = |stored: &StoredFile, candidate: &CodexFileCandidate| {
+        stored.identity == identity
+            && decode::<JsonlFileSignature>(&stored.stamp) == Some(candidate.signature())
     };
-    let previous_count = previous.len();
+    if previous.values().any(|stored| stored.identity != identity) {
+        stats.cache_invalidations = stats.cache_invalidations.saturating_add(1);
+    }
     let mut changed_files: Vec<&CodexFileCandidate> = groups
         .iter()
         .flatten()
         .filter(|candidate| {
             !previous
                 .get(&codex_path_key(&candidate.path))
-                .is_some_and(|entry| entry.matches(candidate))
+                .is_some_and(|stored| is_current(stored, candidate))
         })
         .collect();
     let mut parsed = parse_changed_codex_files(
@@ -1383,83 +1246,104 @@ pub(super) fn scan_codex_cached_with_budget(
         compressed_budget,
     );
     let mut deferred_files = 0_u64;
-    let mut files = BTreeMap::new();
-    let mut changed = false;
     let mut unreadable_files = 0_u64;
     let mut reset_sessions = 0_u64;
     let mut drifted_files = 0_u64;
     let mut truncated_usage = 0_u64;
     let mut builder = UsageContributionBuilder::new(window.clone());
     for group in &groups {
-        let mut entries = Vec::with_capacity(group.len());
+        let mut entries: Vec<CodexFileEntry> = Vec::with_capacity(group.len());
         for candidate in group {
             cancellation.check()?;
             let key = codex_path_key(&candidate.path);
-            let entry = match previous.remove(&key) {
-                Some(entry) if entry.matches(candidate) => {
-                    stats.cache_hits = stats.cache_hits.saturating_add(1);
-                    entry
-                }
-                stale => match parsed.remove(&candidate.path) {
-                    // C323: 本轮预算用尽, 留到下一轮; 有旧条目时先沿用。
-                    None => {
-                        deferred_files = deferred_files.saturating_add(1);
-                        match stale {
-                            Some(entry) => entry,
-                            None => continue,
-                        }
-                    }
-                    Some(Ok(parse)) => {
-                        stats.cache_rebuilds = stats.cache_rebuilds.saturating_add(1);
-                        changed = true;
-                        CodexFileEntry {
-                            size: candidate.size,
-                            modified_ns: candidate.modified_ns,
-                            device: candidate.device,
-                            inode: candidate.inode,
-                            observations: parse.observations,
-                            counter_resets: parse.counter_resets,
-                            usage_probe: parse.probe,
-                        }
-                    }
-                    Some(Err(SourceScanError::Runtime(error))) => return Err(error.into()),
-                    Some(Err(SourceScanError::Io(_))) => {
-                        // C197: 打开 / 读取失败只缓存成功解析的结果 —— 不得以当前文件身份写入空条目
-                        // (文件恢复可读后身份不变, 会永久命中空条目)。与 dsh 活写兜底同口径: 该路径
-                        // 有旧条目时沿用其陈旧观测 (保留旧身份, 下一轮仍会重试), 没有则本轮不计入;
-                        // 只计 io_errors, 不计 cache_hits / cache_rebuilds / cache_deletions。
-                        stats.io_errors = stats.io_errors.saturating_add(1);
-                        unreadable_files = unreadable_files.saturating_add(1);
-                        match stale {
-                            Some(entry) => entry,
-                            None => continue,
-                        }
-                    }
-                },
+            let stored = previous.remove(&key);
+            let current = stored
+                .as_ref()
+                .is_some_and(|stored| is_current(stored, candidate));
+            // 载荷只在用到时读取: 命中, 或解析失败 / 推迟时的陈旧兜底。
+            let load = |store: &mut ScanStore| {
+                stored
+                    .as_ref()
+                    .filter(|stored| stored.identity == identity)?;
+                decode::<CodexFileEntry>(&store.payload(&scope, &key)?)
             };
-            entries.push((key, entry));
+            if current {
+                if let Some(entry) = load(&mut store) {
+                    stats.cache_hits = stats.cache_hits.saturating_add(1);
+                    entries.push(entry);
+                    continue;
+                }
+                stats.cache_corruptions = stats.cache_corruptions.saturating_add(1);
+            }
+            let result = match parsed.remove(&candidate.path) {
+                None if current => Some(parse_codex_file(
+                    candidate,
+                    window,
+                    cancellation,
+                    &mut stats,
+                )),
+                result => result,
+            };
+            let entry = match result {
+                // C323: 本轮预算用尽, 留到下一轮; 有旧条目时先沿用。
+                None => {
+                    deferred_files = deferred_files.saturating_add(1);
+                    load(&mut store)
+                }
+                Some(Ok(parse)) => {
+                    stats.cache_rebuilds = stats.cache_rebuilds.saturating_add(1);
+                    let entry = CodexFileEntry {
+                        observations: parse.observations,
+                        counter_resets: parse.counter_resets,
+                        usage_probe: parse.probe,
+                    };
+                    store.put(
+                        &scope,
+                        &key,
+                        &identity,
+                        encode(&candidate.signature()),
+                        encode(&entry),
+                    );
+                    Some(entry)
+                }
+                Some(Err(SourceScanError::Runtime(error))) => return Err(error.into()),
+                Some(Err(SourceScanError::Io(_))) => {
+                    // C197: 打开 / 读取失败只缓存成功解析的结果 —— 不得以当前文件身份写入空条目
+                    // (文件恢复可读后身份不变, 会永久命中空条目)。与 dsh 活写兜底同口径: 该路径
+                    // 有旧条目时沿用其陈旧观测 (保留旧身份, 下一轮仍会重试), 没有则本轮不计入;
+                    // 只计 io_errors, 不计 cache_hits / cache_rebuilds / cache_deletions。
+                    stats.io_errors = stats.io_errors.saturating_add(1);
+                    unreadable_files = unreadable_files.saturating_add(1);
+                    load(&mut store)
+                }
+            };
+            entries.extend(entry);
         }
-        if entries.iter().any(|(_, entry)| entry.counter_resets > 0) {
+        match store.flush_if_large(cancellation) {
+            Err(SourceScanError::Io(_)) => stats.io_errors = stats.io_errors.saturating_add(1),
+            result => result?,
+        }
+        if entries.iter().any(|entry| entry.counter_resets > 0) {
             reset_sessions = reset_sessions.saturating_add(1);
         }
         drifted_files = drifted_files.saturating_add(
             entries
                 .iter()
-                .filter(|(_, entry)| entry.usage_probe.drifted(FILE_DRIFT_STREAK))
+                .filter(|entry| entry.usage_probe.drifted(FILE_DRIFT_STREAK))
                 .count() as u64,
         );
         // 同会话副本的超长行是同一批记录, 按组取最大值不重复计。
         truncated_usage = truncated_usage.saturating_add(
             entries
                 .iter()
-                .map(|(_, entry)| u64::from(entry.usage_probe.truncated_usage))
+                .map(|entry| u64::from(entry.usage_probe.truncated_usage))
                 .max()
                 .unwrap_or(0),
         );
         // C190: 同会话各副本按单次响应去重键取并集后再并入聚合。
         let copies: Vec<&[CachedUsageObservation]> = entries
             .iter()
-            .map(|(_, entry)| entry.observations.as_slice())
+            .map(|entry| entry.observations.as_slice())
             .collect();
         let (merged, diverged) = merge_codex_copies(&copies);
         if diverged {
@@ -1471,32 +1355,18 @@ pub(super) fn scan_codex_cached_with_budget(
                 builder.record_request(request);
             }
         }
-        files.extend(entries);
     }
-    // 未再被选中的文件 (删除 / 移出窗口 / 副本落选) 从缓存移除
-    let removed = previous.len() as u64;
-    stats.cache_deletions = stats.cache_deletions.saturating_add(removed);
-    if changed || removed > 0 || files.len() != previous_count {
-        let cache = CodexFileCache {
-            schema_version: CODEX_FILE_CACHE_SCHEMA,
-            timezone: window.timezone_name.clone(),
-            files,
-        };
-        // C265: 与 jsonl/sqlite/dsh/antigravity 共用 cache_util 的原子写;
-        // 取消/超时向上传播, 其余写盘错误只影响下一轮命中率 (缓存可再生)。
-        match write_json_atomic(&cache_path, &cache, cancellation) {
-            Ok(()) => {}
-            Err(SourceScanError::Runtime(error)) => return Err(error.into()),
-            Err(_) => {}
-        }
+    // 未再被选中的文件 (删除 / 移出窗口 / 副本落选) 从存储移除
+    for key in previous.keys() {
+        store.remove(&scope, key);
+        stats.cache_deletions = stats.cache_deletions.saturating_add(1);
     }
-    let _ = fs::remove_file(legacy_codex_tree_cache_path(cache_root));
     cancellation.check()?;
 
     let mut result = finish(window, builder, stats.clone(), has_selected_codex_files);
     let mut notes: Vec<String> = Vec::new();
     if stats.cache_corruptions > 0 {
-        notes.push("Codex 缓存文件格式异常, 已整体重建".to_owned());
+        notes.push("Codex 缓存内容异常, 已重新解析受影响的会话".to_owned());
     }
     if stats.conflict_session_groups > 0 {
         notes.push(diverged_copies_notice(stats.conflict_session_groups));
@@ -1525,6 +1395,11 @@ pub(super) fn scan_codex_cached_with_budget(
     if !notes.is_empty() {
         result.notice = Some(notes.join("; "));
     }
+    // 说明里含本轮特有状态 (读取失败、待续、损坏重建) 时不保存结果, 下一轮重新判断。
+    if stats.io_errors == 0 && stats.cache_corruptions == 0 && deferred_files == 0 {
+        store.save_snapshot(&snapshot, &mut result);
+    }
+    store.finish(cancellation, &mut result.stats)?;
     Ok(result)
 }
 

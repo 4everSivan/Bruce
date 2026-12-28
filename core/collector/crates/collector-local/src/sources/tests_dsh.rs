@@ -1,5 +1,6 @@
 use super::tests_cache::{temp_root, window};
 use super::{scan_dsh_cached, scan_dsh_uncached};
+use crate::scan_store::ScanStore;
 use collector_domain::CollectionWindow;
 use collector_runtime::{CancellationToken, RuntimeError};
 use serde_json::{json, Value};
@@ -494,7 +495,7 @@ fn dsh_cancellation_returns_typed_runtime_error() {
         Err(super::SourceScanError::Runtime(RuntimeError::Cancelled))
     ));
     assert!(
-        !super::dsh::dsh_cache_path_for_tests(&cache_root, &root.join("sessions")).exists(),
+        ScanStore::rows_for_tests(&cache_root).is_empty(),
         "取消的扫描不得落盘部分缓存"
     );
     fs::remove_dir_all(root).ok();
@@ -578,13 +579,12 @@ fn dsh_cache_hits_unchanged_files_and_rebuilds_appended_frames() {
     assert_eq!(appended.stats.cache_hits, 1);
     assert_eq!(today(&appended).total, 12 + 5 + 24);
 
-    // 缓存条目损坏: 计入 cache_corruptions 并整体重建, 结果不变。
-    let cache_path = super::dsh::dsh_cache_path_for_tests(&cache_root, &root);
-    fs::write(cache_path, b"not-json").unwrap();
+    // 两个会话的条目都损坏: 逐条计入 cache_corruptions 并重建, 结果不变。
+    ScanStore::execute_for_tests(&cache_root, "UPDATE file SET payload = ?1", b"damaged");
     let repaired =
         scan_dsh_cached(&root, &window(), &cache_root, &CancellationToken::new()).unwrap();
     assert_eq!(repaired.contribution, expected.contribution);
-    assert_eq!(repaired.stats.cache_corruptions, 1);
+    assert_eq!(repaired.stats.cache_corruptions, 2);
     assert_eq!(repaired.stats.cache_rebuilds, 2);
 
     // 源文件删除: 对应缓存条目被清理, 其余会话结果不变。
@@ -769,13 +769,11 @@ fn dsh_cache_version_mismatch_invalidates_instead_of_corrupting() {
         ],
     );
     let cold = scan_dsh_cached(&root, &window(), &cache_root, &CancellationToken::new()).unwrap();
-    let cache_path = super::dsh::dsh_cache_path_for_tests(&cache_root, &root);
-    let content = fs::read_to_string(&cache_path).unwrap();
-    fs::write(
-        &cache_path,
-        content.replace("\"parser_version\":1", "\"parser_version\":0"),
-    )
-    .unwrap();
+    ScanStore::execute_for_tests(
+        &cache_root,
+        "UPDATE file SET identity = 'older-parser', payload = ?1",
+        b"damaged",
+    );
 
     let stale = scan_dsh_cached(&root, &window(), &cache_root, &CancellationToken::new()).unwrap();
 

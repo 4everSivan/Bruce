@@ -23,14 +23,14 @@ use super::jsonl_adapters::{dedupe_key, DedupeRule, DedupedAggregator};
 use super::{
     line_may_match, number_u64, parse_json_line, timestamp_number, SourceScan, SourceScanError,
 };
-use crate::cache_util::{
-    file_identity, load_json_cache, source_roots_digest, write_json_atomic, CacheLoad,
-};
+use crate::cache_util::{file_identity, source_roots_digest};
+use crate::compact::{decode, encode, Compact, Reader, Writer};
 use crate::jsonl_cache::{
     file_drift_notice, join_notices, truncated_usage_notice, unreadable_files_notice,
     CachedFilePayload, JsonlAggregator, JsonlFileSignature, JsonlObservation, UsageProbe,
     FILE_DRIFT_STREAK,
 };
+use crate::scan_store::{ScanCache, ScanStore, SnapshotInputs};
 use crate::{
     read_bounded_line, trim_line_end, ScanStats, MAX_DIRECTORY_SCAN_DEPTH, MAX_JSONL_RECORD_BYTES,
     READ_BUFFER_BYTES,
@@ -38,11 +38,10 @@ use crate::{
 use collector_domain::CollectionWindow;
 use collector_runtime::CancellationToken;
 use ruzstd::frame_decoder::{BlockDecodingStrategy, FrameDecoder, FrameDecoderError};
-use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use sha2::{Digest, Sha256};
 use std::cell::Cell;
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeSet;
 use std::fs::{self, File};
 use std::io::{self, BufRead, BufReader, Read};
 use std::path::{Path, PathBuf};
@@ -55,10 +54,9 @@ const DSH_COMPRESSED_SUFFIX: &str = ".jsonl.zstd";
 const DSH_PLAIN_SUFFIX: &str = ".jsonl";
 
 /// 缓存身份: 缓存载荷格式 / 解析规则 / 聚合规则任一变化都必须升版, 令旧条目整体重建。
-const DSH_CACHE_SCHEMA_VERSION: u32 = 1;
+const DSH_CACHE_SCHEMA_VERSION: u32 = 2;
 const DSH_CACHE_PARSER_VERSION: u32 = 1;
 const DSH_CACHE_AGGREGATION_VERSION: u32 = 1;
-const DSH_SOURCE_ID: &str = "dsh";
 
 /// 去重键命名空间: 键 = SHA-256(域分隔 + 命名空间 + message id) 的前 128 位。
 const DSH_DEDUPE_NAMESPACE: &str = "dsh-message";
@@ -84,30 +82,27 @@ const DSH_TOKEN_FIELDS: &[&str] = &[
     "cacheWriteTokens",
 ];
 
-/// 按文件签名缓存的会话观测。载荷即 JSONL 缓存引擎的紧凑形状 (文件级 project +
-/// 模型表 + 128 位去重键), 与窗口无关; 每次运行再按当前窗口聚合。
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
-struct DshCacheFile {
-    schema_version: u32,
-    source_id: String,
-    parser_version: u32,
-    aggregation_version: u32,
-    /// 源文件路径摘要 → 该文件的观测载荷。
-    files: BTreeMap<String, DshFileEntry>,
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+/// 一个会话文件的存储载荷 (C317); 与窗口无关, 每次运行再按当前窗口聚合。
+#[derive(Debug, Clone, PartialEq)]
 struct DshFileEntry {
-    file: JsonlFileSignature,
     payload: CachedFilePayload,
     /// C192: 损坏 / 超限而跳过的压缩帧数; 部分成功的解析照常缓存, 签名不变时直接命中,
     /// 不再每轮整文件重解压后失败。
-    #[serde(default, skip_serializing_if = "is_zero_u32")]
     damaged_frames: u32,
 }
 
-fn is_zero_u32(value: &u32) -> bool {
-    *value == 0
+impl Compact for DshFileEntry {
+    fn write(&self, out: &mut Writer) {
+        self.payload.write(out);
+        self.damaged_frames.write(out);
+    }
+
+    fn read(input: &mut Reader<'_>) -> Option<Self> {
+        Some(Self {
+            payload: CachedFilePayload::read(input)?,
+            damaged_frames: u32::read(input)?,
+        })
+    }
 }
 
 /// 一个待解析的会话文件。
@@ -117,13 +112,13 @@ struct DshCandidate {
 }
 
 /// dsh 会话的缓存扫描入口: 未变化的文件只读缓存条目 (不解压、不解析), 变化的文件整文件重建。
-pub fn scan_dsh_cached(
+pub fn scan_dsh_cached<'a>(
     sessions_root: &Path,
     window: &CollectionWindow,
-    cache_root: &Path,
+    cache: impl Into<ScanCache<'a>>,
     cancellation: &CancellationToken,
 ) -> Result<SourceScan, SourceScanError> {
-    scan_dsh(sessions_root, window, Some(cache_root), cancellation)
+    scan_dsh(sessions_root, window, Some(cache.into()), cancellation)
 }
 
 /// 不走缓存的参照实现, 只供对拍用例使用。
@@ -136,7 +131,7 @@ pub(crate) fn scan_dsh_uncached(sessions_root: &Path, window: &CollectionWindow)
 fn scan_dsh(
     sessions_root: &Path,
     window: &CollectionWindow,
-    cache_root: Option<&Path>,
+    cache: Option<ScanCache<'_>>,
     cancellation: &CancellationToken,
 ) -> Result<SourceScan, SourceScanError> {
     cancellation.check()?;
@@ -171,38 +166,53 @@ fn scan_dsh(
     // 遍历顺序由文件系统给出; 排序让去重取舍与 payload 顺序在机器之间稳定。
     candidates.sort_by(|left, right| left.path.cmp(&right.path));
 
-    let cache_path = cache_root.map(|root| dsh_cache_path(root, sessions_root));
-    let mut previous = BTreeMap::new();
-    if let Some(cache_path) = cache_path.as_deref() {
-        match load_json_cache::<DshCacheFile>(cache_path) {
-            CacheLoad::Missing => {}
-            CacheLoad::Corrupt => {
-                stats.cache_corruptions = stats.cache_corruptions.saturating_add(1);
-            }
-            CacheLoad::Entry(entry) => {
-                if dsh_cache_identity_matches(&entry) {
-                    previous = entry.files;
-                } else {
-                    stats.cache_invalidations = stats.cache_invalidations.saturating_add(1);
-                }
-            }
+    let scope = dsh_scope(sessions_root);
+    let mut inputs = SnapshotInputs::new(&scope, &dsh_identity(), window);
+    for candidate in &candidates {
+        inputs.path(&candidate.path);
+        candidate.file.describe(&mut inputs);
+    }
+    let snapshot = inputs.finish();
+    let mut store = cache.map(|cache| ScanStore::open(cache.root, &mut stats));
+    if let (Some(cache), Some(store), 0) = (cache, store.as_mut(), stats.io_errors) {
+        let files = candidates.len() as u64;
+        if let Some(scan) = store.reuse_snapshot(&snapshot, cache.requests, &stats, files) {
+            return Ok(scan);
         }
     }
-    let previous_count = previous.len();
+    let mut previous = store
+        .as_mut()
+        .map(|store| store.index(&scope))
+        .unwrap_or_default();
+    if previous
+        .values()
+        .any(|stored| stored.identity != dsh_identity())
+    {
+        stats.cache_invalidations = stats.cache_invalidations.saturating_add(1);
+        previous.clear();
+    }
 
     let mut aggregator = DedupedAggregator::new(window, DedupeRule::LargestTotal);
     let mut drifted_files = 0_u64;
     let mut truncated_usage = 0_u64;
     let mut damaged_frames = 0_u64;
     let mut unreadable_files = 0_u64;
-    let mut entries = BTreeMap::new();
-    let mut changed = false;
     for candidate in &candidates {
         cancellation.check()?;
         let key = dsh_path_key(&candidate.path);
-        let previous_entry = previous.remove(&key);
+        let stored = previous.remove(&key);
+        let is_current = stored.as_ref().is_some_and(|stored| {
+            decode::<JsonlFileSignature>(&stored.stamp).as_ref() == Some(&candidate.file)
+        });
+        let previous_entry = stored.and_then(|_| {
+            let entry = decode::<DshFileEntry>(&store.as_mut()?.payload(&scope, &key)?);
+            if entry.is_none() {
+                stats.cache_corruptions = stats.cache_corruptions.saturating_add(1);
+            }
+            entry
+        });
         let entry = match previous_entry {
-            Some(entry) if entry.file == candidate.file => {
+            Some(entry) if is_current => {
                 // 签名一致: 命中缓存, 跳过解压与 JSON 解析。
                 stats.cache_hits = stats.cache_hits.saturating_add(1);
                 entry
@@ -210,17 +220,25 @@ fn scan_dsh(
             // zstd 帧无法按解压后字节偏移增量解析, 变更文件一律整文件重建。
             fallback => match parse_dsh_file(&candidate.path, cancellation, &mut stats) {
                 Ok((payload, health)) => {
-                    changed = true;
                     stats.cache_rebuilds = stats.cache_rebuilds.saturating_add(1);
                     // C192: 撕裂的末帧之前的帧照常计入; 文件写完后签名变化即重建。
                     if health.torn_tail {
                         stats.io_errors = stats.io_errors.saturating_add(1);
                     }
-                    DshFileEntry {
-                        file: candidate.file.clone(),
+                    let entry = DshFileEntry {
                         payload,
                         damaged_frames: health.damaged,
+                    };
+                    if let Some(store) = store.as_mut() {
+                        store.put(
+                            &scope,
+                            &key,
+                            &dsh_identity(),
+                            encode(&candidate.file),
+                            encode(&entry),
+                        );
                     }
+                    entry
                 }
                 Err(SourceScanError::Runtime(error)) => return Err(error.into()),
                 Err(SourceScanError::Io(_)) => {
@@ -249,37 +267,20 @@ fn scan_dsh(
         damaged_frames = damaged_frames.saturating_add(u64::from(entry.damaged_frames));
         // C176: 逐文件并入聚合器后即丢弃载荷, 不把全部观测同时留在内存里。
         aggregator.absorb(&entry.payload);
-        entries.insert(key, entry);
     }
 
-    // 已删除 / 已移出窗口的条目在此清理; 活写兜底保留的陈旧条目已回填进 `entries`,
-    // 故不计入 cache_deletions。
-    let removed = previous.len();
-    stats.cache_deletions = stats.cache_deletions.saturating_add(removed as u64);
-    if let Some(cache_path) = cache_path {
-        if changed || removed > 0 || entries.len() != previous_count {
-            let cache = DshCacheFile {
-                schema_version: DSH_CACHE_SCHEMA_VERSION,
-                source_id: DSH_SOURCE_ID.to_owned(),
-                parser_version: DSH_CACHE_PARSER_VERSION,
-                aggregation_version: DSH_CACHE_AGGREGATION_VERSION,
-                files: entries,
-            };
-            match write_json_atomic(&cache_path, &cache, cancellation) {
-                Ok(()) => {}
-                // 缓存可再生: 写盘失败只影响下一轮命中率, 本轮结果不变。
-                Err(SourceScanError::Runtime(error)) => return Err(error.into()),
-                Err(SourceScanError::Io(_)) => {
-                    stats.io_errors = stats.io_errors.saturating_add(1);
-                }
-            }
+    // 已删除 / 已移出窗口的条目在此清理; 活写兜底沿用的陈旧条目已取出, 不在其中。
+    for key in previous.keys() {
+        stats.cache_deletions = stats.cache_deletions.saturating_add(1);
+        if let Some(store) = store.as_mut() {
+            store.remove(&scope, key);
         }
     }
     cancellation.check()?;
 
     let (contribution, requests, _absorbed, diagnostic) = aggregator.finish()?;
     cancellation.check()?;
-    Ok(SourceScan {
+    let mut scan = SourceScan {
         found: stats.files_scanned > 0,
         contribution,
         requests,
@@ -301,25 +302,27 @@ fn scan_dsh(
             .flatten()
             .collect(),
         ),
-    })
+    };
+    if let Some(store) = store.as_mut() {
+        // 有文件读不到或末帧仍在写入时不保存结果, 下一轮重试。
+        if scan.stats.io_errors == 0 {
+            store.save_snapshot(&snapshot, &mut scan);
+        }
+        store.finish(cancellation, &mut scan.stats)?;
+    }
+    Ok(scan)
 }
 
-fn dsh_cache_identity_matches(cache: &DshCacheFile) -> bool {
-    cache.schema_version == DSH_CACHE_SCHEMA_VERSION
-        && cache.source_id == DSH_SOURCE_ID
-        && cache.parser_version == DSH_CACHE_PARSER_VERSION
-        && cache.aggregation_version == DSH_CACHE_AGGREGATION_VERSION
+fn dsh_identity() -> String {
+    format!(
+        "dsh/{DSH_CACHE_SCHEMA_VERSION}/{DSH_CACHE_PARSER_VERSION}/{DSH_CACHE_AGGREGATION_VERSION}"
+    )
 }
 
-/// C269: 缓存文件名带上会话根摘要, 多个 dsh 根共用同一缓存目录时互不覆盖。
-fn dsh_cache_path(cache_root: &Path, sessions_root: &Path) -> PathBuf {
+/// C269: 存储范围带上会话根摘要, 多个 dsh 根共用同一存储时互不覆盖。
+fn dsh_scope(sessions_root: &Path) -> String {
     let digest = source_roots_digest("bruce-dsh-sessions-v1", &[sessions_root.to_path_buf()]);
-    cache_root.join(format!("dsh-sessions-v1-{digest}.json"))
-}
-
-#[cfg(test)]
-pub(super) fn dsh_cache_path_for_tests(cache_root: &Path, sessions_root: &Path) -> PathBuf {
-    dsh_cache_path(cache_root, sessions_root)
+    format!("dsh:{digest}")
 }
 
 fn dsh_path_key(path: &Path) -> String {

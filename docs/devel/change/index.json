@@ -449,7 +449,7 @@
       "topic": "RequestLog"
     },
     "C317": {
-      "status": "draft",
+      "status": "in_progress",
       "title": "收敛本机采集的六套派生缓存格式为单一存储",
       "version": "0.22.0",
       "branch": "refactor/C317-unified-scan-store",

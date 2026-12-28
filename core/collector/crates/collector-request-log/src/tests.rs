@@ -1105,3 +1105,83 @@ fn speed_policy_fixture_boundaries_and_summary_cases() {
         }
     }
 }
+
+fn sync_stamp() -> SyncStamp {
+    SyncStamp {
+        pricing: u64::MAX - 1,
+        mapping: 5,
+        calibrated_on: "2026-12-28".to_owned(),
+    }
+}
+
+fn sync_update(base: Option<&str>, revision: Option<&str>) -> SyncUpdate {
+    SyncUpdate {
+        agent_id: "claude-code".to_owned(),
+        base: base.map(str::to_owned),
+        revision: revision.map(str::to_owned),
+    }
+}
+
+/// C317: 版本与行同一事务写入; 价卡、映射或日期任一不同都视为没有写入过。
+#[test]
+fn synced_revision_requires_the_same_pricing_mapping_and_day() {
+    let mut store = RequestLogStore::open_in_memory().unwrap();
+    let stamp = sync_stamp();
+    assert!(store.synced_revisions(&stamp).unwrap().is_empty());
+    let rows = [entry("a", 1_000, 10, None)];
+    let updates = [sync_update(None, Some("r1"))];
+    store
+        .merge_synced(&rows, 0, Some((&stamp, &updates)))
+        .unwrap();
+    assert_eq!(store.synced_revisions(&stamp).unwrap()["claude-code"], "r1");
+    assert_eq!(stored_by_key(&store, "a").input, 10);
+
+    for other in [
+        SyncStamp {
+            pricing: 1,
+            ..stamp.clone()
+        },
+        SyncStamp {
+            mapping: 6,
+            ..stamp.clone()
+        },
+        SyncStamp {
+            calibrated_on: "2026-12-29".to_owned(),
+            ..stamp.clone()
+        },
+    ] {
+        assert!(
+            store.synced_revisions(&other).unwrap().is_empty(),
+            "{other:?}"
+        );
+    }
+}
+
+/// C317: 增量只有接在已记录的版本之后才推进; 起点不符或来源状态不确定时清除记录,
+/// 下一轮由全量重放补齐。
+#[test]
+fn synced_revision_advances_only_from_the_recorded_base() {
+    let mut store = RequestLogStore::open_in_memory().unwrap();
+    let stamp = sync_stamp();
+    let mut apply = |base: Option<&str>, revision: Option<&str>| {
+        let updates = [sync_update(base, revision)];
+        store
+            .merge_synced(&[], 0, Some((&stamp, &updates)))
+            .unwrap();
+        store
+            .synced_revisions(&stamp)
+            .unwrap()
+            .remove("claude-code")
+    };
+    assert_eq!(
+        apply(Some("r0"), Some("r1")),
+        None,
+        "没有记录时不能只凭增量登记"
+    );
+    assert_eq!(apply(None, Some("r1")).as_deref(), Some("r1"));
+    assert_eq!(apply(Some("r1"), Some("r2")).as_deref(), Some("r2"));
+    assert_eq!(apply(Some("r2"), Some("r2")).as_deref(), Some("r2"));
+    assert_eq!(apply(Some("r1"), Some("r3")), None, "起点不符");
+    assert_eq!(apply(None, Some("r3")).as_deref(), Some("r3"));
+    assert_eq!(apply(None, None), None, "来源状态不确定");
+}

@@ -186,20 +186,23 @@ echo "校验 Rust runtime: $BRUCE_RUST_RUNTIME"
 run_runtime_smoke "$BRUCE_APP_PATH" initial 1
 
 BRUCE_CACHE_ROOT="$BRUCE_HOME/Library/Application Support/Bruce/collector-cache-v1"
-# Cache root also contains the source manifest and other layers. Select the
-# Kimi Code CLI entry of the shared JSONL layer explicitly (C116 format:
-# jsonl-<path digest>.json, snake_case fields); relying on directory order
-# makes this smoke mutate the wrong file and falsely report no rebuild (C129).
-BRUCE_CACHE_FILE=$(rg -l --glob 'jsonl-*.json' \
-    '"source_id":"kimi-code-cli"' "$BRUCE_CACHE_ROOT" | head -n 1 || true)
-if [[ -z "$BRUCE_CACHE_FILE" ]]; then
-    echo "没有生成 Kimi Code CLI 的 JSONL cache entry, 无法执行旧 cache rebuild smoke" >&2
+BRUCE_SCAN_STORE="$BRUCE_CACHE_ROOT/scan-store-v1.sqlite"
+if [[ ! -f "$BRUCE_SCAN_STORE" ]]; then
+    echo "没有生成采集存储 scan-store-v1.sqlite, 无法执行旧 cache rebuild smoke" >&2
     exit 1
 fi
 
-# Simulate a supported old entry whose parser version predates the current
-# one. The collector must ignore it and rebuild, not publish empty.
-plutil -replace parser_version -integer 1 "$BRUCE_CACHE_FILE"
+# Simulate entries written by an older parser: rewrite the identity of the
+# Kimi Code CLI file entries and of its aggregated snapshot (C317 format). The
+# collector must ignore both and rebuild, not publish empty.
+BRUCE_OLD_ENTRIES=$(sqlite3 "$BRUCE_SCAN_STORE" \
+    "UPDATE snapshot SET identity = 'older-parser' WHERE scope LIKE 'kimi-code-cli:%';
+     UPDATE file SET identity = 'older-parser' WHERE scope LIKE 'kimi-code-cli:%';
+     SELECT changes();")
+if [[ "$BRUCE_OLD_ENTRIES" != 1 ]]; then
+    echo "采集存储中应恰好有 1 条 Kimi Code CLI 条目, 实际 $BRUCE_OLD_ENTRIES" >&2
+    exit 1
+fi
 run_runtime_smoke "$BRUCE_APP_PATH" old-cache-rebuild 1
 
 BRUCE_INSTALL_ROOT="$BRUCE_SMOKE_ROOT/Applications"

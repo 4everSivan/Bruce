@@ -1097,7 +1097,7 @@ mod tests {
             LOCAL_SOURCE_NOTICE,
             "local",
             "codex",
-            "Codex 缓存文件格式异常, 已整体重建",
+            "Codex 缓存内容异常, 已重新解析受影响的会话",
             false,
         );
         assert_eq!(

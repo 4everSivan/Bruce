@@ -139,6 +139,10 @@ pub struct RequestRows {
     pub rows: Vec<RequestRecord>,
     /// Rows inside the retention window dropped by [`REQUEST_LOG_MAX_PER_SOURCE`].
     pub truncated: usize,
+    /// 产出这些行的来源状态标识 (C317); `None` 表示本轮有读取失败或并发写入, 下一轮须重新取全量。
+    pub revision: Option<String>,
+    /// `Some` 时 `rows` 只含该版本之后的变化, 而不是保留期内的全部行 (C317)。
+    pub base: Option<String>,
 }
 
 /// Bounded request-row collector shared by every adapter (C249).
@@ -179,6 +183,8 @@ impl RequestRowCollector {
         RequestRows {
             rows: self.rows,
             truncated: self.truncated,
+            revision: None,
+            base: None,
         }
     }
 

@@ -6,7 +6,7 @@
 //! paths, session ids or credentials. The database is independent from the
 //! non-regenerable usage-history ledger and can be rebuilt from session caches.
 //!
-//! C053: split into `error`, `schema`, `store`, `merge`, `query`, `stats`
+//! C053: split into `error`, `schema`, `store`, `merge`, `query`, `stats`, `sync`
 //! submodules; all public paths stay re-exported from the crate root.
 
 mod error;
@@ -15,6 +15,7 @@ mod query;
 mod schema;
 mod stats;
 mod store;
+mod sync;
 #[cfg(test)]
 mod tests;
 
@@ -24,3 +25,4 @@ pub use query::{RequestLogFilter, RequestLogPage};
 pub use schema::RequestLogEntry;
 pub use stats::{ModelStatRow, ProviderStatRow, RequestLogStats};
 pub use store::RequestLogStore;
+pub use sync::{SyncStamp, SyncUpdate};
