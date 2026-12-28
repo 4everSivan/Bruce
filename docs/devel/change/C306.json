@@ -1,0 +1,150 @@
+{
+  "$schema": "adflow-change-card-v1",
+  "id": "C306",
+  "title": "同步 DeepSeek 充值/赠金双列设计正文（C305 回写）",
+  "version": "0.21.0",
+  "created": "2026-12-28",
+  "type": "Enhancement",
+  "status": "closed",
+  "branch": "docs/C306-deepseek-balance-design-sync",
+  "is_hotfix": false,
+  "handoff": {
+    "tested": {
+      "snapshot": "839e7591f2103512e9680a22b15fe2e1968ab92669e21a70c1286c0c226d85e0",
+      "run_id": "local-20261228-104425",
+      "checks": "36576751f56694859335af705428184ba3fc2da9c8036f213d3fc30fed3a1305",
+      "head": "9901a7c6a01e13aa8515d105e316587453558de8"
+    },
+    "next_action": "等待用户确认 C306 设计正文回写（design/03 规则 25/32/新增规则 37、design/02 规则 4、design/05 对标清单）后同步 verified 并关闭",
+    "blockers": [],
+    "unverified": [],
+    "ruled_out": [
+      "跨文档登记未生效导致变更总账断链 — node scripts/check-change-ledger.mjs 返回『变更总账一致』，MenuBarIndicator / SubscriptionQuota / WindowsCompat 均登记 C306",
+      "文档回写与 C305 实现不一致 — 逐条核对 C305 字段/回退/颜色/测试名，verify-local 全量通过"
+    ],
+    "pending_decisions": [],
+    "checkpoint": {
+      "branch": "docs/C306-deepseek-balance-design-sync",
+      "head": "9901a7c6a01e13aa8515d105e316587453558de8",
+      "snapshot": "839e7591f2103512e9680a22b15fe2e1968ab92669e21a70c1286c0c226d85e0"
+    },
+    "accepted": "546239a805614cbed11b89868153be10a38917e0e363c91ebe88df3c743798e7"
+  },
+  "target": {
+    "module": "设计中心文档：macOS 仪表盘订阅卡 DeepSeek 余额段规格与跨端差异说明",
+    "design_doc": "docs/devel/design/03-菜单栏状态与多风格原生渲染.md",
+    "design_topic": "MenuBarIndicator",
+    "design_version": {
+      "commit": "36c8c66e4019ed81fa5721ce06f9a6eb447c65c7",
+      "date": "2026-12-27"
+    }
+  },
+  "implements": [
+    "design/03 规则 25",
+    "design/03 规则 32",
+    "design/03 规则 37",
+    "design/02 规则 4",
+    "design/05 渲染层对标清单"
+  ],
+  "related": [
+    {
+      "id": "C305",
+      "reason": "macOS DeepSeek 充值/赠金双列实现与数据契约来源；本卡仅回写设计正文"
+    }
+  ],
+  "why": "C305 已将 macOS DeepSeek 仪表盘余额段改为「充值 / 赠金」双列并补齐采集字段，但 design/03 规则 25/32、design/02 规则 4 与 design/05 渲染层对标清单仍描述旧「可用余额 / 订阅状态」双槽，设计正文与现行实现不一致且缺少新数据契约与平台差异记录，需以标准 C 卡同步设计文档（轻量卡禁止修改设计正文）。",
+  "not_doing": [
+    "不改实现代码、artifact 契约与测试（C305 已合入 main）",
+    "不同步 Windows 与官网旧双槽及官网面板 spec 样张（TD-016）；本次仅回写设计正文",
+    "不改 C305 已收口记录或验收证据"
+  ],
+  "changes": [
+    {
+      "scope": "design/03 MenuBarIndicator（规则 25 / 32 / 新增规则 37、演进表与变更历史表）",
+      "before": "规则 25 规定纯余额型「订阅状态」槽态名与点色；规则 32「余额型」规定「可用余额 / 订阅状态」两列并排，未区分 DeepSeek 与其余纯余额型。",
+      "after": "新增规则 37 记录 DeepSeek 余额段充值/赠金双列规格（数据契约与旧快照回退、26pt 等高版式、删除订阅状态/合计/构成条、is_available=false 仅充值数字 warningInk、非 DeepSeek 纯余额型回退、刷新链路不变、平台范围）；规则 25 限定为非 DeepSeek 纯余额型与 Windows；规则 32 余额型改引规则 37 并保留其余纯余额型旧双列；样张注明 DeepSeek 行为 C305 前旧样式。",
+      "impact": "仪表盘 DeepSeek 余额段设计权威口径与 C305 实现一致；其余 provider 规则不变。"
+    },
+    {
+      "scope": "design/02 SubscriptionQuota（规则 4、§4.1 DeepSeek 矩阵行与演进表）",
+      "before": "规则 4 描述余额型订阅双槽对称展示（可用余额 + 订阅状态），无 DeepSeek /user/balance 分项字段与 is_available 语义。",
+      "after": "规则 4 改写为 DeepSeek 余额分项展示规范：采集端从 /user/balance 解析 total/granted/topped_up 与 is_available 落入 artifact，仪表盘充值/赠金双列与 warningInk 规则，旧快照回退与其余纯余额型（含 macOS Ollama PAYG / Windows）沿用旧双槽；§4.1 DeepSeek 行点明余额接口字段。",
+      "impact": "订阅额度模块设计与 C305 采集/展示契约一致。"
+    },
+    {
+      "scope": "design/05 WindowsCompat 渲染层对标清单（订阅段分支 / 余额胶囊两行）",
+      "before": "对标清单写 macOS 纯余额型渲染「可用余额 / 订阅状态」双槽并要求 Windows 对齐，未记录 C305 DeepSeek 差异。",
+      "after": "macOS 订阅段分支与余额胶囊两行补充 C305 DeepSeek 改为充值/赠金双列且无订阅状态槽，Windows 仍沿用旧双槽（TD-016 既有差异），并说明 artifact 分项字段为可选。",
+      "impact": "Windows 对标文档不再把 macOS DeepSeek 新样式误当作 Windows 待对齐项。"
+    },
+    {
+      "scope": "change/index.json 主题总账跨文档登记",
+      "before": "仅 MenuBarIndicator 主题登记 C306；SubscriptionQuota 与 WindowsCompat 未登记。",
+      "after": "MenuBarIndicator、SubscriptionQuota 与 WindowsCompat 三个主题的 changes 均登记 C306，满足跨文档回写追溯。",
+      "impact": "变更总账与设计正文修改范围一致。"
+    }
+  ],
+  "design": {
+    "modified": true,
+    "rule_diff": {
+      "before": "design/03 规则 25/32 与 design/02 规则 4 仍规定纯余额型（含 DeepSeek）渲染「可用余额 / 订阅状态」双槽，design/05 对标清单要求 macOS 纯余额型双槽。",
+      "after": "design/03 新增规则 37（DeepSeek 余额段充值/赠金双列、26pt 等高、/user/balance 三字段契约、is_available=false 仅充值数字 warningInk、旧快照回退和非 DeepSeek 纯余额型旧双槽回退、刷新动画不变、Windows/官网不同步）并修订规则 25/32 适用范围；design/02 规则 4 改为 DeepSeek 余额分项规范；design/05 标明 macOS DeepSeek 差异与 Windows 旧双槽现状。"
+    }
+  },
+  "verification": {
+    "result": true,
+    "run_id": "local-20261228-104425",
+    "user_quote": "确认验收",
+    "signoff": "user",
+    "signoff_run_id": "local-20261228-104425",
+    "checks": [
+      {
+        "item": "全量自动化验证",
+        "true_if": "zsh scripts/verify-local.sh 退出码为 0，含变更总账/文档校验与全部 Rust/Swift/Node 测试全绿",
+        "false_if": "任一校验、构建或测试失败",
+        "evidence": "2026-12-28 10:44 在提交 9901a7c6（docs/design 与 CHANGELOG 5 文件 +32/-18）同实现树运行 zsh scripts/verify-local.sh 返回 Exit 0（日志 local/C306-verify-local.log，末行「Bruce 本地验证全部通过」）：Python 资产门禁 7 项、fixture 54 文件无敏感项、Rust fmt/test/clippy、Swift 全量 XCTest 与顶层 Node 契约测试 44/44 全绿，变更总账一致（cards=30 topics=17）；scripts/adflow-verify --json 复核 Exit 0（仅既有 11 项 KNOWN_GAP ADVISORY）。",
+        "result": true
+      },
+      {
+        "rule": "design/03 规则 37 / 32 / 25",
+        "item": "DeepSeek 余额段设计正文与 C305 实现一致",
+        "true_if": "design/03 新增规则 37 并修订规则 25/32：充值/赠金双列、26pt 等高、artifact 三字段与旧快照回退、is_available=false 仅充值数字 warningInk、非 DeepSeek 纯余额型回退与平台范围均与实现一致",
+        "false_if": "仍保留旧「可用余额 / 订阅状态」为 DeepSeek 现行规则，或与实现字段/颜色/回退不一致",
+        "evidence": "对照 C305 实现（ArtifactModels.swift / PanelModels.swift / SubscriptionMapping.swift / SubscriptionProviderSectionView.swift / quota_parsers.rs）逐条核对：规则 37 的 toppedUpBalance、grantedBalance、isAvailable 字段、旧快照回退充值=总额/赠金=0、26pt 两列大数字、is_available=false 仅充值数字取 warningInk、禁止项与验证测试名均与实现及 PanelViewModel 79 项回归一致；规则 25 已限定非 DeepSeek 纯余额型与 Windows；规则 32 余额型改引规则 37 且样张增加旧样式注记。",
+        "result": true
+      },
+      {
+        "rule": "design/02 规则 4 / design/05 渲染层对标清单",
+        "item": "订阅额度与 Windows 对标设计正文同步并注明跨端差异",
+        "true_if": "design/02 规则 4 改写为 DeepSeek /user/balance 分项与充值/赠金双列规范；design/05 两行标明 macOS DeepSeek C305 差异与 Windows 沿用旧双槽；变更总账 topics 同步登记 C306",
+        "false_if": "任一文档仍把旧双槽写成 DeepSeek 现行规则，或总账缺 C306 跨文档登记",
+        "evidence": "design/02 规则 4 改写为 /user/balance 分项字段 + 充值/赠金双列与 warningInk 规范，§4.1 DeepSeek 行点明余额接口字段并追加 C306 演进记录；design/05 订阅段分支与余额胶囊两行标注 macOS DeepSeek C305 差异、Windows 旧双槽（TD-016）与 artifact 可选字段；change/index.json 的 MenuBarIndicator、SubscriptionQuota、WindowsCompat 三主题均登记 C306，node scripts/check-change-ledger.mjs 返回「变更总账一致 (cards=30 topics=17 批次总账=16 归档 cards=274)」。",
+        "result": true
+      }
+    ]
+  },
+  "sync": {
+    "design_pinned": true,
+    "commit": "9901a7c6a01e13aa8515d105e316587453558de8",
+    "tag": ""
+  },
+  "seal": {
+    "contract": 1,
+    "status": "closed",
+    "at": "2026-12-28",
+    "rejections": 0,
+    "digest": "3581b2a5e124969eb00569dea4caa4392a7d52d5962651798ea85febba1c08ea"
+  },
+  "gate": {
+    "tool": "adflow-verify",
+    "version": "1.11.0",
+    "ran_at": "2026-12-28",
+    "exit_code": 0,
+    "from_status": "verified",
+    "target_status": "closed",
+    "signed_quote": "确认验收",
+    "signed_rejection_count": 0,
+    "input_digest": "0df3f05e9eea0b12bc9da33f71cef6de1a537414b509ed4a05cba8af2d05535e",
+    "snapshot": "839e7591f2103512e9680a22b15fe2e1968ab92669e21a70c1286c0c226d85e0"
+  }
+}

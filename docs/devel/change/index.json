@@ -16,7 +16,8 @@
         "C283",
         "C292",
         "C295",
-        "C296"
+        "C296",
+        "C306"
       ]
     },
     "PricingEngine": {
@@ -29,7 +30,9 @@
     },
     "WindowsCompat": {
       "design_doc": "docs/devel/design/05-Windows平台适配.md",
-      "changes": []
+      "changes": [
+        "C306"
+      ]
     },
     "SubscriptionQuota": {
       "design_doc": "docs/devel/design/02-订阅额度与凭据安全存储.md",
@@ -42,7 +45,8 @@
         "C300",
         "C301",
         "C303",
-        "C304"
+        "C304",
+        "C306"
       ]
     },
     "TokenUsage": {
@@ -334,6 +338,14 @@
       "version": "0.21.0",
       "branch": "fix/C305-deepseek-balance-card",
       "file": "docs/devel/change/C305.json"
+    },
+    "C306": {
+      "status": "closed",
+      "title": "同步 DeepSeek 充值/赠金双列设计正文（C305 回写）",
+      "version": "0.21.0",
+      "branch": "docs/C306-deepseek-balance-design-sync",
+      "file": "docs/devel/change/C306.json",
+      "topic": "MenuBarIndicator"
     }
   }
 }
