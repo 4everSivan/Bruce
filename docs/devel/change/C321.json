@@ -5,7 +5,7 @@
   "version": "0.22.0",
   "created": "2026-12-28",
   "type": "Refactor",
-  "status": "draft",
+  "status": "in_progress",
   "branch": "refactor/C321-oversized-files",
   "is_hotfix": false,
   "handoff": {},
@@ -31,18 +31,50 @@
       "reason": "提供外观比对基线，须先完成"
     }
   ],
-  "why": "design/00 约定单文件约 1,500 行，目前五个文件超出：pricing.rs 1995、UsageHeroCard.swift 1820、HourlyLineCard.swift 1613、antigravity.rs 1604（非测试约 1046）、SettingsView+SubscriptionPane.swift 1544。",
+  "why": "design/00 约定单文件约 1,500 行，五个生产源文件超出：pricing.rs 1995、UsageHeroCard.swift 1820、antigravity.rs 1735（其中测试约 600）、HourlyLineCard.swift 1613、SettingsView+SubscriptionPane.swift 1544。",
   "not_doing": [
     "只移动代码，不改逻辑、公开接口与外观",
-    "SettingsView+SubscriptionPane.swift 待 CodeBuddy 会话合入后再拆",
-    "antigravity.rs 若仅因测试超限，只迁出测试"
+    "T66 已合入本地主干并在本分支内；CodeBuddy 会话其后仍在修改 SettingsView+SubscriptionPane.swift，本卡只迁出其未改动的线路选择一段，减少合并冲突",
+    "antigravity.rs 仅因测试超限，只迁出测试",
+    "超过 1,500 行的测试文件（macOS 6 个、采集端 3 个）不在本卡范围",
+    "不改 Windows 端"
   ],
   "changes": [
     {
-      "scope": "文件拆分",
-      "before": "五个文件超过约 1,500 行",
-      "after": "按职责拆分为子模块或同模块扩展文件，每个文件不超过 1,500 行",
+      "scope": "用量主卡",
+      "before": "UsageHeroCard.swift 1820 行",
+      "after": "主卡 760 行，热力图、数字动效与底纹分别移到 UsageHeroHeatmap.swift、UsageHeroMotion.swift、UsageHeroBackdrop.swift",
       "impact": "仅源码位置"
+    },
+    {
+      "scope": "模型用量卡",
+      "before": "HourlyLineCard.swift 1613 行",
+      "after": "主文件 883 行，概览与 Agent 两部分移到 HourlyLineCard+Overview.swift、HourlyLineCard+Agent.swift",
+      "impact": "仅源码位置"
+    },
+    {
+      "scope": "订阅设置页",
+      "before": "SettingsView+SubscriptionPane.swift 1544 行",
+      "after": "1333 行，线路选择与出口提示移到 SettingsView+SubscriptionRoute.swift",
+      "impact": "仅源码位置"
+    },
+    {
+      "scope": "模型计价",
+      "before": "pricing.rs 1995 行",
+      "after": "pricing.rs 600 行，价格目录、模型名归一与测试移到 pricing/ 下的 catalog.rs、model_name.rs、tests.rs；父模块重新导出，公开路径不变",
+      "impact": "仅源码位置"
+    },
+    {
+      "scope": "Antigravity 采集",
+      "before": "antigravity.rs 1735 行",
+      "after": "1131 行，测试移到 antigravity/tests.rs",
+      "impact": "仅源码位置"
+    },
+    {
+      "scope": "可见范围",
+      "before": "相关成员为 private",
+      "after": "Swift 跨文件引用的 37 处声明由 private 或 fileprivate 改为模块内可见；Rust 仅用 pub(super)",
+      "impact": "不出模块，对外接口不变"
     }
   ],
   "design": {
@@ -99,5 +131,6 @@
     "version": "1.11.0",
     "ran_at": "",
     "exit_code": null
-  }
+  },
+  "owner": "claude-opus"
 }

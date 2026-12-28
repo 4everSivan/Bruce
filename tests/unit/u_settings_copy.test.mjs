@@ -15,6 +15,7 @@ const MAC_SETTINGS = [
   "apps/macos/Sources/BruceApp/SettingsView+GeneralPane.swift",
   "apps/macos/Sources/BruceApp/SettingsView+MenuBarMetrics.swift",
   "apps/macos/Sources/BruceApp/SettingsView+SubscriptionPane.swift",
+  "apps/macos/Sources/BruceApp/SettingsView+SubscriptionRoute.swift",
   "apps/macos/Sources/BruceApp/SettingsView+MaintenancePane.swift",
   "apps/macos/Sources/BruceApp/GlobalHotkeyRecorder.swift",
   "apps/macos/Sources/BruceApp/Settings/AgentUsageWorkbenchView.swift",
@@ -172,7 +173,9 @@ test("UT-settings_copy-004: macOS 订阅服务页减法与分类更名契约 (C2
   assert.ok(!egressSrc.includes("受保护服务须通过出口校验后才能查额。"), "macOS 出口校验页不应残留副标题说明");
   assert.ok(!egressSrc.includes("尚未配置出口校验通道"), "macOS 出口校验空态应保持精简标题");
 
-  const subSrc = read("apps/macos/Sources/BruceApp/SettingsView+SubscriptionPane.swift");
+  const subSrc = ["Pane", "Route"]
+    .map((part) => read(`apps/macos/Sources/BruceApp/SettingsView+Subscription${part}.swift`))
+    .join("\n");
   assert.ok(!subSrc.includes("尚未配置任何订阅 Provider"), "macOS 订阅服务页不应残留旧单列空态文案");
 });
 

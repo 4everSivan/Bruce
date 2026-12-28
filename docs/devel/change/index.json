@@ -481,7 +481,7 @@
       "topic": "SubscriptionQuota"
     },
     "C321": {
-      "status": "draft",
+      "status": "in_progress",
       "title": "拆分超过 1,500 行规模边界的五个源文件",
       "version": "0.22.0",
       "branch": "refactor/C321-oversized-files",

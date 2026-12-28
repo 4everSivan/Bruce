@@ -97,6 +97,29 @@ struct NativeLifecycleHarness {
         print("Native lifecycle tests passed: 38")
     }
 
+    // C321: 拆成多个文件的界面. 守卫须读全部文件, 否则「不得出现」类断言会漏掉拆出去的部分.
+    private static let usageHeroFiles = [
+        "Views/UsageHeroCard", "Views/UsageHeroHeatmap", "Views/UsageHeroMotion", "Views/UsageHeroBackdrop",
+    ]
+    private static let agentCardFiles = [
+        "Views/HourlyLineCard", "Views/HourlyLineCard+Overview", "Views/HourlyLineCard+Agent",
+    ]
+    private static let subscriptionPaneFiles = [
+        "SettingsView+SubscriptionPane", "SettingsView+SubscriptionRoute",
+    ]
+
+    private static func joinedSource(_ names: [String]) throws -> String {
+        let app = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent() // NativeLifecycleHarness.swift -> NativeLifecycleHarness/
+            .deletingLastPathComponent() // -> Harnesses/
+            .deletingLastPathComponent() // -> Tests/
+            .deletingLastPathComponent() // -> macos/
+            .appendingPathComponent("Sources/BruceApp")
+        return try names.map {
+            try String(contentsOf: app.appendingPathComponent("\($0).swift"), encoding: .utf8)
+        }.joined(separator: "\n")
+    }
+
     /// C271 / T50: 旧风格退役、主题取值口径、Tab 页标题上移与 Hero 静态辉光的源码守卫.
     private static func nothingOnlyHeaderAndHeroGlowSourceGuards() throws {
         let macos = URL(fileURLWithPath: #filePath)
@@ -119,12 +142,11 @@ struct NativeLifecycleHarness {
 
         // T50: 看板视图只经 ThemeSpec 取值, 不按主题名分支.
         let dashboardViews = [
-            "MenuBarViews", "Views/PanelCardContainer", "Views/UsageHeroCard",
-            "Views/HourlyLineCard", "Views/AgentBrandBadge", "Views/SubscriptionCard", "Views/SubscriptionCardComponents",
+            "MenuBarViews", "Views/PanelCardContainer", "Views/AgentBrandBadge", "Views/SubscriptionCard", "Views/SubscriptionCardComponents",
             "Views/SubscriptionProviderSectionView", "Views/EgressFlagCornerBadge",
             "Views/SubscriptionEmptyCard", "Views/QuotaAlertBubbleView",
             "ReorderInteractionHost", "SubscriptionReorderInteraction", "DashboardStackReorderInteraction",
-        ]
+        ] + usageHeroFiles + agentCardFiles
         for name in dashboardViews {
             let source = try String(
                 contentsOf: macos.appendingPathComponent("Sources/BruceApp/\(name).swift"),
@@ -189,10 +211,7 @@ struct NativeLifecycleHarness {
             "C271: Tab 模式卡构造必须隐藏卡内标题行"
         )
 
-        let hero = try String(
-            contentsOf: macos.appendingPathComponent("Sources/BruceApp/Views/UsageHeroCard.swift"),
-            encoding: .utf8
-        )
+        let hero = try joinedSource(usageHeroFiles)
         try expect(
             hero.contains("theme.heroGlow.opacity(colorScheme == .dark ? 0.55 : 0.42)"),
             "C271: Hero 近层辉光参数缺失"
@@ -394,7 +413,7 @@ struct NativeLifecycleHarness {
         let interaction = try source("Sources/BruceApp/SubscriptionReorderInteraction.swift")
         let reorderHost = try source("Sources/BruceApp/ReorderInteractionHost.swift")
         let controller = try source("Sources/BruceApp/MenuBarStatusItemController.swift")
-        let settingsPane = try source("Sources/BruceApp/SettingsView+SubscriptionPane.swift")
+        let settingsPane = try joinedSource(subscriptionPaneFiles)
         let menuBarMetrics = try source("Sources/BruceApp/SettingsView+MenuBarMetrics.swift")
         let liveReorder = try source("Sources/BruceApp/LiveReorderDropDelegate.swift")
         let presentationPolicy = try source("Sources/BruceAppCore/SubscriptionPresentationPolicy.swift")
@@ -452,7 +471,7 @@ struct NativeLifecycleHarness {
         ] {
             try expect(
                 !settingsPane.contains(token),
-                "T54: SettingsView+SubscriptionPane.swift 不得残留旧排序入口: \(token)"
+                "T54: 设置中心订阅服务页不得残留旧排序入口: \(token)"
             )
         }
         try expect(
@@ -1701,10 +1720,7 @@ struct NativeLifecycleHarness {
             .deletingLastPathComponent()
             .deletingLastPathComponent()
 
-        let hero = try String(
-            contentsOf: macos.appendingPathComponent("Sources/BruceApp/Views/UsageHeroCard.swift"),
-            encoding: .utf8
-        )
+        let hero = try joinedSource(usageHeroFiles)
         try expect(!hero.contains("今日消耗"), "T55: UsageHeroCard 双模式不得渲染「今日消耗」眉标")
         try expect(!hero.contains("modelUsageSection"), "T55: UsageHeroCard 不得残留卡内模型用量排行区块")
         try expect(!hero.contains("点击查看该月模型用量"), "T55: 按月芯片必须为纯静态只读，不得含点击联动")
@@ -1918,7 +1934,7 @@ struct NativeLifecycleHarness {
             "C287: 看板刷新完成提示胶囊必须居中挂在 actionFooter 空位，不遮挡上方卡片"
         )
 
-        let subPane = try source("Sources/BruceApp/SettingsView+SubscriptionPane.swift")
+        let subPane = try joinedSource(subscriptionPaneFiles)
         let genPane = try source("Sources/BruceApp/SettingsView+GeneralPane.swift")
         let welcome = try source("Sources/BruceApp/WelcomeOnboardingView.swift")
         try expect(
@@ -1937,10 +1953,7 @@ struct NativeLifecycleHarness {
             .deletingLastPathComponent()
             .deletingLastPathComponent()
 
-        let card = try String(
-            contentsOf: macos.appendingPathComponent("Sources/BruceApp/Views/HourlyLineCard.swift"),
-            encoding: .utf8
-        )
+        let card = try joinedSource(agentCardFiles)
         try expect(
             card.contains("FolderTabOpenBottomStroke")
                 && card.contains("square.grid.2x2.fill")
@@ -2152,7 +2165,7 @@ struct NativeLifecycleHarness {
         let inlineForm = try source("Sources/BruceApp/WelcomeInlineProviderForm.swift")
         let agySheet = try source("Sources/BruceApp/Settings/ProviderConfigSheet.swift")
         let accountFields = try source("Sources/BruceApp/Settings/SubscriptionAccountFields.swift")
-        let agyPane = try source("Sources/BruceApp/SettingsView+SubscriptionPane.swift")
+        let agyPane = try joinedSource(subscriptionPaneFiles)
         try expect(
             inlineForm.contains("SubscriptionAccountFields(")
                 && inlineForm.contains("onConnected(.googleOne)")
@@ -2304,8 +2317,8 @@ struct NativeLifecycleHarness {
             "C295: 共用排序宿主与顶层卡片排序规则必须具备视口裁切门控、sessionID 短点防 LIFO 竞态、实测帧回退与零循环动画"
         )
 
-        let hero = try source("Sources/BruceApp/Views/UsageHeroCard.swift")
-        let hourly = try source("Sources/BruceApp/Views/HourlyLineCard.swift")
+        let hero = try joinedSource(usageHeroFiles)
+        let hourly = try joinedSource(agentCardFiles)
         try expect(
             hero.contains("UsageHeroBackdropView(")
                 && hero.contains("case .dotGrid:")
