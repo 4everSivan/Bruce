@@ -756,21 +756,4 @@ package enum SubscriptionCardPolicy: Sendable {
             sectionIDs: Set(hit.map(\.id))
         )
     }
-
-    // MARK: 上次成功时间
-
-    /// 标题行行尾的「上次成功」文案: 单账号取段级值; 多账号只在收起且整体失败时
-    /// 取最早的一次, 其余情况由各账号行自己标注.
-    package static func headerLastSuccessText(
-        for section: SubscriptionProviderSection,
-        isExpanded: Bool
-    ) -> String? {
-        guard section.isMultiAccount else { return section.lastSuccessText }
-        guard !isExpanded, isFullyDown(section) else { return nil }
-        // 文案只有 HH:mm, 跨天时按字符串比较会选错, 因此按真实时间取最早.
-        return section.accounts
-            .filter { $0.lastSuccessText != nil }
-            .min { ($0.lastSuccessAt ?? .distantFuture) < ($1.lastSuccessAt ?? .distantFuture) }?
-            .lastSuccessText
-    }
 }

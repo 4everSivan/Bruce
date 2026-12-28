@@ -21,7 +21,6 @@ enum SubscriptionCardPolicyCases {
         try accountReasonsAppearOnlyWhenUseful()
         try sharedOutageNeedsThreeAndMajority()
         try sharedOutageIgnoresBlockedAndPartialSections()
-        try headerTimeFollowsRealDateAcrossMidnight()
     }
 
     // MARK: Fixture
@@ -561,36 +560,6 @@ enum SubscriptionCardPolicyCases {
         try expect(
             SubscriptionCardPolicy.sharedOutage(in: failing + [partial]) == nil,
             "只坏一部分账号的服务不应计入合并"
-        )
-    }
-
-    private static func headerTimeFollowsRealDateAcrossMidnight() throws {
-        let midnight = Date(timeIntervalSince1970: 1_800_000_000)
-        let yesterday = account(
-            "a", status: "error", time: "上次成功 23:50", at: midnight.addingTimeInterval(-600)
-        )
-        let today = account(
-            "b", status: "error", time: "上次成功 00:10", at: midnight.addingTimeInterval(600)
-        )
-        let down = section("p", accounts: [today, yesterday], failure: network)
-        try expect(
-            SubscriptionCardPolicy.headerLastSuccessText(for: down, isExpanded: false) == "上次成功 23:50",
-            "跨天时应取真实时间最早的一次, 不按文案比较"
-        )
-        try expect(
-            SubscriptionCardPolicy.headerLastSuccessText(for: down, isExpanded: true) == nil,
-            "展开后由各账号行自己标注"
-        )
-        let partial = section("p", accounts: [account("ok"), yesterday], failure: network)
-        try expect(
-            SubscriptionCardPolicy.headerLastSuccessText(for: partial, isExpanded: false) == nil,
-            "部分失败不应给整个服务标注旧时间"
-        )
-        try expect(
-            SubscriptionCardPolicy.headerLastSuccessText(
-                for: section("p", time: "上次成功 12:05"), isExpanded: false
-            ) == "上次成功 12:05",
-            "单账号取段级文案"
         )
     }
 }

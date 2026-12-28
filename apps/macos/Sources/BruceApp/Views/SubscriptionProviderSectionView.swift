@@ -256,10 +256,7 @@ struct SubscriptionProviderSectionView: View {
     // MARK: 头部
 
     private var head: some View {
-        let lastSuccessText = SubscriptionCardPolicy.headerLastSuccessText(
-            for: section, isExpanded: isExpanded
-        )
-        return HStack(spacing: 6) {
+        HStack(spacing: 6) {
             nameControl
             // 余额 (Credits / 货币) 仅在非纯余额型时作为头部元数据胶囊呈现.
             if !isBalanceBased, let balance = section.balance {
@@ -283,25 +280,20 @@ struct SubscriptionProviderSectionView: View {
                     .lineLimit(1)
             }
             Spacer(minLength: 6)
-            // C224 / T49 / C283 / T64 D2-B:
+            // C283 / T64 D2-B:
             // 1) 未悬停且未刷新时刷新按钮宽 0pt 且间距 0pt，[✦ | A\] 切池器紧贴最右缘；
             // 2) 悬停或刷新中时刷新按钮在最右侧 0.16s 平滑滑出，自然左推切池器，展开/切池零抖动。
             HStack(spacing: 0) {
-                if let text = lastSuccessText {
-                    LastSuccessLabel(text: text)
-                }
                 if hasDualPools {
                     DualPoolIconSwitcher(
                         selectedPool: selectedPool,
                         isHoverEnabled: isHoverEnabled,
                         onSelect: selectPool
                     )
-                    .padding(.leading, lastSuccessText != nil ? 6 : 0)
                 }
                 if let refreshControl {
                     let showsRefresh = showsRefreshSlot(for: refreshControl)
-                    let hasPreceding = lastSuccessText != nil || hasDualPools
-                    let leadingGap: CGFloat = (showsRefresh && hasPreceding) ? 6 : 0
+                    let leadingGap: CGFloat = (showsRefresh && hasDualPools) ? 6 : 0
                     ProviderRefreshButton(
                         presentation: refreshControl.presentation,
                         action: refreshControl.action,
@@ -542,23 +534,6 @@ private struct IssueLine: View {
         .fixedSize()
         .subscriptionReorderExcludeControl()
         .dashboardStackReorderExcludeControl()
-    }
-}
-
-/// 旧数据的「上次成功 HH:mm」.
-private struct LastSuccessLabel: View {
-    let text: String
-
-    @Environment(\.theme) private var theme
-
-    var body: some View {
-        theme.number(text, size: 10)
-            .font(theme.font(.microNumber, instrument: .system(size: 9)))
-            .monospacedDigit()
-            .foregroundStyle(theme.quiet)
-            .lineLimit(1)
-            .fixedSize()
-            .accessibilityLabel("这是上次成功的数据，\(text)")
     }
 }
 
@@ -1092,7 +1067,7 @@ private struct AccountDigestCell: View {
         .help(tooltip)
     }
 
-    /// 格子只放得下一个窗口, 其余窗口与上次成功时间放进 tooltip.
+    /// 格子只放得下一个窗口, 其余窗口放进 tooltip.
     private var tooltip: String {
         let activeTag = digest.isActive ? " · 使用中" : ""
         let name = account.name + (account.tag.map { "（\($0)）" } ?? "") + activeTag
@@ -1100,8 +1075,7 @@ private struct AccountDigestCell: View {
         let windows = scoped.map { row in
             "\(row.label) \(row.percentText)" + (row.resetText.isEmpty ? "" : " · \(row.resetText)")
         }
-        return ([name] + windows + [account.lastSuccessText].compactMap { $0 })
-            .joined(separator: "\n")
+        return ([name] + windows).joined(separator: "\n")
     }
 }
 
@@ -1140,9 +1114,6 @@ private struct AccountRow: View {
                     AccountTagChip(text: tag).fixedSize()
                 }
                 Spacer(minLength: 6)
-                if let text = account.lastSuccessText {
-                    LastSuccessLabel(text: text)
-                }
                 if let onSwitch {
                     switchButton(action: onSwitch)
                 }
