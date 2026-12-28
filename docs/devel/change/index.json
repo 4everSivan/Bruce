@@ -358,7 +358,7 @@
       "topic": "PricingEngine"
     },
     "C309": {
-      "status": "verified",
+      "status": "closed",
       "title": "macOS 模型用量 Agent 表现改为主从详情双栏布局",
       "version": "0.21.0",
       "branch": "refactor/C309-agent-master-detail",

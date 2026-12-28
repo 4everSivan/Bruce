@@ -5,7 +5,7 @@
   "version": "0.21.0",
   "created": "2026-12-27",
   "type": "Enhancement",
-  "status": "verified",
+  "status": "closed",
   "branch": "refactor/C309-agent-master-detail",
   "is_hotfix": false,
   "handoff": {
@@ -138,27 +138,26 @@
   },
   "sync": {
     "design_pinned": true,
-    "commit": "",
+    "commit": "27575136f0f0c210a7117a791ef88b611dc7df2a",
     "tag": ""
   },
   "seal": {
     "contract": 1,
-    "status": "verified",
+    "status": "closed",
     "at": "2026-12-28",
     "rejections": 0,
-    "digest": "4e82b0e4ca126600e2af500a3348cf8e8849bb1fa0ce9fa38253f7ea79881243"
+    "digest": "647e26ba66d9f45c1ee97032de7be79f9d96ab197960fd27d5556d3eee0630c0"
   },
   "gate": {
     "tool": "adflow-verify",
     "version": "1.11.0",
     "ran_at": "2026-12-28",
     "exit_code": 0,
-    "from_status": "in_progress",
-    "target_status": "verified",
+    "from_status": "verified",
+    "target_status": "closed",
     "signed_quote": "确认验收，按流程关闭卡片",
     "signed_rejection_count": 0,
-    "input_digest": "b53e9836fc2b6a5d94537919848e1f218ca18991bc69854e9246d4b3383c1cd2",
+    "input_digest": "b3688e2bf8086d34b5d685a5115865087321997896cdfeb8c7553bc25ebd63af",
     "snapshot": "fdc3e8b0aa7a925484dba3fbf8bec5486d0e843a71487e80522f7bcce2c3f6b7"
-  },
-  "owner": "codebuddy"
+  }
 }
