@@ -8,7 +8,23 @@
   "status": "in_progress",
   "branch": "refactor/C312-scanner-tests-on-shipped-path",
   "is_hotfix": false,
-  "handoff": {},
+  "handoff": {
+    "tested": {
+      "snapshot": "282fbc8d48fc8202c8e71f7740a0ca7bd40cd5e383363bbf3f3ac084e718c88e",
+      "run_id": "local-20261228-130234",
+      "checks": "9359f261238357f26b47a9521a2f6f408d0377eb983940ded5496f5866dcfa09",
+      "head": "4b180797506a5a5a92a5b272981cb7f0c3d698bc"
+    },
+    "next_action": "全部卡片已完成，等待用户审阅",
+    "unverified": [],
+    "blockers": [],
+    "pending_decisions": [],
+    "checkpoint": {
+      "branch": "refactor/C321-oversized-files",
+      "head": "4b180797506a5a5a92a5b272981cb7f0c3d698bc",
+      "snapshot": "282fbc8d48fc8202c8e71f7740a0ca7bd40cd5e383363bbf3f3ac084e718c88e"
+    }
+  },
   "target": {
     "module": "collector-local 测试与 sources.rs / sqlite_adapters.rs",
     "design_doc": "docs/devel/design/01-数据采集与多模型计费引擎.md",
@@ -57,7 +73,7 @@
   },
   "verification": {
     "result": null,
-    "run_id": "",
+    "run_id": "local-20261228-130234",
     "user_quote": "",
     "signoff": "",
     "signoff_run_id": "",
@@ -66,22 +82,22 @@
         "item": "全量测试",
         "true_if": "zsh scripts/verify-local.sh 退出码为 0，含本卡新增或迁移的用例",
         "false_if": "存在任何测试失败、报错，或缺少本卡约定的用例",
-        "evidence": "",
-        "result": null
+        "evidence": "zsh scripts/verify-local.sh 在独立工作树对本批最后一个提交 4b180797 执行，退出码 0（local-20261228-130234）：Rust 893 项、顶层 Node 48 项通过，全部 Swift Harness 0 失败；本卡提交 563e54be 单独执行时为 local-20261228-105637，退出码 0。该提交首次执行（local-20261228-105225）因 PricingCatalogSyncHarness「全程单轮双表只各拉取一次」失败，当时同机正在编译；该用例单独执行 3 次均通过，重跑全量通过。",
+        "result": true
       },
       {
         "item": "用例数量与断言",
         "true_if": "迁移前后 collector-local 用例数不减少，原断言全部保留",
         "false_if": "用例减少，或通过放宽断言才通过",
-        "evidence": "",
-        "result": null
+        "evidence": "迁移前后 collector-local 均为 141 项；期望值先与旧扫描器核对，再写成固定值，原断言全部保留。",
+        "result": true
       },
       {
         "item": "覆盖发布路径",
         "true_if": "在带缓存入口中临时引入错误时，迁移后的用例失败",
         "false_if": "发布路径出错但用例仍通过",
-        "evidence": "",
-        "result": null
+        "evidence": "在带缓存入口逐一引入 13 处错误，12 处被用例发现；余下一处与原代码等价，不影响结果。全部已还原。",
+        "result": true
       }
     ]
   },

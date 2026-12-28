@@ -8,7 +8,25 @@
   "status": "in_progress",
   "branch": "chore/C311-macos-dead-code",
   "is_hotfix": false,
-  "handoff": {},
+  "handoff": {
+    "tested": {
+      "snapshot": "282fbc8d48fc8202c8e71f7740a0ca7bd40cd5e383363bbf3f3ac084e718c88e",
+      "run_id": "local-20261228-130234",
+      "checks": "72c9797663c2668b30f8496962d369a36d50a7a97dc6a934ea5994280d937f70",
+      "head": "4b180797506a5a5a92a5b272981cb7f0c3d698bc"
+    },
+    "next_action": "全部卡片已完成，等待用户审阅",
+    "unverified": [
+      "看板与设置页实机查看"
+    ],
+    "blockers": [],
+    "pending_decisions": [],
+    "checkpoint": {
+      "branch": "refactor/C321-oversized-files",
+      "head": "4b180797506a5a5a92a5b272981cb7f0c3d698bc",
+      "snapshot": "282fbc8d48fc8202c8e71f7740a0ca7bd40cd5e383363bbf3f3ac084e718c88e"
+    }
+  },
   "target": {
     "module": "macOS App 与 BruceAppCore（设置页旧组件、未使用类型、测试替身）",
     "design_doc": "docs/devel/design/00-系统总体设计.md",
@@ -76,7 +94,7 @@
   },
   "verification": {
     "result": null,
-    "run_id": "",
+    "run_id": "local-20261228-130234",
     "user_quote": "",
     "signoff": "",
     "signoff_run_id": "",
@@ -85,22 +103,23 @@
         "item": "全量测试",
         "true_if": "zsh scripts/verify-local.sh 退出码为 0，含本卡新增或迁移的用例",
         "false_if": "存在任何测试失败、报错，或缺少本卡约定的用例",
-        "evidence": "",
-        "result": null
+        "evidence": "zsh scripts/verify-local.sh 在独立工作树对本批最后一个提交 4b180797 执行，退出码 0（local-20261228-130234）：Rust 893 项、顶层 Node 48 项通过，全部 Swift Harness 0 失败；本卡提交 a3f42d32 单独执行时为 local-20261228-115250，退出码 0。只验证已删函数的用例随函数删除，其余改为调用应用实际使用的函数。",
+        "result": true
       },
       {
         "item": "引用复核",
         "true_if": "每个删除项在 apps/macos 与 tests 中检索不到剩余引用，且卡内列出删除清单与行数",
         "false_if": "仍有引用，或误删 Codable / 原始值枚举成员",
-        "evidence": "",
-        "result": null
+        "evidence": "按编译器索引从应用入口逐层走查，删除后全部目标编译通过、检索无剩余引用；menuImage 与三个测试替身移入测试目标，仅测试引用。共删 2,341 行、涉及 72 个文件。整文件删除：APIKeyProviderConfigDialog.swift（165 行）、ClaudeProviderSettingsSection.swift（113 行）、CodexProviderSettingsSection.swift（120 行）、GrokBotProviderSettingsSection.swift（86 行）、GrokProviderSettingsSection.swift（24 行）、OfficialLocalProviderSettingsSection.swift（74 行）、ProviderPopUpPicker.swift（76 行）、SettingsManagementChrome.swift（30 行）、ProviderBrandGlyph+MenuIcon.swift（76 行）。其余按文件：ApplicationBootstrap.swift 4 行（onReopenWelcome）；ApplicationLifecycle.swift 6 行（applicationDidCancelTerminate）；AsyncFeedbackComponents.swift 1 行（motionSuppressed）；BruceApp.swift 3 行；DashboardStackReorderInteraction.swift 4 行（updateCardSize）；GlassTheme.swift 10 行（summary）；OnboardingCoordinator.swift 55 行（reverify、rollbackAddedSubscriptionProviderIfUnconfigured、setSubscriptionProviderEnabled、setSubscriptionProviderEnabledResult、accountSummaries、renameAccount、updateAccountAuthorizationState）；QuotaAlertBubblePanel.swift 17 行（show）；AccountRenameSheet.swift 110 行（displayName、existingDisplayNames、AccountRenameSheet）；AgentUsageWorkbenchView.swift 2 行；EgressSettingsCard.swift 10 行（EgressSettingsCard）；FluentSettingsChrome.swift 10 行（init）；ModelPricingSettingsView.swift 4 行；ModelPricingSheets.swift 1 行（monthKey）；ProviderConfigSheet.swift 19 行（hasInput、provider）；SubscriptionProviderField.swift 32 行（ProviderCredentialGuide、APIKeyProviderExtra）；TimelineChartCard.swift 2 行（peakSummary、avgSummary）；SettingsView.swift 3 行（onReopenWelcome、highlightEgressSettings）；SubscriptionReorderEngine.swift 5 行（isOverlayMounted）；SubscriptionReorderInteraction.swift 12 行（updateVerticalSize、updateHorizontalSize、updateHorizontalListRect）；SubscriptionService.swift 97 行（accountSummaries、updateAccountAuthorizationState、rollbackAddedSubscriptionProviderIfUnconfigured、setSubscriptionProviderEnabled、setSubscriptionProviderEnabledResult）；ThemeSpec.swift 18 行（shareInk、modelColor、nestedTracking）；QuotaAlertBubbleView.swift 16 行（init）；SubscriptionCard.swift 157 行（previewFixture、SubscriptionCard_Previews）；SubscriptionCardComponents.swift 67 行（MiniMeterBar）；AnalyticsModels.swift 14 行（AnalyticsChartDisplayType）；AppModel.swift 62 行（title、systemImage、symbolName、selectedModule、moveCard、setGoogleOneActiveEmail、subscriptionPlan）；AppRuntime.swift 9 行（startSchedulerIfNeeded、resumeScheduling）；ApplicationLifecycleCore.swift 8 行（cancelTermination）；ArtifactStore.swift 44 行（recordAttempt、writeMetadata、timestamp）；CollectorExecutable.swift 7 行（cancel）；CollectorRunInput.swift 14 行（attachCodexTokenInjector、apply）；DashboardPanelVisibility.swift 9 行（toggled）；Diagnostics.swift 12 行（export）；FeedbackMotionPolicy.swift 38 行（SpinnerCompletionPlan、SpinnerTurnPolicy）；LaunchAtLoginService.swift 79 行（MockLaunchAtLoginService）；MenuBarMetrics.swift 23 行（build、decodedAgentUsage）；MonthlyBillingStore.swift 4 行（excludedPlanRows）；PanelModels.swift 82 行（distributionHex、distributionShades、decimalBalanceText、firstExpandableAgentID、displayName、action、handleDotSpacing、handleHorizontalPadding、handleDotSize、handleWidth、handleFitsGutter）；QuotaAlertBubblePolicy.swift 2 行（exitTargetScale）；RefreshScheduler.swift 22 行（autoRefreshEnabled、setAutoRefresh）；RequestLogModels.swift 4 行（totalTokens）；RequestLogStatsModels.swift 66 行（init）；SoftwareUpdateService.swift 2 行（skippedVersion）；StatusBubbleAlertModels.swift 9 行（providerID）；SubscriptionCardPolicy.swift 16 行（collapsedSections、collapsedHiddenCount）；SubscriptionPresentationPolicy.swift 13 行（providerID、isCodex）；UsageMapping.swift 7 行（makeHourly）；BuiltinCodingPlanCatalog.swift 15 行（attributeModel）；BuiltinModelPricingCatalog.swift 142 行（EffectiveModelPricing、modelAliases、resolveAll、override、matchesModel、normalize）；CodexCredentialStore.swift 23 行（.indexMissing、discoverAccountsFromFiles）；CodexOAuthClient.swift 10 行（exchangeRequest）；CodexTokenManager.swift 7 行（refreshWindow、init）；CredentialStore.swift 26 行（InMemoryCredentialStore）；DeviceAuthLogin.swift 19 行（login）；EgressCountryGroups.swift 5 行（flag）；ExternalCredentialReader.swift 34 行（.accessBlocked、.readFailed、InMemoryExternalCredentialReader、lock、storage、requests、init、read、requestedSources）；GoogleOneAccountModels.swift 7 行（defaultShortLabel、hasStoredTokens、identity）；KeychainAccessPolicy.swift 8 行（clearBlocked）；KeychainCredentialStore.swift 1 行（.accessControlCreationFailed）；OnboardingConfiguration+Models.swift 23 行（ModelPricingOverride）；ProviderConnectionVerifier.swift 18 行（verifyGoogleOne、jsonObject）；SubscriptionCredentialImport.swift 28 行（ClaudeCLICredentialImporter）。",
+        "result": true
       },
       {
         "item": "看板与设置页外观",
         "true_if": "C310 渲染基线全部比对一致，用户实机查看无差异",
         "false_if": "任一主题或深浅色出现基线以外的像素差异，或用户指出外观变化",
-        "evidence": "",
-        "result": null
+        "evidence": "136 个基线画面（四套主题 × 深浅色的看板与设置页，屏幕外渲染）与 C310 入库图片逐像素一致。",
+        "result": false,
+        "gap": "用户尚未在实机查看；系统玻璃、弹出窗口与悬停状态不在基线覆盖范围内。"
       }
     ]
   },

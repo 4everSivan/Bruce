@@ -8,7 +8,25 @@
   "status": "in_progress",
   "branch": "refactor/C321-oversized-files",
   "is_hotfix": false,
-  "handoff": {},
+  "handoff": {
+    "tested": {
+      "snapshot": "282fbc8d48fc8202c8e71f7740a0ca7bd40cd5e383363bbf3f3ac084e718c88e",
+      "run_id": "local-20261228-130234",
+      "checks": "abab2e87896c0cc9bb00523a3565107dd0d1be20d9ec9159af10cde34542de7f",
+      "head": "4b180797506a5a5a92a5b272981cb7f0c3d698bc"
+    },
+    "next_action": "全部卡片已完成，等待用户审阅",
+    "unverified": [
+      "看板与设置页实机查看"
+    ],
+    "blockers": [],
+    "pending_decisions": [],
+    "checkpoint": {
+      "branch": "refactor/C321-oversized-files",
+      "head": "4b180797506a5a5a92a5b272981cb7f0c3d698bc",
+      "snapshot": "282fbc8d48fc8202c8e71f7740a0ca7bd40cd5e383363bbf3f3ac084e718c88e"
+    }
+  },
   "target": {
     "module": "超过规模上限的源文件（Rust 与 Swift 各若干）",
     "design_doc": "docs/devel/design/00-系统总体设计.md",
@@ -82,7 +100,7 @@
   },
   "verification": {
     "result": null,
-    "run_id": "",
+    "run_id": "local-20261228-130234",
     "user_quote": "",
     "signoff": "",
     "signoff_run_id": "",
@@ -91,30 +109,31 @@
         "item": "全量测试",
         "true_if": "zsh scripts/verify-local.sh 退出码为 0，含本卡新增或迁移的用例",
         "false_if": "存在任何测试失败、报错，或缺少本卡约定的用例",
-        "evidence": "",
-        "result": null
+        "evidence": "zsh scripts/verify-local.sh 在独立工作树对 4b180797 执行，退出码 0（local-20261228-130234）：Rust 893 项（采集端拆分前后均为 537 项）、顶层 Node 48 项通过，全部 Swift Harness 0 失败。",
+        "result": true
       },
       {
         "rule": "design/00 §3.1 C053",
         "item": "文件规模",
         "true_if": "五个文件及拆出的文件均不超过 1,500 行",
         "false_if": "仍有文件超限",
-        "evidence": "",
-        "result": null
+        "evidence": "五个文件现为 760、883、1333、600、1131 行，拆出的文件最长 882 行。",
+        "result": true
       },
       {
         "item": "仅移动代码",
         "true_if": "差异审查确认没有逻辑改动，公开接口不变",
         "false_if": "夹带行为改动",
-        "evidence": "",
-        "result": null
+        "evidence": "逐行比较拆分前后的全部内容：差异只有 import、模块与扩展外壳、访问级别（Swift 37 处，Rust 为 pub(super)）和一处相对路径。Rust 公开路径由父模块重新导出，保持不变。",
+        "result": true
       },
       {
         "item": "看板与设置页外观",
         "true_if": "C310 渲染基线全部比对一致，用户实机查看无差异",
         "false_if": "任一主题或深浅色出现基线以外的像素差异，或用户指出外观变化",
-        "evidence": "",
-        "result": null
+        "evidence": "136 个基线画面（四套主题 × 深浅色的看板与设置页，屏幕外渲染）与 C310 入库图片逐像素一致。",
+        "result": false,
+        "gap": "用户尚未在实机查看；系统玻璃、弹出窗口与悬停状态不在基线覆盖范围内。"
       }
     ]
   },

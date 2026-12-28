@@ -8,7 +8,23 @@
   "status": "in_progress",
   "branch": "refactor/C319-quota-merger-helpers",
   "is_hotfix": false,
-  "handoff": {},
+  "handoff": {
+    "tested": {
+      "snapshot": "282fbc8d48fc8202c8e71f7740a0ca7bd40cd5e383363bbf3f3ac084e718c88e",
+      "run_id": "local-20261228-130234",
+      "checks": "e8f957bd8c564ce4ba42346ec2f8198448d568b545dc3a2af01f56c570645624",
+      "head": "4b180797506a5a5a92a5b272981cb7f0c3d698bc"
+    },
+    "next_action": "全部卡片已完成，等待用户审阅",
+    "unverified": [],
+    "blockers": [],
+    "pending_decisions": [],
+    "checkpoint": {
+      "branch": "refactor/C321-oversized-files",
+      "head": "4b180797506a5a5a92a5b272981cb7f0c3d698bc",
+      "snapshot": "282fbc8d48fc8202c8e71f7740a0ca7bd40cd5e383363bbf3f3ac084e718c88e"
+    }
+  },
   "target": {
     "module": "BruceAppCore 额度快照合并（CodexQuotaSnapshotMerger.swift、ScopedQuotaSnapshotMerger.swift）",
     "design_doc": "docs/devel/design/08-跨端共享策略核心.md",
@@ -48,7 +64,7 @@
   },
   "verification": {
     "result": null,
-    "run_id": "",
+    "run_id": "local-20261228-130234",
     "user_quote": "",
     "signoff": "",
     "signoff_run_id": "",
@@ -57,22 +73,22 @@
         "item": "全量测试",
         "true_if": "zsh scripts/verify-local.sh 退出码为 0，含本卡新增或迁移的用例",
         "false_if": "存在任何测试失败、报错，或缺少本卡约定的用例",
-        "evidence": "",
-        "result": null
+        "evidence": "zsh scripts/verify-local.sh 在独立工作树对本批最后一个提交 4b180797 执行，退出码 0（local-20261228-130234）：Rust 893 项、顶层 Node 48 项通过，全部 Swift Harness 0 失败；本卡提交 398dca7d 单独执行时为 local-20261228-122429，退出码 0。",
+        "result": true
       },
       {
         "item": "合并结果",
         "true_if": "现有合并用例全部通过且未修改预期，共用规则有直接用例，新旧实现对随机快照的合并结果一致",
         "false_if": "需要改动预期才能通过",
-        "evidence": "",
-        "result": null
+        "evidence": "现有合并用例未改预期并全部通过，QuotaSnapshotRules 有直接用例；另以 60,000 组随机快照比较新旧实现，结果完全一致，其中旧数据 28,095 次、不可用 88,856 次、诊断 9,329 次。",
+        "result": true
       },
       {
         "item": "职责位置",
         "true_if": "Codex 四源合并仍在 Swift，策略 FFI 无新增接口",
         "false_if": "合并逻辑被移入 Rust",
-        "evidence": "",
-        "result": null
+        "evidence": "Codex 四源合并仍在 Swift；策略 FFI 的头文件与导出接口无改动。",
+        "result": true
       }
     ]
   },

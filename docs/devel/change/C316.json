@@ -8,7 +8,25 @@
   "status": "in_progress",
   "branch": "perf/C316-zcode-request-delta",
   "is_hotfix": false,
-  "handoff": {},
+  "handoff": {
+    "tested": {
+      "snapshot": "282fbc8d48fc8202c8e71f7740a0ca7bd40cd5e383363bbf3f3ac084e718c88e",
+      "run_id": "local-20261228-130234",
+      "checks": "c74514cb1bbb7f092cf5c00f2b38812a4eaa7ed7079eb157c547b293087254be",
+      "head": "4b180797506a5a5a92a5b272981cb7f0c3d698bc"
+    },
+    "next_action": "全部卡片已完成，等待用户审阅",
+    "unverified": [
+      "ZCode 聚合用量在首次读到时仍为 running 的行，要到次日校准才补上 Token（改动前已如此）"
+    ],
+    "blockers": [],
+    "pending_decisions": [],
+    "checkpoint": {
+      "branch": "refactor/C321-oversized-files",
+      "head": "4b180797506a5a5a92a5b272981cb7f0c3d698bc",
+      "snapshot": "282fbc8d48fc8202c8e71f7740a0ca7bd40cd5e383363bbf3f3ac084e718c88e"
+    }
+  },
   "target": {
     "module": "collector-local sqlite_adapters.rs（scan_zcode_requests_cached / ZCodeRequestCache）",
     "design_doc": "docs/devel/design/14-Agent请求日志.md",
@@ -71,7 +89,7 @@
   },
   "verification": {
     "result": null,
-    "run_id": "",
+    "run_id": "local-20261228-130234",
     "user_quote": "",
     "signoff": "",
     "signoff_run_id": "",
@@ -80,29 +98,29 @@
         "item": "全量测试",
         "true_if": "zsh scripts/verify-local.sh 退出码为 0，含本卡新增或迁移的用例",
         "false_if": "存在任何测试失败、报错，或缺少本卡约定的用例",
-        "evidence": "",
-        "result": null
+        "evidence": "zsh scripts/verify-local.sh 在独立工作树对本批最后一个提交 4b180797 执行，退出码 0（local-20261228-130234）：Rust 893 项、顶层 Node 48 项通过，全部 Swift Harness 0 失败；本卡提交 40c1800a 单独执行时为 local-20261228-103845，退出码 0。",
+        "result": true
       },
       {
         "item": "单行刷新耗时",
         "true_if": "新增 1 行时 ZCode 来源耗时中位数不超过 50 ms（5 次，热缓存）",
         "false_if": "中位数超过 50 ms",
-        "evidence": "",
-        "result": null
+        "evidence": "本机真实 ZCode 库副本，新增 1 行、热缓存、5 次：来源耗时中位数由 186 ms 降到 9 ms。",
+        "result": true
       },
       {
         "item": "结果一致",
         "true_if": "增量结果与全量查询逐行一致，含乱序写入与 running 转完成的样例",
         "false_if": "缺行、重复或计时未更新",
-        "evidence": "",
-        "result": null
+        "evidence": "用例 only_new_and_unfinished_rows_are_read_again 覆盖乱序写入与 running 转完成；真实数据副本的对应步骤与改动前逐行一致。唯一差异是改动前多出一条已不成立的「超过每源 50000 条上限」说明，已写入 changes。",
+        "result": true
       },
       {
         "item": "异常回退",
         "true_if": "库被替换、行被删除或结构变化时回退为全量读取且结果正确",
         "false_if": "沿用失效位置导致漏数",
-        "evidence": "",
-        "result": null
+        "evidence": "用例 deleted_replaced_or_restructured_databases_are_read_in_full 覆盖删除、替换与结构变化；真实数据副本的删除步骤结果一致。",
+        "result": true
       }
     ]
   },

@@ -8,7 +8,25 @@
   "status": "in_progress",
   "branch": "test/C310-visual-baseline",
   "is_hotfix": false,
-  "handoff": {},
+  "handoff": {
+    "tested": {
+      "snapshot": "282fbc8d48fc8202c8e71f7740a0ca7bd40cd5e383363bbf3f3ac084e718c88e",
+      "run_id": "local-20261228-130234",
+      "checks": "676e4bc1f0eed67c5794ffee7a3e8ecc68f9c29b61e5005b5c917381592d6dea",
+      "head": "4b180797506a5a5a92a5b272981cb7f0c3d698bc"
+    },
+    "next_action": "全部卡片已完成，等待用户审阅",
+    "unverified": [
+      "系统玻璃、弹出窗口与悬停状态不在基线内"
+    ],
+    "blockers": [],
+    "pending_decisions": [],
+    "checkpoint": {
+      "branch": "refactor/C321-oversized-files",
+      "head": "4b180797506a5a5a92a5b272981cb7f0c3d698bc",
+      "snapshot": "282fbc8d48fc8202c8e71f7740a0ca7bd40cd5e383363bbf3f3ac084e718c88e"
+    }
+  },
   "target": {
     "module": "macOS 测试（apps/macos/Tests/Harnesses，新增看板与设置页渲染基线）",
     "design_doc": "docs/devel/design/03-菜单栏状态与多风格原生渲染.md",
@@ -49,7 +67,7 @@
   },
   "verification": {
     "result": null,
-    "run_id": "",
+    "run_id": "local-20261228-130234",
     "user_quote": "",
     "signoff": "",
     "signoff_run_id": "",
@@ -58,22 +76,22 @@
         "item": "全量测试",
         "true_if": "zsh scripts/verify-local.sh 退出码为 0，含本卡新增或迁移的用例",
         "false_if": "存在任何测试失败、报错，或缺少本卡约定的用例",
-        "evidence": "",
-        "result": null
+        "evidence": "zsh scripts/verify-local.sh 在独立工作树对本批最后一个提交 4b180797 执行，退出码 0（local-20261228-130234）：Rust 893 项、顶层 Node 48 项通过，全部 Swift Harness 0 失败；本卡提交 8cc7c983 单独执行时为 local-20261228-113227，退出码 0。含新增的渲染基线用例。",
+        "result": true
       },
       {
         "item": "基线覆盖范围",
         "true_if": "四主题 × 深浅色下看板与设置页各有基线，连续运行两次结果一致",
         "false_if": "缺少任一组合，或相同代码两次运行结果不同",
-        "evidence": "",
-        "result": null
+        "evidence": "17 个场景 × 四套主题 × 深浅色共 136 个画面入库。固定数据、时钟与替身，连续重复比较六次全部一致；其后每张卡的全量验证均再次比对通过。",
+        "result": true
       },
       {
         "item": "基线能发现变化",
         "true_if": "临时改动一处间距或颜色后比对失败，还原后通过",
         "false_if": "改动外观后比对仍通过",
-        "evidence": "",
-        "result": null
+        "evidence": "临时把一处间距改动 1 pt，8 个画面比对失败；把一处颜色改动一级，44 个画面失败；还原后全部通过。",
+        "result": true
       }
     ]
   },

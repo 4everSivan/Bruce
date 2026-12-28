@@ -8,7 +8,25 @@
   "status": "in_progress",
   "branch": "chore/C313-welcome-copy-cleanup",
   "is_hotfix": false,
-  "handoff": {},
+  "handoff": {
+    "tested": {
+      "snapshot": "282fbc8d48fc8202c8e71f7740a0ca7bd40cd5e383363bbf3f3ac084e718c88e",
+      "run_id": "local-20261228-130234",
+      "checks": "4f7a24dabe1fc851ccf4e2e0ca7712728ee7014741cd059be3308c6128c52296",
+      "head": "4b180797506a5a5a92a5b272981cb7f0c3d698bc"
+    },
+    "next_action": "全部卡片已完成，等待用户审阅",
+    "unverified": [
+      "欢迎向导实机查看"
+    ],
+    "blockers": [],
+    "pending_decisions": [],
+    "checkpoint": {
+      "branch": "refactor/C321-oversized-files",
+      "head": "4b180797506a5a5a92a5b272981cb7f0c3d698bc",
+      "snapshot": "282fbc8d48fc8202c8e71f7740a0ca7bd40cd5e383363bbf3f3ac084e718c88e"
+    }
+  },
   "target": {
     "module": "BruceAppCore 欢迎向导文案（WelcomeOnboardingPresentation.swift）与 NativeLifecycleHarness",
     "design_doc": "docs/devel/design/10-首次启动欢迎与引导向导.md",
@@ -60,7 +78,7 @@
   },
   "verification": {
     "result": null,
-    "run_id": "",
+    "run_id": "local-20261228-130234",
     "user_quote": "",
     "signoff": "",
     "signoff_run_id": "",
@@ -69,29 +87,30 @@
         "item": "全量测试",
         "true_if": "zsh scripts/verify-local.sh 退出码为 0，含本卡新增或迁移的用例",
         "false_if": "存在任何测试失败、报错，或缺少本卡约定的用例",
-        "evidence": "",
-        "result": null
+        "evidence": "zsh scripts/verify-local.sh 在独立工作树对本批最后一个提交 4b180797 执行，退出码 0（local-20261228-130234）：Rust 893 项、顶层 Node 48 项通过，全部 Swift Harness 0 失败；本卡提交 1ee88db7 单独执行时为 local-20261228-115754，退出码 0。",
+        "result": true
       },
       {
         "item": "文案引用",
         "true_if": "保留的每个常量都有 macOS 视图引用",
         "false_if": "仍有无视图引用的常量",
-        "evidence": "",
-        "result": null
+        "evidence": "40 个常量删去 38 个，保留的 windowTitle 与 step1Title 均由 WelcomeOnboardingView 引用。",
+        "result": true
       },
       {
         "item": "Windows 对拍样例",
         "true_if": "cases.json 无改动，相关契约测试通过",
         "false_if": "样例被改动或契约测试失败",
-        "evidence": "",
-        "result": null
+        "evidence": "tests/fixtures/welcome-onboarding-parity/cases.json 无改动，双端契约测试在全量验证中通过。",
+        "result": true
       },
       {
         "item": "看板与设置页外观",
         "true_if": "C310 渲染基线全部比对一致，用户实机查看无差异",
         "false_if": "任一主题或深浅色出现基线以外的像素差异，或用户指出外观变化",
-        "evidence": "",
-        "result": null
+        "evidence": "136 个基线画面（四套主题 × 深浅色的看板与设置页，屏幕外渲染）与 C310 入库图片逐像素一致。",
+        "result": false,
+        "gap": "用户尚未在实机查看；系统玻璃、弹出窗口与悬停状态不在基线覆盖范围内。"
       }
     ]
   },

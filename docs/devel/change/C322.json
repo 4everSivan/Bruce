@@ -10,22 +10,25 @@
   "is_hotfix": false,
   "handoff": {
     "tested": {
-      "snapshot": "4482b4f97e0d5d7e84c67b6275d5e851c437a7facdfeea787e550404a67ce5a3",
-      "run_id": "local-20261228-100223",
-      "checks": "bb0b5a97c5c7501c1192dbff5230c56f9ce432da6b616c1b4106ff4321c3ee32",
-      "head": "b4b850e57b4abd72e3b749b036c2b2caf70379fd"
+      "snapshot": "282fbc8d48fc8202c8e71f7740a0ca7bd40cd5e383363bbf3f3ac084e718c88e",
+      "run_id": "local-20261228-130234",
+      "checks": "acd749b13614c962500646e897c5623bd995e294938dbe2b1f475d2f44dfb14f",
+      "head": "4b180797506a5a5a92a5b272981cb7f0c3d698bc"
     },
-    "next_action": "全部卡片完成后统一呈报，等待用户审阅",
+    "next_action": "全部卡片已完成，等待用户审阅",
     "unverified": [
       "三日合计以内的小幅来源缺失无法识别，仍会按扫描结果重基"
     ],
     "blockers": [],
     "pending_decisions": [],
     "checkpoint": {
-      "branch": "fix/C322-ledger-rebase-history-loss",
-      "head": "b4b850e57b4abd72e3b749b036c2b2caf70379fd",
-      "snapshot": "4482b4f97e0d5d7e84c67b6275d5e851c437a7facdfeea787e550404a67ce5a3"
-    }
+      "branch": "refactor/C321-oversized-files",
+      "head": "4b180797506a5a5a92a5b272981cb7f0c3d698bc",
+      "snapshot": "282fbc8d48fc8202c8e71f7740a0ca7bd40cd5e383363bbf3f3ac084e718c88e"
+    },
+    "retired_run_ids": [
+      "local-20261228-100223"
+    ]
   },
   "target": {
     "module": "collector-history merge.rs（时区窗口重基）与 collector-application 诊断文案",
@@ -89,7 +92,7 @@
   },
   "verification": {
     "result": null,
-    "run_id": "local-20261228-100223",
+    "run_id": "local-20261228-130234",
     "user_quote": "",
     "signoff": "",
     "signoff_run_id": "",
@@ -98,7 +101,7 @@
         "item": "全量测试",
         "true_if": "zsh scripts/verify-local.sh 退出码为 0，含本卡新增或迁移的用例",
         "false_if": "存在任何测试失败、报错，或缺少本卡约定的用例",
-        "evidence": "zsh scripts/verify-local.sh 在独立工作树对 b4b850e5 执行，退出码 0：Rust 876 项、顶层 Node 48 项通过，全部 Swift Harness 0 失败。本卡新增 collector-history tests/timezone.rs 2 项。",
+        "evidence": "zsh scripts/verify-local.sh 在独立工作树对 b4b850e5 执行，退出码 0：Rust 876 项、顶层 Node 48 项通过，全部 Swift Harness 0 失败。本卡新增 collector-history tests/timezone.rs 2 项。后续各卡完成后在 4b180797 再次全量执行，退出码 0（local-20261228-130234），Rust 893 项通过。",
         "result": true
       },
       {
