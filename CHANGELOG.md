@@ -16,6 +16,7 @@
 - **Ollama 订阅额度接入（macOS + 共享采集层，[T41](docs/devel/task/T41.json)）**：新增 `ollama` Provider，API Key 直连 `GET https://ollama.com/api/balance` 与 `POST https://ollama.com/api/me`；现行套餐输出「每月窗口 + 充值胶囊」，触碰进度条时 20 段量条淡至 18% 并在条内原位淡入「消耗 $x · 剩余 $y」（移出淡出，10pt 高不变），Pay-as-you-go 走余额型双槽，旧套餐映射「会话窗口 / 每周窗口」；`/api/me` 失败时 `plan` 置空且不影响余额。macOS 设置中心新增 API Key 配置弹窗与在线试查（200 通过 / 401 无效 / 403 停用 / 其余 fail-closed），多账号裸 key 写入 `ollamaQuotaAccounts` 并注入采集端；品牌图形采用 Simple Icons `ollama`（CC0-1.0，品牌色 `#000000`，深色品牌兜底），官网订阅源增至 12 家。Windows 配置入口由 T42 后续补齐。
 
 ### Changed
+- **看板与设置页新增渲染基线（[C310](docs/devel/change/C310.json)）**：全量验证会在屏幕外渲染四套主题 × 深浅色的看板与设置页共 136 个画面，并与入库图片逐像素比较，外观有任何意外变化都会失败并给出对照图。仅测试，应用本身不变。
 - **采集测试改走实际发布的扫描入口（[C312](docs/devel/change/C312.json)）**：Claude Code、Kimi、Grok、Pi、OpenCode 与 ZCode 的用例此前以仅测试编译的旧扫描器为准，现全部调用发布入口并与固定期望值比较；删除旧扫描器约 520 行。采集结果不变。
 - **有新请求时只写入变化的请求日志（[C315](docs/devel/change/C315.json)）**：按 design/14 §4.2.4，不再把近 30 天约 7.4 万条请求全部重新计价并合并，每日另做一次全量校准。本机实测新增一条请求后的整轮刷新：Claude Code 由 592 ms 降到 79 ms，Codex 由 612 ms 降到 108 ms，ZCode 由 629 ms 降到 53 ms。
 - **ZCode 有新请求时只读新增部分（[C316](docs/devel/change/C316.json)）**：按 design/14 §4.2.3，不再重新查询近 30 天约 4.9 万行，也不再保存 18.8 MB 的请求行侧缓存。库被替换、行被删除或结构变化时自动改为全量读取，每日另有一次全量校准。同时修正：窗口内请求数已回到 5 万条以内时，不再沿用旧缓存里的「超过每源上限」说明。

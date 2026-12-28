@@ -393,7 +393,7 @@
       "topic": "MenuBarIndicator"
     },
     "C310": {
-      "status": "draft",
+      "status": "in_progress",
       "title": "建立 macOS 看板与设置页四主题 × 深浅色渲染基线，锁定重构前后视觉一致",
       "version": "0.22.0",
       "branch": "test/C310-visual-baseline",

@@ -141,6 +141,11 @@ let package = Package(
             path: "Tests/Harnesses/PricingCatalogSyncHarness"
         ),
         .testTarget(
+            name: "VisualBaselineHarness",
+            dependencies: ["BruceApp", "BruceAppCore", "BruceGlassSurfaceCore", "BruceOnboardingCore"],
+            path: "Tests/Harnesses/VisualBaselineHarness"
+        ),
+        .testTarget(
             name: "MonthlyBillingHarness",
             dependencies: ["BruceAppCore", "BruceOnboardingCore"],
             path: "Tests/Harnesses/MonthlyBillingHarness"

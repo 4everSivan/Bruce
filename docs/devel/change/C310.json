@@ -5,7 +5,7 @@
   "version": "0.22.0",
   "created": "2026-12-28",
   "type": "Enhancement",
-  "status": "draft",
+  "status": "in_progress",
   "branch": "test/C310-visual-baseline",
   "is_hotfix": false,
   "handoff": {},
@@ -28,8 +28,20 @@
     {
       "scope": "渲染基线",
       "before": "看板与设置页外观只能人工查看",
-      "after": "用固定样例数据渲染看板与设置页，覆盖四主题 × 深浅色并与入库基线比对；窗口须处于 key 状态且开启阴影，避免漏掉失焦外观与边缘差异",
-      "impact": "仅测试目标与基线图片，生产代码零变化"
+      "after": "新增 VisualBaselineHarness：用固定样例与固定时钟在屏幕外渲染 17 个画面（看板展开、收起与三个页签；设置六类页面及其子页签、添加服务、出口校验）× 四主题 × 深浅色，共 136 个，与 tests/fixtures/visual-baseline 逐像素比较。窗口自报为 key，投影按主题核对（Nothing 看板无投影，其余均有）。相同画面共用图片，入库 70 张约 6.6 MB",
+      "impact": "仅测试目标、基线图片与 AGENTS.md 命令表，生产代码零变化；全量验证增加约 45 秒"
+    },
+    {
+      "scope": "隔离",
+      "before": "无",
+      "after": "偏好、凭据、网络、登录项与采集子进程全部使用替身，价格目录固定为样例，不读写用户配置与钥匙串，不激活应用、不抢焦点",
+      "impact": "测试可在正在运行 Bruce 的机器上执行"
+    },
+    {
+      "scope": "适用范围",
+      "before": "无",
+      "after": "文字与控件绘制随系统而变，只在录制环境（macOS 版本、架构、屏幕缩放、辅助功能显示选项）一致时比较，否则明确跳过。系统玻璃由窗口服务器合成，离屏取不到，基线以同主题实色垫底",
+      "impact": "升级 macOS 后须在未改动外观的提交上重录一次；玻璃质感、弹窗与悬停态仍需真机查看"
     }
   ],
   "design": {
@@ -78,5 +90,6 @@
     "version": "1.11.0",
     "ran_at": "",
     "exit_code": null
-  }
+  },
+  "owner": "claude-opus"
 }
