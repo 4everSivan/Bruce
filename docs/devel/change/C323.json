@@ -5,7 +5,7 @@
   "version": "0.22.0",
   "created": "2026-12-28",
   "type": "BugFix",
-  "status": "draft",
+  "status": "in_progress",
   "branch": "fix/C323-codex-compressed-sessions",
   "is_hotfix": false,
   "handoff": {},
@@ -70,6 +70,12 @@
       "before": "仅支持纯文本",
       "after": "用仓库已有的 ruzstd 流式解压，并沿用单行与解压体积上限",
       "impact": "首次扫描耗时；之后命中按文件缓存"
+    },
+    {
+      "scope": "首次读取",
+      "before": "逐个文件单线程解析，全部完成才落盘",
+      "after": "未命中缓存的文件至多 4 线程并行解析；压缩会话单轮预算 20 秒，未读完的留到下一轮并提示",
+      "impact": "首次升级的扫描耗时；避免超大历史反复超时"
     }
   ],
   "design": {
@@ -79,7 +85,7 @@
       "after": "补充 Codex 的 .jsonl.zst 与 archived_sessions 来源、去重与解压上限"
     }
   },
-  "regression_test": "Codex 压缩与归档会话用例：同一会话以 .jsonl、.jsonl.zst、归档副本三种形式出现时，用量与只有 .jsonl 时相同且不重复",
+  "regression_test": "collector-local sources/tests_codex_compressed.rs 五个用例与 zstd_stream.rs 两个用例：三种形式的副本只计一次、仅压缩会话可计入且命中缓存、损坏文件只跳过自身、归档根不改变缓存文件、预算用尽后分轮补齐、超窗口大帧流式解码、损坏与超限报错",
   "verification": {
     "result": null,
     "run_id": "",
@@ -137,5 +143,6 @@
     "version": "1.11.0",
     "ran_at": "",
     "exit_code": null
-  }
+  },
+  "owner": "claude-opus"
 }

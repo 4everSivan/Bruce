@@ -1,4 +1,5 @@
 use super::timing::{parse_iso_millis, scan_head_fields, LINE_HEAD_BYTES};
+use super::zstd_stream::is_compressed_jsonl;
 use super::{
     finish, line_may_match, number_u64, parse_json_line, scan_jsonl_file_with_truncated,
     SourceScan, SourceScanError,
@@ -25,7 +26,7 @@ const CODEX_SAME_FLUSH_SLACK_MS: i64 = 100;
 
 /// 头尾指纹只读的定长块 (C117): 与 jsonl 缓存的头部/尾部段大小一致。
 const CODEX_FINGERPRINT_CHUNK_BYTES: u64 = 64 * 1024;
-use crate::{ScanStats, MAX_DIRECTORY_SCAN_DEPTH};
+use crate::{for_each_parallel, source_parse_threads, ScanStats, MAX_DIRECTORY_SCAN_DEPTH};
 use collector_domain::{
     normalize_provider_id, CollectionWindow, RequestRecord, RequestTiming, UsageContributionBuilder,
 };
@@ -40,7 +41,9 @@ use std::collections::{hash_map::Entry, BTreeMap, BTreeSet, HashMap};
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
-use std::time::UNIX_EPOCH;
+use std::sync::atomic::{AtomicBool, Ordering as AtomicOrdering};
+use std::sync::Mutex;
+use std::time::{Duration, Instant, UNIX_EPOCH};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 struct CodexTokenCounters {
@@ -280,8 +283,10 @@ pub(super) fn collect_codex_files(
             }
             continue;
         }
-        if !metadata.is_file() || path.extension().and_then(|value| value.to_str()) != Some("jsonl")
-        {
+        // C323: Codex 会把约一周前的 rollout 压缩为 `.jsonl.zst`, 与未压缩文件同样收集。
+        let is_session = path.extension().and_then(|value| value.to_str()) == Some("jsonl")
+            || is_compressed_jsonl(&path);
+        if !metadata.is_file() || !is_session {
             continue;
         }
         stats.files_visited = stats.files_visited.saturating_add(1);
@@ -302,9 +307,11 @@ pub(super) fn collect_codex_files(
             .file_name()
             .and_then(|value| value.to_str())
             .unwrap_or_default();
+        // C323: 同一 rollout 的压缩、未压缩与归档副本同名归组, 按单次响应去重键取并集。
+        let session_name = file_name.strip_suffix(".zst").unwrap_or(file_name);
         let (group_key, digest) =
-            if file_name.starts_with("rollout-") && file_name.ends_with(".jsonl") {
-                (format!("rollout:{file_name}"), None)
+            if session_name.starts_with("rollout-") && session_name.ends_with(".jsonl") {
+                (format!("rollout:{session_name}"), None)
             } else {
                 cancellation.check()?;
                 match fingerprint_head_tail(
@@ -800,8 +807,15 @@ impl CodexFileEntry {
 }
 
 /// C269: 缓存文件名带上源根集合摘要, 多个 Codex 根共用同一缓存目录时互不覆盖。
+/// C323: 归档根由对应的 `sessions` 根派生, 不进摘要 —— 否则升级后旧缓存文件会成为孤儿,
+/// 且全部会话要重解析一次 (条目按文件路径寻址, 新增根只会增加条目)。
 fn codex_file_cache_path(cache_root: &Path, roots: &[PathBuf]) -> PathBuf {
-    let digest = source_roots_digest("bruce-codex-files-v1", roots);
+    let roots: Vec<PathBuf> = roots
+        .iter()
+        .filter(|root| root.file_name() != Some(CODEX_ARCHIVED_DIRECTORY.as_ref()))
+        .cloned()
+        .collect();
+    let digest = source_roots_digest("bruce-codex-files-v1", &roots);
     cache_root.join(format!("codex-files-v1-{digest}.json"))
 }
 
@@ -951,6 +965,59 @@ impl CodexRequestTimer {
         self.first_output_ms = None;
         RequestTiming::estimated_between(start_ms?, end_ms?, first_output_ms)
     }
+}
+
+/// 单轮用于解压 Codex 压缩会话的时间预算 (C323)。首次扫描可能面对数 GB 历史: 到时后其余
+/// 压缩会话留到下一轮 (已解析的照常落盘), 避免撞上模块超时而每轮从头再来。
+const CODEX_COMPRESSED_BUDGET: Duration = Duration::from_secs(20);
+
+/// 解析全部缓存未命中的文件: 新的在前, 至多数个线程并行。返回按路径索引的结果;
+/// 预算用尽后未解析的压缩会话不在其中。每轮至少解析一个压缩会话, 保证总能推进。
+fn parse_changed_codex_files(
+    changed: &mut [&CodexFileCandidate],
+    window: &CollectionWindow,
+    cancellation: &CancellationToken,
+    stats: &mut ScanStats,
+    budget: Duration,
+) -> HashMap<PathBuf, Result<CodexParse, SourceScanError>> {
+    changed.sort_by(|left, right| {
+        (is_compressed_jsonl(&left.path), right.modified_ns)
+            .cmp(&(is_compressed_jsonl(&right.path), left.modified_ns))
+    });
+    let started = Instant::now();
+    let compressed_started = AtomicBool::new(false);
+    let results = Mutex::new((HashMap::with_capacity(changed.len()), ScanStats::default()));
+    for_each_parallel(changed, source_parse_threads(), |candidate| {
+        if is_compressed_jsonl(&candidate.path)
+            && compressed_started.swap(true, AtomicOrdering::Relaxed)
+            && started.elapsed() >= budget
+        {
+            return;
+        }
+        let mut local = ScanStats::default();
+        let parsed = parse_codex_file(candidate, window, cancellation, &mut local);
+        let mut results = results.lock().unwrap_or_else(|error| error.into_inner());
+        results.0.insert(candidate.path.clone(), parsed);
+        results.1.merge(local);
+    });
+    let (parsed, parse_stats) = results
+        .into_inner()
+        .unwrap_or_else(|error| error.into_inner());
+    stats.merge(parse_stats);
+    parsed
+}
+
+/// Codex 归档会话目录名, 与 `sessions` 同级 (C323)。
+const CODEX_ARCHIVED_DIRECTORY: &str = "archived_sessions";
+
+/// 为每个 `sessions` 根补上同级的归档根 (C323); 不存在的目录按空来源处理, 不报错。
+pub fn codex_roots_with_archives(roots: Vec<PathBuf>) -> Vec<PathBuf> {
+    let archives: Vec<PathBuf> = roots
+        .iter()
+        .filter(|root| root.file_name() == Some("sessions".as_ref()))
+        .map(|root| root.with_file_name(CODEX_ARCHIVED_DIRECTORY))
+        .collect();
+    roots.into_iter().chain(archives).collect()
 }
 
 /// 解析一个 Codex rollout 文件为与窗口无关的用量观测 (C117: 供按文件缓存复用)。
@@ -1238,6 +1305,22 @@ pub fn scan_codex_cached_with_cancellation(
     cache_root: &Path,
     cancellation: &CancellationToken,
 ) -> Result<SourceScan, SourceScanError> {
+    scan_codex_cached_with_budget(
+        roots,
+        window,
+        cache_root,
+        cancellation,
+        CODEX_COMPRESSED_BUDGET,
+    )
+}
+
+pub(super) fn scan_codex_cached_with_budget(
+    roots: &[PathBuf],
+    window: &CollectionWindow,
+    cache_root: &Path,
+    cancellation: &CancellationToken,
+    compressed_budget: Duration,
+) -> Result<SourceScan, SourceScanError> {
     let mut stats = ScanStats::default();
     let mut groups = BTreeMap::<String, Vec<CodexFileCandidate>>::new();
     for root in roots {
@@ -1283,6 +1366,23 @@ pub fn scan_codex_cached_with_cancellation(
         CacheLoad::Missing => BTreeMap::new(),
     };
     let previous_count = previous.len();
+    let mut changed_files: Vec<&CodexFileCandidate> = groups
+        .iter()
+        .flatten()
+        .filter(|candidate| {
+            !previous
+                .get(&codex_path_key(&candidate.path))
+                .is_some_and(|entry| entry.matches(candidate))
+        })
+        .collect();
+    let mut parsed = parse_changed_codex_files(
+        &mut changed_files,
+        window,
+        cancellation,
+        &mut stats,
+        compressed_budget,
+    );
+    let mut deferred_files = 0_u64;
     let mut files = BTreeMap::new();
     let mut changed = false;
     let mut unreadable_files = 0_u64;
@@ -1300,8 +1400,16 @@ pub fn scan_codex_cached_with_cancellation(
                     stats.cache_hits = stats.cache_hits.saturating_add(1);
                     entry
                 }
-                stale => match parse_codex_file(candidate, window, cancellation, &mut stats) {
-                    Ok(parse) => {
+                stale => match parsed.remove(&candidate.path) {
+                    // C323: 本轮预算用尽, 留到下一轮; 有旧条目时先沿用。
+                    None => {
+                        deferred_files = deferred_files.saturating_add(1);
+                        match stale {
+                            Some(entry) => entry,
+                            None => continue,
+                        }
+                    }
+                    Some(Ok(parse)) => {
                         stats.cache_rebuilds = stats.cache_rebuilds.saturating_add(1);
                         changed = true;
                         CodexFileEntry {
@@ -1314,8 +1422,8 @@ pub fn scan_codex_cached_with_cancellation(
                             usage_probe: parse.probe,
                         }
                     }
-                    Err(SourceScanError::Runtime(error)) => return Err(error.into()),
-                    Err(SourceScanError::Io(_)) => {
+                    Some(Err(SourceScanError::Runtime(error))) => return Err(error.into()),
+                    Some(Err(SourceScanError::Io(_))) => {
                         // C197: 打开 / 读取失败只缓存成功解析的结果 —— 不得以当前文件身份写入空条目
                         // (文件恢复可读后身份不变, 会永久命中空条目)。与 dsh 活写兜底同口径: 该路径
                         // 有旧条目时沿用其陈旧观测 (保留旧身份, 下一轮仍会重试), 没有则本轮不计入;
@@ -1405,6 +1513,11 @@ pub fn scan_codex_cached_with_cancellation(
     if unreadable_files > 0 {
         notes.push(format!(
             "Codex 会话文件读取失败 {unreadable_files} 个, 本轮沿用上次结果或暂未计入, 下次刷新重试"
+        ));
+    }
+    if deferred_files > 0 {
+        notes.push(format!(
+            "Codex 尚有 {deferred_files} 个较早的压缩会话待读取, 后续刷新会继续"
         ));
     }
     // C198: 缓存重建、副本取舍与读取失败计数都是说明, 不是故障 —— 走信息级 notice,

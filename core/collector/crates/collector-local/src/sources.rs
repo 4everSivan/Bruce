@@ -14,6 +14,8 @@ mod sqlite_adapters;
 #[cfg(test)]
 mod tests_cache;
 #[cfg(test)]
+mod tests_codex_compressed;
+#[cfg(test)]
 mod tests_drift;
 #[cfg(test)]
 mod tests_dsh;
@@ -26,9 +28,10 @@ mod tests_race;
 #[cfg(test)]
 mod tests_sources;
 mod timing;
+mod zstd_stream;
 
 pub use antigravity::scan_antigravity_cached;
-pub use codex::scan_codex_cached_with_cancellation;
+pub use codex::{codex_roots_with_archives, scan_codex_cached_with_cancellation};
 pub use dsh::scan_dsh_cached;
 pub use jsonl_adapters::{
     scan_claude_cached, scan_codebuddy_cached, scan_grok_cached, scan_kimi_cli_cached,
@@ -60,8 +63,7 @@ use sha2::{Digest, Sha256};
 use std::collections::{BTreeMap, BTreeSet};
 #[cfg(test)]
 use std::fs;
-use std::fs::File;
-use std::io::{self, BufReader};
+use std::io;
 use std::path::Path;
 #[cfg(test)]
 use std::path::PathBuf;
@@ -484,8 +486,8 @@ where
     let mut truncated_usage = 0_u32;
     // C197: 打开失败与读取失败一样上抛, 由调用方计 io_errors 并决定口径 —— 吞成 Ok 会让
     // Codex 按文件缓存把「没读到」当成「空文件」按文件身份落盘, 恢复可读后永久记 0。
-    let file = File::open(path)?;
-    let mut reader = BufReader::with_capacity(READ_BUFFER_BYTES, file);
+    // C323: Codex 压缩会话 (`.jsonl.zst`) 在此透明解压, 行边界、超长行与取消语义不变。
+    let mut reader = zstd_stream::open_jsonl_reader(path)?;
     let mut line_buffer = Vec::new();
     loop {
         cancellation.check()?;

@@ -35,10 +35,11 @@ use collector_domain::{
 };
 use collector_history::HistoryStore;
 use collector_local::{
-    default_cache_root, remove_legacy_kimi_cache, scan_antigravity_cached, scan_claude_cached,
-    scan_codebuddy_cached, scan_codex_cached_with_cancellation, scan_dsh_cached, scan_grok_cached,
-    scan_kimi_cli_cached, scan_kimi_tree_cached, scan_opencode_cached, scan_pi_cached,
-    scan_zcode_cached, ScanStats, SourceScan, SourceScanError,
+    codex_roots_with_archives, default_cache_root, remove_legacy_kimi_cache,
+    scan_antigravity_cached, scan_claude_cached, scan_codebuddy_cached,
+    scan_codex_cached_with_cancellation, scan_dsh_cached, scan_grok_cached, scan_kimi_cli_cached,
+    scan_kimi_tree_cached, scan_opencode_cached, scan_pi_cached, scan_zcode_cached, ScanStats,
+    SourceScan, SourceScanError,
 };
 use collector_provider::{HttpClient, ProviderError, UreqHttpClient};
 use collector_runtime::{RuntimeError, RuntimeLimits};
@@ -686,6 +687,7 @@ fn local_source_jobs<'a>(
             }
         }
     }
+    let codex_roots = codex_roots_with_archives(codex_roots);
     let grok_root = source_path(context, "grok_home", paths::resolve_grok_home_path(home));
     let grok_roots = [
         grok_root.join("sessions"),

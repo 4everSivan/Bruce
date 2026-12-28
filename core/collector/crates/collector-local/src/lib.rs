@@ -37,7 +37,7 @@ pub fn source_derivation_version(source_id: &str) -> u32 {
 }
 
 pub use sources::{
-    scan_antigravity_cached, scan_claude_cached, scan_codebuddy_cached,
+    codex_roots_with_archives, scan_antigravity_cached, scan_claude_cached, scan_codebuddy_cached,
     scan_codex_cached_with_cancellation, scan_dsh_cached, scan_grok_cached, scan_kimi_cli_cached,
     scan_kimi_tree_cached, scan_opencode_cached, scan_pi_cached, scan_zcode_cached, SourceScan,
     SourceScanError,
@@ -446,6 +446,33 @@ fn read_bounded_line<R: BufRead>(
 fn trim_line_end(value: &[u8]) -> &[u8] {
     let value = value.strip_suffix(b"\n").unwrap_or(value);
     value.strip_suffix(b"\r").unwrap_or(value)
+}
+
+/// 以至多 `threads` 个线程处理 `items`, 按下标顺序领取; 全部完成后返回 (C323)。
+/// 任一线程 panic 会在 scope 结束时向上传播, 由来源级 `catch_unwind` 隔离 (C043)。
+pub(crate) fn for_each_parallel<T: Sync>(items: &[T], threads: usize, work: impl Fn(&T) + Sync) {
+    let threads = threads.min(items.len());
+    if threads <= 1 {
+        items.iter().for_each(work);
+        return;
+    }
+    let next = std::sync::atomic::AtomicUsize::new(0);
+    std::thread::scope(|scope| {
+        for _ in 0..threads {
+            scope.spawn(|| {
+                while let Some(item) =
+                    items.get(next.fetch_add(1, std::sync::atomic::Ordering::Relaxed))
+                {
+                    work(item);
+                }
+            });
+        }
+    });
+}
+
+/// 单个来源内部并行解析的线程数: 来源之间已有 4 个工作线程, 这里不占满全部核心 (C323)。
+pub(crate) fn source_parse_threads() -> usize {
+    std::thread::available_parallelism().map_or(1, |count| count.get().div_ceil(2).min(4))
 }
 
 #[cfg(test)]

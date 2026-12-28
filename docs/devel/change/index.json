@@ -497,7 +497,7 @@
       "topic": "TokenUsage"
     },
     "C323": {
-      "status": "draft",
+      "status": "in_progress",
       "title": "Codex 扫描支持 zstd 压缩会话与归档会话目录",
       "version": "0.22.0",
       "branch": "fix/C323-codex-compressed-sessions",

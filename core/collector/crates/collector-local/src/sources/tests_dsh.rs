@@ -15,7 +15,7 @@ const BASE: i64 = 1_785_211_200_000;
 ///
 /// dsh 每次追加写一个独立帧, 因此「多行夹具」= 多个本函数结果串接; 这样测试无需 zstd
 /// 编码器即可覆盖多帧串接解码, 真实压缩码流的解码由 `REAL_MULTI_FRAME_HEX` 覆盖。
-fn zstd_raw_frame(payload: &[u8]) -> Vec<u8> {
+pub(super) fn zstd_raw_frame(payload: &[u8]) -> Vec<u8> {
     let mut out = Vec::with_capacity(payload.len() + 16);
     // Magic_Number
     out.extend_from_slice(&[0x28, 0xb5, 0x2f, 0xfd]);
