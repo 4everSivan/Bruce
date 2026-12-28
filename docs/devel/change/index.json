@@ -1,7 +1,7 @@
 {
   "$schema": "adflow-change-index-v1",
   "version": "1.0",
-  "updated_at": "2026-12-27",
+  "updated_at": "2026-12-28",
   "topics": {
     "SystemOverview": {
       "design_doc": "docs/devel/design/00-系统总体设计.md",
@@ -358,7 +358,7 @@
       "topic": "PricingEngine"
     },
     "C309": {
-      "status": "in_progress",
+      "status": "verified",
       "title": "macOS 模型用量 Agent 表现改为主从详情双栏布局",
       "version": "0.21.0",
       "branch": "refactor/C309-agent-master-detail",
