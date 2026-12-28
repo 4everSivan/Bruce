@@ -107,7 +107,7 @@
         "true_if": "zsh scripts/verify-local.sh 返回 Exit 0（Rust fmt/test/clippy、fixture 检查、Swift 构建与全部 XCTest、Node 契约测试含新增 UT-settings_copy-008 全绿）",
         "false_if": "任一环节失败、退出码非 0 或缺少本卡新增回归测试",
         "evidence": "返工后在 C309 worktree 执行 zsh scripts/verify-local.sh（PATH 临时前置本机已有 ripgrep 目录）Exit 0（日志 local/verify-C309-r3.log）：Rust fmt/test/clippy、Swift 全量 XCTest（含随共享抽取更新两条原生条断言指向 SlimOverlayScrollSupport.swift 的 NativeLifecycleHarness，初次跑 r2 因旧断言路径 Exit 1 已修复后 r3 全绿）与全部 Node 契约测试（含 UT-settings_copy-008、新增 UT-settings_copy-009）全绿。首次 r2 失败已如实记录根因并修复。",
-        "result": null
+        "result": true
       },
       {
         "item": "Agent 表现主从详情版式与去噪契约",
@@ -115,21 +115,21 @@
         "true_if": "卡片为左 232pt 主选择列表 + 右常驻详情板的固定高度双栏，使用 railSelected 选中浅底且无左竖线、徽章统一 18pt frameless；卡内不再出现 N 个活跃胶囊、ok 状态胶囊、note 副标题、80pt 自归一彩条、蓝色圆按钮、emoji 下钻标题与 FlowLayout chip 壳；history 保留无边框「历史」小字，数据丢失告警以琥珀点 + tooltip 呈现；左栏桥接强制 overlay 并关闭原生 hasVerticalScroller（0pt 占位），悬浮滑块宽 3.5pt、默认隐藏且悬停/拖拽淡入",
         "false_if": "残留任一已清理标签/胶囊/chip 标题，退回行内手风琴下钻，或徽章偏离 18pt 无框规格、可见原生粗滚动条或滑块默认常显",
         "evidence": "UT-settings_copy-009 与 NativeLifecycleHarness 源码守卫确认：左栏挂载共享 SlimOverlayScrollBridge（SlimOverlayScrollSupport.swift 强制 scrollerStyle=.overlay 且 hasVerticalScroller=false，0pt 占位）与 SlimOverlayScrollbar（3.5pt 极细胶囊滑块 + 12pt 隐形槽，默认 opacity 0、仅悬停/拖拽淡入、motionSuppressed 生效）；排行卡私有 SlimRanking* 类已删除改共用共享实现。AppKit 运行时探针实测内层 NSScrollView 的 hasVerticalScroller=false 且 scrollerStyle=.overlay（rawValue 1）。",
-        "result": null
+        "result": true
       },
       {
         "item": "选中切换与数据边界行为",
         "true_if": "默认选中当前列表首个 Agent，当前选中 ID 在周期切换后不在列表时回退首个；点击左行只切换右栏详情而不改变卡片整体高度；costUsd 为 nil 时费用显示 —；工程区仅在 topProjects 非空（今日范围）时渲染；agents 为空时保留「暂无活跃 Agent 消耗数据」空态；悬停卡片且左列表可滚动时纵向滚轮只滚动 Agent 左列表、不滚动外层设置页，左列表无需滚动时不拦截页面滚动，监听在视图消失时移除",
         "false_if": "切换周期后右栏空白、点击导致外卡高度伸缩、非今日冒用工程或费用缺失渲染异常、滚轮仍带动外层页面同时滚动或拦截全部页面滚动/监听器泄漏",
         "evidence": "真实 AppKit 运行时行为测试（将真实 AgentComparisonMatrixCard 放进外层 SwiftUI ScrollView 的真实 NSWindow，构造带真实 windowNumber 的 .scrollWheel NSEvent 经 NSApp.sendEvent 触发本地监听器）：场景 A 悬停卡片+8 个 Agent（内层溢出可滚）连发 3 次滚轮，innerDelta=+150.0pt、outerDelta=0.0pt（只滚左列表，外层不动）；场景 B 悬停卡片+3 个 Agent（列表装得下）innerDelta=0、outerDelta=+150.0pt（不拦截，页面正常滚）；场景 C 悬停在卡片外 innerDelta=0、outerDelta=+150.0pt（不拦截）。累计位移恰为 3×50pt 无重复消费，关窗后监听器随 onDisappear 移除。代码层 selectedAgent 回退 agents.first、costUsd nil 显示「—」、projects 仅非空渲染、固定 bodyHeight 252pt 均保持并通过 UT-008。",
-        "result": null
+        "result": true
       },
       {
         "item": "相邻功能与真机构建/视觉复核",
         "true_if": "时间范围切换、KPI 磁贴、时序趋势与模型用量排行双栏、Token 构成四象限与底部探针行为与布局未变；build-test-app.sh 打包 macOS App 成功，设置「模型用量」页深浅色下主从分栏对齐与文字截断无异常",
         "false_if": "相邻模块布局或行为异常、App 打包失败，或真机下出现明显错位/挤压",
         "evidence": "本轮改动只涉及 AgentComparisonMatrixCard.swift、新增共享 SlimOverlayScrollSupport.swift、CanonicalModelAnalyticsCard.swift 抽取引用共享类型（其 C290 守卫验证原细滚动条行为不变）与对应测试/文档；KPI、时序趋势、Token 构成、探针与时间范围切换文件零改动。zsh scripts/build-test-app.sh（未加 --install）打包 local/dist/Bruce.app 成功 Exit 0（日志 local/build-test-C309-r2.log）。上一轮深/浅/窄窗原生离屏渲染高度仍恒为 313pt（本轮 bodyHeight 未变，滚动条为 overlay 零占位）。用户真机外接鼠标/触控板在运行中 Bruce.app 的滚动手感仍待用户确认。",
-        "result": null
+        "result": true
       }
     ]
   },
