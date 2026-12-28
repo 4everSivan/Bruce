@@ -1830,13 +1830,19 @@ struct NativeLifecycleHarness {
             contentsOf: macos.appendingPathComponent("Sources/BruceApp/Settings/CanonicalModelAnalyticsCard.swift"),
             encoding: .utf8
         )
+        // C309: 细滚动条桥接抽为共享组件 SlimOverlayScrollSupport，与 Agent 表现卡复用同一实现
+        let slimScrollSupport = try String(
+            contentsOf: macos.appendingPathComponent("Sources/BruceApp/Settings/SlimOverlayScrollSupport.swift"),
+            encoding: .utf8
+        )
         try expect(
             modelCard.contains("模型用量排行")
                 && modelCard.contains("WorkbenchModelRankingPeriod")
                 && modelCard.contains("ScrollView(.vertical, showsIndicators: false)")
                 && modelCard.contains(".scrollIndicators(.hidden)")
-                && modelCard.contains("scrollView.scrollerStyle = .overlay")
-                && modelCard.contains("scrollView.hasVerticalScroller = false")
+                && modelCard.contains("SlimOverlayScrollBridge")
+                && slimScrollSupport.contains("scrollView.scrollerStyle = .overlay")
+                && slimScrollSupport.contains("scrollView.hasVerticalScroller = false")
                 && modelCard.contains("SlimOverlayScrollbar")
                 && modelCard.contains(".onHover")
                 && !modelCard.contains("Timer.")

@@ -324,3 +324,24 @@ test("UT-settings_copy-008: macOS Agent 表现主从详情双栏与去噪契约 
   assert.ok(src.includes("暂无活跃 Agent 消耗数据"), "空态文案不得丢失");
   assert.ok(workbench.includes("AgentComparisonMatrixCard(agents: snapshot.agents)"), "工作台挂载签名不应改变");
 });
+
+test("UT-settings_copy-009: Agent 表现左栏极细悬浮滚动条与滚轮路由契约 (C309 返工)", () => {
+  const card = read("apps/macos/Sources/BruceApp/Settings/AgentComparisonMatrixCard.swift");
+  const shared = read("apps/macos/Sources/BruceApp/Settings/SlimOverlayScrollSupport.swift");
+  const sibling = read("apps/macos/Sources/BruceApp/Settings/CanonicalModelAnalyticsCard.swift");
+  assert.ok(shared.includes("scrollView.scrollerStyle = .overlay"), "桥接必须切 overlay scrollerStyle 消除 legacy 占位");
+  assert.ok(shared.includes("scrollView.hasVerticalScroller = false"), "桥接必须永久关闭原生垂直滚动条");
+  assert.ok(shared.includes("width: 3.5, height: thumbHeight"), "悬浮滑块必须为 3.5pt 极细胶囊");
+  assert.ok(shared.includes("shouldShow ? 1 : 0") && shared.includes("isHostHovered || isDragging"), "滑块默认隐藏，仅悬停或拖拽时显示");
+  assert.ok(shared.includes("scrollView?.scrollWheel(with: event)"), "滚轮转发必须调用原生 NSScrollView.scrollWheel");
+  assert.ok(card.includes("SlimOverlayScrollBridge("), "Agent 表现左栏必须挂载极细滚动桥接");
+  assert.ok(card.includes("SlimOverlayScrollbar("), "Agent 表现左栏必须挂载悬浮极细滚动条");
+  assert.ok(card.includes("SlimOverlayScrollController()"), "Agent 表现必须持有极细滚动控制器");
+  assert.ok(card.includes("addLocalMonitorForEvents(matching: .scrollWheel)"), "必须安装本地滚轮监听器做左栏滚轮路由");
+  assert.ok(card.includes("NSEvent.removeMonitor(monitor)"), "视图消失时必须移除本地滚轮监听防泄漏");
+  assert.ok(card.includes("guard controller.metrics.isScrollable else { return false }"), "仅当左列表可滚动时才拦截滚轮，列表装得下时放行页面滚动");
+  assert.ok(card.includes("event.modifierFlags.contains(.command)"), "修饰键滚轮不得被吞掉");
+  assert.ok(card.includes("motionSuppressed"), "滚动条显隐必须遵守 motionSuppressed");
+  assert.ok(!sibling.includes("private final class SlimRankingScrollController"), "排行卡应复用共享控制器而非私有重复类");
+  assert.ok(sibling.includes("SlimOverlayScrollBridge(") && sibling.includes("SlimOverlayScrollbar("), "排行卡应继续使用共享细滚动条组件");
+});
