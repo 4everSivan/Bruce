@@ -1,16 +1,16 @@
 {
   "$schema": "adflow-change-card-v1",
   "id": "C322",
-  "title": "用量台账时区重基与版本修正不得删除来源已不可读的历史日期",
+  "title": "用量台账时区重基不得删除来源已不可读的历史日期",
   "version": "0.22.0",
   "created": "2026-12-28",
   "type": "Enhancement",
-  "status": "draft",
+  "status": "in_progress",
   "branch": "fix/C322-ledger-rebase-history-loss",
   "is_hotfix": false,
   "handoff": {},
   "target": {
-    "module": "collector-history merge.rs（窗口重基与口径升版修正轮）",
+    "module": "collector-history merge.rs（时区窗口重基）与 collector-application 诊断文案",
     "design_doc": "docs/devel/design/01-数据采集与多模型计费引擎.md",
     "design_topic": "TokenUsage",
     "design_version": {
@@ -19,7 +19,6 @@
     }
   },
   "implements": [
-    "design/01 §7.3 合并语义 5",
     "design/01 §7.3 合并语义 6"
   ],
   "related": [
@@ -40,27 +39,34 @@
   "not_doing": [
     "Codex 压缩会话读取归 C323，本卡不处理来源解析",
     "不改变 182 天以外与 found=false 来源的现行保护",
-    "不引入请求级永久台账；若 C317 采用该方案，再重议是否取消重基"
+    "不引入请求级永久台账；若 C317 采用该方案，再重议是否取消重基",
+    "不改 C199 口径升版修正轮：它的目的是向下修正多计，数值上无法与来源缺失区分，仍按整窗替换"
   ],
   "changes": [
     {
       "scope": "窗口替换",
-      "before": "窗口内每一天以扫描值替换，扫描没有的日期删除",
-      "after": "区分「来源仍覆盖该日」与「来源已读不到该日」：后者保留原值；仍可读的日期照常重算。判定依据（如来源最早可读日期、请求日志交叉核对）在设计中定稿",
-      "impact": "切换时区或口径升版后的历史日、月用量"
+      "before": "时区重基时窗口内每一天以扫描值替换，扫描没有的日期删除",
+      "after": "旧日总量超过扫描在前后共三天的总和时，判定来源已缺失该日数据并保留原值；其余日期照常替换，今日始终替换",
+      "impact": "切换时区后的历史日用量"
+    },
+    {
+      "scope": "月合计",
+      "before": "整月以扫描月桶替换",
+      "after": "含保留日期的整月由日×模型行重新汇总",
+      "impact": "切换时区后的历史月用量"
     },
     {
       "scope": "提示",
       "before": "只说明执行了重基",
-      "after": "有日期因来源不可读而保留旧值时，在信息级诊断中说明天数",
-      "impact": "诊断文案"
+      "after": "有日期被保留时写明天数",
+      "impact": "信息级诊断文案"
     }
   ],
   "design": {
     "modified": true,
     "rule_diff": {
-      "before": "§7.3 规则 5、6：窗口内扫描没有的日期删除；已知限制写明历史会降到当前磁盘可见值",
-      "after": "规则 5、6 改为：仅替换来源仍可读到的日期，读不到的日期保留原值并提示；同步收窄已知限制"
+      "before": "§7.3 规则 6：窗口内扫描没有的日期删除；已知限制写明历史会降到当前磁盘可见值",
+      "after": "规则 6 新增来源缺失保护：旧日总量超过扫描相邻三天总和时保留原值，整月由日行重新汇总；规则 5 不变，已知限制相应收窄"
     }
   },
   "verification": {
@@ -116,5 +122,6 @@
     "version": "1.11.0",
     "ran_at": "",
     "exit_code": null
-  }
+  },
+  "owner": "claude-opus"
 }

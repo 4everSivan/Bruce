@@ -505,6 +505,7 @@ fn collect_local_usage(context: &RunContext<'_>) -> Result<LocalCollection, Diag
     };
     let jobs = local_source_jobs(context, &home, &cache_root);
     let mut timezone_rebased_agents = 0usize;
+    let mut preserved_history_days = 0usize;
     // C110 / C116: 9 个本机源交给 local_workers 大小的工作池并行扫描, 结果按源序合并,
     // 诊断与指标顺序不变。
     for (source, source_metric, degradation) in run_local_sources(context, jobs)? {
@@ -550,6 +551,7 @@ fn collect_local_usage(context: &RunContext<'_>) -> Result<LocalCollection, Diag
                 Ok(stats) => {
                     if stats.timezone_rebased {
                         timezone_rebased_agents += 1;
+                        preserved_history_days += stats.preserved_days;
                     }
                 }
                 Err(error) => {
@@ -577,14 +579,21 @@ fn collect_local_usage(context: &RunContext<'_>) -> Result<LocalCollection, Diag
         );
     }
     if timezone_rebased_agents > 0 {
+        let mut message = format!(
+            "用量历史台账已按 {} 重基 {} 个来源的窗口数据",
+            context.window.timezone_name, timezone_rebased_agents
+        );
+        if preserved_history_days > 0 {
+            // C322: 来源已清理或归档的日期无法重算, 保留原值并说明。
+            message.push_str(&format!(
+                "; 其中 {preserved_history_days} 天的原始会话已读不到, 保留原有用量"
+            ));
+        }
         collection.diagnostics.push(Diagnostic::new(
             LOCAL_HISTORY_TIMEZONE_REBASED,
             "local",
             "history",
-            format!(
-                "用量历史台账已按 {} 重基 {} 个来源的窗口数据",
-                context.window.timezone_name, timezone_rebased_agents
-            ),
+            message,
             false,
         ));
     }

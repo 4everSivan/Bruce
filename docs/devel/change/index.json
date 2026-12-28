@@ -489,8 +489,8 @@
       "topic": "SystemOverview"
     },
     "C322": {
-      "status": "draft",
-      "title": "用量台账时区重基与版本修正不得删除来源已不可读的历史日期",
+      "status": "in_progress",
+      "title": "用量台账时区重基不得删除来源已不可读的历史日期",
       "version": "0.22.0",
       "branch": "fix/C322-ledger-rebase-history-loss",
       "file": "docs/devel/change/C322.json",

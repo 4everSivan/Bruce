@@ -419,7 +419,9 @@ fn v2_multi_offset_history_db_self_heals_in_application_run() {
     let history_db = home.join("usage-history.sqlite");
     write_claude_history(&home);
     {
-        // 手动构造带多偏移混写的 v2 台账（2026-07-28 虚高为 9999，远高于真实 110）。
+        // 手动构造带多偏移混写的 v2 台账：今日 2026-07-28 虚高为 9999（真实 110）；07-27 为 330，
+        // 即混写能造成的最大虚高（把相邻日的 110 也记进来，真实 220）。C322 起超过相邻三天
+        // 总和的旧值会被视为「来源已丢失数据」而保留，故不能再用任意大的数模拟虚高。
         let store = collector_history::HistoryStore::open(&history_db).unwrap();
         drop(store);
         let conn = rusqlite::Connection::open(&history_db).unwrap();
@@ -435,8 +437,8 @@ fn v2_multi_offset_history_db_self_heals_in_application_run() {
              INSERT INTO agent_state (agent_id, last_scan_at, last_found_at, derivation_version)
                  VALUES ('claude-code', '2026-07-28T03:00:00-05:00', '2026-07-28T03:00:00-05:00', 1);
              INSERT INTO agent_day (agent_id, date, total, bucket_json, updated_at)
-                 VALUES ('claude-code', '2026-07-27', 5000,
-                         '{\"input\":5000,\"output\":0,\"cacheRead\":0,\"cacheCreation\":0,\"total\":5000}',
+                 VALUES ('claude-code', '2026-07-27', 330,
+                         '{\"input\":330,\"output\":0,\"cacheRead\":0,\"cacheCreation\":0,\"total\":330}',
                          '2026-07-27T12:00:00+08:00');
              INSERT INTO agent_day (agent_id, date, total, bucket_json, updated_at)
                  VALUES ('claude-code', '2026-07-28', 9999,
@@ -461,7 +463,11 @@ fn v2_multi_offset_history_db_self_heals_in_application_run() {
     let claude = claude_agent(&output.artifact);
     assert_eq!(claude["status"], "ok");
     assert_eq!(claude["today"]["total"], 110, "多偏移混写虚高 9999 已自愈");
-    assert_eq!(daily_total(claude), 330, "历史虚高 5000 已自愈");
+    assert_eq!(
+        daily_total(claude),
+        330,
+        "历史虚高 330 已自愈为 220 (合计 330)"
+    );
 
     std::fs::remove_dir_all(&home).ok();
 }
