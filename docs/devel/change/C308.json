@@ -1,0 +1,161 @@
+{
+  "$schema": "adflow-change-card-v1",
+  "id": "C308",
+  "title": "macOS 订阅卡全局移除「上次成功」时间展示",
+  "version": "0.21.0",
+  "created": "2026-12-28",
+  "type": "Enhancement",
+  "status": "closed",
+  "branch": "fix/C308-remove-last-success",
+  "is_hotfix": false,
+  "handoff": {
+    "tested": {
+      "snapshot": "03b08836e335e9328fd4df1f40b0f60216ffeaf7d6191f243bfe7f1f782525da",
+      "run_id": "local-20261228-152459",
+      "checks": "80995851207cf44e365a6710119ba03745f31452d02abd37743189ea2532a5f6",
+      "head": "9218c7ae7e292e35aacff95abeba3c3f1993873e"
+    },
+    "next_action": "用户已确认验收，按流程同步 verified → closed 并合入本地 main",
+    "blockers": [],
+    "unverified": [],
+    "ruled_out": [
+      "仅移除「上次成功」文案导致模型/对拍回归 — PanelViewModelHarnessTests、PanelParityHarnessTests 与全量 verify-local Exit 0",
+      "旧数据外观丢失 — isStale 仍取 lastSuccessText != nil，量条减淡与次级文字色保持不变"
+    ],
+    "pending_decisions": [],
+    "checkpoint": {
+      "branch": "fix/C308-remove-last-success",
+      "head": "9218c7ae7e292e35aacff95abeba3c3f1993873e",
+      "snapshot": "03b08836e335e9328fd4df1f40b0f60216ffeaf7d6191f243bfe7f1f782525da"
+    },
+    "accepted": "37dc938b8974de31dc3ec687a9358635c695dbc3471fc822e589d536d8b7fcaf"
+  },
+  "target": {
+    "module": "macOS 仪表盘订阅用量卡（SubscriptionProviderSectionView 标题行/账号行/摘要 tooltip 与 SubscriptionCardPolicy）",
+    "design_doc": "docs/devel/design/03-菜单栏状态与多风格原生渲染.md",
+    "design_topic": "MenuBarIndicator",
+    "design_version": {
+      "commit": "9901a7c6a01e13aa8515d105e316587453558de8",
+      "date": "2026-12-28"
+    }
+  },
+  "implements": [
+    "design/03 规则 24",
+    "design/03 规则 32"
+  ],
+  "related": [
+    {
+      "id": "C224",
+      "reason": "引入单账号/多账号「上次成功」时间展示（规则 24）"
+    },
+    {
+      "id": "T49",
+      "reason": "将「上次成功」移到标题行行尾并定义旧数据外观（规则 32）"
+    },
+    {
+      "id": "C283",
+      "reason": "刷新按钮悬停收拢/展开会推移行尾的「上次成功」与切池器，触发本次全局移除"
+    },
+    {
+      "id": "T64",
+      "reason": "Google One AI 双池切换器与「上次成功」同处行尾右对齐组"
+    }
+  ],
+  "why": "用户决定全局移除所有 macOS 订阅卡上的「上次成功 HH:mm」时间文案：悬停展开刷新按钮时，行尾「上次成功」与切池器会被推移造成视觉抖动，且该时间对日常查看价值有限；旧数据仅保留量条减淡与次级文字色区分。",
+  "not_doing": [
+    "不修改 Windows 端「上次成功」文案渲染与 Windows viewmodel（仍按 C224/T49 现状保留；如后续对齐另卡处理）",
+    "不删除或改名 lastSuccessText / lastSuccessAt 数据契约与对拍 golden（沿用旧快照的外观判定、policy 守卫与 Windows 共享契约继续依赖它）",
+    "不改变旧数据外观（量条 50% 减淡、百分比/余额次级文字色）与出口阻断受保护快照提示",
+    "不调整刷新按钮悬停展开顺序与双池切换器布局（仍按 C283/T64 现行规则执行）",
+    "不改官网、设置中心、诊断与软件更新中的「上次成功/最近成功」相关文案"
+  ],
+  "changes": [
+    {
+      "scope": "订阅卡标题行、展开账号行与摘要 tooltip 的「上次成功」渲染",
+      "before": "SubscriptionProviderSectionView.head 调用 SubscriptionCardPolicy.headerLastSuccessText 渲染 LastSuccessLabel；AccountRow 行尾渲染 account.lastSuccessText；AccountDigestCell tooltip 附带 account.lastSuccessText",
+      "after": "移除 LastSuccessLabel 及上述全部用法：标题行、展开账号行、摘要 tooltip 均不再展示「上次成功」；行尾仅保留条件式双池切换器与刷新按钮",
+      "impact": "macOS 仪表盘订阅卡全部 provider 段（Tab 模式与纵向级联），仅显示层变化"
+    },
+    {
+      "scope": "SubscriptionCardPolicy.headerLastSuccessText 纯函数",
+      "before": "按多账号收起且整体失败取最早账号时间、单账号取段级时间",
+      "after": "删除该函数与对应单测（无其他调用方）",
+      "impact": "BruceAppCore 订阅卡策略与 PanelViewModelHarness 用例"
+    },
+    {
+      "scope": "旧数据外观与模型契约",
+      "before": "isStale 取 section.lastSuccessText != nil / account.lastSuccessText != nil",
+      "after": "保持：isStale 仍取 lastSuccessText != nil；模型字段 lastSuccessText / lastSuccessAt 保留",
+      "impact": "模型与双端对拍契约零变化"
+    }
+  ],
+  "design": {
+    "modified": true,
+    "rule_diff": {
+      "before": "design/03 规则 24 渲染：macOS 单账号段在标题行行尾、多账号展开各账号行显示「上次成功 HH:mm」并带无障碍标签；规则 32 标题行行尾依次为「上次成功 HH:mm」、切换器与刷新按钮，旧数据外观以带「上次成功」时间的数据界定，跨账号取最早时间按真实时间比较。",
+      "after": "design/03 规则 24 渲染：macOS 订阅卡不再渲染「上次成功 HH:mm」文案（标题行、展开账号行与 tooltip 均移除），仅保留 lastSuccessText / lastSuccessAt 契约与旧数据外观；Windows 保持原渲染。规则 32：标题行行尾仅保留条件式额度池切换器与定向刷新按钮；旧数据外观按 freshness=stale / 沿用旧快照判定，不再依赖页面时间文案。"
+    }
+  },
+  "verification": {
+    "result": true,
+    "run_id": "local-20261228-152459",
+    "user_quote": "确认验收，按流程关闭卡片",
+    "signoff": "sivan (AI代签)",
+    "signoff_run_id": "local-20261228-152459",
+    "checks": [
+      {
+        "item": "全量测试",
+        "true_if": "zsh scripts/verify-local.sh 退出码为 0，含 macOS 全部 XCTest 与顶层 Node 契约测试",
+        "false_if": "存在任何测试失败、报错或缺少对应更新",
+        "evidence": "2026-12-28 在卡分支（实现提交 af154273，HEAD 9218c7ae 含设计回写）执行 zsh scripts/verify-local.sh 退出码 0（日志 local/C308-final-verify.log，末行「Bruce 本地验证全部通过」）：Python 资产门禁、fixture 敏感扫描、Rust fmt/test/clippy 全绿；Swift 构建与全部 XCTest 通过（含 PanelViewModelHarnessTests、PanelParityHarnessTests）；顶层 Node 契约 48/48 通过。",
+        "result": true
+      },
+      {
+        "rule": "design/03 规则 24 / 32",
+        "item": "macOS 订阅卡全局不再展示「上次成功」时间",
+        "true_if": "macOS 视图源码不存在 LastSuccessLabel、「上次成功」渲染文案或 headerLastSuccessText 调用；标题行/展开账号行/摘要 tooltip 均无时间文本；旧数据外观判定保持",
+        "false_if": "任一订阅卡仍显示上次成功时间，或旧数据外观失效",
+        "evidence": "源码检索确认 apps/macos/Sources 与 Tests 中不存在 LastSuccessLabel、headerLastSuccessText 或「这是上次成功的数据」；视图目录仅剩 SubscriptionCard 预览模型样例数据字符串，渲染层无「上次成功」文案；SubscriptionProviderSectionView 标题行/AccountRow/tooltip 已移除展示，isStale 仍取 lastSuccessText != nil 保留旧数据外观；design/03 规则 24/32 已回写并同步 CHANGELOG；arm64 测试包（main 74c611f5，PID 19744）经用户实机测试后回复「确认验收，按流程关闭卡片」。",
+        "result": true
+      },
+      {
+        "item": "相邻功能（双池切换器 / 刷新按钮 / 多账号开合 / 余额段）",
+        "true_if": "悬停刷新按钮、Google One 双池切换、多账号展开与余额段展示与改动前一致（除移除时间文案外无新增差异）",
+        "false_if": "交互或布局出现额外回归",
+        "evidence": "全量 verify-local 通过（含 PanelViewModelHarnessTests 与全部 XCTest）；改动仅移除行尾时间文案与 headerLastSuccessText 调用，双池切换器、刷新按钮悬停逻辑、多账号展开与余额段代码未改；用户实测 arm64 测试包未提出其他异常。",
+        "result": true
+      },
+      {
+        "item": "模型契约与双端对拍",
+        "true_if": "PanelViewModelHarness 现有 lastSuccessText / lastSuccessAt 模型断言与 Windows 对拍 golden 全部保持通过",
+        "false_if": "契约字段被破坏或对拍失败",
+        "evidence": "PanelViewModelHarnessTests 与 PanelParityHarnessTests 在 local/C308-final-verify.log 中 passed；未修改 lastSuccessText / lastSuccessAt 模型字段、序列化契约或 Windows 端代码。",
+        "result": true
+      }
+    ]
+  },
+  "sync": {
+    "design_pinned": true,
+    "commit": "9218c7ae7e292e35aacff95abeba3c3f1993873e",
+    "tag": ""
+  },
+  "seal": {
+    "contract": 1,
+    "status": "closed",
+    "at": "2026-12-28",
+    "rejections": 0,
+    "digest": "693ba258a77604578579a22e706b346334f8ece0ff12524eb474dca3e805566f"
+  },
+  "gate": {
+    "tool": "adflow-verify",
+    "version": "1.11.0",
+    "ran_at": "2026-12-28",
+    "exit_code": 0,
+    "from_status": "verified",
+    "target_status": "closed",
+    "signed_quote": "确认验收，按流程关闭卡片",
+    "signed_rejection_count": 0,
+    "input_digest": "206f0746d26a7f1cb18ef9564fb8f4a61b8624f619cfc369d6be2932be0a4e15",
+    "snapshot": "03b08836e335e9328fd4df1f40b0f60216ffeaf7d6191f243bfe7f1f782525da"
+  }
+}
