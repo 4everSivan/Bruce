@@ -11,9 +11,9 @@
   "handoff": {
     "tested": {
       "snapshot": "81525c1938c20b403580be1ff4bcf1d6dfdadeebe41dbb79576f7418d11d3f19",
-      "run_id": "local-20261228-013320",
-      "checks": "bf46efaa930880e4775ec973999a2900bb4b2fea440cecc7736acb754f69b275",
-      "head": "562ad7003b5c47ace149c85cde6b53280f1e1700"
+      "run_id": "local-20261228-013414",
+      "checks": "4d98138aef62f07aa2480d6fff8a86758e3795ae62ea75e8c6e2d48cd6b5bf98",
+      "head": "868249796a1495831efd4f14f8abb3c4eff51143"
     },
     "next_action": "C309 滚轮路由与极细滚动条返工已完成并全量验证通过（实现提交 562ad700），等待用户决定是否合入本地 main / 安装预览及后续人工验收（用户此前指示暂不验收）",
     "blockers": [],
@@ -28,11 +28,12 @@
     ],
     "checkpoint": {
       "branch": "refactor/C309-agent-master-detail",
-      "head": "562ad7003b5c47ace149c85cde6b53280f1e1700",
+      "head": "868249796a1495831efd4f14f8abb3c4eff51143",
       "snapshot": "81525c1938c20b403580be1ff4bcf1d6dfdadeebe41dbb79576f7418d11d3f19"
     },
     "retired_run_ids": [
-      "local-20261227-230611"
+      "local-20261227-230611",
+      "local-20261228-013320"
     ]
   },
   "target": {
@@ -97,7 +98,7 @@
   "regression_test": "tests/unit/u_settings_copy.test.mjs 新增 UT-settings_copy-008：读取 AgentComparisonMatrixCard.swift 与 AgentUsageWorkbenchView.swift，断言主从双栏固定高度（railSelected、selectedAgentID、左栏 232pt、18pt 徽章 configurationSize/frameless）存在，且已退役的「个活跃」卡头胶囊、status 灰胶囊、note 行、80pt stackedProportionBar、「今日 Top 工程:」「主要消耗模型:」emoji 标题、FlowLayout、chevron.down.circle 均不存在，同时保留「历史」「暂无活跃 Agent 消耗数据」文案与 AgentUsageWorkbenchView 未改挂载签名；新增 UT-settings_copy-009 锁定共享桥接原生 scroller 关闭、3.5pt 极细滑块显隐、原生滚轮转发、两卡共用无私有重复类与本地监听生命周期清理",
   "verification": {
     "result": true,
-    "run_id": "local-20261228-013320",
+    "run_id": "local-20261228-013414",
     "user_quote": "",
     "signoff": "",
     "signoff_run_id": "",
