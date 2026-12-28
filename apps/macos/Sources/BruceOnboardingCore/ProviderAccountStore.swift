@@ -114,52 +114,10 @@ public enum ProviderAccountKeys {
         return digest.prefix(8).map { String(format: "%02x", $0) }.joined()
     }
 
-    /// 从旧单条 Keychain 键列表中识别 provider.
-    /// 返回该 provider 的全部旧键 (供迁移读取).
+    /// 该 provider 需要迁移的旧单条键 (供迁移读取); 自始即走多账号存储的服务为空.
     public static func legacyKeys(for provider: SubscriptionProviderID) -> [String] {
-        switch provider {
-        case .kimi:
-            return [SubscriptionCredentialAccount.kimiAPIKey]
-        case .deepseek:
-            return [SubscriptionCredentialAccount.deepseekAPIKey]
-        case .volcengine:
-            return [
-                SubscriptionCredentialAccount.volcengineAccessKey,
-                SubscriptionCredentialAccount.volcengineSecretKey,
-            ]
-        case .zhipu:
-            return [
-                SubscriptionCredentialAccount.zhipuAPIKey,
-                SubscriptionCredentialAccount.zhipuBaseURL,
-            ]
-        case .codex:
-            // Codex 已有独立的多账号体系, 不走通用迁移.
-            return []
-        case .claude:
-            return [SubscriptionCredentialAccount.claudeOAuth]
-        case .grok:
-            return [SubscriptionCredentialAccount.grokOAuth]
-        case .opencodeGo:
-            return [SubscriptionCredentialAccount.opencodeGoOAuth]
-        case .stepfun:
-            // C278: 旧单条网页登录令牌不迁移, 由启动清理自动删除.
-            return []
-        case .jev:
-            return [SubscriptionCredentialAccount.jevAPIKey]
-        case .cline:
-            return [SubscriptionCredentialAccount.clineAPIKey]
-        case .grokBot:
-            // T39 新增 provider, 自始即走多账号存储, 无旧单条键.
-            return []
-        case .ollama:
-            return [SubscriptionCredentialAccount.ollamaAPIKey]
-        case .googleOne:
-            // T63 新增 provider, 自始即走多账号存储, 无旧单条键.
-            return []
-        case .codebuddy:
-            // T66 零配置跟随 provider, 令牌不落盘, 无旧单条键.
-            return []
-        }
+        let descriptor = ProviderRegistry.descriptor(for: provider)
+        return descriptor.credential.adoptLegacy == nil ? [] : descriptor.credentialAccounts
     }
 }
 
@@ -588,7 +546,10 @@ public final class ProviderAccountStore: @unchecked Sendable {
     public func migrateLegacyAccountsIfNeeded(
         legacyKeys: [String]
     ) throws -> Bool {
-        guard !legacyKeys.isEmpty else { return false }
+        guard !legacyKeys.isEmpty,
+              let adoptLegacy = ProviderRegistry.descriptor(for: provider).credential.adoptLegacy else {
+            return false
+        }
 
         // 已有 index 则跳过 (可能已由其他路径迁移)
         let index = try loadIndex()
@@ -609,137 +570,16 @@ public final class ProviderAccountStore: @unchecked Sendable {
             legacyValues.append(value)
         }
 
-        // 按 provider 格式组装 accountID / displayName / credentialJSON
-        // T18: 迁移产生的新账号同样使用统一默认名「账号 N」.
-        func defaultName() -> String {
-            ProviderAccountNaming.defaultDisplayName(
-                for: provider,
-                existingDisplayNames: []
-            )
-        }
-        let (accountID, displayName, credentialJSON): (String, String, String)
-        switch provider {
-        case .kimi:
-            let key = legacyValues[0]
-            accountID = ProviderAccountIDGenerator.kimiAccountID(apiKey: key)
-            displayName = defaultName()
-            credentialJSON = key
-        case .deepseek:
-            let key = legacyValues[0]
-            accountID = ProviderAccountIDGenerator.deepseekAccountID(apiKey: key)
-            displayName = defaultName()
-            credentialJSON = key
-        case .volcengine:
-            let ak = legacyValues[0]
-            let sk = legacyValues[1]
-            accountID = ProviderAccountIDGenerator.volcengineAccountID(accessKey: ak)
-            displayName = defaultName()
-            let dict: [String: String] = ["accessKey": ak, "secretKey": sk]
-            let data = (try? JSONSerialization.data(
-                withJSONObject: dict, options: [.sortedKeys]
-            )) ?? Data()
-            credentialJSON = String(data: data, encoding: .utf8) ?? "{}"
-        case .zhipu:
-            let apiKey = legacyValues[0]
-            let baseURL = legacyValues[1]
-            accountID = ProviderAccountIDGenerator.zhipuAccountID(apiKey: apiKey)
-            displayName = defaultName()
-            let dict: [String: String] = ["api_key": apiKey, "base_url": baseURL]
-            let data = (try? JSONSerialization.data(
-                withJSONObject: dict, options: [.sortedKeys]
-            )) ?? Data()
-            credentialJSON = String(data: data, encoding: .utf8) ?? "{}"
-        case .claude:
-            let token = legacyValues[0]
-            let access = Self.jsonStringField(
-                in: token, path: ["claudeAiOauth", "accessToken"]
-            ) ?? token
-            accountID = ProviderAccountIDGenerator.claudeAccountID(accessToken: access)
-            displayName = defaultName()
-            credentialJSON = token
-        case .grok:
-            let token = legacyValues[0]
-            let key = Self.grokKeyFromJSON(token) ?? token
-            accountID = ProviderAccountIDGenerator.grokAccountID(key: key)
-            displayName = defaultName()
-            credentialJSON = token
-        case .opencodeGo:
-            let token = legacyValues[0]
-            let apiKey = Self.jsonStringField(
-                in: token, path: ["apiKey"]
-            ) ?? token
-            accountID = ProviderAccountIDGenerator.opencodeGoAccountID(apiKey: apiKey)
-            displayName = defaultName()
-            credentialJSON = token
-        case .stepfun:
-            // C278: 旧单条网页登录令牌不迁移 (legacyKeys 已为空, 上方提前返回).
-            return false
-        case .jev:
-            let key = legacyValues[0]
-            accountID = ProviderAccountIDGenerator.jevAccountID(apiKey: key)
-            displayName = defaultName()
-            credentialJSON = key
-        case .cline:
-            let key = legacyValues[0]
-            accountID = ProviderAccountIDGenerator.clineAccountID(apiKey: key)
-            displayName = defaultName()
-            credentialJSON = key
-        case .codex:
-            return false // Codex 已有独立的多账号体系
-        case .grokBot:
-            return false // 无旧单条键 (legacyKeys 为空, 上方已提前返回)
-        case .ollama:
-            let key = legacyValues[0]
-            accountID = ProviderAccountIDGenerator.ollamaAccountID(apiKey: key)
-            displayName = defaultName()
-            credentialJSON = key
-        case .googleOne:
-            return false
-        case .codebuddy:
-            return false
-        }
-
+        let (accountID, credentialJSON) = adoptLegacy(legacyValues)
         let added = try addAccount(
             accountID: accountID,
-            displayName: displayName,
+            // T18: 迁移产生的新账号同样使用统一默认名「账号 N」.
+            displayName: ProviderAccountNaming.defaultDisplayName(for: provider, existingDisplayNames: []),
             credentialJSON: credentialJSON
         )
         if added {
             try updateAuthorizationState(.connected, for: accountID)
         }
         return true
-    }
-
-    /// 从 JSON 字符串按路径提取 String 字段 (含嵌套 dict); 失败返回 nil.
-    private static func jsonStringField(in json: String, path: [String]) -> String? {
-        guard let data = json.data(using: .utf8),
-              let object = try? JSONSerialization.jsonObject(with: data),
-              var current = object as? [String: Any] else {
-            return nil
-        }
-        for (index, key) in path.enumerated() {
-            if index == path.count - 1 {
-                return current[key] as? String
-            }
-            guard let next = current[key] as? [String: Any] else { return nil }
-            current = next
-        }
-        return nil
-    }
-
-    /// Grok auth.json: 任意 scope 条目中的 key 字段.
-    private static func grokKeyFromJSON(_ json: String) -> String? {
-        guard let data = json.data(using: .utf8),
-              let object = try? JSONSerialization.jsonObject(with: data),
-              let dict = object as? [String: Any] else {
-            return nil
-        }
-        for (_, value) in dict {
-            guard let entry = value as? [String: Any],
-                  let key = entry["key"] as? String,
-                  !key.isEmpty else { continue }
-            return key
-        }
-        return nil
     }
 }

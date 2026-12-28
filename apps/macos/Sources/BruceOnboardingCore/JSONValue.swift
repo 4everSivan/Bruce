@@ -110,3 +110,50 @@ package extension JSONValue {
         return nil
     }
 }
+
+extension JSONValue {
+    /// 把凭据文件读出的 JSON 字符串解析为对象;
+    /// 非对象, 解析失败或含不支持的值类型一律返回 nil.
+    package static func object(parsing text: String) -> JSONValue? {
+        guard let object = CredentialJSON.object(from: text) else { return nil }
+        return JSONValue(foundation: object)
+    }
+
+    private init?(foundation value: Any) {
+        switch value {
+        case is NSNull:
+            self = .null
+        case let string as String:
+            self = .string(string)
+        case let number as NSNumber:
+            // JSONSerialization 的布尔与数字都是 NSNumber, 先按 CFBoolean 判定
+            if CFGetTypeID(number) == CFBooleanGetTypeID() {
+                self = .boolean(number.boolValue)
+            } else if let int = Int(exactly: number) {
+                self = .integer(int)
+            } else {
+                self = .double(number.doubleValue)
+            }
+        case let dict as [String: Any]:
+            var result: [String: JSONValue] = [:]
+            for (key, child) in dict {
+                guard let converted = JSONValue(foundation: child) else {
+                    return nil
+                }
+                result[key] = converted
+            }
+            self = .object(result)
+        case let array as [Any]:
+            var result: [JSONValue] = []
+            for child in array {
+                guard let converted = JSONValue(foundation: child) else {
+                    return nil
+                }
+                result.append(converted)
+            }
+            self = .array(result)
+        default:
+            return nil
+        }
+    }
+}

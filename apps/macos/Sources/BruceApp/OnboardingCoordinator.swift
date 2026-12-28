@@ -270,73 +270,38 @@ final class OnboardingCoordinator: ObservableObject {
 
     // MARK: - 订阅额度 (SubscriptionService façade)
 
-    func saveAndVerifyDeepSeek(apiKey: String, completion: @escaping (Bool) -> Void = { _ in }) {
-        subscriptions.saveAndVerifyDeepSeek(apiKey: apiKey, completion: completion)
-    }
-
-    func saveAndVerifyVolcengine(
-        accessKey: String,
-        secretKey: String,
+    /// API Key 类服务的保存入口; 填了自定义名称时一并写入新账号 (C288).
+    func saveAndVerifyAPIKey(
+        _ id: SubscriptionProviderID,
+        values: APIKeyForm.Values,
+        label: String = "",
         completion: @escaping (Bool) -> Void = { _ in }
     ) {
-        subscriptions.saveAndVerifyVolcengine(
-            accessKey: accessKey,
-            secretKey: secretKey,
-            completion: completion
-        )
-    }
-
-    func saveAndVerifyZhipu(
-        apiKey: String,
-        baseURL: String,
-        completion: @escaping (Bool) -> Void = { _ in }
-    ) {
-        subscriptions.saveAndVerifyZhipu(apiKey: apiKey, baseURL: baseURL, completion: completion)
+        subscriptions.saveAndVerifyAPIKey(id, values: values) { [subscriptions] accountID in
+            if let accountID {
+                subscriptions.applyCustomLabelForNewAccount(provider: id, accountID: accountID, label: label)
+            }
+            completion(accountID != nil)
+        }
     }
 
     func importVolcengineFromCCSwitch(completion: @escaping (Bool) -> Void = { _ in }) {
         subscriptions.importVolcengineFromCCSwitch(completion: completion)
     }
 
-    func saveAndVerifyKimi(apiKey: String, completion: @escaping (Bool) -> Void = { _ in }) {
-        subscriptions.saveAndVerifyKimi(apiKey: apiKey, completion: completion)
-    }
-
-    func saveAndVerifyStepFun(apiKey: String, completion: @escaping (Bool) -> Void = { _ in }) {
-        subscriptions.saveAndVerifyStepFun(apiKey: apiKey, completion: completion)
-    }
-
-    func saveAndVerifyJev(
-        apiKey: String,
-        balance: Double? = nil,
-        completion: @escaping (Bool) -> Void = { _ in }
-    ) {
-        subscriptions.saveAndVerifyJev(apiKey: apiKey, balance: balance, completion: completion)
-    }
-
-    func saveAndVerifyCline(apiKey: String, completion: @escaping (Bool) -> Void = { _ in }) {
-        subscriptions.saveAndVerifyCline(apiKey: apiKey, completion: completion)
-    }
-
-    /// T41: Ollama 订阅 API Key 录入并在线试查.
-    func saveAndVerifyOllama(apiKey: String, completion: @escaping (Bool) -> Void = { _ in }) {
-        subscriptions.saveAndVerifyOllama(apiKey: apiKey, completion: completion)
-    }
-
     func importClaudeFromLocal(completion: @escaping (Bool) -> Void = { _ in }) {
         subscriptions.importClaudeFromLocal(completion: completion)
     }
 
-    func importClaudeFromPaste(_ paste: String, completion: @escaping (Bool) -> Void = { _ in }) {
-        subscriptions.importClaudeFromPaste(paste, completion: completion)
+    /// 粘贴 CLI 凭证导入 (Claude / Grok).
+    func importFromPaste(
+        _ id: SubscriptionProviderID, paste: String, completion: @escaping (Bool) -> Void
+    ) {
+        subscriptions.importFromPaste(id, paste: paste, completion: completion)
     }
 
     func importGrokFromLocal(completion: @escaping (Bool) -> Void = { _ in }) {
         subscriptions.importGrokFromLocal(completion: completion)
-    }
-
-    func importGrokFromPaste(_ paste: String, completion: @escaping (Bool) -> Void = { _ in }) {
-        subscriptions.importGrokFromPaste(paste, completion: completion)
     }
 
     /// Grok Bot (T40): 独立 PKCE 浏览器登录新账号.
@@ -352,19 +317,6 @@ final class OnboardingCoordinator: ObservableObject {
         subscriptions.reopenGrokBotLoginPage()
     }
 
-    /// OpenCode: 表单录入 API Key 与可选 Workspace ID (C205).
-    func saveAndVerifyOpenCodeGo(
-        apiKey: String,
-        workspaceId: String,
-        completion: @escaping (Bool) -> Void = { _ in }
-    ) {
-        subscriptions.saveAndVerifyOpenCodeGo(
-            apiKey: apiKey,
-            workspaceId: workspaceId,
-            completion: completion
-        )
-    }
-
     /// C288: 服务顶栏校验凭据按钮入口 (带轻量通过 Toast).
     func verifyProviderCredentials(_ id: SubscriptionProviderID) {
         Task { await subscriptions.verifyProviderCredentials(id) }
@@ -376,19 +328,6 @@ final class OnboardingCoordinator: ObservableObject {
         accountID: String
     ) -> AccountCredentialPreview {
         subscriptions.accountCredentialPreview(for: id, accountID: accountID)
-    }
-
-    /// C288: 新建账号后写入可选自定义名称.
-    func applyCustomLabelForNewAccount(
-        provider: SubscriptionProviderID,
-        accountID: String,
-        label: String
-    ) {
-        subscriptions.applyCustomLabelForNewAccount(
-            provider: provider,
-            accountID: accountID,
-            label: label
-        )
     }
 
     /// C288: 原地编辑已配置账号 (名称/站点/Workspace ID/替换密钥或粘贴凭证).

@@ -974,23 +974,6 @@ final class SubscriptionService {
         return token.isEmpty ? nil : token
     }
 
-    /// Grok 凭证 JSON -> key (用于生成 accountID).
-    static func grokKey(from json: String) -> String? {
-        guard let data = json.data(using: .utf8),
-              let object = try? JSONSerialization.jsonObject(with: data),
-              let dict = object as? [String: Any] else {
-            return nil
-        }
-        // C255: 字典遍历顺序不稳定，按 key 排序保证同一 JSON 总生成同一 accountID。
-        for name in dict.keys.sorted() {
-            guard let entry = dict[name] as? [String: Any],
-                  let key = entry["key"] as? String,
-                  !key.isEmpty else { continue }
-            return key
-        }
-        return nil
-    }
-
     // MARK: - 订阅额度本机文件检测 (供设置页条件渲染; 转发 LocalCredentialProbe)
 
     func codexCLIAuthFileExists() -> Bool {

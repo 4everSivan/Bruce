@@ -473,8 +473,8 @@
       "topic": "SharedPolicyCore"
     },
     "C320": {
-      "status": "draft",
-      "title": "以 Provider 描述表收敛分散在 12 个文件的按服务商分支",
+      "status": "in_progress",
+      "title": "以 Provider 描述表收敛分散在 11 个文件的按服务商分支",
       "version": "0.22.0",
       "branch": "refactor/C320-provider-descriptor",
       "file": "docs/devel/change/C320.json",

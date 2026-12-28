@@ -2,40 +2,30 @@ import Foundation
 
 // MARK: - InjectionKind
 
-/// Bridge 凭证注入形状. `assembleSubscriptionCredentials` 只按本枚举派发,
-/// 输出 JSON 键与嵌套必须与现有 harness / Bridge 白名单一致.
-public enum InjectionKind: Sendable, Equatable {
-    /// 顶层 `kimiQuotaAccounts` = {accountID: {api_key}} 映射
-    case kimiAPIKeyEnv
-    /// 顶层 `deepseekQuotaAccounts` = {accountID: {api_key}} 映射
-    case deepseekAPIKeyEnv
-    /// `providerMeta.volcengine.usage_script.{accessKeyId,secretAccessKey}`
-    case volcengineUsageScriptKeys
-    /// 顶层 `zhipuQuotaAccounts` = {accountID: {api_key, base_url}} 映射
-    case zhipuAPIKeyEnv
-    /// 顶层 `codexQuotaAccounts` = token manager 决议的短期 access token 映射
+/// Bridge 凭证注入形状. 原始值即注入 JSON 的顶层键, 值为 `{accountID: {display_name, ...}}`;
+/// 键与嵌套必须与 Bridge 白名单一致. 多数服务的字段由 `StoredCredentialFormat.bridgeFields` 给出,
+/// 需要额外流程的在 `assembleSubscriptionCredentials` 中单独处理.
+public enum InjectionKind: String, Sendable, Equatable {
+    case kimiAPIKeyEnv = "kimiQuotaAccounts"
+    case deepseekAPIKeyEnv = "deepseekQuotaAccounts"
+    case volcengineUsageScriptKeys = "volcengineQuotaAccounts"
+    case zhipuAPIKeyEnv = "zhipuQuotaAccounts"
+    /// token manager 决议出的短期 access token
     case codexQuotaAccounts
-    /// `providerMeta.claude.enabled` + 可选顶层 `claudeOAuth` JSON
-    case claudeMetaEnabledPlusOptionalOAuth
-    /// `providerMeta.grok.enabled` + 可选顶层 `grokOAuth` JSON
-    case grokMetaEnabledPlusOptionalOAuth
-    /// `opencodeGoQuotaAccounts` = 多账号 oauth JSON 映射 (C204: Console API Key 形状)
+    /// 另写 `providerMeta.claude.enabled`; 没有账号时跟随本机 CLI 登录态
+    case claudeMetaEnabledPlusOptionalOAuth = "claudeQuotaAccounts"
+    /// 另写 `providerMeta.grok.enabled`; 没有账号时跟随本机 CLI 登录态
+    case grokMetaEnabledPlusOptionalOAuth = "grokQuotaAccounts"
     case opencodeGoQuotaAccounts
-    /// 顶层 `stepfunQuotaAccounts` = {accountID: {token, display_name}} 映射
     case stepfunQuotaAccounts
-    /// 顶层 `jevQuotaAccounts` = {accountID: {api_key, display_name}} 映射
-    case jevAPIKeyEnv
-    /// 顶层 `clineQuotaAccounts` = {accountID: {api_key, display_name}} 映射
+    case jevAPIKeyEnv = "jevQuotaAccounts"
     case clineQuotaAccounts
-    /// 顶层 `grokBotQuotaAccounts` = {accountKey: {display_name, access_token, refresh_token?, expiry?}} 映射 (T40);
-    /// 独立 PKCE OAuth 凭证, 支持多账号与自动续期.
+    /// 独立 PKCE OAuth 凭证 (T40)
     case grokBotQuotaAccounts
-    /// 顶层 `ollamaQuotaAccounts` = {accountID: {display_name, api_key}} 映射 (T41)
     case ollamaQuotaAccounts
-    /// 顶层 `googleOneQuotaAccounts` = {accountID: {display_name, is_active}} 映射 (T62/T63)
+    /// 只交身份与当前活跃标记 (T62/T63)
     case googleOneQuotaAccounts
-    /// 顶层 `codebuddyQuotaAccounts` = {accountID: {display_name, access_token, ...}} 映射 (T66);
-    /// 零配置跟随本机 CodeBuddy CLI 登录态, 每轮现读注入, 令牌不落盘.
+    /// 零配置跟随本机 CodeBuddy CLI 登录态, 每轮现读注入, 令牌不落盘 (T66)
     case codebuddyQuotaAccounts
 }
 
@@ -142,151 +132,90 @@ public enum ConfiguredRuleEvaluator {
 
 // MARK: - ProviderDescriptor
 
-/// 单一 provider 的注册描述: 凭证账户, 注入形状, configured 规则.
-public struct ProviderDescriptor: Sendable, Equatable {
+/// 用户如何接上这家服务.
+package enum ProviderConfigKind: Sendable {
+    case apiKey
+    case localCLI
+    case oauthLogin
+}
+
+/// 单一 provider 的注册描述: 名称, 接入方式, 凭证格式与各阶段规则 (C320).
+/// 通用流程只读描述; 确有特殊步骤的服务 (Codex, Claude, Grok, Google One, CodeBuddy) 另有专门实现.
+public struct ProviderDescriptor: Sendable {
+    package enum Setup: Sendable {
+        case apiKey(APIKeyForm)
+        case localCLI
+        case oauthLogin
+    }
+
     public let id: SubscriptionProviderID
+    /// 设置页展示名.
+    public let displayName: String
+    /// Collector service 的 `app` 字段; 部分服务在 Rust 侧使用连字符命名.
+    package let collectorAppID: String
     /// Keychain account 键列表; Codex 为空 (v2 分账号键由 CodexCredentialStore 管理).
     public let credentialAccounts: [String]
     public let injectionKind: InjectionKind
     public let configuredRule: ConfiguredRule
+    package let setup: Setup
+    /// 创建 API Key 的网页入口.
+    package let consoleLink: (title: String, url: String)?
+    package let credential: StoredCredentialFormat
 
-    public init(
+    init(
         id: SubscriptionProviderID,
+        displayName: String,
+        collectorAppID: String? = nil,
         credentialAccounts: [String],
         injectionKind: InjectionKind,
-        configuredRule: ConfiguredRule
+        configuredRule: ConfiguredRule = .allCredentialAccountsNonEmpty,
+        setup: Setup,
+        consoleLink: (title: String, url: String)? = nil,
+        credential: StoredCredentialFormat
     ) {
         self.id = id
+        self.displayName = displayName
+        self.collectorAppID = collectorAppID ?? id.rawValue
         self.credentialAccounts = credentialAccounts
         self.injectionKind = injectionKind
         self.configuredRule = configuredRule
+        self.setup = setup
+        self.consoleLink = consoleLink
+        self.credential = credential
+    }
+
+    package var configKind: ProviderConfigKind {
+        switch setup {
+        case .apiKey: return .apiKey
+        case .localCLI: return .localCLI
+        case .oauthLogin: return .oauthLogin
+        }
+    }
+
+    package var apiKeyForm: APIKeyForm? {
+        if case .apiKey(let form) = setup { return form }
+        return nil
     }
 }
 
 // MARK: - ProviderRegistry
 
-/// 订阅 provider 注册表. 新增 provider 时优先在此登记, 再补注入/探测实现.
+/// 订阅 provider 注册表. 新增 provider 时在 `ProviderRegistry+APIKey.swift` 或
+/// `ProviderRegistry+Login.swift` 写一份描述并登记到 `all`.
 public enum ProviderRegistry {
-    /// 全部 provider 描述, 顺序与 `SubscriptionProviderID.allCases` 一致.
-    public static var all: [ProviderDescriptor] {
-        SubscriptionProviderID.allCases.map(descriptor(for:))
-    }
+    /// 全部 provider 描述, 顺序与 `SubscriptionProviderID.allCases` 一致 (有测试保证无遗漏).
+    public static let all: [ProviderDescriptor] = [
+        kimi, deepseek, volcengine, zhipu, codex, claude, grok, opencodeGo,
+        stepfun, jev, cline, grokBot, ollama, googleOne, codebuddy,
+    ]
+
+    private static let byID = Dictionary(uniqueKeysWithValues: all.map { ($0.id, $0) })
 
     /// 按 id 取描述; 每个 `SubscriptionProviderID` 必须有登记.
     public static func descriptor(for id: SubscriptionProviderID) -> ProviderDescriptor {
-        switch id {
-        case .kimi:
-            return ProviderDescriptor(
-                id: .kimi,
-                credentialAccounts: [SubscriptionCredentialAccount.kimiAPIKey],
-                injectionKind: .kimiAPIKeyEnv,
-                configuredRule: .allCredentialAccountsNonEmpty
-            )
-        case .deepseek:
-            return ProviderDescriptor(
-                id: .deepseek,
-                credentialAccounts: [SubscriptionCredentialAccount.deepseekAPIKey],
-                injectionKind: .deepseekAPIKeyEnv,
-                configuredRule: .allCredentialAccountsNonEmpty
-            )
-        case .volcengine:
-            return ProviderDescriptor(
-                id: .volcengine,
-                credentialAccounts: [
-                    SubscriptionCredentialAccount.volcengineAccessKey,
-                    SubscriptionCredentialAccount.volcengineSecretKey,
-                ],
-                injectionKind: .volcengineUsageScriptKeys,
-                configuredRule: .allCredentialAccountsNonEmpty
-            )
-        case .zhipu:
-            return ProviderDescriptor(
-                id: .zhipu,
-                credentialAccounts: [
-                    SubscriptionCredentialAccount.zhipuAPIKey,
-                    SubscriptionCredentialAccount.zhipuBaseURL,
-                ],
-                injectionKind: .zhipuAPIKeyEnv,
-                configuredRule: .allCredentialAccountsNonEmpty
-            )
-        case .codex:
-            return ProviderDescriptor(
-                id: .codex,
-                // v2 分账号键不在此枚举; 旧整体库键只供迁移, 不得作为运行时目标.
-                credentialAccounts: [],
-                injectionKind: .codexQuotaAccounts,
-                configuredRule: .codexHasConfiguredRecords
-            )
-        case .claude:
-            return ProviderDescriptor(
-                id: .claude,
-                credentialAccounts: [SubscriptionCredentialAccount.claudeOAuth],
-                injectionKind: .claudeMetaEnabledPlusOptionalOAuth,
-                configuredRule: .claudeAppOrLocalProbe
-            )
-        case .grok:
-            return ProviderDescriptor(
-                id: .grok,
-                credentialAccounts: [SubscriptionCredentialAccount.grokOAuth],
-                injectionKind: .grokMetaEnabledPlusOptionalOAuth,
-                configuredRule: .grokAppOrLocalProbe
-            )
-        case .opencodeGo:
-            return ProviderDescriptor(
-                id: .opencodeGo,
-                credentialAccounts: [SubscriptionCredentialAccount.opencodeGoOAuth],
-                injectionKind: .opencodeGoQuotaAccounts,
-                configuredRule: .allCredentialAccountsNonEmpty
-            )
-        case .stepfun:
-            return ProviderDescriptor(
-                id: .stepfun,
-                credentialAccounts: [SubscriptionCredentialAccount.stepfunToken],
-                injectionKind: .stepfunQuotaAccounts,
-                configuredRule: .allCredentialAccountsNonEmpty
-            )
-        case .jev:
-            return ProviderDescriptor(
-                id: .jev,
-                credentialAccounts: [SubscriptionCredentialAccount.jevAPIKey],
-                injectionKind: .jevAPIKeyEnv,
-                configuredRule: .allCredentialAccountsNonEmpty
-            )
-        case .cline:
-            return ProviderDescriptor(
-                id: .cline,
-                credentialAccounts: [SubscriptionCredentialAccount.clineAPIKey],
-                injectionKind: .clineQuotaAccounts,
-                configuredRule: .allCredentialAccountsNonEmpty
-            )
-        case .grokBot:
-            return ProviderDescriptor(
-                id: .grokBot,
-                credentialAccounts: [SubscriptionCredentialAccount.grokBotAccount],
-                injectionKind: .grokBotQuotaAccounts,
-                configuredRule: .allCredentialAccountsNonEmpty
-            )
-        case .ollama:
-            return ProviderDescriptor(
-                id: .ollama,
-                credentialAccounts: [SubscriptionCredentialAccount.ollamaAPIKey],
-                injectionKind: .ollamaQuotaAccounts,
-                configuredRule: .allCredentialAccountsNonEmpty
-            )
-        case .googleOne:
-            return ProviderDescriptor(
-                id: .googleOne,
-                credentialAccounts: [SubscriptionCredentialAccount.googleOneAccount],
-                injectionKind: .googleOneQuotaAccounts,
-                configuredRule: .allCredentialAccountsNonEmpty
-            )
-        case .codebuddy:
-            return ProviderDescriptor(
-                id: .codebuddy,
-                credentialAccounts: [],
-                injectionKind: .codebuddyQuotaAccounts,
-                configuredRule: .codebuddyLocalProbe
-            )
+        guard let descriptor = byID[id] else {
+            preconditionFailure("\(id.rawValue) 未在 ProviderRegistry.all 登记")
         }
+        return descriptor
     }
 }

@@ -15,6 +15,7 @@ struct BaselineSample {
     let updates: SoftwareUpdateService
     let pricingSync: PricingCatalogSyncService
     let billing: MonthlyBillingStore
+    let credentials: InMemoryCredentialStore
     private let answered: URL
 
     /// 与 `workbench` 样例的生成时间对齐: 2026-08-03 10:05 (Asia/Shanghai)。
@@ -39,6 +40,7 @@ struct BaselineSample {
             policy: KeychainAccessPolicy(configuration: configuration.keychainAccess)
         )
         let credentials = InMemoryCredentialStore()
+        self.credentials = credentials
         let runner = UnavailableCollectorAdapter()
         let artifactStore = try ArtifactStore(rootURL: directory.appendingPathComponent("artifacts"))
         let scheduler = RefreshScheduler(

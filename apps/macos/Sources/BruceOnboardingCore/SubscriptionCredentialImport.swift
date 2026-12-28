@@ -40,23 +40,7 @@ public enum SubscriptionImportError: Error, Equatable, CustomStringConvertible {
 extension SubscriptionProviderID {
     /// 设置页展示名.
     public var displayName: String {
-        switch self {
-        case .kimi: return "Kimi"
-        case .deepseek: return "DeepSeek"
-        case .volcengine: return "火山引擎"
-        case .zhipu: return "Z.ai"
-        case .codex: return "Codex"
-        case .claude: return "Claude"
-        case .grok: return "Grok"
-        case .opencodeGo: return "OpenCode"
-        case .stepfun: return "StepFun"
-        case .jev: return "Jev"
-        case .cline: return "Cline"
-        case .grokBot: return "Grok Bot"
-        case .ollama: return "Ollama"
-        case .googleOne: return "Google One AI"
-        case .codebuddy: return "CodeBuddy"
-        }
+        ProviderRegistry.descriptor(for: self).displayName
     }
 
     /// 该 provider 在 Keychain 中占用的全部 account 键.

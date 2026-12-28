@@ -58,10 +58,6 @@ extension SubscriptionService {
         completion: @escaping (Bool) -> Void
     ) {
         let label = rawLabel.trimmingCharacters(in: .whitespacesAndNewlines)
-        let newKey = rawAPIKey.trimmingCharacters(in: .whitespacesAndNewlines)
-        let newSecret = rawSecretKey.trimmingCharacters(in: .whitespacesAndNewlines)
-        let workspace = rawWorkspaceId.trimmingCharacters(in: .whitespacesAndNewlines)
-        let paste = rawCLIPaste.trimmingCharacters(in: .whitespacesAndNewlines)
 
         // 先校验名称合法性 (非空且无冲突), 避免凭据已改但改名失败.
         if !label.isEmpty {
@@ -76,136 +72,49 @@ extension SubscriptionService {
             }
         }
 
-        switch provider {
-        case .codex, .grokBot, .googleOne, .codebuddy:
-            applyLabelChangeIfNeeded(provider: provider, accountID: accountID, label: label)
+        // 换了密钥时账号标识随之改变: 先移除旧账号, 再处理名称.
+        func finish(_ newID: String) {
+            replaceOldAccountIfMoved(provider: provider, oldID: accountID, newID: newID)
+            applyLabelChangeIfNeeded(provider: provider, accountID: newID, label: label)
             model.postSettingsToast("已保存账号配置", tone: .ok)
             completion(true)
+        }
 
-        case .claude:
-            if !paste.isEmpty {
-                importClaudeFromPaste(paste) { [weak self] ok in
-                    guard let self, ok else { completion(false); return }
-                    let newID = Self.claudeAccessToken(from: paste)
-                        .map { ProviderAccountIDGenerator.claudeAccountID(accessToken: $0) }
-                        ?? self.latestAccountID(for: .claude)
-                        ?? accountID
-                    self.replaceOldAccountIfMoved(provider: .claude, oldID: accountID, newID: newID)
-                    self.applyLabelChangeIfNeeded(provider: .claude, accountID: newID, label: label)
-                    self.model.postSettingsToast("已保存账号配置", tone: .ok)
-                    completion(true)
+        if let form = ProviderRegistry.descriptor(for: provider).apiKeyForm {
+            let stored = try? accountStore(for: provider).loadRecord(for: accountID)
+            switch form.merge(stored?.credentialJSON, APIKeyForm.Edit(
+                key: rawAPIKey.trimmingCharacters(in: .whitespacesAndNewlines),
+                secret: rawSecretKey.trimmingCharacters(in: .whitespacesAndNewlines),
+                workspaceID: rawWorkspaceId.trimmingCharacters(in: .whitespacesAndNewlines),
+                zhipuSiteIsCN: zhipuSiteIsCN
+            )) {
+            case .unchanged:
+                finish(accountID)
+            case .incomplete(let message):
+                model.setSettingsError(message, for: provider)
+                completion(false)
+            case .save(let values):
+                saveAndVerifyAPIKey(provider, values: values) { newID in
+                    if let newID { finish(newID) } else { completion(false) }
                 }
-            } else {
-                applyLabelChangeIfNeeded(provider: .claude, accountID: accountID, label: label)
-                model.postSettingsToast("已保存账号配置", tone: .ok)
-                completion(true)
             }
+            return
+        }
 
-        case .grok:
-            if !paste.isEmpty {
-                importGrokFromPaste(paste) { [weak self] ok in
-                    guard let self, ok else { completion(false); return }
-                    let newID = self.latestAccountID(for: .grok) ?? accountID
-                    self.replaceOldAccountIfMoved(provider: .grok, oldID: accountID, newID: newID)
-                    self.applyLabelChangeIfNeeded(provider: .grok, accountID: newID, label: label)
-                    self.model.postSettingsToast("已保存账号配置", tone: .ok)
-                    completion(true)
-                }
-            } else {
-                applyLabelChangeIfNeeded(provider: .grok, accountID: accountID, label: label)
-                model.postSettingsToast("已保存账号配置", tone: .ok)
-                completion(true)
+        let paste = rawCLIPaste.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !paste.isEmpty, provider == .claude || provider == .grok else {
+            finish(accountID)
+            return
+        }
+        importFromPaste(provider, paste: paste) { [self] ok in
+            guard ok else {
+                completion(false)
+                return
             }
-
-        case .zhipu:
-            let baseURL = zhipuSiteIsCN
-                ? "https://open.bigmodel.cn/api/paas/v4"
-                : "https://api.z.ai/api/paas/v4"
-            let existing = existingZhipuCredentials(accountID: accountID)
-            let effectiveKey = newKey.isEmpty ? (existing?.key ?? "") : newKey
-            let siteChanged = existing.map { $0.baseURL != baseURL } ?? false
-            if !newKey.isEmpty || siteChanged {
-                guard !effectiveKey.isEmpty else {
-                    model.setSettingsError("未读取到原有 API Key，请输入新密钥", for: .zhipu)
-                    completion(false)
-                    return
-                }
-                let targetID = ProviderAccountIDGenerator.zhipuAccountID(apiKey: effectiveKey)
-                saveAndVerifyZhipu(apiKey: effectiveKey, baseURL: baseURL) { [weak self] ok in
-                    guard let self, ok else { completion(false); return }
-                    self.replaceOldAccountIfMoved(provider: .zhipu, oldID: accountID, newID: targetID)
-                    self.applyLabelChangeIfNeeded(provider: .zhipu, accountID: targetID, label: label)
-                    self.model.postSettingsToast("已保存账号配置", tone: .ok)
-                    completion(true)
-                }
-            } else {
-                applyLabelChangeIfNeeded(provider: .zhipu, accountID: accountID, label: label)
-                model.postSettingsToast("已保存账号配置", tone: .ok)
-                completion(true)
-            }
-
-        case .opencodeGo:
-            let existing = existingOpenCodeCredentials(accountID: accountID)
-            let effectiveKey = newKey.isEmpty ? (existing?.apiKey ?? "") : newKey
-            let workspaceChanged = (existing?.workspaceId ?? "") != workspace
-            if !newKey.isEmpty || workspaceChanged {
-                guard !effectiveKey.isEmpty else {
-                    model.setSettingsError("未读取到原有 API Key，请输入新密钥", for: .opencodeGo)
-                    completion(false)
-                    return
-                }
-                let targetID = ProviderAccountIDGenerator.opencodeGoAccountID(apiKey: effectiveKey)
-                saveAndVerifyOpenCodeGo(apiKey: effectiveKey, workspaceId: workspace) { [weak self] ok in
-                    guard let self, ok else { completion(false); return }
-                    self.replaceOldAccountIfMoved(provider: .opencodeGo, oldID: accountID, newID: targetID)
-                    self.applyLabelChangeIfNeeded(provider: .opencodeGo, accountID: targetID, label: label)
-                    self.model.postSettingsToast("已保存账号配置", tone: .ok)
-                    completion(true)
-                }
-            } else {
-                applyLabelChangeIfNeeded(provider: .opencodeGo, accountID: accountID, label: label)
-                model.postSettingsToast("已保存账号配置", tone: .ok)
-                completion(true)
-            }
-
-        case .volcengine:
-            if !newKey.isEmpty || !newSecret.isEmpty {
-                let existing = existingVolcengineCredentials(accountID: accountID)
-                let effectiveAK = newKey.isEmpty ? (existing?.ak ?? "") : newKey
-                let effectiveSK = newSecret.isEmpty ? (existing?.sk ?? "") : newSecret
-                guard !effectiveAK.isEmpty, !effectiveSK.isEmpty else {
-                    model.setSettingsError("请同时提供有效的 Access Key 与 Secret Key", for: .volcengine)
-                    completion(false)
-                    return
-                }
-                let targetID = ProviderAccountIDGenerator.volcengineAccountID(accessKey: effectiveAK)
-                saveAndVerifyVolcengine(accessKey: effectiveAK, secretKey: effectiveSK) { [weak self] ok in
-                    guard let self, ok else { completion(false); return }
-                    self.replaceOldAccountIfMoved(provider: .volcengine, oldID: accountID, newID: targetID)
-                    self.applyLabelChangeIfNeeded(provider: .volcengine, accountID: targetID, label: label)
-                    self.model.postSettingsToast("已保存账号配置", tone: .ok)
-                    completion(true)
-                }
-            } else {
-                applyLabelChangeIfNeeded(provider: .volcengine, accountID: accountID, label: label)
-                model.postSettingsToast("已保存账号配置", tone: .ok)
-                completion(true)
-            }
-
-        case .kimi, .deepseek, .stepfun, .cline, .ollama, .jev:
-            if !newKey.isEmpty {
-                saveSimpleAPIKeyReplacement(
-                    provider: provider,
-                    oldAccountID: accountID,
-                    newKey: newKey,
-                    label: label,
-                    completion: completion
-                )
-            } else {
-                applyLabelChangeIfNeeded(provider: provider, accountID: accountID, label: label)
-                model.postSettingsToast("已保存账号配置", tone: .ok)
-                completion(true)
-            }
+            let pastedID = provider == .claude
+                ? Self.claudeAccessToken(from: paste).map(ProviderAccountIDGenerator.claudeAccountID)
+                : nil
+            finish(pastedID ?? latestAccountID(for: provider) ?? accountID)
         }
     }
 
@@ -265,144 +174,19 @@ extension SubscriptionService {
         _ record: ProviderAccountRecord,
         for id: SubscriptionProviderID
     ) async -> SubscriptionVerificationStatus? {
-        switch id {
-        case .kimi:
-            return ProviderConnectionVerifier.verifyKimiAPIKey(record.credentialJSON)
-        case .deepseek:
-            return await verifier.verifyDeepSeek(apiKey: record.credentialJSON, session: nil)
-        case .volcengine:
-            guard case let .akSk(ak, sk) = StoredCredentialParser.parse(
-                provider: .volcengine, credentialJSON: record.credentialJSON
-            ) else {
-                model.setSettingsError("火山引擎凭证形态不兼容，请重新填写 AK/SK", for: .volcengine)
-                return nil
-            }
-            return ProviderConnectionVerifier.verifyVolcengineCredentials(accessKey: ak, secretKey: sk)
-        case .zhipu:
-            guard case let .zhipu(key, base) = StoredCredentialParser.parse(
-                provider: .zhipu, credentialJSON: record.credentialJSON
-            ) else {
-                model.setSettingsError("Z.ai 凭证形态不兼容，请重新填写 API Key", for: .zhipu)
-                return nil
-            }
-            return ProviderConnectionVerifier.verifyZhipuCredentials(apiKey: key, baseURL: base)
-        case .claude:
-            switch SubscriptionCredentialEvaluator.claudeStatus(of: record.credentialJSON, now: Date()) {
-            case .valid, .refreshPending: return .ok
-            case .expired: return .needsRelogin
-            case .missing, .malformed:
-                model.setSettingsError("Claude 凭证无效，请重新同步或粘贴", for: .claude)
-                return nil
-            }
-        case .grok:
-            switch SubscriptionCredentialEvaluator.grokStatus(of: record.credentialJSON, now: Date()) {
-            case .valid, .refreshPending: return .ok
-            case .expired: return .needsRelogin
-            case .missing, .malformed:
-                model.setSettingsError("Grok 凭证无效，请重新同步或粘贴", for: .grok)
-                return nil
-            }
-        case .grokBot:
-            switch SubscriptionCredentialEvaluator.grokBotStatus(of: record.credentialJSON, now: Date()) {
-            case .valid, .refreshPending: return .ok
-            case .expired: return .needsRelogin
-            case .missing, .malformed:
-                model.setSettingsError("Grok Bot 凭证无效，请重新通过浏览器登录", for: .grokBot)
-                return nil
-            }
-        case .opencodeGo:
-            switch SubscriptionCredentialEvaluator.opencodeGoStatus(of: record.credentialJSON) {
-            case .valid, .refreshPending: return .ok
-            case .expired: return .needsRelogin
-            case .missing, .malformed:
-                model.setSettingsError("OpenCode 凭证不完整，请重新填写", for: .opencodeGo)
-                return nil
-            }
-        case .stepfun:
-            guard let apiKey = StepFunCredential.apiKey(from: record.credentialJSON) else {
-                purgeLegacyStepFunCredentials()
-                return .needsRelogin
-            }
-            return await verifier.verifyStepFun(apiKey: apiKey)
-        case .cline:
-            let key: String
-            if case let .apiKey(parsed) = StoredCredentialParser.parse(
-                provider: .cline, credentialJSON: record.credentialJSON
-            ) {
-                key = parsed
-            } else {
-                key = record.credentialJSON
-            }
-            return ProviderConnectionVerifier.verifyClineAPIKey(key)
-        case .ollama:
-            guard case let .apiKey(key) = StoredCredentialParser.parse(
-                provider: .ollama, credentialJSON: record.credentialJSON
-            ) else {
-                model.setSettingsError("Ollama 凭证形态不兼容，请重新填写 API Key", for: .ollama)
-                return nil
-            }
-            return await verifier.verifyOllama(apiKey: key)
-        case .jev:
-            let key: String
-            if case let .apiKey(parsed) = StoredCredentialParser.parse(
-                provider: .jev, credentialJSON: record.credentialJSON
-            ) {
-                key = parsed
-            } else {
-                key = record.credentialJSON
-            }
-            return ProviderConnectionVerifier.verifyJevAPIKey(key)
-        case .codex:
-            return nil
-        case .googleOne:
-            guard let snapshot = GoogleOneStoredCredential.parseStoredJSON(record.credentialJSON),
-                  snapshot.isSwitchable else {
-                return .needsRelogin
-            }
-            return .ok
-        case .codebuddy:
-            // T66: 无持久记录, 由 reverify 的零配置本地探测分支承担.
-            return nil
+        if id == .stepfun, StepFunCredential.isLegacy(record.credentialJSON) {
+            purgeLegacyStepFunCredentials()
         }
-    }
-
-    private func saveSimpleAPIKeyReplacement(
-        provider: SubscriptionProviderID,
-        oldAccountID: String,
-        newKey: String,
-        label: String,
-        completion: @escaping (Bool) -> Void
-    ) {
-        let onDone: (String) -> ((Bool) -> Void) = { [weak self] targetID in
-            { ok in
-                guard let self, ok else { completion(false); return }
-                self.replaceOldAccountIfMoved(provider: provider, oldID: oldAccountID, newID: targetID)
-                self.applyLabelChangeIfNeeded(provider: provider, accountID: targetID, label: label)
-                self.model.postSettingsToast("已保存账号配置", tone: .ok)
-                completion(true)
-            }
-        }
-        switch provider {
-        case .kimi:
-            let targetID = ProviderAccountIDGenerator.kimiAccountID(apiKey: newKey)
-            saveAndVerifyKimi(apiKey: newKey, completion: onDone(targetID))
-        case .deepseek:
-            let targetID = ProviderAccountIDGenerator.deepseekAccountID(apiKey: newKey)
-            saveAndVerifyDeepSeek(apiKey: newKey, completion: onDone(targetID))
-        case .stepfun:
-            let targetID = ProviderAccountIDGenerator.stepfunAccountID(apiKey: newKey)
-            saveAndVerifyStepFun(apiKey: newKey, completion: onDone(targetID))
-        case .cline:
-            let targetID = ProviderAccountIDGenerator.clineAccountID(apiKey: newKey)
-            saveAndVerifyCline(apiKey: newKey, completion: onDone(targetID))
-        case .ollama:
-            let targetID = ProviderAccountIDGenerator.ollamaAccountID(apiKey: newKey)
-            saveAndVerifyOllama(apiKey: newKey, completion: onDone(targetID))
-        case .jev:
-            let targetID = ProviderAccountIDGenerator.jevAccountID(apiKey: newKey)
-            saveAndVerifyJev(apiKey: newKey, balance: nil, completion: onDone(targetID))
-        default:
-            completion(false)
+        switch ProviderRegistry.descriptor(for: id).credential.check(record.credentialJSON) {
+        case .status(let status):
+            return status
+        case .online(let request):
+            return await request(verifier)
+        case .unusable(let message):
+            model.setSettingsError(message, for: id)
+            return nil
+        case .unsupported:
+            return nil
         }
     }
 
@@ -479,37 +263,5 @@ extension SubscriptionService {
     private func latestAccountID(for provider: SubscriptionProviderID) -> String? {
         let store = accountStore(for: provider)
         return (try? store.loadIndex())?.accounts.last?.accountID
-    }
-
-    private func existingZhipuCredentials(accountID: String) -> (key: String, baseURL: String)? {
-        guard let record = try? accountStore(for: .zhipu).loadRecord(for: accountID),
-              case let .zhipu(key, base) = StoredCredentialParser.parse(
-                  provider: .zhipu, credentialJSON: record.credentialJSON
-              ) else {
-            return nil
-        }
-        return (key, base)
-    }
-
-    private func existingOpenCodeCredentials(accountID: String) -> (apiKey: String, workspaceId: String)? {
-        guard let record = try? accountStore(for: .opencodeGo).loadRecord(for: accountID),
-              let data = record.credentialJSON.data(using: .utf8),
-              let dict = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-              let apiKey = (dict["apiKey"] as? String) ?? (dict["api_key"] as? String),
-              !apiKey.isEmpty else {
-            return nil
-        }
-        let workspace = (dict["workspaceId"] as? String) ?? ""
-        return (apiKey, workspace)
-    }
-
-    private func existingVolcengineCredentials(accountID: String) -> (ak: String, sk: String)? {
-        guard let record = try? accountStore(for: .volcengine).loadRecord(for: accountID),
-              case let .akSk(ak, sk) = StoredCredentialParser.parse(
-                  provider: .volcengine, credentialJSON: record.credentialJSON
-              ) else {
-            return nil
-        }
-        return (ak, sk)
     }
 }
