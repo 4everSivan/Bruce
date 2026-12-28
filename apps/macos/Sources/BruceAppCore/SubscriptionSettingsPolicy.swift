@@ -147,6 +147,92 @@ package struct AccountQuotaDigest: Equatable, Sendable {
     }
 }
 
+// MARK: - CodeBuddy 本机 CLI 壳展示模型 (T66 / design/02 规则 19 / 23)
+
+/// CodeBuddy 本机 CLI 壳在各登录态下的唯一展示口径:
+/// - 有效 / 待续期: 详情显示只读虚拟账号行 (无「＋ 添加账号」, 无删除账号);
+///   待续期摘要强制附「快照」;
+/// - 已失效 / 未登录: 详情显示本机 CLI 空态 (登录引导 + 重新检测);
+/// - 任何状态都不提供凭据留存、粘贴或导入入口.
+package struct CodeBuddyLocalPresentation: Equatable, Sendable {
+    package let hasAccountRow: Bool
+    package let accountStatusText: String
+    package let accountIsConnected: Bool
+    package let forcesSnapshot: Bool
+    package let emptyTitle: String
+    package let emptyGuidance: String
+    package let shellTitle: String
+    package let shellGuidance: String
+    package let shellIsWarn: Bool
+    package let showsAddAccount: Bool
+    package let showsPasteEntry: Bool
+}
+
+package extension SubscriptionSettingsPolicy {
+    static func codebuddyLocalPresentation(
+        for status: SubscriptionCredentialStatus
+    ) -> CodeBuddyLocalPresentation {
+        switch status {
+        case .valid:
+            return CodeBuddyLocalPresentation(
+                hasAccountRow: true,
+                accountStatusText: "已连接",
+                accountIsConnected: true,
+                forcesSnapshot: false,
+                emptyTitle: "",
+                emptyGuidance: "",
+                shellTitle: "有效",
+                shellGuidance: "只读跟随本机 CodeBuddy CLI 登录态，不保存令牌",
+                shellIsWarn: false,
+                showsAddAccount: false,
+                showsPasteEntry: false
+            )
+        case .refreshPending:
+            return CodeBuddyLocalPresentation(
+                hasAccountRow: true,
+                accountStatusText: "待续期",
+                accountIsConnected: false,
+                forcesSnapshot: true,
+                emptyTitle: "",
+                emptyGuidance: "",
+                shellTitle: "待续期",
+                shellGuidance: "运行一次 CodeBuddy CLI 即可恢复",
+                shellIsWarn: true,
+                showsAddAccount: false,
+                showsPasteEntry: false
+            )
+        case .expired:
+            return CodeBuddyLocalPresentation(
+                hasAccountRow: false,
+                accountStatusText: "登录已失效",
+                accountIsConnected: false,
+                forcesSnapshot: false,
+                emptyTitle: "登录态已失效",
+                emptyGuidance: "在 CodeBuddy CLI 重新登录",
+                shellTitle: "登录已失效",
+                shellGuidance: "请在 CodeBuddy CLI 重新登录",
+                shellIsWarn: true,
+                showsAddAccount: false,
+                showsPasteEntry: false
+            )
+        case .missing, .malformed:
+            return CodeBuddyLocalPresentation(
+                hasAccountRow: false,
+                accountStatusText: "未登录",
+                accountIsConnected: false,
+                forcesSnapshot: false,
+                emptyTitle: "未检测到本机 CodeBuddy 登录态",
+                emptyGuidance: "在终端登录 CodeBuddy CLI",
+                shellTitle: "未检测到登录",
+                shellGuidance: "在终端登录 CodeBuddy CLI 后点击重新检测",
+                shellIsWarn: false,
+                showsAddAccount: false,
+                showsPasteEntry: false
+            )
+        }
+    }
+}
+
 // MARK: - 纯策略集合 (BruceAppCore)
 
 package enum SubscriptionSettingsPolicy {
@@ -418,6 +504,8 @@ package enum SubscriptionSettingsPolicy {
 
     private static func compactWindowLabel(rawLabel: String, windowMinutes: Int?) -> String {
         if !rawLabel.isEmpty {
+            // T66: CodeBuddy 的规范窗口名「本周期积分」含「周」字, 但按月发放, 不得归一成「每周」.
+            if rawLabel == "本周期积分" { return rawLabel }
             let lower = rawLabel.lowercased()
             if lower.contains("5h") || rawLabel.contains("5 小时") || rawLabel.contains("5小时") {
                 return "5h"

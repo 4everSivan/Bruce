@@ -168,6 +168,13 @@ public struct AccountCredentialPreview: Equatable, Sendable {
                 oauthIdentity: identity,
                 updatedAt: record.updatedAt
             )
+
+        case .codebuddy:
+            // 零配置跟随 provider, 无持久账号记录; 摘要只标识只读来源.
+            return AccountCredentialPreview(
+                cliSourceSummary: "本机 CodeBuddy CLI（只读）",
+                updatedAt: record.updatedAt
+            )
         }
     }
 

@@ -156,6 +156,9 @@ public enum ProviderAccountKeys {
         case .googleOne:
             // T63 新增 provider, 自始即走多账号存储, 无旧单条键.
             return []
+        case .codebuddy:
+            // T66 零配置跟随 provider, 令牌不落盘, 无旧单条键.
+            return []
         }
     }
 }
@@ -691,6 +694,8 @@ public final class ProviderAccountStore: @unchecked Sendable {
             displayName = defaultName()
             credentialJSON = key
         case .googleOne:
+            return false
+        case .codebuddy:
             return false
         }
 

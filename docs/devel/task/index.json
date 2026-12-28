@@ -701,7 +701,7 @@
       "depends_on": []
     },
     "T66": {
-      "status": "pending",
+      "status": "in_progress",
       "title": "macOS CodeBuddy 本机登录态零配置跟随与订阅卡积分展示",
       "version": "0.21.0",
       "branch": "feat/T66-codebuddy-macos-subscription",

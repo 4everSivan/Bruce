@@ -470,7 +470,8 @@ private struct SectionIssue {
     let retryLabel: String
 }
 
-/// 段内告警行: 标题、原因与「去设置 / 重试」同排; 放不下时原因另起一行, 不截断标题与操作.
+/// 段内告警行 (T66 精简): 只保留标题与「去设置 / 重试」操作,
+/// 完整原因收进 tooltip, 让布局自己说明问题.
 private struct IssueLine: View {
     let issue: SectionIssue
     let refreshControl: ProviderRefreshControl?
@@ -479,28 +480,12 @@ private struct IssueLine: View {
     @Environment(\.theme) private var theme
 
     var body: some View {
-        ViewThatFits(in: .horizontal) {
-            HStack(spacing: 5) {
-                title
-                Rectangle()
-                    .fill(theme.issueLine)
-                    .frame(width: 1, height: 9)
-                detail
-                Spacer(minLength: 8)
-                actions
-            }
-            .lineLimit(1)
-
-            VStack(alignment: .leading, spacing: 2) {
-                HStack(spacing: 5) {
-                    title.lineLimit(1)
-                    Spacer(minLength: 8)
-                    actions
-                }
-                // 极长原因最多两行, 完整内容仍在 tooltip.
-                detail.lineLimit(2)
-            }
+        HStack(spacing: 5) {
+            title
+            Spacer(minLength: 8)
+            actions
         }
+        .lineLimit(1)
         .foregroundStyle(theme.issueInk)
         .help(issue.tooltip)
     }
@@ -508,11 +493,6 @@ private struct IssueLine: View {
     private var title: some View {
         Text(issue.title)
             .font(theme.font(.microStrong, instrument: .system(size: 9.5, weight: .semibold)))
-    }
-
-    private var detail: some View {
-        Text(issue.detail)
-            .font(theme.font(.micro, instrument: .system(size: 9)))
     }
 
     private var actions: some View {

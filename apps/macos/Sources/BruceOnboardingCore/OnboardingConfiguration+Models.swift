@@ -21,6 +21,8 @@ public enum SubscriptionProviderID: String, Codable, Sendable, CaseIterable {
     case ollama
     /// Google One AI 订阅额度 (T62/T63): 官方 CLI 托管登录与双池查额.
     case googleOne
+    /// CodeBuddy 订阅积分 (T66): 本机 CodeBuddy CLI 登录态零配置跟随, 令牌不落盘.
+    case codebuddy
 }
 
 // MARK: - SubscriptionVerificationStatus

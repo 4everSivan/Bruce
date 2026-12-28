@@ -507,6 +507,35 @@ extension SubscriptionService {
     /// 多账号下取最近更新的账号记录 (见 ProviderAccountStore.index 顺序约定),
     /// 旧账号残留问题不在本次范围 (见下方 `firstAccountRecord`).
     func reverify(_ id: SubscriptionProviderID) async {
+        if id == .codebuddy {
+            model.setBusySubscription(true, for: .codebuddy)
+            defer { model.setBusySubscription(false, for: .codebuddy) }
+            let status = localProbe.codebuddyLocalCredentialStatus(now: Date())
+            model.setCodebuddyLocalStatus(status)
+            model.setSubscriptionCredentialConfigured(
+                status == .valid || status == .refreshPending,
+                for: .codebuddy
+            )
+            switch status {
+            case .valid, .refreshPending:
+                // T66: 零配置跟随无已存凭据, 校验即现读本机 CLI 登录态;
+                // 通过后按规则 7 触发定向刷新即时上仪表盘.
+                finishVerification(.codebuddy, status: .ok)
+            case .expired:
+                finishVerification(.codebuddy, status: .needsRelogin)
+                model.setSettingsError(
+                    "CodeBuddy 登录态已失效，请在 CodeBuddy CLI 重新登录",
+                    for: .codebuddy
+                )
+            case .missing, .malformed:
+                finishVerification(.codebuddy, status: .needsRelogin)
+                model.setSettingsError(
+                    "未检测到本机 CodeBuddy 登录态，请先在 CodeBuddy CLI 登录",
+                    for: .codebuddy
+                )
+            }
+            return
+        }
         guard let record = firstAccountRecord(for: id) else {
             model.setSettingsError(
                 "\(id.displayName) 未找到已保存凭证", for: id
@@ -662,6 +691,9 @@ extension SubscriptionService {
             )
         case .googleOne:
             await verifyGoogleOneProvider()
+        case .codebuddy:
+            // 前面已按零配置本地探测分支返回; 此处仅为枚举穷尽兜底.
+            break
         }
     }
 

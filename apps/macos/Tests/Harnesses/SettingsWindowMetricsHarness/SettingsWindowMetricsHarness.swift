@@ -38,7 +38,8 @@ struct SettingsWindowMetricsHarness {
         try subscriptionAccountPlanAndQuotaDigest()
         try googleOneQuotaRows()
         try generalBentoSidebarConvergenceAndWelcomePath()
-        print("SettingsWindowMetrics tests passed: 8")
+        try codebuddyLocalShellPresentationCases()
+        print("SettingsWindowMetrics tests passed: 9")
     }
 
     /// 默认 1000pt 内容宽度: 侧栏 176pt, 右侧面板保持 823pt.
@@ -356,6 +357,125 @@ struct SettingsWindowMetricsHarness {
 
         let ocDigest = SubscriptionSettingsPolicy.accountQuotaDigest(from: opencodeBlocked, now: fixedNow)
         try expect(ocDigest?.isStaleSnapshot == true && (ocDigest?.tooltip.contains("已拦截") ?? false), "出口阻断快照应标记 isStaleSnapshot 并提示已拦截")
+    }
+
+    /// T66: CodeBuddy 本机 CLI 壳四态展示、无粘贴/添加账号入口、规则 6 / 7 门禁与账号摘要.
+    private static func codebuddyLocalShellPresentationCases() throws {
+        let valid = SubscriptionSettingsPolicy.codebuddyLocalPresentation(for: .valid)
+        try expect(
+            valid.hasAccountRow && valid.accountIsConnected
+                && valid.accountStatusText == "已连接" && !valid.forcesSnapshot,
+            "valid 应展示已连接账号行"
+        )
+        try expect(valid.shellTitle == "有效" && !valid.shellIsWarn, "valid 壳状态应为有效")
+        try expect(
+            !valid.showsAddAccount && !valid.showsPasteEntry,
+            "CodeBuddy 不得显示添加账号或粘贴入口"
+        )
+
+        let pending = SubscriptionSettingsPolicy.codebuddyLocalPresentation(for: .refreshPending)
+        try expect(
+            pending.hasAccountRow && !pending.accountIsConnected
+                && pending.accountStatusText == "待续期" && pending.forcesSnapshot,
+            "refreshPending 应显示待续期账号行并强制快照"
+        )
+        try expect(
+            pending.shellTitle == "待续期" && pending.shellIsWarn
+                && pending.shellGuidance == "运行一次 CodeBuddy CLI 即可恢复",
+            "refreshPending 壳文案错误"
+        )
+
+        let expired = SubscriptionSettingsPolicy.codebuddyLocalPresentation(for: .expired)
+        try expect(
+            !expired.hasAccountRow && expired.emptyTitle == "登录态已失效"
+                && expired.emptyGuidance == "在 CodeBuddy CLI 重新登录",
+            "expired 应显示登录失效空态与重新登录引导"
+        )
+        try expect(
+            expired.shellTitle == "登录已失效" && expired.shellIsWarn,
+            "expired 壳文案错误"
+        )
+
+        let missing = SubscriptionSettingsPolicy.codebuddyLocalPresentation(for: .missing)
+        try expect(
+            !missing.hasAccountRow
+                && missing.emptyTitle == "未检测到本机 CodeBuddy 登录态"
+                && missing.emptyGuidance == "在终端登录 CodeBuddy CLI",
+            "missing 应显示未登录空态与 CLI 登录引导"
+        )
+        try expect(
+            missing.shellTitle == "未检测到登录" && !missing.shellIsWarn
+                && missing.shellGuidance == "在终端登录 CodeBuddy CLI 后点击重新检测",
+            "missing 壳文案错误"
+        )
+        for presentation in [valid, pending, expired, missing] {
+            try expect(
+                !presentation.showsAddAccount && !presentation.showsPasteEntry,
+                "CodeBuddy 任何状态都不得提供凭据留存/粘贴或添加账号入口"
+            )
+        }
+
+        // 规则 6 / 7 门禁: 可移除无死锁; 仅验证通过项进入仪表盘
+        try expect(
+            SubscriptionPresentationPolicy.showsProviderRemoval(
+                isAdded: true,
+                isConfigured: false
+            ),
+            "CodeBuddy 半添加/未登录状态必须保留移除通道"
+        )
+        try expect(
+            SubscriptionPresentationPolicy.isVerifiedForDashboard(.ok)
+                && !SubscriptionPresentationPolicy.isVerifiedForDashboard(.none)
+                && !SubscriptionPresentationPolicy.isVerifiedForDashboard(.needsRelogin)
+                && !SubscriptionPresentationPolicy.isVerifiedForDashboard(.failed(reason: "x")),
+            "仅 verificationStatus == ok 的 CodeBuddy 进入订阅段"
+        )
+
+        // 账号行套餐标签与纯文字摘要匹配虚拟账号名「本机 CLI」
+        let service = AgentServiceItem(
+            id: "codebuddy_codebuddy-cli",
+            name: "CodeBuddy",
+            status: "ok",
+            windows: [
+                .object([
+                    "label": .string("本周期积分"),
+                    "usedPercent": .double(46),
+                    "resetsAt": .string("2027-01-15T12:00:00+08:00"),
+                    "amountDetail": .object([
+                        "usedAmount": .double(5678),
+                        "remainingAmount": .double(6667),
+                        "currency": .string("credits"),
+                    ]),
+                ]),
+            ],
+            kind: "windows",
+            plan: "体验版",
+            provider: "codebuddy"
+        )
+        let now = ISO8601DateFormatter().date(from: "2026-12-28T12:00:00+08:00")!
+        let matched = SubscriptionSettingsPolicy.matchingService(
+            for: .codebuddy,
+            accountDisplayName: "本机 CLI",
+            totalAccountCount: 1,
+            in: [service]
+        )
+        try expect(matched?.plan == "体验版", "CodeBuddy 账号行应匹配到套餐标签")
+        let digest = SubscriptionSettingsPolicy.accountQuotaDigest(from: service, now: now)
+        try expect(
+            digest?.windows.count == 1
+                && digest?.windows[0].label == "本周期积分"
+                && digest?.windows[0].usedPercent == 46,
+            "CodeBuddy 账号行摘要应为本周期积分 已用 46%"
+        )
+        try expect(
+            digest?.tooltip.contains("本周期积分 已用 46%") == true
+                && digest?.tooltip.contains("18 天后") == true,
+            "CodeBuddy 摘要 tooltip 应含重置时间: \(digest?.tooltip ?? "nil")"
+        )
+        try expect(
+            ProviderRegistry.descriptor(for: .codebuddy).injectionKind == .codebuddyQuotaAccounts,
+            "CodeBuddy Provider 注入形状应为 codebuddyQuotaAccounts"
+        )
     }
 
     /// C293 / C307: macOS 侧栏收敛为 6 项并重排为基础配置 → 订阅服务 → 模型用量 → 模型计费 → 请求日志 → 系统维护.

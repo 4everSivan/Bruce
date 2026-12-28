@@ -141,6 +141,10 @@ public enum CredentialRotationMerge {
 
         case .googleOne:
             return nil
+
+        case .codebuddy:
+            // T66: 令牌不落盘、不续期、不写回.
+            return nil
         }
     }
 

@@ -503,6 +503,7 @@ final class SubscriptionService {
             codexHasConfiguredRecords: codexConfigured,
             claudeLocalAvailable: model.claudeLocalAvailable,
             grokLocalAvailable: model.grokLocalAvailable,
+            codebuddyLocalAvailable: model.codebuddyLocalAvailable,
             now: Date()
         )
         )
@@ -655,15 +656,18 @@ final class SubscriptionService {
         }
         defer { model.setBusySubscription(false, for: id) }
         do {
-            for account in id.credentialAccounts {
-                try credentialStore.deleteCredential(
-                    forAccount: account,
-                    intent: .userInitiated
-                )
+            if id != .codebuddy {
+                for account in id.credentialAccounts {
+                    try credentialStore.deleteCredential(
+                        forAccount: account,
+                        intent: .userInitiated
+                    )
+                }
+                // C255: 账号库删除失败同样必须 fail-closed，不得静默保留账号后移除配置。
+                let store = accountStore(for: id)
+                try store.removeAllAccounts()
             }
-            // C255: 账号库删除失败同样必须 fail-closed，不得静默保留账号后移除配置。
-            let store = accountStore(for: id)
-            try store.removeAllAccounts()
+            // T66: CodeBuddy 零配置跟随不持有 Bruce 凭据, 移除不触碰凭据文件也不写入空索引.
             model.setProviderAccountSummaries([], for: id)
         } catch {
             model.setSettingsError(
@@ -1111,6 +1115,14 @@ final class SubscriptionService {
         model.setGrokLocalAvailable(grokAvailable)
         model.setSubscriptionCredentialConfigured(
         credentialConfigured(.grok), for: .grok
+        )
+
+        // T66: CodeBuddy 只读本地凭据文件 (纯 Data 读取, 无子进程/钥匙串),
+        // 同步探测即可; 状态只保存枚举, 不携带令牌.
+        let codebuddyStatus = localProbe.codebuddyLocalCredentialStatus()
+        model.setCodebuddyLocalStatus(codebuddyStatus)
+        model.setSubscriptionCredentialConfigured(
+            credentialConfigured(.codebuddy), for: .codebuddy
         )
 
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in

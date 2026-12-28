@@ -173,6 +173,13 @@ package final class AppModel: ObservableObject {
     /// 本机是否存在 Grok CLI 登录态 (~/.grok/auth.json 含可用条目);
     /// 由 coordinator 显式刷新, 同时作为 grok provider 的 configured 语义.
     @Published package private(set) var grokLocalAvailable = false
+    /// T66: 本机 CodeBuddy CLI 登录态 (有效 / 待续期 / 已失效 / 未登录).
+    /// 只保存状态枚举, 不保存令牌内容; 由 refreshOfficialLocalAvailability 刷新.
+    @Published package private(set) var codebuddyLocalStatus: SubscriptionCredentialStatus = .missing
+    /// T66: 有效或待续期视为可用 (与 Claude refreshPending 口径一致).
+    package var codebuddyLocalAvailable: Bool {
+        codebuddyLocalStatus == .valid || codebuddyLocalStatus == .refreshPending
+    }
     /// T63: 当前本机 Antigravity 官方 CLI 确认的登录邮箱.
     @Published package private(set) var googleOneActiveEmail: String?
     /// T63: 发现的本机已登录但未被 Bruce 收录的 Google One AI 账号 (供设置中心 S2 虚线卡).
@@ -613,6 +620,10 @@ package final class AppModel: ObservableObject {
 
     package func setGrokLocalAvailable(_ available: Bool) {
         grokLocalAvailable = available
+    }
+
+    package func setCodebuddyLocalStatus(_ status: SubscriptionCredentialStatus) {
+        codebuddyLocalStatus = status
     }
 
     package func setGoogleOneLocalState(

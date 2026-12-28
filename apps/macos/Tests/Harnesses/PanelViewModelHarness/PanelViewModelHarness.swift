@@ -275,6 +275,7 @@ struct PanelViewModelHarness {
         try balanceSinksToBottom()
         try kimiDisabledBoosterExtraIsHidden()
         try ollamaMonthlyAndPaygSections()
+        try codebuddyCreditsWindowAndTouchDetail()
         try codexAccountsGroupIntoOneSection()
         try subscriptionIsNilWhenAllPlaceholders()
         try serviceErrorKeepsNoteAndDiagnoses()
@@ -356,7 +357,7 @@ struct PanelViewModelHarness {
         try timelineAxisAndViewportMatchSharedParityFixture()
         try timelineHoverPresentationContracts()
         try hourlyRedesignC3AndA1AggregationContracts()
-        print("PanelViewModel tests passed: 79")
+        print("PanelViewModel tests passed: 80")
     }
 
     // 措辞映射矩阵: windowMinutes 优先, 容差约 2%.
@@ -626,6 +627,142 @@ struct PanelViewModelHarness {
         try expect(paygSections.count == 1, "Ollama PAYG 段数量错误")
         try expect(paygSections[0].windows.isEmpty, "PAYG 不应有窗口")
         try expect(paygSections[0].balance?.amountText == "$ 12.50", "PAYG 余额文案错误: \(paygSections[0].balance?.amountText ?? "nil")")
+    }
+
+    // T66: CodeBuddy 单条「本周期积分」窗口 + credits 触碰明细; resetsAt 缺失/过期沿用通用文案;
+    // USD / CNY 既有货币窗口文案不变.
+    private static func codebuddyCreditsWindowAndTouchDetail() throws {
+        func makeCodebuddy(
+            resetsAt: JSONValue?,
+            amountDetail: JSONValue
+        ) -> AgentServiceItem {
+            makeService(
+                id: "codebuddy_codebuddy-cli",
+                name: "CodeBuddy",
+                status: "ok",
+                kind: "windows",
+                windows: [
+                    makeWindow(
+                        label: "本周期积分",
+                        usedPercent: 46,
+                        resetsAt: resetsAt,
+                        amountDetail: amountDetail
+                    ),
+                ],
+                app: "codebuddy",
+                plan: "体验版"
+            )
+        }
+        let creditsDetail: JSONValue = .object([
+            "usedAmount": .double(5678),
+            "remainingAmount": .double(6667),
+            "currency": .string("credits"),
+        ])
+        let service = makeCodebuddy(
+            resetsAt: .string("2026-08-10T14:00:00+00:00"),
+            amountDetail: creditsDetail
+        )
+        let sections = try subscriptionSections(services: [service])
+        try expect(sections.count == 1, "CodeBuddy 段数量错误: \(sections.count)")
+        let section = sections[0]
+        try expect(section.name == "CodeBuddy", "CodeBuddy 段名错误: \(section.name)")
+        try expect(section.plan == "体验版", "CodeBuddy 套餐名应透传: \(section.plan ?? "nil")")
+        try expect(
+            section.windows.map(\.label) == ["本周期积分"],
+            "CodeBuddy 窗口标签应保留「本周期积分」: \(section.windows.map(\.label))"
+        )
+        try expect(
+            section.windows[0].resetText == "11 天后",
+            "CodeBuddy 最早到期倒计时错误: \(section.windows[0].resetText)"
+        )
+        try expect(
+            section.windows[0].amountDetailText == "消耗 5,678.00 · 剩余 6,667.00",
+            "CodeBuddy 触碰明细应为千分位纯数字: \(section.windows[0].amountDetailText ?? "nil")"
+        )
+        try expect(
+            !section.windows[0].amountDetailText!.contains("credits")
+                && !section.windows[0].amountDetailText!.contains("¥")
+                && !section.windows[0].amountDetailText!.contains("$"),
+            "CodeBuddy 触碰明细不得带货币符号或 credits 前缀"
+        )
+
+        // resetsAt 缺失不显示倒计时
+        let noReset = try subscriptionSections(services: [
+            makeCodebuddy(resetsAt: nil, amountDetail: creditsDetail),
+        ])
+        try expect(noReset[0].windows[0].resetText == "", "缺失 resetsAt 不应显示倒计时")
+        // 过期窗口显示「刷新中」
+        let expired = try subscriptionSections(services: [
+            makeCodebuddy(
+                resetsAt: .string("2026-07-30T13:00:00+00:00"),
+                amountDetail: creditsDetail
+            ),
+        ])
+        try expect(expired[0].windows[0].resetText == "刷新中", "过期窗口应显示刷新中")
+
+        // 既有货币窗口文案不变 (USD / CNY)
+        let usd = makeService(
+            id: "ollama",
+            name: "Ollama",
+            kind: "windows",
+            windows: [
+                makeWindow(
+                    label: "每月窗口",
+                    usedPercent: 3.1,
+                    windowMinutes: 43200,
+                    amountDetail: .object([
+                        "usedAmount": .double(1.86),
+                        "remainingAmount": .double(58.14),
+                        "currency": .string("USD"),
+                    ])
+                ),
+            ]
+        )
+        let cny = makeService(
+            id: "other",
+            name: "Other",
+            kind: "windows",
+            windows: [
+                makeWindow(
+                    label: "每月窗口",
+                    usedPercent: 20,
+                    windowMinutes: 43200,
+                    amountDetail: .object([
+                        "usedAmount": .double(1.86),
+                        "remainingAmount": .double(58.14),
+                        "currency": .string("CNY"),
+                    ])
+                ),
+            ]
+        )
+        let currencySections = try subscriptionSections(services: [usd, cny])
+        try expect(
+            currencySections[0].windows[0].amountDetailText == "消耗 $1.86 · 剩余 $58.14",
+            "USD 触碰明细文案不应变化"
+        )
+        try expect(
+            currencySections[1].windows[0].amountDetailText == "消耗 ¥1.86 · 剩余 ¥58.14",
+            "CNY 触碰明细文案不应变化"
+        )
+
+        // 失败告警行沿用通用机制: auth 失败标题为人话「凭据失效」, detail 去前缀供 tooltip
+        let failed = makeService(
+            id: "codebuddy_codebuddy-cli",
+            name: "CodeBuddy",
+            status: "error",
+            kind: "windows",
+            windows: [],
+            app: "codebuddy",
+            note: "查询失败: CodeBuddy 登录态已失效，请在 CodeBuddy CLI 重新登录 (HTTP 401)",
+            failureKind: "auth"
+        )
+        let failedSections = try subscriptionSections(services: [failed])
+        let issue = failedSections[0].failureIssue
+        try expect(issue?.title == "凭据失效", "CodeBuddy auth 失败标题错误: \(issue?.title ?? "nil")")
+        try expect(
+            issue?.detail == "CodeBuddy 登录态已失效，请在 CodeBuddy CLI 重新登录 (HTTP 401)",
+            "CodeBuddy 失败原因应进入 tooltip/detail: \(issue?.detail ?? "nil")"
+        )
     }
 
     // app=="codex" 的多账号分组成一张卡内多个账号子卡.

@@ -125,7 +125,7 @@ enum SubscriptionProviderConfigCatalog {
         switch id {
         case .kimi, .deepseek, .volcengine, .zhipu, .stepfun, .jev, .cline, .opencodeGo, .ollama:
             return .apiKey
-        case .claude, .grok:
+        case .claude, .grok, .codebuddy:
             return .localCLI
         case .codex, .grokBot, .googleOne:
             return .oauthLogin
@@ -228,7 +228,7 @@ enum SubscriptionProviderConfigCatalog {
                 placeholder: "输入 Ollama API Key",
                 accessibilityLabel: "Ollama API Key"
             )]
-        case .claude, .grok, .codex, .grokBot, .googleOne:
+        case .claude, .grok, .codex, .grokBot, .googleOne, .codebuddy:
             return []
         }
     }
@@ -242,6 +242,7 @@ enum SubscriptionProviderConfigCatalog {
                     .trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
             }
         case .localCLI:
+            if id == .codebuddy { return false }
             return !draft.pasteText
                 .trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
         case .oauthLogin:
@@ -338,7 +339,7 @@ enum SubscriptionProviderConfigCatalog {
             coordinator.importClaudeFromPaste(draft.pasteText, completion: completion)
         case .grok:
             coordinator.importGrokFromPaste(draft.pasteText, completion: completion)
-        case .codex, .grokBot, .googleOne:
+        case .codex, .grokBot, .googleOne, .codebuddy:
             completion(false)
         }
     }
@@ -392,7 +393,7 @@ struct AddSubscriptionAccountSheet: View {
                 fields.fixedSize(horizontal: false, vertical: true)
                 ScrollView { fields }
             }
-            if kind == .apiKey || (kind == .localCLI && draft.editing) {
+            if kind == .apiKey || (kind == .localCLI && draft.editing && id != .codebuddy) {
                 HStack(spacing: 8) {
                     Spacer()
                     Button("取消", action: onClose)
@@ -439,7 +440,7 @@ struct AddSubscriptionAccountSheet: View {
         HStack(spacing: 9) {
             ProviderBrandBadge(providerID: id.rawValue, name: id.displayName, size: 20)
                 .accessibilityHidden(true)
-            Text("添加 \(id.displayName) 账号")
+            Text(id == .codebuddy ? "CodeBuddy 本机 CLI" : "添加 \(id.displayName) 账号")
                 .font(.system(size: 14, weight: .semibold))
                 .foregroundStyle(SettingsDemoTokens.text)
             Spacer()

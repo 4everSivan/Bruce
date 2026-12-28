@@ -601,7 +601,9 @@ struct CollectorRunnerHarness {
         credentials: InMemoryCredentialStore,
         codexInjector: (any CodexAccessTokenInjecting)? = nil,
         codexStore: CodexCredentialStore? = nil,
-        keychainAccessConfigured: Bool = true
+        keychainAccessConfigured: Bool = true,
+        homeURL: URL? = nil,
+        isolateHome: Bool = false
     ) throws -> (OnboardingRunInputProvider, URL) {
         let tempDir = FileManager.default.temporaryDirectory
             .appendingPathComponent(
@@ -611,6 +613,16 @@ struct CollectorRunnerHarness {
         try FileManager.default.createDirectory(
             at: tempDir, withIntermediateDirectories: true
         )
+        let resolvedHome = homeURL ?? (
+            isolateHome
+                ? tempDir.appendingPathComponent("isolated-home", isDirectory: true)
+                : FileManager.default.homeDirectoryForCurrentUser
+        )
+        if isolateHome {
+            try FileManager.default.createDirectory(
+                at: resolvedHome, withIntermediateDirectories: true
+            )
+        }
         let store = try OnboardingConfigurationStore(configDirectory: tempDir)
         let config = OnboardingConfiguration(
             consentVersion: consentVersion,
@@ -623,7 +635,8 @@ struct CollectorRunnerHarness {
                 configStore: store,
                 credentialStore: credentials,
                 codexTokenInjector: codexInjector,
-                codexStore: codexStore
+                codexStore: codexStore,
+                homeURL: resolvedHome
             ),
             tempDir
         )
@@ -896,7 +909,8 @@ struct CollectorRunnerHarness {
             providers: providers,
             credentials: credentials,
             codexInjector: injector,
-            codexStore: codexStore
+            codexStore: codexStore,
+            isolateHome: true
         )
         defer { try? FileManager.default.removeItem(at: tempDir) }
 

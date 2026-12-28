@@ -560,11 +560,13 @@ extension SettingsView {
                         .font(.system(size: 11.5, weight: .semibold))
                         .foregroundStyle(SettingsDemoTokens.text2)
                     Spacer()
-                    Button("＋ 添加账号") {
-                        openAddAccountSheet(for: id)
+                    if id != .codebuddy {
+                        Button("＋ 添加账号") {
+                            openAddAccountSheet(for: id)
+                        }
+                        .fluentButton(.plain)
+                        .disabled(busy)
                     }
-                    .fluentButton(.plain)
-                    .disabled(busy)
                 }
 
                 ScrollView {
@@ -591,6 +593,8 @@ extension SettingsView {
                         .disabled(busy)
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else if id == .codebuddy {
+                codebuddyEmptyState(busy: busy)
             } else {
                 VStack(spacing: 10) {
                     ZStack {
@@ -626,6 +630,55 @@ extension SettingsView {
         .onChange(of: id, initial: true) { _, selected in
             if selected == .codex { coordinator.refreshCodexAccountIndex() }
         }
+    }
+
+    /// T66: CodeBuddy 未登录 / 已失效空态 — 本机 CLI 引导 + 重新检测,
+    /// 不提供「＋ 添加账号」与任何凭据粘贴入口.
+    private func codebuddyEmptyState(busy: Bool) -> some View {
+        let presentation = SubscriptionSettingsPolicy.codebuddyLocalPresentation(
+            for: model.codebuddyLocalStatus
+        )
+        let emptyTitle = presentation.emptyTitle.isEmpty
+            ? "未检测到本机 CodeBuddy 登录态"
+            : presentation.emptyTitle
+        let emptyGuidance = presentation.emptyGuidance.isEmpty
+            ? "在终端登录 CodeBuddy CLI"
+            : presentation.emptyGuidance
+        return VStack(spacing: 6) {
+            ZStack {
+                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                    .fill(SettingsDemoTokens.window)
+                    .frame(width: 44, height: 44)
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 12, style: .continuous)
+                            .strokeBorder(
+                                SettingsDemoTokens.borderStrong,
+                                style: StrokeStyle(lineWidth: 1.2, dash: [4, 3])
+                            )
+                    )
+                Image(systemName: "desktopcomputer")
+                    .font(.system(size: 18, weight: .regular))
+                    .foregroundStyle(SettingsDemoTokens.text3)
+            }
+            .accessibilityHidden(true)
+            .padding(.bottom, 4)
+
+            Text(emptyTitle)
+                .font(.system(size: 13.5, weight: .semibold))
+                .foregroundStyle(SettingsDemoTokens.text)
+
+            Text(emptyGuidance)
+                .font(.system(size: 11.5))
+                .foregroundStyle(SettingsDemoTokens.text2)
+
+            Button("重新检测") {
+                coordinator.refreshOfficialLocalAvailability()
+            }
+            .fluentButton(.primary)
+            .disabled(busy)
+            .padding(.top, 4)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
     // MARK: 顶栏 A3-a 出口路线胶囊 + 轻量弹层菜单
@@ -856,15 +909,32 @@ extension SettingsView {
             accountDisplayName: account.displayName,
             totalAccountCount: totalCount
         )
-        let digest = account.authorizationState == .connected
+        let codebuddyPresentation = provider == .codebuddy
+            ? SubscriptionSettingsPolicy.codebuddyLocalPresentation(for: model.codebuddyLocalStatus)
+            : nil
+        let allowsDigest = account.authorizationState == .connected
+            || (codebuddyPresentation?.hasAccountRow == true)
+        let rawDigest = allowsDigest
             ? model.subscriptionQuotaDigest(
                 for: provider,
                 accountDisplayName: account.displayName,
                 totalAccountCount: totalCount
             )
             : nil
+        let digest: AccountQuotaDigest? = {
+            guard let rawDigest else { return nil }
+            if codebuddyPresentation?.forcesSnapshot == true, !rawDigest.isStaleSnapshot {
+                return AccountQuotaDigest(
+                    windows: rawDigest.windows,
+                    balanceText: rawDigest.balanceText,
+                    isStaleSnapshot: true
+                )
+            }
+            return rawDigest
+        }()
         let poolRows = digest?.poolRows ?? []
-        let healthy = account.authorizationState == .connected && !account.storageBlocked
+        let healthy = codebuddyPresentation?.accountIsConnected
+            ?? (account.authorizationState == .connected && !account.storageBlocked)
         let statusText = accountStatusNote(provider: provider, account: account)
         let isActiveGoogleOne = provider == .googleOne
             && coordinator.isGoogleOneActiveAccount(accountID: account.accountID)
@@ -1158,6 +1228,11 @@ extension SettingsView {
         provider: SubscriptionProviderID,
         account: ProviderConfigAccountItem
     ) -> String {
+        if provider == .codebuddy {
+            return SubscriptionSettingsPolicy.codebuddyLocalPresentation(
+                for: model.codebuddyLocalStatus
+            ).accountStatusText
+        }
         switch account.authorizationState {
         case .connected:
             if account.storageBlocked {
@@ -1180,6 +1255,26 @@ extension SettingsView {
     // MARK: - 账号与出口数据汇总 Helper
 
     func accountItems(for id: SubscriptionProviderID) -> [ProviderConfigAccountItem] {
+        if id == .codebuddy {
+            let presentation = SubscriptionSettingsPolicy.codebuddyLocalPresentation(
+                for: model.codebuddyLocalStatus
+            )
+            guard presentation.hasAccountRow,
+                  model.subscriptionCredentialConfigured[id] ?? false else {
+                return []
+            }
+            return [
+                ProviderConfigAccountItem(
+                    accountID: "codebuddy-local-cli",
+                    displayName: "本机 CLI",
+                    authorizationState: presentation.accountIsConnected
+                        ? .connected
+                        : .needsReauthorization,
+                    storageBlocked: false,
+                    isVirtualLocalCLI: true
+                )
+            ]
+        }
         if id == .codex {
             return model.codexAccountStatuses.map { status in
                 let state: ProviderAccountAuthorizationState

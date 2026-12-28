@@ -863,6 +863,20 @@ package final class OnboardingRunInputProvider: CollectorRunInputProviding {
                 if !accounts.isEmpty {
                     credentials["googleOneQuotaAccounts"] = .object(accounts)
                 }
+
+            case .codebuddyQuotaAccounts:
+                // T66 (design/02 规则 23): 每轮现读本机 CodeBuddy CLI 凭据文件,
+                // 固定账号键 codebuddy-cli; 只注入规则 23 字段, 令牌不落盘.
+                let probe = CodeBuddyLocalCredentialProbe.injectableCredential(
+                    homeURL: homeURL,
+                    now: nowProvider()
+                )
+                guard let credential = probe.credential else { continue }
+                credentials["codebuddyQuotaAccounts"] = .object([
+                    CodeBuddyLocalCredentialProbe.accountKey: .object(
+                        credential.bridgeCredentialFields
+                    ),
+                ])
             }
         }
 
