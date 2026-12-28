@@ -10,25 +10,30 @@
   "is_hotfix": false,
   "handoff": {
     "tested": {
-      "snapshot": "6c976823abbf33d18acc85d4973677a781c1f1bdea9d5324be5c6800ffb3d96d",
-      "run_id": "local-20261227-230611",
-      "checks": "11cdeae2b7283caf138e68de24b4f362f2208cfc72cb0ae51aa9558066870029",
-      "head": "cdef94d2dda61c3193184134832bcdcd8e51516d"
+      "snapshot": "81525c1938c20b403580be1ff4bcf1d6dfdadeebe41dbb79576f7418d11d3f19",
+      "run_id": "local-20261228-013320",
+      "checks": "bf46efaa930880e4775ec973999a2900bb4b2fea440cecc7736acb754f69b275",
+      "head": "562ad7003b5c47ace149c85cde6b53280f1e1700"
     },
-    "next_action": "用户明确指令「先合并到本地主分支，但是不验收卡片」：保持 C309 为 in_progress、不记录 user_quote/signoff；代码以普通 merge 合入本地 main 并在合并结果通过 verify-local.sh Exit 0 后待用户后续决定验收",
+    "next_action": "C309 滚轮路由与极细滚动条返工已完成并全量验证通过（实现提交 562ad700），等待用户决定是否合入本地 main / 安装预览及后续人工验收（用户此前指示暂不验收）",
     "blockers": [],
     "unverified": [
-      "卡片未经人工验收（按用户指示暂不验收）；未在用户正在运行的 Bruce.app 设置窗口内点击切换选中项与周期"
+      "未在用户正在运行的 Bruce.app 设置窗口中用物理鼠标/触控板实测滚轮手感与滚动条悬停淡入（已在沙箱内用真实 AppKit NSWindow + 真实 NSScrollView + 本地监听链路 NSEvent 完成行为验证）；本轮调整尚未合入本地 main"
     ],
-    "ruled_out": [],
+    "ruled_out": [
+      "SwiftUI .scrollIndicators(.hidden) 即可压制原生滚动条 — 已在 AppKit 层实测 SwiftUI 内嵌 ScrollView 需桥接强制 scrollerStyle=.overlay + hasVerticalScroller=false 才可靠零占位压制"
+    ],
     "pending_decisions": [
-      "用户何时进行人工验收（verified）；后续验收通过后关闭与重验安排"
+      "是否将本轮返工合入本地 main；是否打包安装预览供真机滚轮确认；C309 卡片仍按用户此前指示保持未验收"
     ],
     "checkpoint": {
       "branch": "refactor/C309-agent-master-detail",
-      "head": "cdef94d2dda61c3193184134832bcdcd8e51516d",
-      "snapshot": "6c976823abbf33d18acc85d4973677a781c1f1bdea9d5324be5c6800ffb3d96d"
-    }
+      "head": "562ad7003b5c47ace149c85cde6b53280f1e1700",
+      "snapshot": "81525c1938c20b403580be1ff4bcf1d6dfdadeebe41dbb79576f7418d11d3f19"
+    },
+    "retired_run_ids": [
+      "local-20261227-230611"
+    ]
   },
   "target": {
     "module": "macOS 设置中心「模型用量」Agent 表现卡片（AgentComparisonMatrixCard）",
@@ -74,19 +79,25 @@
       "before": "@State expandedAgentIDs: Set<String> 多行独立开合；无默认选中项",
       "after": "@State selectedAgentID: String? 单选，计算属性 selectedAgent 回退为 agents.first（nil 或当前周期列表不含该 ID 时自动选中第一名，切换时间范围不留空白右栏）；agents.isEmpty 时保留「暂无活跃 Agent 消耗数据」居中空态",
       "impact": "跨周期切换选中项平滑回退；空态文案与 website 规格引用保持一致"
+    },
+    {
+      "scope": "左栏滚轮路由与极细悬浮滚动条返工（用户反馈）",
+      "before": "左栏使用 SwiftUI ScrollView(.scrollIndicators(.hidden))：在 macOS 26 或外接鼠标下原生 legacy 粗滚动条未被完全压制；且左栏内容未溢出（或悬停在右详情板/滚至边界）时滚轮事件冒泡到外层设置页 NSScrollView，出现整页滚动而非 Agent 列表滚动与粗滚动条问题",
+      "after": "将排行卡原有的极细滚动条三件套抽取为共享 SlimOverlayScrollSupport（内部访问级别，排行卡与 Agent 表现卡共用，删除排行卡私有重复类）；左栏桥接强制 scrollerStyle=.overlay 并关闭 hasVerticalScroller/HorizontalScroller（0pt 占位），叠加 3.5pt 极细滑块（默认隐藏、悬停或拖拽淡入、可拖拽滚动、零布局宽度占用）。新增本地 .scrollWheel 监听（onAppear 安装/onDisappear 移除，弱引用控制器避免值副本过期）：悬停卡片、非修饰键、纵向分量不小于横向且 controller.metrics.isScrollable 为 true 时调用 controller.forwardScrollWheel 将事件交左栏 NSScrollView.scrollWheel 原生处理并返回 nil 吞掉原事件；其余情况放行原事件",
+      "impact": "AgentComparisonMatrixCard.swift 与 CanonicalModelAnalyticsCard.swift（改引用共享类型，原排行卡细滚动条外观与行为不变）；新增 Settings/SlimOverlayScrollSupport.swift（SwiftPM 目录自动纳入编译，无需改 Package.swift）；NativeLifecycleHarness.swift 中 C290 原生条两条断言随抽取迁移到共享文件并补桥接引用断言（守卫强度不变）"
     }
   ],
   "design": {
     "modified": true,
     "rule_diff": {
       "before": "design/06 §2.1 第 4 条规定「横向对比各 Agent 的总 Token、费用、请求次数与 输入/输出/缓存 堆叠比例；联动下钻单 Agent 的模型消耗比与 Top 3 代码仓工程消耗（projects 字段）」；§4.3.3 写「Agent 表现行首 20→18pt、展开后主要消耗模型 chip 12→18pt」，行内展开 chip 下钻。",
-      "after": "design/06 §2.1 第 4 条修订为 macOS「Agent 表现」采用固定高度左主列表 + 右常驻详情板主从布局（左行 Token 与份额条对比，右栏集中呈现所选 Agent 总量/费用/占比、输入输出缓存构成条与图例色块值、Top 3 模型配比与今日 Top 工程，去除计数胶囊、ok 状态胶囊、note 副标题、emoji 小标题与 chip 壳；history 显示无边框「历史」，数据跳过告警收进琥珀点 tooltip）；§4.3.3 将「展开后主要消耗模型 chip」表述更新为「详情板模型行品牌徽章 18pt」。Windows 端维持原口径。"
+      "after": "design/06 §2.1 第 4 条修订为 macOS「Agent 表现」采用固定高度左主列表 + 右常驻详情板主从布局（左行 Token 与份额条对比，右栏集中呈现所选 Agent 总量/费用/占比、输入输出缓存构成条与图例色块值、Top 3 模型配比与今日 Top 工程，去除计数胶囊、ok 状态胶囊、note 副标题、emoji 小标题与 chip 壳；history 显示无边框「历史」，数据跳过告警收进琥珀点 tooltip）；§4.3.3 将「展开后主要消耗模型 chip」表述更新为「详情板模型行品牌徽章 18pt」。Windows 端维持原口径。 左栏滚动补充：原生 scroller 永久关闭（0pt 占位），复用共享 SlimOverlayScrollSupport 的 3.5pt 极细滑块（默认隐藏、悬停/拖拽淡入）；悬停卡片且左栏可滚动时纵向滚轮原生驱动左栏 NSScrollView 并吞掉事件不滚动整页，左栏不可滚动时放行页面滚动。"
     }
   },
-  "regression_test": "tests/unit/u_settings_copy.test.mjs 新增 UT-settings_copy-008：读取 AgentComparisonMatrixCard.swift 与 AgentUsageWorkbenchView.swift，断言主从双栏固定高度（railSelected、selectedAgentID、左栏 232pt、18pt 徽章 configurationSize/frameless）存在，且已退役的「个活跃」卡头胶囊、status 灰胶囊、note 行、80pt stackedProportionBar、「今日 Top 工程:」「主要消耗模型:」emoji 标题、FlowLayout、chevron.down.circle 均不存在，同时保留「历史」「暂无活跃 Agent 消耗数据」文案与 AgentUsageWorkbenchView 未改挂载签名",
+  "regression_test": "tests/unit/u_settings_copy.test.mjs 新增 UT-settings_copy-008：读取 AgentComparisonMatrixCard.swift 与 AgentUsageWorkbenchView.swift，断言主从双栏固定高度（railSelected、selectedAgentID、左栏 232pt、18pt 徽章 configurationSize/frameless）存在，且已退役的「个活跃」卡头胶囊、status 灰胶囊、note 行、80pt stackedProportionBar、「今日 Top 工程:」「主要消耗模型:」emoji 标题、FlowLayout、chevron.down.circle 均不存在，同时保留「历史」「暂无活跃 Agent 消耗数据」文案与 AgentUsageWorkbenchView 未改挂载签名；新增 UT-settings_copy-009 锁定共享桥接原生 scroller 关闭、3.5pt 极细滑块显隐、原生滚轮转发、两卡共用无私有重复类与本地监听生命周期清理",
   "verification": {
     "result": true,
-    "run_id": "local-20261227-230611",
+    "run_id": "local-20261228-013320",
     "user_quote": "",
     "signoff": "",
     "signoff_run_id": "",
@@ -95,30 +106,30 @@
         "item": "全量测试",
         "true_if": "zsh scripts/verify-local.sh 返回 Exit 0（Rust fmt/test/clippy、fixture 检查、Swift 构建与全部 XCTest、Node 契约测试含新增 UT-settings_copy-008 全绿）",
         "false_if": "任一环节失败、退出码非 0 或缺少本卡新增回归测试",
-        "evidence": "zsh scripts/verify-local.sh（环境 PATH 临时前置本机已有 ripgrep 16.0.0 目录，因系统 PATH 未装 rg）在 C309 worktree 实测 Exit 0（日志 local/verify-C309.log）：Python 资产门禁、fixture、Rust fmt/test/clippy、policy-ffi 构建、Swift 构建与全部 Harness XCTest、46 项 Node 契约测试全部通过（含新增 UT-settings_copy-008）。",
-        "result": true
+        "evidence": "返工后在 C309 worktree 执行 zsh scripts/verify-local.sh（PATH 临时前置本机已有 ripgrep 目录）Exit 0（日志 local/verify-C309-r3.log）：Rust fmt/test/clippy、Swift 全量 XCTest（含随共享抽取更新两条原生条断言指向 SlimOverlayScrollSupport.swift 的 NativeLifecycleHarness，初次跑 r2 因旧断言路径 Exit 1 已修复后 r3 全绿）与全部 Node 契约测试（含 UT-settings_copy-008、新增 UT-settings_copy-009）全绿。首次 r2 失败已如实记录根因并修复。",
+        "result": null
       },
       {
         "item": "Agent 表现主从详情版式与去噪契约",
         "rule": "design/06 §2.1 第 4 条",
-        "true_if": "卡片为左 232pt 主选择列表 + 右常驻详情板的固定高度双栏，使用 railSelected 选中浅底且无左竖线、徽章统一 18pt frameless；卡内不再出现 N 个活跃胶囊、ok 状态胶囊、note 副标题、80pt 自归一彩条、蓝色圆按钮、emoji 下钻标题与 FlowLayout chip 壳；history 保留无边框「历史」小字，数据丢失告警以琥珀点 + tooltip 呈现",
-        "false_if": "残留任一已清理标签/胶囊/chip 标题，退回行内手风琴下钻，或徽章偏离 18pt 无框规格",
-        "evidence": "UT-settings_copy-008 通过，且离屏 NSHostingView 真实渲染 AgentComparisonMatrixCard（1640×706px @2x）目检确认：左 232pt 主选择列表 + 右常驻详情板，bodyHeight 固定 252pt（整卡 313pt），railSelected 圆角选中浅底无左竖线，Agent/模型徽章均为 18pt frameless；代码中无卡头计数胶囊、ok 状态胶囊、note 副标题 Text、stackedProportionBar、蓝圆按钮、emoji 下钻标题与 FlowLayout chip；history 显示无边框「历史」小字且徽章去色淡化，数据跳过 note 显示琥珀圆点并通过 tooltip 展示原文。",
-        "result": true
+        "true_if": "卡片为左 232pt 主选择列表 + 右常驻详情板的固定高度双栏，使用 railSelected 选中浅底且无左竖线、徽章统一 18pt frameless；卡内不再出现 N 个活跃胶囊、ok 状态胶囊、note 副标题、80pt 自归一彩条、蓝色圆按钮、emoji 下钻标题与 FlowLayout chip 壳；history 保留无边框「历史」小字，数据丢失告警以琥珀点 + tooltip 呈现；左栏桥接强制 overlay 并关闭原生 hasVerticalScroller（0pt 占位），悬浮滑块宽 3.5pt、默认隐藏且悬停/拖拽淡入",
+        "false_if": "残留任一已清理标签/胶囊/chip 标题，退回行内手风琴下钻，或徽章偏离 18pt 无框规格、可见原生粗滚动条或滑块默认常显",
+        "evidence": "UT-settings_copy-009 与 NativeLifecycleHarness 源码守卫确认：左栏挂载共享 SlimOverlayScrollBridge（SlimOverlayScrollSupport.swift 强制 scrollerStyle=.overlay 且 hasVerticalScroller=false，0pt 占位）与 SlimOverlayScrollbar（3.5pt 极细胶囊滑块 + 12pt 隐形槽，默认 opacity 0、仅悬停/拖拽淡入、motionSuppressed 生效）；排行卡私有 SlimRanking* 类已删除改共用共享实现。AppKit 运行时探针实测内层 NSScrollView 的 hasVerticalScroller=false 且 scrollerStyle=.overlay（rawValue 1）。",
+        "result": null
       },
       {
         "item": "选中切换与数据边界行为",
-        "true_if": "默认选中当前列表首个 Agent，当前选中 ID 在周期切换后不在列表时回退首个；点击左行只切换右栏详情而不改变卡片整体高度；costUsd 为 nil 时费用显示 —；工程区仅在 topProjects 非空（今日范围）时渲染；agents 为空时保留「暂无活跃 Agent 消耗数据」空态",
-        "false_if": "切换周期后右栏空白、点击导致外卡高度伸缩、非今日冒用工程或费用缺失渲染异常",
-        "evidence": "selectedAgent 在 selectedAgentID 为 nil 或不匹配当前列表时回退 agents.first，点击左行仅修改 selectedAgentID，卡片固定 bodyHeight 252pt 不伸缩（4 张不同列表长度/选中项离屏渲染卡片高度均为 313.0pt）；costUsd 为 nil 时费用显示「—」（history 样本渲染实测显示「—」）；工程区由 !projects.isEmpty 门控且 WorkbenchAnalytics 非今日恒传空数组（C309 未改数据层）；agents.isEmpty 保留「暂无活跃 Agent 消耗数据」空态。",
-        "result": true
+        "true_if": "默认选中当前列表首个 Agent，当前选中 ID 在周期切换后不在列表时回退首个；点击左行只切换右栏详情而不改变卡片整体高度；costUsd 为 nil 时费用显示 —；工程区仅在 topProjects 非空（今日范围）时渲染；agents 为空时保留「暂无活跃 Agent 消耗数据」空态；悬停卡片且左列表可滚动时纵向滚轮只滚动 Agent 左列表、不滚动外层设置页，左列表无需滚动时不拦截页面滚动，监听在视图消失时移除",
+        "false_if": "切换周期后右栏空白、点击导致外卡高度伸缩、非今日冒用工程或费用缺失渲染异常、滚轮仍带动外层页面同时滚动或拦截全部页面滚动/监听器泄漏",
+        "evidence": "真实 AppKit 运行时行为测试（将真实 AgentComparisonMatrixCard 放进外层 SwiftUI ScrollView 的真实 NSWindow，构造带真实 windowNumber 的 .scrollWheel NSEvent 经 NSApp.sendEvent 触发本地监听器）：场景 A 悬停卡片+8 个 Agent（内层溢出可滚）连发 3 次滚轮，innerDelta=+150.0pt、outerDelta=0.0pt（只滚左列表，外层不动）；场景 B 悬停卡片+3 个 Agent（列表装得下）innerDelta=0、outerDelta=+150.0pt（不拦截，页面正常滚）；场景 C 悬停在卡片外 innerDelta=0、outerDelta=+150.0pt（不拦截）。累计位移恰为 3×50pt 无重复消费，关窗后监听器随 onDisappear 移除。代码层 selectedAgent 回退 agents.first、costUsd nil 显示「—」、projects 仅非空渲染、固定 bodyHeight 252pt 均保持并通过 UT-008。",
+        "result": null
       },
       {
         "item": "相邻功能与真机构建/视觉复核",
         "true_if": "时间范围切换、KPI 磁贴、时序趋势与模型用量排行双栏、Token 构成四象限与底部探针行为与布局未变；build-test-app.sh 打包 macOS App 成功，设置「模型用量」页深浅色下主从分栏对齐与文字截断无异常",
         "false_if": "相邻模块布局或行为异常、App 打包失败，或真机下出现明显错位/挤压",
-        "evidence": "相邻模块文件零改动（git diff 仅 AgentComparisonMatrixCard.swift 等本卡 4 文件，AgentUsageWorkbenchView 挂载签名不变）；zsh scripts/build-test-app.sh（未加 --install，未覆盖 /Applications/Bruce.app）打包 local/dist/Bruce.app 成功 Exit 0，Collector install/upgrade/rollback/cache smoke 全过（日志 local/build-test-C309.log）；离屏真实 SwiftUI 渲染深/浅/680pt 窄窗/历史态及 4 工程 2×2 边界目检均无错位、无挤压、长模型名与 UUID 工程名中间截断正常。运行中真机点击复核待用户确认。",
-        "result": true
+        "evidence": "本轮改动只涉及 AgentComparisonMatrixCard.swift、新增共享 SlimOverlayScrollSupport.swift、CanonicalModelAnalyticsCard.swift 抽取引用共享类型（其 C290 守卫验证原细滚动条行为不变）与对应测试/文档；KPI、时序趋势、Token 构成、探针与时间范围切换文件零改动。zsh scripts/build-test-app.sh（未加 --install）打包 local/dist/Bruce.app 成功 Exit 0（日志 local/build-test-C309-r2.log）。上一轮深/浅/窄窗原生离屏渲染高度仍恒为 313pt（本轮 bodyHeight 未变，滚动条为 overlay 零占位）。用户真机外接鼠标/触控板在运行中 Bruce.app 的滚动手感仍待用户确认。",
+        "result": null
       }
     ]
   },
