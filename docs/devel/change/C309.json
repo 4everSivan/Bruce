@@ -1,0 +1,140 @@
+{
+  "$schema": "adflow-change-card-v1",
+  "id": "C309",
+  "title": "macOS 模型用量 Agent 表现改为主从详情双栏布局",
+  "version": "0.21.0",
+  "created": "2026-12-27",
+  "type": "Enhancement",
+  "status": "in_progress",
+  "branch": "refactor/C309-agent-master-detail",
+  "is_hotfix": false,
+  "handoff": {
+    "tested": {
+      "snapshot": "6c976823abbf33d18acc85d4973677a781c1f1bdea9d5324be5c6800ffb3d96d",
+      "run_id": "local-20261227-230611",
+      "checks": "11cdeae2b7283caf138e68de24b4f362f2208cfc72cb0ae51aa9558066870029",
+      "head": "cdef94d2dda61c3193184134832bcdcd8e51516d"
+    },
+    "next_action": "用户明确指令「先合并到本地主分支，但是不验收卡片」：保持 C309 为 in_progress、不记录 user_quote/signoff；代码以普通 merge 合入本地 main 并在合并结果通过 verify-local.sh Exit 0 后待用户后续决定验收",
+    "blockers": [],
+    "unverified": [
+      "卡片未经人工验收（按用户指示暂不验收）；未在用户正在运行的 Bruce.app 设置窗口内点击切换选中项与周期"
+    ],
+    "ruled_out": [],
+    "pending_decisions": [
+      "用户何时进行人工验收（verified）；后续验收通过后关闭与重验安排"
+    ],
+    "checkpoint": {
+      "branch": "refactor/C309-agent-master-detail",
+      "head": "cdef94d2dda61c3193184134832bcdcd8e51516d",
+      "snapshot": "6c976823abbf33d18acc85d4973677a781c1f1bdea9d5324be5c6800ffb3d96d"
+    }
+  },
+  "target": {
+    "module": "macOS 设置中心「模型用量」Agent 表现卡片（AgentComparisonMatrixCard）",
+    "design_doc": "docs/devel/design/06-Agent用量分析与Token统计工作台.md",
+    "design_topic": "AgentAnalytics",
+    "design_version": {
+      "commit": "3322c8d3a7b029beb7b4f5320623e2abc5f33486",
+      "date": "2026-12-25"
+    }
+  },
+  "implements": [
+    "design/06 §2.1 第 4 条（多 Agent 对比与下钻）",
+    "design/06 §4.3.3 徽章与图例规格"
+  ],
+  "why": "现有「Agent 表现」堆叠每行圆角卡，卡头重复「N 个活跃」胶囊（上方 KPI 磁贴已有）、行内直出灰色 ok 状态胶囊与混杂 note（如「本机会话聚合」「额度见下方…」，真实数据跳过告警反被淹没），右侧 80pt 各自归一化的彩条把 5.51B 与 168M 画成同长且无图例，绿费用与蓝色圆钮争抢视线，下钻依赖 emoji 标题与 chip 胶囊盒且手风琴展开撑动下方内容；用户在 HTML 原型对比 A/B/C/D 后明确选定方案 C 主从详情双栏布局。",
+  "not_doing": [
+    "不改 Rust Collector 与 AnalyticsAgentCardItem / WorkbenchAnalytics 数据口径（topProjects 仍仅今日范围非空、模型 Top 3、inputTokens 含缓存写入）",
+    "不改模型用量页顶部时间范围与导出工具条、KPI 磁贴、时序趋势与模型用量排行 L1 双栏、Token 构成四象限与底部探针条",
+    "不改 Windows 端设置页（继续保留原结构与双端对拍口径）",
+    "设置窗口保持 Fluent 主题与 18pt 无框品牌徽章规格（followsTheme=false, frameless=true），不引入看板 Nothing 主题或 Doto 字体"
+  ],
+  "changes": [
+    {
+      "scope": "整体版式：左主列表 + 右常驻详情板",
+      "before": "FluentCard 内纵向 VStack 堆叠每行圆角灰底卡（间距 8），点击 chevron 手风琴就地展开工程与模型标签云，展开后外卡与下方卡片整体下移",
+      "after": "卡头仅保留「Agent 表现」标题（无右侧胶囊）；下方为固定高度（252pt）双栏：左栏 232pt 主选择列表（可内部滚动、隐藏原生粗滚动条），右栏常驻展示当前选中 Agent 详情；整卡高度不随选中或点击改变，彻底消除手风琴伸缩",
+      "impact": "仅 AgentComparisonMatrixCard.swift；AgentUsageWorkbenchView 调用签名 AgentComparisonMatrixCard(agents:) 不变"
+    },
+    {
+      "scope": "主列表行去噪与异常状态",
+      "before": "行首 18pt 徽章 + 名称旁 status 灰胶囊（ok/历史）+ note 副标题，右侧 80×5 蓝紫绿自归一彩条 + Token/绿费用/百分比 + 蓝色圆 chevron 按钮",
+      "after": "左行仅含 18pt 无框徽章 + 名称 + 等宽 Token 总量，第二行缩进对齐名称的 3pt 系列色份额条 + 小占比数字；选中行用 railSelected 圆角浅底（无左竖线，C288）；删除 ok 胶囊、note 副标题、80pt 彩条、圆按钮与展开箭头。history 以徽章变淡 + 名称次级色 + 无边框 10pt「历史」小字呈现（保留 T26 文案契约）；note 含跳过/损坏/未记录时仅显示 5pt 琥珀圆点并在 hover tooltip 给出原文",
+      "impact": "active 行零状态标签；T26「历史」文案保留但去掉胶囊底；AgentBrandBadge 18pt configurationSize + frameless 不变"
+    },
+    {
+      "scope": "右详情板自解释指标、模型与工程布局",
+      "before": "展开后在灰底盒内以「📁 今日 Top 工程:」「⚡️ 主要消耗模型:」90pt 标签列 + FlowLayout chip 展示名称与括号内数值",
+      "after": "右栏顶部基线对齐三个等宽数字（大号 Token、$费用（nil 显示 —）、占比 %，均不带文字标签）→ 全宽 6pt 输入/输出/缓存分段条（沿用 4C9CFF/A855F7/10B981）→ 3 组「6pt 色块 + 紧凑数值」图例值（.help 提供中文名）→ 1pt 分隔线 → Top 3 模型行（18pt 厂商徽章 + 模型名 + 份额细条 + % + Token，无小标题）；topProjects 非空（仅今日范围）时再以 1pt 分隔线隔出双列等宽工程名+Token 网格（无 emoji、无 chip 壳，长工程名中间截断）",
+      "impact": "下钻信息密度提高且无需文字小标题；颜色语义与上方 TimelineChartCard 按 Token 类型模式一致"
+    },
+    {
+      "scope": "选中状态回退与空态",
+      "before": "@State expandedAgentIDs: Set<String> 多行独立开合；无默认选中项",
+      "after": "@State selectedAgentID: String? 单选，计算属性 selectedAgent 回退为 agents.first（nil 或当前周期列表不含该 ID 时自动选中第一名，切换时间范围不留空白右栏）；agents.isEmpty 时保留「暂无活跃 Agent 消耗数据」居中空态",
+      "impact": "跨周期切换选中项平滑回退；空态文案与 website 规格引用保持一致"
+    }
+  ],
+  "design": {
+    "modified": true,
+    "rule_diff": {
+      "before": "design/06 §2.1 第 4 条规定「横向对比各 Agent 的总 Token、费用、请求次数与 输入/输出/缓存 堆叠比例；联动下钻单 Agent 的模型消耗比与 Top 3 代码仓工程消耗（projects 字段）」；§4.3.3 写「Agent 表现行首 20→18pt、展开后主要消耗模型 chip 12→18pt」，行内展开 chip 下钻。",
+      "after": "design/06 §2.1 第 4 条修订为 macOS「Agent 表现」采用固定高度左主列表 + 右常驻详情板主从布局（左行 Token 与份额条对比，右栏集中呈现所选 Agent 总量/费用/占比、输入输出缓存构成条与图例色块值、Top 3 模型配比与今日 Top 工程，去除计数胶囊、ok 状态胶囊、note 副标题、emoji 小标题与 chip 壳；history 显示无边框「历史」，数据跳过告警收进琥珀点 tooltip）；§4.3.3 将「展开后主要消耗模型 chip」表述更新为「详情板模型行品牌徽章 18pt」。Windows 端维持原口径。"
+    }
+  },
+  "regression_test": "tests/unit/u_settings_copy.test.mjs 新增 UT-settings_copy-008：读取 AgentComparisonMatrixCard.swift 与 AgentUsageWorkbenchView.swift，断言主从双栏固定高度（railSelected、selectedAgentID、左栏 232pt、18pt 徽章 configurationSize/frameless）存在，且已退役的「个活跃」卡头胶囊、status 灰胶囊、note 行、80pt stackedProportionBar、「今日 Top 工程:」「主要消耗模型:」emoji 标题、FlowLayout、chevron.down.circle 均不存在，同时保留「历史」「暂无活跃 Agent 消耗数据」文案与 AgentUsageWorkbenchView 未改挂载签名",
+  "verification": {
+    "result": true,
+    "run_id": "local-20261227-230611",
+    "user_quote": "",
+    "signoff": "",
+    "signoff_run_id": "",
+    "checks": [
+      {
+        "item": "全量测试",
+        "true_if": "zsh scripts/verify-local.sh 返回 Exit 0（Rust fmt/test/clippy、fixture 检查、Swift 构建与全部 XCTest、Node 契约测试含新增 UT-settings_copy-008 全绿）",
+        "false_if": "任一环节失败、退出码非 0 或缺少本卡新增回归测试",
+        "evidence": "zsh scripts/verify-local.sh（环境 PATH 临时前置本机已有 ripgrep 16.0.0 目录，因系统 PATH 未装 rg）在 C309 worktree 实测 Exit 0（日志 local/verify-C309.log）：Python 资产门禁、fixture、Rust fmt/test/clippy、policy-ffi 构建、Swift 构建与全部 Harness XCTest、46 项 Node 契约测试全部通过（含新增 UT-settings_copy-008）。",
+        "result": true
+      },
+      {
+        "item": "Agent 表现主从详情版式与去噪契约",
+        "rule": "design/06 §2.1 第 4 条",
+        "true_if": "卡片为左 232pt 主选择列表 + 右常驻详情板的固定高度双栏，使用 railSelected 选中浅底且无左竖线、徽章统一 18pt frameless；卡内不再出现 N 个活跃胶囊、ok 状态胶囊、note 副标题、80pt 自归一彩条、蓝色圆按钮、emoji 下钻标题与 FlowLayout chip 壳；history 保留无边框「历史」小字，数据丢失告警以琥珀点 + tooltip 呈现",
+        "false_if": "残留任一已清理标签/胶囊/chip 标题，退回行内手风琴下钻，或徽章偏离 18pt 无框规格",
+        "evidence": "UT-settings_copy-008 通过，且离屏 NSHostingView 真实渲染 AgentComparisonMatrixCard（1640×706px @2x）目检确认：左 232pt 主选择列表 + 右常驻详情板，bodyHeight 固定 252pt（整卡 313pt），railSelected 圆角选中浅底无左竖线，Agent/模型徽章均为 18pt frameless；代码中无卡头计数胶囊、ok 状态胶囊、note 副标题 Text、stackedProportionBar、蓝圆按钮、emoji 下钻标题与 FlowLayout chip；history 显示无边框「历史」小字且徽章去色淡化，数据跳过 note 显示琥珀圆点并通过 tooltip 展示原文。",
+        "result": true
+      },
+      {
+        "item": "选中切换与数据边界行为",
+        "true_if": "默认选中当前列表首个 Agent，当前选中 ID 在周期切换后不在列表时回退首个；点击左行只切换右栏详情而不改变卡片整体高度；costUsd 为 nil 时费用显示 —；工程区仅在 topProjects 非空（今日范围）时渲染；agents 为空时保留「暂无活跃 Agent 消耗数据」空态",
+        "false_if": "切换周期后右栏空白、点击导致外卡高度伸缩、非今日冒用工程或费用缺失渲染异常",
+        "evidence": "selectedAgent 在 selectedAgentID 为 nil 或不匹配当前列表时回退 agents.first，点击左行仅修改 selectedAgentID，卡片固定 bodyHeight 252pt 不伸缩（4 张不同列表长度/选中项离屏渲染卡片高度均为 313.0pt）；costUsd 为 nil 时费用显示「—」（history 样本渲染实测显示「—」）；工程区由 !projects.isEmpty 门控且 WorkbenchAnalytics 非今日恒传空数组（C309 未改数据层）；agents.isEmpty 保留「暂无活跃 Agent 消耗数据」空态。",
+        "result": true
+      },
+      {
+        "item": "相邻功能与真机构建/视觉复核",
+        "true_if": "时间范围切换、KPI 磁贴、时序趋势与模型用量排行双栏、Token 构成四象限与底部探针行为与布局未变；build-test-app.sh 打包 macOS App 成功，设置「模型用量」页深浅色下主从分栏对齐与文字截断无异常",
+        "false_if": "相邻模块布局或行为异常、App 打包失败，或真机下出现明显错位/挤压",
+        "evidence": "相邻模块文件零改动（git diff 仅 AgentComparisonMatrixCard.swift 等本卡 4 文件，AgentUsageWorkbenchView 挂载签名不变）；zsh scripts/build-test-app.sh（未加 --install，未覆盖 /Applications/Bruce.app）打包 local/dist/Bruce.app 成功 Exit 0，Collector install/upgrade/rollback/cache smoke 全过（日志 local/build-test-C309.log）；离屏真实 SwiftUI 渲染深/浅/680pt 窄窗/历史态及 4 工程 2×2 边界目检均无错位、无挤压、长模型名与 UUID 工程名中间截断正常。运行中真机点击复核待用户确认。",
+        "result": true
+      }
+    ]
+  },
+  "sync": {
+    "design_pinned": true,
+    "commit": "",
+    "tag": ""
+  },
+  "seal": {
+    "contract": 1
+  },
+  "gate": {
+    "tool": "adflow-verify",
+    "version": "1.11.0",
+    "ran_at": "",
+    "exit_code": null
+  },
+  "owner": "codebuddy"
+}

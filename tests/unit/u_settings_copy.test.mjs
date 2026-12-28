@@ -276,3 +276,51 @@ test("UT-settings_copy-007: macOS 侧栏 S3、分类重排与系统维护 Bento 
   const fixedWidthCount = pricingSrc.split(".fixedSize(horizontal: true, vertical: false)").length - 1;
   assert.ok(fixedWidthCount >= 3, "同步更新/恢复内置按钮与当前价格表日期应固定单行固有宽度，防止半宽卡内被压缩换行");
 });
+
+test("UT-settings_copy-008: macOS Agent 表现主从详情双栏与去噪契约 (C309)", () => {
+  const src = read("apps/macos/Sources/BruceApp/Settings/AgentComparisonMatrixCard.swift");
+  const workbench = read("apps/macos/Sources/BruceApp/Settings/AgentUsageWorkbenchView.swift");
+
+  // 主从固定高度双栏与单选回退
+  assert.ok(src.includes("private static let masterWidth: CGFloat = 232"), "左主选择列表宽度应为 232pt");
+  assert.ok(src.includes("private static let bodyHeight: CGFloat = 252"), "主从主体高度应固定为 252pt 防伸缩抖动");
+  assert.ok(src.includes("masterDetailBody") && src.includes("detailPane(current)"), "应为左主列表 + 右常驻详情板结构");
+  assert.ok(src.includes("selectedAgentID") && src.includes("return agents.first"), "单选状态在选中项消失时应回退首个 Agent");
+  assert.ok(src.includes("SettingsDemoTokens.railSelected"), "选中行应使用 railSelected 浅底（无左竖线）");
+
+  // 品牌徽章仍为 18pt 无框规格（Agent + 模型两处）
+  const badgeCalls = src.split("AgentBrandBadge(").length - 1;
+  assert.ok(badgeCalls === 2, "应只有 Agent 行与模型行两处品牌徽章调用");
+  assert.ok(src.split("size: AgentBrandBadge.configurationSize").length - 1 === 2, "两处徽章均须为 18pt configurationSize");
+  assert.ok(src.split("frameless: true").length - 1 === 2, "两处徽章均须 frameless");
+
+  // 已退役的次要标签、胶囊、手风琴与 chip 壳不得回归
+  const retired = [
+    "\(agents.count)",
+    "个活跃",
+    "Self.displayStatus",
+    "stackedProportionBar",
+    "expandedAgentIDs",
+    "FlowLayout",
+    "chevron.down.circle",
+    "chevron.up.circle",
+    "📁",
+    "⚡️",
+    "今日 Top 工程:",
+    "主要消耗模型:"
+  ];
+  const codeOnly = src.split("\n").map(line => line.replace(/\/\/.*$/, "")).join("\n");
+  for (const token of retired) {
+    assert.ok(!codeOnly.includes(token), "Agent 表现代码不应残留已清理标签/胶囊/下钻结构: " + token);
+  }
+  assert.ok(!codeOnly.includes("Text(note)"), "agent.note 不得作为行内副标题 Text 渲染");
+
+  // 异常状态保留 T26 历史文案与数据跳过告警（均不带胶囊底色）
+  assert.ok(src.includes('Text("历史")'), "history 状态须保留「历史」文案（T26）");
+  assert.ok(src.includes("hasDataLossNote") && src.includes("SettingsDemoTokens.warn"), "数据跳过/损坏 note 应以琥珀圆点提示");
+  assert.ok(src.includes("!projects.isEmpty") && src.includes("agent.topProjects"), "工程区仅在 topProjects 非空时渲染");
+
+  // 空态文案与挂载签名不变
+  assert.ok(src.includes("暂无活跃 Agent 消耗数据"), "空态文案不得丢失");
+  assert.ok(workbench.includes("AgentComparisonMatrixCard(agents: snapshot.agents)"), "工作台挂载签名不应改变");
+});
