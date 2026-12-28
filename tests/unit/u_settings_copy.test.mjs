@@ -273,4 +273,6 @@ test("UT-settings_copy-007: macOS 侧栏 S3、分类重排与系统维护 Bento 
   assert.ok(!pricingSrc.includes("sub: PricingCatalogPresentation.lastSyncSubtitle"), "同步价格表行不得保留行内副标题");
   assert.ok(pricingSrc.includes(".help(PricingCopy.autoSyncSubtitle)"), "24 小时同步周期应移入 hover tooltip");
   assert.ok(pricingSrc.includes("FluentCardSlot"), "模型价格表卡应使用常驻底部状态槽");
+  const fixedWidthCount = pricingSrc.split(".fixedSize(horizontal: true, vertical: false)").length - 1;
+  assert.ok(fixedWidthCount >= 3, "同步更新/恢复内置按钮与当前价格表日期应固定单行固有宽度，防止半宽卡内被压缩换行");
 });

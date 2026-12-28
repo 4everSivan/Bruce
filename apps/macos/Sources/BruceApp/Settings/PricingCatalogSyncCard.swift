@@ -83,11 +83,15 @@ struct PricingCatalogSyncCard: View {
                         Text(pricingSync.currentUpdatedAt)
                             .font(.system(size: 12.5, design: .monospaced))
                             .foregroundStyle(SettingsDemoTokens.text2)
+                            .lineLimit(1)
+                            .fixedSize(horizontal: true, vertical: false)
                         if pricingSync.currentSource == .synced {
                             Button(PricingCopy.restoreButton) {
                                 pricingSync.restoreBuiltin()
                             }
                             .fluentButton()
+                            // C307: 半宽卡内锁定按钮固有宽度, 防止被行内弹性布局压到 minWidth 64 后中文逐字换行.
+                            .fixedSize(horizontal: true, vertical: false)
                             .disabled(!PricingCatalogPresentation.isRestoreButtonEnabled(for: pricingSync.stage))
                         }
                     }
@@ -116,9 +120,12 @@ struct PricingCatalogSyncCard: View {
                                     font: .system(size: 11, weight: .medium)
                                 )
                                 Text(PricingCopy.syncButton)
+                                    .lineLimit(1)
                             }
                         }
                         .fluentButton()
+                        // C307: 固定按钮单行固有宽度, 避免与固定宽度 meta 挤占时被压缩成竖排.
+                        .fixedSize(horizontal: true, vertical: false)
                         .disabled(!PricingCatalogPresentation.isSyncButtonEnabled(for: pricingSync.stage))
                     }
                 }
