@@ -33,8 +33,19 @@ enum SettingsDemoTokens {
     static let segSelectedBg = Color.adaptive(light: Color(hex: "FFFFFF"), dark: Color(hex: "343946"))
     static let segSelectedBorder = Color.adaptive(light: Color.black.opacity(0.08), dark: Color.white.opacity(0.14))
     static let segSelectedText = Color.adaptive(light: Color(hex: "0F172A"), dark: Color(hex: "FFFFFF"))
-    /// 选中项浅底 (surface-hover): dark #333333 / light #F0F0F0.
-    static let navSelected = surfaceHover
+    /// 侧栏未选中文字/图标 (C307 S3): 浅色加深保可读, 深色沿用柔和灰阶.
+    static let navText = Color.adaptive(light: Color(hex: "474E58"), dark: Color(hex: "B7B7B7"))
+    static let navIcon = Color.adaptive(light: Color(hex: "5D6672"), dark: Color(hex: "9F9F9F"))
+    /// 侧栏选中态 (C307 S3 淡蓝强调): accent 10%/18% 淡底 + 淡描边 + accent 文字/图标; 不再使用左缘竖线.
+    static let navActiveText = Color.adaptive(light: Color(hex: "0B5CBB"), dark: Color(hex: "9CCBFF"))
+    static let navActiveFill = Color.adaptive(
+        light: Color(hex: "0B5CBB").opacity(0.10),
+        dark: Color(hex: "4C9CFF").opacity(0.18)
+    )
+    static let navActiveBorder = Color.adaptive(
+        light: Color(hex: "0B5CBB").opacity(0.30),
+        dark: Color(hex: "4C9CFF").opacity(0.38)
+    )
     /// accent: dark #4C9CFF / light #0B5CBB.
     static let accent = Color.adaptive(light: Color(hex: "0B5CBB"), dark: Color(hex: "4C9CFF"))
     /// 状态横幅: ok 绿 / warn 黄, 13% 透明度铺底.
@@ -73,23 +84,26 @@ struct FluentCard<Content: View>: View {
 
 // MARK: - 行 (demo .row)
 
-/// demo 行: 标题 13px + 副标题 11.5px 灰 + 右端尾件; min-height 42,
+/// demo 行: 标题 13px + 副标题 11.5px 灰 + 右端尾件; min-height 默认 42 (C307 可传 48/56),
 /// 行间分隔用 `divided` (非首行传 true).
 struct FluentRow<Tail: View>: View {
     let title: String
     var sub: String? = nil
     var divided: Bool = false
+    var minHeight: CGFloat = 42
     @ViewBuilder var tail: Tail
 
     init(
         _ title: String,
         sub: String? = nil,
         divided: Bool = false,
+        minHeight: CGFloat = 42,
         @ViewBuilder tail: () -> Tail
     ) {
         self.title = title
         self.sub = sub
         self.divided = divided
+        self.minHeight = minHeight
         self.tail = tail()
     }
 
@@ -110,7 +124,7 @@ struct FluentRow<Tail: View>: View {
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 10)
-        .frame(minHeight: 42)
+        .frame(minHeight: minHeight)
         .overlay(alignment: .top) {
             if divided {
                 SettingsDemoTokens.separator.frame(height: 1)
@@ -120,11 +134,35 @@ struct FluentRow<Tail: View>: View {
 }
 
 extension FluentRow where Tail == EmptyView {
-    init(_ title: String, sub: String? = nil, divided: Bool = false) {
+    init(_ title: String, sub: String? = nil, divided: Bool = false, minHeight: CGFloat = 42) {
         self.title = title
         self.sub = sub
         self.divided = divided
+        self.minHeight = minHeight
         self.tail = EmptyView()
+    }
+}
+
+// MARK: - 维护页 Bento 状态槽 (C307)
+
+/// 维护页 Bento 卡底部状态槽/底注: surfaceSoft 底 + 1pt 顶分隔, 单行内容垂直居中,
+/// 常驻显式槽位避免状态出现时卡片跳动 (C307).
+struct FluentCardSlot<Content: View>: View {
+    private let content: Content
+
+    init(@ViewBuilder content: () -> Content) {
+        self.content = content()
+    }
+
+    var body: some View {
+        content
+            .padding(.horizontal, 14)
+            .padding(.vertical, 10)
+            .frame(maxWidth: .infinity, minHeight: 64, alignment: .leading)
+            .background(SettingsDemoTokens.surfaceSoft)
+            .overlay(alignment: .top) {
+                SettingsDemoTokens.separator.frame(height: 1)
+            }
     }
 }
 

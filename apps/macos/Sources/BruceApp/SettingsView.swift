@@ -41,7 +41,7 @@ struct SettingsView: View {
     /// C156: 同一面板的两种用途 —— 首次未配置的自动引导 (false) 与主动查看/重新配置 (true).
     @State var keychainGuideShowsStatus = false
     @State var didEvaluateKeychainAccessGuide = false
-    // C293: 外部 CLI 来源已升级为通用页「授权与隐私」卡内联切换胶囊, 授权范围收进 ⓘ 按需弹层.
+    // C293: 外部 CLI 来源已升级为基础配置页「授权与隐私」卡内联切换胶囊, 授权范围收进 ⓘ 按需弹层.
     @State var showsConsentScopePopover = false
     // 数据管理: 清理确认
     @State var showsClearCacheConfirm = false
@@ -51,7 +51,7 @@ struct SettingsView: View {
     @State var diagnosticExportActive = false
     @State var diagnosticExportETACalculator = ProgressETACalculator()
     @State var diagnosticExportTickTask: Task<Void, Never>?
-    /// 通用页乐观更新行级失败反馈 (C287: 6px 水平轻抖 + 原地重试)
+    /// 基础配置页乐观更新行级失败反馈 (C287: 6px 水平轻抖 + 原地重试)
     @State var launchAtLoginOptimistic: Bool?
     @State var launchAtLoginFailure: OptimisticRowFailure?
     @State var launchAtLoginRetryTarget: Bool?

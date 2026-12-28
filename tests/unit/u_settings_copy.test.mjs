@@ -200,16 +200,16 @@ test("UT-settings_copy-005: macOS 模型计费已彻底退役手动校准与旧�
   }
 });
 
-test("UT-settings_copy-006: macOS 通用页 2×2 Bento 去噪与授权隐私侧栏收敛契约 (C293)", () => {
+test("UT-settings_copy-006: macOS 基础配置页 2×2 Bento 去噪与授权隐私侧栏收敛契约 (C293)", () => {
   const categorySrc = read("apps/macos/Sources/BruceAppCore/SettingsCategory.swift");
   assert.ok(!categorySrc.includes("case .consent"), "macOS 侧栏分类不应保留独立 .consent");
   assert.ok(!categorySrc.includes('"授权与隐私"'), "macOS 侧栏分类标题不应保留独立「授权与隐私」");
 
   const generalSrc = read("apps/macos/Sources/BruceApp/SettingsView+GeneralPane.swift");
-  assert.ok(generalSrc.includes('bentoCaptionBar("外观")'), "通用页上排左卡应为「外观」");
-  assert.ok(generalSrc.includes('bentoCaptionBar("菜单栏")'), "通用页上排右卡应为「菜单栏」");
-  assert.ok(generalSrc.includes('bentoCaptionBar("运行与快捷键")'), "通用页下排左卡应为「运行与快捷键」");
-  assert.ok(generalSrc.includes('bentoCaptionBar("授权与隐私")'), "通用页下排右卡应为「授权与隐私」");
+  assert.ok(generalSrc.includes('bentoCaptionBar("外观")'), "基础配置页上排左卡应为「外观」");
+  assert.ok(generalSrc.includes('bentoCaptionBar("菜单栏")'), "基础配置页上排右卡应为「菜单栏」");
+  assert.ok(generalSrc.includes('bentoCaptionBar("运行与快捷键")'), "基础配置页下排左卡应为「运行与快捷键」");
+  assert.ok(generalSrc.includes('bentoCaptionBar("授权与隐私")'), "基础配置页下排右卡应为「授权与隐私」");
   assert.ok(!generalSrc.includes("ExternalKeychainSourceManagerView"), "外部 CLI 来源应已内联，不再弹出旧管理 sheet");
 
   const menuBarSrc = read("apps/macos/Sources/BruceApp/SettingsView+MenuBarMetrics.swift");
@@ -219,4 +219,58 @@ test("UT-settings_copy-006: macOS 通用页 2×2 Bento 去噪与授权隐私侧�
 
   const hotkeySrc = read("apps/macos/Sources/BruceApp/GlobalHotkeyRecorder.swift");
   assert.ok(!hotkeySrc.includes("按快捷键后立即生效"), "全局快捷键录制胶囊不应残留冗余副标题");
+});
+
+test("UT-settings_copy-007: macOS 侧栏 S3、分类重排与系统维护 Bento 布局去噪契约 (C307)", () => {
+  const categorySrc = read("apps/macos/Sources/BruceAppCore/SettingsCategory.swift");
+  assert.ok(
+    categorySrc.includes("case general, subscription, agentUsage, modelPricing, requestLog, maintenance"),
+    "分类顺序应为基础配置 → 订阅服务 → 模型用量 → 模型计费 → 请求日志 → 系统维护"
+  );
+  assert.ok(categorySrc.includes('case .general: return "基础配置"'), "「通用」应更名为「基础配置」");
+  assert.ok(categorySrc.includes('case .maintenance: return "系统维护"'), "「维护」应改为四字标题「系统维护」");
+
+  const welcome = read("apps/macos/Sources/BruceAppCore/WelcomeOnboardingPresentation.swift");
+  assert.ok(welcome.includes("设置 → 基础配置 → 授权与隐私"), "引导路径应指向基础配置");
+  assert.ok(!welcome.includes("设置 → 通用"), "引导路径不得残留旧「通用」名称");
+
+  const sidebarSrc = read("apps/macos/Sources/BruceApp/SettingsView+Sidebar.swift");
+  assert.ok(!sidebarSrc.includes(".frame(width: 3)"), "侧栏不得残留左缘 3pt 蓝色高亮竖线");
+  assert.ok(!sidebarSrc.includes("navSelected"), "侧栏选中态不得回退旧 navSelected 浅底");
+  for (const token of ["navActiveFill", "navActiveBorder", "navActiveText", "navText", "navIcon"]) {
+    assert.ok(sidebarSrc.includes(token), `侧栏应使用 S3 风格 token: ${token}`);
+  }
+
+  const chromeSrc = read("apps/macos/Sources/BruceApp/Settings/FluentSettingsChrome.swift");
+  assert.ok(chromeSrc.includes('light: Color(hex: "474E58")'), "侧栏浅色未选中文字应加深为 #474E58");
+  assert.ok(chromeSrc.includes('light: Color(hex: "0B5CBB").opacity(0.10)'), "S3 浅色选中底应为 accent 10% 淡底");
+  assert.ok(chromeSrc.includes('light: Color(hex: "0B5CBB").opacity(0.30)'), "S3 浅色选中描边应为 accent 30%");
+  assert.ok(chromeSrc.includes("struct FluentCardSlot"), "应提供维护页底部常驻状态槽组件");
+
+  const maintenanceSrc = read("apps/macos/Sources/BruceApp/SettingsView+MaintenancePane.swift");
+  assert.ok(
+    maintenanceSrc.includes("Grid(alignment: .topLeading, horizontalSpacing: 14, verticalSpacing: 16)"),
+    "系统维护页应使用 2×2 Bento Grid"
+  );
+  for (const caption of ["软件更新", "模型价格表", "数据", "诊断"]) {
+    assert.ok(maintenanceSrc.includes(`maintenanceCell("${caption}")`), `系统维护页应包含分组标题 ${caption}`);
+  }
+  assert.ok(maintenanceSrc.includes("仅删除快照缓存") && maintenanceSrc.includes("不含凭证与业务数据"), "安全约束必须保留为卡片底注");
+  assert.ok(!maintenanceSrc.includes('sub: "仅删除快照缓存"'), "安全约束不再作为行内副标题");
+  assert.ok(!maintenanceSrc.includes('sub: "不含凭证与业务数据"'), "安全约束不再作为行内副标题");
+  assert.ok(!maintenanceSrc.includes("paneCaption(UpdateCopy.caption)"), "软件更新分组不再使用旧单列 paneCaption");
+  assert.ok(!maintenanceSrc.includes("paneCaption(PricingCopy.caption)"), "模型价格表分组不再使用旧单列 paneCaption");
+
+  const updateSrc = read("apps/macos/Sources/BruceApp/Settings/SoftwareUpdateCard.swift");
+  assert.ok(!updateSrc.includes("sub: UpdateCopy.autoCheckSubtitle"), "自动检查更新行不得保留行内副标题");
+  assert.ok(!updateSrc.includes("sub: UpdatePresentation.lastCheckSubtitle"), "检查更新行不得保留行内副标题");
+  assert.ok(updateSrc.includes(".help(UpdateCopy.autoCheckSubtitle)"), "24 小时周期应移入 hover tooltip");
+  assert.ok(updateSrc.includes("FluentCardSlot"), "软件更新卡应使用常驻底部状态槽");
+
+  const pricingSrc = read("apps/macos/Sources/BruceApp/Settings/PricingCatalogSyncCard.swift");
+  assert.ok(!pricingSrc.includes("sub: PricingCopy.autoSyncSubtitle"), "自动同步价格表行不得保留行内副标题");
+  assert.ok(!pricingSrc.includes("sub: PricingCatalogPresentation.currentCatalogSubtitle"), "当前价格表行不得保留行内副标题");
+  assert.ok(!pricingSrc.includes("sub: PricingCatalogPresentation.lastSyncSubtitle"), "同步价格表行不得保留行内副标题");
+  assert.ok(pricingSrc.includes(".help(PricingCopy.autoSyncSubtitle)"), "24 小时同步周期应移入 hover tooltip");
+  assert.ok(pricingSrc.includes("FluentCardSlot"), "模型价格表卡应使用常驻底部状态槽");
 });

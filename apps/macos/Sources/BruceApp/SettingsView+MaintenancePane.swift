@@ -3,64 +3,33 @@ import BruceAppCore
 import SwiftUI
 import UniformTypeIdentifiers
 
+/// 系统维护 Bento 固定行高 (C307): 上排功能卡 56pt、下排动作卡 48pt,
+/// 配合底部 64pt 状态槽 / 32pt 底注还原 demo 的 232 / 128pt 卡片高度.
+enum MaintenanceBentoLayout {
+    static let topRowHeight: CGFloat = 56
+    static let actionRowHeight: CGFloat = 48
+}
+
 extension SettingsView {
-    // MARK: - 维护面板 (软件更新 + 数据 + 诊断)
+    // MARK: - 系统维护面板 (C307: 与基础配置页同构的 2×2 Bento)
 
-    /// 维护: 软件更新 (方案 B 置顶), 清理可再生缓存 (仅本应用快照), 账单导出, 诊断包预览与导出.
+    /// 系统维护: 上排「软件更新 / 模型价格表」等高常驻状态槽, 下排「数据 / 诊断」等高动作卡 + 安全底注.
     var maintenancePane: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            paneCaption(UpdateCopy.caption)
-            SoftwareUpdateCard()
-
-            paneCaption(PricingCopy.caption)
-            PricingCatalogSyncCard()
-
-            paneCaption("数据")
-            FluentCard {
-                FluentRow("清理用量缓存", sub: "仅删除快照缓存") {
-                    Button("清理") {
-                        showsClearCacheConfirm = true
-                    }
-                    .fluentButton(.danger)
-                    .accessibilityHint("删除本应用生成的快照缓存, 不影响配置与凭证")
+        Grid(alignment: .topLeading, horizontalSpacing: 14, verticalSpacing: 16) {
+            GridRow {
+                maintenanceCell("软件更新") {
+                    SoftwareUpdateCard()
                 }
-                FluentRow("导出账单", divided: true) {
-                    Button("导出…") {
-                        exportBilling()
-                    }
-                    .fluentButton()
-                    .accessibilityHint("选择位置保存 token 用量与花费统计 CSV")
+                maintenanceCell("模型价格表") {
+                    PricingCatalogSyncCard()
                 }
             }
-
-            paneCaption("诊断")
-            FluentCard {
-                FluentRow("诊断信息") {
-                    Button("预览") {
-                        do {
-                            diagnosticsPreview = try diagnostics.preview()
-                            model.setSettingsError(nil)
-                            showsDiagnosticsPreview = true
-                        } catch {
-                            model.setSettingsError("诊断预览生成失败")
-                        }
-                    }
-                    .fluentButton()
-                    .disabled(diagnosticExportActive)
-                    .accessibilityHint("显示导出前的脱敏 JSON 内容")
+            GridRow {
+                maintenanceCell("数据") {
+                    maintenanceDataCard
                 }
-                FluentRow("导出诊断包", sub: "不含凭证与业务数据", divided: true) {
-                    Button("导出…") {
-                        exportDiagnostics()
-                    }
-                    .fluentButton()
-                    .disabled(diagnosticExportActive)
-                    .accessibilityHint("选择位置保存不含业务数据的 ZIP 文件")
-                }
-                if diagnosticExportActive,
-                   let snapshot = diagnosticExportSnapshot,
-                   snapshot.isVisible {
-                    diagnosticExportProgressStage(snapshot)
+                maintenanceCell("诊断") {
+                    maintenanceDiagnosticsCard
                 }
             }
         }
@@ -76,6 +45,92 @@ extension SettingsView {
         } message: {
             Text("仅删除本应用生成的快照缓存, 配置, 凭证与账单统计不受影响")
         }
+    }
+
+    private func maintenanceCell<Content: View>(
+        _ title: String,
+        @ViewBuilder content: () -> Content
+    ) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            bentoCaptionBar(title)
+            content()
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private var maintenanceDataCard: some View {
+        FluentCard {
+            VStack(spacing: 0) {
+                FluentRow("清理用量缓存", minHeight: MaintenanceBentoLayout.actionRowHeight) {
+                    Button("清理") {
+                        showsClearCacheConfirm = true
+                    }
+                    .fluentButton(.danger)
+                    .accessibilityHint("删除本应用生成的快照缓存, 不影响配置与凭证")
+                }
+                FluentRow("导出账单", divided: true, minHeight: MaintenanceBentoLayout.actionRowHeight) {
+                    Button("导出…") {
+                        exportBilling()
+                    }
+                    .fluentButton()
+                    .accessibilityHint("选择位置保存 token 用量与花费统计 CSV")
+                }
+                Spacer(minLength: 0)
+                maintenanceFootnote("仅删除快照缓存")
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        }
+    }
+
+    private var maintenanceDiagnosticsCard: some View {
+        FluentCard {
+            VStack(spacing: 0) {
+                FluentRow("诊断信息", minHeight: MaintenanceBentoLayout.actionRowHeight) {
+                    Button("预览") {
+                        do {
+                            diagnosticsPreview = try diagnostics.preview()
+                            model.setSettingsError(nil)
+                            showsDiagnosticsPreview = true
+                        } catch {
+                            model.setSettingsError("诊断预览生成失败")
+                        }
+                    }
+                    .fluentButton()
+                    .disabled(diagnosticExportActive)
+                    .accessibilityHint("显示导出前的脱敏 JSON 内容")
+                }
+                FluentRow("导出诊断包", divided: true, minHeight: MaintenanceBentoLayout.actionRowHeight) {
+                    Button("导出…") {
+                        exportDiagnostics()
+                    }
+                    .fluentButton()
+                    .disabled(diagnosticExportActive)
+                    .accessibilityHint("选择位置保存不含业务数据的 ZIP 文件")
+                }
+                if diagnosticExportActive,
+                   let snapshot = diagnosticExportSnapshot,
+                   snapshot.isVisible {
+                    diagnosticExportProgressStage(snapshot)
+                }
+                Spacer(minLength: 0)
+                maintenanceFootnote("不含凭证与业务数据")
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        }
+    }
+
+    private func maintenanceFootnote(_ text: String) -> some View {
+        Text(text)
+            .font(.system(size: 11.5))
+            .foregroundStyle(SettingsDemoTokens.text3)
+            .padding(.horizontal, 14)
+            .padding(.top, 8)
+            .padding(.bottom, 9)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(SettingsDemoTokens.surfaceSoft)
+            .overlay(alignment: .top) {
+                SettingsDemoTokens.separator.frame(height: 1)
+            }
     }
 
     func clearCache() {

@@ -6,8 +6,8 @@ extension SettingsView {
 
     /// L2 Fluent 侧栏 (定稿 settings-layout-demo.html): 平面导航, 宽度由
     /// `SettingsWindowMetrics` 按窗口内容宽度等比给出 (C152, 1000pt 窗口下 176pt),
-    /// 线性图标 + 文字; 选中项浅底 + 左缘 3pt accent 指示条;
-    /// 不依赖材质模糊与彩色图标底, 为跨平台 (WinUI NavigationView) 同构设计.
+    /// 线性图标 + 文字; C307 S3 选中态: accent 淡底 + 淡描边 + accent 文字/图标,
+    /// 无左缘竖线; 未选中使用加深的 navText / navIcon 保证浅色可读, 不依赖材质模糊.
     func sidebar(width: CGFloat) -> some View {
         VStack(alignment: .leading, spacing: 2) {
             ForEach(SettingsCategory.allCases) { item in
@@ -17,33 +17,38 @@ extension SettingsView {
                     HStack(spacing: 10) {
                         Image(systemName: item.systemImage)
                             .font(.system(size: 13))
+                            .foregroundStyle(
+                                category == item
+                                    ? SettingsDemoTokens.navActiveText
+                                    : SettingsDemoTokens.navIcon
+                            )
                             .frame(width: 18)
                         Text(item.title)
                             .font(.system(
                                 size: 12.5,
-                                weight: category == item ? .semibold : .regular
+                                weight: category == item ? .semibold : .medium
                             ))
+                            .foregroundStyle(
+                                category == item
+                                    ? SettingsDemoTokens.navActiveText
+                                    : SettingsDemoTokens.navText
+                            )
                         Spacer()
-                        // 方案 B: 有可用更新且未处理时角标挂「维护」项尾部.
+                        // 方案 B: 有可用更新且未处理时角标挂「系统维护」项尾部.
                         if item == .maintenance && updates.phase.showsNavigationBadge {
                             SoftwareUpdateNavigationBadge()
                         }
                     }
-                    .foregroundStyle(category == item ? Color.primary : Color.secondary)
                     .padding(.horizontal, 10)
                     .padding(.vertical, 7)
                     .background(
-                        category == item ? SettingsDemoTokens.navSelected : Color.clear,
+                        category == item ? SettingsDemoTokens.navActiveFill : Color.clear,
                         in: RoundedRectangle(cornerRadius: 5, style: .continuous)
                     )
-                    // 左缘 accent 指示条 (Fluent NavigationView 同款)
-                    .overlay(alignment: .leading) {
+                    .overlay {
                         if category == item {
-                            RoundedRectangle(cornerRadius: 2, style: .continuous)
-                                .fill(Color.accentColor)
-                                .frame(width: 3)
-                                .padding(.vertical, 9)
-                                .padding(.leading, -6)
+                            RoundedRectangle(cornerRadius: 5, style: .continuous)
+                                .strokeBorder(SettingsDemoTokens.navActiveBorder, lineWidth: 1)
                         }
                     }
                     .contentShape(Rectangle())
@@ -79,5 +84,22 @@ extension SettingsView {
             .tracking(0.4)
             .foregroundStyle(SettingsDemoTokens.text3)
             .padding(.leading, 2)
+    }
+
+    /// Bento 卡上方 18pt 分组标题条; 可选尾部 (如计数).
+    func bentoCaptionBar<Tail: View>(
+        _ title: String,
+        @ViewBuilder tail: () -> Tail
+    ) -> some View {
+        HStack(alignment: .center) {
+            paneCaption(title)
+            Spacer()
+            tail()
+        }
+        .frame(height: 18)
+    }
+
+    func bentoCaptionBar(_ title: String) -> some View {
+        bentoCaptionBar(title) { EmptyView() }
     }
 }

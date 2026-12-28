@@ -4,12 +4,12 @@ import Foundation
 import SwiftUI
 
 extension SettingsView {
-    // MARK: - 通用面板 (C293: 对称 50/50 严密对齐 2×2 Bento 网格)
+    // MARK: - 基础配置面板 (C293: 对称 50/50 严密对齐 2×2 Bento 网格)
 
     private static let topRowCardHeight: CGFloat = 292
     private static let bottomRowHeight: CGFloat = 43
 
-    /// 通用偏好: 上排「外观 / 菜单栏」等高齐平, 下排「运行与快捷键 / 授权与隐私」4×43pt 等高贯通.
+    /// 基础配置偏好: 上排「外观 / 菜单栏」等高齐平, 下排「运行与快捷键 / 授权与隐私」4×43pt 等高贯通.
     var generalPane: some View {
         VStack(alignment: .leading, spacing: 16) {
             // ROW 1: 外观 ｜ 菜单栏
@@ -362,22 +362,6 @@ extension SettingsView {
     }
 
     // MARK: - Bento 局部构件
-
-    private func bentoCaptionBar<Tail: View>(
-        _ title: String,
-        @ViewBuilder tail: () -> Tail
-    ) -> some View {
-        HStack(alignment: .center) {
-            paneCaption(title)
-            Spacer()
-            tail()
-        }
-        .frame(height: 18)
-    }
-
-    private func bentoCaptionBar(_ title: String) -> some View {
-        bentoCaptionBar(title) { EmptyView() }
-    }
 
     private func bentoRow<Tail: View>(
         _ title: String,

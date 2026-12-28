@@ -129,11 +129,12 @@ struct SettingsWindowMetricsHarness {
             "macOS 订阅设置分类应更名为「订阅服务」, 实际 \(SettingsCategory.subscription.title)"
         )
         try expect(
-            SettingsCategory.general.title == "通用"
+            SettingsCategory.general.title == "基础配置"
                 && SettingsCategory.agentUsage.title == "模型用量"
                 && SettingsCategory.requestLog.title == "请求日志"
-                && SettingsCategory.modelPricing.title == "模型计费",
-            "同级设置分类名称不应受影响"
+                && SettingsCategory.modelPricing.title == "模型计费"
+                && SettingsCategory.maintenance.title == "系统维护",
+            "macOS 分类名称应为 基础配置 / 模型用量 / 请求日志 / 模型计费 / 系统维护, 实际 \(SettingsCategory.allCases.map(\.title))"
         )
 
         // 三态单选状态机: 空态下由出口校验切到添加服务必须保持互斥, 不得被强制回退.
@@ -357,22 +358,26 @@ struct SettingsWindowMetricsHarness {
         try expect(ocDigest?.isStaleSnapshot == true && (ocDigest?.tooltip.contains("已拦截") ?? false), "出口阻断快照应标记 isStaleSnapshot 并提示已拦截")
     }
 
-    /// C293: macOS 侧栏移除独立「授权与隐私」收敛为 6 项，欢迎引导路径同步指向通用页.
+    /// C293 / C307: macOS 侧栏收敛为 6 项并重排为基础配置 → 订阅服务 → 模型用量 → 模型计费 → 请求日志 → 系统维护.
     private static func generalBentoSidebarConvergenceAndWelcomePath() throws {
         let expected: [SettingsCategory] = [
-            .general, .agentUsage, .requestLog, .modelPricing, .subscription, .maintenance,
+            .general, .subscription, .agentUsage, .modelPricing, .requestLog, .maintenance,
         ]
         try expect(
             SettingsCategory.allCases == expected,
-            "macOS 设置侧栏应收敛为 6 项（不含独立授权与隐私）, 实际 \(SettingsCategory.allCases.map(\.rawValue))"
+            "macOS 设置侧栏应收敛为 6 项并重排为基础配置/订阅服务/模型用量/模型计费/请求日志/系统维护, 实际 \(SettingsCategory.allCases.map(\.rawValue))"
         )
         try expect(
             !SettingsCategory.allCases.map(\.title).contains("授权与隐私"),
             "侧栏不应再包含独立「授权与隐私」分类"
         )
         try expect(
-            WelcomeCopy.step1ConsentBody.contains("设置 → 通用 → 授权与隐私"),
-            "首次引导 Step 1 授权撤回路径应同步更新为「设置 → 通用 → 授权与隐私」"
+            SettingsCategory.allCases.map(\.title) == ["基础配置", "订阅服务", "模型用量", "模型计费", "请求日志", "系统维护"],
+            "macOS 侧栏 6 项标题应与 C307 一致, 实际 \(SettingsCategory.allCases.map(\.title))"
+        )
+        try expect(
+            WelcomeCopy.step1ConsentBody.contains("设置 → 基础配置 → 授权与隐私"),
+            "首次引导 Step 1 授权撤回路径应同步更新为「设置 → 基础配置 → 授权与隐私」"
         )
     }
 }

@@ -19,7 +19,7 @@ package enum SettingsWindowMetrics {
     package static let defaultContentWidth: CGFloat = 1000
     package static let defaultContentHeight: CGFloat = 680
 
-    /// 最小内容区尺寸: 窄于此时通用页的分段选择器开始挤压.
+    /// 最小内容区尺寸: 窄于此时基础配置页的分段选择器开始挤压.
     package static let minimumContentWidth: CGFloat = 980
     package static let minimumContentHeight: CGFloat = 620
 

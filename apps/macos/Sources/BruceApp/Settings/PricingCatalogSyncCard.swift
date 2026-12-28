@@ -49,75 +49,87 @@ struct PricingCatalogSyncCard: View {
     }
 
     private func card(now: Date) -> some View {
-        FluentCard {
-            // 行 1: 自动同步价格表
-            FluentRow(PricingCopy.autoSyncTitle, sub: PricingCopy.autoSyncSubtitle) {
-                Toggle(
-                    "",
-                    isOn: Binding(
-                        get: { pricingSync.autoSyncEnabled },
-                        set: { pricingSync.setAutoSyncEnabled($0) }
+        let lastSync = PricingCatalogPresentation.lastSyncSubtitle(
+            pricingSync.lastSyncAt,
+            now: now,
+            calendar: .current
+        )
+        return FluentCard {
+            VStack(spacing: 0) {
+                // 行 1: 自动同步价格表 (24h 周期收进 hover tooltip)
+                FluentRow(
+                    PricingCopy.autoSyncTitle,
+                    minHeight: MaintenanceBentoLayout.topRowHeight
+                ) {
+                    Toggle(
+                        "",
+                        isOn: Binding(
+                            get: { pricingSync.autoSyncEnabled },
+                            set: { pricingSync.setAutoSyncEnabled($0) }
+                        )
                     )
-                )
-                .labelsHidden()
-                .toggleStyle(.switch)
-            }
+                    .labelsHidden()
+                    .toggleStyle(.switch)
+                }
+                .help(PricingCopy.autoSyncSubtitle)
 
-            // 行 2: 当前价格表
-            FluentRow(
-                PricingCopy.currentCatalogTitle,
-                sub: PricingCatalogPresentation.currentCatalogSubtitle(
-                    source: pricingSync.currentSource,
-                    modelCount: pricingSync.currentModelCount
-                ),
-                divided: true
-            ) {
-                HStack(spacing: 8) {
-                    Text(pricingSync.currentUpdatedAt)
-                        .font(.system(size: 12.5, design: .monospaced))
-                        .foregroundStyle(SettingsDemoTokens.text2)
-                    if pricingSync.currentSource == .synced {
-                        Button(PricingCopy.restoreButton) {
-                            pricingSync.restoreBuiltin()
+                // 行 2: 当前价格表 (来源/模型数在空闲状态槽呈现, 行内只留修订日期)
+                FluentRow(
+                    PricingCopy.currentCatalogTitle,
+                    divided: true,
+                    minHeight: MaintenanceBentoLayout.topRowHeight
+                ) {
+                    HStack(spacing: 8) {
+                        Text(pricingSync.currentUpdatedAt)
+                            .font(.system(size: 12.5, design: .monospaced))
+                            .foregroundStyle(SettingsDemoTokens.text2)
+                        if pricingSync.currentSource == .synced {
+                            Button(PricingCopy.restoreButton) {
+                                pricingSync.restoreBuiltin()
+                            }
+                            .fluentButton()
+                            .disabled(!PricingCatalogPresentation.isRestoreButtonEnabled(for: pricingSync.stage))
+                        }
+                    }
+                }
+
+                // 行 3: 同步价格表 (C287: 按下即转 640ms 整圈 + 结束 Toast)
+                FluentRow(
+                    PricingCopy.syncCatalogTitle,
+                    divided: true,
+                    minHeight: MaintenanceBentoLayout.topRowHeight
+                ) {
+                    HStack(spacing: 10) {
+                        Text(lastSync)
+                            .font(.system(size: 11.5))
+                            .foregroundStyle(SettingsDemoTokens.text3)
+                            .lineLimit(1)
+                            .fixedSize()
+                        Button {
+                            manualSyncPending = true
+                            pricingSync.syncNow()
+                        } label: {
+                            HStack(spacing: 5) {
+                                FullTurnSpinningIcon(
+                                    systemName: "arrow.clockwise",
+                                    isSpinning: pricingSync.stage == .syncing,
+                                    font: .system(size: 11, weight: .medium)
+                                )
+                                Text(PricingCopy.syncButton)
+                            }
                         }
                         .fluentButton()
-                        .disabled(!PricingCatalogPresentation.isRestoreButtonEnabled(for: pricingSync.stage))
+                        .disabled(!PricingCatalogPresentation.isSyncButtonEnabled(for: pricingSync.stage))
                     }
                 }
+                Spacer(minLength: 0)
+                stage()
             }
-
-            // 行 3: 同步价格表 (C287: 按下即转 640ms 整圈 + 结束 Toast)
-            FluentRow(
-                PricingCopy.syncCatalogTitle,
-                sub: PricingCatalogPresentation.lastSyncSubtitle(
-                    pricingSync.lastSyncAt,
-                    now: now,
-                    calendar: .current
-                ),
-                divided: true
-            ) {
-                Button {
-                    manualSyncPending = true
-                    pricingSync.syncNow()
-                } label: {
-                    HStack(spacing: 5) {
-                        FullTurnSpinningIcon(
-                            systemName: "arrow.clockwise",
-                            isSpinning: pricingSync.stage == .syncing,
-                            font: .system(size: 11, weight: .medium)
-                        )
-                        Text(PricingCopy.syncButton)
-                    }
-                }
-                .fluentButton()
-                .disabled(!PricingCatalogPresentation.isSyncButtonEnabled(for: pricingSync.stage))
-            }
-
-            // 底部状态区 (pricing-sync-stage)
-            stage()
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         }
     }
 
+    /// C307: 常驻底部状态槽 —— 空闲时展示当前价格表来源摘要, 同步中/结果/失败就地替换.
     @ViewBuilder
     private func stage() -> some View {
         let display = PricingCatalogPresentation.stageDisplay(for: pricingSync.stage)
@@ -129,28 +141,25 @@ struct PricingCatalogSyncCard: View {
         case .confirmation, .failure:
             !stageLoadingGate.showsLoading
         }
-        if shouldShow {
-            stageBody(display)
-                .font(.system(size: 12))
-                .foregroundStyle(SettingsDemoTokens.text2)
-                .padding(.horizontal, 14)
-                .padding(.top, 10)
-                .padding(.bottom, 12)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .overlay(alignment: .top) {
-                    SettingsDemoTokens.separator.frame(height: 1)
+        FluentCardSlot {
+            Group {
+                if shouldShow {
+                    stageBody(display)
+                } else if stageLoadingGate.showsLoading {
+                    stageBody(.spinner(text: PricingCopy.syncingText))
+                } else {
+                    Text(
+                        PricingCatalogPresentation.currentCatalogSubtitle(
+                            source: pricingSync.currentSource,
+                            modelCount: pricingSync.currentModelCount
+                        )
+                    )
+                    .font(.system(size: 11.5))
+                    .foregroundStyle(SettingsDemoTokens.text3)
                 }
-        } else if stageLoadingGate.showsLoading {
-            stageBody(.spinner(text: PricingCopy.syncingText))
-                .font(.system(size: 12))
-                .foregroundStyle(SettingsDemoTokens.text2)
-                .padding(.horizontal, 14)
-                .padding(.top, 10)
-                .padding(.bottom, 12)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .overlay(alignment: .top) {
-                    SettingsDemoTokens.separator.frame(height: 1)
-                }
+            }
+            .font(.system(size: 12))
+            .foregroundStyle(SettingsDemoTokens.text2)
         }
     }
 
@@ -173,10 +182,11 @@ struct PricingCatalogSyncCard: View {
                 Text(text)
             }
         case .failure(let title, let detail, _):
-            HStack(spacing: 8) {
+            VStack(alignment: .leading, spacing: 6) {
                 Text(title)
                     .foregroundStyle(SettingsDemoTokens.warn)
                 Text(detail)
+                    .fixedSize(horizontal: false, vertical: true)
                 Button(PricingCopy.retry) {
                     pricingSync.syncNow()
                 }

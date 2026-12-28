@@ -122,54 +122,63 @@ struct SoftwareUpdateCard: View {
     private func card(now: Date) -> some View {
         let versionValue = UpdatePresentation.currentVersion(updates.localVersion)
         return FluentCard {
-            FluentRow(UpdateCopy.autoCheckTitle, sub: UpdateCopy.autoCheckSubtitle) {
-                // C146: 状态由开关开合位置表达, 行内不再重复「已开启 / 已关闭」.
-                Toggle(
-                    "",
-                    isOn: Binding(
-                        get: { updates.autoCheckEnabled },
-                        set: { updates.setAutoCheckEnabled($0) }
-                    )
-                )
-                .labelsHidden()
-                .toggleStyle(.switch)
-            }
-            FluentRow(UpdateCopy.currentVersionTitle, divided: true) {
-                Text(versionValue)
-                    .font(.system(size: 12.5, design: .monospaced))
-                    .foregroundStyle(SettingsDemoTokens.text2)
-            }
-            FluentRow(
-                UpdateCopy.checkTitle,
-                sub: UpdatePresentation.lastCheckSubtitle(
-                    updates.lastCheckAt,
-                    now: now,
-                    calendar: .current
-                ),
-                divided: true
-            ) {
-                Button {
-                    manualCheckPending = true
-                    Task { await updates.checkNow() }
-                } label: {
-                    HStack(spacing: 5) {
-                        FullTurnSpinningIcon(
-                            systemName: "arrow.clockwise",
-                            isSpinning: updates.phase == .checking,
-                            font: .system(size: 11, weight: .medium)
+            VStack(spacing: 0) {
+                FluentRow(
+                    UpdateCopy.autoCheckTitle,
+                    minHeight: MaintenanceBentoLayout.topRowHeight
+                ) {
+                    // C146: 状态由开关开合位置表达, 行内不再重复「已开启 / 已关闭」.
+                    Toggle(
+                        "",
+                        isOn: Binding(
+                            get: { updates.autoCheckEnabled },
+                            set: { updates.setAutoCheckEnabled($0) }
                         )
-                        Text(UpdateCopy.checkButton)
-                    }
+                    )
+                    .labelsHidden()
+                    .toggleStyle(.switch)
                 }
-                .fluentButton()
-                .disabled(updates.isDevelopmentBuild || !updates.phase.allowsManualCheck)
+                .help(UpdateCopy.autoCheckSubtitle)
+                FluentRow(
+                    UpdateCopy.currentVersionTitle,
+                    divided: true,
+                    minHeight: MaintenanceBentoLayout.topRowHeight
+                ) {
+                    Text(versionValue)
+                        .font(.system(size: 12.5, design: .monospaced))
+                        .foregroundStyle(SettingsDemoTokens.text2)
+                }
+                FluentRow(
+                    UpdateCopy.checkTitle,
+                    divided: true,
+                    minHeight: MaintenanceBentoLayout.topRowHeight
+                ) {
+                    Button {
+                        manualCheckPending = true
+                        Task { await updates.checkNow() }
+                    } label: {
+                        HStack(spacing: 5) {
+                            FullTurnSpinningIcon(
+                                systemName: "arrow.clockwise",
+                                isSpinning: updates.phase == .checking,
+                                font: .system(size: 11, weight: .medium)
+                            )
+                            Text(UpdateCopy.checkButton)
+                        }
+                    }
+                    .fluentButton()
+                    .disabled(updates.isDevelopmentBuild || !updates.phase.allowsManualCheck)
+                }
+                Spacer(minLength: 0)
+                stage(now: now)
             }
-            stage(now: now)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         }
     }
 
     // MARK: 状态区
 
+    /// C307: 常驻底部状态槽 —— 有阶段结果时就地呈现, 否则显示上次检查时间, 卡片高度不跳动.
     @ViewBuilder
     private func stage(now: Date) -> some View {
         let content = UpdatePresentation.stage(
@@ -188,17 +197,24 @@ struct SoftwareUpdateCard: View {
             }
             return content == .hidden ? nil : content
         }()
-        if let effectiveContent {
-            stageBody(effectiveContent)
-                .font(.system(size: 12))
-                .foregroundStyle(SettingsDemoTokens.text2)
-                .padding(.horizontal, 14)
-                .padding(.top, 10)
-                .padding(.bottom, 12)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .overlay(alignment: .top) {
-                    SettingsDemoTokens.separator.frame(height: 1)
+        FluentCardSlot {
+            Group {
+                if let effectiveContent {
+                    stageBody(effectiveContent)
+                } else {
+                    Text(
+                        UpdatePresentation.lastCheckSubtitle(
+                            updates.lastCheckAt,
+                            now: now,
+                            calendar: .current
+                        )
+                    )
+                    .font(.system(size: 11.5))
+                    .foregroundStyle(SettingsDemoTokens.text3)
                 }
+            }
+            .font(.system(size: 12))
+            .foregroundStyle(SettingsDemoTokens.text2)
         }
     }
 
@@ -269,15 +285,19 @@ struct SoftwareUpdateCard: View {
                 }
             }
         case .failure(let title, let detail, let actions):
-            HStack(spacing: 8) {
+            VStack(alignment: .leading, spacing: 6) {
                 Text(title)
                     .foregroundStyle(SettingsDemoTokens.warn)
                 Text(detail)
-                actionButtons(actions)
+                    .fixedSize(horizontal: false, vertical: true)
+                HStack(spacing: 10) {
+                    actionButtons(actions)
+                }
             }
         case .skipped(let text, let actions):
             HStack(spacing: 8) {
                 Text(text)
+                    .fixedSize(horizontal: false, vertical: true)
                 actionButtons(actions)
             }
         }
@@ -309,6 +329,12 @@ struct SoftwareUpdateCard: View {
                         .foregroundStyle(SettingsDemoTokens.text)
                 }
                 .font(.system(size: 11.5, design: .monospaced))
+                Spacer(minLength: 0)
+                if let size = banner.sizeText {
+                    Text(size)
+                        .font(.system(size: 11.5, design: .monospaced))
+                        .foregroundStyle(SettingsDemoTokens.text3)
+                }
             }
             .padding(.bottom, 6)
             if !banner.fullNotes.isEmpty {
@@ -317,11 +343,6 @@ struct SoftwareUpdateCard: View {
             }
             HStack(spacing: 10) {
                 actionButtons(banner.actions)
-                if let size = banner.sizeText {
-                    Text(size)
-                        .font(.system(size: 11.5, design: .monospaced))
-                        .foregroundStyle(SettingsDemoTokens.text3)
-                }
             }
             .padding(.top, 6)
             if let hint = banner.hint {
