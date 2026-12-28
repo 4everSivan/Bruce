@@ -27,7 +27,7 @@ private enum TestSupport {
 
 final class DiagnosticsHarnessTests: XCTestCase {
     @MainActor
-    func testHarness() throws {
-        try DiagnosticsHarness.main()
+    func testHarness() async throws {
+        try await DiagnosticsHarness.main()
     }
 }

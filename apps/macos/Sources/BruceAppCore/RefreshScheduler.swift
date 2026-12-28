@@ -61,7 +61,6 @@ struct ModuleScheduleState: Equatable, Sendable {
     }
 
     var enabled: Bool = false
-    var autoRefreshEnabled: Bool = true
     var phase: Phase = .disabled
     var lastSuccessAt: Date? = nil
     var lastAttemptAt: Date? = nil
@@ -317,7 +316,7 @@ package final class RefreshScheduler {
         if state.phase == .disabled { state.phase = .idle }
         states[module] = state
 
-        if started && !stopped && state.autoRefreshEnabled {
+        if started && !stopped {
             scheduleNextRefresh(for: module)
         }
         updateStatus(for: module)
@@ -334,20 +333,8 @@ package final class RefreshScheduler {
         updateStatus(for: module)
     }
 
-    package func setAutoRefresh(_ enabled: Bool, for module: CollectorModule) {
-        guard var state = states[module] else { return }
-        state.autoRefreshEnabled = enabled
-        states[module] = state
-        if enabled && state.enabled && state.phase == .idle {
-            scheduleNextRefresh(for: module)
-        } else if !enabled {
-            timers[module]?.cancel()
-            timers[module] = nil
-        }
-    }
-
     /// 更新自动刷新间隔 (用户配置变更后调用).
-    /// 沿用 setAutoRefresh 的更新模式: 按新间隔重排已启用 idle 模块的
+    /// 按新间隔重排已启用 idle 模块的
     /// 计时器 (重启计时); 距上次成功已超过新间隔的模块 delay 为 0,
     /// 立即触发一次刷新.
     /// 同时联动更新订阅额度查询周期 quotaRefreshInterval (C065).
@@ -356,7 +343,7 @@ package final class RefreshScheduler {
         configuration.quotaRefreshInterval = interval
         for module in CollectorModule.allCases {
             guard let state = states[module],
-                  state.enabled, state.autoRefreshEnabled,
+                  state.enabled,
                   state.phase == .idle else { continue }
             scheduleNextRefresh(for: module)
         }
@@ -386,7 +373,7 @@ package final class RefreshScheduler {
 
     /// 屏幕解锁时自动补偿订阅额度刷新 (C064).
     package func handleScreenUnlocked() {
-        guard let state = states[.agentUsage], state.enabled, state.autoRefreshEnabled else { return }
+        guard let state = states[.agentUsage], state.enabled else { return }
         guard state.phase != .authRequired && state.phase != .running else { return }
         let now = clock.now()
         if let lastAttempt = state.lastAttemptAt,
@@ -542,7 +529,7 @@ package final class RefreshScheduler {
     package func handleWakeOrReactivation() {
         let now = clock.now()
         for (module, state) in states {
-            guard state.enabled, state.autoRefreshEnabled else { continue }
+            guard state.enabled else { continue }
             guard state.phase != .authRequired else { continue }
             // C062: 运行中或刚尝试过的不再排队补偿 —— 启动时首轮 run 与
             // didBecomeActive 撞车会在 4 秒内产生第二次全量请求.
@@ -599,7 +586,7 @@ package final class RefreshScheduler {
 
     private func scheduleNextRefresh(for module: CollectorModule) {
         guard let state = states[module],
-              state.enabled, state.autoRefreshEnabled,
+              state.enabled,
               state.phase == .idle else { return }
 
         timers[module]?.cancel()
@@ -849,7 +836,7 @@ package final class RefreshScheduler {
         runningTasks[module] = nil
         completeLocalCycle(for: module, outcome: .failed)
 
-        if shouldScheduleNext && state.autoRefreshEnabled && !stopped {
+        if shouldScheduleNext && !stopped {
             scheduleNextRefresh(for: module)
         }
         startQueuedModulesIfCapacityAvailable()
@@ -1096,7 +1083,7 @@ package final class RefreshScheduler {
         runningTasks[module] = nil
         completeLocalCycle(for: module, outcome: outcome)
 
-        if shouldScheduleNext && state.autoRefreshEnabled && !stopped {
+        if shouldScheduleNext && !stopped {
             scheduleNextRefresh(for: module)
         }
         startQueuedModulesIfCapacityAvailable()
@@ -1205,7 +1192,7 @@ package final class RefreshScheduler {
         let now = clock.now()
         for module in CollectorModule.allCases {
             guard var state = states[module],
-                  state.enabled, state.autoRefreshEnabled else { continue }
+                  state.enabled else { continue }
             guard state.phase == .idle || state.phase == .backoff else { continue }
 
             let isStale: Bool

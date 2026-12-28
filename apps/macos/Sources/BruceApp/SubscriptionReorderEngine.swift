@@ -78,11 +78,6 @@ final class SubscriptionReorderEngine: ObservableObject {
     private var resignActiveObserver: NSObjectProtocol?
     private var windowCloseObserver: NSObjectProtocol?
 
-    /// 浮出子 `NSPanel` 当前是否处于挂载状态.
-    var isOverlayMounted: Bool {
-        overlayController.isMounted
-    }
-
     /// 当前最近一次蓄力会话的单调递增编号 (C295).
     var currentSessionID: UInt64 {
         kernel.sessionID

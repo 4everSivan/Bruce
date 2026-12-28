@@ -54,15 +54,8 @@ public struct GoogleOneStoredCredential: Equatable, Sendable {
     public var authMethod: String?
 
     public var accountID: String { ProviderAccountIDGenerator.googleOneAccountID(email: email) }
-    public var defaultShortLabel: String { String(email.prefix(while: { $0 != "@" })) }
-    public var hasStoredTokens: Bool {
-        !accessToken.isEmpty || (refreshToken?.isEmpty == false)
-    }
     public var isSwitchable: Bool {
         !accessToken.isEmpty && (refreshToken?.isEmpty == false)
-    }
-    public var identity: GoogleOneIdentity {
-        GoogleOneIdentity(email: email) ?? GoogleOneIdentity(email: "invalid@example.invalid")!
     }
 
     public init?(

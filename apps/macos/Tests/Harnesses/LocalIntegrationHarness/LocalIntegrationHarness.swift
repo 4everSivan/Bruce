@@ -1,3 +1,4 @@
+import BruceTestSupport
 import Foundation
 @testable import BruceAppCore
 import BruceOnboardingCore
@@ -233,7 +234,6 @@ struct LocalIntegrationHarness {
         scheduler.onArtifactChange = { module, artifact in
             model.setArtifact(artifact, for: DashboardModule(module))
         }
-        scheduler.setAutoRefresh(false, for: .agentUsage)
         scheduler.start()
         scheduler.enableModule(.agentUsage)
         scheduler.refresh(.agentUsage)
@@ -289,7 +289,7 @@ struct LocalIntegrationHarness {
             "diagnostics preview contains non-allowlisted data"
         )
         let archive = root.appendingPathComponent("diagnostics.zip")
-        try diagnostics.export(to: archive)
+        try await diagnostics.exportWithProgress(to: archive) { _ in }
         let extracted = root.appendingPathComponent(
             "diagnostics-extracted",
             isDirectory: true

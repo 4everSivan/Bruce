@@ -325,25 +325,6 @@ struct ArtifactStoreHarness {
             staleAfter: 3_600
         )
         try storeExpect(!fresh.metadata.isStale, "fresh snapshot is stale")
-        try store.recordAttempt(
-            for: .agentUsage,
-            at: successDate.addingTimeInterval(2_000),
-            errorCategory: .network
-        )
-        let failedAttempt = try store.load(
-            .agentUsage,
-            now: successDate.addingTimeInterval(2_100),
-            staleAfter: 3_600
-        )
-        try storeExpect(
-            failedAttempt.metadata.errorCategory == .network,
-            "last attempt error was not retained"
-        )
-        try storeExpect(
-            failedAttempt.metadata.lastSuccessAt
-                == fresh.metadata.lastSuccessAt,
-            "failed attempt replaced last success"
-        )
     }
 
     private static func fallsBackAfterCorruptionAndWriteFailure(

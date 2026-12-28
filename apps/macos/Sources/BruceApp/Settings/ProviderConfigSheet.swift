@@ -12,18 +12,6 @@ struct ProviderConfigDraft {
     var editing: Bool = false
     var zhipuSiteIsCN: Bool = true
     var accountLabel: String = ""
-
-    var hasInput: Bool {
-        if values.values.contains(where: {
-            !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-        }) {
-            return true
-        }
-        if !accountLabel.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-            return true
-        }
-        return !pasteText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-    }
 }
 
 // MARK: - ProviderConfigConfirmation
@@ -357,13 +345,6 @@ enum SubscriptionAccountSheetMode: Identifiable, Equatable {
             return "add:\(provider.rawValue)"
         case .editAccount(let provider, let accountID, _):
             return "edit:\(provider.rawValue):\(accountID)"
-        }
-    }
-
-    var provider: SubscriptionProviderID {
-        switch self {
-        case .addAccount(let p): return p
-        case .editAccount(let p, _, _): return p
         }
     }
 }

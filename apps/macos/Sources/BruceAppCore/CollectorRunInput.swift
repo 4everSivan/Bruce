@@ -226,11 +226,6 @@ package final class OnboardingRunInputProvider: CollectorRunInputProviding {
         self.codexStore = codexStore
     }
 
-    /// 装配 Codex access token 注入器 (App 启动时调用一次).
-    package func attachCodexTokenInjector(_ injector: any CodexAccessTokenInjecting) {
-        codexTokenInjector = injector
-    }
-
     /// 已决议的 Codex 账号 id (非敏感, 仅 Swift 内使用).
     package func resolvedCodexAccountIDs() -> [String] {
         codexQuotaAccountIDs
@@ -1097,14 +1092,5 @@ package final class OnboardingRunInputProvider: CollectorRunInputProviding {
         default:
             return nil
         }
-    }
-
-    /// 把 Collector 轮换的新令牌写回 Keychain (薄封装, 委托 CredentialUpdateCoordinator).
-    /// 返回 applied/skipped/failed; 单条失败不阻断其他条目与 artifact 发布.
-    /// Codex 轮换条目被明确跳过: 令牌链由 token manager 独占持有.
-    @discardableResult
-    package func apply(credentialUpdates: [JSONValue]) -> CredentialUpdateApplyResult {
-        CredentialUpdateCoordinator(credentialStore: credentialStore)
-            .apply(credentialUpdates: credentialUpdates)
     }
 }

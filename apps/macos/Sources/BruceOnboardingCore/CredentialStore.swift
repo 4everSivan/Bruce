@@ -71,29 +71,3 @@ public extension CredentialStore {
 }
 
 // MARK: - InMemoryCredentialStore
-
-/// 内存 fake, 用于测试.
-public final class InMemoryCredentialStore: CredentialStore, @unchecked Sendable {
-    private let lock = NSLock()
-    private var storage: [String: String] = [:]
-
-    public init() {}
-
-    public func saveCredential(_ value: String, forAccount account: String) throws {
-        lock.lock()
-        storage[account] = value
-        lock.unlock()
-    }
-
-    public func loadCredential(forAccount account: String) throws -> String? {
-        lock.lock()
-        defer { lock.unlock() }
-        return storage[account]
-    }
-
-    public func deleteCredential(forAccount account: String) throws {
-        lock.lock()
-        storage[account] = nil
-        lock.unlock()
-    }
-}

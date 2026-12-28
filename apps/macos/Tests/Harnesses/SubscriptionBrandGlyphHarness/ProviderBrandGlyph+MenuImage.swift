@@ -1,8 +1,9 @@
 import AppKit
+import BruceAppCore
 import CoreGraphics
 import Foundation
 
-// MARK: - 下拉菜单图标
+// 界面不再使用原生菜单图标 (C288), 只剩本测试用它把图形栅格化成位图核对。
 
 extension ProviderBrandGlyph {
     /// 菜单项图标: size×size 品牌瓷砖 + 白色品牌图形, 右侧可留 `trailingGap` 透明间距。
@@ -14,7 +15,7 @@ extension ProviderBrandGlyph {
     /// 通过加宽画布 (图形右侧留白) 把标题右移, 避免图标与名称挤在一起。
     ///
     /// 图形按 SVG 坐标语义 (y 轴向下) 构建, 故绘图上下文取 flipped, 避免上下镜像。
-    package static func menuImage(
+    static func menuImage(
         for providerID: String,
         size: CGFloat = 16,
         trailingGap: CGFloat = 0

@@ -127,21 +127,21 @@ enum SubscriptionCardPolicyCases {
         try expect(SubscriptionCardPolicy.collapsedSectionLimit == 2, "订阅收起态上限必须为 2")
         try expect(SubscriptionCardPolicy.collapsedHiddenBadgeLimit == 3, "折叠堆叠微缩图标上限必须为 3")
         try expect(
-            SubscriptionCardPolicy.collapsedSections(fourIdleSections).map(\.id) == ["claude", "codex"],
+            SubscriptionCardPolicy.collapsedSelection(fourIdleSections).visible.map(\.id) == ["claude", "codex"],
             "全部闲置时订阅收起态应按用户自定义顺序保留前 2 个服务"
         )
         try expect(
-            SubscriptionCardPolicy.collapsedHiddenCount(fourIdleSections) == 2,
+            SubscriptionCardPolicy.collapsedSelection(fourIdleSections).hiddenCount == 2,
             "4 个服务收起态应折叠 2 个"
         )
         try expect(
-            SubscriptionCardPolicy.collapsedSections(Array(fourIdleSections.prefix(1))).map(\.id) == ["claude"]
-                && SubscriptionCardPolicy.collapsedHiddenCount(Array(fourIdleSections.prefix(1))) == 0,
+            SubscriptionCardPolicy.collapsedSelection(Array(fourIdleSections.prefix(1))).visible.map(\.id) == ["claude"]
+                && SubscriptionCardPolicy.collapsedSelection(Array(fourIdleSections.prefix(1))).hiddenCount == 0,
             "不足 2 个服务时完整保留且隐藏数为 0"
         )
         try expect(
-            SubscriptionCardPolicy.collapsedSections([]).isEmpty
-                && SubscriptionCardPolicy.collapsedHiddenCount([]) == 0,
+            SubscriptionCardPolicy.collapsedSelection([]).visible.isEmpty
+                && SubscriptionCardPolicy.collapsedSelection([]).hiddenCount == 0,
             "空列表收起裁剪应安全返回空"
         )
 

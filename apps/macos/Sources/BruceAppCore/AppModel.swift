@@ -7,24 +7,6 @@ package enum DashboardModule: String, CaseIterable, Codable, Identifiable, Senda
 
     package var id: String { rawValue }
 
-    package var title: String {
-        switch self {
-        case .agentUsage:
-            return "模型用量"
-        case .settings:
-            return "设置"
-        }
-    }
-
-    package var systemImage: String {
-        switch self {
-        case .agentUsage:
-            return "gauge.with.dots.needle.67percent"
-        case .settings:
-            return "gearshape"
-        }
-    }
-
     package init(_ module: CollectorModule) {
         switch module {
         case .agentUsage:
@@ -61,21 +43,6 @@ package enum ModuleRunState: String, Codable, Sendable {
             return "需要授权"
         case .failed:
             return "刷新失败"
-        }
-    }
-
-    package var symbolName: String {
-        switch self {
-        case .fresh, .ready:
-            return "checkmark.circle"
-        case .refreshing:
-            return "arrow.clockwise"
-        case .partial, .stale, .authRequired:
-            return "exclamationmark.triangle"
-        case .failed:
-            return "xmark.circle"
-        case .notConfigured:
-            return "circle.dashed"
         }
     }
 }
@@ -140,7 +107,6 @@ package enum CodexMigrationDisplayStatus: Equatable, Sendable {
 
 @MainActor
 package final class AppModel: ObservableObject {
-    @Published package var selectedModule: DashboardModule = .agentUsage
     /// Rust collector executable resolved at launch; request-log queries spawn it
     /// outside the refresh scheduler (design/14).
     package var collectorExecutableURL: URL?
@@ -554,19 +520,6 @@ package final class AppModel: ObservableObject {
         return result
     }
 
-    /// 调整仪表盘卡片顺序并立即原子写回 UserDefaults.
-    package func moveCard(from source: DashboardCardID, to destination: DashboardCardID) {
-        guard let fromIndex = cardOrder.firstIndex(of: source),
-              let toIndex = cardOrder.firstIndex(of: destination),
-              fromIndex != toIndex else { return }
-        cardOrder.remove(at: fromIndex)
-        cardOrder.insert(source, at: toIndex)
-        collapsedDefaults.set(
-            cardOrder.map(\.rawValue),
-            forKey: Self.cardOrderDefaultsKey
-        )
-    }
-
     /// 写入规范化后的仪表盘卡片完整顺序并立即原子持久化 (C295 长按浮出排序提交入口).
     package func setCardOrder(_ nextOrder: [DashboardCardID]) {
         let resolved = Self.resolveCardOrder(nextOrder.map(\.rawValue))
@@ -634,10 +587,6 @@ package final class AppModel: ObservableObject {
         googleOneActiveEmail = activeEmail
         googleOneUnmanagedLogin = unmanagedLogin
         googleOneAgySupported = agySupported
-    }
-
-    package func setGoogleOneActiveEmail(_ email: String?) {
-        googleOneActiveEmail = email
     }
 
     package func ignoreGoogleOneUnmanagedEmail(_ email: String) {
@@ -802,17 +751,6 @@ package final class AppModel: ObservableObject {
                 configuration.verificationStatus
             ) ? id.rawValue : nil
         })
-    }
-
-    /// 订阅套餐名 (取自最近一次采集的 artifact `service.plan`).
-    /// C024: 套餐名不再出现在仪表盘, 统一在设置中心呈现;
-    /// C288: 保留 Provider 级反查兼容既有调用, 新增账号级精确反查.
-    package func subscriptionPlan(for provider: SubscriptionProviderID) -> String? {
-        guard let artifact = decodedAgentUsageArtifact() else { return nil }
-        return artifact.services.first { service in
-            SubscriptionPresentationPolicy.providerID(for: service)
-                == provider.rawValue
-        }?.plan
     }
 
     /// 账号级套餐标签 (C288): 按 Provider 与账号显示名从最近一次采集快照精确匹配 `plan`.

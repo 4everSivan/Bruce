@@ -156,8 +156,6 @@ public protocol CodexChallengeHandling: CodexTokenManaging {
 /// - `storageBlocked` 优先阻止所有 refresh, 包括 401 强制刷新.
 /// - `invalid_grant` 清除 token 并持久化 metadata-only 重新授权状态.
 public actor CodexTokenManager: CodexChallengeHandling {
-    public static let refreshWindow: TimeInterval = CodexTokenResolver.refreshWindow
-
     private let resolver: CodexTokenResolver
 
     public init(
@@ -174,11 +172,6 @@ public actor CodexTokenManager: CodexChallengeHandling {
             clock: clock,
             sleeper: sleeper
         )
-    }
-
-    /// 测试 / 高级注入: 直接挂载已构造的 resolver.
-    public init(resolver: CodexTokenResolver) {
-        self.resolver = resolver
     }
 
     // MARK: 状态观察

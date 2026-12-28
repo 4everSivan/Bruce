@@ -10,7 +10,6 @@ package protocol CollectorExecutable: AnyObject {
         credentials: [String: JSONValue]
     ) async throws -> CollectorRunOutput
 
-    func cancel(module: CollectorModule)
     func cancelAll()
 }
 
@@ -49,10 +48,6 @@ package final class RustBinaryAdapter: CollectorExecutable, CollectorRuntimeCont
         )
     }
 
-    package func cancel(module: CollectorModule) {
-        runner.cancel(module: module)
-    }
-
     package func cancelAll() {
         runner.cancelAll()
     }
@@ -75,8 +70,6 @@ package final class UnavailableCollectorAdapter: CollectorExecutable, CollectorR
     ) async throws -> CollectorRunOutput {
         throw CollectorRunnerError.rustNotExecutable
     }
-
-    package func cancel(module: CollectorModule) {}
 
     package func cancelAll() {}
 

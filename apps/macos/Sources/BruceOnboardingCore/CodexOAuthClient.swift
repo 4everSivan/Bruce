@@ -138,16 +138,6 @@ public struct CodexOAuthClient: CodexOAuthClientProtocol, Sendable {
         return request
     }
 
-    public func exchangeRequest(_ grant: CodexDeviceFlow.DeviceGrant) -> URLRequest {
-        formRequest([
-            "grant_type": "authorization_code",
-            "client_id": configuration.clientID,
-            "code": grant.authorizationCode,
-            "redirect_uri": CodexDeviceFlow.redirectURI,
-            "code_verifier": grant.codeVerifier,
-        ])
-    }
-
     public func refreshRequest(refreshToken: String) -> URLRequest {
         formRequest([
             "grant_type": "refresh_token",

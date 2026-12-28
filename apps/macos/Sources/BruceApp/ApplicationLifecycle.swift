@@ -95,12 +95,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         return .terminateLater
     }
 
-    /// 用户取消退出 (系统对话框取消 / 再次触发退出前被驳回): 恢复调度,
-    /// 使后续手动/自动刷新继续可用. 与 beginTermination 对称.
-    func applicationDidCancelTerminate(_ sender: NSApplication) {
-        lifecycle?.cancelTermination()
-    }
-
     /// 退出时注销全局快捷键并清理状态项.
     func applicationWillTerminate(_ notification: Notification) {
         // C256: 联动停止价卡同步与软件更新调度，避免退出阶段后台任务继续写盘。

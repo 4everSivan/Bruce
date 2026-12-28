@@ -164,7 +164,6 @@ struct VendorBillingDetailSheet: View {
 
 struct ManualTopupSheet: View {
     let entry: BillingMonthEntry
-    let monthKey: String
     let onSubmit: (String, String, String, Double, String, String) -> Void
 
     @Environment(\.dismiss) private var dismiss

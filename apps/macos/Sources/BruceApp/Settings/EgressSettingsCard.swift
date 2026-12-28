@@ -140,16 +140,6 @@ struct EgressWorkspaceView: View {
     }
 }
 
-/// 兼容旧引用名的薄包装 (如有外部预览直接引用).
-struct EgressSettingsCard: View {
-    @ObservedObject var coordinator: OnboardingCoordinator
-    let providers: [SubscriptionProviderID]
-
-    var body: some View {
-        EgressWorkspaceView(coordinator: coordinator, providers: providers)
-    }
-}
-
 // MARK: - 常用国家目录 (与看板矢量国旗目录一致)
 
 private struct QuickCountryItem: Identifiable {

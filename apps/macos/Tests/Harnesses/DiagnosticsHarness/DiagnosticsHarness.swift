@@ -59,12 +59,12 @@ struct DiagnosticsHarness {
         timeIntervalSince1970: 1_786_000_000
     )
 
-    static func main() throws {
+    static func main() async throws {
         try previewContainsOnlyAllowlistedState()
-        try exportContainsOnlyMinimalFiles()
+        try await exportContainsOnlyMinimalFiles()
         try sensitiveContentPolicyRejectsKnownShapes()
         try filenameIsStableAndNonIdentifying()
-        try invalidDestinationIsRejected()
+        try await invalidDestinationIsRejected()
         try migrationDisplayStatusMappings()
         try migrationStatusMessagesAreDesensitized()
         try publishedMergerDiagnosticsEnterReport()
@@ -154,12 +154,17 @@ struct DiagnosticsHarness {
         }
     }
 
-    private static func exportContainsOnlyMinimalFiles() throws {
+    private static func exportContainsOnlyMinimalFiles() async throws {
         let archiver = CapturingArchiver()
         let (service, root) = try makeFixture(archiver: archiver)
         defer { try? FileManager.default.removeItem(at: root) }
         let destination = root.appendingPathComponent("diagnostics.zip")
-        try service.export(to: destination)
+        var stages: [Double] = []
+        try await service.exportWithProgress(to: destination) { stages.append($0.fraction) }
+        try diagnosticsExpect(
+            stages == stages.sorted() && stages.last == 1,
+            "导出进度应单调递增并以完成结束: \(stages)"
+        )
         try diagnosticsExpect(
             archiver.filenames == ["README.txt", "report.json"],
             "diagnostics package contains unexpected files"
@@ -216,11 +221,13 @@ struct DiagnosticsHarness {
         )
     }
 
-    private static func invalidDestinationIsRejected() throws {
+    private static func invalidDestinationIsRejected() async throws {
         let (service, root) = try makeFixture()
         defer { try? FileManager.default.removeItem(at: root) }
         do {
-            try service.export(to: root.appendingPathComponent("report.json"))
+            try await service.exportWithProgress(
+                to: root.appendingPathComponent("report.json")
+            ) { _ in }
             throw DiagnosticsTestFailure.expectation(
                 "non-ZIP destination was accepted"
             )

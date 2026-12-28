@@ -122,9 +122,4 @@ private func keychainAccessControllerSharesBlockedState() throws {
         !controller.allows(source: .bruceStore, intent: .automatic),
         "controller must deny automatic access after block"
     )
-    controller.clearBlocked()
-    try coreExpect(
-        controller.policy.state == .allowed,
-        "controller must clear blocked state after recovery"
-    )
 }

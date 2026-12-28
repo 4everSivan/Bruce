@@ -16,8 +16,6 @@ struct SettingsView: View {
     @Environment(\.colorScheme) var colorScheme
     @Environment(\.motionSuppressed) var motionSuppressed
 
-    var onReopenWelcome: () -> Void = {}
-
     /// 侧边栏选中分类.
     @State var category = SettingsCategory.general
     @State var diagnosticsPreview = ""
@@ -60,7 +58,6 @@ struct SettingsView: View {
     @State var menuBarIconOnlyRetryTarget: Bool?
     /// 统一悬浮胶囊状态 (C111 / C287: 零抖动、4s倒计时、四语义 tone、Tab切换自动失效)
     @State private var activeToast: FeedbackToastNotification?
-    @State var highlightEgressSettings = false
 
     /// 侧边栏分类由 BruceAppCore.SettingsCategory 提供 (C157: 空态 CTA 深链复用).
 

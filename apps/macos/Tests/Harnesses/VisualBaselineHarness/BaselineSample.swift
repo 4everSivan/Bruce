@@ -1,3 +1,4 @@
+import BruceTestSupport
 import AppKit
 import Foundation
 @testable import BruceApp

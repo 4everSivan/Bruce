@@ -169,14 +169,6 @@ public final class KeychainAccessController: @unchecked Sendable {
         lock.unlock()
     }
 
-    public func clearBlocked() {
-        lock.lock()
-        let state: KeychainAccessState = currentPolicy.configuration.bruceStoreReady
-            ? .allowed : .notConfigured
-        currentPolicy = currentPolicy.withState(state)
-        lock.unlock()
-    }
-
     public func allows(
         source: KeychainAccessSource,
         intent: KeychainAccessIntent

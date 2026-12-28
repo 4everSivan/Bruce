@@ -57,14 +57,6 @@ package enum SubscriptionPresentationPolicy: Sendable {
         return providerID(forServiceID: service.id)
     }
 
-    /// 同 `providerID(for:)`, 供以 JSONValue 处理 artifact 的合并 / 节流路径使用。
-    package static func providerID(forServiceObject object: [String: JSONValue]) -> String? {
-        if let provider = object["provider"]?.stringIdValue, !provider.isEmpty {
-            return providerID(forServiceID: provider)
-        }
-        return object["id"]?.stringIdValue.map(providerID(forServiceID:))
-    }
-
     /// 列表项拖拽重排: 先在原数组中取起止下标再移位, 保证向下拖拽与拖至末尾均生效.
     package static func reordered<T: Equatable>(
         _ items: [T],
@@ -128,11 +120,6 @@ package enum SubscriptionPresentationPolicy: Sendable {
     /// 暂时屏蔽的 Provider 列表（Jev 因官方未开放查额 API 暂作界面隐藏，底层保留）.
     package static func isProviderTemporarilyDisabled(_ providerID: String) -> Bool {
         providerID == "jev"
-    }
-
-    /// app=="codex" 的 service 进入 Codex 多账号分组.
-    package static func isCodex(app: String?) -> Bool {
-        app == "codex"
     }
 
     /// 从 "Codex · <短名>" 中只删除开头固定前缀, 不用 replacingOccurrences

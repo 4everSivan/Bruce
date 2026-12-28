@@ -25,7 +25,6 @@ public enum CodexMigrationResult: Equatable, Sendable {
 public enum CodexCredentialStoreError: Error, Equatable {
     case encodingFailed
     case decodingFailed
-    case indexMissing
     /// 旧整体库 JSON 无法解析 (损坏).
     case corruptedJSON
     /// 旧整体库结构不受支持 (root 非对象、缺 accounts、accounts 非对象等).
@@ -126,28 +125,6 @@ public extension CodexCredentialStore {
                 updatedAt: now
             ))
         }
-    }
-
-    /// 从 CC Switch 与 CLI 认证文件做只读发现, 写 metadata-only v2 记录.
-    /// 文件缺失时忽略对应来源; 读取失败抛错 (fail-closed), 不静默为空.
-    func discoverAccountsFromFiles(
-        ccSwitchURL: URL,
-        cliAuthURL: URL,
-        now: Date
-    ) throws -> Int {
-        var discovered: [CodexDiscovery.Account] = []
-        if FileManager.default.fileExists(atPath: ccSwitchURL.path) {
-            let json = try String(contentsOf: ccSwitchURL, encoding: .utf8)
-            discovered.append(contentsOf: try CodexDiscovery
-                .fromCCSwitchAccountsJSON(json))
-        }
-        if FileManager.default.fileExists(atPath: cliAuthURL.path) {
-            let json = try String(contentsOf: cliAuthURL, encoding: .utf8)
-            discovered.append(contentsOf: try CodexDiscovery
-                .fromCLIAuthJSON(json))
-        }
-        try saveDiscoveredAccounts(discovered, now: now)
-        return discovered.count
     }
 }
 

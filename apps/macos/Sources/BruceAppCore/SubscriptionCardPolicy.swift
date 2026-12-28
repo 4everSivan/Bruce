@@ -283,22 +283,6 @@ package enum SubscriptionCardPolicy: Sendable {
         return CollapsedSelection(visible: visible, hidden: hidden)
     }
 
-    /// 纵向级联订阅卡收起态正文展示的最多 2 个服务（按今日活跃消耗从高到低排列）.
-    package static func collapsedSections(
-        _ sections: [SubscriptionProviderSection],
-        todayActivity: TodayActivity = .empty
-    ) -> [SubscriptionProviderSection] {
-        collapsedSelection(sections, todayActivity: todayActivity).visible
-    }
-
-    /// 纵向级联订阅卡收起态被折叠隐藏的剩余服务数量.
-    package static func collapsedHiddenCount(
-        _ sections: [SubscriptionProviderSection],
-        todayActivity: TodayActivity = .empty
-    ) -> Int {
-        collapsedSelection(sections, todayActivity: todayActivity).hiddenCount
-    }
-
     private struct CollapsedRankKey: Comparable {
         let tier: Int
         let primaryMetric: Double

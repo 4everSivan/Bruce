@@ -67,26 +67,3 @@ func pricingCatalogMatchesCollectorRows() throws {
         "GPT-6.1 Luna 单价须为 ($0.1/$0.5/$0.01)"
     )
 }
-
-/// C108: 覆盖项选择与采集端 PricingTable::resolve 同序 —— 精确键优先, 否则取最具体前缀,
-/// 不再依赖字典遍历顺序。
-@MainActor
-func pricingOverrideSelectionMatchesCollector() throws {
-    let base = ModelPricingOverride(inputPricePerMillion: 9)
-    let mini = ModelPricingOverride(inputPricePerMillion: 1)
-    let both = BuiltinModelPricingCatalog.resolveAll(overrides: ["gpt-5.4": base, "gpt-5.4-mini": mini])
-    let pick = { (rows: [EffectiveModelPricing], name: String) in
-        rows.first { $0.modelName == name }?.inputPrice
-    }
-    try coreExpect(pick(both, "gpt-5.4-mini") == 1, "精确覆盖键优先于前缀键")
-    try coreExpect(pick(both, "gpt-5.4") == 9, "gpt-5.4 取自身覆盖")
-
-    let onlyBase = BuiltinModelPricingCatalog.resolveAll(overrides: ["gpt-5.4": base])
-    try coreExpect(pick(onlyBase, "gpt-5.4-mini") == 9, "无精确键时与采集端同样按前缀命中")
-
-    let dated = BuiltinModelPricingCatalog.override(
-        for: "claude-opus-5-5-20261001",
-        in: ["claude-opus-5": base, "claude-opus-5-5": mini]
-    )
-    try coreExpect(dated?.inputPricePerMillion == 1, "多个基础型号前缀命中时取最长者")
-}

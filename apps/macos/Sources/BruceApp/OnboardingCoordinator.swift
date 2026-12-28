@@ -365,11 +365,6 @@ final class OnboardingCoordinator: ObservableObject {
         )
     }
 
-    /// 用已存凭证重跑验证 (设置页"重新验证"统一入口).
-    func reverify(_ id: SubscriptionProviderID) {
-        Task { await subscriptions.reverify(id) }
-    }
-
     /// C288: 服务顶栏校验凭据按钮入口 (带轻量通过 Toast).
     func verifyProviderCredentials(_ id: SubscriptionProviderID) {
         Task { await subscriptions.verifyProviderCredentials(id) }
@@ -457,38 +452,11 @@ final class OnboardingCoordinator: ObservableObject {
         subscriptions.removeSubscriptionProvider(id, completion: completion)
     }
 
-    /// C278: 新添加但未保存凭据就关闭配置窗时回滚空配置条目.
-    @discardableResult
-    func rollbackAddedSubscriptionProviderIfUnconfigured(_ id: SubscriptionProviderID) -> Bool {
-        subscriptions.rollbackAddedSubscriptionProviderIfUnconfigured(id)
-    }
-
-    func setSubscriptionProviderEnabled(_ id: SubscriptionProviderID, _ enabled: Bool) {
-        subscriptions.setSubscriptionProviderEnabled(id, enabled)
-    }
-
-    @discardableResult
-    func setSubscriptionProviderEnabledResult(
-        _ id: SubscriptionProviderID,
-        _ enabled: Bool,
-        postErrorToModel: Bool = true
-    ) -> Result<Void, OptimisticSaveError> {
-        subscriptions.setSubscriptionProviderEnabledResult(
-            id,
-            enabled,
-            postErrorToModel: postErrorToModel
-        )
-    }
-
     func setSubscriptionProviderOrder(_ order: [SubscriptionProviderID]) {
         subscriptions.setSubscriptionProviderOrder(order)
     }
 
     // MARK: - 多账号管理 (Phase 2)
-
-    func accountSummaries(for id: SubscriptionProviderID) -> [ProviderAccountSummary] {
-        subscriptions.accountSummaries(for: id)
-    }
 
     func removeAccount(
         accountID: String,
@@ -496,29 +464,6 @@ final class OnboardingCoordinator: ObservableObject {
         completion: ((Bool) -> Void)? = nil
     ) {
         subscriptions.removeAccount(accountID: accountID, from: id, completion: completion)
-    }
-
-    /// 重命名账号 (T18). label 为空表示恢复默认名.
-    func renameAccount(
-        accountID: String,
-        from id: SubscriptionProviderID,
-        label: String
-    ) {
-        subscriptions.renameAccount(
-            accountID: accountID,
-            from: id,
-            label: label
-        )
-    }
-
-    func updateAccountAuthorizationState(
-        accountID: String,
-        from id: SubscriptionProviderID,
-        state: ProviderAccountAuthorizationState
-    ) {
-        subscriptions.updateAccountAuthorizationState(
-            accountID: accountID, from: id, state: state
-        )
     }
 
     func codexCLIAuthFileExists() -> Bool {

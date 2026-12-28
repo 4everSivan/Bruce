@@ -1,3 +1,4 @@
+import BruceTestSupport
 import Foundation
 @testable import BruceAppCore
 import BruceOnboardingCore

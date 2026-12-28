@@ -62,13 +62,4 @@ package enum StatusBubbleAlertItem: Equatable, Sendable, Identifiable {
             return item.serviceName
         }
     }
-
-    package var providerID: String? {
-        switch self {
-        case .quota(let alert):
-            return alert.providerID ?? alert.serviceID
-        case .egressIssue(let item):
-            return item.providerID ?? item.serviceID
-        }
-    }
 }

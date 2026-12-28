@@ -456,7 +456,6 @@ public enum KeychainError: Error, Equatable {
 }
 
 public enum KeychainAccessError: Error, Equatable {
-    case accessControlCreationFailed
     case listFailed(OSStatus)
     case updateFailed(OSStatus)
 }

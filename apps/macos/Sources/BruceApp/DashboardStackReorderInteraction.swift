@@ -76,10 +76,6 @@ final class DashboardStackReorderGeometryRegistry: ObservableObject {
 
     // MARK: 视图测量
 
-    func updateCardSize(_ size: CGSize, for cardID: DashboardCardID) {
-        cardSizes[cardID] = size
-    }
-
     func updateCardFrame(_ frame: CGRect, for cardID: DashboardCardID) {
         guard frame.width > 0, frame.height > 0 else { return }
         cardFrames[cardID] = frame

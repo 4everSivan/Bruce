@@ -1,3 +1,4 @@
+import BruceTestSupport
 import AppKit
 import Foundation
 import QuartzCore
@@ -51,12 +52,6 @@ private final class Runtime: ApplicationRuntimeControlling {
         forceCount += 1
         hasRunningTasks = false
     }
-
-    func resumeScheduling() {
-        resumeCount += 1
-    }
-
-    private(set) var resumeCount = 0
 }
 
 @MainActor
@@ -64,10 +59,8 @@ struct NativeLifecycleHarness {
     static func main() throws {
         try exitForcesRemainingTasksAfterGracePeriod()
         try exitCompletesImmediatelyWithoutRunningTasks()
-        try cancelTerminationRestoresScheduling()
         try closeTransitionPublishesHiddenWhenWindowAlreadyHidden()
         try occludedPanelIsNotPublishedAsVisible()
-        try statusItemToggleAlternatesOpenAndClosed()
         try statusItemResignDoesNotBreakToggle()
         try hiddenPanelDisablesAllDecorativeAnimations()
         try metricSelectionNormalizes()
@@ -898,37 +891,12 @@ struct NativeLifecycleHarness {
         )
     }
 
-    private static func statusItemToggleAlternatesOpenAndClosed() throws {
-        let closed = DashboardPanelToggleState.closed
-        let opened = closed.toggled
-        try expect(
-            opened == .open,
-            "the first status item toggle must open the dashboard"
-        )
-        try expect(
-            opened.toggled == .closed,
-            "the second status item toggle must close the dashboard"
-        )
-        try expect(
-            opened.toggled.toggled == .open,
-            "the third status item toggle must open the dashboard again"
-        )
-    }
-
     /// C233 + C275: 拖拽手柄必须完整落在卡片左边距内 (380pt 方案 A 为 14pt, 手柄 13pt <= 14pt) ——
     /// 手柄一旦宽过边距就得挤占标题行, 标题又会在每次收放时横移.
     private static func cardHeaderHandleStaysInsideCardGutter() throws {
         try expect(
             DashboardCardHeaderLayout.cardHorizontalPadding == 14,
             "C275: 卡片左边距应收敛为 14pt, got \(DashboardCardHeaderLayout.cardHorizontalPadding)"
-        )
-        try expect(
-            DashboardCardHeaderLayout.handleWidth > 0,
-            "drag handle must have a positive width"
-        )
-        try expect(
-            DashboardCardHeaderLayout.handleFitsGutter,
-            "drag handle must fit inside the card gutter"
         )
         let menuBarViews = try String(
             contentsOf: URL(fileURLWithPath: #filePath)
@@ -1344,32 +1312,6 @@ struct NativeLifecycleHarness {
         )
     }
 
-    /// 用户取消退出后恢复调度: cancelTermination 调用 resumeScheduling,
-    /// 后续刷新继续可用 (回归: 曾永久 stopped 导致刷新按钮失效).
-    private static func cancelTerminationRestoresScheduling() throws {
-        let runtime = Runtime()
-        runtime.hasRunningTasks = true
-        var graceAction: (@MainActor () -> Void)?
-        let coordinator = ApplicationLifecycleCoordinator(
-            runtime: runtime,
-            scheduleGracePeriod: { action in graceAction = action }
-        )
-
-        coordinator.beginTermination { }
-        try expect(graceAction != nil, "有运行任务时退出应先安排宽限期回调")
-        try expect(runtime.stopCount == 1, "cancel 前应 stop scheduling")
-        try expect(runtime.resumeCount == 0, "cancel 前不应 resume")
-
-        // 用户取消退出
-        coordinator.cancelTermination()
-        try expect(runtime.resumeCount == 1, "取消退出应恢复调度")
-        try expect(runtime.stopCount == 1, "取消退出不应重复 stop")
-
-        // 再次取消无操作 (幂等)
-        coordinator.cancelTermination()
-        try expect(runtime.resumeCount == 1, "重复取消应幂等")
-    }
-
     private static func metricSelectionNormalizes() throws {
         let config = MenuBarMetricConfiguration(rawValues: [
             MenuBarMetric.todayTokens.rawValue,
@@ -1395,12 +1337,16 @@ struct NativeLifecycleHarness {
     }
 
     private static func menuBarSummaryUsesValidQuotaWindows() throws {
-        let artifact = agentUsageArtifact()
+        guard case .agentUsage(let artifact) = try ArtifactValidator().validate(
+            agentUsageArtifact(), for: .agentUsage
+        ) else {
+            throw TestFailure.expectation("样例应为 agent-usage")
+        }
         let statuses: [DashboardModule: ModuleStatus] = [
             .agentUsage: ModuleStatus(state: .fresh, detail: nil),
         ]
         let summary = MenuBarSummaryBuilder().build(
-            agentArtifact: artifact,
+            from: artifact,
             moduleStatuses: statuses
         )
         try expect(
@@ -1914,16 +1860,6 @@ struct NativeLifecycleHarness {
         try expect(gate.evaluateDelayElapsed(at: 30.30, generation: g3), "g3 shows at 300ms")
         let zeroHold = gate.end(at: 30.90, generation: g3)
         try expect(zeroHold == 0 && !gate.isVisible, "visible >=500ms must hide immediately")
-
-        // 3. SpinnerTurnPolicy: 640ms/圈, 至少转满一圈并停在整圈
-        let p0 = SpinnerTurnPolicy.completionPlan(elapsed: 0.0)
-        try expect(p0.totalTurns == 1 && p0.targetDegrees == 360.0 && abs(p0.remainingDuration - 0.64) < 1e-6, "0ms -> 1 full turn")
-        let pFast = SpinnerTurnPolicy.completionPlan(elapsed: 0.12)
-        try expect(pFast.totalTurns == 1 && pFast.targetDegrees == 360.0 && abs(pFast.remainingDuration - 0.52) < 1e-6, "120ms -> finish first turn")
-        let pExact = SpinnerTurnPolicy.completionPlan(elapsed: 0.64)
-        try expect(pExact.totalTurns == 1 && pExact.targetDegrees == 360.0 && pExact.remainingDuration < 1e-6, "640ms -> stop on exact 1st turn")
-        let pSecond = SpinnerTurnPolicy.completionPlan(elapsed: 0.80)
-        try expect(pSecond.totalTurns == 2 && pSecond.targetDegrees == 720.0 && abs(pSecond.remainingDuration - 0.48) < 1e-6, "800ms -> finish 2nd turn")
 
         // 4. SkeletonRevealPolicy: 40ms 逐行错峰 + 12 行上限 + 动效抑制归零
         try expect(SkeletonRevealPolicy.rowDelay(index: 0, motionSuppressed: false) == 0, "row 0 has 0 delay")

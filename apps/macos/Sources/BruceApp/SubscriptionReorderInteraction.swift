@@ -70,26 +70,14 @@ final class SubscriptionReorderGeometryRegistry: ObservableObject {
 
     // MARK: 视图测量
 
-    func updateVerticalSize(_ size: CGSize, for id: String) {
-        verticalSizes[id] = size
-    }
-
     func updateVerticalFrame(_ frame: CGRect, for id: String) {
         guard frame.width > 0, frame.height > 0 else { return }
         verticalFrames[id] = frame
         verticalSizes[id] = frame.size
     }
 
-    func updateHorizontalSize(_ size: CGSize, for id: String) {
-        horizontalSizes[id] = size
-    }
-
     func updateVerticalListRect(_ rect: CGRect) {
         verticalListRect = rect
-    }
-
-    func updateHorizontalListRect(_ rect: CGRect) {
-        horizontalListRect = rect
     }
 
     /// 给定当前可见项顺序, 计算冻结基准矩形与对应列表容器矩形.

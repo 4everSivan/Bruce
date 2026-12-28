@@ -43,16 +43,6 @@ extension InterfaceStylePreference {
         case .pine: "松绿"
         }
     }
-
-    /// 首次引导选项卡上的一句说明.
-    var summary: String {
-        switch self {
-        case .nothing: "点阵与等宽字"
-        case .native: "系统玻璃与蓝"
-        case .graphite: "黑白灰实色"
-        case .pine: "松绿与圆体字"
-        }
-    }
 }
 
 // MARK: - 主题环境

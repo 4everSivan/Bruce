@@ -5,7 +5,7 @@
   "version": "0.22.0",
   "created": "2026-12-28",
   "type": "Refactor",
-  "status": "draft",
+  "status": "in_progress",
   "branch": "chore/C311-macos-dead-code",
   "is_hotfix": false,
   "handoff": {},
@@ -35,31 +35,40 @@
       "reason": "提供外观比对基线，须先完成"
     }
   ],
-  "why": "多轮改版后留下从未显示或从未调用的代码：按名称检索，约 1,041 行 Swift 零引用，另有 603 行仅被测试引用。检索只看名称，实际数量只多不少。",
+  "why": "多轮改版后留下从未显示或从未调用的代码。立卡时按名称检索，约 1,041 行 Swift 零引用、603 行仅被测试引用；实施时改用编译器索引，从应用入口 @main 沿真实引用逐层走查，实际为 2,341 行。",
   "not_doing": [
     "不删除 Codable 或原始值枚举的成员（如 CodingPlanPolicyClient.AttributionSource、cacheCreation1h），它们参与解码契约",
     "EgressSettingsCard 只删结构体本身，同文件其余类型仍在使用，且 tests/unit/u_settings_copy.test.mjs 会读取该文件",
     "不处理 WelcomeCopy（C313）与 Rust 测试专用扫描器（C312）",
-    "不改 CodeBuddy 相关文件，待该会话合入后再处理冲突文件"
+    "不改 CodeBuddy 相关文件，待该会话合入后再处理冲突文件",
+    "保留 SubscriptionPresentationPolicy.reordered：design/04 的 T54 规则明确要求保留",
+    "保留双端对拍使用的展示字段（collapsedPoints、timelineAxisTicks、costSummaries 等）与测试观察口（isStopped、refreshInterval、accountCount 等）",
+    "保留 CodexMigrationDisplayStatus 的提示文案：设置页改版（C288）后没有界面展示它，旧 Codex 数据无法迁移时用户看不到原因。这是功能缺口而非死代码，本卡只记录，是否补回由用户决定"
   ],
   "changes": [
     {
       "scope": "从未显示的视图",
-      "before": "ProviderStatusBanner、ProviderAPIKeyFormContent、CodexProviderSettingsSection、ClaudeProviderSettingsSection、GrokBotProviderSettingsSection、GrokProviderSettingsSection → OfficialLocalProviderSettingsSection、AccountRenameSheet（仅结构体）、ProviderPopUpPicker、managementStack / managementActionRow、EgressSettingsCard（仅结构体）、MiniMeterBar 仍在源码中",
-      "after": "逐项复核零引用后删除",
+      "before": "旧设置页与旧卡片的视图仍在源码中",
+      "after": "删除 8 个文件：APIKeyProviderConfigDialog、ClaudeProviderSettingsSection、CodexProviderSettingsSection、GrokBotProviderSettingsSection、GrokProviderSettingsSection、OfficialLocalProviderSettingsSection、ProviderPopUpPicker、SettingsManagementChrome；并删除 ProviderStatusBanner、ProviderAPIKeyFormContent、AccountRenameSheet、EgressSettingsCard（仅结构体）、MiniMeterBar、SubscriptionCard_Previews 及样例等零散视图",
       "impact": "无运行时变化"
     },
     {
       "scope": "从未调用的类型与方法",
-      "before": "AnalyticsChartDisplayType、SpinnerTurnPolicy、MockLaunchAtLoginService、recordAttempt、setAutoRefresh、discoverAccountsFromFiles、ClaudeCLICredentialImporter、ProviderBrandGlyph.menuImage 仍在生产目标",
-      "after": "逐项复核后删除",
+      "before": "多处类型、方法、属性在应用内没有调用方，其中一部分只剩测试在调用",
+      "after": "逐项复核后删除，例如 AnalyticsChartDisplayType、SpinnerTurnPolicy、recordAttempt、setAutoRefresh、discoverAccountsFromFiles、ClaudeCLICredentialImporter、EffectiveModelPricing / ModelPricingOverride、同步版 Diagnostics.export、cancelTermination（对应的 applicationDidCancelTerminate 不是系统回调，从未执行过）。生产代码共删 2,341 行、涉及 72 个文件，完整清单见本卡提交的 diff",
       "impact": "无运行时变化"
     },
     {
       "scope": "仅测试使用的代码",
-      "before": "InMemory* 测试替身与 SubscriptionCard_Previews 及其样例（约 147 行）位于生产目标",
-      "after": "测试替身迁入 Tests；预览样例删除或迁出生产目标",
-      "impact": "测试目标的引用路径"
+      "before": "三个测试替身与 ProviderBrandGlyph.menuImage 随正式应用一起编译",
+      "after": "替身移入测试支持目标 BruceTestSupport（apps/macos/Tests/Support），menuImage 移入 SubscriptionBrandGlyphHarness",
+      "impact": "仅测试目标的引用路径"
+    },
+    {
+      "scope": "测试",
+      "before": "部分用例调用的是应用不再使用的函数",
+      "after": "改为调用应用实际使用的函数（诊断导出、订阅收起选取、快捷键、菜单栏摘要、凭据回写、设备码登录、账号发现）；只验证已删函数的用例一并删除",
+      "impact": "用例数量减少，正式路径的覆盖不减"
     }
   ],
   "design": {
@@ -108,5 +117,6 @@
     "version": "1.11.0",
     "ran_at": "",
     "exit_code": null
-  }
+  },
+  "owner": "claude-opus"
 }

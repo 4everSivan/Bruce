@@ -363,34 +363,6 @@ public enum GrokPasteParser {
 
 // MARK: - ClaudeCLICredentialImporter
 
-/// 只读导入 Claude CLI 本机凭证 (~/.claude/.credentials.json).
-/// 路径可注入便于测试; 保留原始 expiresAt.
-public struct ClaudeCLICredentialImporter: Sendable {
-    public static let defaultFileURL: @Sendable (URL) -> URL = { home in
-        home.appendingPathComponent(".claude/.credentials.json")
-    }
-
-    public init() {}
-
-    public func importCredentials(
-        fileURL: URL,
-        fileManager: FileManager = .default
-    ) -> Result<String, SubscriptionImportError> {
-        guard fileManager.fileExists(atPath: fileURL.path) else {
-            return .failure(.fileNotFound("Claude CLI 凭证文件"))
-        }
-        do {
-            let data = try Data(contentsOf: fileURL)
-            guard let json = String(data: data, encoding: .utf8) else {
-                return .failure(.unreadable("Claude CLI 凭证文件非 UTF-8"))
-            }
-            return ClaudePasteParser.parse(json)
-        } catch {
-            return .failure(.unreadable("读取 Claude CLI 凭证文件失败"))
-        }
-    }
-}
-
 // MARK: - GrokCLICredentialImporter
 
 /// 只读导入 Grok CLI 本机凭证 (~/.grok/auth.json).

@@ -40,9 +40,15 @@ let package = Package(
             name: "BruceApp",
             dependencies: ["BruceAppCore", "BruceOnboardingCore", "BruceGlassSurfaceCore"]
         ),
+        // 测试替身, 只被测试目标依赖, 不进入正式应用。
+        .target(
+            name: "BruceTestSupport",
+            dependencies: ["BruceAppCore", "BruceOnboardingCore"],
+            path: "Tests/Support"
+        ),
         .testTarget(
             name: "BruceOnboardingCoreHarness",
-            dependencies: ["BruceOnboardingCore"],
+            dependencies: ["BruceOnboardingCore", "BruceTestSupport"],
             path: "Tests/BruceOnboardingCoreHarness"
         ),
         .testTarget(
@@ -57,17 +63,17 @@ let package = Package(
         ),
         .testTarget(
             name: "CollectorRunnerHarness",
-            dependencies: ["BruceAppCore", "BruceOnboardingCore"],
+            dependencies: ["BruceAppCore", "BruceOnboardingCore", "BruceTestSupport"],
             path: "Tests/Harnesses/CollectorRunnerHarness"
         ),
         .testTarget(
             name: "RefreshSchedulerHarness",
-            dependencies: ["BruceAppCore", "BruceOnboardingCore"],
+            dependencies: ["BruceAppCore", "BruceOnboardingCore", "BruceTestSupport"],
             path: "Tests/Harnesses/RefreshSchedulerHarness"
         ),
         .testTarget(
             name: "NativeLifecycleHarness",
-            dependencies: ["BruceAppCore", "BruceOnboardingCore"],
+            dependencies: ["BruceAppCore", "BruceOnboardingCore", "BruceTestSupport"],
             path: "Tests/Harnesses/NativeLifecycleHarness"
         ),
         .testTarget(
@@ -77,7 +83,7 @@ let package = Package(
         ),
         .testTarget(
             name: "LocalIntegrationHarness",
-            dependencies: ["BruceAppCore", "BruceOnboardingCore"],
+            dependencies: ["BruceAppCore", "BruceOnboardingCore", "BruceTestSupport"],
             path: "Tests/Harnesses/LocalIntegrationHarness"
         ),
         .testTarget(
@@ -92,7 +98,7 @@ let package = Package(
         ),
         .testTarget(
             name: "SubscriptionCredentialsHarness",
-            dependencies: ["BruceAppCore", "BruceOnboardingCore"],
+            dependencies: ["BruceAppCore", "BruceOnboardingCore", "BruceTestSupport"],
             path: "Tests/Harnesses/SubscriptionCredentialsHarness"
         ),
         .testTarget(
@@ -137,17 +143,17 @@ let package = Package(
         ),
         .testTarget(
             name: "PricingCatalogSyncHarness",
-            dependencies: ["BruceAppCore", "BruceOnboardingCore"],
+            dependencies: ["BruceAppCore", "BruceOnboardingCore", "BruceTestSupport"],
             path: "Tests/Harnesses/PricingCatalogSyncHarness"
         ),
         .testTarget(
             name: "VisualBaselineHarness",
-            dependencies: ["BruceApp", "BruceAppCore", "BruceGlassSurfaceCore", "BruceOnboardingCore"],
+            dependencies: ["BruceApp", "BruceAppCore", "BruceGlassSurfaceCore", "BruceOnboardingCore", "BruceTestSupport"],
             path: "Tests/Harnesses/VisualBaselineHarness"
         ),
         .testTarget(
             name: "MonthlyBillingHarness",
-            dependencies: ["BruceAppCore", "BruceOnboardingCore"],
+            dependencies: ["BruceAppCore", "BruceOnboardingCore", "BruceTestSupport"],
             path: "Tests/Harnesses/MonthlyBillingHarness"
         ),
     ]

@@ -9,11 +9,6 @@ public struct EgressCountryGroup: Codable, Equatable, Sendable {
     /// 上次线路测试的脱敏结果；nil 表示尚未测试。
     public fileprivate(set) var lastTestResult: String?
 
-    /// 对应的国旗 Emoji (例如 "🇯🇵")。
-    public var flag: String {
-        EgressCountryGroups.flagEmoji(for: country)
-    }
-
     fileprivate init(country: String) {
         self.country = country
         self.providers = []

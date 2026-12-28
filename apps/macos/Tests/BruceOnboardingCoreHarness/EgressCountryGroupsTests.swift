@@ -18,8 +18,8 @@ func egressCountryGroupsTests() throws {
     guard groups.groups.map(\.country) == ["JP", "US"] else {
         throw TestFailure("国家代码应标准化")
     }
-    guard groups.groups[0].flag == "🇯🇵",
-          groups.groups[1].flag == "🇺🇸",
+    guard EgressCountryGroups.flagEmoji(for: groups.groups[0].country) == "🇯🇵",
+          EgressCountryGroups.flagEmoji(for: groups.groups[1].country) == "🇺🇸",
           EgressCountryGroups.flagEmoji(for: "SG") == "🇸🇬",
           EgressCountryGroups.flagEmoji(for: "gb") == "🇬🇧",
           EgressCountryGroups.flagEmoji(for: "12") == "",

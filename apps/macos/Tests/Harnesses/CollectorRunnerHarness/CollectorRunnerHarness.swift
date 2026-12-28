@@ -1,3 +1,4 @@
+import BruceTestSupport
 import CoreFoundation
 import Darwin
 import Foundation
@@ -1374,15 +1375,9 @@ struct CollectorRunnerHarness {
     }
 
     /// Codex rotation update 被明确拒绝, 不写回 Keychain.
-    private static func runInputRejectsCodexRotationUpdates() throws {        let credentials = InMemoryCredentialStore()
-        let (provider, tempDir) = try makeRunInputProvider(
-            consentVersion: 1,
-            providers: [:],
-            credentials: credentials
-        )
-        defer { try? FileManager.default.removeItem(at: tempDir) }
-
-        provider.apply(credentialUpdates: [
+    private static func runInputRejectsCodexRotationUpdates() throws {
+        let credentials = InMemoryCredentialStore()
+        _ = CredentialUpdateCoordinator(credentialStore: credentials).apply(credentialUpdates: [
             .object([
                 "provider": .string("codex"),
                 "kind": .string("oauthTokens"),

@@ -401,7 +401,7 @@
       "topic": "MenuBarIndicator"
     },
     "C311": {
-      "status": "draft",
+      "status": "in_progress",
       "title": "清理 macOS 端零引用与仅测试引用的生产代码",
       "version": "0.22.0",
       "branch": "chore/C311-macos-dead-code",

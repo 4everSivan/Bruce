@@ -58,13 +58,6 @@ package enum PanelAgentColor: String, CaseIterable, Equatable, Sendable {
         }
     }
 
-    /// 同 agent 内模型/项目占比条的相邻色阶 (由主色向浅/邻近色过渡, 避免纯透明度重复).
-    /// index 0 为主色, 后续逐级变浅并略偏邻近色相.
-    package func distributionHex(at index: Int) -> String {
-        let shades = Self.distributionShades(for: self)
-        return shades[min(max(index, 0), shades.count - 1)]
-    }
-
     /// 已知 agent 固定配色 (冷→暖: work → code → grok → codex → claude;
     /// pi/zcode/opencode/codebuddy/dsh 固定 rose/mint/green/orange/azure, 10 个已知 agent 各占一色);
     /// 未知 agent 用 FNV-1a 散列稳定落到调色板.
@@ -100,34 +93,6 @@ package enum PanelAgentColor: String, CaseIterable, Equatable, Sendable {
             }
             let palette = PanelAgentColor.allCases
             return palette[Int(hash % UInt64(palette.count))]
-        }
-    }
-
-    /// 每色 4 档占比条色阶: 主色 → 中亮 → 浅 → 极浅, 同色系渐变.
-    private static func distributionShades(for color: PanelAgentColor) -> [String] {
-        switch color {
-        case .cyan:
-            return ["#5ac8fa", "#7dd4fb", "#a6e2fc", "#c8edfd"]
-        case .blue:
-            return ["#0a84ff", "#3d9fff", "#70b8ff", "#a3d0ff"]
-        case .indigo:
-            return ["#6c63ff", "#8b84ff", "#aaa5ff", "#c9c6ff"]
-        case .purple:
-            return ["#bf5af2", "#cd7cf5", "#db9ef8", "#e9c0fb"]
-        case .coral:
-            return ["#ff7a59", "#ff9580", "#ffb0a6", "#ffcbcb"]
-        case .mint:
-            return ["#40c8e0", "#66d4e6", "#8cdfed", "#b2ebf3"]
-        case .rose:
-            return ["#ff6482", "#ff839c", "#ffa2b6", "#ffc1d0"]
-        case .green:
-            return ["#30d158", "#5bda7f", "#8ae6a6", "#b8f1cc"]
-        case .orange:
-            return ["#ff9f0a", "#ffb340", "#ffcc7a", "#ffe5b3"]
-        case .azure:
-            return ["#4d6bfe", "#7089ff", "#9aabff", "#c3ccff"]
-        case .sky:
-            return ["#4285f4", "#6ba1f7", "#94befa", "#bddafc"]
         }
     }
 
@@ -203,11 +168,6 @@ package enum PanelFormat {
             symbol = other + " "
         }
         return "\(symbol) \(String(format: "%.2f", amount))"
-    }
-
-    /// 余额文案的 Decimal 版 (月度账本金额).
-    package static func decimalBalanceText(_ amount: Decimal, currency: String?) -> String {
-        balanceText(NSDecimalNumber(decimal: amount).doubleValue, currency: currency)
     }
 
     /// 行内金额文案 (符号与数字间无空格, 如 "$1.86"), 供进度条内消耗/剩余明细使用 (T41).
@@ -1179,11 +1139,6 @@ package struct HourlyLineViewModel: Equatable, Sendable {
         rows.isEmpty
     }
 
-    /// C212: 第一个有模型/项目明细的 agent; 无则 nil.
-    package var firstExpandableAgentID: String? {
-        rows.first(where: \.isExpandable)?.agentID
-    }
-
     /// 收起态迷你折线: 全 agent 逐小时合计, 固定 24 点 (0-23 时);
     /// 行数据不足 24 点的缺口按 0 计.
     package var collapsedPoints: [Int] {
@@ -1207,15 +1162,6 @@ package enum DashboardLayoutMode: String, CaseIterable, Equatable, Sendable, Ide
     case stack
     /// 顶栏 Tab 单卡切换 (极简新方案)
     case tabbed
-
-    package var displayName: String {
-        switch self {
-        case .stack:
-            return "纵向级联 (滚动)"
-        case .tabbed:
-            return "顶栏 Tab (单卡)"
-        }
-    }
 }
 
 /// 仪表盘可收起卡片标识; rawValue 作为 UserDefaults 持久化键值.
@@ -1268,17 +1214,6 @@ package enum DashboardShortcutPolicy {
     }
 
     package static func action(
-        digit: Int,
-        layoutMode: DashboardLayoutMode,
-        isAvailable: (DashboardCardID) -> Bool
-    ) -> DashboardShortcutAction {
-        guard let cardID = cardID(for: digit) else {
-            return .none
-        }
-        return action(cardID: cardID, layoutMode: layoutMode, isAvailable: isAvailable)
-    }
-
-    package static func action(
         cardID: DashboardCardID,
         layoutMode: DashboardLayoutMode,
         isAvailable: (DashboardCardID) -> Bool
@@ -1323,23 +1258,6 @@ package enum DashboardStackShortcutMotionPolicy {
 package enum DashboardCardHeaderLayout {
     /// 卡片内容左右边距 (pt, C275 380pt 方案 A 收敛至 14), 同时是手柄可用的槽宽 (13 <= 14).
     package static let cardHorizontalPadding: Double = 14
-    /// 手柄点阵列间距 (pt).
-    package static let handleDotSpacing: Double = 3
-    /// 手柄悬停底左右内边距 (pt).
-    package static let handleHorizontalPadding: Double = 3
-
-    /// 手柄单点边长: Nothing 方点 2pt.
-    package static let handleDotSize: Double = 2
-
-    /// 手柄整体宽度: 两列点 + 列间距 + 左右内边距.
-    package static var handleWidth: Double {
-        handleDotSize * 2 + handleDotSpacing + handleHorizontalPadding * 2
-    }
-
-    /// 手柄是否完整落在卡片左边距内 (不压标题, 不出卡片).
-    package static var handleFitsGutter: Bool {
-        handleWidth <= cardHorizontalPadding
-    }
 }
 
 /// C234: 纵向布局快捷键的定位锚 —— 只认卡片标题行, 且只做最小滚动.

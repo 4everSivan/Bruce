@@ -288,8 +288,6 @@ package final class SoftwareUpdateService: ObservableObject {
         phase = .available(release)
     }
 
-    package var skippedVersion: SemanticVersion? { preferences.skippedVersion }
-
     // MARK: 下载与安装
 
     package func startDownload() {
