@@ -601,7 +601,7 @@ struct MenuBarDashboardView: View {
     private func cardStack(_ panel: PanelViewModel) -> some View {
         let visibleIDs = visibleStackCardIDs(for: panel)
         let spaceName = stackReorderRegistry.coordinateSpaceName
-        let hostConfig = DashboardStackReorderHostConfiguration(
+        let reorderRules = DashboardStackReorderRules(
             panelVisible: model.dashboardPanelVisible && model.layoutMode == .stack,
             visibleCardIDs: visibleIDs,
             collapsedCards: model.collapsedCards,
@@ -617,7 +617,7 @@ struct MenuBarDashboardView: View {
                     model.toggleCardCollapsed(cardID)
                 }
             },
-            floatingContent: { cardID in
+            content: { cardID in
                 AnyView(renderCard(cardID, panel: panel, isFloatingPreview: true))
             }
         )
@@ -634,7 +634,7 @@ struct MenuBarDashboardView: View {
                 .onGeometryChange(for: CGRect.self, of: { proxy in
                     proxy.frame(in: .named(spaceName))
                 }) { rect in
-                    stackReorderRegistry.updateStackListRect(rect)
+                    stackReorderRegistry.updateListRect(rect)
                 }
                 .overlay {
                     stackInsertionLineOverlay
@@ -648,10 +648,10 @@ struct MenuBarDashboardView: View {
         .environment(\.dashboardStackReorderRegistry, stackReorderRegistry)
         .background {
             GeometryReader { proxy in
-                DashboardStackReorderInteractionHost(
+                ReorderInteractionHost(
                     registry: stackReorderRegistry,
                     engine: stackReorderEngine,
-                    configuration: hostConfig
+                    rules: reorderRules
                 )
                 .frame(width: proxy.size.width, height: proxy.size.height)
             }
@@ -677,7 +677,7 @@ struct MenuBarDashboardView: View {
         let cardSpaceName = stackReorderRegistry.coordinateSpaceName
         renderCard(cardID, panel: panel, isFloatingPreview: false)
             .onGeometryChange(for: CGRect.self, of: { $0.frame(in: .named(cardSpaceName)) }) { rect in
-                stackReorderRegistry.updateCardFrame(rect, for: cardID)
+                stackReorderRegistry.updateItemFrame(rect, for: rawID)
             }
             .saturation(isGhost ? 0.32 : 1)
             .opacity(isGhost ? theme.dragMotion.ghostContentOpacity : (isHidden ? 0 : 1))

@@ -79,7 +79,7 @@ final class BaselineRenderer {
 
     let scene: BaselineScene
     let window: NSWindow
-    private let sample: BaselineSample
+    let sample: BaselineSample
     private let backdrop: () -> NSColor?
 
     init(scene: BaselineScene, sample: BaselineSample) {
@@ -219,7 +219,7 @@ final class BaselineRenderer {
         return last
     }
 
-    private static func spin(_ seconds: Double) {
+    static func spin(_ seconds: Double) {
         let end = CFAbsoluteTimeGetCurrent() + seconds
         while CFAbsoluteTimeGetCurrent() < end {
             CFRunLoopRunInMode(.defaultMode, 0.02, false)

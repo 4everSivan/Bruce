@@ -123,7 +123,7 @@ struct NativeLifecycleHarness {
             "Views/HourlyLineCard", "Views/AgentBrandBadge", "Views/SubscriptionCard", "Views/SubscriptionCardComponents",
             "Views/SubscriptionProviderSectionView", "Views/EgressFlagCornerBadge",
             "Views/SubscriptionEmptyCard", "Views/QuotaAlertBubbleView",
-            "SubscriptionReorderInteraction", "DashboardStackReorderInteraction",
+            "ReorderInteractionHost", "SubscriptionReorderInteraction", "DashboardStackReorderInteraction",
         ]
         for name in dashboardViews {
             let source = try String(
@@ -392,6 +392,7 @@ struct NativeLifecycleHarness {
         let menuBarViews = try source("Sources/BruceApp/MenuBarViews.swift")
         let subscriptionCard = try source("Sources/BruceApp/Views/SubscriptionCard.swift")
         let interaction = try source("Sources/BruceApp/SubscriptionReorderInteraction.swift")
+        let reorderHost = try source("Sources/BruceApp/ReorderInteractionHost.swift")
         let controller = try source("Sources/BruceApp/MenuBarStatusItemController.swift")
         let settingsPane = try source("Sources/BruceApp/SettingsView+SubscriptionPane.swift")
         let menuBarMetrics = try source("Sources/BruceApp/SettingsView+MenuBarMetrics.swift")
@@ -420,7 +421,7 @@ struct NativeLifecycleHarness {
         // 2. SubscriptionCard / 交互宿主接入引擎、无损合并与安全取消 (C295: 收起态动态活跃前 2 项且禁用内层排序).
         try expect(
             subscriptionCard.contains("SubscriptionReorderEngine")
-                && subscriptionCard.contains("SubscriptionReorderInteractionHost(")
+                && subscriptionCard.contains("ReorderInteractionHost(")
                 && subscriptionCard.contains("SubscriptionInsertionLineView(")
                 && subscriptionCard.contains("SubscriptionArmingProgressBar(")
                 && subscriptionCard.contains("updateGating(")
@@ -432,11 +433,11 @@ struct NativeLifecycleHarness {
         )
         try expect(
             interaction.contains("SubscriptionReorderPolicy.mergedProviderOrder(")
-                && interaction.contains("SubscriptionReorderLayout.reorderedRects(")
-                && interaction.contains("configuration.onReorder(merged)")
-                && interaction.contains("matching: [.mouseMoved, .leftMouseDown, .leftMouseDragged, .leftMouseUp]")
-                && interaction.contains("SubscriptionReorderPolicy.isQuickClick(")
-                && interaction.contains("containsControl(at:"),
+                && interaction.contains("onReorder(merged)")
+                && interaction.contains("containsControl(at:")
+                && reorderHost.contains("SubscriptionReorderLayout.reorderedRects(")
+                && reorderHost.contains("matching: [.mouseMoved, .leftMouseDown, .leftMouseDragged, .leftMouseUp]")
+                && reorderHost.contains("SubscriptionReorderPolicy.isQuickClick("),
             "T54/C295: 拖拽交互宿主必须无损合并回写顺序、不拦截滚轮、支持短点收缩防误触并排除卡内交互控件"
         )
 
@@ -2281,7 +2282,7 @@ struct NativeLifecycleHarness {
                 && !welcomePreview.contains("headerStatusLabel")
                 && !welcomePreview.contains("AGENTS RUNNING")
                 && !welcomePreview.contains("个 Agent 运行中")
-                && menuBar.contains("DashboardStackReorderInteractionHost(")
+                && menuBar.contains("ReorderInteractionHost(")
                 && menuBar.contains("stackReorderEngine")
                 && menuBar.contains("stackInsertionLineOverlay")
                 && menuBar.contains("model.setCardOrder(")
@@ -2291,19 +2292,16 @@ struct NativeLifecycleHarness {
         )
 
         let stackInteraction = try source("Sources/BruceApp/DashboardStackReorderInteraction.swift")
-        let subInteraction = try source("Sources/BruceApp/SubscriptionReorderInteraction.swift")
+        let reorderHost = try source("Sources/BruceApp/ReorderInteractionHost.swift")
         try expect(
-            stackInteraction.contains("view.visibleRect")
+            reorderHost.contains("view.visibleRect")
+                && reorderHost.contains("engine.didSessionStayPureArming(")
                 && stackInteraction.contains("SubscriptionReorderPolicy.stackPointerAction(")
-                && stackInteraction.contains("SubscriptionReorderPolicy.isQuickClick(")
-                && stackInteraction.contains("engine.didSessionStayPureArming(")
-                && subInteraction.contains("engine.didSessionStayPureArming(")
-                && menuBar.contains("stackReorderRegistry.updateCardFrame(")
                 && stackInteraction.contains("SubscriptionReorderPolicy.reorderedCardOrder(")
-                && stackInteraction.contains("SubscriptionReorderLayout.reorderedRects(")
-                && !stackInteraction.contains(".repeatForever(")
-                && !stackInteraction.contains("Timer("),
-            "C295: DashboardStackReorderInteraction 与 SubscriptionReorderInteraction 必须具备视口裁切门控、sessionID 短点防 LIFO 竞态、实测帧回退与零循环动画"
+                && menuBar.contains("stackReorderRegistry.updateItemFrame(")
+                && !(reorderHost + stackInteraction).contains(".repeatForever(")
+                && !(reorderHost + stackInteraction).contains("Timer("),
+            "C295: 共用排序宿主与顶层卡片排序规则必须具备视口裁切门控、sessionID 短点防 LIFO 竞态、实测帧回退与零循环动画"
         )
 
         let hero = try source("Sources/BruceApp/Views/UsageHeroCard.swift")
@@ -2344,7 +2342,7 @@ struct NativeLifecycleHarness {
                 && subscription.contains("expandedBody(")
                 && subscription.contains("CollapsedStackedBrandBadges(")
                 && subscription.contains(".blendMode(.destinationOut)")
-                && subscription.contains("allowsQuickCollapseOnBodyClick:")
+                && subscription.contains("acceptsQuickClick: showsHeader")
                 && subscription.contains("selection.hiddenBadges")
                 && subscription.contains("selection.hiddenOverflowCount")
                 && subscription.contains("ProviderBrandBadge(")

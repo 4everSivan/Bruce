@@ -25,13 +25,11 @@ final class VisualBaselineHarnessTests: XCTestCase {
 
     @MainActor
     private func check(_ style: InterfaceStylePreference) throws {
-        let environment = ProcessInfo.processInfo.environment
-        let root = URL(fileURLWithPath: environment["BRUCE_REPO_ROOT"].flatMap { $0.isEmpty ? nil : $0 }
-            ?? FileManager.default.currentDirectoryPath)
-        let recording = environment["BRUCE_RECORD_VISUAL_BASELINE"] == "1"
+        let root = BaselineEnvironment.root
+        let recording = ProcessInfo.processInfo.environment["BRUCE_RECORD_VISUAL_BASELINE"] == "1"
         let baseline = root.appendingPathComponent("tests/fixtures/visual-baseline")
         let manifestURL = baseline.appendingPathComponent("manifest.json")
-        Self.pinSystemPreferences()
+        BaselineEnvironment.pinSystemPreferences()
         let current = Self.environment()
         let stored = try? JSONDecoder().decode(Manifest.self, from: Data(contentsOf: manifestURL))
         let suffixes = ["-\(style.rawValue)-light", "-\(style.rawValue)-dark"]
@@ -40,7 +38,7 @@ final class VisualBaselineHarnessTests: XCTestCase {
             let kept = stored?.environment == current ? stored!.scenes : [:]
             let others = kept.filter { name, _ in !suffixes.contains(where: name.hasSuffix) }
             var previous: [String: BaselineImage] = [:]
-            let images = try Self.render(style, root: root) { name, image in
+            let images = try Self.render(style) { name, image in
                 defer { previous[name] = image }
                 return previous[name] == image
             }
@@ -56,7 +54,7 @@ final class VisualBaselineHarnessTests: XCTestCase {
         let references = expected.scenes.compactMapValues { file in
             BaselineImage(png: baseline.appendingPathComponent("\(file).png"))
         }
-        let images = try Self.render(style, root: root) { references[$0] == $1 }.all
+        let images = try Self.render(style) { references[$0] == $1 }.all
         let names = expected.scenes.keys.filter { name in suffixes.contains(where: name.hasSuffix) }
         XCTAssertEqual(Set(images.keys), Set(names), "画面清单与基线不一致")
         let output = root.appendingPathComponent("local/visual-baseline")
@@ -89,67 +87,43 @@ final class VisualBaselineHarnessTests: XCTestCase {
     /// 从头重建, 最多渲染三次: 真实的外观变化每次都不同于基线, 不会因此漏报。
     @MainActor
     private static func render(
-        _ style: InterfaceStylePreference, root: URL,
+        _ style: InterfaceStylePreference,
         accept: (String, BaselineImage) -> Bool
     ) throws -> (all: [String: BaselineImage], accepted: Bool) {
-        _ = NSApplication.shared
-        NSApp.setActivationPolicy(.prohibited)
-        let zone = getenv("TZ").map { String(cString: $0) }
-        setenv("TZ", "Asia/Shanghai", 1)
-        NSTimeZone.resetSystemTimeZone()
-        FrozenClock.instant = ISO8601DateFormatter().date(from: BaselineSample.now)!
-            .timeIntervalSinceReferenceDate
-        let directory = FileManager.default.temporaryDirectory
-            .appendingPathComponent("bruce-visual-baseline-\(UUID().uuidString)")
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        try AppBundleStandIn.install(
-            assets: root.appendingPathComponent("apps/macos/Assets"), in: directory
-        )
-        defer {
-            AppBundleStandIn.remove()
-            FrozenClock.instant = nil
-            if let zone { setenv("TZ", zone, 1) } else { unsetenv("TZ") }
-            NSTimeZone.resetSystemTimeZone()
-            try? FileManager.default.removeItem(at: directory)
-        }
-        NothingFont.activate()
-
-        let artifacts = root.appendingPathComponent(
-            "tests/fixtures/artifacts/agent-usage/workbench.json"
-        )
-
-        var images: [String: BaselineImage] = [:]
-        var accepted = true
-        for appearance in [AppearancePreference.light, .dark] {
-            var pending = BaselineScene.all
-            for attempt in 1...3 where !pending.isEmpty {
-                let renderers = try pending.map { scene in
-                    BaselineRenderer(scene: scene, sample: try BaselineSample(
-                        directory: directory.appendingPathComponent(UUID().uuidString),
-                        artifacts: artifacts, style: style, appearance: appearance
-                    ))
+        try BaselineEnvironment.withStandIns { directory, artifacts in
+            var images: [String: BaselineImage] = [:]
+            var accepted = true
+            for appearance in [AppearancePreference.light, .dark] {
+                var pending = BaselineScene.all
+                for attempt in 1...3 where !pending.isEmpty {
+                    let renderers = try pending.map { scene in
+                        BaselineRenderer(scene: scene, sample: try BaselineSample(
+                            directory: directory.appendingPathComponent(UUID().uuidString),
+                            artifacts: artifacts, style: style, appearance: appearance
+                        ))
+                    }
+                    pending = []
+                    for (renderer, image) in zip(renderers, BaselineRenderer.render(renderers)) {
+                        let scene = renderer.scene
+                        XCTAssertTrue(renderer.window.isKeyWindow, scene.name)
+                        XCTAssertEqual(
+                            renderer.window.hasShadow,
+                            scene.name.hasPrefix("settings") || style != .nothing,
+                            "\(scene.name)-\(style): Nothing 看板无投影, 其余都应有"
+                        )
+                        let name = "\(scene.name)-\(style.rawValue)-\(appearance.rawValue)"
+                        images[name] = image
+                        if !accept(name, image) { pending.append(scene) }
+                        renderer.close()
+                    }
+                    if !pending.isEmpty {
+                        print("第 \(attempt) 次渲染未通过: \(style)-\(appearance) \(pending.map(\.name))")
+                    }
                 }
-                pending = []
-                for (renderer, image) in zip(renderers, BaselineRenderer.render(renderers)) {
-                    let scene = renderer.scene
-                    XCTAssertTrue(renderer.window.isKeyWindow, scene.name)
-                    XCTAssertEqual(
-                        renderer.window.hasShadow,
-                        scene.name.hasPrefix("settings") || style != .nothing,
-                        "\(scene.name)-\(style): Nothing 看板无投影, 其余都应有"
-                    )
-                    let name = "\(scene.name)-\(style.rawValue)-\(appearance.rawValue)"
-                    images[name] = image
-                    if !accept(name, image) { pending.append(scene) }
-                    renderer.close()
-                }
-                if !pending.isEmpty {
-                    print("第 \(attempt) 次渲染未通过: \(style)-\(appearance) \(pending.map(\.name))")
-                }
+                accepted = accepted && pending.isEmpty
             }
-            accepted = accepted && pending.isEmpty
+            return (images, accepted)
         }
-        return (images, accepted)
     }
 
     @MainActor
@@ -178,18 +152,6 @@ final class VisualBaselineHarnessTests: XCTestCase {
     }
 
     // MARK: - 环境
-
-    /// 只在本进程内固定会影响绘制的系统偏好 (强调色、滚动条样式、语言), 不写入用户设置。
-    @MainActor
-    private static func pinSystemPreferences() {
-        var domain = UserDefaults.standard.volatileDomain(forName: UserDefaults.argumentDomain)
-        domain["AppleShowScrollBars"] = "WhenScrolling"
-        domain["AppleAccentColor"] = 4
-        domain["AppleHighlightColor"] = "0.698039 0.843137 1.000000 Blue"
-        domain["AppleLanguages"] = ["zh-Hans-CN"]
-        domain["AppleLocale"] = "zh_CN"
-        UserDefaults.standard.setVolatileDomain(domain, forName: UserDefaults.argumentDomain)
-    }
 
     @MainActor
     private static func environment() -> [String: String] {

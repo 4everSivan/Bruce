@@ -64,7 +64,7 @@ struct SubscriptionCard: View {
     @State private var hoveredSectionID: String? = nil
 
     @StateObject private var reorderEngine = SubscriptionReorderEngine()
-    @StateObject private var reorderRegistry = SubscriptionReorderGeometryRegistry()
+    @StateObject private var reorderRegistry = ReorderGeometryRegistry()
 
     var body: some View {
         let outage = sharedOutage
@@ -125,10 +125,10 @@ struct SubscriptionCard: View {
         .environment(\.subscriptionReorderRegistry, reorderRegistry)
         .background {
             GeometryReader { proxy in
-                SubscriptionReorderInteractionHost(
+                ReorderInteractionHost(
                     registry: reorderRegistry,
                     engine: reorderEngine,
-                    configuration: reorderHostConfiguration
+                    rules: reorderRules
                 )
                 .frame(width: proxy.size.width, height: proxy.size.height)
             }
@@ -248,7 +248,7 @@ struct SubscriptionCard: View {
             .onGeometryChange(for: CGRect.self, of: { proxy in
                 proxy.frame(in: .named(spaceName))
             }) { rect in
-                reorderRegistry.updateVerticalListRect(rect)
+                reorderRegistry.updateListRect(rect)
             }
             .overlay {
                 verticalInsertionLineOverlay
@@ -369,24 +369,22 @@ struct SubscriptionCard: View {
         )
     }
 
-    private var reorderHostConfiguration: SubscriptionReorderHostConfiguration {
-        SubscriptionReorderHostConfiguration(
+    private var reorderRules: SubscriptionReorderRules {
+        SubscriptionReorderRules(
             panelVisible: panelVisible && allowsInnerReorder,
-            isCollapsed: isCollapsed,
-            axis: .vertical,
             itemIDs: activeReorderItemIDs,
             existingOrder: subscriptionProviderOrder,
             theme: resolvedTheme,
             colorScheme: colorScheme,
             hostWindow: hostWindow,
             onReorder: onReorderProviders,
-            allowsQuickCollapseOnBodyClick: showsHeader && !isCollapsed,
-            onMiniQuickClick: {
+            acceptsQuickClick: showsHeader && !isCollapsed,
+            onQuickClick: {
                 withAnimation(motionSuppressed ? nil : DashboardMotionTiming.contentResizeCurve) {
                     onToggleCollapse()
                 }
             },
-            floatingContent: { id, _ in
+            content: { id in
                 floatingContent(for: id)
             }
         )
@@ -409,6 +407,7 @@ struct SubscriptionCard: View {
         let isDraggingAny = reorderEngine.phase == .dragging || reorderEngine.phase == .settling || isOuterReorderActive
         let isLandedFlash = !motionSuppressed && reorderEngine.landedFlashID == id
         let displacement = reorderEngine.displacement(for: id)
+        let spaceName = reorderRegistry.coordinateSpaceName
         let slotCornerRadius = theme.dragMotion.slotCornerRadius
         let horizontalOutset = SubscriptionReorderPolicy.slotHorizontalOutset
         let topInset: CGFloat = (!showsHeader && index == 0 && outage == nil)
@@ -436,8 +435,8 @@ struct SubscriptionCard: View {
                 }
             }
         )
-        .onGeometryChange(for: CGRect.self, of: { $0.frame(in: .named(reorderRegistry.coordinateSpaceName)) }) { rect in
-            reorderRegistry.updateVerticalFrame(rect, for: id)
+        .onGeometryChange(for: CGRect.self, of: { $0.frame(in: .named(spaceName)) }) { rect in
+            reorderRegistry.updateItemFrame(rect, for: id)
         }
         .saturation(isGhost ? 0.32 : 1)
         .opacity(isGhost ? theme.dragMotion.ghostContentOpacity : (isHidden ? 0 : 1))
