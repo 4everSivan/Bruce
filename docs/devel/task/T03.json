@@ -3,7 +3,7 @@
   "id": "T03",
   "title": "Windows 全功能对齐：订阅额度、通知、热键、设置中心与 Onboarding (P3)",
   "milestone": "M1-Windows适配",
-  "status": "completed",
+  "status": "cancelled",
   "branch": "main",
   "depends_on": [
     "T02"
@@ -116,5 +116,11 @@
     "exit_code": 0,
     "from_status": "completed",
     "target_status": "completed"
+  },
+  "cancellation": {
+    "date": "2026-12-28",
+    "from_status": "completed",
+    "reason": "当前版本不适配 Windows，用户决定关闭现有 Windows 相关任务（后续将全量重构 Windows 版本）；旧模板终态卡按人工治理口径改为 cancelled",
+    "user_quote": "windows 不做适配，然后关闭所有win相关的任务"
   }
 }

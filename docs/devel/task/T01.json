@@ -3,7 +3,7 @@
   "id": "T01",
   "title": "Windows 采集链路打通：缓存根平台化、Windows CI 与真机路径实测 (P0+P1)",
   "milestone": "M1-Windows适配",
-  "status": "completed",
+  "status": "cancelled",
   "branch": "main",
   "depends_on": [],
   "branch_note": "2026-10-06 用户指示: Windows 适配全程不开特性分支, 直接在 main 开发",
@@ -114,5 +114,11 @@
       "decided_by": "sivan (人工验收: Windows 真机实测后确认通过)",
       "note": "人工口径 (2026-10-23): 维护者在 Windows 真机完成本卡验收并确认通过（会话原话已记入 acceptance.user_quote）；AI 按人类确认代签, 未自行复测真机项。"
     }
-  ]
+  ],
+  "cancellation": {
+    "date": "2026-12-28",
+    "from_status": "completed",
+    "reason": "当前版本不适配 Windows，用户决定关闭现有 Windows 相关任务（后续将全量重构 Windows 版本）；旧模板终态卡按人工治理口径改为 cancelled",
+    "user_quote": "windows 不做适配，然后关闭所有win相关的任务"
+  }
 }
