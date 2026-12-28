@@ -17,7 +17,8 @@
         "C292",
         "C295",
         "C296",
-        "C306"
+        "C306",
+        "C308"
       ]
     },
     "PricingEngine": {
@@ -364,6 +365,14 @@
       "branch": "refactor/C309-agent-master-detail",
       "file": "docs/devel/change/C309.json",
       "topic": "AgentAnalytics"
+    },
+    "C308": {
+      "status": "closed",
+      "title": "macOS 订阅卡全局移除「上次成功」时间展示",
+      "version": "0.21.0",
+      "branch": "fix/C308-remove-last-success",
+      "file": "docs/devel/change/C308.json",
+      "topic": "MenuBarIndicator"
     }
   }
 }
