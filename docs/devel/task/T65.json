@@ -82,7 +82,7 @@
     {
       "id": "T65-1",
       "title": "CodeBuddyProvider 查额引擎与 Bridge 协议契约",
-      "capability": "collector-provider 新增 CodeBuddyProvider（读取 codebuddyQuotaAccounts）：校验 domain 精确等于或为 codebuddy.cn / codebuddy.ai 的子域、access_token 非空与到期状态（refresh 过期拒绝查询、access 过期返回待续期）；按「汇总 → 免费类 / 付费类资源包明细」顺序 POST，请求头 Authorization: Bearer、X-User-Id、X-Product: SaaS、X-Domain、Accept-Language（取界面语言）；超时 5 秒不重试；401 / 403 / 429 / 5xx / 网络 / 形状异常按 failureKind 分类；凭据带 enterprise_id 时输出 empty 与「暂不支持企业账号额度」且不请求企业接口；同步 collector-bridge ALLOWED_CREDENTIAL_FIELDS、request-v1.schema.json 与 schema_contract 测试。",
+      "capability": "collector-provider 新增 CodeBuddyProvider（读取 codebuddyQuotaAccounts）：校验 domain 精确等于或为 codebuddy.cn / codebuddy.ai 的子域、access_token 非空与到期状态（refresh 过期拒绝查询、access 过期返回待续期）；按「汇总 → 免费类 / 付费类资源包明细」顺序 POST，请求头 Authorization: Bearer、X-User-Id、X-Product: SaaS、X-Domain、Accept-Language（取界面语言）；401 / 403 / 429 / 5xx / 网络 / 形状异常沿用既有 failureKind 分类；凭据带 enterprise_id 时输出 empty 与「暂不支持企业账号额度」且不请求企业接口；同步 collector-bridge ALLOWED_CREDENTIAL_FIELDS、request-v1.schema.json 与 schema_contract 测试。",
       "rules": [
         "design/02 规则 23",
         "design/02 规则 3"

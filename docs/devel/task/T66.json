@@ -39,7 +39,7 @@
   "why": "让已登录 CodeBuddy CLI 的用户零配置看到本周期积分的剩余、已用与最早到期；复用通用门禁、429 冷却、旧值保留与失败告警行，不新增凭据落盘面。",
   "not_doing": [
     "不改 Rust 采集层、Bridge 契约与品牌资产（归 T65）",
-    "不支持企业账号额度、WorkBuddy 桌面端通道、账号切换与令牌粘贴；单账号不提供自定义重命名",
+    "不支持企业账号额度、WorkBuddy 桌面端通道、账号切换与令牌粘贴",
     "不在 Bruce 凭据文件保存 CodeBuddy 令牌，不续期、不写回 CodeBuddy 凭据文件与登出标记",
     "不改 Windows 端（当前版本不适配 Windows）"
   ],
@@ -69,7 +69,7 @@
     {
       "id": "T66-1",
       "title": "Provider 注册与本机登录态只读探测",
-      "capability": "SubscriptionProviderID 新增 codebuddy，ProviderRegistry 描述符使用 InjectionKind codebuddyQuotaAccounts 与仅凭本机探测的 configuredRule；新增只读探测器按白名单读取 CodeBuddy CLI 凭据文件（大小上限、识别登出标记、解析失败按瞬时不可读且不移动文件），产出 有效 / 待续期 / 已失效 / 未登录 四态；只读取规则 23 白名单字段，令牌与其余字段不落盘、不进日志。",
+      "capability": "SubscriptionProviderID 新增 codebuddy，ProviderRegistry 描述符使用 InjectionKind codebuddyQuotaAccounts 与 Claude 零配置跟随同款的本机探测判定；新增只读探测器读取 CodeBuddy CLI 凭据文件（识别登出标记），按既有 SubscriptionCredentialStatus 产出 有效 / 待续期 / 已失效 / 未登录；只读取规则 23 列出的字段，令牌与其余字段不落盘、不进日志。",
       "rules": [
         "design/02 规则 23"
       ],
@@ -78,7 +78,7 @@
     {
       "id": "T66-2",
       "title": "每轮凭据注入与在线校验",
-      "capability": "CollectorRunInput 在 CodeBuddy 启用时每轮现读并注入 credentials.codebuddyQuotaAccounts（accountID = sha256(uid@domain) 前 16 位）；「重新检测」触发一次定向刷新并按结果更新验证状态；启用开关、移除门禁与仅展示验证通过项套用规则 6 / 7。",
+      "capability": "CollectorRunInput 在 CodeBuddy 启用时每轮现读并注入 credentials.codebuddyQuotaAccounts（账号键派生同规则 18）；「重新检测」触发一次定向刷新并按结果更新验证状态；启用开关、移除门禁与仅展示验证通过项套用规则 6 / 7。",
       "rules": [
         "design/02 规则 23",
         "design/02 规则 7"
@@ -88,7 +88,7 @@
     {
       "id": "T66-3",
       "title": "设置中心本机 CLI 壳",
-      "capability": "按规则 19 的本机 CLI 壳呈现 CodeBuddy 配置区：零配置跟随说明、状态行（有效 / 待续期 / 登录失效 / 未检测到登录）与「重新检测」，不提供令牌粘贴入口；账号行展示套餐标签与纯文字额度摘要，账号标签取凭据昵称否则「账号 1」。",
+      "capability": "按规则 19 的本机 CLI 壳呈现 CodeBuddy 配置区（同 Claude 的零配置跟随）：零配置跟随说明、状态行（有效 / 待续期 / 登录失效 / 未检测到登录）与「重新检测」，不提供令牌粘贴入口；账号行展示套餐标签与纯文字额度摘要，账号命名沿用规则 14。",
       "rules": [
         "design/02 规则 19"
       ],
@@ -114,8 +114,8 @@
       {
         "rule": "design/02 规则 23",
         "item": "本机凭据只读探测与令牌不落盘",
-        "true_if": "Harness 以沙箱临时凭据文件覆盖探测路径：正常登录产出有效态并注入 codebuddyQuotaAccounts（accountID 为 sha256(uid@domain) 前 16 位，服务 ID 不含原始 uid）；登出标记与文件缺失判未登录、JSON 损坏按瞬时不可读且不移动文件；refresh 过期判已失效、仅 access 过期判待续期；探测只读取规则 23 白名单字段；运行后 Bruce credentials.json、日志与 artifact 不含 CodeBuddy 令牌与手机号",
-        "false_if": "令牌或非白名单字段进入 Bruce 凭据文件 / 日志 / artifact、损坏文件被移动或标记为凭据损坏、原始 uid 出现在服务 ID、测试触及真实凭据文件",
+        "true_if": "Harness 以沙箱临时凭据文件覆盖探测路径：正常登录产出有效态并注入 codebuddyQuotaAccounts；文件缺失或带登出标记判未登录；refresh 过期判已失效、仅 access 过期判待续期；探测只读取规则 23 列出的字段；运行后 Bruce credentials.json、日志与 artifact 不含 CodeBuddy 令牌",
+        "false_if": "令牌或规则 23 以外的字段进入 Bruce 凭据文件 / 日志 / artifact，或测试触及真实凭据文件",
         "evidence": "",
         "result": null
       },
