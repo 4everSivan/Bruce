@@ -9,22 +9,21 @@ import BruceAppCore
 /// - 选中切换不改变卡片整体高度，替代原先撑动下方内容的手风琴展开；
 /// - 左栏原生粗滚动条永久压制，复用工作台 3.5pt 极细悬浮滑块（默认隐藏、悬停/拖拽淡入）；
 /// - 悬停卡片且左列表可滚动时，纵向滚轮直接驱动左列表而不冒泡滚动整页；列表无需滚动时不拦截；
-/// - 仅异常才可见：history 显示无边框「历史」小字并弱化图标，数据跳过告警收进琥珀点 tooltip。
+/// - 仅异常才可见：history 显示无边框「历史」小字并弱化图标，数据跳过告警收进琥珀点 tooltip；
+/// - 右栏顶条直接呈现 Top 3 模型份额（与下方模型行同色同序、双向悬停高亮），Token 类型降为纯文字行。
 struct AgentComparisonMatrixCard: View {
     let agents: [AnalyticsAgentCardItem]
 
     @Environment(\.motionSuppressed) private var motionSuppressed
     @State private var selectedAgentID: String?
     @State private var hoveredAgentID: String?
+    @State private var hoveredModelKey: String?
     @State private var isHoveringCard: Bool = false
     @State private var scrollController = SlimOverlayScrollController()
     @State private var scrollMonitor: Any? = nil
 
     private static let masterWidth: CGFloat = 232
     private static let bodyHeight: CGFloat = 252
-    private static let inputColor = Color(hex: "4C9CFF")
-    private static let outputColor = Color(hex: "A855F7")
-    private static let cacheColor = Color(hex: "10B981")
 
     /// 当前选中 Agent：未手动选择或所选 Agent 已不在当前周期列表时回退到第一名，避免右栏空白。
     private var selectedAgent: AnalyticsAgentCardItem? {
@@ -226,16 +225,11 @@ struct AgentComparisonMatrixCard: View {
             }
             .help("总 Token / 折算费用 / 占总 Token 份额")
 
-            ioCompositionBar(agent)
+            modelShareBar(models)
                 .padding(.top, 10)
 
-            HStack(spacing: 20) {
-                swatchItem(color: Self.inputColor, value: PanelFormat.tokenCount(agent.inputTokens), label: "输入（含缓存写入）", agent: agent, part: agent.inputTokens)
-                swatchItem(color: Self.outputColor, value: PanelFormat.tokenCount(agent.outputTokens), label: "输出", agent: agent, part: agent.outputTokens)
-                swatchItem(color: Self.cacheColor, value: PanelFormat.tokenCount(agent.cacheReadTokens), label: "缓存读取", agent: agent, part: agent.cacheReadTokens)
-                Spacer(minLength: 0)
-            }
-            .padding(.top, 7)
+            tokenTypeSummaryLine(agent)
+                .padding(.top, 8)
 
             SettingsDemoTokens.separator
                 .frame(height: 1)
@@ -263,42 +257,46 @@ struct AgentComparisonMatrixCard: View {
         .padding(.vertical, 12)
     }
 
-    private func ioCompositionBar(_ agent: AnalyticsAgentCardItem) -> some View {
-        let sum = CGFloat(max(1, agent.inputTokens + agent.outputTokens + agent.cacheReadTokens))
-
-        return GeometryReader { proxy in
-            let w = proxy.size.width
+    /// 模型份额堆叠条：与下方模型行同源 colorHex、同序排列；超出 Top 3 的余量留轨道底色表示其他模型。
+    private func modelShareBar(_ models: [CanonicalModelSummary]) -> some View {
+        GeometryReader { proxy in
+            let trackW = proxy.size.width
             HStack(spacing: 0) {
-                if agent.inputTokens > 0 {
-                    Self.inputColor.frame(width: w * CGFloat(agent.inputTokens) / sum)
-                }
-                if agent.outputTokens > 0 {
-                    Self.outputColor.frame(width: w * CGFloat(agent.outputTokens) / sum)
-                }
-                if agent.cacheReadTokens > 0 {
-                    Self.cacheColor.frame(width: w * CGFloat(agent.cacheReadTokens) / sum)
+                ForEach(models) { model in
+                    let segW = max(0, min(trackW, trackW * CGFloat(min(1, max(0, model.sharePercent / 100)))))
+                    Rectangle()
+                        .fill(Color(hex: model.colorHex))
+                        .frame(width: segW)
+                        .opacity(hoveredModelKey == nil || hoveredModelKey == model.canonicalKey ? 1 : 0.35)
+                        .contentShape(Rectangle())
+                        .onHover { hovering in
+                            hoveredModelKey = hovering ? model.canonicalKey : nil
+                        }
+                        .help("\(model.displayName)：\(model.totalTokensText)（\(String(format: "%.1f", model.sharePercent))%）")
                 }
             }
         }
         .frame(height: 6)
-        .background(SettingsDemoTokens.surfaceHover, in: RoundedRectangle(cornerRadius: 3, style: .continuous))
+        .background(SettingsDemoTokens.surfaceHover)
         .clipShape(RoundedRectangle(cornerRadius: 3, style: .continuous))
-        .help("输入 \(PanelFormat.tokenCount(agent.inputTokens)) · 输出 \(PanelFormat.tokenCount(agent.outputTokens)) · 缓存 \(PanelFormat.tokenCount(agent.cacheReadTokens))")
+        .animation(motionSuppressed ? nil : .easeOut(duration: 0.12), value: hoveredModelKey)
     }
 
-    private func swatchItem(color: Color, value: String, label: String, agent: AnalyticsAgentCardItem, part: Int) -> some View {
-        let sum = Double(max(1, agent.inputTokens + agent.outputTokens + agent.cacheReadTokens))
-        let pct = Double(part) / sum * 100
-        return HStack(spacing: 6) {
-            RoundedRectangle(cornerRadius: 1.5, style: .continuous)
-                .fill(color)
-                .frame(width: 6, height: 6)
-            Text(value)
-                .font(.system(size: 10.5, design: .monospaced))
-                .foregroundStyle(SettingsDemoTokens.text2)
-                .lineLimit(1)
+    /// Token 类型只保留一行纯文字主标签与数值，不用色块避免与下方模型条混淆。
+    private func tokenTypeSummaryLine(_ agent: AnalyticsAgentCardItem) -> some View {
+        HStack(spacing: 5) {
+            Text("输入").font(.system(size: 11)).foregroundStyle(SettingsDemoTokens.text2).fixedSize()
+            Text(PanelFormat.tokenCount(agent.inputTokens)).font(.system(size: 10.5, design: .monospaced)).foregroundStyle(SettingsDemoTokens.text).fixedSize()
+            Text("·").font(.system(size: 10)).foregroundStyle(SettingsDemoTokens.text3).fixedSize()
+            Text("输出").font(.system(size: 11)).foregroundStyle(SettingsDemoTokens.text2).fixedSize()
+            Text(PanelFormat.tokenCount(agent.outputTokens)).font(.system(size: 10.5, design: .monospaced)).foregroundStyle(SettingsDemoTokens.text).fixedSize()
+            Text("·").font(.system(size: 10)).foregroundStyle(SettingsDemoTokens.text3).fixedSize()
+            Text("缓存").font(.system(size: 11)).foregroundStyle(SettingsDemoTokens.text2).fixedSize()
+            Text(PanelFormat.tokenCount(agent.cacheReadTokens)).font(.system(size: 10.5, design: .monospaced)).foregroundStyle(SettingsDemoTokens.text).fixedSize()
+            Spacer(minLength: 0)
         }
-        .help("\(label)：\(value)（\(String(format: "%.1f", pct))%）")
+        .lineLimit(1)
+        .help("Token 类型构成：输入（含缓存写入）\(PanelFormat.tokenCount(agent.inputTokens)) · 输出 \(PanelFormat.tokenCount(agent.outputTokens)) · 缓存读取 \(PanelFormat.tokenCount(agent.cacheReadTokens))")
     }
 
     private func modelRow(_ model: CanonicalModelSummary) -> some View {
@@ -340,6 +338,14 @@ struct AgentComparisonMatrixCard: View {
                 .frame(width: 58, alignment: .trailing)
         }
         .frame(height: 30)
+        .background(
+            hoveredModelKey == model.canonicalKey ? SettingsDemoTokens.surfaceHover.opacity(0.6) : Color.clear,
+            in: RoundedRectangle(cornerRadius: 4, style: .continuous)
+        )
+        .contentShape(Rectangle())
+        .onHover { hovering in
+            hoveredModelKey = hovering ? model.canonicalKey : nil
+        }
         .help(model.displayName)
     }
 

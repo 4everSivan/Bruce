@@ -345,3 +345,21 @@ test("UT-settings_copy-009: Agent 表现左栏极细悬浮滚动条与滚轮路�
   assert.ok(!sibling.includes("private final class SlimRankingScrollController"), "排行卡应复用共享控制器而非私有重复类");
   assert.ok(sibling.includes("SlimOverlayScrollBridge(") && sibling.includes("SlimOverlayScrollbar("), "排行卡应继续使用共享细滚动条组件");
 });
+
+test("UT-settings_copy-010: Agent 表现方案 D 模型份额顶条与纯文字类型行契约 (C309)", () => {
+  const src = read("apps/macos/Sources/BruceApp/Settings/AgentComparisonMatrixCard.swift");
+  const codeOnly = src.split("\n").map(line => line.replace(/\/\/.*$/, "")).join("\n");
+  assert.ok(src.includes("modelShareBar(models)"), "右详情板必须调用模型份额堆叠条 modelShareBar");
+  assert.ok(src.includes("hoveredModelKey"), "必须维护 hoveredModelKey 实现色段与模型行联动高亮");
+  assert.ok(src.split("hoveredModelKey").length - 1 >= 5, "色段与模型行双向悬停绑定必须同时存在");
+  assert.ok(src.includes("tokenTypeSummaryLine(agent)"), "必须保留纯文字 Token 类型汇总行");
+  const q = String.fromCharCode(34);
+  for (const label of ['输入', '输出', '缓存']) {
+    assert.ok(src.includes('Text(' + q + label + q + ')'), '纯文字类型行缺少 Text 标签: ' + label);
+  }
+  for (const retired of ["swatchItem(", "ioCompositionBar(", "inputColor", "cacheColor"]) {
+    assert.ok(!codeOnly.includes(retired), "不应残留色块图例或旧类型色条代码: " + retired);
+  }
+  assert.ok(src.includes("private static let bodyHeight: CGFloat = 252"), "主体固定高度 252pt 不得改变");
+  assert.ok(src.split("size: AgentBrandBadge.configurationSize").length - 1 === 2, "两处徽章仍为 18pt configurationSize");
+});
