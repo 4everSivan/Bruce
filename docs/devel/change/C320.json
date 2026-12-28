@@ -1,0 +1,106 @@
+{
+  "$schema": "adflow-change-card-v1",
+  "id": "C320",
+  "title": "以 Provider 描述表收敛分散在 12 个文件的按服务商分支",
+  "version": "0.22.0",
+  "created": "2026-12-28",
+  "type": "Refactor",
+  "status": "draft",
+  "branch": "refactor/C320-provider-descriptor",
+  "is_hotfix": false,
+  "handoff": {},
+  "target": {
+    "module": "订阅服务接入（ProviderAccountStore、SubscriptionService+AccountEditing、ProviderConfigSheet 等）",
+    "design_doc": "docs/devel/design/02-订阅额度与凭据安全存储.md",
+    "design_topic": "SubscriptionQuota",
+    "design_version": {
+      "commit": "3cda098507d14409c6a07d3e22a17a88831d839e",
+      "date": "2026-12-28"
+    }
+  },
+  "related": [
+    {
+      "id": "T66",
+      "reason": "CodeBuddy 订阅接入正在修改相同文件，须先合入"
+    },
+    {
+      "id": "C310",
+      "reason": "提供外观比对基线，须先完成"
+    }
+  ],
+  "why": "每接入一家服务约需改动 30–45 个文件；12 个文件中共有 69 行 case .provider 分支（ProviderAccountStore 12、SubscriptionService+AccountEditing 10、ProviderConfigSheet 10）。漏改任何一处，都要到运行时才发现。",
+  "not_doing": [
+    "CodeBuddy 会话合入前不开工，两者会修改相同文件",
+    "不改变任何服务的界面、凭据存储位置与格式",
+    "不改 Windows 端"
+  ],
+  "changes": [
+    {
+      "scope": "服务差异",
+      "before": "散落在各文件的 switch 分支",
+      "after": "集中到每家服务一份描述（名称、凭据类型、能力、文案、校验方式），通用代码只读描述；确有特殊流程的服务保留独立实现",
+      "impact": "macOS 订阅设置、账号存储与刷新"
+    }
+  ],
+  "design": {
+    "modified": false
+  },
+  "verification": {
+    "result": null,
+    "run_id": "",
+    "user_quote": "",
+    "signoff": "",
+    "signoff_run_id": "",
+    "checks": [
+      {
+        "item": "全量测试",
+        "true_if": "zsh scripts/verify-local.sh 退出码为 0，含本卡新增或迁移的用例",
+        "false_if": "存在任何测试失败、报错，或缺少本卡约定的用例",
+        "evidence": "",
+        "result": null
+      },
+      {
+        "item": "分支收敛",
+        "true_if": "生产代码的 case .provider 行数由 69 降至 20 以内，剩余项在卡内说明理由",
+        "false_if": "仍大量依赖散落分支",
+        "evidence": "",
+        "result": null
+      },
+      {
+        "item": "现有服务行为",
+        "true_if": "所有服务的添加、编辑、停用、删除与刷新和改动前一致",
+        "false_if": "任一服务行为变化",
+        "evidence": "",
+        "result": null
+      },
+      {
+        "item": "凭据安全",
+        "true_if": "凭据文件格式与 0600 权限不变，不触发钥匙串弹窗",
+        "false_if": "格式变化、权限放宽或出现弹窗",
+        "evidence": "",
+        "result": null
+      },
+      {
+        "item": "看板与设置页外观",
+        "true_if": "C310 渲染基线全部比对一致，用户实机查看无差异",
+        "false_if": "任一主题或深浅色出现基线以外的像素差异，或用户指出外观变化",
+        "evidence": "",
+        "result": null
+      }
+    ]
+  },
+  "sync": {
+    "design_pinned": false,
+    "commit": "",
+    "tag": ""
+  },
+  "seal": {
+    "contract": 1
+  },
+  "gate": {
+    "tool": "adflow-verify",
+    "version": "1.11.0",
+    "ran_at": "",
+    "exit_code": null
+  }
+}

@@ -1,0 +1,141 @@
+{
+  "$schema": "adflow-change-card-v1",
+  "id": "C323",
+  "title": "Codex 扫描支持 zstd 压缩会话与归档会话目录",
+  "version": "0.22.0",
+  "created": "2026-12-28",
+  "type": "BugFix",
+  "status": "draft",
+  "branch": "fix/C323-codex-compressed-sessions",
+  "is_hotfix": false,
+  "handoff": {},
+  "target": {
+    "module": "collector-local sources/codex.rs（会话文件发现与读取）",
+    "design_doc": "docs/devel/design/01-数据采集与多模型计费引擎.md",
+    "design_topic": "TokenUsage",
+    "design_version": {
+      "commit": "70b8f695177600a9023764ff54d1598b6b7b74e4",
+      "date": "2026-12-24"
+    }
+  },
+  "implements": [
+    "design/01 FR-1 多源扫描"
+  ],
+  "related": [
+    {
+      "id": "C322",
+      "reason": "重基时丢弃读不到的日期，放大了本问题"
+    },
+    {
+      "id": "C189",
+      "reason": "已有 zstd 会话读取实现可参考"
+    },
+    {
+      "id": "C190",
+      "reason": "Codex 去重口径"
+    }
+  ],
+  "why": "Codex 会把约一周前的会话压缩为 .jsonl.zst，并把归档会话移到 archived_sessions。采集只读取 sessions 下的 .jsonl，因此这些会话对 Bruce 不可见，一旦台账重算就会丢失历史。",
+  "not_doing": [
+    "不解压或改写 Codex 自己的文件，只读访问",
+    "不改台账重基规则（C322）",
+    "不改变 Codex 单次响应去重口径（C190）"
+  ],
+  "symptom": {
+    "description": "看板中 Codex 12 月用量约 188M Token，而请求日志同期约 809M；12-01 至 12-17 在台账中没有记录。",
+    "source": "2026-12-28 后端性能排查时，对比 usage-history-v1.sqlite 与 request-log-v1.sqlite 的只读副本发现"
+  },
+  "reproduce": {
+    "steps": [
+      "保留约一周前、已被 Codex 压缩为 .jsonl.zst 的会话",
+      "使用全新数据目录运行 Collector，或触发一次时区重基",
+      "查看台账中这些日期的 Codex 用量"
+    ],
+    "actual": "2026-12-18 为约 1.9M，12-14、12-15、12-17 无记录",
+    "expected": "与请求日志一致：12-14 约 51M、12-15 约 52M、12-17 约 8M、12-18 约 26M"
+  },
+  "root_cause": {
+    "cause": "Codex 扫描只接受扩展名 .jsonl，且不读取 archived_sessions；本机共有 898 个 .jsonl.zst（sessions 584、archived_sessions 314），全部被忽略。",
+    "confirmed_by": "将 11、12 月的压缩与归档会话解压到临时目录后，用未修改的 Collector 重扫，14 天窗口内 12-14 至 12-27 各日与请求日志逐日一致"
+  },
+  "changes": [
+    {
+      "scope": "文件发现",
+      "before": "只收集 sessions 下的 .jsonl",
+      "after": "同时收集 .jsonl.zst 与 archived_sessions；同一会话的压缩、未压缩与归档副本按会话去重",
+      "impact": "Codex 历史用量、请求日志重建"
+    },
+    {
+      "scope": "读取",
+      "before": "仅支持纯文本",
+      "after": "用仓库已有的 ruzstd 流式解压，并沿用单行与解压体积上限",
+      "impact": "首次扫描耗时；之后命中按文件缓存"
+    }
+  ],
+  "design": {
+    "modified": true,
+    "rule_diff": {
+      "before": "Codex 来源仅说明 sessions 下的 JSONL",
+      "after": "补充 Codex 的 .jsonl.zst 与 archived_sessions 来源、去重与解压上限"
+    }
+  },
+  "regression_test": "Codex 压缩与归档会话用例：同一会话以 .jsonl、.jsonl.zst、归档副本三种形式出现时，用量与只有 .jsonl 时相同且不重复",
+  "verification": {
+    "result": null,
+    "run_id": "",
+    "user_quote": "",
+    "signoff": "",
+    "signoff_run_id": "",
+    "checks": [
+      {
+        "item": "全量测试",
+        "true_if": "zsh scripts/verify-local.sh 退出码为 0，含本卡新增或迁移的用例",
+        "false_if": "存在任何测试失败、报错，或缺少本卡约定的用例",
+        "evidence": "",
+        "result": null
+      },
+      {
+        "item": "历史恢复",
+        "true_if": "本机重扫后，窗口内每天的 Codex 用量与请求日志一致",
+        "false_if": "仍有日期为 0 或明显偏低",
+        "evidence": "",
+        "result": null
+      },
+      {
+        "item": "不重复计量",
+        "true_if": "同一会话同时存在 .jsonl、.jsonl.zst 与归档副本时只计一次",
+        "false_if": "用量翻倍",
+        "evidence": "",
+        "result": null
+      },
+      {
+        "item": "损坏文件",
+        "true_if": "压缩文件损坏或超过上限时只跳过该文件并给出信息级说明",
+        "false_if": "整个来源失败或内存失控",
+        "evidence": "",
+        "result": null
+      },
+      {
+        "item": "无变化刷新",
+        "true_if": "压缩文件未变化时不重复解压，Codex 来源热刷新耗时与改动前相近",
+        "false_if": "每轮都重新解压",
+        "evidence": "",
+        "result": null
+      }
+    ]
+  },
+  "sync": {
+    "design_pinned": false,
+    "commit": "",
+    "tag": ""
+  },
+  "seal": {
+    "contract": 1
+  },
+  "gate": {
+    "tool": "adflow-verify",
+    "version": "1.11.0",
+    "ran_at": "",
+    "exit_code": null
+  }
+}

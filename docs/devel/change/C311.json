@@ -1,0 +1,112 @@
+{
+  "$schema": "adflow-change-card-v1",
+  "id": "C311",
+  "title": "清理 macOS 端零引用与仅测试引用的生产代码",
+  "version": "0.22.0",
+  "created": "2026-12-28",
+  "type": "Refactor",
+  "status": "draft",
+  "branch": "chore/C311-macos-dead-code",
+  "is_hotfix": false,
+  "handoff": {},
+  "target": {
+    "module": "macOS App 与 BruceAppCore（设置页旧组件、未使用类型、测试替身）",
+    "design_doc": "docs/devel/design/00-系统总体设计.md",
+    "design_topic": "SystemOverview",
+    "design_version": {
+      "commit": "992288595579e50e1bfd50bb791bea75bd131bc1",
+      "date": "2026-12-25"
+    }
+  },
+  "implements": [
+    "design/00 §3.1 依赖与死代码基线"
+  ],
+  "related": [
+    {
+      "id": "C265",
+      "reason": "建立死代码基线"
+    },
+    {
+      "id": "C269",
+      "reason": "死代码基线收口"
+    },
+    {
+      "id": "C310",
+      "reason": "提供外观比对基线，须先完成"
+    }
+  ],
+  "why": "多轮改版后留下从未显示或从未调用的代码：按名称检索，约 1,041 行 Swift 零引用，另有 603 行仅被测试引用。检索只看名称，实际数量只多不少。",
+  "not_doing": [
+    "不删除 Codable 或原始值枚举的成员（如 CodingPlanPolicyClient.AttributionSource、cacheCreation1h），它们参与解码契约",
+    "EgressSettingsCard 只删结构体本身，同文件其余类型仍在使用，且 tests/unit/u_settings_copy.test.mjs 会读取该文件",
+    "不处理 WelcomeCopy（C313）与 Rust 测试专用扫描器（C312）",
+    "不改 CodeBuddy 相关文件，待该会话合入后再处理冲突文件"
+  ],
+  "changes": [
+    {
+      "scope": "从未显示的视图",
+      "before": "ProviderStatusBanner、ProviderAPIKeyFormContent、CodexProviderSettingsSection、ClaudeProviderSettingsSection、GrokBotProviderSettingsSection、GrokProviderSettingsSection → OfficialLocalProviderSettingsSection、AccountRenameSheet（仅结构体）、ProviderPopUpPicker、managementStack / managementActionRow、EgressSettingsCard（仅结构体）、MiniMeterBar 仍在源码中",
+      "after": "逐项复核零引用后删除",
+      "impact": "无运行时变化"
+    },
+    {
+      "scope": "从未调用的类型与方法",
+      "before": "AnalyticsChartDisplayType、SpinnerTurnPolicy、MockLaunchAtLoginService、recordAttempt、setAutoRefresh、discoverAccountsFromFiles、ClaudeCLICredentialImporter、ProviderBrandGlyph.menuImage 仍在生产目标",
+      "after": "逐项复核后删除",
+      "impact": "无运行时变化"
+    },
+    {
+      "scope": "仅测试使用的代码",
+      "before": "InMemory* 测试替身与 SubscriptionCard_Previews 及其样例（约 147 行）位于生产目标",
+      "after": "测试替身迁入 Tests；预览样例删除或迁出生产目标",
+      "impact": "测试目标的引用路径"
+    }
+  ],
+  "design": {
+    "modified": false
+  },
+  "verification": {
+    "result": null,
+    "run_id": "",
+    "user_quote": "",
+    "signoff": "",
+    "signoff_run_id": "",
+    "checks": [
+      {
+        "item": "全量测试",
+        "true_if": "zsh scripts/verify-local.sh 退出码为 0，含本卡新增或迁移的用例",
+        "false_if": "存在任何测试失败、报错，或缺少本卡约定的用例",
+        "evidence": "",
+        "result": null
+      },
+      {
+        "item": "引用复核",
+        "true_if": "每个删除项在 apps/macos 与 tests 中检索不到剩余引用，且卡内列出删除清单与行数",
+        "false_if": "仍有引用，或误删 Codable / 原始值枚举成员",
+        "evidence": "",
+        "result": null
+      },
+      {
+        "item": "看板与设置页外观",
+        "true_if": "C310 渲染基线全部比对一致，用户实机查看无差异",
+        "false_if": "任一主题或深浅色出现基线以外的像素差异，或用户指出外观变化",
+        "evidence": "",
+        "result": null
+      }
+    ]
+  },
+  "sync": {
+    "design_pinned": false,
+    "commit": "",
+    "tag": ""
+  },
+  "seal": {
+    "contract": 1
+  },
+  "gate": {
+    "tool": "adflow-verify",
+    "version": "1.11.0",
+    "ran_at": "",
+    "exit_code": null
+  }
+}

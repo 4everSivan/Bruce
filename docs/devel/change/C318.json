@@ -1,0 +1,98 @@
+{
+  "$schema": "adflow-change-card-v1",
+  "id": "C318",
+  "title": "合并订阅卡与纵向级联两套长按拖拽排序宿主",
+  "version": "0.22.0",
+  "created": "2026-12-28",
+  "type": "Refactor",
+  "status": "draft",
+  "branch": "refactor/C318-reorder-host-merge",
+  "is_hotfix": false,
+  "handoff": {},
+  "target": {
+    "module": "macOS 看板卡片排序与订阅排序（DashboardStackReorderInteraction.swift、SubscriptionReorderInteraction.swift）",
+    "design_doc": "docs/devel/design/03-菜单栏状态与多风格原生渲染.md",
+    "design_topic": "MenuBarIndicator",
+    "design_version": {
+      "commit": "9218c7ae7e292e35aacff95abeba3c3f1993873e",
+      "date": "2026-12-28"
+    }
+  },
+  "implements": [
+    "design/03 规则 34"
+  ],
+  "related": [
+    {
+      "id": "C310",
+      "reason": "提供外观比对基线，须先完成"
+    }
+  ],
+  "why": "两套拖动排序宿主分别为 712 行与 630 行，去重后有 269 行完全相同（两者各有 464 / 425 行不重复代码），修复拖动问题时需要改两处。",
+  "not_doing": [
+    "不改变拖动手感、动画参数、键盘与无障碍行为",
+    "不合并两者的排序数据模型与持久化"
+  ],
+  "changes": [
+    {
+      "scope": "拖动宿主",
+      "before": "两份相近实现",
+      "after": "提取共用宿主，差异以参数或小型策略类型表达",
+      "impact": "看板卡片排序与订阅排序"
+    }
+  ],
+  "design": {
+    "modified": false
+  },
+  "verification": {
+    "result": null,
+    "run_id": "",
+    "user_quote": "",
+    "signoff": "",
+    "signoff_run_id": "",
+    "checks": [
+      {
+        "item": "全量测试",
+        "true_if": "zsh scripts/verify-local.sh 退出码为 0，含本卡新增或迁移的用例",
+        "false_if": "存在任何测试失败、报错，或缺少本卡约定的用例",
+        "evidence": "",
+        "result": null
+      },
+      {
+        "rule": "design/03 规则 34",
+        "item": "拖动行为",
+        "true_if": "两处的拖动、取消、自动滚动、键盘排序与改动前一致，用户实机确认",
+        "false_if": "任一操作出现差异",
+        "evidence": "",
+        "result": null
+      },
+      {
+        "item": "重复消除",
+        "true_if": "两文件不再有成段相同实现",
+        "false_if": "仍保留两份宿主逻辑",
+        "evidence": "",
+        "result": null
+      },
+      {
+        "item": "看板与设置页外观",
+        "true_if": "C310 渲染基线全部比对一致，用户实机查看无差异",
+        "false_if": "任一主题或深浅色出现基线以外的像素差异，或用户指出外观变化",
+        "evidence": "",
+        "result": null
+      }
+    ]
+  },
+  "sync": {
+    "design_pinned": false,
+    "commit": "",
+    "tag": ""
+  },
+  "seal": {
+    "contract": 1
+  },
+  "gate": {
+    "tool": "adflow-verify",
+    "version": "1.11.0",
+    "ran_at": "",
+    "exit_code": null
+  }
+}

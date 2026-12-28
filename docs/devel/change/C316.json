@@ -1,0 +1,113 @@
+{
+  "$schema": "adflow-change-card-v1",
+  "id": "C316",
+  "title": "ZCode 请求明细改为增量读取，退役 18.8 MB 整份 JSON 侧缓存",
+  "version": "0.22.0",
+  "created": "2026-12-28",
+  "type": "Enhancement",
+  "status": "draft",
+  "branch": "perf/C316-zcode-request-delta",
+  "is_hotfix": false,
+  "handoff": {},
+  "target": {
+    "module": "collector-local sqlite_adapters.rs（scan_zcode_requests_cached / ZCodeRequestCache）",
+    "design_doc": "docs/devel/design/14-Agent请求日志.md",
+    "design_topic": "RequestLog",
+    "design_version": {
+      "commit": "bdd23f8e8687cdad93c18a70c949df967a2d6a63",
+      "date": "2026-12-24"
+    }
+  },
+  "implements": [
+    "design/14 §4.2.2",
+    "design/14 §4.2.11"
+  ],
+  "related": [
+    {
+      "id": "C260",
+      "reason": "引入 ZCodeRequestCache"
+    },
+    {
+      "id": "C315",
+      "reason": "请求日志库侧增量"
+    }
+  ],
+  "why": "ZCode 库只要变化，就重新查询 30 天约 4.9 万行并重写 18.8 MB 的 JSON 缓存。读取最新 200 行只需约 1 ms（热）/ 14 ms（冷），整段查询为 101 ms / 1,776 ms。",
+  "not_doing": [
+    "不向 ZCode 数据库写入，继续以只读方式打开",
+    "不改聚合用量口径",
+    "不改请求日志库的写入方式（C315）"
+  ],
+  "changes": [
+    {
+      "scope": "增量读取",
+      "before": "签名变化即全量重查",
+      "after": "按索引只读新增部分，并保留重叠时间窗：现有数据中 13,063 行的写入顺序与开始时间不一致，且结构允许 running 状态的行事后更新",
+      "impact": "ZCode 单行刷新耗时与内存"
+    },
+    {
+      "scope": "缓存形态",
+      "before": "每次重写整份 18.8 MB JSON",
+      "after": "只保存读取位置与重叠窗内的行",
+      "impact": "缓存目录体积"
+    }
+  ],
+  "design": {
+    "modified": true,
+    "rule_diff": {
+      "before": "请求行走 C260 ZCodeRequestCache，仅在库签名未变时复用",
+      "after": "库签名变化时按读取位置加重叠窗增量读取，失效条件触发全量回退"
+    }
+  },
+  "verification": {
+    "result": null,
+    "run_id": "",
+    "user_quote": "",
+    "signoff": "",
+    "signoff_run_id": "",
+    "checks": [
+      {
+        "item": "全量测试",
+        "true_if": "zsh scripts/verify-local.sh 退出码为 0，含本卡新增或迁移的用例",
+        "false_if": "存在任何测试失败、报错，或缺少本卡约定的用例",
+        "evidence": "",
+        "result": null
+      },
+      {
+        "item": "单行刷新耗时",
+        "true_if": "新增 1 行时 ZCode 来源耗时中位数不超过 50 ms（5 次，热缓存）",
+        "false_if": "中位数超过 50 ms",
+        "evidence": "",
+        "result": null
+      },
+      {
+        "item": "结果一致",
+        "true_if": "增量结果与全量查询逐行一致，含乱序写入与 running 转完成的样例",
+        "false_if": "缺行、重复或计时未更新",
+        "evidence": "",
+        "result": null
+      },
+      {
+        "item": "异常回退",
+        "true_if": "库被替换、行被删除或结构变化时回退为全量读取且结果正确",
+        "false_if": "沿用失效位置导致漏数",
+        "evidence": "",
+        "result": null
+      }
+    ]
+  },
+  "sync": {
+    "design_pinned": false,
+    "commit": "",
+    "tag": ""
+  },
+  "seal": {
+    "contract": 1
+  },
+  "gate": {
+    "tool": "adflow-verify",
+    "version": "1.11.0",
+    "ran_at": "",
+    "exit_code": null
+  }
+}

@@ -1,0 +1,120 @@
+{
+  "$schema": "adflow-change-card-v1",
+  "id": "C322",
+  "title": "用量台账时区重基与版本修正不得删除来源已不可读的历史日期",
+  "version": "0.22.0",
+  "created": "2026-12-28",
+  "type": "Enhancement",
+  "status": "draft",
+  "branch": "fix/C322-ledger-rebase-history-loss",
+  "is_hotfix": false,
+  "handoff": {},
+  "target": {
+    "module": "collector-history merge.rs（窗口重基与口径升版修正轮）",
+    "design_doc": "docs/devel/design/01-数据采集与多模型计费引擎.md",
+    "design_topic": "TokenUsage",
+    "design_version": {
+      "commit": "70b8f695177600a9023764ff54d1598b6b7b74e4",
+      "date": "2026-12-24"
+    }
+  },
+  "implements": [
+    "design/01 §7.3 合并语义 5",
+    "design/01 §7.3 合并语义 6"
+  ],
+  "related": [
+    {
+      "id": "T51",
+      "reason": "引入时区重基，并记录该限制"
+    },
+    {
+      "id": "C199",
+      "reason": "引入口径升版修正轮，使用同一替换路径"
+    },
+    {
+      "id": "C323",
+      "reason": "Codex 历史读不到的直接原因"
+    }
+  ],
+  "why": "T51 时区重基与 C199 口径升版都会用本轮扫描结果替换 182 天窗口，扫描不到的日期直接删除。设计已把它列为已知限制，但实际影响远超预期：2026-12-24 15:47 的一次重基后，Codex 台账只剩 12-18 起的 8 天共约 188M Token，而请求日志显示 12 月约有 809M。",
+  "not_doing": [
+    "Codex 压缩会话读取归 C323，本卡不处理来源解析",
+    "不改变 182 天以外与 found=false 来源的现行保护",
+    "不引入请求级永久台账；若 C317 采用该方案，再重议是否取消重基"
+  ],
+  "changes": [
+    {
+      "scope": "窗口替换",
+      "before": "窗口内每一天以扫描值替换，扫描没有的日期删除",
+      "after": "区分「来源仍覆盖该日」与「来源已读不到该日」：后者保留原值；仍可读的日期照常重算。判定依据（如来源最早可读日期、请求日志交叉核对）在设计中定稿",
+      "impact": "切换时区或口径升版后的历史日、月用量"
+    },
+    {
+      "scope": "提示",
+      "before": "只说明执行了重基",
+      "after": "有日期因来源不可读而保留旧值时，在信息级诊断中说明天数",
+      "impact": "诊断文案"
+    }
+  ],
+  "design": {
+    "modified": true,
+    "rule_diff": {
+      "before": "§7.3 规则 5、6：窗口内扫描没有的日期删除；已知限制写明历史会降到当前磁盘可见值",
+      "after": "规则 5、6 改为：仅替换来源仍可读到的日期，读不到的日期保留原值并提示；同步收窄已知限制"
+    }
+  },
+  "verification": {
+    "result": null,
+    "run_id": "",
+    "user_quote": "",
+    "signoff": "",
+    "signoff_run_id": "",
+    "checks": [
+      {
+        "item": "全量测试",
+        "true_if": "zsh scripts/verify-local.sh 退出码为 0，含本卡新增或迁移的用例",
+        "false_if": "存在任何测试失败、报错，或缺少本卡约定的用例",
+        "evidence": "",
+        "result": null
+      },
+      {
+        "rule": "design/01 §7.3 合并语义 6",
+        "item": "来源缺失的日期",
+        "true_if": "构造「台账有 60 天、来源只剩最近 7 天」后切换时区，较早日期的用量保留",
+        "false_if": "较早日期被删除或降低",
+        "evidence": "",
+        "result": null
+      },
+      {
+        "rule": "design/01 §7.3 合并语义 6",
+        "item": "时区纠正仍有效",
+        "true_if": "来源完整时，切换时区后各日用量与全新扫描一致",
+        "false_if": "出现虚高、卡死或小时桶混写",
+        "evidence": "",
+        "result": null
+      },
+      {
+        "rule": "design/01 §7.3 合并语义 5",
+        "item": "多计纠正仍有效",
+        "true_if": "Grok 640 → 340 的 C199 用例仍通过",
+        "false_if": "多计的历史未被纠正",
+        "evidence": "",
+        "result": null
+      }
+    ]
+  },
+  "sync": {
+    "design_pinned": false,
+    "commit": "",
+    "tag": ""
+  },
+  "seal": {
+    "contract": 1
+  },
+  "gate": {
+    "tool": "adflow-verify",
+    "version": "1.11.0",
+    "ran_at": "",
+    "exit_code": null
+  }
+}

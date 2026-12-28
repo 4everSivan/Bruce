@@ -1,0 +1,81 @@
+{
+  "$schema": "adflow-change-card-v1",
+  "id": "C319",
+  "title": "收敛 macOS 两个额度快照合并器的重复辅助逻辑",
+  "version": "0.22.0",
+  "created": "2026-12-28",
+  "type": "Refactor",
+  "status": "draft",
+  "branch": "refactor/C319-quota-merger-helpers",
+  "is_hotfix": false,
+  "handoff": {},
+  "target": {
+    "module": "BruceAppCore 额度快照合并（CodexQuotaSnapshotMerger.swift、ScopedQuotaSnapshotMerger.swift）",
+    "design_doc": "docs/devel/design/08-跨端共享策略核心.md",
+    "design_topic": "SharedPolicyCore",
+    "design_version": {
+      "commit": "c4c040da99afcc85be2d13c09dcc3a4eaadd2bf6",
+      "date": "2026-12-09"
+    }
+  },
+  "why": "两个合并器（430 行 / 263 行）各自实现诊断类型、上次成功数据的保留判断与状态重算，规则需要双份维护，容易出现口径不一致。",
+  "not_doing": [
+    "不把 Codex 四源合并迁入 Rust：维护者已在 2026-10-27 决定保留在 Swift",
+    "不改变合并优先级与对外诊断码"
+  ],
+  "changes": [
+    {
+      "scope": "共用规则",
+      "before": "诊断类型、qualifiedPreviousSuccess、状态重算等各写一份",
+      "after": "提取为 BruceAppCore 内的共用函数，两个合并器调用同一实现",
+      "impact": "Codex 与其他服务的额度合并"
+    }
+  ],
+  "design": {
+    "modified": false
+  },
+  "verification": {
+    "result": null,
+    "run_id": "",
+    "user_quote": "",
+    "signoff": "",
+    "signoff_run_id": "",
+    "checks": [
+      {
+        "item": "全量测试",
+        "true_if": "zsh scripts/verify-local.sh 退出码为 0，含本卡新增或迁移的用例",
+        "false_if": "存在任何测试失败、报错，或缺少本卡约定的用例",
+        "evidence": "",
+        "result": null
+      },
+      {
+        "item": "合并结果",
+        "true_if": "现有合并用例全部通过且未修改预期，两边共用规则有直接用例",
+        "false_if": "需要改动预期才能通过",
+        "evidence": "",
+        "result": null
+      },
+      {
+        "item": "职责位置",
+        "true_if": "Codex 四源合并仍在 Swift，策略 FFI 无新增接口",
+        "false_if": "合并逻辑被移入 Rust",
+        "evidence": "",
+        "result": null
+      }
+    ]
+  },
+  "sync": {
+    "design_pinned": false,
+    "commit": "",
+    "tag": ""
+  },
+  "seal": {
+    "contract": 1
+  },
+  "gate": {
+    "tool": "adflow-verify",
+    "version": "1.11.0",
+    "ran_at": "",
+    "exit_code": null
+  }
+}

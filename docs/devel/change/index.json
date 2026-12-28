@@ -7,7 +7,10 @@
       "design_doc": "docs/devel/design/00-系统总体设计.md",
       "changes": [
         "C286",
-        "C287"
+        "C287",
+        "C311",
+        "C314",
+        "C321"
       ]
     },
     "MenuBarIndicator": {
@@ -18,7 +21,9 @@
         "C295",
         "C296",
         "C306",
-        "C308"
+        "C308",
+        "C310",
+        "C318"
       ]
     },
     "PricingEngine": {
@@ -48,12 +53,18 @@
         "C301",
         "C303",
         "C304",
-        "C306"
+        "C306",
+        "C320"
       ]
     },
     "TokenUsage": {
       "design_doc": "docs/devel/design/01-数据采集与多模型计费引擎.md",
-      "changes": []
+      "changes": [
+        "C312",
+        "C317",
+        "C322",
+        "C323"
+      ]
     },
     "AgentAnalytics": {
       "design_doc": "docs/devel/design/06-Agent用量分析与Token统计工作台.md",
@@ -70,7 +81,9 @@
     },
     "SharedPolicyCore": {
       "design_doc": "docs/devel/design/08-跨端共享策略核心.md",
-      "changes": []
+      "changes": [
+        "C319"
+      ]
     },
     "AgentBrandIdentity": {
       "design_doc": "docs/devel/design/04-设置中心与价格校准交互.md",
@@ -82,7 +95,9 @@
     },
     "FirstLaunchWelcome": {
       "design_doc": "docs/devel/design/10-首次启动欢迎与引导向导.md",
-      "changes": []
+      "changes": [
+        "C313"
+      ]
     },
     "NetworkEgressCountry": {
       "design_doc": "docs/devel/design/11-网络出口国家校验.md",
@@ -99,7 +114,10 @@
     },
     "RequestLog": {
       "design_doc": "docs/devel/design/14-Agent请求日志.md",
-      "changes": []
+      "changes": [
+        "C315",
+        "C316"
+      ]
     },
     "AntigravityUsage": {
       "design_doc": "docs/devel/design/15-Antigravity接入.md",
@@ -373,6 +391,118 @@
       "branch": "fix/C308-remove-last-success",
       "file": "docs/devel/change/C308.json",
       "topic": "MenuBarIndicator"
+    },
+    "C310": {
+      "status": "draft",
+      "title": "建立 macOS 看板与设置页四主题 × 深浅色渲染基线，锁定重构前后视觉一致",
+      "version": "0.22.0",
+      "branch": "test/C310-visual-baseline",
+      "file": "docs/devel/change/C310.json",
+      "topic": "MenuBarIndicator"
+    },
+    "C311": {
+      "status": "draft",
+      "title": "清理 macOS 端零引用与仅测试引用的生产代码",
+      "version": "0.22.0",
+      "branch": "chore/C311-macos-dead-code",
+      "file": "docs/devel/change/C311.json",
+      "topic": "SystemOverview"
+    },
+    "C312": {
+      "status": "draft",
+      "title": "采集测试迁移到带缓存的真实扫描入口并删除仅测试编译的旧扫描器",
+      "version": "0.22.0",
+      "branch": "refactor/C312-scanner-tests-on-shipped-path",
+      "file": "docs/devel/change/C312.json",
+      "topic": "TokenUsage"
+    },
+    "C313": {
+      "status": "draft",
+      "title": "移除 macOS 欢迎向导从未显示的文案常量及对其的无效断言",
+      "version": "0.22.0",
+      "branch": "chore/C313-welcome-copy-cleanup",
+      "file": "docs/devel/change/C313.json",
+      "topic": "FirstLaunchWelcome"
+    },
+    "C314": {
+      "status": "draft",
+      "title": "发布产物剥离本地符号并归档 dSYM，Collector 启用 LTO 发布配置",
+      "version": "0.22.0",
+      "branch": "chore/C314-release-binary-size",
+      "file": "docs/devel/change/C314.json",
+      "topic": "SystemOverview"
+    },
+    "C315": {
+      "status": "draft",
+      "title": "请求日志由全量重放改为只写变更行并保留定期全量校准",
+      "version": "0.22.0",
+      "branch": "perf/C315-request-log-delta",
+      "file": "docs/devel/change/C315.json",
+      "topic": "RequestLog"
+    },
+    "C316": {
+      "status": "draft",
+      "title": "ZCode 请求明细改为增量读取，退役 18.8 MB 整份 JSON 侧缓存",
+      "version": "0.22.0",
+      "branch": "perf/C316-zcode-request-delta",
+      "file": "docs/devel/change/C316.json",
+      "topic": "RequestLog"
+    },
+    "C317": {
+      "status": "draft",
+      "title": "收敛本机采集的六套派生缓存格式为单一存储",
+      "version": "0.22.0",
+      "branch": "refactor/C317-unified-scan-store",
+      "file": "docs/devel/change/C317.json",
+      "topic": "TokenUsage"
+    },
+    "C318": {
+      "status": "draft",
+      "title": "合并订阅卡与纵向级联两套长按拖拽排序宿主",
+      "version": "0.22.0",
+      "branch": "refactor/C318-reorder-host-merge",
+      "file": "docs/devel/change/C318.json",
+      "topic": "MenuBarIndicator"
+    },
+    "C319": {
+      "status": "draft",
+      "title": "收敛 macOS 两个额度快照合并器的重复辅助逻辑",
+      "version": "0.22.0",
+      "branch": "refactor/C319-quota-merger-helpers",
+      "file": "docs/devel/change/C319.json",
+      "topic": "SharedPolicyCore"
+    },
+    "C320": {
+      "status": "draft",
+      "title": "以 Provider 描述表收敛分散在 12 个文件的按服务商分支",
+      "version": "0.22.0",
+      "branch": "refactor/C320-provider-descriptor",
+      "file": "docs/devel/change/C320.json",
+      "topic": "SubscriptionQuota"
+    },
+    "C321": {
+      "status": "draft",
+      "title": "拆分超过 1,500 行规模边界的五个源文件",
+      "version": "0.22.0",
+      "branch": "refactor/C321-oversized-files",
+      "file": "docs/devel/change/C321.json",
+      "topic": "SystemOverview"
+    },
+    "C322": {
+      "status": "draft",
+      "title": "用量台账时区重基与版本修正不得删除来源已不可读的历史日期",
+      "version": "0.22.0",
+      "branch": "fix/C322-ledger-rebase-history-loss",
+      "file": "docs/devel/change/C322.json",
+      "topic": "TokenUsage"
+    },
+    "C323": {
+      "status": "draft",
+      "title": "Codex 扫描支持 zstd 压缩会话与归档会话目录",
+      "version": "0.22.0",
+      "branch": "fix/C323-codex-compressed-sessions",
+      "file": "docs/devel/change/C323.json",
+      "topic": "TokenUsage"
     }
   }
 }

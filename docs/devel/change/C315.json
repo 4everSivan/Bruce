@@ -1,0 +1,122 @@
+{
+  "$schema": "adflow-change-card-v1",
+  "id": "C315",
+  "title": "请求日志由全量重放改为只写变更行并保留定期全量校准",
+  "version": "0.22.0",
+  "created": "2026-12-28",
+  "type": "Enhancement",
+  "status": "draft",
+  "branch": "perf/C315-request-log-delta",
+  "is_hotfix": false,
+  "handoff": {},
+  "target": {
+    "module": "collector-application request_log.rs（persist_request_logs）与 collector-request-log merge.rs",
+    "design_doc": "docs/devel/design/14-Agent请求日志.md",
+    "design_topic": "RequestLog",
+    "design_version": {
+      "commit": "bdd23f8e8687cdad93c18a70c949df967a2d6a63",
+      "date": "2026-12-24"
+    }
+  },
+  "implements": [
+    "design/14 §3.5.1",
+    "design/14 §4.2.4",
+    "design/14 R8"
+  ],
+  "related": [
+    {
+      "id": "C249",
+      "reason": "当时实测 116 ms，约定超过 200 ms 再引入增量写"
+    },
+    {
+      "id": "C316",
+      "reason": "ZCode 来源侧增量"
+    },
+    {
+      "id": "C317",
+      "reason": "长期存储形态，若先行实施则本卡并入"
+    }
+  ],
+  "why": "任何一行变化都会把 30 天约 7.4 万行重新计价并逐行合并。实测 rows_written=1 时 request_log_merge_ms 为 267–380 ms，已超过设计约定的 200 ms 触发线（C249 时为 6.4 万行 116 ms）。",
+  "not_doing": [
+    "不改请求键、幂等更新条件与 30 天保留期",
+    "不改页面布局与刷新间隔",
+    "ZCode 来源读取的增量化归 C316；存储合并归 C317"
+  ],
+  "changes": [
+    {
+      "scope": "请求行合并",
+      "before": "每轮重放全部来源的 30 天请求行",
+      "after": "只写本轮有变化的来源文件或行；价卡、解析版本或时区变化时，以及定期执行一次全量校准",
+      "impact": "热刷新耗时；请求日志与统计结果不变"
+    }
+  ],
+  "design": {
+    "modified": true,
+    "rule_diff": {
+      "before": "§3.5.1 超过 200 ms 时再引入「只写变更文件 + 定期全量校准」，暂不引入增量写",
+      "after": "§3.5.1 触发条件已满足：改为只写变更，并规定全量校准的时机"
+    }
+  },
+  "verification": {
+    "result": null,
+    "run_id": "",
+    "user_quote": "",
+    "signoff": "",
+    "signoff_run_id": "",
+    "checks": [
+      {
+        "item": "全量测试",
+        "true_if": "zsh scripts/verify-local.sh 退出码为 0，含本卡新增或迁移的用例",
+        "false_if": "存在任何测试失败、报错，或缺少本卡约定的用例",
+        "evidence": "",
+        "result": null
+      },
+      {
+        "rule": "design/14 §3.5.1",
+        "item": "单行刷新耗时",
+        "true_if": "本机 7 万行以上，新增 1 行时 request_log_merge_ms 中位数不超过 30 ms（5 次）",
+        "false_if": "中位数超过 30 ms",
+        "evidence": "",
+        "result": null
+      },
+      {
+        "rule": "design/14 §4.2.4",
+        "item": "结果一致",
+        "true_if": "同一数据下增量写入与全量重放得到的库逐行逐列一致",
+        "false_if": "出现缺行、多行或字段差异",
+        "evidence": "",
+        "result": null
+      },
+      {
+        "rule": "design/14 R8",
+        "item": "校准能修复",
+        "true_if": "人为删除库内若干行后，下一次全量校准补齐",
+        "false_if": "校准后仍缺行",
+        "evidence": "",
+        "result": null
+      },
+      {
+        "item": "价卡更新",
+        "true_if": "更换价卡后历史行费用按现行规则更新",
+        "false_if": "费用停留在旧值",
+        "evidence": "",
+        "result": null
+      }
+    ]
+  },
+  "sync": {
+    "design_pinned": false,
+    "commit": "",
+    "tag": ""
+  },
+  "seal": {
+    "contract": 1
+  },
+  "gate": {
+    "tool": "adflow-verify",
+    "version": "1.11.0",
+    "ran_at": "",
+    "exit_code": null
+  }
+}

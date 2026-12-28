@@ -1,0 +1,82 @@
+{
+  "$schema": "adflow-change-card-v1",
+  "id": "C310",
+  "title": "建立 macOS 看板与设置页四主题 × 深浅色渲染基线，锁定重构前后视觉一致",
+  "version": "0.22.0",
+  "created": "2026-12-28",
+  "type": "Enhancement",
+  "status": "draft",
+  "branch": "test/C310-visual-baseline",
+  "is_hotfix": false,
+  "handoff": {},
+  "target": {
+    "module": "macOS 测试（apps/macos/Tests/Harnesses，新增看板与设置页渲染基线）",
+    "design_doc": "docs/devel/design/03-菜单栏状态与多风格原生渲染.md",
+    "design_topic": "MenuBarIndicator",
+    "design_version": {
+      "commit": "9218c7ae7e292e35aacff95abeba3c3f1993873e",
+      "date": "2026-12-28"
+    }
+  },
+  "why": "现有测试只有 SubscriptionBrandGlyphHarness 会真正渲染视图，看板与设置页没有任何渲染比对。后续重构（C311、C318、C320、C321）无法自动证明外观未变，需要先建立基线。",
+  "not_doing": [
+    "不修改任何生产视图、主题色或布局",
+    "不覆盖 Windows 与官网",
+    "不删除死代码（C311）"
+  ],
+  "changes": [
+    {
+      "scope": "渲染基线",
+      "before": "看板与设置页外观只能人工查看",
+      "after": "用固定样例数据渲染看板与设置页，覆盖四主题 × 深浅色并与入库基线比对；窗口须处于 key 状态且开启阴影，避免漏掉失焦外观与边缘差异",
+      "impact": "仅测试目标与基线图片，生产代码零变化"
+    }
+  ],
+  "design": {
+    "modified": false
+  },
+  "verification": {
+    "result": null,
+    "run_id": "",
+    "user_quote": "",
+    "signoff": "",
+    "signoff_run_id": "",
+    "checks": [
+      {
+        "item": "全量测试",
+        "true_if": "zsh scripts/verify-local.sh 退出码为 0，含本卡新增或迁移的用例",
+        "false_if": "存在任何测试失败、报错，或缺少本卡约定的用例",
+        "evidence": "",
+        "result": null
+      },
+      {
+        "item": "基线覆盖范围",
+        "true_if": "四主题 × 深浅色下看板与设置页各有基线，连续运行两次结果一致",
+        "false_if": "缺少任一组合，或相同代码两次运行结果不同",
+        "evidence": "",
+        "result": null
+      },
+      {
+        "item": "基线能发现变化",
+        "true_if": "临时改动一处间距或颜色后比对失败，还原后通过",
+        "false_if": "改动外观后比对仍通过",
+        "evidence": "",
+        "result": null
+      }
+    ]
+  },
+  "sync": {
+    "design_pinned": false,
+    "commit": "",
+    "tag": ""
+  },
+  "seal": {
+    "contract": 1
+  },
+  "gate": {
+    "tool": "adflow-verify",
+    "version": "1.11.0",
+    "ran_at": "",
+    "exit_code": null
+  }
+}

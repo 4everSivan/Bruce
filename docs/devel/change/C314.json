@@ -1,0 +1,109 @@
+{
+  "$schema": "adflow-change-card-v1",
+  "id": "C314",
+  "title": "发布产物剥离本地符号并归档 dSYM，Collector 启用 LTO 发布配置",
+  "version": "0.22.0",
+  "created": "2026-12-28",
+  "type": "Enhancement",
+  "status": "draft",
+  "branch": "chore/C314-release-binary-size",
+  "is_hotfix": false,
+  "handoff": {},
+  "target": {
+    "module": "发布脚本（scripts/build-test-app.sh、scripts/build-release-app.sh）与 Collector 发布配置",
+    "design_doc": "docs/devel/design/00-系统总体设计.md",
+    "design_topic": "SystemOverview",
+    "design_version": {
+      "commit": "992288595579e50e1bfd50bb791bea75bd131bc1",
+      "date": "2026-12-25"
+    }
+  },
+  "implements": [
+    "design/00 §3.3 发布产物规格"
+  ],
+  "why": "strip -S 只去调试信息，每个架构仍留约 17.7 MB 符号表。实测 App 可执行文件 55,782,112 字节，改用 strip -x 后为 23,718,992 字节。",
+  "not_doing": [
+    "不以提速为目标：实测 LTO 未带来速度提升",
+    "panic 必须保持 unwind，Collector 依赖 catch_unwind 隔离单源崩溃",
+    "不改版本号、签名与发布流程"
+  ],
+  "changes": [
+    {
+      "scope": "App 可执行文件",
+      "before": "build-test-app.sh:84 与 build-release-app.sh:124 使用 strip -S",
+      "after": "改用 strip -x，剥离前生成并归档 dSYM",
+      "impact": "崩溃堆栈须借助 dSYM 还原"
+    },
+    {
+      "scope": "Collector",
+      "before": "无 [profile.release]，通用二进制 20,567,232 字节",
+      "after": "LTO thin、codegen-units=1 并剥离本地符号；实测 arm64 由 9.96 MB 降至 7.9 MB",
+      "impact": "构建时间增加"
+    }
+  ],
+  "design": {
+    "modified": true,
+    "rule_diff": {
+      "before": "§3.3 未规定符号剥离方式与 dSYM 归档",
+      "after": "§3.3 补充：发布产物剥离本地符号，同时归档对应 dSYM；Collector 发布配置保持 panic = unwind"
+    }
+  },
+  "verification": {
+    "result": null,
+    "run_id": "",
+    "user_quote": "",
+    "signoff": "",
+    "signoff_run_id": "",
+    "checks": [
+      {
+        "item": "全量测试",
+        "true_if": "zsh scripts/verify-local.sh 退出码为 0，含本卡新增或迁移的用例",
+        "false_if": "存在任何测试失败、报错，或缺少本卡约定的用例",
+        "evidence": "",
+        "result": null
+      },
+      {
+        "item": "产物体积与架构",
+        "true_if": "App 可执行文件不超过 25 MB，lipo 显示 arm64 与 x86_64 均在",
+        "false_if": "体积未下降，或缺少任一架构",
+        "evidence": "",
+        "result": null
+      },
+      {
+        "item": "剥离后可用",
+        "true_if": "剥离后的 App 在实机正常启动、刷新，设置页可用",
+        "false_if": "启动失败或功能异常（剥离后的 App 至今未实际启动过）",
+        "evidence": "",
+        "result": null
+      },
+      {
+        "item": "崩溃可定位",
+        "true_if": "用 dSYM 能把测试崩溃地址还原为函数名",
+        "false_if": "无法还原",
+        "evidence": "",
+        "result": null
+      },
+      {
+        "item": "崩溃隔离",
+        "true_if": "单个来源 panic 时仍只降级该来源",
+        "false_if": "整个 Collector 退出",
+        "evidence": "",
+        "result": null
+      }
+    ]
+  },
+  "sync": {
+    "design_pinned": false,
+    "commit": "",
+    "tag": ""
+  },
+  "seal": {
+    "contract": 1
+  },
+  "gate": {
+    "tool": "adflow-verify",
+    "version": "1.11.0",
+    "ran_at": "",
+    "exit_code": null
+  }
+}

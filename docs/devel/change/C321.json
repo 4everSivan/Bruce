@@ -1,0 +1,103 @@
+{
+  "$schema": "adflow-change-card-v1",
+  "id": "C321",
+  "title": "拆分超过 1,500 行规模边界的五个源文件",
+  "version": "0.22.0",
+  "created": "2026-12-28",
+  "type": "Refactor",
+  "status": "draft",
+  "branch": "refactor/C321-oversized-files",
+  "is_hotfix": false,
+  "handoff": {},
+  "target": {
+    "module": "超过规模上限的源文件（Rust 与 Swift 各若干）",
+    "design_doc": "docs/devel/design/00-系统总体设计.md",
+    "design_topic": "SystemOverview",
+    "design_version": {
+      "commit": "992288595579e50e1bfd50bb791bea75bd131bc1",
+      "date": "2026-12-25"
+    }
+  },
+  "implements": [
+    "design/00 §3.1 单文件内聚与规模边界 (C053)"
+  ],
+  "related": [
+    {
+      "id": "C053",
+      "reason": "建立规模约定"
+    },
+    {
+      "id": "C310",
+      "reason": "提供外观比对基线，须先完成"
+    }
+  ],
+  "why": "design/00 约定单文件约 1,500 行，目前五个文件超出：pricing.rs 1995、UsageHeroCard.swift 1820、HourlyLineCard.swift 1613、antigravity.rs 1604（非测试约 1046）、SettingsView+SubscriptionPane.swift 1544。",
+  "not_doing": [
+    "只移动代码，不改逻辑、公开接口与外观",
+    "SettingsView+SubscriptionPane.swift 待 CodeBuddy 会话合入后再拆",
+    "antigravity.rs 若仅因测试超限，只迁出测试"
+  ],
+  "changes": [
+    {
+      "scope": "文件拆分",
+      "before": "五个文件超过约 1,500 行",
+      "after": "按职责拆分为子模块或同模块扩展文件，每个文件不超过 1,500 行",
+      "impact": "仅源码位置"
+    }
+  ],
+  "design": {
+    "modified": false
+  },
+  "verification": {
+    "result": null,
+    "run_id": "",
+    "user_quote": "",
+    "signoff": "",
+    "signoff_run_id": "",
+    "checks": [
+      {
+        "item": "全量测试",
+        "true_if": "zsh scripts/verify-local.sh 退出码为 0，含本卡新增或迁移的用例",
+        "false_if": "存在任何测试失败、报错，或缺少本卡约定的用例",
+        "evidence": "",
+        "result": null
+      },
+      {
+        "rule": "design/00 §3.1 C053",
+        "item": "文件规模",
+        "true_if": "五个文件及拆出的文件均不超过 1,500 行",
+        "false_if": "仍有文件超限",
+        "evidence": "",
+        "result": null
+      },
+      {
+        "item": "仅移动代码",
+        "true_if": "差异审查确认没有逻辑改动，公开接口不变",
+        "false_if": "夹带行为改动",
+        "evidence": "",
+        "result": null
+      },
+      {
+        "item": "看板与设置页外观",
+        "true_if": "C310 渲染基线全部比对一致，用户实机查看无差异",
+        "false_if": "任一主题或深浅色出现基线以外的像素差异，或用户指出外观变化",
+        "evidence": "",
+        "result": null
+      }
+    ]
+  },
+  "sync": {
+    "design_pinned": false,
+    "commit": "",
+    "tag": ""
+  },
+  "seal": {
+    "contract": 1
+  },
+  "gate": {
+    "tool": "adflow-verify",
+    "version": "1.11.0",
+    "ran_at": "",
+    "exit_code": null
+  }
+}

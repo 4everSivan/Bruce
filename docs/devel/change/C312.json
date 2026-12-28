@@ -1,0 +1,91 @@
+{
+  "$schema": "adflow-change-card-v1",
+  "id": "C312",
+  "title": "采集测试迁移到带缓存的真实扫描入口并删除仅测试编译的旧扫描器",
+  "version": "0.22.0",
+  "created": "2026-12-28",
+  "type": "Refactor",
+  "status": "draft",
+  "branch": "refactor/C312-scanner-tests-on-shipped-path",
+  "is_hotfix": false,
+  "handoff": {},
+  "target": {
+    "module": "collector-local 测试与 sources.rs / sqlite_adapters.rs",
+    "design_doc": "docs/devel/design/01-数据采集与多模型计费引擎.md",
+    "design_topic": "TokenUsage",
+    "design_version": {
+      "commit": "70b8f695177600a9023764ff54d1598b6b7b74e4",
+      "date": "2026-12-24"
+    }
+  },
+  "implements": [
+    "design/01 §7.1 缓存持久化"
+  ],
+  "why": "#[cfg(test)] 下保留了一套不带缓存的旧扫描器（sources.rs 约 294 行、sqlite_adapters.rs 约 230 行），32 处测试调用的是它们，而不是实际发布的带缓存入口，测试通过不能说明线上路径正确。",
+  "not_doing": [
+    "不改变任何生产扫描逻辑",
+    "不减少现有断言",
+    "不改缓存格式（C317）"
+  ],
+  "changes": [
+    {
+      "scope": "测试入口",
+      "before": "32 处调用走旧扫描器：claude 10、grok 4、pi 1、kimi_tree 7、opencode 4、zcode 6",
+      "after": "改为调用发布路径 scan_*_cached，并对同一样例各跑一次冷缓存与一次热缓存",
+      "impact": "仅测试代码"
+    },
+    {
+      "scope": "旧扫描器",
+      "before": "scan_claude / scan_grok / scan_pi / scan_kimi_tree / scan_opencode / scan_zcode 仅在测试编译",
+      "after": "迁移完成后删除",
+      "impact": "减少约 520 行仅测试编译的代码"
+    }
+  ],
+  "design": {
+    "modified": false
+  },
+  "verification": {
+    "result": null,
+    "run_id": "",
+    "user_quote": "",
+    "signoff": "",
+    "signoff_run_id": "",
+    "checks": [
+      {
+        "item": "全量测试",
+        "true_if": "zsh scripts/verify-local.sh 退出码为 0，含本卡新增或迁移的用例",
+        "false_if": "存在任何测试失败、报错，或缺少本卡约定的用例",
+        "evidence": "",
+        "result": null
+      },
+      {
+        "item": "用例数量与断言",
+        "true_if": "迁移前后 collector-local 用例数不减少，原断言全部保留",
+        "false_if": "用例减少，或通过放宽断言才通过",
+        "evidence": "",
+        "result": null
+      },
+      {
+        "item": "覆盖发布路径",
+        "true_if": "在带缓存入口中临时引入错误时，迁移后的用例失败",
+        "false_if": "发布路径出错但用例仍通过",
+        "evidence": "",
+        "result": null
+      }
+    ]
+  },
+  "sync": {
+    "design_pinned": false,
+    "commit": "",
+    "tag": ""
+  },
+  "seal": {
+    "contract": 1
+  },
+  "gate": {
+    "tool": "adflow-verify",
+    "version": "1.11.0",
+    "ran_at": "",
+    "exit_code": null
+  }
+}

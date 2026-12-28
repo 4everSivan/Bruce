@@ -1,0 +1,101 @@
+{
+  "$schema": "adflow-change-card-v1",
+  "id": "C313",
+  "title": "移除 macOS 欢迎向导从未显示的文案常量及对其的无效断言",
+  "version": "0.22.0",
+  "created": "2026-12-28",
+  "type": "Refactor",
+  "status": "draft",
+  "branch": "chore/C313-welcome-copy-cleanup",
+  "is_hotfix": false,
+  "handoff": {},
+  "target": {
+    "module": "BruceOnboardingCore 欢迎向导文案（WelcomeOnboardingPresentation.swift）与 NativeLifecycleHarness",
+    "design_doc": "docs/devel/design/10-首次启动欢迎与引导向导.md",
+    "design_topic": "FirstLaunchWelcome",
+    "design_version": {
+      "commit": "61328d82b968861f19ff8e312d5b2f1d9beecf11",
+      "date": "2026-12-26"
+    }
+  },
+  "related": [
+    {
+      "id": "T61",
+      "reason": "欢迎向导改版后遗留这些常量"
+    }
+  ],
+  "why": "T61 改版后，WelcomeCopy 的大部分常量在 macOS 上不再显示，但 NativeLifecycleHarness 约 1743–1751 行仍在断言它们，测试保护的是用户看不到的文字。",
+  "not_doing": [
+    "不改 Windows 端文案",
+    "保留 tests/fixtures/welcome-onboarding-parity/cases.json，Windows 仍在使用",
+    "不调整向导流程与外观"
+  ],
+  "changes": [
+    {
+      "scope": "WelcomeCopy 常量",
+      "before": "保留大量 macOS 不显示的常量",
+      "after": "只保留 macOS 实际显示的常量",
+      "impact": "仅源码"
+    },
+    {
+      "scope": "NativeLifecycleHarness 断言",
+      "before": "断言未显示的文案",
+      "after": "改为断言当前实际显示的文案",
+      "impact": "仅测试"
+    }
+  ],
+  "design": {
+    "modified": false
+  },
+  "verification": {
+    "result": null,
+    "run_id": "",
+    "user_quote": "",
+    "signoff": "",
+    "signoff_run_id": "",
+    "checks": [
+      {
+        "item": "全量测试",
+        "true_if": "zsh scripts/verify-local.sh 退出码为 0，含本卡新增或迁移的用例",
+        "false_if": "存在任何测试失败、报错，或缺少本卡约定的用例",
+        "evidence": "",
+        "result": null
+      },
+      {
+        "item": "文案引用",
+        "true_if": "保留的每个常量都有 macOS 视图引用",
+        "false_if": "仍有无视图引用的常量",
+        "evidence": "",
+        "result": null
+      },
+      {
+        "item": "Windows 对拍样例",
+        "true_if": "cases.json 无改动，相关契约测试通过",
+        "false_if": "样例被改动或契约测试失败",
+        "evidence": "",
+        "result": null
+      },
+      {
+        "item": "看板与设置页外观",
+        "true_if": "C310 渲染基线全部比对一致，用户实机查看无差异",
+        "false_if": "任一主题或深浅色出现基线以外的像素差异，或用户指出外观变化",
+        "evidence": "",
+        "result": null
+      }
+    ]
+  },
+  "sync": {
+    "design_pinned": false,
+    "commit": "",
+    "tag": ""
+  },
+  "seal": {
+    "contract": 1
+  },
+  "gate": {
+    "tool": "adflow-verify",
+    "version": "1.11.0",
+    "ran_at": "",
+    "exit_code": null
+  }
+}
