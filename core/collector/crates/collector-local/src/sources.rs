@@ -29,6 +29,8 @@ mod tests_race;
 mod tests_snapshot;
 #[cfg(test)]
 mod tests_sources;
+#[cfg(test)]
+mod tests_zcode_requests;
 mod timing;
 mod zstd_stream;
 

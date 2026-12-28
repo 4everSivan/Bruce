@@ -441,7 +441,7 @@
       "topic": "RequestLog"
     },
     "C316": {
-      "status": "draft",
+      "status": "in_progress",
       "title": "ZCode 请求明细改为增量读取，退役 18.8 MB 整份 JSON 侧缓存",
       "version": "0.22.0",
       "branch": "perf/C316-zcode-request-delta",

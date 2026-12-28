@@ -5,7 +5,7 @@
   "version": "0.22.0",
   "created": "2026-12-28",
   "type": "Enhancement",
-  "status": "draft",
+  "status": "in_progress",
   "branch": "perf/C316-zcode-request-delta",
   "is_hotfix": false,
   "handoff": {},
@@ -30,6 +30,10 @@
     {
       "id": "C315",
       "reason": "请求日志库侧增量"
+    },
+    {
+      "id": "C317",
+      "reason": "整份侧缓存已随统一存储移除，本卡在其上实现续读"
     }
   ],
   "why": "ZCode 库只要变化，就重新查询 30 天约 4.9 万行并重写 18.8 MB 的 JSON 缓存。读取最新 200 行只需约 1 ms（热）/ 14 ms（冷），整段查询为 101 ms / 1,776 ms。",
@@ -41,22 +45,28 @@
   "changes": [
     {
       "scope": "增量读取",
-      "before": "签名变化即全量重查",
-      "after": "按索引只读新增部分，并保留重叠时间窗：现有数据中 13,063 行的写入顺序与开始时间不一致，且结构允许 running 状态的行事后更新",
+      "before": "签名变化即全量重查 30 天约 4.9 万行",
+      "after": "按 rowid 只读新增行、末尾 500 行重叠与上次仍为 running 的行；以总行数、末行与文件身份核对，任一不符即全量读取",
       "impact": "ZCode 单行刷新耗时与内存"
     },
     {
       "scope": "缓存形态",
       "before": "每次重写整份 18.8 MB JSON",
-      "after": "只保存读取位置与重叠窗内的行",
+      "after": "只保存读取位置（末行、总行数、未完成行），请求行只存在请求日志里",
       "impact": "缓存目录体积"
+    },
+    {
+      "scope": "截断说明",
+      "before": "库未变时沿用旧缓存里的截断条数，跨日后可能与窗口内实际行数不符",
+      "after": "每日校准时按当前窗口重新计算",
+      "impact": "仅说明文案"
     }
   ],
   "design": {
     "modified": true,
     "rule_diff": {
       "before": "请求行走 C260 ZCodeRequestCache，仅在库签名未变时复用",
-      "after": "库签名变化时按读取位置加重叠窗增量读取，失效条件触发全量回退"
+      "after": "§4.2.3 新增「ZCode 续读」：按 rowid 续读加 500 行重叠与未完成行，列明全量回退条件"
     }
   },
   "verification": {
@@ -109,5 +119,6 @@
     "version": "1.11.0",
     "ran_at": "",
     "exit_code": null
-  }
+  },
+  "owner": "claude-opus"
 }

@@ -219,7 +219,7 @@ CREATE INDEX idx_request_log_status_time ON request_log(status_code, occurred_at
 | Claude Code | `DedupeKey` = hash(`claude-message`, `message.id`) 的 128bit | ✓ | `estimated` | 同一 message 多行流式写入，取最终值；按 `api-request` / 对话链起点与内容块时间戳重建请求耗时，首字取首块思考的 `thinkingDurationMs` |
 | Codex | `r:<response_id>`；旧版无 response_id 时用 `t:<timestamp>:<usage>` 签名 | ✓ | `estimated` | 与现有 Codex 副本合并共用同一键；按请求边界、模型输出项与 `token_usage_record` 事件时间戳重建耗时与首字 |
 | Antigravity | hash(`antigravity`, `session_id:step_index`) | ✓ | `native` | transcript 同 step 后写覆盖；计时来自原生 protobuf field 11/12（现有实现） |
-| ZCode | hash(`zcode-request`, `model_usage.rowid`) | ✓ | `native` | 聚合缓存只存总量；请求行以库签名为版本，库未变时不读取（C317 起不再保存 C260 侧缓存）；按列探测读取 `duration_ms` / `time_to_first_token_ms`，旧库缺列时回退 `NULL` |
+| ZCode | hash(`zcode-request`, `model_usage.rowid`) | ✓ | `native` | 聚合缓存只存总量；请求行以库签名为版本，库未变时不读取，库变化时续读（见 §4.2.3「ZCode 续读」）；按列探测读取 `duration_ms` / `time_to_first_token_ms`，旧库缺列时回退 `NULL` |
 | OpenCode | `message` 表 id / time + model | 二期 | — | 同上 |
 | CodeBuddy | `DedupeKey` = hash(codebuddy 需跨文件键) | 二期 | — | JSONL 观测已具备 |
 | DSH | 现有消息 id / 去重键 | 二期 | — | 需确认 dsh 观测是否带稳定键 |
@@ -238,6 +238,16 @@ CREATE INDEX idx_request_log_status_time ON request_log(status_code, occurred_at
 4. **截断**：每个来源保留最近 30 天、最多 50,000 条；按 `occurred_at` 倒序保留，超出计数进入信息级说明。
 5. **单事务**：一轮扫描的全部来源在一个事务内写入；失败整轮回滚，不留下半轮数据。
 6. **失败隔离**：请求库失败只产生 `LOCAL_REQUEST_LOG_UNAVAILABLE` 信息级诊断；artifact 仍发布。
+
+**ZCode 续读（C316）**：库变化时只读上次位置之后的部分，不再查询整个 30 天窗口。读取范围为：rowid 大于上次末行的新增行、末尾 500 行重叠（完成后短时间内仍可能补写计时），以及上次仍为 `running` 的行（完成时原地更新，rowid 不变）。rowid 是写入顺序，因此开始时间乱序的行不会漏读。以下任一情况改为全量读取：
+
+- 请求日志记录的版本与保存的位置不是同一版本（例如上一轮写入失败）；
+- 库文件的设备号、inode 变化，或主库 change counter 回退（整库被替换）；
+- 上次末行不存在或其 `started_at` 不同，或原有行数减少（行被删除、rowid 被重排）；
+- 可选列有增减；库内没有 `status` 列，无法得知哪些行还会更新；
+- 每日校准（§4.2.4）。
+
+行数超过单来源 5 万条上限后仍续读：全量读取交出的是最新 5 万条，更早的行此前已写入请求日志且不会被删除，两种读法得到的库相同。重叠范围之外、非 `running` 行的事后改动由每日校准补上。
 
 #### 4.2.4 幂等与更新规则
 
@@ -454,7 +464,7 @@ struct RequestTiming {
   - 按 `PRAGMA table_info(model_usage)` 探测 `duration_ms` / `time_to_first_token_ms` / 可选 `status`；缺列回退 `NULL`，不把计时列加入聚合 `schema_fingerprint` 必需列。
   - 列值用 `rusqlite::types::ValueRef` 宽容读取：整数直接取，有限非负实数四舍五入取整，`NULL`/文本/非法值降级 `None`；不得因某列类型不符（如 REAL 字符串）让整条请求日志扫描失败。
   - 存在 `status` 列且值为 `running` 时即使有非空 `duration_ms` 也不产出计时；缺失 `status` 列时按有效 `duration_ms` 产出。完成/失败/取消行按值构造 `Native`。
-  - 请求行以库签名为版本：库未变且请求日志已写到该版本时不读取（C317）；读取口径变化时递增 `ZCODE_REQUEST_PARSER`。聚合缓存不存逐请求明细，不受影响。
+  - 请求行以库签名为版本：库未变且请求日志已写到该版本时不读取（C317），库变化时续读（C316）；读取口径变化时递增 `ZCODE_REQUEST_PARSER`。聚合缓存不存逐请求明细，不受影响。
 - **Antigravity（原生）**：
   - 现有 protobuf field 11/12 推导迁入统一 `RequestTiming` 构造；**原生计时必须纳入缓存**：缓存条目按会话/step 保存已完结 DONE step 的 `Option<RequestTiming>` 与 native 库签名（如 `SqliteSignature`，含 WAL 变化），签名未变且所需 step 已有缓存结果时不再打开 `conversations/<id>.db` / 不重查 `gen_metadata`。
   - native 库签名变化时只查询缺失/待确认的 step；native 库不可读时保留已缓存计时而非清空；缓存版本递增一次重建。这样页面 60 s 前台观测不会放大为每轮全量打开所有会话库。
@@ -633,6 +643,7 @@ struct RequestTiming {
 | 本设计 | Baseline | 请求日志独立库、复用观测去重键、三源首批、30 天明细、查询模块；前端为侧栏分类 + 摘要条 + 表格 + 居中 Sheet | 2026-11-19 维护者确认开工，转现行基线；由 T34–T38 实施 |
 | C248 | BugFix | ZCode 请求行、速度口径、默认筛选、未归一化模型原标签 | 首批扩为四源；速度按 output ÷ 总耗时；默认只勾选今日有用量的受支持 Agent |
 | C249 | BugFix | 评审收紧：查询后发先至、模型分面、upsert 守卫、来源范围门槛、ZCode 归一化复用、请求键收敛、截断说明与指标、空闲清理、价卡命中键、按当前价卡重算 | `REQUEST_LOG_AGENT_IDS` 为唯一范围门槛；`models` 为分面候选；重放未变行不写；空库响应同形；`cost_usd` 随当前价卡重算（取代「不回改历史行」）；`pricing_model` 为命中价卡键并回传 |
+| C316 | Enhancement | ZCode 请求行由全量重查改为续读 | §4.2.3 新增「ZCode 续读」：读取范围、重叠行与全量回退条件 |
 | C317 | Refactor | 来源版本并入请求日志库，取代 `.replay.json`；来源没有变化时不再产出请求行 | §4.2.4 新增「来源版本」；§4.2.2 / §4.2.11 的 ZCode 侧缓存（C260）移除 |
 | 2026-12-22 补充设计（含评审修订） | Design | 多源计时/速度与 mac 请求日志页刷新架构（§4.2.11）；不新增入口、仅 mac 实施、Windows 登记 future；不拆卡 | 计时升级为一等领域模型 `RequestTiming`（含 `Native` / `Estimated` 来源；合法总耗时保留、异常首字降级）；毫秒级 ISO 解析与旧整秒请求键隔离；共享行头提取器兼容大行截断；Claude 私有尾部恢复上下文取代向后 seek；Antigravity 原生计时入缓存；请求库 schema v2 含事务内迁移、`COVERS` 守卫与 NULL-safe 合并；`RefreshScheduler` 新增正交前台观测意图（不推进主排程/不激活告警/遵守门禁/在途附着）与可取消防抖协调器（可见聚焦 60 s、可见失焦 120 s、回焦 ≥10 s 补扫、无 30 s 盲轮询与双 60 s 定时器）；共享 collector 对 Windows 的连带影响如实记录 |
 | 2026-12-23 页面交互修订（T47 于 2026-12-24 实施完成） | Design | 请求日志页去重、Agent 范围感知单选图标胶囊、页脚固定 50 条/页并居中分页、配置页徽章统一 18px 无框 | 摘要条「请求数」为唯一总数口径；请求日志页签不带总数、供应商/模型页签保留分组数且移除重复页脚计数；删除「50 条/页」选择器并居中分页；Agent 筛选替换为「全部 + 当前时间范围使用过的受支持 Agent 图标」单选胶囊（点图标只看该 Agent，重复点击不取消，范围切换失效回落全部）；macOS 配置页品牌图标统一 18px 去外圈/基底描边；交互与图标修订仅 mac 实施（Windows 不做） |
