@@ -131,6 +131,15 @@ extension PanelViewModelMapper {
                         // 两者均以 section 头部元数据胶囊渲染 (C011)。
                         if svc.service.currency == "credits" {
                             BalanceRow(creditsBalance: amount)
+                        } else if providerID == "deepseek" {
+                            // C305: DeepSeek 透传充值/赠金分项与可用状态; 旧快照缺分项时回退为充值=总额、赠金=0.
+                            BalanceRow(
+                                amount: amount,
+                                currency: svc.service.currency,
+                                toppedUpAmount: svc.service.toppedUpBalance ?? amount,
+                                grantedAmount: svc.service.grantedBalance ?? 0,
+                                isAvailable: svc.service.isAvailable ?? true
+                            )
                         } else {
                             BalanceRow(amount: amount, currency: svc.service.currency)
                         }

@@ -208,6 +208,12 @@ package struct AgentServiceItem: Codable, Equatable, Sendable {
     let plan: String?
     let balance: Double?
     let currency: String?
+    /// C305: DeepSeek /user/balance 充值余额 topped_up_balance; 旧快照或非 DeepSeek 为 nil.
+    let toppedUpBalance: Double?
+    /// C305: DeepSeek /user/balance 赠金余额 granted_balance; 旧快照或非 DeepSeek 为 nil.
+    let grantedBalance: Double?
+    /// C305: DeepSeek /user/balance is_available (余额是否足够调用 API); 旧快照为 nil.
+    let isAvailable: Bool?
     let note: String?
     /// 附加说明 (如 Kimi 加量包余额文案), 与 windows 并列展示.
     let extra: String?
@@ -241,7 +247,10 @@ package struct AgentServiceItem: Codable, Equatable, Sendable {
         freshness: String? = nil,
         failureKind: String? = nil,
         provider: String? = nil,
-        egress: EgressPresentationInfo? = nil
+        egress: EgressPresentationInfo? = nil,
+        toppedUpBalance: Double? = nil,
+        grantedBalance: Double? = nil,
+        isAvailable: Bool? = nil
     ) {
         self.id = id
         self.name = name
@@ -253,6 +262,9 @@ package struct AgentServiceItem: Codable, Equatable, Sendable {
         self.plan = plan
         self.balance = balance
         self.currency = currency
+        self.toppedUpBalance = toppedUpBalance
+        self.grantedBalance = grantedBalance
+        self.isAvailable = isAvailable
         self.note = note
         self.extra = extra
         self.capturedAt = capturedAt

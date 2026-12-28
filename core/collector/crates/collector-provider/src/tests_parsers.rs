@@ -480,12 +480,32 @@ fn provider_parsers_preserve_quota_shapes_and_reset_units() {
     assert_eq!(kimi["windows"][1]["windowMinutes"], 10080);
 
     let deepseek = parse_deepseek_balance(&json!({
-        "balance_infos": [{"total_balance": "12.5", "currency": "USD"}]
+        "is_available": true,
+        "balance_infos": [{
+            "total_balance": "12.5",
+            "granted_balance": "2.5",
+            "topped_up_balance": "10.0",
+            "currency": "USD"
+        }]
     }))
     .unwrap()
     .unwrap();
     assert_eq!(deepseek["balance"], 12.5);
     assert_eq!(deepseek["currency"], "USD");
+    assert_eq!(deepseek["toppedUpBalance"], 10.0);
+    assert_eq!(deepseek["grantedBalance"], 2.5);
+    assert_eq!(deepseek["isAvailable"], true);
+
+    // 旧版响应缺少分项/可用字段时输出 null，保持向后兼容。
+    let deepseek_legacy = parse_deepseek_balance(&json!({
+        "balance_infos": [{"total_balance": "12.5", "currency": "USD"}]
+    }))
+    .unwrap()
+    .unwrap();
+    assert_eq!(deepseek_legacy["balance"], 12.5);
+    assert!(deepseek_legacy["toppedUpBalance"].is_null());
+    assert!(deepseek_legacy["grantedBalance"].is_null());
+    assert!(deepseek_legacy["isAvailable"].is_null());
 
     let zhipu = parse_zhipu_usage(&json!({
             "success": true,

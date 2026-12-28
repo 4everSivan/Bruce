@@ -1209,13 +1209,31 @@ private struct AccountRow: View {
 
 // MARK: - 余额
 
-/// 纯余额型: 「可用余额」与「订阅状态」两列.
+/// 纯余额型: DeepSeek 显示「充值 / 赠金」双列大数字 (C305);
+/// 其余纯余额型 (如 Ollama PAYG) 沿用「可用余额」与「订阅状态」两列.
 private struct BalanceColumns: View {
     let section: SubscriptionProviderSection
 
     @Environment(\.theme) private var theme
 
     var body: some View {
+        if let balance = section.balance,
+           let toppedUp = balance.toppedUpText,
+           let granted = balance.grantedText {
+            TwoColumns {
+                BalanceAmountColumn(
+                    label: "充值", text: toppedUp, isWarning: !balance.isAvailable
+                )
+            } trailing: {
+                BalanceAmountColumn(label: "赠金", text: granted, isWarning: false)
+            }
+        } else {
+            legacyColumns
+        }
+    }
+
+    @ViewBuilder
+    private var legacyColumns: some View {
         TwoColumns {
             VStack(alignment: .leading, spacing: 2) {
                 caption("可用余额")
@@ -1263,6 +1281,33 @@ private struct BalanceColumns: View {
         case .error: theme.levelCritical
         case .neutral: theme.tertiary
         }
+    }
+}
+
+/// 余额分项列 (C305): 9pt 标签行 10pt + 间距 2 + 13pt 粗体大数字 14pt = 26pt, 与其他段正文等高.
+private struct BalanceAmountColumn: View {
+    let label: String
+    let text: String
+    let isWarning: Bool
+
+    @Environment(\.theme) private var theme
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(label)
+                .font(theme.font(.micro, instrument: NothingFont.mono(9)))
+                .foregroundStyle(theme.tertiary)
+                .lineLimit(1)
+                .frame(height: 10, alignment: .leading)
+            theme.number(text, size: 13)
+                .font(theme.font(.figure, instrument: NothingFont.mono(13, weight: .bold)))
+                .monospacedDigit()
+                .foregroundStyle(isWarning ? theme.levelInk(.warning) : theme.display)
+                .lineLimit(1)
+                .minimumScaleFactor(0.85)
+                .frame(height: 14, alignment: .leading)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
 

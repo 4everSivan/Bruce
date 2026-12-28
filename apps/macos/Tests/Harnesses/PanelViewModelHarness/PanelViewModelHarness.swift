@@ -212,7 +212,10 @@ private func makeService(
     capturedAt: String? = nil,
     freshness: String? = nil,
     failureKind: String? = nil,
-    egress: EgressPresentationInfo? = nil
+    egress: EgressPresentationInfo? = nil,
+    toppedUpBalance: Double? = nil,
+    grantedBalance: Double? = nil,
+    isAvailable: Bool? = nil
 ) -> AgentServiceItem {
     AgentServiceItem(
         id: id,
@@ -230,7 +233,10 @@ private func makeService(
         capturedAt: capturedAt,
         freshness: freshness,
         failureKind: failureKind,
-        egress: egress
+        egress: egress,
+        toppedUpBalance: toppedUpBalance,
+        grantedBalance: grantedBalance,
+        isAvailable: isAvailable
     )
 }
 
@@ -346,10 +352,11 @@ struct PanelViewModelHarness {
         try billionTokenFormattingContracts()
         try subscriptionEmptyStatePolicyContracts()
         try balanceRowAmountMatchesTextContracts()
+        try deepseekBalanceBreakdownContracts()
         try timelineAxisAndViewportMatchSharedParityFixture()
         try timelineHoverPresentationContracts()
         try hourlyRedesignC3AndA1AggregationContracts()
-        print("PanelViewModel tests passed: 78")
+        print("PanelViewModel tests passed: 79")
     }
 
     // 措辞映射矩阵: windowMinutes 优先, 容差约 2%.
@@ -3507,7 +3514,83 @@ struct PanelViewModelHarness {
                 row.amountText == PanelFormat.balanceText(amount, currency: "USD"),
                 "amountText 与 amount 不一致: \(row.amountText)"
             )
+            try expect(
+                row.toppedUpText == nil && row.grantedText == nil,
+                "未带分项的余额行不得生成充值/赠金文案"
+            )
         }
+    }
+
+    /// C305: DeepSeek 充值/赠金分项与 is_available 映射、旧快照回退与非 DeepSeek 余额段隔离.
+    private static func deepseekBalanceBreakdownContracts() throws {
+        let raw = """
+        {"id":"deepseek","name":"DeepSeek","status":"ok","windows":[],"app":"deepseek",\
+        "kind":"balance","balance":43.2,"currency":"CNY","toppedUpBalance":33.2,\
+        "grantedBalance":10.0,"isAvailable":true}
+        """
+        let decoded = try JSONDecoder().decode(AgentServiceItem.self, from: Data(raw.utf8))
+        try expect(
+            decoded.toppedUpBalance == 33.2 && decoded.grantedBalance == 10.0
+                && decoded.isAvailable == true,
+            "artifact 契约字段 toppedUpBalance/grantedBalance/isAvailable 解码失败"
+        )
+
+        let deepseek = makeService(
+            id: "deepseek",
+            name: "DeepSeek",
+            kind: "balance",
+            balance: 43.20,
+            currency: "CNY",
+            toppedUpBalance: 33.20,
+            grantedBalance: 10.00,
+            isAvailable: true
+        )
+        let available = try unwrap(try subscriptionSections(services: [deepseek]).first?.balance)
+        try expect(available.toppedUpText == "¥ 33.20", "充值文案错误: \(available.toppedUpText ?? "nil")")
+        try expect(available.grantedText == "¥ 10.00", "赠金文案错误: \(available.grantedText ?? "nil")")
+        try expect(available.isAvailable, "is_available=true 应透传为可用")
+
+        let insufficient = makeService(
+            id: "deepseek",
+            name: "DeepSeek",
+            kind: "balance",
+            balance: -0.47,
+            currency: "CNY",
+            toppedUpBalance: -0.47,
+            grantedBalance: 0,
+            isAvailable: false
+        )
+        let low = try unwrap(try subscriptionSections(services: [insufficient]).first?.balance)
+        try expect(!low.isAvailable, "is_available=false 应透传为余额不足")
+        try expect(low.toppedUpText == "¥ -0.47", "余额不足充值文案错误: \(low.toppedUpText ?? "nil")")
+        try expect(low.grantedText == "¥ 0.00", "余额不足赠金文案错误: \(low.grantedText ?? "nil")")
+
+        // 旧快照缺少分项：DeepSeek 回退为充值=总额、赠金=0，仍走新双列布局.
+        let legacy = makeService(
+            id: "deepseek",
+            name: "DeepSeek",
+            kind: "balance",
+            balance: 43.20,
+            currency: "CNY"
+        )
+        let legacyRow = try unwrap(try subscriptionSections(services: [legacy]).first?.balance)
+        try expect(legacyRow.toppedUpText == "¥ 43.20", "旧快照充值回退错误: \(legacyRow.toppedUpText ?? "nil")")
+        try expect(legacyRow.grantedText == "¥ 0.00", "旧快照赠金回退错误: \(legacyRow.grantedText ?? "nil")")
+        try expect(legacyRow.isAvailable, "旧快照缺 is_available 应视为可用")
+
+        // 非 DeepSeek 纯余额型 (如 Ollama PAYG) 不带分项标记，保留旧两列布局.
+        let ollama = makeService(
+            id: "ollama",
+            name: "Ollama",
+            kind: "balance",
+            balance: 12.5,
+            currency: "USD"
+        )
+        let ollamaRow = try unwrap(try subscriptionSections(services: [ollama]).first?.balance)
+        try expect(
+            ollamaRow.toppedUpText == nil && ollamaRow.grantedText == nil,
+            "非 DeepSeek 纯余额型不得生成充值/赠金分项文案"
+        )
     }
 
     /// 轻量解包: 与 expect 同风格, 避免引入 XCTest.

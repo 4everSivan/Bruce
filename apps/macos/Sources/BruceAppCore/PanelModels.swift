@@ -717,11 +717,31 @@ package struct BalanceRow: Equatable, Sendable {
     package let amountText: String
     /// C158: 原始数值, 仅供数字滚动动画判定方向; 展示与无障碍仍以 amountText 为准.
     package let amount: Double
+    /// C305: DeepSeek 充值余额文案; 仅带分项的 DeepSeek 余额段有值, 其余为 nil.
+    package let toppedUpText: String?
+    /// C305: DeepSeek 赠金余额文案; 仅带分项的 DeepSeek 余额段有值, 其余为 nil.
+    package let grantedText: String?
+    /// C305: DeepSeek is_available; false 表示余额不足, 缺省视为可用.
+    package let isAvailable: Bool
 
-    package init(amount: Double, currency: String?) {
+    package init(
+        amount: Double,
+        currency: String?,
+        toppedUpAmount: Double? = nil,
+        grantedAmount: Double? = nil,
+        isAvailable: Bool = true
+    ) {
         self.label = "账户余额"
         self.amountText = PanelFormat.balanceText(amount, currency: currency)
         self.amount = amount
+        if toppedUpAmount == nil, grantedAmount == nil {
+            self.toppedUpText = nil
+            self.grantedText = nil
+        } else {
+            self.toppedUpText = PanelFormat.balanceText(toppedUpAmount ?? amount, currency: currency)
+            self.grantedText = PanelFormat.balanceText(grantedAmount ?? 0, currency: currency)
+        }
+        self.isAvailable = isAvailable
     }
 
     /// Credits 剩余余额 (Codex; currency=="credits" 判别): 非货币, 千分位 + 两位小数,
@@ -730,6 +750,9 @@ package struct BalanceRow: Equatable, Sendable {
         self.label = "Credits"
         self.amountText = PanelFormat.creditsText(amount)
         self.amount = amount
+        self.toppedUpText = nil
+        self.grantedText = nil
+        self.isAvailable = true
     }
 }
 

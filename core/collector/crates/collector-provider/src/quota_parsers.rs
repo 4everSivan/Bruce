@@ -161,12 +161,18 @@ pub fn parse_deepseek_balance(payload: &Value) -> Result<Option<Value>, Provider
         .and_then(Value::as_str)
         .filter(|value| !value.is_empty())
         .unwrap_or("CNY");
+    let topped_up = number(info.get("topped_up_balance"));
+    let granted = number(info.get("granted_balance"));
+    let is_available = object.get("is_available").and_then(Value::as_bool);
     Ok(Some(json!({
         "kind": "balance",
         "plan": null,
         "windows": [],
         "balance": balance,
         "currency": currency,
+        "toppedUpBalance": topped_up,
+        "grantedBalance": granted,
+        "isAvailable": is_available,
     })))
 }
 

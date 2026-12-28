@@ -307,6 +307,18 @@
         "freshness": {
           "type": "string",
           "description": "额度新鲜度 (fresh / stale / unavailable): Codex 由 collector 写入 (C048), 其余 provider 由应用回填旧值时标注 (C062)"
+        },
+        "toppedUpBalance": {
+          "type": ["number", "null"],
+          "description": "DeepSeek /user/balance 充值余额 topped_up_balance（C305）；缺失为 null"
+        },
+        "grantedBalance": {
+          "type": ["number", "null"],
+          "description": "DeepSeek /user/balance 赠金余额 granted_balance（C305）；缺失为 null"
+        },
+        "isAvailable": {
+          "type": ["boolean", "null"],
+          "description": "DeepSeek /user/balance is_available（余额是否足够调用 API，C305）；缺失为 null"
         }
       }
     },
