@@ -2,7 +2,7 @@
 
 <!-- @topic: WindowsCompat -->
 > **文档ID**: DESIGN-WINDOWS ｜ **状态**: 现行基线
-> **最后更新**: 2026-12-23 ｜ **所属总体**: [00-系统总体设计.md](00-系统总体设计.md) ｜ **对应 Topic**: `WindowsCompat`
+> **最后更新**: 2026-12-28 ｜ **所属总体**: [00-系统总体设计.md](00-系统总体设计.md) ｜ **对应 Topic**: `WindowsCompat`
 > 📌 **变更总账**: 参见 [变更总账 (WindowsCompat)](../change/index.json#WindowsCompat)
 
 ---
@@ -132,12 +132,12 @@
 |---|---|---|
 | 看板布局与顶栏 Tab | 支持「纵向级联」与「顶栏 Tab (单卡极简)」双模式，持久化于 `dashboard.layoutMode`；Tab 模式下 HUD Header 右侧渲染 3 图标，C276 起取消最外层长方形外框与内边距、三图标直接平铺（点击区 `24×20`、间距 `2`；无填充、无滑动滑块，选中图标变色：经典主文本色 / Nothing `#4A9E5C`），活跃 Agent 数量仅经悬停提示呈现（C208 起双端不再渲染绿点角标）；C211 起固定快捷键为 ⌘1/⌘2/⌘3（Tab 切页签 / 纵向级联先滚动再收放，裸 1/2/3 退役），并按方案 1 执行水平定向滑动与 `dashboard.activeCardID` 状态记忆 | 同语义；设置中心 `buildGeneral` 提供对应分段选择器；全局快捷键分组卡在唤出看板行下方展示只读 `Ctrl+1/2/3` 键帽；Tauri 前端以硬件加速 CSS `transform: translateX` 驱动方案 1 水平滑动（仅卡片切换，切换器本身不再有滑块），持久化至 `%APPDATA%\Bruce\settings.json` 的 `layoutMode` 与 `activeCardID` 字段 |
 | Agent 用量卡（C212） | 进入/展开默认打开首个有模型/项目明细的 agent；有数据时「今日」+ 图标刷新；今日空态保留 14 日柱状图（无历史不渲染），空态图标/文案下唯一刷新；收起空态「暂无用量」 | 同语义（`hourlyExpansionPending` + `makeCollapsible(onExpand)` 重置；`refresh_agent_usage_local` 只跑本地采集、保留订阅 services；刷新按钮与订阅 `ProviderRefreshButton` 同构：14×14 无边框、刷新中 `.sub-spinner`） |
-| 订阅段分支 | `accounts >= 2` 走多账号（默认折叠，折叠态渲染 `collapsedWindow` 单行，展开渲染账号子卡）；其余单账号段渲染 `windows`；`windows` 空且非多账号且 `balance` 非空为纯余额型，渲染「可用余额 / 订阅状态」双槽 | 同语义（`isMultiAccount` / `isBalanceBased`）；单账号段**不得**读取 `section.accounts`（Rust 对单账号同样下发单条 accounts，误读会重复渲染额度行） |
+| 订阅段分支 | `accounts >= 2` 走多账号（默认折叠，折叠态渲染 `collapsedWindow` 单行，展开渲染账号子卡）；其余单账号段渲染 `windows`；`windows` 空且非多账号且 `balance` 非空为纯余额型：DeepSeek（C305）渲染「充值 / 赠金」双列大数字（见 design/03 规则 37），其余纯余额型沿用「可用余额 / 订阅状态」双槽 | 同语义（`isMultiAccount` / `isBalanceBased`）；DeepSeek 在 Windows 仍沿用「可用余额 / 订阅状态」双槽（C305 未同步，TD-016），artifact 的 `toppedUpBalance` / `grantedBalance` / `isAvailable` 为可选字段、Windows 忽略；单账号段**不得**读取 `section.accounts`（Rust 对单账号同样下发单条 accounts，误读会重复渲染额度行） |
 | `section.note` | 仅 `status ∈ {error, empty}` 渲染 | 同 |
 | `account.note` | 仅 `account.status == "error"` 渲染 | 同 |
 | `extraText` | 随头部行渲染（9pt secondary），不占正文、不用告警色 | 同 |
 | 账号状态 | 卡内无 status→中文 标签行，仅经 note 与 `lastSuccessText` 呈现；C224 起单账号段（含纯余额型）读 section 级 `lastSuccessText`，在 note 之后渲染同款「上次成功」行，多账号段 section 级恒空、由子卡呈现 | 同（`last_success_text` 进对拍协议；单账号段仍不读 `section.accounts`） |
-| 余额胶囊 | 纯余额型抑制头部胶囊（改走双槽）；C225 起双槽右槽态名取 `statusLabel`、点色按 `sectionTone` 取阈值三色（中性灰），不直出状态码 | 同（`.slot-dot.warn / .error / .neutral`） |
+| 余额胶囊 | 纯余额型抑制头部胶囊；C305 起 DeepSeek 改走「充值 / 赠金」双列（无「订阅状态」右槽）；其余纯余额型双槽右槽态名取 `statusLabel`、点色按 `sectionTone` 取阈值三色（中性灰），不直出状态码 | 同（`.slot-dot.warn / .error / .neutral`） |
 | 收起态迷你摘要 | `collapsedPeakWindow` = `windows ∪ accounts[].windows` 中 `usedPercent` 最大者；纯余额型（无窗口）不出迷你条 | 渲染层按同语义推导（不改契约字段，避免 golden 漂移） |
 | 折叠态可见性 | 折叠时 status 槽（最后更新时间等）被 mini 摘要取代 | 同（C067 起标题行结构为 `[.drag-handle] [.card-title] [.card-status] [.collapsed-summary] [.chev]`：状态件经 `margin-left:auto` 推到行尾，折叠态隐藏 `.card-status`、迷你摘要嵌入标题行铺满中间区，而非另起一行） |
 | Hero 数字渐变 | 按 `usageTier` 取五档色对（sage/moss/fern/pine/forest，`heroGradient` 基色 30% → 浅色 100%） | 同（不得写死单档；档位由契约字段 `usageTier` 下发）。**实现约束（C029）**：档位色必须以 CSS 自定义属性（`--hero-grad-start` / `--hero-grad-end`）下发，由 `.hero-num` / `.mini-num` 消费，**严禁用内联 style 直接写 background/前景** —— 内联 `background-image` 会压过 `.theme-nothing .hero-num` 的纯色覆写（C027 实测回归时该类尚带 4px 点阵遮罩，叠加成平铺条纹；C067 起 Nothing hero 改为 Doto 字体自身点阵 + 纯色 accent，不再叠加遮罩） |
