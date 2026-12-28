@@ -35,6 +35,7 @@ pub fn provider_display_name(provider_id: &str) -> Option<&'static str> {
     match provider_id {
         "claude" => Some("Claude"),
         "cline" => Some("Cline"),
+        "codebuddy" => Some("CodeBuddy"),
         "codex" => Some("ChatGPT"),
         "deepseek" => Some("DeepSeek"),
         "googleOne" => Some("Google One AI"),

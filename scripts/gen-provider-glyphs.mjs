@@ -43,6 +43,8 @@ const ICONS = {
   // C297: Claude 订阅与全部 Claude/Anthropic 模型采用 Anthropic A\ 图形; 菊花纹专供 claude-code Agent.
   claude: ["anthropic.svg", null, null],
   claudeCode: ["claude.svg", null, null],
+  // T65: CodeBuddy 订阅 Provider 品牌图形 (Simple Icons codebuddy, CC0-1.0).
+  codebuddy: ["codebuddy.svg", null, null],
   // Gemini (C282): Simple Icons `googlegemini` 星形图形, 模型厂商 Google 的模型分布徽章.
   gemini: ["gemini.svg", null, null],
   // T62: Google One AI 官方四色图标 (logos:google-one, CC0-1.0), 保留每路径独立填充色.

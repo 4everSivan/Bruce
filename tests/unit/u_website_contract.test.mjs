@@ -24,7 +24,7 @@ const data = context.window.BRUCE_DATA;
 // @case: UT-website_contract-001
 // @feature: FP-website_contract-01
 // @scenario: normal
-test("UT-website_contract-001: 官网 11 类本地会话与 12 家云端订阅数据源及图标完整", () => {
+test("UT-website_contract-001: 官网 11 类本地会话与 14 家云端订阅数据源及图标完整", () => {
   // Arrange
   const agents = data.sources.agents;
   const providers = data.sources.providers;
@@ -54,6 +54,10 @@ test("UT-website_contract-001: 官网 11 类本地会话与 12 家云端订阅�
       );
     }
   }
+  const codebuddy = providers.find((row) => row.name === "CodeBuddy");
+  assert.ok(codebuddy, "数据源名录应包含 CodeBuddy");
+  assert.equal(codebuddy.icon, local.codebuddy_provider_source.icon);
+  assert.equal(codebuddy.tag, local.codebuddy_provider_source.tag);
 });
 
 // @case: UT-website_contract-002
@@ -195,7 +199,7 @@ test("UT-website_contract-006: 官网看板样张对齐 380pt 收窄比例体系
 // @case: UT-website_contract-007
 // @feature: FP-website_contract-07
 // @scenario: normal
-test("UT-website_contract-007: 官网 02 数据源计数口径为 11/12 且来源说明含 Ollama（C279）", () => {
+test("UT-website_contract-007: 官网 02 数据源计数口径与来源说明含 Ollama（C279）", () => {
   // Arrange
   const html = readFileSync(join(siteRoot, "index.html"), "utf8");
   const sourcesStart = html.indexOf('<section class="section" id="sources"');

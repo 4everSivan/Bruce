@@ -531,7 +531,7 @@ fn cline_live_plan_payload_shape_is_supported() {
 #[test]
 fn catalog_entries_are_complete_and_unique() {
     let entries = catalog_entries();
-    assert_eq!(entries.len(), 13, "目录表应含 13 家 provider");
+    assert_eq!(entries.len(), 14, "目录表应含 14 家 provider");
 
     let mut apps = std::collections::BTreeSet::new();
     let mut prefixes = std::collections::BTreeSet::new();
@@ -890,6 +890,7 @@ fn services_carry_explicit_provider_and_failure_kind() {
         "grokBot",
         "ollama",
         "googleOne",
+        "codebuddy",
     ];
     let mut apps = catalog_entries()
         .into_iter()

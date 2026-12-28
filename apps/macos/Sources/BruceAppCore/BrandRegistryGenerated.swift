@@ -41,6 +41,7 @@ package enum BrandRegistryGenerated {
     /// service / section ID 前缀 -> provider rawValue (按序首个命中, C268)。
     package static let providerPrefixes: [(prefix: String, provider: String)] = [
         ("codex", "codex"),
+        ("codebuddy", "codebuddy"),
         ("claude", "claude"),
         ("kimi", "kimi"),
         ("deepseek", "deepseek"),
@@ -68,6 +69,7 @@ package enum BrandRegistryGenerated {
     package static let providerDisplayNames: [String: String] = [
         "claude": "Claude",
         "cline": "Cline",
+        "codebuddy": "CodeBuddy",
         "codex": "ChatGPT",
         "deepseek": "DeepSeek",
         "googleOne": "Google One AI",

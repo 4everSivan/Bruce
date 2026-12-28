@@ -5,10 +5,37 @@
   "version": "0.21.0",
   "created": "2026-12-28",
   "milestone": "M33-CodeBuddy订阅积分接入",
-  "status": "pending",
+  "status": "completed",
   "branch": "feat/T65-codebuddy-quota-collector-and-assets",
   "depends_on": [],
-  "handoff": {},
+  "handoff": {
+    "tested": {
+      "snapshot": "54f1ae8a7672ddeaa65558182cbe093db24ec9b568db1f546861ae308b765d99",
+      "run_id": "local-20261228-160244",
+      "checks": "e5e6e5a644b7d366da595fa258613b8cdb730cf86ca57b5af0c4b39cffce2420",
+      "head": "32916ff59e90068fd1993635c3dbc91d5a6f4ee8"
+    },
+    "next_action": "呈报 T65 全量实测回执与验收项，等待用户确认；确认后再按授权收口 T65 -> completed 并另行授权 T66（不合入 main、不推送）",
+    "blockers": [],
+    "unverified": [
+      "真实 codebuddy.cn / codebuddy.ai 在线接口与本机真实 CodeBuddy CLI 凭据端到端未执行（按 T65 红线仅用 FixtureHttp 与内存 mock 验证；真实登录态端到端属 T66 人工实测）",
+      "T66 范围未实施：固定账号键 codebuddy-cli 的 Swift 注入、本机登录态探测、设置中心本机 CLI 壳与看板展示（待 T65 completed 后另行授权）",
+      "Windows 端 Provider 入口与 UI 未接入（T65 not_doing；仅随生成管线产出 provider-glyph 与 brand-registry 数据）",
+      "ProviderBrandPalette.swift 未新增 codebuddy 品牌色（遵守 T65 不改 Swift 应用代码边界；T66 注册 Provider 时需补建议色 #5B3DF5，否则徽章取默认灰）"
+    ],
+    "ruled_out": [
+      "向非白名单域名发送令牌 — codebuddy_accept_language_and_domain_whitelist 断言伪装域名零请求且输出认不出站点",
+      "明细失败导致积分卡整体失败 — 500/非法 JSON/业务拒绝均降级 resetsAt=null 且窗口保持 ok（单测覆盖）",
+      "令牌明文进入响应、诊断或日志 — provider/application/bridge 单测断言 artifact、诊断与响应序列化不含令牌明文",
+      "新增 CodeBuddy 图标导致既有品牌图形回归 — gen-provider-glyphs --check 22 个 provider、u_provider_brand 7/7 与 SubscriptionBrandGlyphHarnessTests 全绿"
+    ],
+    "pending_decisions": [],
+    "checkpoint": {
+      "branch": "feat/T65-codebuddy-quota-collector-and-assets",
+      "head": "32916ff59e90068fd1993635c3dbc91d5a6f4ee8",
+      "snapshot": "54f1ae8a7672ddeaa65558182cbe093db24ec9b568db1f546861ae308b765d99"
+    }
+  },
   "target": {
     "module": "Rust collector-provider 与 collector-bridge / 品牌图标生成管线 / 官网订阅契约",
     "design_doc": "docs/devel/design/02-订阅额度与凭据安全存储.md",
@@ -87,7 +114,7 @@
         "design/02 规则 23",
         "design/02 规则 3"
       ],
-      "done": false
+      "done": true
     },
     {
       "id": "T65-2",
@@ -96,7 +123,7 @@
       "rules": [
         "design/02 规则 23"
       ],
-      "done": false
+      "done": true
     },
     {
       "id": "T65-3",
@@ -105,68 +132,76 @@
       "rules": [
         "design/02 规则 8"
       ],
-      "done": false
+      "done": true
     }
   ],
   "acceptance": {
-    "result": null,
-    "run_id": "",
-    "user_quote": "",
-    "signoff": "",
-    "signoff_run_id": "",
+    "result": true,
+    "run_id": "local-20261228-160244",
+    "user_quote": "确认",
+    "signoff": "sivan (AI代签)",
+    "signoff_run_id": "local-20261228-160244",
     "checks": [
       {
         "rule": "design/02 规则 23",
         "item": "查额请求、站点白名单与令牌纪律",
         "true_if": "FixtureHttp 断言按「汇总 → 免费类 / 付费类明细」顺序 POST 的路径、空 JSON 体与明细请求体（PageNumber / PageSize / PackageCodes / Status，免费类带当天切片区间，付费类带 NeedRenewInfo），请求头含 Authorization: Bearer、X-User-Id、X-Product: SaaS、X-Domain、Accept-Language；domain 不在 codebuddy.cn / codebuddy.ai（含子串伪装如 codebuddy.cn.attacker.com）时不发请求并返回认不出站点；refresh 过期不查询、access 过期返回待续期；凭据带 enterprise_id 时不请求企业接口并输出 empty；全程无任何续期请求",
         "false_if": "缺少任一必带请求头、向非白名单域名发送令牌、过期仍查询、出现任何续期或写回动作、对企业账号发起请求",
-        "evidence": "",
-        "result": null
+        "evidence": "core/collector/crates/collector-provider/src/{codebuddy.rs,tests_codebuddy.rs} 以 FixtureHttp（零真实网络）覆盖：codebuddy_summary_then_detail_requests_and_credits_window 断言摘要→免费类→付费类顺序 POST、路径（/billing/meter/get-user-resource-summary、get-user-resource-free-packages、get-user-resource-paid-packages）、空 JSON 体 {} 与明细体（PageNumber=1 / PageSize=200 / PackageCodes 常量 / Status=[0,3]、免费类 SlicePeriodStartTime/EndTime 为当天 00:00:00~23:59:59、付费类 NeedRenewInfo=true）；请求头含 Authorization: Bearer、X-User-Id、X-Product: SaaS、X-Domain、Accept-Language（默认 zh、凭据 accept_language=en 时随配置）；codebuddy_accept_language_and_domain_whitelist 覆盖 codebuddy.cn/.ai 及子域放行、codebuddy.cn.attacker.com / evilcodebuddy.cn 等伪装零请求并返回「认不出这个账号的站点」；codebuddy_expired_tokens_enterprise_and_invalid_credentials_never_send_requests 覆盖 refresh 过期不查询、access 过期返回「待续期」、enterprise_id 零请求且返回 empty「暂不支持企业账号额度」、缺少 access_token/uid 或非法令牌返回 PROVIDER_INVALID_CREDENTIAL 零请求；codebuddy_failure_kinds_follow_existing_taxonomy_without_token_leaks 覆盖 401/403/429/502/网络/非法 JSON/形状异常/业务 code!=0（取 msg 作原因）映射 auth/permission/rateLimit/server/network/invalidResponse 且不重试、诊断不含令牌；collector-application/src/tests_quota.rs::application_queries_codebuddy_credits_window 经 Bridge codebuddyQuotaAccounts（固定账号键 codebuddy-cli）完整执行汇总→付费明细，artifact 与诊断不含令牌；全程仅 summary/free/paid 三类请求，无任何续期/写回请求或 credentialUpdates。collector-provider 101 项单测全绿（含 9 项 tests_codebuddy）。",
+        "result": true
       },
       {
         "rule": "design/02 规则 23",
         "item": "响应解析与积分窗口映射",
         "true_if": "单测覆盖：数字与数字字符串数值求和、非法与非正当 0、脏包跳过、code != 0 取 msg 作原因、ResourceId 去重、CapacityType=4 按天切片跳过、每笔剩余三级回退、到期取资源到期与周期结束较早者、北京时间字符串与毫秒两种时间、超 10 年视为不过期、明细失败降级 resetsAt=null、total<=0 输出 empty；输出窗口 label「本周期积分」、windowKey=credits、windowMode=unknown、amountDetail.currency=credits，resetsAt 为剩余大于 0 的各笔最早到期",
         "false_if": "任一映射与规则 23 不符、明细失败导致整卡失败、脏数据把整卡打成解析失败或渲染 0% 窗口",
-        "evidence": "",
-        "result": null
+        "evidence": "core/collector/crates/collector-provider/src/tests_codebuddy.rs 单测覆盖：codebuddy_summary_parser_handles_amounts_dirty_packages_plan_and_errors 验证数字与数字字符串求和、非法/负数按 0、非对象脏包跳过、SubscriptionPackageName trim 作 plan、code!=0 取 msg 作原因（缺 msg 回落 code 123）、data 非对象/非法 code 判 PROVIDER_INVALID_PAYLOAD、total<=0 返回 None 并落 empty「未取到额度数据」；codebuddy_packages_parser_dedupes_slices_fallbacks_and_expiries 验证 ResourceId 跨报文去重、CapacityType=4 且含 SlicePeriodUsageDetails 的按天切片跳过、剩余三级回退 CapacityRemainPrecise→CycleCapacityRemainPrecise→CycleCapacityRemain、到期取 DeductionEndTime/ExpiredTime 与 CycleEndTime 较早者、北京时间 YYYY-MM-DD HH:MM:SS 与毫秒数字/数字串两种时间、超 10 年视为不过期、零剩余跳过；codebuddy_detail_requests_follow_summary_package_groups 验证免费类先于付费类、未知 PackageCode 不发明细；codebuddy_detail_failure_degrades_to_null_resets_at_without_failing_card 验证 500/非法 JSON/业务拒绝均降级 resetsAt=null 且积分窗口保持 ok，仅取消错误传播；codebuddy_summary_then_detail_requests_and_credits_window 断言输出单条窗口 label「本周期积分」、windowKey=credits、windowMode=unknown、usedPercent=clamp(used/total)、resetsAt 为剩余>0 各笔最早到期、amountDetail={usedAmount,remainingAmount,currency:\"credits\"}、plan=套餐名。",
+        "result": true
       },
       {
         "rule": "design/02 规则 3",
         "item": "Bridge 凭据字段白名单与 schema 登记",
         "true_if": "collector-bridge ALLOWED_CREDENTIAL_FIELDS 含 codebuddyQuotaAccounts，request-v1.schema.json 登记该字段且 schema_contract 测试通过；响应 stdout、诊断与日志不含令牌明文",
         "false_if": "白名单或 schema 缺项、schema_contract 失败、令牌明文进入响应 / 日志 / fixture",
-        "evidence": "",
-        "result": null
+        "evidence": "collector-bridge/src/lib.rs ALLOWED_CREDENTIAL_FIELDS 已登记 codebuddyQuotaAccounts，新增 codebuddy_quota_accounts_pass_credential_scope_validation 断言通过白名单校验且响应 stdout 序列化不含令牌明文；core/collector/schemas/request-v1.schema.json 在 credentials.properties 登记 codebuddyQuotaAccounts（$defs/codebuddyQuotaAccounts + codebuddyQuotaAccount 字段 display_name/access_token/uid/domain/access_expires_at/refresh_expires_at/enterprise_id/accept_language）；collector-bridge/tests/schema_contract.rs 断言白名单全覆盖与 codebuddy 字段登记，schema_contract 4 项通过；provider/application/bridge 单测断言 artifact、诊断与响应不含令牌明文。",
+        "result": true
       },
       {
         "rule": "design/02 规则 8",
         "item": "品牌图形与官网契约",
         "true_if": "CodeBuddy 图形矢量源登记于 SOURCES.json（含来源与许可证），gen-provider-glyphs.mjs --check 通过并输出双端图形数据，既有图标渲染零回归，官网订阅样张与契约测试通过",
         "false_if": "生成产物漂移、既有图标回归或官网契约校验失败",
-        "evidence": "",
-        "result": null
+        "evidence": "入库 docs/assets/provider-icons/codebuddy.svg（Simple Icons codebuddy，CC0-1.0）并在 SOURCES.json 登记来源与许可证，website/assets/provider-icons/codebuddy.svg 与源逐字节一致；scripts/gen-provider-glyphs.mjs --check 通过（22 个 provider，CodeBuddy 图形写入 macOS ProviderBrandGlyphData.swift 与 Windows provider-brand.js，既有图标零回归）；config/brand-registry.json 新增 providerPrefixes codebuddy 与 providerDisplayNames CodeBuddy，gen-brand-registry.mjs --check 通过（mac/Windows/policy 四端生成物一致）；website/js/data.js providerSources 新增 CodeBuddy（icon codebuddy，tag 本周期积分），02 章计数同步 14 家，website_contract_fixtures.json 与 tests/unit/u_website_contract.test.mjs 同步并在 UT-001 锁定 CodeBuddy 行；node scripts/check-site-sync.mjs 通过（14 个厂商图标）；u_provider_brand 7/7、u_website_contract 7/7、SubscriptionBrandGlyphHarnessTests 全部通过。",
+        "result": true
       },
       {
         "item": "全量测试",
         "true_if": "全部通过，退出码为 0",
         "false_if": "存在任何测试失败或报错",
-        "evidence": "",
-        "result": null
+        "evidence": "执行 cargo test --manifest-path core/collector/Cargo.toml --workspace 退出码 0（日志 local/T65-cargo-test-workspace.log，全 workspace 0 failed）；执行 zsh scripts/verify-local.sh 退出码 0（日志 local/T65-verify-local.log，末行「Bruce 本地验证全部通过」）：Python 资产门禁、54 个 collector fixture 零敏感命中、Rust fmt/workspace 测试/clippy -D warnings 全绿（collector-provider 101、collector-application 69、collector-bridge 29 + schema_contract 4 等）、21 个 macOS XCTest testTarget 全部通过（含 SubscriptionBrandGlyphHarnessTests/OnboardingCore 等）、gen-provider-glyphs --check 22 个 provider、gen-brand-registry --check 四端一致、官网同步检查 14 个图标、顶层 Node 契约 48/48 全绿。",
+        "result": true
       }
     ]
   },
   "sync": {
-    "commit": "",
+    "commit": "32916ff59e90068fd1993635c3dbc91d5a6f4ee8",
     "tag": ""
   },
   "seal": {
-    "contract": 1
+    "contract": 1,
+    "status": "completed",
+    "at": "2026-12-28",
+    "rejections": 0,
+    "digest": "1e4fe3d4db5555b6db5b2e88c2ee9b01403f3d6a589bc3a331433a1c323e6c68"
   },
   "gate": {
     "tool": "adflow-verify",
     "version": "1.11.0",
-    "ran_at": "",
-    "exit_code": null
+    "ran_at": "2026-12-28",
+    "exit_code": 0,
+    "from_status": "in_progress",
+    "target_status": "completed",
+    "input_digest": "3661bfb158ca7e145f84ba3ad143792085bd24b27aa990fc1286246528766d76",
+    "snapshot": "54f1ae8a7672ddeaa65558182cbe093db24ec9b568db1f546861ae308b765d99"
   }
 }

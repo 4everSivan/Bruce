@@ -753,3 +753,118 @@ fn google_one_respects_egress_and_never_uses_private_http() {
     assert_eq!(active["status"], "error");
     assert_eq!(blocked_http.quota_calls.load(Ordering::Acquire), 0);
 }
+
+/// T65: CodeBuddy 经 Bridge codebuddyQuotaAccounts 完整执行, 输出单条 credits 窗口,
+/// 请求按「汇总 → 付费类明细」顺序 POST 且响应不含令牌明文。
+#[test]
+fn application_queries_codebuddy_credits_window() {
+    let request: BridgeRequest = serde_json::from_value(json!({
+        "schemaVersion": 1,
+        "runId": "12345678-1234-4234-9234-123456789abc",
+        "module": "agent-usage",
+        "timeouts": {"externalRequestSeconds": 10, "moduleSeconds": 90},
+        "context": {"capabilities": ["externalQuotas"]},
+        "credentials": {
+            "codebuddyQuotaAccounts": {
+                "codebuddy-cli": {
+                    "display_name": "CodeBuddy",
+                    "access_token": "codebuddy-fixture-token",
+                    "uid": "fixture-uid",
+                    "domain": "www.codebuddy.cn"
+                }
+            }
+        }
+    }))
+    .unwrap();
+
+    struct CodeBuddyMockHttp {
+        requests: std::sync::Mutex<Vec<HttpRequest>>,
+    }
+    impl HttpClient for CodeBuddyMockHttp {
+        fn send(
+            &self,
+            req: HttpRequest,
+            _cancellation: &collector_runtime::CancellationToken,
+        ) -> Result<HttpResponse, ProviderError> {
+            self.requests.lock().unwrap().push(req.clone());
+            let body = if req.url.ends_with("/get-user-resource-summary") {
+                json!({
+                    "code": 0,
+                    "data": {
+                        "SubscriptionPackageName": "体验版",
+                        "Packages": [{
+                            "PackageCode": "TCACA_code_002_AkiJS3ZHF5",
+                            "CycleTotalCapacity": "100",
+                            "CycleRemainCapacity": "70",
+                            "CycleUsedCapacity": "30"
+                        }]
+                    }
+                })
+            } else {
+                json!({
+                    "code": 0,
+                    "data": {
+                        "Accounts": [{
+                            "ResourceId": "r1",
+                            "CapacityType": 0,
+                            "CapacitySizePrecise": 0,
+                            "CycleCapacityRemain": "70",
+                            "DeductionEndTime": "2030-01-01 00:00:00"
+                        }]
+                    }
+                })
+            };
+            Ok(HttpResponse {
+                status: 200,
+                body: serde_json::to_vec(&body).unwrap(),
+            })
+        }
+    }
+
+    let http = CodeBuddyMockHttp {
+        requests: std::sync::Mutex::new(Vec::new()),
+    };
+    let output = collect_agent_usage_with_dependencies(&request, &http).unwrap();
+    assert!(output.credential_updates.is_empty());
+    let services = output.artifact["services"].as_array().unwrap();
+    assert_eq!(services.len(), 1);
+    let service = &services[0];
+    assert_eq!(service["id"], "codebuddy_codebuddy-cli");
+    assert_eq!(service["app"], "codebuddy");
+    assert_eq!(service["provider"], "codebuddy");
+    assert_eq!(service["status"], "ok");
+    assert_eq!(service["kind"], "windows");
+    assert_eq!(service["plan"], "体验版");
+    assert_eq!(service["windows"][0]["label"], "本周期积分");
+    assert_eq!(service["windows"][0]["windowKey"], "credits");
+    assert_eq!(service["windows"][0]["windowMode"], "unknown");
+    assert_eq!(service["windows"][0]["usedPercent"], 30.0);
+    assert_eq!(
+        service["windows"][0]["amountDetail"],
+        json!({"usedAmount": 30.0, "remainingAmount": 70.0, "currency": "credits"})
+    );
+    let requests = http.requests.lock().unwrap();
+    assert_eq!(requests.len(), 2);
+    assert_eq!(
+        requests[0].url,
+        "https://www.codebuddy.cn/billing/meter/get-user-resource-summary"
+    );
+    assert_eq!(
+        requests[1].url,
+        "https://www.codebuddy.cn/billing/meter/get-user-resource-paid-packages"
+    );
+    assert_eq!(requests[0].headers["X-Product"], "SaaS");
+    assert_eq!(requests[1].headers["X-User-Id"], "fixture-uid");
+    assert_eq!(requests[1].headers["X-Domain"], "www.codebuddy.cn");
+    assert!(requests
+        .iter()
+        .all(|item| item.headers.contains_key("Accept-Language")));
+    assert!(!output
+        .artifact
+        .to_string()
+        .contains("codebuddy-fixture-token"));
+    assert!(output
+        .diagnostics
+        .iter()
+        .all(|diagnostic| !diagnostic.message.contains("codebuddy-fixture-token")));
+}

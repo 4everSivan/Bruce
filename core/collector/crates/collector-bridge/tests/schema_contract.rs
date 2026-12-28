@@ -83,6 +83,25 @@ fn request_schema_covers_bridge_modules_context_and_credentials() {
             "request credentials 缺白名单字段 {field}"
         );
     }
+    assert!(ALLOWED_CREDENTIAL_FIELDS.contains(&"codebuddyQuotaAccounts"));
+    let codebuddy = request["$defs"]["codebuddyQuotaAccount"]["properties"]
+        .as_object()
+        .expect("codebuddyQuotaAccount properties");
+    for field in [
+        "display_name",
+        "access_token",
+        "uid",
+        "domain",
+        "access_expires_at",
+        "refresh_expires_at",
+        "enterprise_id",
+        "accept_language",
+    ] {
+        assert!(
+            codebuddy.contains_key(field),
+            "codebuddyQuotaAccount 缺字段 {field}"
+        );
+    }
     // quotaAccounts 不再只允许 display_name（真实账号携带 api_key / token 等）。
     assert_eq!(
         request["$defs"]["quotaAccounts"]["additionalProperties"]["additionalProperties"],

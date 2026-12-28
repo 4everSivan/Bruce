@@ -6,12 +6,15 @@
 
 pub mod egress_trace;
 
+mod codebuddy;
 mod google_one;
 mod grok_bot;
 mod protobuf;
 mod providers;
 mod quota_parsers;
 mod signing;
+#[cfg(test)]
+mod tests_codebuddy;
 #[cfg(test)]
 mod tests_google_one;
 #[cfg(test)]
@@ -21,6 +24,12 @@ mod tests_providers;
 #[cfg(test)]
 mod tests_proxy;
 
+pub use codebuddy::{
+    build_codebuddy_result, codebuddy_base_url, codebuddy_package_detail_requests,
+    parse_codebuddy_packages, parse_codebuddy_summary, CodeBuddyExpiry, CodeBuddyProvider,
+    CodeBuddySummary, CODEBUDDY_FREE_PACKAGES_PATH, CODEBUDDY_FREE_PACKAGE_CODES,
+    CODEBUDDY_PAID_PACKAGES_PATH, CODEBUDDY_PAID_PACKAGE_CODES, CODEBUDDY_SUMMARY_PATH,
+};
 pub use google_one::{google_one_account_key, parse_google_one_quota_summary, GoogleOneProvider};
 pub use grok_bot::{
     grok_bot_account_key, grok_bot_pkce_s256_digest, grok_bot_session_cookie,
@@ -192,6 +201,17 @@ const CATALOG_SPECS: &[CatalogSpec] = &[
         display_prefix: "Google One AI",
         app: "google-one",
         credential_field: "googleOneQuotaAccounts",
+        direct_credential_field: None,
+        missing_credential_source: None,
+        unwraps_oauth_payload: false,
+        local_client_state: false,
+    },
+    CatalogSpec {
+        provider: "codebuddy",
+        prefix: "codebuddy_",
+        display_prefix: "CodeBuddy",
+        app: "codebuddy",
+        credential_field: "codebuddyQuotaAccounts",
         direct_credential_field: None,
         missing_credential_source: None,
         unwraps_oauth_payload: false,
@@ -1254,6 +1274,7 @@ pub fn provider_for_app(app: &str) -> Option<Box<dyn QuotaProvider>> {
         "ollama" => Some(Box::new(OllamaProvider)),
         "grok-bot" => Some(Box::new(GrokBotProvider)),
         "google-one" => Some(Box::new(GoogleOneProvider::default())),
+        "codebuddy" => Some(Box::new(CodeBuddyProvider)),
         _ => None,
     }
 }
