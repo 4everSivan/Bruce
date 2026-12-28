@@ -1,3 +1,4 @@
+import AppKit
 import SwiftUI
 import BruceAppCore
 
@@ -6,6 +7,8 @@ import BruceAppCore
 /// 左栏为固定高度的 Agent 选择列表，右栏常驻展示当前选中 Agent 的指标与模型/工程构成：
 /// - 去掉卡头「N 个活跃」、行内 ok 状态胶囊、note 副标题、80pt 彩条与 emoji chip 下钻标签；
 /// - 选中切换不改变卡片整体高度，替代原先撑动下方内容的手风琴展开；
+/// - 左栏原生粗滚动条永久压制，复用工作台 3.5pt 极细悬浮滑块（默认隐藏、悬停/拖拽淡入）；
+/// - 悬停卡片且左列表可滚动时，纵向滚轮直接驱动左列表而不冒泡滚动整页；列表无需滚动时不拦截；
 /// - 仅异常才可见：history 显示无边框「历史」小字并弱化图标，数据跳过告警收进琥珀点 tooltip。
 struct AgentComparisonMatrixCard: View {
     let agents: [AnalyticsAgentCardItem]
@@ -13,6 +16,9 @@ struct AgentComparisonMatrixCard: View {
     @Environment(\.motionSuppressed) private var motionSuppressed
     @State private var selectedAgentID: String?
     @State private var hoveredAgentID: String?
+    @State private var isHoveringCard: Bool = false
+    @State private var scrollController = SlimOverlayScrollController()
+    @State private var scrollMonitor: Any? = nil
 
     private static let masterWidth: CGFloat = 232
     private static let bodyHeight: CGFloat = 252
@@ -53,14 +59,32 @@ struct AgentComparisonMatrixCard: View {
                 Color.clear.frame(height: 12)
             }
         }
+        .onHover { hovering in
+            isHoveringCard = hovering
+            scrollController.isHostHovered = hovering
+        }
+        .onAppear { setupScrollMonitor() }
+        .onDisappear { tearDownScrollMonitor() }
     }
 
     // MARK: - 左右主从双栏
+
+    private var scrollContentVersion: Int {
+        var hasher = Hasher()
+        hasher.combine(agents.map(\.agentID))
+        return hasher.finalize()
+    }
 
     private func masterDetailBody(current: AnalyticsAgentCardItem) -> some View {
         HStack(spacing: 0) {
             ScrollView(.vertical, showsIndicators: false) {
                 VStack(spacing: 2) {
+                    SlimOverlayScrollBridge(
+                        controller: scrollController,
+                        contentVersion: scrollContentVersion
+                    )
+                    .frame(width: 0, height: 0)
+
                     ForEach(agents) { agent in
                         masterRow(agent, isSelected: agent.agentID == current.agentID)
                     }
@@ -69,6 +93,17 @@ struct AgentComparisonMatrixCard: View {
             }
             .scrollIndicators(.hidden)
             .frame(width: Self.masterWidth)
+            .overlay(alignment: .trailing) {
+                SlimOverlayScrollbar(
+                    coordinateSpaceName: "AgentMasterScrollbarTrack",
+                    metrics: scrollController.metrics,
+                    isHostHovered: isHoveringCard,
+                    motionSuppressed: motionSuppressed,
+                    onDragFraction: { fraction in
+                        scrollController.scrollTo(fraction: fraction)
+                    }
+                )
+            }
 
             SettingsDemoTokens.separator
                 .frame(width: 1, height: Self.bodyHeight)
@@ -365,6 +400,39 @@ struct AgentComparisonMatrixCard: View {
             if !isPlainAggregation { parts.append(note) }
         }
         return parts.isEmpty ? agent.name : parts.joined(separator: "\n")
+    }
+
+    // MARK: - 左栏滚轮路由（参照 TimelineChartCard 本地监听生命周期）
+
+    private func setupScrollMonitor() {
+        guard scrollMonitor == nil else { return }
+        scrollMonitor = NSEvent.addLocalMonitorForEvents(matching: .scrollWheel) { [weak scrollController] event in
+            guard let scrollController else { return event }
+            let consumed: Bool = MainActor.assumeIsolated {
+                Self.routeScrollWheel(event, controller: scrollController)
+            }
+            return consumed ? nil : event
+        }
+    }
+
+    private func tearDownScrollMonitor() {
+        if let monitor = scrollMonitor {
+            NSEvent.removeMonitor(monitor)
+            scrollMonitor = nil
+        }
+    }
+
+    /// 仅当悬停卡片且左栏确实可滚动时，将纵向滚轮交给左栏 NSScrollView 并吞掉，阻断外层页面滚动。
+    /// 返回 true 表示已消费（监听器应返回 nil），false 表示放行原事件。
+    @MainActor
+    private static func routeScrollWheel(_ event: NSEvent, controller: SlimOverlayScrollController) -> Bool {
+        guard controller.isHostHovered else { return false }
+        if event.modifierFlags.contains(.command) || abs(event.scrollingDeltaY) <= abs(event.scrollingDeltaX) {
+            return false
+        }
+        guard controller.metrics.isScrollable else { return false }
+        controller.forwardScrollWheel(event)
+        return true
     }
 
     private var emptyAgentsPlaceholder: some View {
