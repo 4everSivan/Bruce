@@ -424,6 +424,9 @@ fn provider_of_id_normalizes_service_ids() {
         ("codex_a1b2", "codex"),
         ("volcengine", "volcengine"),
         ("grokBotQuotaAccounts", "grokBot"),
+        ("codebuddy_codebuddy-cli", "codebuddy"),
+        ("codebuddy", "codebuddy"),
+        ("codebuddyQuotaAccounts", "codebuddy"),
         ("kimi2", "kimi2"),
         ("unknown_service", "unknown_service"),
     ];

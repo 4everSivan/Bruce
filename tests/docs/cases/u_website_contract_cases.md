@@ -6,25 +6,25 @@
 
 | 用例 ID | 用例标题 | 关联功能点 | 场景类型 (`normal`/`boundary`/`exception`) | 目标源码符号 | 绑定测试函数 | 状态 |
 |---|---|---|---|---|---|---|
-| `UT-website_contract-001` | 11 类本地会话与 12 家云端订阅数据源及图标完整 | `FP-website_contract-01` | `normal` | `website/js/data.js :: window.BRUCE_DATA.sources` | `test_ut_website_contract_001_sources_and_assets` | `active` |
+| `UT-website_contract-001` | 11 类本地会话与 14 家云端订阅数据源及图标完整 | `FP-website_contract-01` | `normal` | `website/js/data.js :: window.BRUCE_DATA.sources` | `test_ut_website_contract_001_sources_and_assets` | `active` |
 | `UT-website_contract-002` | 官网 HTML 保留构建占位符、关键锚点且无自指套话 | `FP-website_contract-02` | `boundary` | `website/index.html :: 占位符与关键锚点` | `test_ut_website_contract_002_build_placeholders_and_anchors` | `active` |
 | `UT-website_contract-003` | 面板图例与分析工作台保持原生克制 | `FP-website_contract-03` | `normal` | `website/js/{panel,analysis,egress}.js :: 主题变量与图形` | `test_ut_website_contract_003_restraint_and_orbit_gauge` | `active` |
 | `UT-website_contract-004` | 样张使用连续过渡与持久骨架并强制开启动效 | `FP-website_contract-04` | `boundary` | `website/css/*.css` + `js/{panel,site,egress,analysis}.js` | `test_ut_website_contract_004_continuous_transitions_and_skeletons` | `active` |
 | `UT-website_contract-005` | 顶栏右上角提供个人 GitHub Pages 图标链接 | `FP-website_contract-05` | `normal` | `website/index.html :: .masthead__icon-link` | `test_ut_website_contract_005_masthead_pages_link` | `active` |
 | `UT-website_contract-006` | 看板样张对齐 380pt 收窄比例体系 | `FP-website_contract-06` | `boundary` | `website/css/{panel,site}.css` + `js/panel.js` | `test_ut_website_contract_006_380pt_ratio_system` | `active` |
-| `UT-website_contract-007` | 官网 02 数据源计数口径 11/12 与来源说明含 Ollama | `FP-website_contract-07` | `normal` | `website/index.html :: 02 章数据源` + `js/data.js :: sources.providers` | `test_ut_website_contract_007_section_02_ollama_counts` | `active` |
+| `UT-website_contract-007` | 官网 02 数据源计数口径与来源说明含 Ollama | `FP-website_contract-07` | `normal` | `website/index.html :: 02 章数据源` + `js/data.js :: sources.providers` | `test_ut_website_contract_007_section_02_ollama_counts` | `active` |
 
 ## 2. 用例规格详情
 
-### UT-website_contract-001: 11 类本地会话与 12 家云端订阅数据源及图标完整
+### UT-website_contract-001: 11 类本地会话与 14 家云端订阅数据源及图标完整
 
 - **关联功能点**：`FP-website_contract-01`（数据源名录与品牌资产完整）
 - **目标符号**：`website/js/data.js :: window.BRUCE_DATA.sources`
 - **场景类型**：`normal`
-- **前置条件与夹具**：`website_contract_fixtures.json` 的 `site_root`、`expected_agent_sources`（11）、`expected_provider_sources`（12）
+- **前置条件与夹具**：`website_contract_fixtures.json` 的 `site_root`、`expected_agent_sources`（11）、`expected_provider_sources`（14）
 - **输入参数（Given / When）**：`node:vm` 执行 `data.js` 后读取 `window.BRUCE_DATA`
 - **预期结果与断言（Then）**：
-  1. `BRUCE_DATA` 挂载到 `window`，`agents` 长度 11，`providers` 长度 12
+  1. `BRUCE_DATA` 挂载到 `window`，`agents` 长度 11，`providers` 长度 14
   2. 每行 `name` 与 `tag` 为非空字符串
   3. `icon` 指向的 `assets/provider-icons/<icon>.svg` 存在
   4. `image` 指向的 `assets/agent-icons/<image>.png`、`logo` 指向的 `assets/agent-icons/<logo>.svg` 存在
@@ -95,7 +95,7 @@
   4. `panel.js` 含 `var DECK_W = 716;`、`var total = 20;`、`avail / 380`，不含 `avail / 440`
   5. `index.html` 含 `380pt` 且不含 `440pt`；`site.css` 含 `width: 716px;` 与 `width: 380px;`，不含 `width: 440px;`
 
-### UT-website_contract-007: 官网 02 数据源计数口径 11/12 与来源说明含 Ollama
+### UT-website_contract-007: 官网 02 数据源计数口径与来源说明含 Ollama
 
 - **关联功能点**：`FP-website_contract-07`（02 章数据源口径与 Ollama 来源说明）
 - **目标符号**：`website/index.html :: 02 章数据源计数与说明`、`website/js/data.js :: BRUCE_DATA.sources.providers`
@@ -103,7 +103,7 @@
 - **前置条件与夹具**：`website_contract_fixtures.json` 的 `page_count_tokens`、`stale_page_counts`、`section_02_ollama_description`、`ollama_provider_source`
 - **输入参数（Given / When）**：`node:vm` 执行 `data.js` 并只读 `index.html`
 - **预期结果与断言（Then）**：
-  1. `index.html` 包含「十一类本地会话」「十二家云端订阅」「11 类客户端」「12 家服务商」，且不含旧计数「十类本地会话」「十一家云端订阅」「10 类客户端」「10 家服务商」
+  1. `index.html` 包含「十一类本地会话」「十四家云端订阅」「11 类客户端」「14 家服务商」，且不含旧计数「十类本地会话」「十一家云端订阅」「十三家云端订阅」「10 类客户端」「10 家服务商」「13 家服务商」
   2. `index.html` 02 章云端订阅栏说明包含「Ollama 还会同时查询每月额度与充值余额」
   3. `sources.providers` 含 Ollama 行，图标为 `ollama`，说明为「每月额度 · 充值余额」
   4. 本次仅补充 02 章，`subscriptions.sections` 不含 ollama 样张段

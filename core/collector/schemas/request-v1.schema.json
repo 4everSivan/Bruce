@@ -282,6 +282,59 @@
         "maxLength": 256
       }
     },
+    "codebuddyQuotaAccount": {
+      "type": "object",
+      "additionalProperties": true,
+      "required": [
+        "display_name",
+        "access_token"
+      ],
+      "properties": {
+        "display_name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "access_token": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 8192
+        },
+        "uid": {
+          "type": ["string", "number"]
+        },
+        "domain": {
+          "type": "string"
+        },
+        "access_expires_at": {
+          "type": ["string", "number", "null"]
+        },
+        "refresh_expires_at": {
+          "type": ["string", "number", "null"]
+        },
+        "enterprise_id": {
+          "type": ["string", "number", "null"]
+        },
+        "accept_language": {
+          "type": "string",
+          "maxLength": 64
+        }
+      }
+    },
+    "codebuddyQuotaAccounts": {
+      "type": "object",
+      "description": "T65: CodeBuddy 本机 CLI 登录态账号 (design/02 规则 23); 宿主每轮现读注入, 账号键固定 codebuddy-cli",
+      "minProperties": 1,
+      "maxProperties": 64,
+      "additionalProperties": {
+        "$ref": "#/$defs/codebuddyQuotaAccount"
+      },
+      "propertyNames": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 256
+      }
+    },
     "grokBotQuotaAccounts": {
       "type": "object",
       "description": "T40: Grok Bot 独立 PKCE OAuth 账号 (design/02 规则 18); 键为 sha256(sub) 十六进制前 16 位",
@@ -404,6 +457,9 @@
         },
         "googleOneQuotaAccounts": {
           "$ref": "#/$defs/quotaAccounts"
+        },
+        "codebuddyQuotaAccounts": {
+          "$ref": "#/$defs/codebuddyQuotaAccounts"
         },
         "providerMeta": {
           "type": "object"

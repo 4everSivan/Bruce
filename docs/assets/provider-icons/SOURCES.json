@@ -52,6 +52,13 @@
       "license": "CC0-1.0",
       "url": "https://cdn.simpleicons.org/googlegemini"
     },
+    "codebuddy": {
+      "file": "codebuddy.svg",
+      "library": "Simple Icons",
+      "license": "CC0-1.0",
+      "url": "https://cdn.simpleicons.org/codebuddy",
+      "note": "T65: CodeBuddy 订阅 Provider 品牌图形"
+    },
     "googleOne": {
       "file": "google-one.svg",
       "library": "SVG Logos (Gil Barbara, Iconify set: logos)",

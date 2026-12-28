@@ -5,7 +5,7 @@
   "version": "0.21.0",
   "created": "2026-12-28",
   "milestone": "M33-CodeBuddy订阅积分接入",
-  "status": "pending",
+  "status": "in_progress",
   "branch": "feat/T65-codebuddy-quota-collector-and-assets",
   "depends_on": [],
   "handoff": {},
@@ -168,5 +168,6 @@
     "version": "1.11.0",
     "ran_at": "",
     "exit_code": null
-  }
+  },
+  "owner": "sivan"
 }

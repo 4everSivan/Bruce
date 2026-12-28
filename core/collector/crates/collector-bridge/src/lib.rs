@@ -74,6 +74,7 @@ pub const ALLOWED_CREDENTIAL_FIELDS: &[&str] = &[
     "ollamaQuotaAccounts",
     "grokBotQuotaAccounts",
     "googleOneQuotaAccounts",
+    "codebuddyQuotaAccounts",
     "providerMeta",
 ];
 
@@ -1034,6 +1035,34 @@ mod tests {
                 .all(|diagnostic| diagnostic.code != "BRIDGE_CREDENTIAL_SCOPE"),
             "ollamaQuotaAccounts 应通过凭据白名单: {:?}",
             response.diagnostics
+        );
+    }
+
+    #[test]
+    fn codebuddy_quota_accounts_pass_credential_scope_validation() {
+        let mut value: Value = serde_json::from_str(&request()).unwrap();
+        let token = "codebuddy-fixture-token";
+        value["credentials"]["codebuddyQuotaAccounts"] = json!({
+            "codebuddy-cli": {
+                "display_name": "CodeBuddy",
+                "access_token": token,
+                "uid": "fixture-uid",
+                "domain": "www.codebuddy.cn"
+            }
+        });
+        let response = run_bytes(serde_json::to_vec(&value).unwrap().as_slice());
+        assert!(
+            response
+                .diagnostics
+                .iter()
+                .all(|diagnostic| diagnostic.code != "BRIDGE_CREDENTIAL_SCOPE"),
+            "codebuddyQuotaAccounts 应通过凭据白名单: {:?}",
+            response.diagnostics
+        );
+        let encoded = serde_json::to_string(&response).unwrap();
+        assert!(
+            !encoded.contains(token),
+            "响应 stdout 不得含 CodeBuddy 令牌明文"
         );
     }
 

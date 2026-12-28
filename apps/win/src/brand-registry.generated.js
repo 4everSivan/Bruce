@@ -4,7 +4,7 @@
 (function () {
   const data = {
     schemaVersion: 1,
-    updatedAt: "2026-12-18",
+    updatedAt: "2026-12-28",
     nothingRamp: {
       dark: ["#8CCB98", "#5FAF6E", "#4A9E5C", "#35854A", "#2A6B3C"],
       light: ["#946A08", "#B8860B", "#D4A843", "#E3BE6B", "#F0D69A"],
@@ -24,6 +24,7 @@
     },
     providerPrefixes: [
       { prefix: "codex", provider: "codex" },
+      { prefix: "codebuddy", provider: "codebuddy" },
       { prefix: "claude", provider: "claude" },
       { prefix: "kimi", provider: "kimi" },
       { prefix: "deepseek", provider: "deepseek" },
@@ -49,6 +50,7 @@
     providerDisplayNames: {
       "claude": "Claude",
       "cline": "Cline",
+      "codebuddy": "CodeBuddy",
       "codex": "ChatGPT",
       "deepseek": "DeepSeek",
       "googleOne": "Google One AI",
