@@ -35,7 +35,7 @@
       "reason": "触碰进度条金额明细交互（amountDetail）的既有实现"
     }
   ],
-  "goal": "在 macOS 接入 CodeBuddy 订阅服务：注册 Provider 与本机 CLI 壳配置入口，只读探测本机 CodeBuddy CLI 凭据文件并每轮经 Bridge 注入（令牌不落盘、不续期），提供登录态四态与「重新检测」，在看板以「本周期积分」窗口展示已用百分比、最早到期与触碰明细，在设置页账号行展示套餐标签与纯文字摘要。",
+  "goal": "在 macOS 接入 CodeBuddy 订阅服务：注册 Provider 与本机 CLI 壳配置入口，只读探测本机 CodeBuddy CLI 凭据文件并每轮经 Bridge 注入（令牌不落盘、不续期），提供登录态状态显示与「重新检测」，在看板以「本周期积分」窗口展示已用百分比、最早到期与触碰明细，在设置页账号行展示套餐标签与纯文字摘要。",
   "why": "让已登录 CodeBuddy CLI 的用户零配置看到本周期积分的剩余、已用与最早到期；复用通用门禁、429 冷却、旧值保留与失败告警行，不新增凭据落盘面。",
   "not_doing": [
     "不改 Rust 采集层、Bridge 契约与品牌资产（归 T65）",
@@ -61,7 +61,7 @@
       "date": "2026-12-28"
     },
     {
-      "decision": "令牌每轮现读注入、不落盘；仅 access 过期时显示待续期并提示运行一次 CodeBuddy CLI",
+      "decision": "令牌每轮现读注入、不落盘；仅 access 过期时沿用 Claude 的 refreshPending 语义（运行一次 CodeBuddy CLI 即恢复）",
       "date": "2026-12-28"
     }
   ],
@@ -78,7 +78,7 @@
     {
       "id": "T66-2",
       "title": "每轮凭据注入与在线校验",
-      "capability": "CollectorRunInput 在 CodeBuddy 启用时每轮现读并注入 credentials.codebuddyQuotaAccounts（账号键派生同规则 18）；「重新检测」触发一次定向刷新并按结果更新验证状态；启用开关、移除门禁与仅展示验证通过项套用规则 6 / 7。",
+      "capability": "CollectorRunInput 在 CodeBuddy 启用时每轮现读并注入 credentials.codebuddyQuotaAccounts（固定账号键 `codebuddy-cli`，同 Claude 零配置跟随的 `claude-cli`）；「重新检测」沿用既有 `refreshOfficialLocalAvailability`（重新探测本机登录态并刷新可用 / 已配置状态）；启用开关、移除门禁与仅展示验证通过项套用规则 6 / 7。",
       "rules": [
         "design/02 规则 23",
         "design/02 规则 7"
@@ -88,7 +88,7 @@
     {
       "id": "T66-3",
       "title": "设置中心本机 CLI 壳",
-      "capability": "按规则 19 的本机 CLI 壳呈现 CodeBuddy 配置区（同 Claude 的零配置跟随）：零配置跟随说明、状态行（有效 / 待续期 / 登录失效 / 未检测到登录）与「重新检测」，不提供令牌粘贴入口；账号行展示套餐标签与纯文字额度摘要，账号命名沿用规则 14。",
+      "capability": "按规则 19 的本机 CLI 壳呈现 CodeBuddy 配置区（同 Claude 的零配置跟随）：零配置跟随说明与「重新检测」，不提供凭据留存与粘贴入口；账号行与 Claude / Grok 零配置跟随的只读虚拟行一致，展示套餐标签与纯文字额度摘要。",
       "rules": [
         "design/02 规则 19"
       ],
@@ -114,7 +114,7 @@
       {
         "rule": "design/02 规则 23",
         "item": "本机凭据只读探测与令牌不落盘",
-        "true_if": "Harness 以沙箱临时凭据文件覆盖探测路径：正常登录产出有效态并注入 codebuddyQuotaAccounts；文件缺失或带登出标记判未登录；refresh 过期判已失效、仅 access 过期判待续期；探测只读取规则 23 列出的字段；运行后 Bruce credentials.json、日志与 artifact 不含 CodeBuddy 令牌",
+        "true_if": "Harness 以沙箱临时凭据文件覆盖探测路径：正常登录产出有效态并注入 codebuddyQuotaAccounts（账号键 `codebuddy-cli`）；文件缺失或带登出标记判未登录；refresh 过期判 expired、仅 access 过期判 refreshPending；探测只读取规则 23 列出的字段；运行后 Bruce credentials.json、日志与 artifact 不含 CodeBuddy 令牌",
         "false_if": "令牌或规则 23 以外的字段进入 Bruce 凭据文件 / 日志 / artifact，或测试触及真实凭据文件",
         "evidence": "",
         "result": null
@@ -122,7 +122,7 @@
       {
         "rule": "design/02 规则 19",
         "item": "设置中心本机 CLI 壳",
-        "true_if": "CodeBuddy 服务可添加、启停、移除（规则 6 门禁，无半添加死锁态）；配置区仅含零配置跟随说明、状态行（有效 / 待续期 / 登录失效 / 未检测到登录）与「重新检测」，无令牌粘贴入口；未检测到登录时给出在 CodeBuddy CLI 登录的引导；账号行展示套餐标签与纯文字额度摘要",
+        "true_if": "CodeBuddy 服务可添加、启停、移除（规则 6 门禁，无半添加死锁态）；配置区为规则 19 的本机 CLI 壳（零配置跟随说明、登录态状态与「重新检测」），无凭据留存 / 粘贴入口；未检测到登录时给出在 CodeBuddy CLI 登录的引导；账号行展示套餐标签与纯文字额度摘要",
         "false_if": "出现令牌粘贴入口、无法移除的半添加态、状态与实际登录态不符或账号行出现进度条",
         "evidence": "",
         "result": null
@@ -130,7 +130,7 @@
       {
         "rule": "design/02 规则 20",
         "item": "看板积分窗口与触碰明细",
-        "true_if": "currency == credits 的窗口触碰进度条显示「消耗 X · 剩余 Y」（千分位 + 两位小数，无货币符号与 credits 前缀），USD / CNY 窗口文案不变；resetsAt 缺失不显示倒计时、过期窗口显示「刷新中」；「重新检测」与保存后的定向刷新即时出现在仪表盘，且仅验证通过项进入订阅段",
+        "true_if": "currency == credits 的窗口触碰进度条显示「消耗 X · 剩余 Y」（千分位 + 两位小数，无货币符号与 credits 前缀），USD / CNY 窗口文案不变；resetsAt 缺失不显示倒计时、过期窗口显示「刷新中」；校验通过后按规则 7 触发定向刷新即时出现在仪表盘，且仅验证通过项进入订阅段",
         "false_if": "积分文案带货币符号或 credits 前缀、既有货币窗口文案变化、未验证服务进入订阅段或定向刷新后看板不更新",
         "evidence": "",
         "result": null
