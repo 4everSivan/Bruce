@@ -1,7 +1,7 @@
 {
   "$schema": "adflow-change-index-v1",
   "version": "1.0",
-  "updated_at": "2026-12-27",
+  "updated_at": "2026-12-28",
   "topics": {
     "SystemOverview": {
       "design_doc": "docs/devel/design/00-系统总体设计.md",
@@ -327,6 +327,13 @@
       "branch": "fix/subscription-add-account-sheet",
       "file": "docs/devel/change/C304.json",
       "topic": "SubscriptionQuota"
+    },
+    "C305": {
+      "status": "closed",
+      "title": "macOS DeepSeek 仪表盘余额卡片改为充值/赠金双列",
+      "version": "0.21.0",
+      "branch": "fix/C305-deepseek-balance-card",
+      "file": "docs/devel/change/C305.json"
     }
   }
 }
