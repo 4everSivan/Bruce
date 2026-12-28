@@ -102,7 +102,57 @@ struct SubscriptionAccountFields: View {
         )
     }
 
+    @ViewBuilder
     private var localCLIForm: some View {
+        if id == .codebuddy {
+            codebuddyLocalCLIForm
+        } else {
+            otherLocalCLIForm
+        }
+    }
+
+    /// T66: CodeBuddy 本机 CLI 壳 — 仅状态 + 重新检测 + 一句引导,
+    /// 不提供凭据留存、从本机导入、粘贴或保存入口.
+    private var codebuddyLocalCLIForm: some View {
+        let presentation = SubscriptionSettingsPolicy.codebuddyLocalPresentation(
+            for: model.codebuddyLocalStatus
+        )
+        let dotLevel: FluentStatusDot.Level = {
+            switch model.codebuddyLocalStatus {
+            case .valid: return .ok
+            case .refreshPending, .expired: return .warn
+            case .missing, .malformed: return .off
+            }
+        }()
+        return VStack(alignment: .leading, spacing: 0) {
+            FluentCard {
+                VStack(alignment: .leading, spacing: 0) {
+                    HStack(spacing: 8) {
+                        FluentStatusDot(level: dotLevel)
+                        Text(presentation.shellTitle)
+                            .font(.system(size: 12.5, weight: .semibold))
+                            .foregroundStyle(SettingsDemoTokens.text)
+                        Spacer()
+                        Button("重新检测") {
+                            coordinator.refreshOfficialLocalAvailability()
+                        }
+                        .fluentButton(.plain)
+                        .disabled(busy)
+                    }
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 10)
+                    Text(presentation.shellGuidance)
+                        .font(.system(size: 11.5))
+                        .foregroundStyle(SettingsDemoTokens.text2)
+                        .padding(.horizontal, 12)
+                        .padding(.bottom, 10)
+                }
+            }
+        }
+        .disabled(busy)
+    }
+
+    private var otherLocalCLIForm: some View {
         let available = id == .claude ? model.claudeLocalAvailable : model.grokLocalAvailable
         return VStack(alignment: .leading, spacing: 10) {
             FluentCard {

@@ -69,6 +69,13 @@ struct LocalCredentialProbe: Sendable {
         ) == .valid
     }
 
+    /// T66: 本机 CodeBuddy CLI 登录态探测 (规则 23).
+    /// 仅只读 `Tencent-Cloud.coding-copilot.info` 的少数字段; 识别登出标记;
+    /// 不触碰钥匙串、不续期、不写回.
+    func codebuddyLocalCredentialStatus(now: Date = Date()) -> SubscriptionCredentialStatus {
+        CodeBuddyLocalCredentialProbe.status(homeURL: homeURL, now: now)
+    }
+
     /// C059: 本机 Claude 登录态探测 (automatic 读取序: Keychain 静默 → 凭证文件).
     /// 返回 nil = 未读到可用形态 (无登录态 / 内容损坏); refreshPending 与 expired
     /// 均计为「检测到登录态」(与 cc-switch 一致: 过期也照常试一把查询)。

@@ -74,7 +74,10 @@ struct SubscriptionCredentialsHarness {
         try enabledQuotaProvidersFollowEnabledFlag()
         try await scopedInputCarriesOnlyLiveContractFields()
         try await scopedRunInputForGrokBotCarriesOAuthCredentials()
-        print("Subscription credentials tests passed: 43")
+        try await codebuddyLocalInjectionFromSandboxFile()
+        try await codebuddyMissingOrLoggedOutNotInjected()
+        try await codebuddyDoesNotWriteTokenIntoCredentialsFile()
+        print("Subscription credentials tests passed: 46")
     }
 
     /// C278: StepFun 注入新 API Key 形状, 跳过旧网页登录令牌记录 (fail-closed).
@@ -223,6 +226,236 @@ struct SubscriptionCredentialsHarness {
             provider.enabledQuotaProviders(for: .agentUsage) == [.claude, .kimi],
             "启用集合应只含 enabled 条目"
         )
+    }
+
+    // MARK: - T66 CodeBuddy 本机登录态零配置跟随
+
+    private static func writeCodeBuddyCredential(
+        homeURL: URL,
+        accessToken: String,
+        uid: String = "uid-fixture",
+        domain: String = "www.codebuddy.cn",
+        accessExpiresAt: Int = 4_102_444_800_000,
+        refreshExpiresAt: String = "2099-01-01T00:00:00Z"
+    ) throws {
+        let authURL = CodeBuddyLocalCredentialProbe.authFileURL(homeURL: homeURL)
+        try FileManager.default.createDirectory(
+            at: authURL.deletingLastPathComponent(),
+            withIntermediateDirectories: true
+        )
+        let json = """
+        {
+          "auth": {
+            "accessToken": "\(accessToken)",
+            "domain": "\(domain)",
+            "expiresAt": \(accessExpiresAt),
+            "refreshExpiresAt": "\(refreshExpiresAt)",
+            "refreshToken": "cb-secret-refresh-must-not-leak",
+            "email": "private@example.test"
+          },
+          "account": {
+            "uid": "\(uid)",
+            "enterpriseId": "ent-fixture",
+            "nickname": "secret-nickname"
+          }
+        }
+        """
+        try Data(json.utf8).write(to: authURL)
+    }
+
+    /// T66: 每轮现读沙箱凭据文件并注入 codebuddyQuotaAccounts (固定账号键 codebuddy-cli),
+    /// 只含规则 23 字段; 第二轮回读新文件值.
+    private static func codebuddyLocalInjectionFromSandboxFile() async throws {
+        let home = FileManager.default.temporaryDirectory
+            .appendingPathComponent("codebuddy-home-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: home, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: home) }
+        try writeCodeBuddyCredential(homeURL: home, accessToken: "cb-token-round-1")
+
+        let (provider, store, _) = try makeProvider(
+            enabled: [.codebuddy],
+            credentials: [:],
+            homeURL: home
+        )
+        let (_, credentials) = try await runInput(provider)
+        guard case .object(let accounts)? = credentials["codebuddyQuotaAccounts"],
+              Set(accounts.keys) == ["codebuddy-cli"],
+              case .object(let payload)? = accounts["codebuddy-cli"] else {
+            throw CredentialsTestFailure.expectation(
+                "CodeBuddy 注入形状错误: \(credentials.keys.sorted())"
+            )
+        }
+        try credentialsExpect(
+            payload["access_token"] == .string("cb-token-round-1")
+                && payload["uid"] == .string("uid-fixture")
+                && payload["domain"] == .string("www.codebuddy.cn")
+                && payload["display_name"] == .string("CodeBuddy")
+                && payload["enterprise_id"] == .string("ent-fixture")
+                && payload["access_expires_at"] != nil
+                && payload["refresh_expires_at"] != nil,
+            "CodeBuddy 注入字段不全: \(payload.keys.sorted())"
+        )
+        let allowed: Set<String> = [
+            "display_name", "access_token", "uid", "domain",
+            "access_expires_at", "refresh_expires_at", "enterprise_id",
+        ]
+        try credentialsExpect(
+            Set(payload.keys).isSubset(of: allowed),
+            "CodeBuddy 注入出现规则 23 以外字段: \(payload.keys.sorted())"
+        )
+        let payloadText = String(describing: payload)
+        try credentialsExpect(
+            !payloadText.contains("cb-secret-refresh") && !payloadText.contains("private@example.test")
+                && !payloadText.contains("secret-nickname"),
+            "规则 23 以外字段进入 Bridge 注入载荷"
+        )
+        let storedIndex = try store.loadCredential(forAccount: ProviderAccountKeys.indexKey(for: .codebuddy))
+        try credentialsExpect(
+            storedIndex == nil,
+            "CodeBuddy 令牌不得写入 Bruce 凭据文件索引"
+        )
+
+        // 每轮现读: 文件变化后下一轮立即使用新令牌
+        try writeCodeBuddyCredential(homeURL: home, accessToken: "cb-token-round-2")
+        let (_, secondCredentials) = try await runInput(provider)
+        guard case .object(let secondAccounts)? = secondCredentials["codebuddyQuotaAccounts"],
+              case .object(let secondPayload)? = secondAccounts["codebuddy-cli"] else {
+            throw CredentialsTestFailure.expectation("CodeBuddy 第二轮未注入")
+        }
+        try credentialsExpect(
+            secondPayload["access_token"] == .string("cb-token-round-2"),
+            "CodeBuddy 未每轮现读凭据文件"
+        )
+
+        // 定向刷新同样注入目标凭据
+        let scoped = try await provider.scopedRunInput(
+            for: .agentUsage,
+            providers: [.codebuddy]
+        )
+        guard case .object(let scopedAccounts)? = scoped.credentials["codebuddyQuotaAccounts"],
+              case .object(let scopedPayload)? = scopedAccounts["codebuddy-cli"] else {
+            throw CredentialsTestFailure.expectation("CodeBuddy 定向刷新未注入")
+        }
+        try credentialsExpect(
+            scopedPayload["access_token"] == .string("cb-token-round-2")
+                && scoped.context["capabilities"] == .array([.string("externalQuotas")]),
+            "CodeBuddy 定向刷新载荷或能力错误"
+        )
+    }
+
+    /// T66: 文件缺失 / 登出标记 / 损坏 JSON 不注入凭据.
+    private static func codebuddyMissingOrLoggedOutNotInjected() async throws {
+        let home = FileManager.default.temporaryDirectory
+            .appendingPathComponent("codebuddy-missing-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: home, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: home) }
+        let (provider, _, _) = try makeProvider(
+            enabled: [.codebuddy],
+            credentials: [:],
+            homeURL: home
+        )
+        let (_, missingCredentials) = try await runInput(provider)
+        try credentialsExpect(
+            missingCredentials["codebuddyQuotaAccounts"] == nil,
+            "文件缺失不应注入 codebuddyQuotaAccounts"
+        )
+
+        // 凭据文件存在但带登出标记 → 未登录, 不注入
+        try writeCodeBuddyCredential(homeURL: home, accessToken: "cb-token-logged-out")
+        let marker = CodeBuddyLocalCredentialProbe.logoutMarkerURL(homeURL: home)
+        try Data().write(to: marker)
+        let (_, loggedOutCredentials) = try await runInput(provider)
+        try credentialsExpect(
+            loggedOutCredentials["codebuddyQuotaAccounts"] == nil,
+            "登出标记存在时不得注入 codebuddyQuotaAccounts"
+        )
+        try FileManager.default.removeItem(at: marker)
+
+        // 损坏 JSON → 不注入
+        try Data("{broken".utf8).write(
+            to: CodeBuddyLocalCredentialProbe.authFileURL(homeURL: home)
+        )
+        let (_, malformedCredentials) = try await runInput(provider)
+        try credentialsExpect(
+            malformedCredentials["codebuddyQuotaAccounts"] == nil,
+            "损坏凭据文件不得注入"
+        )
+    }
+
+    /// T66 验收: 运行后 Bruce credentials.json 与配置文件均不含 CodeBuddy 令牌,
+    /// 凭据文件字节内容不被改动.
+    private static func codebuddyDoesNotWriteTokenIntoCredentialsFile() async throws {
+        let root = FileManager.default.temporaryDirectory
+            .appendingPathComponent("codebuddy-persist-\(UUID().uuidString)", isDirectory: true)
+        let home = root.appendingPathComponent("home", isDirectory: true)
+        let configDirectory = root.appendingPathComponent("config", isDirectory: true)
+        try FileManager.default.createDirectory(at: home, withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: configDirectory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let token = "cb-secret-token-persist-fixture"
+        try writeCodeBuddyCredential(homeURL: home, accessToken: token)
+
+        let configuration = KeychainAccessConfiguration(bruceStoreConfigured: true)
+        let controller = KeychainAccessController(
+            policy: KeychainAccessPolicy(configuration: configuration)
+        )
+        let credentialsURL = root.appendingPathComponent("credentials.json")
+        let store = ProtectedFileCredentialStore(
+            fileURL: credentialsURL,
+            accessController: controller
+        )
+        try store.saveCredential(
+            "kimi-fixture-key",
+            forAccount: SubscriptionCredentialAccount.kimiAPIKey,
+            intent: .automatic
+        )
+        let beforeCredentialsFile = try Data(contentsOf: credentialsURL)
+
+        let configStore = try OnboardingConfigurationStore(configDirectory: configDirectory)
+        var config = OnboardingConfiguration()
+        config.consentVersion = 1
+        config.keychainAccess = configuration
+        config.subscriptionProviders[SubscriptionProviderID.codebuddy.rawValue] =
+            SubscriptionProviderConfiguration(enabled: true)
+        try configStore.save(config)
+
+        let provider = OnboardingRunInputProvider(
+            configStore: configStore,
+            credentialStore: store,
+            keychainAccessController: controller,
+            homeURL: home
+        )
+        let input = try await provider.runInput(for: .agentUsage)
+        guard case .object(let accounts)? = input.credentials["codebuddyQuotaAccounts"],
+              case .object(let payload)? = accounts["codebuddy-cli"] else {
+            throw CredentialsTestFailure.expectation("CodeBuddy 注入缺失")
+        }
+        try credentialsExpect(payload["access_token"] == .string(token), "Bridge 注入令牌错误")
+
+        let afterCredentialsFile = try Data(contentsOf: credentialsURL)
+        try credentialsExpect(
+            afterCredentialsFile == beforeCredentialsFile,
+            "运行后 Bruce credentials.json 被改动"
+        )
+        let credentialsText = String(decoding: afterCredentialsFile, as: UTF8.self)
+        try credentialsExpect(!credentialsText.contains(token), "Bruce credentials.json 含 CodeBuddy 令牌")
+        let storedRecord = try store.loadCredential(
+            forAccount: ProviderAccountKeys.recordKey(for: .codebuddy, accountID: "codebuddy-cli"),
+            intent: .automatic
+        )
+        try credentialsExpect(
+            storedRecord == nil,
+            "CodeBuddy 令牌被写入 Bruce 账号记录"
+        )
+        let configFiles = try FileManager.default.contentsOfDirectory(atPath: configDirectory.path)
+        for file in configFiles {
+            let data = try Data(contentsOf: configDirectory.appendingPathComponent(file))
+            let text = String(decoding: data, as: UTF8.self)
+            try credentialsExpect(
+                !text.contains(token),
+                "Bruce 配置文件 \(file) 含 CodeBuddy 令牌"
+            )
+        }
     }
 
     /// 构造 OnboardingRunInputProvider: 配置 claude 启用 + Keychain 持有 claude:oauth.

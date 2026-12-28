@@ -699,15 +699,21 @@ package struct SubscriptionWindowRow: Equatable, Sendable {
         self.pool = pool
     }
 
-    /// T41: 进度条内展示的「消耗 · 剩余」文案; 无金额明细时为 nil.
+    /// T41/T66: 进度条内展示的「消耗 · 剩余」文案; 无金额明细时为 nil.
+    /// currency == credits 时用无货币符号的千分位纯数字 (creditsText), 其余货币保持原格式.
     package var amountDetailText: String? {
         guard let amountDetail else { return nil }
-        let used = PanelFormat.compactBalanceText(
-            amountDetail.usedAmount, currency: amountDetail.currency
-        )
-        let remaining = PanelFormat.compactBalanceText(
-            amountDetail.remainingAmount, currency: amountDetail.currency
-        )
+        let isCredits = amountDetail.currency.uppercased() == "CREDITS"
+        let used = isCredits
+            ? PanelFormat.creditsText(amountDetail.usedAmount)
+            : PanelFormat.compactBalanceText(
+                amountDetail.usedAmount, currency: amountDetail.currency
+            )
+        let remaining = isCredits
+            ? PanelFormat.creditsText(amountDetail.remainingAmount)
+            : PanelFormat.compactBalanceText(
+                amountDetail.remainingAmount, currency: amountDetail.currency
+            )
         return "消耗 \(used) · 剩余 \(remaining)"
     }
 }

@@ -1,6 +1,7 @@
 import BruceAppCore
 import BruceGlassSurfaceCore
 import BruceOnboardingCore
+import CoreGraphics
 
 private enum SurfaceTestFailure: Error, CustomStringConvertible {
     case expectation(String)
@@ -41,10 +42,59 @@ struct DashboardGlassSurfaceHarness {
         try folderTabShapesAndNothingFilledGlyphContrast()
         try alertBubbleSurfaceAndRadiiCoverAllThemes()
         try heroBackdropPalettesAreDistinctAndGraphiteIsMonochrome()
-        print("DashboardGlassSurfaceHarness: 全部通过 (16)")
+        try codebuddyBrandBadgeTokensAcrossThemes()
+        print("DashboardGlassSurfaceHarness: 全部通过 (17)")
     }
 
     private static let newStyles: [InterfaceStylePreference] = [.native, .graphite, .pine]
+
+    // MARK: T66 CodeBuddy 订阅品牌徽章
+
+    /// CodeBuddy 品牌色/图形在所有主题下解析一致, 白字图形在品牌瓷砖上具备可读对比度 (>= 4.5:1),
+    /// 且 40pt 订阅卡徽章几何不退化.
+    private static func codebuddyBrandBadgeTokensAcrossThemes() throws {
+        let hex = ProviderBrandPalette.hex(for: "codebuddy")
+        try expect(hex == "#5B3DF5", "CodeBuddy 品牌色应为 #5B3DF5, got \(hex)")
+        try expect(
+            !ProviderBrandPalette.isDarkBrand("codebuddy"),
+            "CodeBuddy 品牌色不应进入深色兜底集合"
+        )
+        guard let glyph = ProviderBrandGlyphData.glyphs["codebuddy"] else {
+            throw SurfaceTestFailure.expectation("CodeBuddy 缺少品牌图形数据")
+        }
+        try expect(!glyph.source.isEmpty, "CodeBuddy 图形必须登记来源")
+        guard let shapes = ProviderBrandGlyph.resolvedShapes(for: "codebuddy", size: 40) else {
+            throw SurfaceTestFailure.expectation("CodeBuddy 40pt 图形解析失败")
+        }
+        let union = shapes.reduce(CGRect.null) { $0.union($1.path.boundingBoxOfPath) }
+        try expect(
+            union.width > 4 && union.height > 4 && union.maxX <= 40.001 && union.maxY <= 40.001,
+            "CodeBuddy 40pt 徽章图形越界或退化: \(union)"
+        )
+        guard let tile = DashboardColorToken(hexString: hex) else {
+            throw SurfaceTestFailure.expectation("CodeBuddy 品牌色解析失败")
+        }
+        for appearance in DashboardAppearance.allCases {
+            let resolved = ProviderBrandPalette.resolvedHex(
+                for: "codebuddy",
+                isDark: appearance == .dark
+            )
+            try expect(resolved == hex, "\(appearance.rawValue) CodeBuddy 品牌色被改写: \(resolved)")
+            try expect(
+                tile.contrast(with: DashboardColorToken(0xFFFFFF)) >= 4.5,
+                "CodeBuddy 白字图形在品牌瓷砖上对比度不足"
+            )
+            for style in InterfaceStylePreference.allCases {
+                let panel = palette(style).colors.panelFill.token(for: appearance) ?? .clear
+                let card = (palette(style).colors.cardFill.token(for: appearance) ?? .clear)
+                    .composited(over: panel)
+                try expect(
+                    card.contrast(with: tile) >= 2.0,
+                    "\(style.rawValue) \(appearance.rawValue) CodeBuddy 品牌瓷砖与卡片底色区分不足"
+                )
+            }
+        }
+    }
 
     private static func palette(_ style: InterfaceStylePreference) -> DashboardThemePalette {
         .palette(for: style)

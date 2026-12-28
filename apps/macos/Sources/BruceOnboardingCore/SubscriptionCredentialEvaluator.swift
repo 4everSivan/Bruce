@@ -191,6 +191,25 @@ public enum SubscriptionCredentialEvaluator {
         return .malformed
     }
 
+    // MARK: - CodeBuddy (T66)
+
+    /// CodeBuddy CLI 登录态健康判定 (T66, design/02 规则 23):
+    /// 只读 auth.accessToken / auth.expiresAt / auth.refreshExpiresAt / account.uid 等字段;
+    /// refresh 过期判 expired, 仅 access 过期判 refreshPending, 其余 valid.
+    public static func codebuddyStatus(
+        of json: String,
+        now: Date
+    ) -> SubscriptionCredentialStatus {
+        switch CodeBuddyLocalCredential.parse(json) {
+        case .success(let credential):
+            return credential.status(now: now)
+        case .failure(.missing):
+            return .missing
+        case .failure(.malformed):
+            return .malformed
+        }
+    }
+
     // MARK: - 辅助
 
     /// 解析 JSON 字符串为对象; 非对象或解析失败返回 nil.

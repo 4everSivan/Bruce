@@ -77,7 +77,7 @@ extension SubscriptionService {
         }
 
         switch provider {
-        case .codex, .grokBot, .googleOne:
+        case .codex, .grokBot, .googleOne, .codebuddy:
             applyLabelChangeIfNeeded(provider: provider, accountID: accountID, label: label)
             model.postSettingsToast("已保存账号配置", tone: .ok)
             completion(true)
@@ -360,6 +360,9 @@ extension SubscriptionService {
                 return .needsRelogin
             }
             return .ok
+        case .codebuddy:
+            // T66: 无持久记录, 由 reverify 的零配置本地探测分支承担.
+            return nil
         }
     }
 

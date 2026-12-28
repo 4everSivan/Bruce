@@ -209,7 +209,8 @@ struct BruceOnboardingCoreHarness {
         try await googleOneLoginProcessLifecycle()
         try googleOneSnapshotModel()
         try googleOneSwitchService()
-        print("BruceOnboardingCore tests passed: 197")
+        try codebuddyCredentialProbeAndRegistry()
+        print("BruceOnboardingCore tests passed: 198")
     }
 
     static func launchAtLoginConfigPersistenceRoundTrip() throws {

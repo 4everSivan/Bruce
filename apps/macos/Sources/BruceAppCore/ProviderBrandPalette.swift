@@ -35,6 +35,8 @@ package enum ProviderBrandPalette {
             return "#18181b"
         case "ollama":
             return "#000000"
+        case "codebuddy":
+            return "#5B3DF5"
         case "bailian":
             return "#615ced"
         case "minimax":

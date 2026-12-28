@@ -442,6 +442,7 @@ extension BruceOnboardingCoreHarness {
             .grokBot: .allCredentialAccountsNonEmpty,
             .ollama: .allCredentialAccountsNonEmpty,
             .googleOne: .allCredentialAccountsNonEmpty,
+            .codebuddy: .codebuddyLocalProbe,
         ]
         for id in SubscriptionProviderID.allCases {
             let rule = ProviderRegistry.descriptor(for: id).configuredRule

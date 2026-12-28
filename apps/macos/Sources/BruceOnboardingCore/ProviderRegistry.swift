@@ -34,6 +34,9 @@ public enum InjectionKind: Sendable, Equatable {
     case ollamaQuotaAccounts
     /// 顶层 `googleOneQuotaAccounts` = {accountID: {display_name, is_active}} 映射 (T62/T63)
     case googleOneQuotaAccounts
+    /// 顶层 `codebuddyQuotaAccounts` = {accountID: {display_name, access_token, ...}} 映射 (T66);
+    /// 零配置跟随本机 CodeBuddy CLI 登录态, 每轮现读注入, 令牌不落盘.
+    case codebuddyQuotaAccounts
 }
 
 // MARK: - ConfiguredRule
@@ -49,6 +52,8 @@ public enum ConfiguredRule: Sendable, Equatable {
     case claudeAppOrLocalProbe
     /// Grok: 应用 Keychain 凭证优先, 否则本机 CLI 登录态探测
     case grokAppOrLocalProbe
+    /// CodeBuddy: 仅本机 CLI 登录态探测 (令牌不落盘)
+    case codebuddyLocalProbe
 }
 
 // MARK: - ConfiguredRuleEvaluator
@@ -61,6 +66,7 @@ public enum ConfiguredRuleEvaluator {
         public var codexHasConfiguredRecords: Bool
         public var claudeLocalAvailable: Bool
         public var grokLocalAvailable: Bool
+        public var codebuddyLocalAvailable: Bool
         public var now: Date
 
         public init(
@@ -68,12 +74,14 @@ public enum ConfiguredRuleEvaluator {
             codexHasConfiguredRecords: Bool = false,
             claudeLocalAvailable: Bool = false,
             grokLocalAvailable: Bool = false,
+            codebuddyLocalAvailable: Bool = false,
             now: Date = Date()
         ) {
             self.accountValues = accountValues
             self.codexHasConfiguredRecords = codexHasConfiguredRecords
             self.claudeLocalAvailable = claudeLocalAvailable
             self.grokLocalAvailable = grokLocalAvailable
+            self.codebuddyLocalAvailable = codebuddyLocalAvailable
             self.now = now
         }
     }
@@ -125,6 +133,9 @@ public enum ConfiguredRuleEvaluator {
                 ) == .valid
             }
             return inputs.grokLocalAvailable
+
+        case .codebuddyLocalProbe:
+            return inputs.codebuddyLocalAvailable
         }
     }
 }
@@ -268,6 +279,13 @@ public enum ProviderRegistry {
                 credentialAccounts: [SubscriptionCredentialAccount.googleOneAccount],
                 injectionKind: .googleOneQuotaAccounts,
                 configuredRule: .allCredentialAccountsNonEmpty
+            )
+        case .codebuddy:
+            return ProviderDescriptor(
+                id: .codebuddy,
+                credentialAccounts: [],
+                injectionKind: .codebuddyQuotaAccounts,
+                configuredRule: .codebuddyLocalProbe
             )
         }
     }
