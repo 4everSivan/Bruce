@@ -230,9 +230,8 @@ test("UT-settings_copy-007: macOS 侧栏 S3、分类重排与系统维护 Bento 
   assert.ok(categorySrc.includes('case .general: return "基础配置"'), "「通用」应更名为「基础配置」");
   assert.ok(categorySrc.includes('case .maintenance: return "系统维护"'), "「维护」应改为四字标题「系统维护」");
 
-  const welcome = read("apps/macos/Sources/BruceAppCore/WelcomeOnboardingPresentation.swift");
-  assert.ok(welcome.includes("设置 → 基础配置 → 授权与隐私"), "引导路径应指向基础配置");
-  assert.ok(!welcome.includes("设置 → 通用"), "引导路径不得残留旧「通用」名称");
+  const welcome = read("apps/macos/Sources/BruceApp/WelcomeOnboardingView.swift");
+  assert.ok(!welcome.includes("设置 → 通用"), "引导界面不得残留旧「通用」名称");
 
   const sidebarSrc = read("apps/macos/Sources/BruceApp/SettingsView+Sidebar.swift");
   assert.ok(!sidebarSrc.includes(".frame(width: 3)"), "侧栏不得残留左缘 3pt 蓝色高亮竖线");

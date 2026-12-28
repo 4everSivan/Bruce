@@ -417,7 +417,7 @@
       "topic": "TokenUsage"
     },
     "C313": {
-      "status": "draft",
+      "status": "in_progress",
       "title": "移除 macOS 欢迎向导从未显示的文案常量及对其的无效断言",
       "version": "0.22.0",
       "branch": "chore/C313-welcome-copy-cleanup",

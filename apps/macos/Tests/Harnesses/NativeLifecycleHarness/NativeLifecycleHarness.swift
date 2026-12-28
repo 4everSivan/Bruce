@@ -1658,19 +1658,8 @@ struct NativeLifecycleHarness {
             let keychainAccessConfigured: Bool
             let expected: Bool
         }
-        struct ReadyCase: Decodable {
-            let readyCount: Int
-            let expected: String
-        }
-        struct MetricsCase: Decodable {
-            let isNothingTheme: Bool
-            let iconOnly: Bool
-            let expected: String
-        }
         let copy: [String: String]
         let shouldPresentWelcomeCases: [PresentCase]
-        let readySourcesSummaryCases: [ReadyCase]
-        let menuBarPreviewMetricsCases: [MetricsCase]
     }
 
     private static func welcomeOnboardingPresentationMatchesParityFixture() throws {
@@ -1686,15 +1675,11 @@ struct NativeLifecycleHarness {
         let fixture = try JSONDecoder().decode(WelcomeParityFixture.self, from: data)
 
         try expect(fixture.copy["windowTitle"] == WelcomeCopy.windowTitle, "windowTitle mismatch")
-        try expect(fixture.copy["privacyTitle"] == WelcomeCopy.privacyTitle, "privacyTitle mismatch")
-        try expect(fixture.copy["step1NavTitle"] == WelcomeCopy.step1NavTitle, "step1NavTitle mismatch")
-        try expect(fixture.copy["step2NavTitle"] == WelcomeCopy.step2NavTitle, "step2NavTitle mismatch")
-        try expect(fixture.copy["step3NavTitle"] == WelcomeCopy.step3NavTitle, "step3NavTitle mismatch")
-        try expect(fixture.copy["step1PrimaryButton"] == WelcomeCopy.step1PrimaryButton, "step1PrimaryButton mismatch")
-        try expect(fixture.copy["step3FinishButton"] == WelcomeCopy.step3FinishButton, "step3FinishButton mismatch")
-        try expect(fixture.copy["settingsRowTitle"] == WelcomeCopy.settingsRowTitle, "settingsRowTitle mismatch")
-        try expect(fixture.copy["settingsRowSubtitle"] == WelcomeCopy.settingsRowSubtitle, "settingsRowSubtitle mismatch")
-        try expect(fixture.copy["settingsReopenButton"] == WelcomeCopy.settingsReopenButton, "settingsReopenButton mismatch")
+        try expect(fixture.copy["step1Title"] == WelcomeCopy.step1Title, "step1Title mismatch")
+        try expect(
+            WelcomeWizardStep.allCases.map(\.compactTitle) == ["扫描", "订阅", "外观"],
+            "顶栏三步名称应为 扫描 / 订阅 / 外观"
+        )
 
         for item in fixture.shouldPresentWelcomeCases {
             let actual = WelcomeOnboardingPresentation.shouldPresentWelcome(
@@ -1703,32 +1688,6 @@ struct NativeLifecycleHarness {
                 keychainAccessConfigured: item.keychainAccessConfigured
             )
             try expect(actual == item.expected, "shouldPresentWelcome mismatch for \(item.name)")
-
-            var config = OnboardingConfiguration()
-            config.welcomeCompletedVersion = item.welcomeCompletedVersion
-            config.consentVersion = item.consentConfirmed ? 1 : nil
-            config.keychainAccessConfigured = item.keychainAccessConfigured
-            try expect(
-                config.shouldPresentWelcomeOnStartup() == item.expected,
-                "OnboardingConfiguration.shouldPresentWelcomeOnStartup mismatch for \(item.name)"
-            )
-        }
-
-        for item in fixture.readySourcesSummaryCases {
-            try expect(
-                WelcomeOnboardingPresentation.readySourcesSummary(readyCount: item.readyCount) == item.expected,
-                "readySourcesSummary mismatch for \(item.readyCount)"
-            )
-        }
-
-        // C271: 仅 Nothing 格式仍可达; 旧 Fluent 格式用例随主题退役跳过.
-        for item in fixture.menuBarPreviewMetricsCases where item.isNothingTheme {
-            try expect(
-                WelcomeOnboardingPresentation.menuBarPreviewMetricsText(
-                    iconOnly: item.iconOnly
-                ) == item.expected,
-                "menuBarPreviewMetricsText mismatch"
-            )
         }
     }
 

@@ -495,9 +495,5 @@ struct SettingsWindowMetricsHarness {
             SettingsCategory.allCases.map(\.title) == ["基础配置", "订阅服务", "模型用量", "模型计费", "请求日志", "系统维护"],
             "macOS 侧栏 6 项标题应与 C307 一致, 实际 \(SettingsCategory.allCases.map(\.title))"
         )
-        try expect(
-            WelcomeCopy.step1ConsentBody.contains("设置 → 基础配置 → 授权与隐私"),
-            "首次引导 Step 1 授权撤回路径应同步更新为「设置 → 基础配置 → 授权与隐私」"
-        )
     }
 }

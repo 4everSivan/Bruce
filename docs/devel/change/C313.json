@@ -5,12 +5,12 @@
   "version": "0.22.0",
   "created": "2026-12-28",
   "type": "Refactor",
-  "status": "draft",
+  "status": "in_progress",
   "branch": "chore/C313-welcome-copy-cleanup",
   "is_hotfix": false,
   "handoff": {},
   "target": {
-    "module": "BruceOnboardingCore 欢迎向导文案（WelcomeOnboardingPresentation.swift）与 NativeLifecycleHarness",
+    "module": "BruceAppCore 欢迎向导文案（WelcomeOnboardingPresentation.swift）与 NativeLifecycleHarness",
     "design_doc": "docs/devel/design/10-首次启动欢迎与引导向导.md",
     "design_topic": "FirstLaunchWelcome",
     "design_version": {
@@ -28,24 +28,35 @@
   "not_doing": [
     "不改 Windows 端文案",
     "保留 tests/fixtures/welcome-onboarding-parity/cases.json，Windows 仍在使用",
-    "不调整向导流程与外观"
+    "不调整向导流程与外观",
+    "不在向导里补回授权撤销路径：T61 批准的极简版已去掉说明段落，design/10 原先仍写着该文案，本卡只更正文档；是否需要补一句由用户决定"
   ],
   "changes": [
     {
-      "scope": "WelcomeCopy 常量",
-      "before": "保留大量 macOS 不显示的常量",
-      "after": "只保留 macOS 实际显示的常量",
+      "scope": "WelcomeCopy 与步骤名",
+      "before": "40 个文案常量中，macOS 只显示 windowTitle 与 step1Title；另有 navTitle、navSubtitle、readySourcesSummary、menuBarPreviewMetricsText 无视图引用",
+      "after": "只保留 macOS 实际显示的两个常量与顶栏步名 compactTitle",
       "impact": "仅源码"
     },
     {
-      "scope": "NativeLifecycleHarness 断言",
-      "before": "断言未显示的文案",
-      "after": "改为断言当前实际显示的文案",
+      "scope": "首启判定的重复入口",
+      "before": "OnboardingConfiguration 另有两个 shouldPresentWelcomeOnStartup，应用不调用，仅测试使用",
+      "after": "删除；测试直接用应用启动时的 WelcomeGate 判定",
+      "impact": "仅源码与测试"
+    },
+    {
+      "scope": "测试断言",
+      "before": "NativeLifecycleHarness、SettingsWindowMetricsHarness 与 u_settings_copy.test.mjs 断言未显示的文案",
+      "after": "改为断言实际显示的窗口标题、Step 1 标题与三步名称",
       "impact": "仅测试"
     }
   ],
   "design": {
-    "modified": false
+    "modified": true,
+    "rule_diff": {
+      "before": "R7 要求 macOS 保留 WelcomeCopy 全部对拍文案；§3.2 写明 Step 1 展示撤销路径",
+      "after": "R7 只要求 macOS 校验实际显示的共有文案与首启判定；§3.2 更正为向导内不再出现撤销路径"
+    }
   },
   "verification": {
     "result": null,
@@ -97,5 +108,6 @@
     "version": "1.11.0",
     "ran_at": "",
     "exit_code": null
-  }
+  },
+  "owner": "claude-opus"
 }
