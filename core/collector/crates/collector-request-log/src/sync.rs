@@ -8,11 +8,12 @@
 use rusqlite::{params, OptionalExtension, Transaction};
 use std::collections::BTreeMap;
 
+use crate::digest::RowDigest;
 use crate::error::RequestLogError;
 use crate::store::RequestLogStore;
 
 /// 已写入行的计价与映射口径, 以及最近一次全量重放的本地日期。任一项不同即须全量重放。
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct SyncStamp {
     pub pricing: u64,
     pub mapping: u64,
@@ -27,6 +28,8 @@ pub struct SyncUpdate {
     pub base: Option<String>,
     /// 写入后的版本; `None` 表示来源本轮状态不确定, 下一轮须全量重放。
     pub revision: Option<String>,
+    /// 来源给出全部行时的新摘要 (C315); 与上次相同或只给出增量时为 `None`, 保留原摘要。
+    pub digest: Option<RowDigest>,
 }
 
 impl RequestLogStore {
@@ -35,15 +38,7 @@ impl RequestLogStore {
         &self,
         stamp: &SyncStamp,
     ) -> Result<BTreeMap<String, String>, RequestLogError> {
-        let exists = self
-            .connection
-            .query_row(
-                "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'request_log_sync'",
-                [],
-                |_| Ok(()),
-            )
-            .optional()?;
-        if exists.is_none() {
+        if !self.has_table("request_log_sync")? {
             return Ok(BTreeMap::new());
         }
         let mut statement = self.connection.prepare(
@@ -60,6 +55,19 @@ impl RequestLogStore {
         )?;
         Ok(rows.collect::<Result<_, _>>()?)
     }
+
+    /// 旧库没有 C315 / C317 的表; 只读查询须先确认。
+    pub(crate) fn has_table(&self, name: &str) -> Result<bool, RequestLogError> {
+        let found = self
+            .connection
+            .query_row(
+                "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?1",
+                [name],
+                |_| Ok(()),
+            )
+            .optional()?;
+        Ok(found.is_some())
+    }
 }
 
 pub(crate) fn apply(
@@ -74,10 +82,17 @@ pub(crate) fn apply(
              pricing INTEGER NOT NULL,
              mapping INTEGER NOT NULL,
              calibrated_on TEXT NOT NULL
-         )",
+         );
+         CREATE TABLE IF NOT EXISTS request_log_digest (
+             agent_id TEXT PRIMARY KEY,
+             rows BLOB NOT NULL
+         );",
     )?;
     let (pricing, mapping) = (stamp.pricing as i64, stamp.mapping as i64);
     for update in updates {
+        if let Some(digest) = &update.digest {
+            crate::digest::save(transaction, &update.agent_id, digest)?;
+        }
         let written = match (&update.revision, &update.base) {
             (None, _) => 0,
             (Some(revision), None) => transaction.execute(

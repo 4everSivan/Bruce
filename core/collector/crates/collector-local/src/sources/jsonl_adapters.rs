@@ -312,6 +312,9 @@ impl JsonlAggregator for DedupedAggregator {
                 project,
             };
             let _ = builder.record(sample);
+            if !builder.keeps_request(usage.timestamp_millis) {
+                continue;
+            }
             builder.record_request(RequestRecord {
                 key: format!("{key:032x}"),
                 timestamp_millis: usage.timestamp_millis,

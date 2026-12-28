@@ -113,7 +113,7 @@ pub fn merge_provider_id(
 
 /// One request-granularity row emitted alongside the aggregate sample.
 /// C260: 可序列化 —— ZCode 请求行按 SQLite 签名做侧缓存, 无变更时跳过全表扫描。
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub struct RequestRecord {
     pub key: String,
     pub timestamp_millis: i64,
@@ -167,8 +167,12 @@ impl RequestRowCollector {
         }
     }
 
+    pub fn keeps(&self, timestamp_millis: i64) -> bool {
+        timestamp_millis >= self.cutoff_millis
+    }
+
     pub fn push(&mut self, request: RequestRecord) {
-        if request.timestamp_millis < self.cutoff_millis {
+        if !self.keeps(request.timestamp_millis) {
             return;
         }
         if self.rows.len() >= REQUEST_LOG_HARD_CAP {

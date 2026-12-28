@@ -1140,6 +1140,9 @@ fn scan_selected_codex(
         }
         for (observation, provider_id) in merged {
             let _ = builder.record(observation.sample());
+            if !builder.keeps_request(observation.timestamp_millis) {
+                continue;
+            }
             if let Some(request) = codex_request(observation, provider_id) {
                 builder.record_request(request);
             }
@@ -1351,6 +1354,9 @@ pub(super) fn scan_codex_cached_with_budget<'a>(
         }
         for (observation, provider_id) in merged {
             let _ = builder.record(observation.sample());
+            if !builder.keeps_request(observation.timestamp_millis) {
+                continue;
+            }
             if let Some(request) = codex_request(observation, provider_id) {
                 builder.record_request(request);
             }

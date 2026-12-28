@@ -944,6 +944,84 @@ fn request_log_rows_are_idempotent_and_keep_aggregate_parity() {
     std::fs::remove_dir_all(&home).ok();
 }
 
+/// C315: 逐轮只写变化行得到的请求日志, 与同一份数据一次全量写入逐行一致;
+/// 库内被删掉的行由下一次每日校准补回。
+#[test]
+fn incremental_request_log_matches_a_full_replay_and_is_calibrated_daily() {
+    use collector_request_log::{RequestLogEntry, RequestLogFilter, RequestLogStore};
+
+    let home = history_test_home("request-log-incremental");
+    let project = home.join("claude").join("project");
+    std::fs::create_dir_all(&project).unwrap();
+    let line = |id: &str, minute: u32, output: u64| {
+        let line = json!({
+            "type": "assistant",
+            "message": {
+                "id": id, "model": "claude-opus-5-5", "stop_reason": "end_turn",
+                "usage": {"input_tokens": 10, "output_tokens": output}
+            },
+            "timestamp": format!("2026-07-28T03:{minute:02}:00Z")
+        });
+        format!("{line}\n")
+    };
+    let write = |name: &str, body: String| std::fs::write(project.join(name), body).unwrap();
+    let request = history_request(&home, &home.join("usage-history.sqlite"));
+    let db = home.join("request-log.sqlite");
+    let rows = |db: &std::path::Path| -> Vec<RequestLogEntry> {
+        let filter = RequestLogFilter {
+            start: 0,
+            end: i64::MAX,
+            page_size: 200,
+            ..RequestLogFilter::default()
+        };
+        RequestLogStore::open(db)
+            .unwrap()
+            .query(&filter)
+            .unwrap()
+            .entries
+    };
+    let run = |request: &collector_domain::BridgeRequest| {
+        let metrics = collect_agent_usage_with_dependencies(request, &empty_http())
+            .unwrap()
+            .metrics;
+        (
+            metrics.request_log_rows_written,
+            metrics.request_log_replay_skipped,
+        )
+    };
+
+    let base: String = (0..40).map(|i| line(&format!("m{i}"), i, 5)).collect();
+    write("a.jsonl", base.clone());
+    assert_eq!(run(&request), (40, 0));
+    write("a.jsonl", base.clone() + &line("m40", 40, 7));
+    assert_eq!(run(&request), (1, 0), "追加一条只写一行");
+    write("b.jsonl", line("m3", 3, 50) + &line("m41", 41, 9));
+    assert_eq!(run(&request), (2, 0), "跨文件去重后变化的行与新增行");
+    write("a.jsonl", base + &line("m40", 40, 7) + "not json\n");
+    assert_eq!(run(&request), (0, 1), "来源变化但请求行不变时不写");
+
+    let incremental = rows(&db);
+    assert_eq!(incremental.len(), 42);
+    let mut fresh = request.clone();
+    let full_db = home.join("full.sqlite");
+    fresh.context["paths"]["request_log_db"] = json!(full_db);
+    run(&fresh);
+    assert_eq!(rows(&full_db), incremental);
+
+    rusqlite::Connection::open(&db)
+        .unwrap()
+        .execute("DELETE FROM request_log WHERE rowid % 3 = 0", [])
+        .unwrap();
+    assert_eq!(run(&request), (0, 1), "当天来源不变时不检查库内行");
+    let mut tomorrow = request.clone();
+    tomorrow
+        .context
+        .insert("now".to_owned(), json!("2026-07-29T09:00:00+08:00"));
+    assert_eq!(run(&tomorrow).1, 0);
+    assert_eq!(rows(&db), incremental, "每日校准补回缺失的行");
+    std::fs::remove_dir_all(&home).ok();
+}
+
 /// C273: 行数不变但请求行内容变化时必须重放, 跳过判定不依赖缓存事件计数。
 #[test]
 fn request_log_replays_when_row_content_changes_without_row_count_change() {

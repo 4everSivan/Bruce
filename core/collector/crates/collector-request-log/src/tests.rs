@@ -3,7 +3,7 @@
 use super::*;
 use crate::schema::{ensure_schema, SCHEMA_VERSION};
 use crate::stats::{effective_model_key, median_ms, RequestLogStatsAccumulator, StatsObservation};
-use collector_domain::TimingSource;
+use collector_domain::{RequestRecord, TimingSource};
 use rusqlite::Connection;
 use serde_json::Value;
 use std::time::Duration;
@@ -1119,6 +1119,7 @@ fn sync_update(base: Option<&str>, revision: Option<&str>) -> SyncUpdate {
         agent_id: "claude-code".to_owned(),
         base: base.map(str::to_owned),
         revision: revision.map(str::to_owned),
+        digest: None,
     }
 }
 
@@ -1184,4 +1185,96 @@ fn synced_revision_advances_only_from_the_recorded_base() {
     assert_eq!(apply(Some("r1"), Some("r3")), None, "起点不符");
     assert_eq!(apply(None, Some("r3")).as_deref(), Some("r3"));
     assert_eq!(apply(None, None), None, "来源状态不确定");
+}
+
+fn record(key: &str, output: u64) -> RequestRecord {
+    RequestRecord {
+        key: key.to_owned(),
+        timestamp_millis: 1_000,
+        model: Some("claude-opus-5-5".to_owned()),
+        raw_model: None,
+        provider_id: None,
+        project: None,
+        input: 1,
+        output,
+        cache_read: 0,
+        cache_creation: 0,
+        cache_creation_1h: 0,
+        fidelity: "exact".to_owned(),
+        timing: None,
+    }
+}
+
+/// C315: 只挑出内容变化或新增的行; 同一键有多行时整组重写; 口径或日期变化时全部重写。
+#[test]
+fn digest_selects_only_changed_rows() {
+    let stamp = sync_stamp();
+    let before = [
+        record("a", 1),
+        record("b", 2),
+        record("b", 3),
+        record("c", 4),
+    ];
+    let previous = RowDigest::of(&before, &stamp);
+    let changed = |rows: &[RequestRecord], stamp: &SyncStamp| -> Vec<(String, u64)> {
+        let changed = RowDigest::of(rows, stamp).changed(&previous, rows);
+        let pairs = changed.iter().map(|row| (row.key.clone(), row.output));
+        pairs.collect()
+    };
+    let pair = |key: &str, output| (key.to_owned(), output);
+    assert!(changed(&before, &stamp).is_empty());
+
+    let mut after = before.to_vec();
+    after[2].output = 30;
+    after.push(record("d", 5));
+    after.remove(0);
+    assert_eq!(
+        changed(&after, &stamp),
+        [pair("b", 2), pair("b", 30), pair("d", 5)]
+    );
+
+    let mut timed = before.to_vec();
+    timed[3].timing = collector_domain::RequestTiming::native(900, None);
+    assert_eq!(changed(&timed, &stamp), [pair("c", 4)], "任何字段都计入");
+
+    let tomorrow = SyncStamp {
+        calibrated_on: "2026-12-29".to_owned(),
+        ..stamp
+    };
+    assert_eq!(changed(&before, &tomorrow).len(), before.len());
+}
+
+/// C315: 摘要随行同一事务保存; 旧库没有该表或内容残缺时按空摘要处理, 只会多写。
+#[test]
+fn digest_is_stored_per_source_and_tolerates_damage() {
+    let mut store = RequestLogStore::open_in_memory().unwrap();
+    let stamp = sync_stamp();
+    assert_eq!(
+        store.row_digest("claude-code").unwrap(),
+        RowDigest::default()
+    );
+    let digest = RowDigest::of(&[record("a", 1), record("b", 2)], &stamp);
+    let mut update = sync_update(None, Some("r1"));
+    update.digest = Some(digest.clone());
+    store
+        .merge_synced(&[], 0, Some((&stamp, &[update])))
+        .unwrap();
+    assert_eq!(store.row_digest("claude-code").unwrap(), digest);
+    assert_eq!(store.row_digest("codex").unwrap(), RowDigest::default());
+
+    // 没有新摘要时保留原来的。
+    let update = sync_update(Some("r1"), Some("r2"));
+    store
+        .merge_synced(&[], 0, Some((&stamp, &[update])))
+        .unwrap();
+    assert_eq!(store.row_digest("claude-code").unwrap(), digest);
+
+    store
+        .connection
+        .execute("UPDATE request_log_digest SET rows = x'0102'", [])
+        .unwrap();
+    assert_eq!(
+        store.row_digest("claude-code").unwrap(),
+        RowDigest::default()
+    );
 }

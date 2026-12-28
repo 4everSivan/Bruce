@@ -433,7 +433,7 @@
       "topic": "SystemOverview"
     },
     "C315": {
-      "status": "draft",
+      "status": "in_progress",
       "title": "请求日志由全量重放改为只写变更行并保留定期全量校准",
       "version": "0.22.0",
       "branch": "perf/C315-request-log-delta",

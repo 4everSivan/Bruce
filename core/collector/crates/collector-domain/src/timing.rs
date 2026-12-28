@@ -44,7 +44,7 @@ impl TimingSource {
 ///   (invalid values are downgraded to `None` without discarding valid latency)
 /// - `Estimated` additionally requires latency within
 ///   [`ESTIMATED_MIN_LATENCY_MS`, `ESTIMATED_MAX_LATENCY_MS`].
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub struct RequestTiming {
     pub latency_ms: i64,
     pub first_token_ms: Option<i64>,

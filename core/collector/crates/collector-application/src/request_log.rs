@@ -12,7 +12,8 @@ use collector_domain::{
 };
 use collector_local::RequestDemand;
 use collector_request_log::{
-    RequestLogEntry, RequestLogFilter, RequestLogPage, RequestLogStore, SyncStamp, SyncUpdate,
+    RequestLogEntry, RequestLogFilter, RequestLogPage, RequestLogStore, RowDigest, SyncStamp,
+    SyncUpdate,
 };
 use serde_json::{json, Value};
 use std::fs;
@@ -140,41 +141,32 @@ pub(crate) fn persist_request_logs(
         }
     };
     let migrated = store.migrated();
-    // C260/C317: 各来源都没有要写的行时不重放; 仍打开库执行一次保留期清理。
-    let skip_replay = existed && !migrated && rows_total == 0;
-    context
-        .metrics
-        .request_log_replay_skipped
-        .store(usize::from(skip_replay), Ordering::Release);
-
-    let mut entries = Vec::with_capacity(rows_total);
+    let stamp = sync_stamp(context, pricing);
+    let mut entries = Vec::new();
     let mut updates = Vec::with_capacity(in_scope.len());
     for (agent_id, result) in &in_scope {
-        for request in &result.requests.rows {
-            let (cost_usd, pricing_model) = request_cost(pricing, request);
-            entries.push(RequestLogEntry {
-                agent_id: (*agent_id).to_owned(),
-                request_key: request.key.clone(),
-                occurred_at: request.timestamp_millis,
-                model: request.model.clone(),
-                raw_model: request.raw_model.clone(),
-                provider_id: request.provider_id.clone(),
-                project: request.project.clone(),
-                input: request.input,
-                output: request.output,
-                cache_read: request.cache_read,
-                cache_creation: request.cache_creation,
-                cache_creation_1h: request.cache_creation_1h,
-                cost_usd,
-                pricing_model,
-                status_code: 200,
-                fidelity: request.fidelity.clone(),
-                latency_ms: request.timing.map(|timing| timing.latency_ms),
-                first_token_ms: request.timing.and_then(|timing| timing.first_token_ms),
-                timing_source: request.timing.map(|timing| timing.source),
-            });
-        }
         let requests = &result.requests;
+        // C315: 来源给出全部行时只写与上次不同的行; 续读的来源给出的本来就是变化部分。
+        let mut digest = None;
+        if requests.base.is_some() || requests.rows.is_empty() {
+            entries.extend(
+                requests
+                    .rows
+                    .iter()
+                    .map(|request| request_log_entry(agent_id, request, pricing)),
+            );
+        } else {
+            // 摘要读不到只会多写, 不影响结果。
+            let previous = store.row_digest(agent_id).unwrap_or_default();
+            let current = RowDigest::of(&requests.rows, &stamp);
+            entries.extend(
+                current
+                    .changed(&previous, &requests.rows)
+                    .into_iter()
+                    .map(|request| request_log_entry(agent_id, request, pricing)),
+            );
+            digest = (current != previous).then_some(current);
+        }
         updates.push(SyncUpdate {
             agent_id: (*agent_id).to_owned(),
             base: requests.base.clone(),
@@ -184,9 +176,15 @@ pub(crate) fn persist_request_logs(
                 .revision
                 .clone()
                 .filter(|_| !(migrated && requests.rows.is_empty())),
+            digest,
         });
     }
-    let stamp = sync_stamp(context, pricing);
+    // C260/C317: 没有要写的行时不重放; 仍执行一次保留期清理。
+    let skip_replay = existed && !migrated && entries.is_empty();
+    context
+        .metrics
+        .request_log_replay_skipped
+        .store(usize::from(skip_replay), Ordering::Release);
     let result = store.merge_synced(&entries, cutoff, Some((&stamp, &updates)));
     let elapsed_ms = usize::try_from(started.elapsed().as_millis()).unwrap_or(usize::MAX);
     context
@@ -213,6 +211,35 @@ pub(crate) fn persist_request_logs(
             format!("请求日志写入失败, 已跳过本轮明细: {error}"),
             true,
         )),
+    }
+}
+
+fn request_log_entry(
+    agent_id: &str,
+    request: &RequestRecord,
+    pricing: &PricingTable,
+) -> RequestLogEntry {
+    let (cost_usd, pricing_model) = request_cost(pricing, request);
+    RequestLogEntry {
+        agent_id: agent_id.to_owned(),
+        request_key: request.key.clone(),
+        occurred_at: request.timestamp_millis,
+        model: request.model.clone(),
+        raw_model: request.raw_model.clone(),
+        provider_id: request.provider_id.clone(),
+        project: request.project.clone(),
+        input: request.input,
+        output: request.output,
+        cache_read: request.cache_read,
+        cache_creation: request.cache_creation,
+        cache_creation_1h: request.cache_creation_1h,
+        cost_usd,
+        pricing_model,
+        status_code: 200,
+        fidelity: request.fidelity.clone(),
+        latency_ms: request.timing.map(|timing| timing.latency_ms),
+        first_token_ms: request.timing.and_then(|timing| timing.first_token_ms),
+        timing_source: request.timing.map(|timing| timing.source),
     }
 }
 
