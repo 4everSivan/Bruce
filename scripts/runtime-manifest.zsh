@@ -258,6 +258,24 @@ Bruce_validate_release_bundle() {
     fi
 }
 
+# C314: 先留 dSYM 再剥离本地符号。剥离后崩溃日志只有地址, 须用同一次构建的 dSYM
+# 还原函数名, 故归档后逐架构核对 UUID, 不一致即失败。
+# $1 待剥离的可执行文件 (须在签名前), $2 dSYM 输出路径。
+Bruce_archive_symbols_and_strip() {
+    local executable="$1"
+    local symbols="$2"
+    rm -rf "$symbols"
+    xcrun dsymutil "$executable" -o "$symbols" || return 1
+    strip -x "$executable" || return 1
+    local expected archived
+    expected=$(xcrun dwarfdump --uuid "$executable" | awk '{print $2, $3}' | sort)
+    archived=$(xcrun dwarfdump --uuid "$symbols" | awk '{print $2, $3}' | sort)
+    if [[ -z "$expected" || "$expected" != "$archived" ]]; then
+        echo "dSYM 与可执行文件不匹配: $symbols" >&2
+        return 1
+    fi
+}
+
 # C266: 统一 Swift BruceApp 可执行文件构建 (Preview/Release 共用)。
 # $1 仓库根, $2 configuration, $3 空格分隔架构; 最终可执行路径打印到 stdout,
 # 构建日志写 stderr, 多架构经 lipo 合并并断言切片齐全。

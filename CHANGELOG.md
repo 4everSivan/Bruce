@@ -16,6 +16,7 @@
 - **Ollama 订阅额度接入（macOS + 共享采集层，[T41](docs/devel/task/T41.json)）**：新增 `ollama` Provider，API Key 直连 `GET https://ollama.com/api/balance` 与 `POST https://ollama.com/api/me`；现行套餐输出「每月窗口 + 充值胶囊」，触碰进度条时 20 段量条淡至 18% 并在条内原位淡入「消耗 $x · 剩余 $y」（移出淡出，10pt 高不变），Pay-as-you-go 走余额型双槽，旧套餐映射「会话窗口 / 每周窗口」；`/api/me` 失败时 `plan` 置空且不影响余额。macOS 设置中心新增 API Key 配置弹窗与在线试查（200 通过 / 401 无效 / 403 停用 / 其余 fail-closed），多账号裸 key 写入 `ollamaQuotaAccounts` 并注入采集端；品牌图形采用 Simple Icons `ollama`（CC0-1.0，品牌色 `#000000`，深色品牌兜底），官网订阅源增至 12 家。Windows 配置入口由 T42 后续补齐。
 
 ### Changed
+- **App 体积减少一半以上（[C314](docs/devel/change/C314.json)）**：按 design/00 §3.3，打包时剥离本地符号，通用版主程序由约 55 MB 降到 23 MB，采集程序由 20.6 MB 降到 16.7 MB。每次打包同时保存对应的 dSYM，用于还原崩溃日志；dSYM 不进安装包，也不随 Release 发布。运行速度不变。
 - **移除 macOS 欢迎向导从未显示的文案（[C313](docs/devel/change/C313.json)）**：按 design/10 R7，删除 38 个没有界面使用的文案常量及其断言，测试改为核对实际显示的标题与步骤名。向导外观与流程不变，Windows 端不受影响。
 - **清理 macOS 端不再使用的代码（[C311](docs/devel/change/C311.json)）**：按编译器索引从应用入口逐层走查，删除从未显示的旧设置页视图和没有调用方的类型、方法约 2,300 行；测试替身移出正式应用。界面与行为不变，136 个基线画面逐像素一致。
 - **看板与设置页新增渲染基线（[C310](docs/devel/change/C310.json)）**：全量验证会在屏幕外渲染四套主题 × 深浅色的看板与设置页共 136 个画面，并与入库图片逐像素比较，外观有任何意外变化都会失败并给出对照图。仅测试，应用本身不变。

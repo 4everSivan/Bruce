@@ -33,6 +33,8 @@ BRUCE_SWIFT_PACKAGE="$BRUCE_REPO_ROOT/apps/macos"
 BRUCE_DIST_DIR="$BRUCE_REPO_ROOT/local/dist"
 BRUCE_OUTPUT_APP="$BRUCE_DIST_DIR/Bruce.app"
 BRUCE_OUTPUT_ZIP="$BRUCE_DIST_DIR/Bruce.zip"
+# 还原崩溃日志用, 不进安装包也不随 Release 发布 (C314)。
+BRUCE_OUTPUT_SYMBOLS="$BRUCE_DIST_DIR/Bruce.app.dSYM"
 BRUCE_STAGING_ROOT=$(mktemp -d "${TMPDIR:-/tmp}/Bruce-build.XXXXXX")
 BRUCE_STAGED_APP="$BRUCE_STAGING_ROOT/Bruce.app"
 BRUCE_CONTENTS="$BRUCE_STAGED_APP/Contents"
@@ -81,7 +83,8 @@ mkdir -p "$BRUCE_CONTENTS/MacOS" "$BRUCE_RESOURCES"
 
 ditto "$BRUCE_EXECUTABLE" "$BRUCE_CONTENTS/MacOS/BruceApp"
 chmod 755 "$BRUCE_CONTENTS/MacOS/BruceApp"
-strip -S "$BRUCE_CONTENTS/MacOS/BruceApp"
+BRUCE_STAGED_SYMBOLS="$BRUCE_STAGING_ROOT/Bruce.app.dSYM"
+Bruce_archive_symbols_and_strip "$BRUCE_CONTENTS/MacOS/BruceApp" "$BRUCE_STAGED_SYMBOLS"
 Bruce_copy_rust_collector "$BRUCE_REPO_ROOT" "$BRUCE_RESOURCES" release
 
 # 图标、Nothing 主题字体 (NothingFont.FontRegistry 以 .process scope 注册) 与
@@ -152,9 +155,10 @@ if [[ "$BRUCE_OUTPUT_APP" != "$BRUCE_REPO_ROOT/local/dist/Bruce.app" ]] \
     echo "拒绝替换非预期输出路径" >&2
     exit 1
 fi
-rm -rf "$BRUCE_OUTPUT_APP"
+rm -rf "$BRUCE_OUTPUT_APP" "$BRUCE_OUTPUT_SYMBOLS"
 rm -f "$BRUCE_OUTPUT_ZIP"
 mv "$BRUCE_STAGED_APP" "$BRUCE_OUTPUT_APP"
+mv "$BRUCE_STAGED_SYMBOLS" "$BRUCE_OUTPUT_SYMBOLS"
 ditto -c -k --sequesterRsrc --keepParent \
     "$BRUCE_OUTPUT_APP" "$BRUCE_OUTPUT_ZIP"
 
@@ -173,6 +177,7 @@ zsh "$BRUCE_SCRIPT_DIR/collector-release-smoke.sh" \
 echo "Bruce App 已生成:"
 echo "  $BRUCE_OUTPUT_APP"
 echo "  $BRUCE_OUTPUT_ZIP"
+echo "  $BRUCE_OUTPUT_SYMBOLS"
 if [[ "$BRUCE_BUILD_DMG" == true ]]; then
     echo "  $BRUCE_OUTPUT_DMG"
 fi

@@ -39,3 +39,10 @@ ureq = { version = "2.12.1", default-features = true }
 # 选纯 Rust 的 ruzstd: 不引入 zstd-sys 的 C 编译链 (macOS Universal 2 / Windows Tauri
 # 构建都不必额外准备 C 工具链), 解码器只在冷扫描生效 —— 热扫描走按文件签名缓存。
 ruzstd = "0.7.3"
+
+# C314: 只为缩小体积, 实测不影响速度。panic 必须保持默认的 unwind:
+# 采集端靠 catch_unwind 把单个来源的崩溃限制在该来源内。
+[profile.release]
+lto = "thin"
+codegen-units = 1
+strip = true

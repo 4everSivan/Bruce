@@ -1534,3 +1534,59 @@ fn request_log_replay_persists_claude_provider_id_end_to_end() {
     }
     std::fs::remove_dir_all(&home).ok();
 }
+
+/// C043 / C314: 一个来源的解析代码 panic 时只降级该来源, 其余来源照常返回。
+/// 依赖发布配置保持 panic = unwind, 故发布构建也应能通过:
+/// `cargo test --release -p collector-application panicking_source`。
+#[test]
+fn panicking_source_only_degrades_itself() {
+    use crate::{LocalSourceJob, RunContext, RuntimeLimits};
+    use collector_domain::CollectionWindow;
+    use collector_local::SourceScan;
+
+    let home = history_test_home("panicking-source");
+    let request = history_request(&home, &home.join("usage-history.sqlite"));
+    let window = CollectionWindow::from_context(&request.context).unwrap();
+    let http = empty_http();
+    let limits = RuntimeLimits {
+        local_workers: 2,
+        ..RuntimeLimits::default()
+    };
+    let context = RunContext::new(&request, window.clone(), &http, limits).unwrap();
+    let healthy = |source_id| LocalSourceJob {
+        source_id,
+        scan: Box::new(|| {
+            let mut scan = SourceScan::empty(&window);
+            scan.found = true;
+            Ok(scan)
+        }),
+    };
+    let jobs = vec![
+        healthy("kimi-work"),
+        LocalSourceJob {
+            source_id: "codex",
+            scan: Box::new(|| panic!("simulated parser failure")),
+        },
+        healthy("grok"),
+        healthy("pi"),
+    ];
+
+    let results = crate::run_local_sources(&context, jobs).unwrap();
+
+    let summary = results
+        .iter()
+        .map(|(scan, metric, warning)| {
+            let code = warning.as_ref().map(|warning| warning.code.as_str());
+            (metric.source_id.as_str(), scan.found, code)
+        })
+        .collect::<Vec<_>>();
+    assert_eq!(
+        summary,
+        [
+            ("kimi-work", true, None),
+            ("codex", false, Some("COLLECTOR_WORKER_PANICKED")),
+            ("grok", true, None),
+            ("pi", true, None),
+        ]
+    );
+}

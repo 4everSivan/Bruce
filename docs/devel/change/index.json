@@ -425,7 +425,7 @@
       "topic": "FirstLaunchWelcome"
     },
     "C314": {
-      "status": "draft",
+      "status": "in_progress",
       "title": "发布产物剥离本地符号并归档 dSYM，Collector 启用 LTO 发布配置",
       "version": "0.22.0",
       "branch": "chore/C314-release-binary-size",

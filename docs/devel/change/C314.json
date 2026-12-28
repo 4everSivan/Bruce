@@ -5,7 +5,7 @@
   "version": "0.22.0",
   "created": "2026-12-28",
   "type": "Enhancement",
-  "status": "draft",
+  "status": "in_progress",
   "branch": "chore/C314-release-binary-size",
   "is_hotfix": false,
   "handoff": {},
@@ -30,22 +30,34 @@
   "changes": [
     {
       "scope": "App 可执行文件",
-      "before": "build-test-app.sh:84 与 build-release-app.sh:124 使用 strip -S",
-      "after": "改用 strip -x，剥离前生成并归档 dSYM",
-      "impact": "崩溃堆栈须借助 dSYM 还原"
+      "before": "build-test-app.sh 与 build-release-app.sh 使用 strip -S，每个架构仍留约 17.7 MB 符号表",
+      "after": "两个脚本共用 Bruce_archive_symbols_and_strip：先生成 dSYM，再 strip -x，并逐架构核对 UUID，不一致即打包失败；dSYM 存于 local/dist，不进安装包、不作为 Release 附件",
+      "impact": "崩溃堆栈须借助同一次构建的 dSYM 还原；CI 构建工件约增大 109 MB（压缩前）"
     },
     {
       "scope": "Collector",
       "before": "无 [profile.release]，通用二进制 20,567,232 字节",
-      "after": "LTO thin、codegen-units=1 并剥离本地符号；实测 arm64 由 9.96 MB 降至 7.9 MB",
-      "impact": "构建时间增加"
+      "after": "thin LTO、codegen-units=1 并剥离符号，panic 保持 unwind",
+      "impact": "发布构建时间增加；共享策略静态库使用同一配置"
+    },
+    {
+      "scope": "打包冒烟脚本",
+      "before": "collector-release-smoke.sh 用到 sqlite3 但未在开头检查",
+      "after": "缺少 sqlite3 时在开头报错",
+      "impact": "仅脚本"
+    },
+    {
+      "scope": "崩溃隔离用例",
+      "before": "没有用例验证单个来源 panic 时其余来源照常返回",
+      "after": "新增 panicking_source_only_degrades_itself，可用发布配置运行",
+      "impact": "仅测试"
     }
   ],
   "design": {
     "modified": true,
     "rule_diff": {
       "before": "§3.3 未规定符号剥离方式与 dSYM 归档",
-      "after": "§3.3 补充：发布产物剥离本地符号，同时归档对应 dSYM；Collector 发布配置保持 panic = unwind"
+      "after": "§3.3 补充：发布产物先归档 dSYM 再剥离本地符号，dSYM 不对外发布；Collector 发布配置保持 panic = unwind"
     }
   },
   "verification": {
@@ -105,5 +117,6 @@
     "version": "1.11.0",
     "ran_at": "",
     "exit_code": null
-  }
+  },
+  "owner": "claude-opus"
 }
