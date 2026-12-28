@@ -15,20 +15,18 @@
       "checks": "3fb5cb59b9d33367544638a343dd2f63719919df2d3af32a32f7b21df9c8f9a9",
       "head": "f36125ec31407f2823844666ed03ec76363e265b"
     },
-    "next_action": "方案 D（模型份额堆叠条 + 纯文字类型行 + 双向悬停高亮）已实现并通过全量验证与打包（实现提交 f36125ec），在 C309 分支等待用户决定合入本地 main 或验收（当前按用户此前指示保持未验收）",
+    "next_action": "方案 D（模型份额堆叠条 + 纯文字类型行 + 双向悬停高亮）已合入本地 main (74c611f5)，卡片按用户此前指示继续保持未验收（in_progress）",
     "blockers": [],
     "unverified": [
-      "本轮方案 D 尚未合入本地 main、未安装到 /Applications/Bruce.app 真机实测悬停高亮手感（已用真实 SwiftUI 离屏渲染核对版式与固定高度并通过全量测试）"
+      "卡片未经人工验收（按用户指示暂不验收）；未在用户正在运行的 Bruce.app 设置窗口中目视确认方案 D 模型份额顶条与悬停联动效果"
     ],
-    "ruled_out": [
-      "仅用无文字色块作 Token 类型图例 — 用户实测与 DeepSeek 模型绿条混淆，已改为模型份额条 + 中文纯文字类型行"
-    ],
+    "ruled_out": [],
     "pending_decisions": [
-      "是否将方案 D 合入本地 main（不验收卡片）；是否打包安装预览供真机查看；用户何时进行人工验收"
+      "用户何时进行人工验收（verified）"
     ],
     "checkpoint": {
       "branch": "refactor/C309-agent-master-detail",
-      "head": "f36125ec31407f2823844666ed03ec76363e265b",
+      "head": "bbedf7717506fec46fd04a0d3a70cd2c4b4edac7",
       "snapshot": "fdc3e8b0aa7a925484dba3fbf8bec5486d0e843a71487e80522f7bcce2c3f6b7"
     },
     "retired_run_ids": [
