@@ -1,6 +1,6 @@
 //! C317: 输入没有变化时直接取回上一轮的聚合结果, 有变化或结果不确定时重新聚合。
 
-use super::tests_cache::{temp_root, window};
+use super::tests_cache::{day_totals, fresh_claude, temp_root, window};
 use super::tests_dsh::zstd_raw_frame;
 use super::{
     scan_claude_cached, scan_codex_cached_with_cancellation, scan_dsh_cached,
@@ -93,10 +93,13 @@ impl Claude {
         self.scan_in(&window(), requests)
     }
 
-    fn uncached(&self) -> SourceScan {
-        super::scan_claude(&self.root, &window())
+    fn scan_afresh(&self) -> SourceScan {
+        fresh_claude(&self.root, &window())
     }
 }
+
+/// `(名称, 变化后的逐日用量, 变化)`
+type Change<'a> = (&'a str, [u64; 4], &'a dyn Fn());
 
 #[test]
 fn every_kind_of_change_replaces_the_snapshot() {
@@ -107,31 +110,36 @@ fn every_kind_of_change_replaces_the_snapshot() {
         claude.scan(requests)
     })];
 
-    let changes: [(&str, &dyn Fn()); 5] = [
-        ("追加", &|| {
+    let changes: [Change<'_>; 5] = [
+        ("追加", [60, 3, 0, 0], &|| {
             let body = claude_line("m1", 1, 10) + &claude_line("m3", 3, 30);
             fs::write(&first, body).unwrap();
         }),
-        ("同长度改写", &|| {
+        ("同长度改写", [61, 3, 0, 0], &|| {
             let body = claude_line("m1", 1, 11) + &claude_line("m3", 3, 30);
             fs::write(&first, body).unwrap();
         }),
-        ("新增文件", &|| {
+        ("新增文件", [101, 4, 0, 0], &|| {
             claude.write("c.jsonl", &claude_line("m4", 4, 40));
         }),
-        ("改名", &|| {
+        ("改名", [101, 4, 0, 0], &|| {
             let renamed = first.with_file_name("z.jsonl");
             fs::rename(&first, renamed).unwrap();
         }),
-        ("删除", &|| {
+        ("删除", [81, 3, 0, 0], &|| {
             fs::remove_file(first.with_file_name("b.jsonl")).unwrap();
         }),
     ];
-    for (name, change) in changes {
+    for (name, expected, change) in changes {
         change();
         let stale = seen.last().unwrap().clone();
         let scan = claude.scan(RequestDemand::Since(&stale));
-        assert_eq!(scan.contribution, claude.uncached().contribution, "{name}");
+        assert_eq!(day_totals(&scan), [("2026-07-28", expected)], "{name}");
+        assert_eq!(
+            scan.contribution,
+            claude.scan_afresh().contribution,
+            "{name}"
+        );
         assert_eq!(scan.requests.base, None, "{name}: 须给出全部行");
         let revision =
             assert_unchanged_source_reuses_its_snapshot(|requests| claude.scan(requests));
@@ -165,7 +173,7 @@ fn snapshot_follows_the_collection_window() {
         assert!(scan.requests.base.is_none(), "窗口变化后须重新聚合");
         assert_eq!(
             scan.contribution,
-            super::scan_claude(&claude.root, &changed).contribution
+            fresh_claude(&claude.root, &changed).contribution
         );
     }
 }
@@ -190,7 +198,7 @@ fn incomplete_scan_is_never_remembered() {
     }
     fs::set_permissions(&locked, fs::Permissions::from_mode(0o600)).unwrap();
     let recovered = claude.scan(RequestDemand::Skip);
-    assert_eq!(recovered.contribution, claude.uncached().contribution);
+    assert_eq!(recovered.contribution, claude.scan_afresh().contribution);
     assert!(recovered.requests.revision.is_some());
 }
 
@@ -208,7 +216,7 @@ fn damaged_snapshot_falls_back_to_file_entries() {
         );
         assert_eq!(changed, 1);
         let scan = claude.scan(RequestDemand::Since(&revision));
-        assert_eq!(scan.contribution, claude.uncached().contribution);
+        assert_eq!(scan.contribution, claude.scan_afresh().contribution);
         assert_eq!(scan.requests.rows.len(), 1);
         assert_eq!(
             (scan.stats.cache_hits, scan.stats.json_lines_parsed),
@@ -227,7 +235,7 @@ fn unusable_store_still_yields_complete_results() {
     claude.cache = blocker;
     for _ in 0..2 {
         let scan = claude.scan(RequestDemand::All);
-        assert_eq!(scan.contribution, claude.uncached().contribution);
+        assert_eq!(scan.contribution, claude.scan_afresh().contribution);
         assert_eq!(scan.requests.rows.len(), 1);
     }
 }

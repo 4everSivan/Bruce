@@ -1104,8 +1104,6 @@ fn parse_codex_file(
         },
         stats,
         &[b"\"token_count\""],
-        #[cfg(test)]
-        &mut None,
     )?;
     Ok(CodexParse {
         observations,

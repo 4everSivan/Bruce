@@ -1,13 +1,12 @@
 use super::{
-    scan_claude, scan_claude_cached, scan_codebuddy, scan_codebuddy_cached, scan_grok,
-    scan_grok_cached, scan_jsonl_tree_with_line_probe, scan_kimi_tree, scan_kimi_tree_cached,
-    scan_kimi_tree_with_cancellation, scan_opencode, scan_opencode_cached, scan_pi, scan_pi_cached,
-    scan_zcode, scan_zcode_cached,
+    scan_claude_cached, scan_codebuddy, scan_codebuddy_cached, scan_grok_cached,
+    scan_kimi_tree_cached, scan_opencode_cached, scan_pi_cached, scan_zcode_cached, SourceScan,
+    SourceScanError,
 };
-use crate::jsonl_cache::CachedFilePayload;
+use crate::jsonl_cache::{scan_jsonl_file_from_offset_with_truncated, CachedFilePayload};
 use crate::scan_store::ScanStore;
-use crate::{RequestDemand, ScanCache};
-use collector_domain::CollectionWindow;
+use crate::{RequestDemand, ScanCache, ScanStats};
+use collector_domain::{CollectionWindow, TokenBucket};
 use collector_runtime::{CancellationToken, RuntimeError};
 use serde_json::{json, Map, Value};
 use std::fs;
@@ -37,6 +36,49 @@ pub(super) fn temp_root(label: &str) -> PathBuf {
     root
 }
 
+/// 参照结果: 用一份全新的缓存从头扫描发布入口, 与增量或取回的结果比较。
+fn from_scratch(scan: impl FnOnce(&Path) -> Result<SourceScan, SourceScanError>) -> SourceScan {
+    let cache = temp_root("reference-cache");
+    let result = scan(&cache).unwrap();
+    fs::remove_dir_all(cache).ok();
+    result
+}
+
+/// 逐日用量 `(日期, [输入, 输出, 缓存读, 缓存写])`: 与手算的期望值比较, 不依赖另一次扫描。
+pub(super) fn day_totals(scan: &SourceScan) -> Vec<(&str, [u64; 4])> {
+    let days = scan.contribution.by_day.iter();
+    days.map(|(day, bucket)| {
+        let TokenBucket {
+            input,
+            output,
+            cache_read,
+            cache_creation,
+            ..
+        } = bucket;
+        (
+            day.as_str(),
+            [*input, *output, *cache_read, *cache_creation],
+        )
+    })
+    .collect()
+}
+
+pub(super) fn fresh_claude(root: &Path, window: &CollectionWindow) -> SourceScan {
+    from_scratch(|cache| scan_claude_cached(root, window, cache, &CancellationToken::new()))
+}
+
+fn fresh_kimi_tree(root: &Path, window: &CollectionWindow) -> SourceScan {
+    from_scratch(|cache| scan_kimi_tree_cached(root, window, cache, &CancellationToken::new()))
+}
+
+fn fresh_opencode(root: &Path, window: &CollectionWindow) -> SourceScan {
+    from_scratch(|cache| scan_opencode_cached(root, window, cache, &CancellationToken::new()))
+}
+
+fn fresh_zcode(root: &Path, window: &CollectionWindow) -> SourceScan {
+    from_scratch(|cache| scan_zcode_cached(root, window, cache, &CancellationToken::new()))
+}
+
 #[test]
 fn cancellation_returns_typed_runtime_error_before_first_directory() {
     let root = temp_root("cancel-before-directory");
@@ -51,12 +93,14 @@ fn cancellation_returns_typed_runtime_error_before_first_directory() {
     let cancellation = CancellationToken::new();
     cancellation.cancel();
 
-    let result = scan_kimi_tree_with_cancellation(&root, &window(), &cancellation);
+    let cache_root = root.join("cache");
+    let result = scan_kimi_tree_cached(&root, &window(), &cache_root, &cancellation);
 
     assert!(matches!(
         result,
         Err(super::SourceScanError::Runtime(RuntimeError::Cancelled))
     ));
+    assert!(ScanStore::rows_for_tests(&cache_root).is_empty());
     fs::remove_dir_all(root).ok();
 }
 
@@ -73,17 +117,18 @@ fn cancellation_discards_mid_file_partial_result() {
     let cancellation = CancellationToken::new();
     let mut probes = 0;
 
-    let result = scan_jsonl_tree_with_line_probe(
-        &root,
-        window().cutoff_ts,
+    let result = scan_jsonl_file_from_offset_with_truncated(
+        &session,
+        0,
         &cancellation,
-        |_, _, line, stats| {
+        &mut ScanStats::default(),
+        &[],
+        &mut |_, line, stats| {
             let _ = super::parse_json_line(line, stats);
-        },
-        || {
             probes += 1;
             cancellation.cancel();
         },
+        &mut |_| {},
     );
 
     assert_eq!(
@@ -120,17 +165,22 @@ fn grok_later_root_io_error_preserves_earlier_root_contribution() {
         .unwrap(),
     )
     .unwrap();
-    let scan = scan_grok(&[valid, unreadable], &grok_window);
-
-    assert!(scan.found, "earlier readable root must remain published");
-    assert_eq!(scan.stats.io_errors, 1, "later root error must be counted");
-    assert_eq!(
-        scan.contribution
-            .by_day
-            .get(&grok_window.today)
-            .map(|bucket| bucket.total),
-        Some(2)
-    );
+    let roots = [valid, unreadable];
+    let cache_root = root.join("cache");
+    for round in ["cold", "warm"] {
+        let scan =
+            scan_grok_cached(&roots, &grok_window, &cache_root, &CancellationToken::new()).unwrap();
+        assert!(scan.found, "earlier readable root must remain published");
+        assert_eq!(scan.stats.io_errors, 1, "later root error must be counted");
+        assert_eq!(
+            scan.contribution
+                .by_day
+                .get(&grok_window.today)
+                .map(|bucket| bucket.total),
+            Some(2),
+            "{round}"
+        );
+    }
     fs::remove_dir_all(root).ok();
 }
 
@@ -164,7 +214,6 @@ fn cached_additive_jsonl_sources_match_cold_and_warm_results() {
         .join("\n"),
     )
     .unwrap();
-    let expected_kimi = scan_kimi_tree(&kimi_root, &window());
     let cold_kimi = scan_kimi_tree_cached(
         &kimi_root,
         &window(),
@@ -179,8 +228,8 @@ fn cached_additive_jsonl_sources_match_cold_and_warm_results() {
         &CancellationToken::new(),
     )
     .unwrap();
-    assert_eq!(cold_kimi.contribution, expected_kimi.contribution);
-    assert_eq!(warm_kimi.contribution, expected_kimi.contribution);
+    assert_eq!(day_totals(&cold_kimi), [("2026-07-28", [13, 3, 4, 0])]);
+    assert_eq!(warm_kimi.contribution, cold_kimi.contribution);
     assert!(warm_kimi.stats.cache_hits > 0);
     assert_eq!(warm_kimi.stats.json_lines_parsed, 0);
 
@@ -204,13 +253,12 @@ fn cached_additive_jsonl_sources_match_cold_and_warm_results() {
         .join("\n"),
     )
     .unwrap();
-    let expected_pi = scan_pi(&pi_root, &window());
     let cold_pi =
         scan_pi_cached(&pi_root, &window(), &cache_root, &CancellationToken::new()).unwrap();
     let warm_pi =
         scan_pi_cached(&pi_root, &window(), &cache_root, &CancellationToken::new()).unwrap();
-    assert_eq!(cold_pi.contribution, expected_pi.contribution);
-    assert_eq!(warm_pi.contribution, expected_pi.contribution);
+    assert_eq!(day_totals(&cold_pi), [("2026-07-28", [7, 7, 1, 0])]);
+    assert_eq!(warm_pi.contribution, cold_pi.contribution);
     assert!(warm_pi.stats.cache_hits > 0);
     assert_eq!(warm_pi.stats.json_lines_parsed, 0);
 
@@ -237,7 +285,6 @@ fn cached_additive_jsonl_sources_match_cold_and_warm_results() {
         .unwrap(),
     )
     .unwrap();
-    let expected_grok = scan_grok(std::slice::from_ref(&grok_root), &grok_window);
     let cold_grok = scan_grok_cached(
         std::slice::from_ref(&grok_root),
         &grok_window,
@@ -252,8 +299,9 @@ fn cached_additive_jsonl_sources_match_cold_and_warm_results() {
         &CancellationToken::new(),
     )
     .unwrap();
-    assert_eq!(cold_grok.contribution, expected_grok.contribution);
-    assert_eq!(warm_grok.contribution, expected_grok.contribution);
+    let grok_today = grok_window.today.as_str();
+    assert_eq!(day_totals(&cold_grok), [(grok_today, [2, 3, 0, 0])]);
+    assert_eq!(warm_grok.contribution, cold_grok.contribution);
     assert!(warm_grok.stats.cache_hits > 0);
     assert_eq!(warm_grok.stats.json_lines_parsed, 0);
     let mut grok_file = fs::OpenOptions::new()
@@ -275,7 +323,14 @@ fn cached_additive_jsonl_sources_match_cold_and_warm_results() {
         &CancellationToken::new(),
     )
     .unwrap();
-    let expected_appended_grok = scan_grok(&[root.join("grok/project/session")], &grok_window);
+    let expected_appended_grok = from_scratch(|cache| {
+        let roots = std::slice::from_ref(&grok_root);
+        scan_grok_cached(roots, &grok_window, cache, &CancellationToken::new())
+    });
+    assert_eq!(
+        day_totals(&expected_appended_grok),
+        [(grok_today, [2, 7, 0, 0])]
+    );
     assert_eq!(
         appended_grok.contribution,
         expected_appended_grok.contribution
@@ -323,7 +378,6 @@ fn cached_claude_and_codebuddy_preserve_cross_file_deduplication() {
     )
     .unwrap();
     fs::write(claude_b.join("two.jsonl"), claude_line("message-1", 20, 5)).unwrap();
-    let expected_claude = scan_claude(&claude_root, &window());
     let cold_claude = scan_claude_cached(
         &claude_root,
         &window(),
@@ -338,8 +392,8 @@ fn cached_claude_and_codebuddy_preserve_cross_file_deduplication() {
         &CancellationToken::new(),
     )
     .unwrap();
-    assert_eq!(cold_claude.contribution, expected_claude.contribution);
-    assert_eq!(warm_claude.contribution, expected_claude.contribution);
+    assert_eq!(day_totals(&cold_claude), [("2026-07-28", [23, 6, 8, 0])]);
+    assert_eq!(warm_claude.contribution, cold_claude.contribution);
     assert!(warm_claude.stats.cache_hits >= 2);
     assert_eq!(warm_claude.stats.json_lines_parsed, 0);
     let mut claude_file = fs::OpenOptions::new()
@@ -356,7 +410,11 @@ fn cached_claude_and_codebuddy_preserve_cross_file_deduplication() {
         &CancellationToken::new(),
     )
     .unwrap();
-    let expected_appended_claude = scan_claude(&claude_root, &window());
+    let expected_appended_claude = fresh_claude(&claude_root, &window());
+    assert_eq!(
+        day_totals(&expected_appended_claude),
+        [("2026-07-28", [33, 7, 8, 0])]
+    );
     assert_eq!(
         appended_claude.contribution,
         expected_appended_claude.contribution
@@ -473,7 +531,11 @@ fn cached_jsonl_handles_append_rewrite_delete_and_corruption() {
         &CancellationToken::new(),
     )
     .unwrap();
-    let expected_appended = scan_kimi_tree(&source_root, &window());
+    let expected_appended = fresh_kimi_tree(&source_root, &window());
+    assert_eq!(
+        day_totals(&expected_appended),
+        [("2026-07-28", [7, 2, 0, 0])]
+    );
     assert_eq!(appended.contribution, expected_appended.contribution);
     assert_eq!(appended.stats.cache_appends, 1);
     assert_eq!(appended.stats.lines_seen, 1);
@@ -486,7 +548,11 @@ fn cached_jsonl_handles_append_rewrite_delete_and_corruption() {
         &CancellationToken::new(),
     )
     .unwrap();
-    let expected_rewritten = scan_kimi_tree(&source_root, &window());
+    let expected_rewritten = fresh_kimi_tree(&source_root, &window());
+    assert_eq!(
+        day_totals(&expected_rewritten),
+        [("2026-07-28", [9, 1, 0, 0])]
+    );
     assert_eq!(rewritten.contribution, expected_rewritten.contribution);
     assert!(rewritten.stats.cache_invalidations > 0);
     assert_eq!(rewritten.stats.cache_rebuilds, 1);
@@ -575,7 +641,8 @@ fn opencode_sqlite_cache_reuses_unchanged_and_reads_append() {
 
     let appended =
         scan_opencode_cached(&db_path, &window(), &cache_root, &CancellationToken::new()).unwrap();
-    let expected = scan_opencode(&db_path, &window());
+    let expected = fresh_opencode(&db_path, &window());
+    assert_eq!(day_totals(&expected), [("2026-07-28", [18, 4, 0, 0])]);
     assert_eq!(appended.contribution, expected.contribution);
     assert!(
         appended.stats.cache_appends > 0,
@@ -599,7 +666,8 @@ fn opencode_sqlite_cache_reuses_unchanged_and_reads_append() {
 
     let rewritten =
         scan_opencode_cached(&db_path, &window(), &cache_root, &CancellationToken::new()).unwrap();
-    let expected = scan_opencode(&db_path, &window());
+    let expected = fresh_opencode(&db_path, &window());
+    assert_eq!(day_totals(&expected), [("2026-07-28", [19, 2, 0, 0])]);
     assert_eq!(rewritten.contribution, expected.contribution);
     assert!(
         rewritten.stats.cache_rebuilds > 0,
@@ -670,7 +738,8 @@ fn zcode_sqlite_cache_window_mismatch_rebuilds_instead_of_empty_append() {
 
     let mismatched =
         scan_zcode_cached(&db_path, &window(), &cache_root, &CancellationToken::new()).unwrap();
-    let expected = scan_zcode(&db_path, &window());
+    let expected = fresh_zcode(&db_path, &window());
+    assert_eq!(day_totals(&expected), [("2026-07-28", [18, 6, 0, 0])]);
     assert_eq!(
         mismatched.contribution, expected.contribution,
         "窗口身份错位必须回退全量重建, 不得以空 base 增量合并"
@@ -693,7 +762,11 @@ fn zcode_sqlite_cache_window_mismatch_rebuilds_instead_of_empty_append() {
         &CancellationToken::new(),
     )
     .unwrap();
-    let expected_long = scan_zcode(&db_path, &long_window);
+    let expected_long = fresh_zcode(&db_path, &long_window);
+    assert_eq!(
+        day_totals(&expected_long),
+        [("2026-07-25", [5, 3, 0, 0]), ("2026-07-28", [31, 9, 0, 0])]
+    );
     assert_eq!(
         reverse.contribution, expected_long.contribution,
         "反方向窗口错位同样必须回退全量重建, 不得按错误日期合并"
@@ -782,7 +855,11 @@ fn zcode_sqlite_cache_aggregation_version_mismatch_rebuilds_detail() {
 
     let upgraded =
         scan_zcode_cached(&db_path, &window(), &cache_root, &CancellationToken::new()).unwrap();
-    let expected = scan_zcode(&db_path, &window());
+    let expected = fresh_zcode(&db_path, &window());
+    assert_eq!(
+        day_totals(&expected),
+        [("2026-07-26", [5, 3, 0, 0]), ("2026-07-28", [18, 6, 0, 0])]
+    );
     assert_eq!(
         upgraded.contribution, expected.contribution,
         "聚合版本失配必须回退全量重建, 不得以缺明细的 v2 base 增量合并"
@@ -857,7 +934,8 @@ fn zcode_sqlite_cache_reuses_unchanged_and_reads_append() {
 
     let appended =
         scan_zcode_cached(&db_path, &window(), &cache_root, &CancellationToken::new()).unwrap();
-    let expected = scan_zcode(&db_path, &window());
+    let expected = fresh_zcode(&db_path, &window());
+    assert_eq!(day_totals(&expected), [("2026-07-28", [18, 6, 0, 0])]);
     assert_eq!(appended.contribution, expected.contribution);
     assert!(
         appended.stats.cache_appends > 0,
@@ -873,7 +951,8 @@ fn zcode_sqlite_cache_reuses_unchanged_and_reads_append() {
 
     let rewritten =
         scan_zcode_cached(&db_path, &window(), &cache_root, &CancellationToken::new()).unwrap();
-    let expected = scan_zcode(&db_path, &window());
+    let expected = fresh_zcode(&db_path, &window());
+    assert_eq!(day_totals(&expected), [("2026-07-28", [19, 3, 0, 0])]);
     assert_eq!(rewritten.contribution, expected.contribution);
     assert!(
         rewritten.stats.cache_rebuilds > 0,
@@ -953,7 +1032,12 @@ fn zcode_reads_all_rows_without_cap() {
     connection.execute("COMMIT", []).unwrap();
     drop(connection);
 
-    let scan = scan_zcode(&db_path, &window());
+    let cache_root = root.join("cache");
+    let token = CancellationToken::new();
+    let scan = scan_zcode_cached(&db_path, &window(), &cache_root, &token).unwrap();
+    let warm = scan_zcode_cached(&db_path, &window(), &cache_root, &token).unwrap();
+    assert_eq!(warm.contribution, scan.contribution);
+    assert_eq!((warm.stats.cache_hits, warm.stats.sqlite_rows_read), (1, 0));
     assert!(scan.diagnostic.is_none(), "扫描不应报错");
     assert!(scan.found, "应识别到数据");
     assert_eq!(
@@ -1022,7 +1106,12 @@ fn opencode_reads_all_messages_without_cap() {
     connection.execute("COMMIT", []).unwrap();
     drop(connection);
 
-    let scan = scan_opencode(&db_path, &window());
+    let cache_root = root.join("cache");
+    let token = CancellationToken::new();
+    let scan = scan_opencode_cached(&db_path, &window(), &cache_root, &token).unwrap();
+    let warm = scan_opencode_cached(&db_path, &window(), &cache_root, &token).unwrap();
+    assert_eq!(warm.contribution, scan.contribution);
+    assert_eq!((warm.stats.cache_hits, warm.stats.sqlite_rows_read), (1, 0));
     assert!(scan.diagnostic.is_none(), "扫描不应报错");
     assert_eq!(
         scan.stats.sqlite_rows_read, 30_010,
@@ -1059,7 +1148,7 @@ fn window_at(now: &str, days: u32) -> CollectionWindow {
 }
 
 /// C116: JSONL 缓存条目与窗口无关 —— 跨日 (today 变化) 与改窗口长度都直接命中缓存,
-/// 不再整树重新解析; 聚合结果与不走缓存的参照实现逐字段一致。
+/// 不再整树重新解析; 聚合结果与从头扫描逐字段一致。
 #[test]
 fn jsonl_caches_survive_day_rollover_and_window_length_changes() {
     let root = temp_root("c116-rollover");
@@ -1107,14 +1196,26 @@ fn jsonl_caches_survive_day_rollover_and_window_length_changes() {
         let window = window_at(now, days);
         let claude = scan_claude_cached(&claude_dir, &window, &cache_root, &token).unwrap();
         let kimi = super::scan_kimi_cli_cached(&kimi_dir, &window, &cache_root, &token).unwrap();
+        let expected_claude = fresh_claude(&claude_dir, &window);
+        let expected_kimi = fresh_kimi_tree(&kimi_dir, &window);
         assert_eq!(
-            claude.contribution,
-            scan_claude(&claude_dir, &window).contribution,
+            day_totals(&expected_claude),
+            [("2026-07-27", [10, 2, 5, 0]), ("2026-07-28", [20, 2, 5, 0])]
+        );
+        assert_eq!(
+            day_totals(&expected_kimi),
+            [("2026-07-27", [3, 1, 0, 0]), ("2026-07-28", [4, 1, 0, 0])]
+        );
+        for scan in [&expected_claude, &expected_kimi] {
+            let today = scan.contribution.models_today.len();
+            assert_eq!(today, usize::from(cold), "只有 7/28 当天有今日模型");
+        }
+        assert_eq!(
+            claude.contribution, expected_claude.contribution,
             "{now}/{days}"
         );
         assert_eq!(
-            kimi.contribution,
-            scan_kimi_tree(&kimi_dir, &window).contribution,
+            kimi.contribution, expected_kimi.contribution,
             "{now}/{days}"
         );
         for (label, stats) in [("claude", &claude.stats), ("kimi-cli", &kimi.stats)] {
@@ -1173,7 +1274,8 @@ fn jsonl_cache_entries_left_empty_or_truncated_are_rebuilt() {
         });
         fs::write(source_root.join(name), format!("{line}\n")).unwrap();
     }
-    let expected = scan_kimi_tree(&source_root, &window());
+    let expected = fresh_kimi_tree(&source_root, &window());
+    assert_eq!(day_totals(&expected), [("2026-07-28", [8, 2, 0, 0])]);
     let scan = || {
         scan_kimi_tree_cached(
             &source_root,
@@ -1230,10 +1332,9 @@ fn jsonl_cache_entries_left_empty_or_truncated_are_rebuilt() {
     fs::remove_file(source_root.join("a.jsonl")).unwrap();
     let deleted = scan();
     assert_eq!(deleted.stats.cache_deletions, 1);
-    assert_eq!(
-        deleted.contribution,
-        scan_kimi_tree(&source_root, &window()).contribution
-    );
+    let expected = fresh_kimi_tree(&source_root, &window());
+    assert_eq!(day_totals(&expected), [("2026-07-28", [5, 1, 0, 0])]);
+    assert_eq!(deleted.contribution, expected.contribution);
     assert_cache_files_private_without_temporaries(&cache_root);
     fs::remove_dir_all(root).ok();
 }
@@ -1312,7 +1413,8 @@ fn sqlite_cache_entry_left_empty_or_truncated_is_rebuilt() {
             .unwrap();
     }
     drop(connection);
-    let expected = scan_opencode(&db_path, &window());
+    let expected = fresh_opencode(&db_path, &window());
+    assert_eq!(day_totals(&expected), [("2026-07-28", [18, 4, 0, 0])]);
     let scan = || {
         scan_opencode_cached(&db_path, &window(), &cache_root, &CancellationToken::new()).unwrap()
     };
@@ -1393,15 +1495,68 @@ fn write_claude_dedupe_order_fixture(claude_root: &Path) {
     }
 }
 
+/// C312 夹具: 全部重复都在同一个文件内, 最后写入者只由行序决定, 与目录遍历顺序无关。
+fn write_single_file_dedupe_order_fixture(root: &Path) {
+    let models = ["claude-opus-5-5", "claude-sonnet-5-5", "claude-haiku-5-5"];
+    let line = |id: Option<String>, hour: u64, model: u64, input: u64, output: u64| {
+        let mut message = json!({
+            "model": models[model as usize % 3],
+            "usage": {"input_tokens": input, "output_tokens": output}
+        });
+        if let Some(id) = id {
+            message["id"] = json!(id);
+        }
+        let timestamp = format!("2026-07-28T0{hour}:00:00Z");
+        json!({"type": "assistant", "timestamp": timestamp, "message": message}).to_string() + "\n"
+    };
+    let mut body = line(None, 3, 2, 5, 1);
+    for pass in 0..3 {
+        for message in (pass..12).step_by(2) {
+            let id = Some(format!("msg-{message}"));
+            body += &line(id, pass, message + pass, message * 3 + pass, 20 - message);
+        }
+    }
+    let project = root.join("alpha");
+    fs::create_dir_all(&project).unwrap();
+    fs::write(project.join("session.jsonl"), body).unwrap();
+}
+
 /// C176 回归: 去重键改为 128 位、逐文件流式聚合后, 跨文件去重与模型 / 项目首见顺序
-/// 与参照实现 (完整 64 位十六进制键、全部载入后聚合) 逐字段一致, 冷热两轮皆然。
+/// 冷热两轮逐字段一致, 期望值取自已删除的参照实现 (完整 64 位十六进制键、全部载入后聚合)。
 #[test]
 fn compact_dedupe_keys_and_streaming_keep_claude_aggregation_order() {
     let root = temp_root("jsonl-dedupe-order");
     let claude_root = root.join("claude");
     let cache_root = root.join("cache");
     write_claude_dedupe_order_fixture(&claude_root);
-    let expected = scan_claude(&claude_root, &window());
+    let expected = fresh_claude(&claude_root, &window());
+    let solo_root = root.join("solo");
+    write_single_file_dedupe_order_fixture(&solo_root);
+    let solo = fresh_claude(&solo_root, &window());
+    let models = solo.contribution.models_today.iter();
+    let models: Vec<_> = models
+        .map(|delta| {
+            (
+                delta.model.as_str(),
+                delta.bucket.input,
+                delta.bucket.output,
+            )
+        })
+        .collect();
+    assert_eq!(
+        models,
+        [
+            ("claude-opus-5-5", 96, 70),
+            ("claude-sonnet-5-5", 72, 58),
+            ("claude-haiku-5-5", 51, 47),
+        ],
+        "按去重键序聚合, 不是按出现顺序"
+    );
+    assert_eq!(solo.contribution.hours[8..12], [20, 198, 170, 6]);
+    assert_eq!(
+        day_totals(&expected),
+        [("2026-07-28", [2465, 829, 8000, 560])]
+    );
     assert!(
         expected.contribution.models_today.len() >= 3,
         "夹具应覆盖多个模型, 才能检出顺序差异"
@@ -1477,7 +1632,7 @@ fn entries_from_another_version_rebuild_once_without_counting_corruption() {
     assert_eq!(upgraded.stats.cache_rebuilds, 9);
     assert_eq!(
         upgraded.contribution,
-        scan_claude(&claude_root, &window()).contribution
+        fresh_claude(&claude_root, &window()).contribution
     );
     let warm = scan_claude_cached(&claude_root, &window(), &cache_root, &token).unwrap();
     assert_eq!(warm.stats.cache_hits, 9);

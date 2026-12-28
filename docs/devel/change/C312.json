@@ -5,7 +5,7 @@
   "version": "0.22.0",
   "created": "2026-12-28",
   "type": "Refactor",
-  "status": "draft",
+  "status": "in_progress",
   "branch": "refactor/C312-scanner-tests-on-shipped-path",
   "is_hotfix": false,
   "handoff": {},
@@ -25,13 +25,14 @@
   "not_doing": [
     "不改变任何生产扫描逻辑",
     "不减少现有断言",
-    "不改缓存格式（C317）"
+    "不改缓存格式（C317）",
+    "不迁移 CodeBuddy（由另一会话处理）、Codex 与 dsh 的测试入口"
   ],
   "changes": [
     {
       "scope": "测试入口",
       "before": "32 处调用走旧扫描器：claude 10、grok 4、pi 1、kimi_tree 7、opencode 4、zcode 6",
-      "after": "改为调用发布路径 scan_*_cached，并对同一样例各跑一次冷缓存与一次热缓存",
+      "after": "改为调用发布路径 scan_*_cached；期望值写成固定数值（先用旧扫描器核对过再删除旧扫描器），冷扫与命中缓存各跑一次，增量结果与全新缓存的从头扫描比较",
       "impact": "仅测试代码"
     },
     {
@@ -39,10 +40,20 @@
       "before": "scan_claude / scan_grok / scan_pi / scan_kimi_tree / scan_opencode / scan_zcode 仅在测试编译",
       "after": "迁移完成后删除",
       "impact": "减少约 520 行仅测试编译的代码"
+    },
+    {
+      "scope": "行级测试探针",
+      "before": "生产函数 scan_jsonl_file_with_truncated 等带有仅测试编译的 line_probe 参数",
+      "after": "取消语义用例改为直接调用发布路径的逐行读取函数，探针参数删除",
+      "impact": "生产函数签名不再带测试参数，行为不变"
     }
   ],
   "design": {
-    "modified": false
+    "modified": true,
+    "rule_diff": {
+      "before": "design/01 §7.1：不走缓存的参照实现以 #[cfg(test)] 保留，用于逐字段对拍",
+      "after": "用例只走发布入口并与固定期望值比较；仅 Codex、CodeBuddy、dsh 保留不走缓存的测试入口"
+    }
   },
   "verification": {
     "result": null,
@@ -87,5 +98,6 @@
     "version": "1.11.0",
     "ran_at": "",
     "exit_code": null
-  }
+  },
+  "owner": "claude-opus"
 }

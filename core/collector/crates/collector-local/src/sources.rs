@@ -50,21 +50,17 @@ pub(crate) use codebuddy::scan_codebuddy;
 pub(crate) use codex::{scan_codex, scan_codex_cached, scan_codex_with_cancellation};
 #[cfg(test)]
 pub(crate) use dsh::scan_dsh_uncached;
-#[cfg(test)]
-pub(crate) use sqlite_adapters::{scan_opencode, scan_zcode};
 
 use super::{read_bounded_line, trim_line_end, ScanStats, READ_BUFFER_BYTES};
 use collector_domain::{
     CollectionWindow, UsageContribution, UsageContributionBuilder, UsageSample,
 };
 use collector_runtime::{CancellationToken, RuntimeError};
-#[cfg(test)]
-use jsonl_adapters::digest_source_key;
 use serde_json::Value;
 use sha2::{Digest, Sha256};
 // C126: 目录遍历只剩参照实现使用
 #[cfg(test)]
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeSet;
 #[cfg(test)]
 use std::fs;
 use std::io;
@@ -236,20 +232,6 @@ pub(super) fn claude_cache_creation_1h(usage: &Value) -> u64 {
     )
 }
 
-#[cfg(test)]
-pub(super) fn record_claude_usage(builder: &mut UsageContributionBuilder, usage: &ClaudeUsage) {
-    let _ = builder.record(UsageSample {
-        timestamp_millis: usage.timestamp_millis,
-        model: usage.model.as_deref(),
-        input: usage.input,
-        output: usage.output,
-        cache_read: usage.cache_read,
-        cache_creation: usage.cache_creation,
-        cache_creation_1h: usage.cache_creation_1h,
-        project: usage.project.as_deref(),
-    });
-}
-
 pub(super) fn project_from_parent(path: &Path) -> Option<String> {
     path.parent()
         .and_then(Path::file_name)
@@ -291,49 +273,6 @@ pub(super) fn scan_jsonl_tree<F>(
 where
     F: FnMut(&Path, f64, &[u8], &mut ScanStats),
 {
-    scan_jsonl_tree_impl(
-        root,
-        cutoff_ts,
-        cancellation,
-        &mut callback,
-        #[cfg(test)]
-        None,
-    )
-}
-
-#[cfg(test)]
-#[cfg(test)]
-pub(super) fn scan_jsonl_tree_with_line_probe<F, P>(
-    root: &Path,
-    cutoff_ts: f64,
-    cancellation: &CancellationToken,
-    mut callback: F,
-    mut line_probe: P,
-) -> Result<ScanStats, SourceScanError>
-where
-    F: FnMut(&Path, f64, &[u8], &mut ScanStats),
-    P: FnMut(),
-{
-    scan_jsonl_tree_impl(
-        root,
-        cutoff_ts,
-        cancellation,
-        &mut callback,
-        Some(&mut line_probe),
-    )
-}
-
-#[cfg(test)]
-fn scan_jsonl_tree_impl<F>(
-    root: &Path,
-    cutoff_ts: f64,
-    cancellation: &CancellationToken,
-    callback: &mut F,
-    #[cfg(test)] mut line_probe: Option<&mut dyn FnMut()>,
-) -> Result<ScanStats, SourceScanError>
-where
-    F: FnMut(&Path, f64, &[u8], &mut ScanStats),
-{
     let mut stats = ScanStats::default();
     let mut visited_dirs = BTreeSet::new();
     if let Ok(canonical) = fs::canonicalize(root) {
@@ -343,18 +282,14 @@ where
         root,
         cutoff_ts,
         cancellation,
-        callback,
+        &mut callback,
         &mut stats,
         0,
         &mut visited_dirs,
-        #[cfg(test)]
-        &mut line_probe,
     )?;
     Ok(stats)
 }
 
-// 参数含递归状态 (depth/visited_dirs) 与测试探针, 拆分结构体收益低于可读性损失.
-#[allow(clippy::too_many_arguments)]
 #[cfg(test)]
 fn walk_jsonl_tree<F>(
     root: &Path,
@@ -364,7 +299,6 @@ fn walk_jsonl_tree<F>(
     stats: &mut ScanStats,
     depth: usize,
     visited_dirs: &mut BTreeSet<PathBuf>,
-    #[cfg(test)] line_probe: &mut Option<&mut dyn FnMut()>,
 ) -> Result<(), SourceScanError>
 where
     F: FnMut(&Path, f64, &[u8], &mut ScanStats),
@@ -404,8 +338,6 @@ where
                     stats,
                     depth + 1,
                     visited_dirs,
-                    #[cfg(test)]
-                    line_probe,
                 )?;
             }
             continue;
@@ -425,16 +357,7 @@ where
             stats.files_skipped = stats.files_skipped.saturating_add(1);
             continue;
         }
-        scan_jsonl_file(
-            &path,
-            modified,
-            cancellation,
-            callback,
-            stats,
-            &[],
-            #[cfg(test)]
-            line_probe,
-        )?;
+        scan_jsonl_file(&path, modified, cancellation, callback, stats, &[])?;
     }
     Ok(())
 }
@@ -447,7 +370,6 @@ pub(super) fn scan_jsonl_file<F>(
     callback: &mut F,
     stats: &mut ScanStats,
     usage_needles: &[&[u8]],
-    #[cfg(test)] line_probe: &mut Option<&mut dyn FnMut()>,
 ) -> Result<u32, SourceScanError>
 where
     F: FnMut(&Path, f64, &[u8], &mut ScanStats),
@@ -461,8 +383,6 @@ where
         &mut no_truncated,
         stats,
         usage_needles,
-        #[cfg(test)]
-        line_probe,
     )
 }
 
@@ -478,7 +398,6 @@ pub(super) fn scan_jsonl_file_with_truncated<F, T>(
     truncated_callback: &mut T,
     stats: &mut ScanStats,
     usage_needles: &[&[u8]],
-    #[cfg(test)] line_probe: &mut Option<&mut dyn FnMut()>,
 ) -> Result<u32, SourceScanError>
 where
     F: FnMut(&Path, f64, &[u8], &mut ScanStats),
@@ -515,166 +434,8 @@ where
             continue;
         }
         callback(path, modified, line, stats);
-        #[cfg(test)]
-        if let Some(probe) = line_probe.as_deref_mut() {
-            probe();
-        }
     }
     Ok(truncated_usage)
-}
-
-/// Scan a Kimi Work or Kimi Code JSONL tree without the Kimi-specific cache.
-/// Kimi Code's primary path continues to use the cache-backed scanner in the
-/// parent module; this function is used for Kimi Work and source parity tests.
-#[cfg(test)]
-pub(crate) fn scan_kimi_tree(root: &Path, window: &CollectionWindow) -> SourceScan {
-    scan_kimi_tree_with_cancellation(root, window, &CancellationToken::new())
-        .unwrap_or_else(|_| SourceScan::empty(window))
-}
-
-#[cfg(test)]
-pub(crate) fn scan_kimi_tree_with_cancellation(
-    root: &Path,
-    window: &CollectionWindow,
-    cancellation: &CancellationToken,
-) -> Result<SourceScan, SourceScanError> {
-    let mut builder = UsageContributionBuilder::new(window.clone());
-    let stats = scan_jsonl_tree(root, window.cutoff_ts, cancellation, |_, _, line, stats| {
-        let Some(value) = parse_json_line(line, stats) else {
-            return;
-        };
-        if value.get("type").and_then(Value::as_str) != Some("usage.record") {
-            stats.ignored_lines = stats.ignored_lines.saturating_add(1);
-            return;
-        }
-        let Some(timestamp) = timestamp_number(value.get("time")) else {
-            stats.malformed_lines = stats.malformed_lines.saturating_add(1);
-            return;
-        };
-        let usage = value.get("usage");
-        record(
-            &mut builder,
-            timestamp,
-            value.get("model").and_then(Value::as_str),
-            number_u64(usage.and_then(|value| value.get("inputOther"))),
-            number_u64(usage.and_then(|value| value.get("output"))),
-            number_u64(usage.and_then(|value| value.get("inputCacheRead"))),
-            number_u64(usage.and_then(|value| value.get("inputCacheCreation"))),
-            None,
-        );
-        stats.usage_records = stats.usage_records.saturating_add(1);
-    })?;
-    Ok(finish(
-        window,
-        builder,
-        stats.clone(),
-        stats.files_scanned > 0,
-    ))
-}
-
-/// 参照实现的去重用量 (C176 起缓存路径改用紧凑表示, 此类型只在测试构建中存在)。
-#[cfg(test)]
-#[derive(Debug, Clone, Default)]
-pub(super) struct ClaudeUsage {
-    pub(super) input: u64,
-    pub(super) output: u64,
-    pub(super) cache_read: u64,
-    pub(super) cache_creation: u64,
-    /// cache_creation 中按 1 小时 TTL 写入的部分 (C107)。
-    pub(super) cache_creation_1h: u64,
-    pub(super) timestamp_millis: i64,
-    pub(super) model: Option<String>,
-    pub(super) project: Option<String>,
-}
-
-/// Scan Claude Code assistant messages, coalescing repeated writes of one
-/// message id so an in-progress skeleton is not counted as real usage.
-#[cfg(test)]
-pub(crate) fn scan_claude(root: &Path, window: &CollectionWindow) -> SourceScan {
-    scan_claude_with_cancellation(root, window, &CancellationToken::new())
-        .unwrap_or_else(|_| SourceScan::empty(window))
-}
-
-#[cfg(test)]
-pub(crate) fn scan_claude_with_cancellation(
-    root: &Path,
-    window: &CollectionWindow,
-    cancellation: &CancellationToken,
-) -> Result<SourceScan, SourceScanError> {
-    let mut best = BTreeMap::<String, ClaudeUsage>::new();
-    let mut direct = Vec::<ClaudeUsage>::new();
-    let stats = scan_jsonl_tree(
-        root,
-        window.cutoff_ts,
-        cancellation,
-        |path, _, line, stats| {
-            let Some(value) = parse_json_line(line, stats) else {
-                return;
-            };
-            if value.get("type").and_then(Value::as_str) != Some("assistant") {
-                return;
-            }
-            let Some(timestamp) = value
-                .get("timestamp")
-                .and_then(Value::as_str)
-                .and_then(|value| window.epoch_from_iso(value))
-                .map(|value| value.saturating_mul(1000))
-            else {
-                return;
-            };
-            let message = value.get("message").unwrap_or(&Value::Null);
-            let usage = message.get("usage").unwrap_or(&Value::Null);
-            let project = project_from_parent(path).map(|mut project| {
-                if path
-                    .components()
-                    .any(|part| part.as_os_str() == "subagents")
-                {
-                    project.push_str(" ·子代理");
-                }
-                project
-            });
-            let usage = ClaudeUsage {
-                input: number_u64(usage.get("input_tokens")),
-                output: number_u64(usage.get("output_tokens")),
-                cache_read: number_u64(usage.get("cache_read_input_tokens")),
-                cache_creation: number_u64(usage.get("cache_creation_input_tokens")),
-                cache_creation_1h: claude_cache_creation_1h(usage),
-                timestamp_millis: timestamp,
-                model: message
-                    .get("model")
-                    .and_then(Value::as_str)
-                    .map(str::to_owned),
-                project,
-            };
-            let id = message.get("id").and_then(Value::as_str);
-            if let Some(id) = id {
-                let entry = best
-                    .entry(digest_source_key("claude-message", id))
-                    .or_default();
-                entry.input = entry.input.max(usage.input);
-                entry.output = entry.output.max(usage.output);
-                entry.cache_read = entry.cache_read.max(usage.cache_read);
-                entry.cache_creation = entry.cache_creation.max(usage.cache_creation);
-                entry.cache_creation_1h = entry.cache_creation_1h.max(usage.cache_creation_1h);
-                entry.timestamp_millis = usage.timestamp_millis;
-                entry.model = usage.model;
-                entry.project = usage.project;
-            } else {
-                direct.push(usage);
-            }
-            stats.usage_records = stats.usage_records.saturating_add(1);
-        },
-    )?;
-    let mut builder = UsageContributionBuilder::new(window.clone());
-    for usage in best.into_values().chain(direct) {
-        record_claude_usage(&mut builder, &usage);
-    }
-    Ok(finish(
-        window,
-        builder,
-        stats.clone(),
-        stats.files_scanned > 0,
-    ))
 }
 
 /// Grok 消息级时间 (毫秒, C194): 有 `timestamp` / `created_at` / `createdAt` (ISO 或秒 / 毫秒数值)
@@ -711,139 +472,4 @@ pub(super) fn grok_content(value: Option<&Value>) -> String {
             .join(" "),
         _ => String::new(),
     }
-}
-
-#[cfg(test)]
-pub(crate) fn scan_grok(roots: &[PathBuf], window: &CollectionWindow) -> SourceScan {
-    scan_grok_with_cancellation(roots, window, &CancellationToken::new())
-        .unwrap_or_else(|_| SourceScan::empty(window))
-}
-
-#[cfg(test)]
-pub(crate) fn scan_grok_with_cancellation(
-    roots: &[PathBuf],
-    window: &CollectionWindow,
-    cancellation: &CancellationToken,
-) -> Result<SourceScan, SourceScanError> {
-    let mut builder = UsageContributionBuilder::new(window.clone());
-    let mut stats = ScanStats::default();
-    for root in roots {
-        let current = scan_jsonl_tree(
-            root,
-            window.cutoff_ts,
-            cancellation,
-            |path, modified, line, stats| {
-                let Some(value) = parse_json_line(line, stats) else {
-                    return;
-                };
-                let kind = value.get("type").and_then(Value::as_str);
-                if kind != Some("user") && kind != Some("assistant") {
-                    return;
-                }
-                let content = grok_content(value.get("content"));
-                if content.is_empty() {
-                    return;
-                }
-                let tokens = (content.chars().count() as u64 / 4).max(1);
-                let project = path
-                    .parent()
-                    .and_then(Path::parent)
-                    .and_then(Path::file_name)
-                    .and_then(|value| value.to_str());
-                record(
-                    &mut builder,
-                    grok_message_timestamp(&value, window).unwrap_or((modified * 1000.0) as i64),
-                    Some("grok"),
-                    if kind == Some("user") { tokens } else { 0 },
-                    if kind == Some("assistant") { tokens } else { 0 },
-                    0,
-                    0,
-                    project,
-                );
-                stats.usage_records = stats.usage_records.saturating_add(1);
-            },
-        );
-        match current {
-            Ok(current) => stats.merge(current),
-            Err(SourceScanError::Runtime(error)) => return Err(error.into()),
-            Err(SourceScanError::Io(_)) => {
-                stats.io_errors = stats.io_errors.saturating_add(1);
-            }
-        }
-    }
-    Ok(finish(
-        window,
-        builder,
-        stats.clone(),
-        stats.files_scanned > 0,
-    ))
-}
-
-#[cfg(test)]
-pub(crate) fn scan_pi(root: &Path, window: &CollectionWindow) -> SourceScan {
-    scan_pi_with_cancellation(root, window, &CancellationToken::new())
-        .unwrap_or_else(|_| SourceScan::empty(window))
-}
-
-#[cfg(test)]
-pub(crate) fn scan_pi_with_cancellation(
-    root: &Path,
-    window: &CollectionWindow,
-    cancellation: &CancellationToken,
-) -> Result<SourceScan, SourceScanError> {
-    let mut builder = UsageContributionBuilder::new(window.clone());
-    let stats = scan_jsonl_tree(
-        root,
-        window.cutoff_ts,
-        cancellation,
-        |path, _, line, stats| {
-            let Some(value) = parse_json_line(line, stats) else {
-                return;
-            };
-            let kind = value.get("type").and_then(Value::as_str);
-            if kind == Some("session") {
-                return;
-            }
-            if kind != Some("message") {
-                return;
-            }
-            let message = value.get("message").unwrap_or(&Value::Null);
-            if message.get("role").and_then(Value::as_str) != Some("assistant") {
-                return;
-            }
-            let usage = message.get("usage").unwrap_or(&Value::Null);
-            if usage.is_null() {
-                return;
-            }
-            let timestamp = timestamp_number(message.get("timestamp")).or_else(|| {
-                value
-                    .get("timestamp")
-                    .and_then(Value::as_str)
-                    .and_then(|value| window.epoch_from_iso(value).map(|value| value * 1000))
-            });
-            let Some(timestamp) = timestamp else { return };
-            let project = project_from_parent(path);
-            record(
-                &mut builder,
-                if timestamp < 10_000_000_000 {
-                    timestamp * 1000
-                } else {
-                    timestamp
-                },
-                message.get("model").and_then(Value::as_str),
-                number_u64(usage.get("input")),
-                number_u64(usage.get("output")).saturating_add(number_u64(usage.get("reasoning"))),
-                number_u64(usage.get("cacheRead")),
-                number_u64(usage.get("cacheWrite")),
-                project.as_deref(),
-            );
-            stats.usage_records = stats.usage_records.saturating_add(1);
-        },
-    )?;
-    Ok(finish(
-        window,
-        builder,
-        stats.clone(),
-        stats.files_scanned > 0,
-    ))
 }

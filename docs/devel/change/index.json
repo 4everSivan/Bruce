@@ -409,7 +409,7 @@
       "topic": "SystemOverview"
     },
     "C312": {
-      "status": "draft",
+      "status": "in_progress",
       "title": "采集测试迁移到带缓存的真实扫描入口并删除仅测试编译的旧扫描器",
       "version": "0.22.0",
       "branch": "refactor/C312-scanner-tests-on-shipped-path",

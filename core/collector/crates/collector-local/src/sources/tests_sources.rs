@@ -1,4 +1,4 @@
-use super::tests_cache::{temp_root, window};
+use super::tests_cache::{day_totals, temp_root, window};
 use super::{scan_codex, scan_codex_cached, SourceScan};
 use crate::scan_store::ScanStore;
 use collector_runtime::CancellationToken;
@@ -956,11 +956,13 @@ fn jsonl_cache_adapter_survives_symlink_cycle() {
         "缓存适配器遍历带环/超深目录必须终止且不报错: {scan:?}"
     );
     let scan = scan.unwrap();
-    // 环被跳过后必须与未缓存路径给出一致的日聚合 (环内副本不得重复计入)
-    let unscaled = super::scan_claude(&root, &window());
+    // 环被跳过后冷扫与命中缓存必须给出一致的日聚合 (环内副本不得重复计入)
+    let warm = super::scan_claude_cached(&root, &window(), &cache_root, &CancellationToken::new())
+        .unwrap();
+    assert_eq!(warm.stats.cache_hits, 1);
     assert_eq!(
-        scan.contribution.by_day, unscaled.contribution.by_day,
-        "缓存路径与未缓存路径在环结构下必须给出一致的日聚合"
+        scan.contribution.by_day, warm.contribution.by_day,
+        "冷扫与命中缓存在环结构下必须给出一致的日聚合"
     );
     let counted = scan
         .contribution
@@ -1067,12 +1069,11 @@ fn claude_keeps_one_hour_cache_write_share_across_cache_paths() {
             .map(|model| model.bucket.clone())
             .expect("claude-opus-5-5 应计入今日模型")
     };
-    let uncached = super::scan_claude(&root, &window());
     let cold = super::scan_claude_cached(&root, &window(), &cache_root, &CancellationToken::new())
         .unwrap();
     let warm = super::scan_claude_cached(&root, &window(), &cache_root, &CancellationToken::new())
         .unwrap();
-    for (label, scan) in [("uncached", &uncached), ("cold", &cold), ("warm", &warm)] {
+    for (label, scan) in [("cold", &cold), ("warm", &warm)] {
         let bucket = today_bucket(scan);
         assert_eq!(bucket.cache_creation, 450, "{label}: 缓存写入总量");
         assert_eq!(
@@ -1102,7 +1103,7 @@ fn claude_keeps_one_hour_cache_write_share_across_cache_paths() {
 }
 
 /// C110: 解析前预筛 —— 不含判定字面量的行 (Claude 的 user / tool_result 等) 不构建 JSON DOM,
-/// 计为 ignored; 用量结果与不预筛的参照实现逐日一致。
+/// 计为 ignored; 用量只来自 assistant 行。
 #[test]
 fn claude_prefilter_skips_lines_that_cannot_carry_usage() {
     let root = temp_root("claude-prefilter");
@@ -1132,8 +1133,7 @@ fn claude_prefilter_skips_lines_that_cannot_carry_usage() {
     assert_eq!(scan.stats.json_lines_parsed, 1, "只解析 assistant 行");
     assert_eq!(scan.stats.malformed_lines, 0, "非用量行不进入 JSON 解析");
     assert_eq!(scan.stats.ignored_lines, 2);
-    let reference = super::scan_claude(&root, &window());
-    assert_eq!(scan.contribution.by_day, reference.contribution.by_day);
+    assert_eq!(day_totals(&scan), [("2026-07-28", [7, 3, 11, 0])]);
     assert!(super::line_may_match(
         assistant.as_bytes(),
         &[b"\"assistant\""]
