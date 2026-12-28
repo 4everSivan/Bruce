@@ -1,0 +1,188 @@
+{
+  "$schema": "adflow-change-card-v1",
+  "id": "C307",
+  "title": "macOS 设置页基础配置更名、侧栏重排与系统维护 Bento 布局",
+  "version": "0.21.0",
+  "created": "2026-12-28",
+  "type": "Enhancement",
+  "status": "closed",
+  "branch": "feat/C307-settings-layout",
+  "is_hotfix": false,
+  "handoff": {
+    "tested": {
+      "snapshot": "52ef14a91efb995c9e5a7f1e83c316d7e2450591b0c8ded2652ec80a889bff4d",
+      "run_id": "local-20261228-112508",
+      "checks": "3da5d85fd55d9d158ac97aa1026dd0f72ace9e2c582c5dc05ccffa01df8dfaa4",
+      "head": "16d0dec34809a9b9f3f6c5e9321bd88796127b10"
+    },
+    "next_action": "同步 closed、提交卡片与总账治理记录并按用户授权合入本地 main 后清理分支",
+    "blockers": [],
+    "unverified": [
+      "macOS 安装态 Bruce.app 修复版真机复测（已部署 /Applications/Bruce.app PID 57713，等待用户实测；verify-local 与本地 380pt 行复现通过）",
+      "软件更新横幅/下载/失败与价格表同步失败等在 380pt 半宽卡内的动态状态真机目视复核"
+    ],
+    "ruled_out": [
+      "同步更新按钮半宽换行 — 380pt 卡片复现用例验证 .fixedSize(horizontal: true, vertical: false) 后按钮恢复单行且行高 56pt，verify-local 全绿；恢复内置按钮与日期同步加固",
+      "侧栏选中态与浅色可读性错误 — 本地 SwiftUI 渲染预览 light/dark 使用真实 token 与 SettingsCategory 核对，S3 淡蓝浮岛无左竖线，未选中文字图标加深",
+      "2×2 Bento 等高/等宽或行高异常 — 本地 SwiftUI 渲染预览核对（ScrollView 内 Grid：顶排 232pt、底排 128pt，四卡左右对齐且无溢出）",
+      "软件更新/价格表同步/清理/诊断导出业务回归 — 未改业务逻辑，SoftwareUpdateHarness 52、PricingCatalogSyncHarness 16、NativeLifecycleHarness 等全绿"
+    ],
+    "pending_decisions": [],
+    "checkpoint": {
+      "branch": "feat/C307-settings-layout",
+      "head": "16d0dec34809a9b9f3f6c5e9321bd88796127b10",
+      "snapshot": "52ef14a91efb995c9e5a7f1e83c316d7e2450591b0c8ded2652ec80a889bff4d"
+    },
+    "retired_run_ids": [
+      "local-20261228-110227"
+    ],
+    "accepted": "e48b7fd9af2369d05bb093c83161b38fa382088cdffda633ef8655c28e8b4ab6"
+  },
+  "target": {
+    "module": "macOS 设置中心（BruceAppCore 分类命名与欢迎引导路径；BruceApp 侧栏、基础配置/系统维护面板及软件更新/模型价格表卡片）",
+    "design_doc": "docs/devel/design/04-设置中心与价格校准交互.md",
+    "design_topic": "PricingEngine",
+    "design_version": {
+      "commit": "c699f79f53f85100b58ac29877bfc37ce73ae0b3",
+      "date": "2026-12-26"
+    }
+  },
+  "implements": [
+    "design/04 规则 7/12/14 修订",
+    "design/04 新增规则 15",
+    "design/10 §3.2 引导路径同步"
+  ],
+  "related": [
+    {
+      "id": "C293",
+      "reason": "基础配置页（原通用页）2×2 Bento 与侧栏收敛的现行基线；本卡沿用其 Bento 规格与去噪原则并重排侧栏顺序"
+    },
+    {
+      "id": "C281",
+      "reason": "设置中心文案消噪基线；本卡继续去除维护页行内副标题并保留必要安全约束底注"
+    },
+    {
+      "id": "C288",
+      "reason": "订阅服务页左右分栏使用无左竖线高亮底面 + 细内描边；本卡侧栏 S3 沿用同类去竖线选择态"
+    }
+  ],
+  "why": "macOS 设置中心经 C293 将原「通用」页重构为 2×2 Bento 后，其余配置页仍沿用旧单列堆叠与行内副标题：以「维护」页为例四段纵向堆叠、自动检查/同步周期与安全约束等次要描述挤在行内，页面层级靠文字解释而非布局；侧栏浅色未选中文字/图标对比不足，选中底与侧栏底几乎同色且依赖左缘 3pt 蓝色高光竖线辨识；分类名称「通用」与顺序也未按使用频率组织。经交互 demo 对比后用户选定方案 A（2×2 对称 Bento）+ S3（淡蓝强调选中态，无蓝竖线），并要求「维护」改为四字标题「系统维护」、侧栏重排为基础配置 / 订阅服务 / 模型用量 / 模型计费 / 请求日志 / 系统维护、通用改名基础配置；用户已确认最终 demo。",
+  "not_doing": [
+    "不改动 Windows 设置页布局、文案、侧栏顺序与命名（当前版本不适配 Windows，后续全量重构时另卡对齐）",
+    "不改动官网设置页静态展示样张的侧栏与维护页内容",
+    "不改动软件更新/模型价格表/诊断导出的业务逻辑、持久化、网络请求、按钮文案与计时实现",
+    "不改动其他设置页（模型用量、模型计费、请求日志、订阅服务）的布局与交互",
+    "不让设置窗口跟随看板四主题；仅沿用 Fluent 平面 token"
+  ],
+  "changes": [
+    {
+      "scope": "设置分类名称、顺序与引导路径",
+      "before": "SettingsCategory.allCases 顺序为通用 / 模型用量 / 请求日志 / 模型计费 / 订阅服务 / 维护；general.title 与 maintenance.title 分别为「通用」「维护」；WelcomeCopy.step1ConsentBody 指向「设置 → 通用 → 授权与隐私」",
+      "after": "SettingsCategory 顺序改为基础配置 / 订阅服务 / 模型用量 / 模型计费 / 请求日志 / 系统维护；general.title 改「基础配置」、maintenance.title 改四字「系统维护」；WelcomeCopy.step1ConsentBody 同步改为「设置 → 基础配置 → 授权与隐私」；菜单栏空态深链沿用分类枚举不受顺序影响",
+      "impact": "macOS 设置侧栏、各页主标题、首次启动引导文案与 SettingsWindowMetricsHarness / Node 文案契约"
+    },
+    {
+      "scope": "侧栏浅色可读性与选中态（S3）",
+      "before": "侧栏选中态为 #F0F0F0 浅底（与 #F3F3F3 侧栏底几乎同色），未选中文字/图标使用系统 secondary 灰，在浅色下对比不足；选中项依赖左缘 3pt accent 高亮竖线辨识",
+      "after": "移除左缘 3pt accent 高亮竖线；选中项改用 S3 淡蓝强调：accent 10%（深色 18%）淡底 + 30%/38% accent 描边 + accent 文字与图标（浅色 #0B5CBB、深色 #9CCBFF）；未选中文字改为 #474E58（深色 #B7B7B7）、图标 #5D6672（深色 #9F9F9F），字重提升至 medium；侧栏尺寸、比例锁定与选中间距不变",
+      "impact": "SettingsView+Sidebar 与 SettingsDemoTokens（新增 navText / navIcon / navActiveText / navActiveFill / navActiveBorder）"
+    },
+    {
+      "scope": "系统维护页 2×2 Bento 布局（方案 A）",
+      "before": "维护页为单列四段纵向堆叠：paneCaption + 软件更新卡 / paneCaption + 模型价格表卡 / paneCaption + 数据卡 / paneCaption + 诊断卡，四卡跨全宽 775pt；两张功能卡状态区条件出现时卡片高度跳动",
+      "after": "改用与基础配置页同构的 2×2 Bento：SwiftUI Grid 两列两行（水平 14 / 垂直 16），上排「软件更新 / 模型价格表」、下排「数据 / 诊断」，卡片等高自动对齐；每列外置 11pt 分组标题 + 6pt 间距；软件更新/模型价格表卡使用 Grid 等高填充与底部常驻状态槽（Spacer 将状态槽推到底部），空闲/检查前显示上次检查或当前价格表来源摘要，状态出现时槽内就地替换且不跳动；上排状态槽与下排底注统一 surfaceSoft 底 + 1pt 顶分隔；底部动作卡行高 48pt，安全约束收进卡片底注",
+      "impact": "SettingsView+MaintenancePane、SoftwareUpdateCard、PricingCatalogSyncCard 与 FluentRow（新增 minHeight 参数，默认 42 不变）"
+    },
+    {
+      "scope": "维护页文案消噪（行内副标题移除）",
+      "before": "软件更新卡行内副标题：自动检查更新「每 24 小时检查一次」、检查更新「上次检查 今天 14:02」（带日期格式）；模型价格表卡行内副标题：自动同步价格表「每 24 小时同步一次」、当前价格表「内置基线 / GitHub 已同步 · N 款模型」、同步价格表「上次同步 今天 14:02」；数据卡清理行「仅删除快照缓存」、诊断卡导出诊断包「不含凭证与业务数据」",
+      "after": "全部移除行内 sub 副标题：自动检查/同步的 24 小时周期收进行 hover tooltip；上次同步时间移至行尾 11.5pt tertiary inline meta（同步按钮左侧），上次检查时间由底部状态槽空闲态展示并在有阶段结果时就地替换；当前价格表仅保留修订日期值与恢复内置按钮，来源/模型计数在空闲状态槽或同步结果状态内呈现；行内状态（已是最新版本/已是最新价格表·N 款模型等）由底部状态槽承载；安全约束改为卡片底注（仅删除快照缓存 / 不含凭证与业务数据），完整影响仍在确认弹窗与 NSSavePanel 提示",
+      "impact": "SoftwareUpdateCard / PricingCatalogSyncCard / SettingsView+MaintenancePane；UpdateCopy/PricingCopy 共享文案与 fixture 不变（tooltip 继续引用原文案），u_settings_copy 必保留文案继续在卡内可见"
+    },
+    {
+      "scope": "同步更新按钮半宽压缩修复（C307 自测缺陷）",
+      "before": "PricingCatalogSyncCard 行 3 的固定宽度 meta 与带图标按钮同处 HStack：380pt 半宽卡内容宽约 352pt，HStack 将按钮压到 minWidth 64pt，按钮内容实际需约 87-90pt，导致「同步更新」中文逐字换行并撑高行高；行 2「恢复内置」按钮在 synced 状态存在同类风险。",
+      "after": "同步更新与恢复内置按钮、当前价格表日期均加 .fixedSize(horizontal: true, vertical: false)（按钮标签加 .lineLimit(1)），锁定单行固有宽度；UT-settings_copy-007 增加断言要求至少 3 处该约束。仅局部视图层约束，不改共享 FluentRow/FluentButtonStyle/服务/数据契约与布局架构。",
+      "impact": "PricingCatalogSyncCard 两个行尾按钮与日期文本；其他设置页与共享组件不变。"
+    }
+  ],
+  "design": {
+    "modified": true,
+    "rule_diff": {
+      "before": "design/04 规则 7/12/14 与 design/10 §3.2：macOS 侧栏分类为 通用 / 模型用量 / 请求日志 / 模型计费 / 订阅服务 / 维护，通用页为 2×2 Bento，维护页仍为单列四段堆叠且保留行内副标题，侧栏选中以浅底 #F0F0F0 + 左缘 3pt accent 指示条表达；引导路径为「设置 → 通用 → 授权与隐私」",
+      "after": "design/04 规则 15（新增）与规则 12/14 修订：侧栏改为基础配置 / 订阅服务 / 模型用量 / 模型计费 / 请求日志 / 系统维护，选中态改为 S3 淡蓝浮岛（accent 10% 底 + 淡描边 + accent 文字/图标）并删除左缘 3pt 竖线，未选中文字/图标加深保浅色可读；系统维护页升级为与基础配置同构 2×2 Bento（上排软件更新/模型价格表等高常驻状态槽，下排数据/诊断等高动作卡+底注），移除全部行内副标题并将数据状态压缩为行尾 meta；design/10 §3.2 引导路径改为「设置 → 基础配置 → 授权与隐私」"
+    }
+  },
+  "regression_test": "SettingsWindowMetricsHarness 新增断言 SettingsCategory 顺序与「基础配置 / 订阅服务 / 模型用量 / 模型计费 / 请求日志 / 系统维护」标题及 WelcomeCopy 新路径；tests/unit/u_settings_copy.test.mjs 新增 UT-settings_copy-007 锁定侧栏无左缘竖线/新 token、维护页 2×2 Bento 分组标题、去行内 sub 与底注安全文案",
+  "verification": {
+    "result": true,
+    "run_id": "local-20261228-112508",
+    "user_quote": "确认验收",
+    "signoff": "user",
+    "signoff_run_id": "local-20261228-112508",
+    "checks": [
+      {
+        "item": "全量测试",
+        "true_if": "zsh scripts/verify-local.sh 返回 Exit 0（Rust fmt/test/clippy、Swift 构建与全部 XCTest、顶层 Node 契约测试全绿，含本卡新增回归）",
+        "false_if": "任一构建、单测、clippy 或门禁失败，或缺少本卡回归",
+        "evidence": "2026-12-28 在实现与修复提交 16d0dec3 同实现树运行 zsh scripts/verify-local.sh 返回 Exit 0（日志 local/C307-fix-verify.log，末行「Bruce 本地验证全部通过」）：Python 资产门禁 7 项、fixture 54 文件无敏感项、Rust fmt/test/clippy 全绿、Swift 构建与全部 XCTest 通过（SettingsWindowMetrics tests passed: 8、SoftwareUpdate tests passed: 52、PricingCatalogSync tests passed: 16、NativeLifecycleHarness testHarness passed 等）、顶层 Node 契约单测 45/45 通过（含 UT-settings_copy-007 新增 380pt 固定宽度断言）。",
+        "result": true
+      },
+      {
+        "rule": "design/04 规则 15 & 侧栏更名排序",
+        "item": "设置分类顺序、标题与引导路径",
+        "true_if": "SettingsCategory.allCases == [.general, .subscription, .agentUsage, .modelPricing, .requestLog, .maintenance]，对应标题为基础配置 / 订阅服务 / 模型用量 / 模型计费 / 请求日志 / 系统维护，WelcomeCopy.step1ConsentBody 指向设置 → 基础配置 → 授权与隐私",
+        "false_if": "顺序或标题仍含通用/维护旧值、仍指向「设置 → 通用」，或侧栏未按新顺序渲染",
+        "evidence": "SettingsWindowMetricsHarness 的 subscriptionCategoryTitleAndSettingsPolicy 与 generalBentoSidebarConvergenceAndWelcomePath 断言通过（SettingsWindowMetrics tests passed: 8）：SettingsCategory.allCases == [.general, .subscription, .agentUsage, .modelPricing, .requestLog, .maintenance]，标题依次为基础配置 / 订阅服务 / 模型用量 / 模型计费 / 请求日志 / 系统维护，WelcomeCopy.step1ConsentBody 指向「设置 → 基础配置 → 授权与隐私」；UT-settings_copy-007 锁定 SettingsCategory 源码顺序与标题字面量；node --test 45/45 通过（local/C307-verify-local.log）。",
+        "result": true
+      },
+      {
+        "rule": "design/04 规则 15 & 侧栏 S3",
+        "item": "侧栏浅色可读性与去蓝竖线",
+        "true_if": "SettingsView+Sidebar 不再包含左缘 3pt accent 指示条；选中项使用 accent 淡底 + 淡描边 + accent 文字/图标（S3），未选中文字/图标使用加深 token 且深/浅色均可读；侧栏宽度比例锁定不变",
+        "false_if": "仍渲染蓝色高亮竖线、选中态浅底与侧栏底难以区分或未选中文字仍为低对比 secondary",
+        "evidence": "UT-settings_copy-007 断言 SettingsView+Sidebar 不再包含 .frame(width: 3) / 左缘 accent 竖线与旧 navSelected，改用 navActiveFill / navActiveBorder / navActiveText / navText / navIcon；FluentSettingsChrome 新增 token 浅色未选中文字 #474E58、图标 #5D6672（深色 #B7B7B7 / #9F9F9F），S3 选中底 accent 10%（深色 18%）、描边 30%/38%、文字 #0B5CBB（深色 #9CCBFF）；SettingsWindowMetrics 侧栏宽度比例锁定断言通过；本地 SwiftUI 渲染预览 local/C307-render/light.png 与 dark.png 核对浅色侧栏可读且选中态为无左竖线的淡蓝浮岛。",
+        "result": true
+      },
+      {
+        "rule": "design/04 规则 12/14/15",
+        "item": "系统维护页 2×2 Bento 布局与去噪",
+        "true_if": "维护页使用两列两行 Bento（软件更新 | 模型价格表 / 数据 | 诊断），上排卡底部常驻状态槽、下排卡底注保留仅删除快照缓存与不含凭证与业务数据；行内副标题全部移除，24 小时周期收进 tooltip，上次检查时间由底部状态槽空闲态展示、上次同步时间与当前价格表日期以行内 meta 呈现；各状态在 380pt 半宽卡内不溢出、不截断关键按钮",
+        "false_if": "仍为单列堆叠、保留行内副标题或半宽状态区挤压溢出、安全约束丢失",
+        "evidence": "UT-settings_copy-007 锁定 MaintenancePane 使用 Grid(alignment:.topLeading, horizontalSpacing:14, verticalSpacing:16) 与 maintenanceCell(软件更新 / 模型价格表 / 数据 / 诊断) 四组标题，底注保留「仅删除快照缓存」「不含凭证与业务数据」且不再作为行内 sub；SoftwareUpdateCard / PricingCatalogSyncCard 不再含 autoCheckSubtitle / currentCatalogSubtitle / lastSyncSubtitle 等 sub 参数，24 小时周期改用 .help，状态由 FluentCardSlot 常驻底部槽承载；本地 SwiftUI 渲染预览（真实 FluentCard/FluentRow/FluentCardSlot/SettingsDemoTokens + SettingsCategory） light.png / dark.png 核对 2×2 等宽等高、顶排 232pt / 底排 128pt、单行标题/按钮/meta 不溢出；半宽卡内失败/横幅阶段已改垂直堆叠；380pt 行布局复现用例验证同步更新/恢复内置按钮与日期固定固有宽度后不换行（修复提交 16d0dec3，UT-settings_copy-007 锁定 ≥3 处 fixedSize）。",
+        "result": true
+      },
+      {
+        "item": "相邻功能回归（软件更新、价格表同步、数据清理与诊断导出）",
+        "true_if": "软件更新检查/下载/安装状态机、价格表同步/恢复内置、清理快照缓存与诊断预览/导出进度逻辑与文案口径不变；UpdateCopy / PricingCopy 共享文案 fixture 与 Windows 对齐检查全绿",
+        "false_if": "任一行为、持久化、导出内容或共享文案变化",
+        "evidence": "SoftwareUpdateHarness 52 项（含 42 项 parity 断言）、PricingCatalogSyncHarness 16 项（含 51 项 parity 断言）、NativeLifecycleHarness 与全部 Swift XCTest 通过；UpdateCopy / PricingCopy 共享文案与 fixture 未改，apps/win 无改动；清理确认弹窗与导出 NSSavePanel 提示保留完整影响说明（local/C307-verify-local.log）。",
+        "result": true
+      }
+    ]
+  },
+  "sync": {
+    "design_pinned": true,
+    "commit": "16d0dec34809a9b9f3f6c5e9321bd88796127b10",
+    "tag": ""
+  },
+  "seal": {
+    "contract": 1,
+    "status": "closed",
+    "at": "2026-12-28",
+    "rejections": 0,
+    "digest": "7cc684fea6f2ed3da4ed9ad199a88829e336ea8592eb5c3f9aa28fc289babfc3"
+  },
+  "gate": {
+    "tool": "adflow-verify",
+    "version": "1.11.0",
+    "ran_at": "2026-12-28",
+    "exit_code": 0,
+    "from_status": "verified",
+    "target_status": "closed",
+    "signed_quote": "确认验收",
+    "signed_rejection_count": 0,
+    "input_digest": "3120f6db2c7cc77bc820c1b9acffd381b3ab231102710009ce10849921e07429",
+    "snapshot": "b9a65a08fdb9d75991d199e0148e2322285aec684514c00cfa31f4b0f84e1600"
+  }
+}

@@ -25,7 +25,8 @@
       "changes": [
         "C280",
         "C281",
-        "C293"
+        "C293",
+        "C307"
       ]
     },
     "WindowsCompat": {
@@ -346,6 +347,14 @@
       "branch": "docs/C306-deepseek-balance-design-sync",
       "file": "docs/devel/change/C306.json",
       "topic": "MenuBarIndicator"
+    },
+    "C307": {
+      "status": "closed",
+      "title": "macOS 设置页基础配置更名、侧栏重排与系统维护 Bento 布局",
+      "version": "0.21.0",
+      "branch": "feat/C307-settings-layout",
+      "file": "docs/devel/change/C307.json",
+      "topic": "PricingEngine"
     }
   }
 }
