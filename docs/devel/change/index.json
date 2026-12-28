@@ -465,7 +465,7 @@
       "topic": "MenuBarIndicator"
     },
     "C319": {
-      "status": "draft",
+      "status": "in_progress",
       "title": "收敛 macOS 两个额度快照合并器的重复辅助逻辑",
       "version": "0.22.0",
       "branch": "refactor/C319-quota-merger-helpers",

@@ -16,6 +16,7 @@
 - **Ollama 订阅额度接入（macOS + 共享采集层，[T41](docs/devel/task/T41.json)）**：新增 `ollama` Provider，API Key 直连 `GET https://ollama.com/api/balance` 与 `POST https://ollama.com/api/me`；现行套餐输出「每月窗口 + 充值胶囊」，触碰进度条时 20 段量条淡至 18% 并在条内原位淡入「消耗 $x · 剩余 $y」（移出淡出，10pt 高不变），Pay-as-you-go 走余额型双槽，旧套餐映射「会话窗口 / 每周窗口」；`/api/me` 失败时 `plan` 置空且不影响余额。macOS 设置中心新增 API Key 配置弹窗与在线试查（200 通过 / 401 无效 / 403 停用 / 其余 fail-closed），多账号裸 key 写入 `ollamaQuotaAccounts` 并注入采集端；品牌图形采用 Simple Icons `ollama`（CC0-1.0，品牌色 `#000000`，深色品牌兜底），官网订阅源增至 12 家。Windows 配置入口由 T42 后续补齐。
 
 ### Changed
+- **两个额度合并器共用一套旧数据保留规则（[C319](docs/devel/change/C319.json)）**：Codex 四源合并与其他服务的定向合并此前各写一份「旧数据是否可用、失败时保留哪些字段、整体状态如何重算」，现集中到 `QuotaSnapshotRules`。用 6 万组随机快照比较新旧实现，结果完全一致；另修正定向合并遇到重复服务编号时会崩溃的问题。
 - **看板卡片与订阅服务的长按排序共用一套实现（[C318](docs/devel/change/C318.json)）**：按 design/03 规则 34，两份约 1,300 行的重复代码合并为一个宿主加两份小规则，约 800 行。拖动、短点收放、取消与悬停的手感和外观不变，新增用真实鼠标与键盘事件驱动看板的用例锁定这些行为。
 - **App 体积减少一半以上（[C314](docs/devel/change/C314.json)）**：按 design/00 §3.3，打包时剥离本地符号，通用版主程序由约 55 MB 降到 23 MB，采集程序由 20.6 MB 降到 16.7 MB。每次打包同时保存对应的 dSYM，用于还原崩溃日志；dSYM 不进安装包，也不随 Release 发布。运行速度不变。
 - **移除 macOS 欢迎向导从未显示的文案（[C313](docs/devel/change/C313.json)）**：按 design/10 R7，删除 38 个没有界面使用的文案常量及其断言，测试改为核对实际显示的标题与步骤名。向导外观与流程不变，Windows 端不受影响。

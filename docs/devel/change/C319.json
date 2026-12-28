@@ -5,7 +5,7 @@
   "version": "0.22.0",
   "created": "2026-12-28",
   "type": "Refactor",
-  "status": "draft",
+  "status": "in_progress",
   "branch": "refactor/C319-quota-merger-helpers",
   "is_hotfix": false,
   "handoff": {},
@@ -26,9 +26,21 @@
   "changes": [
     {
       "scope": "共用规则",
-      "before": "诊断类型、qualifiedPreviousSuccess、状态重算等各写一份",
-      "after": "提取为 BruceAppCore 内的共用函数，两个合并器调用同一实现",
+      "before": "结果与诊断类型、旧快照资格、失败时沿用旧字段、整体状态重算、生成时间取值、按编号索引各写一份",
+      "after": "新增 QuotaSnapshotRules.swift，两个合并器调用同一实现；沿用哪些字段仍由各合并器声明（Codex 不沿用余额与币种）",
       "impact": "Codex 与其他服务的额度合并"
+    },
+    {
+      "scope": "重复服务编号",
+      "before": "定向合并用 uniqueKeysWithValues 建索引，旧快照若含重复编号会直接崩溃",
+      "after": "与 Codex 合并一致，取后者",
+      "impact": "仅影响异常数据，正常快照结果不变"
+    },
+    {
+      "scope": "测试",
+      "before": "规则只经合并结果间接验证",
+      "after": "新增三组直接用例：旧快照资格、失败沿用与 markFresh、整体状态与索引",
+      "impact": "仅测试"
     }
   ],
   "design": {
@@ -50,7 +62,7 @@
       },
       {
         "item": "合并结果",
-        "true_if": "现有合并用例全部通过且未修改预期，两边共用规则有直接用例",
+        "true_if": "现有合并用例全部通过且未修改预期，共用规则有直接用例，新旧实现对随机快照的合并结果一致",
         "false_if": "需要改动预期才能通过",
         "evidence": "",
         "result": null
@@ -77,5 +89,6 @@
     "version": "1.11.0",
     "ran_at": "",
     "exit_code": null
-  }
+  },
+  "owner": "claude-opus"
 }

@@ -14,47 +14,12 @@ import BruceOnboardingCore
 ///
 /// 纯逻辑, 不触碰 Keychain 或外部服务; 不持有状态.
 struct ScopedQuotaSnapshotMerger: Sendable {
+    /// 失败时从旧快照沿用的字段。
+    private static let historyFields = [
+        "windows", "balance", "currency", "plan", "extra", "kind", "capturedAt",
+    ]
+
     package init() {}
-
-    package struct Result: Equatable, Sendable {
-        package let artifact: JSONValue
-        /// 合并后 artifact 的 generatedAt 字符串值 (retry 优先于 first).
-        package var generatedAtValue: String? {
-            guard case .object(let object) = artifact,
-                  case .string(let generatedAt)? = object["generatedAt"] else {
-                return nil
-            }
-            return generatedAt
-        }
-        package let mergedCount: Int
-        /// 合并期生成的脱敏诊断 (不含账号标识与凭证).
-        package let diagnostics: [MergerDiagnostic]
-        /// 根据最终 artifact 重算的整体状态 (任务 7 同义).
-        let recomputedStatus: BridgeStatus
-    }
-
-    /// 合并期诊断; 与 BridgeDiagnostic 同构但由 merger 生成, 内容脱敏.
-    package struct MergerDiagnostic: Equatable, Sendable {
-        package let code: String
-        package let category: String
-        package let stage: String
-        package let message: String
-        package let retryable: Bool
-
-        package init(
-            code: String,
-            category: String,
-            stage: String,
-            message: String,
-            retryable: Bool
-        ) {
-            self.code = code
-            self.category = category
-            self.stage = stage
-            self.message = message
-            self.retryable = retryable
-        }
-    }
 
     // MARK: - 合并
 
@@ -64,14 +29,9 @@ struct ScopedQuotaSnapshotMerger: Sendable {
         retry: JSONValue?,
         targetProviders: Set<SubscriptionProviderID>,
         decisions: [CodexTokenDecision]
-    ) -> Result {
+    ) -> QuotaMergeResult {
         guard case .object(var firstObject) = first else {
-            return Result(
-                artifact: first,
-                mergedCount: 0,
-                diagnostics: [],
-                recomputedStatus: Self.recomputeStatus(first)
-            )
+            return QuotaMergeResult(artifact: first, mergedCount: 0, diagnostics: [])
         }
         let firstServices = firstObject["services"]?.arrayValue ?? []
         let previousObject = previous?.objectValue
@@ -81,7 +41,7 @@ struct ScopedQuotaSnapshotMerger: Sendable {
         let nonCodexTargets = targetProviders.subtracting([.codex])
 
         var outputServices: [JSONValue] = []
-        var diagnostics: [MergerDiagnostic] = []
+        var diagnostics: [QuotaMergeDiagnostic] = []
 
         // 1. 保留非目标 Provider service (含未作为目标的 Codex).
         for svc in previousServices {
@@ -112,15 +72,7 @@ struct ScopedQuotaSnapshotMerger: Sendable {
                let svcs = mergedObject["services"]?.arrayValue {
                 outputServices.append(contentsOf: svcs)
             }
-            for d in merged.diagnostics {
-                diagnostics.append(MergerDiagnostic(
-                    code: d.code,
-                    category: d.category,
-                    stage: d.stage,
-                    message: d.message,
-                    retryable: d.retryable
-                ))
-            }
+            diagnostics.append(contentsOf: merged.diagnostics)
         }
 
         // 3. 非 Codex 目标: 按稳定 service.id 合并 (成功 fresh / 失败 stale|unavailable).
@@ -128,9 +80,7 @@ struct ScopedQuotaSnapshotMerger: Sendable {
             guard let provider = providerOfService(svc) else { return false }
             return nonCodexTargets.contains(provider)
         }
-        let prevByID: [String: JSONValue] = Dictionary(uniqueKeysWithValues: previousServices.compactMap { svc in
-            svc.stringId().map { ($0, svc) }
-        })
+        let prevByID = QuotaSnapshotRules.servicesByID(in: previous)
         for svc in targetFirst {
             guard let id = svc.stringId() else {
                 outputServices.append(svc)
@@ -149,19 +99,12 @@ struct ScopedQuotaSnapshotMerger: Sendable {
             firstObject["agents"] = .array([])
             firstObject["totalCostUsd"] = .null
         }
-        // generatedAt 取 retry (更新) 时间戳, 无 retry 时取 first.
-        if let retry,
-           case .object(let retryObject) = retry,
-           let retryGenerated = retryObject["generatedAt"] {
-            firstObject["generatedAt"] = retryGenerated
-        }
+        QuotaSnapshotRules.adoptGeneratedAt(from: retry, into: &firstObject)
 
-        let artifact = JSONValue.object(firstObject)
-        return Result(
-            artifact: artifact,
+        return QuotaMergeResult(
+            artifact: .object(firstObject),
             mergedCount: targetFirst.count + (codexInTargets ? 1 : 0),
-            diagnostics: diagnostics,
-            recomputedStatus: Self.recomputeStatus(artifact)
+            diagnostics: diagnostics
         )
     }
 
@@ -176,48 +119,14 @@ struct ScopedQuotaSnapshotMerger: Sendable {
         let idleGoogleOne = status == "empty" && providerOfService(round) == .googleOne
             && service["isCurrent"] == .boolean(false)
         if status == "ok" || (status == "empty" && !idleGoogleOne) {
-            if service["freshness"] == nil {
-                service["freshness"] = .string("fresh")
-            }
+            QuotaSnapshotRules.markFresh(&service)
             return .object(service)
         }
         // 真实失败与未激活账号都只保留同 ID 的旧展示字段，不覆盖本轮状态。
-        applyHistory(&service, previous: previous)
+        QuotaSnapshotRules.applyHistory(
+            to: &service, from: previous, fields: Self.historyFields
+        )
         return .object(service)
-    }
-
-    private func applyHistory(
-        _ service: inout [String: JSONValue],
-        previous: [String: JSONValue]?
-    ) {
-        if let previous, Self.qualifiedPreviousSuccess(previous) {
-            for key in ["windows", "balance", "currency", "plan", "extra", "kind", "capturedAt"] {
-                if let existingValue = previous[key] {
-                    service[key] = existingValue
-                }
-            }
-            service["freshness"] = .string("stale")
-        } else {
-            service["freshness"] = .string("unavailable")
-            service.removeValue(forKey: "capturedAt")
-        }
-    }
-
-    /// 与 `CodexQuotaSnapshotMerger` 同义: previous service 是否具备成功资格
-    /// (可作为 stale 来源). 失败状态、缺 capturedAt 或时间无效一律不具备资格.
-    private static func qualifiedPreviousSuccess(
-        _ service: [String: JSONValue]
-    ) -> Bool {
-        let capturedAt = service["capturedAt"]?.stringIdValue
-        guard let capturedAt,
-              ISODate.parse(capturedAt) != nil else {
-            return false
-        }
-        if let freshness = service["freshness"]?.stringIdValue {
-            return freshness == "fresh" || freshness == "stale"
-        }
-        guard let status = service["status"]?.stringIdValue else { return false }
-        return status == "ok" || status.isEmpty
     }
 
     // MARK: - 工具
@@ -240,24 +149,5 @@ struct ScopedQuotaSnapshotMerger: Sendable {
             "generatedAt": generatedAt ?? .string(""),
             "services": .array(services),
         ])
-    }
-
-    /// 根据最终 artifact 重算整体状态: 任一 agent/service 为 error/partial
-    /// 视为 partial, 否则 success.
-    private static func recomputeStatus(_ artifact: JSONValue) -> BridgeStatus {
-        guard case .object(let object) = artifact else { return .error }
-        for section in ["agents", "services"] {
-            guard case .array(let items)? = object[section] else { continue }
-            for item in items {
-                guard case .object(let entry) = item,
-                      case .string(let status)? = entry["status"] else {
-                    continue
-                }
-                if status == "error" || status == "partial" {
-                    return .partial
-                }
-            }
-        }
-        return .success
     }
 }
