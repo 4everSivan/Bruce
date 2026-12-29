@@ -535,6 +535,13 @@
       "version": "0.21.0",
       "branch": "fix/C326-update-note-links",
       "file": "docs/devel/change/C327.json"
+    },
+    "C328": {
+      "status": "in_progress",
+      "title": "价格表同步测试不再因调度先后偶发失败",
+      "version": "0.21.0",
+      "branch": "fix/C328-pricing-sync-test-race",
+      "file": "docs/devel/change/C328.json"
     }
   }
 }

@@ -1,0 +1,48 @@
+{
+  "$schema": "adflow-change-card-v1",
+  "id": "C328",
+  "title": "价格表同步测试不再因调度先后偶发失败",
+  "version": "0.21.0",
+  "created": "2026-12-29",
+  "type": "BugFix",
+  "status": "in_progress",
+  "branch": "fix/C328-pricing-sync-test-race",
+  "handoff": {
+    "base": "617bb965b17430802a7a856db276cfe5c6b06bd4"
+  },
+  "target": {},
+  "why": "PricingCatalogSyncHarness 的「自动同步在途时触发手动同步」用例偶发失败（修复前逐个重复 80 次，失败 15 次），报「expected 2, got 1」。服务先公布价格表已更新，再拉取 Coding Plan 目录；在途的一轮若由 start() 自带的调度循环发起，测试只等到「已更新」就核对次数，此时第二次拉取还没开始。应用行为没有问题，只是测试等待不足。发布作业依赖这项测试，偶发失败会随机中断发布。",
+  "changes": [
+    {
+      "before": "等到 stage 变为 updated 后立即断言拉取次数为 2",
+      "after": "继续等到第二次拉取发生，再留 20 ms 确认没有第三次，然后断言次数为 2；只改测试"
+    }
+  ],
+  "verification": {
+    "result": null,
+    "run_id": "",
+    "checks": [
+      {
+        "item": "全量验证与重复运行",
+        "true_if": "该测试逐个重复 40 次全部通过，且 verify-local.sh 的全部步骤通过",
+        "false_if": "重复运行仍有失败，或任一步骤失败",
+        "evidence": "",
+        "result": null
+      }
+    ]
+  },
+  "sync": {
+    "commit": ""
+  },
+  "seal": {
+    "contract": 1
+  },
+  "gate": {
+    "tool": "adflow-verify",
+    "version": "1.11.0",
+    "ran_at": "",
+    "exit_code": null
+  },
+  "lane": "light",
+  "owner": "Claude"
+}

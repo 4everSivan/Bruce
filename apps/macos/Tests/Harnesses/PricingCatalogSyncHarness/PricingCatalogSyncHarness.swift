@@ -594,6 +594,11 @@ struct PricingCatalogSyncHarness {
         guard case .updated = service.stage else {
             throw HarnessFailure(message: "Expected auto sync to finish as updated, got \(service.stage)")
         }
+        // 服务先公布 updated 再拉取 coding-plans: 等第二次拉取发生, 并留出时间确认没有第三次 (C328)。
+        for _ in 0..<1_000 where transport.fetchCount < 2 {
+            try await Task.sleep(nanoseconds: 1_000_000)
+        }
+        try await Task.sleep(nanoseconds: 20_000_000)
         try expectEqual(transport.fetchCount, 2, "全程单轮双表只各拉取一次 (pricing + coding-plans)")
     }
 
