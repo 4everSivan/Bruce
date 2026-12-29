@@ -8,7 +8,31 @@
   "status": "in_progress",
   "branch": "fix/C330-modal-scrim-light-mode",
   "is_hotfix": false,
-  "handoff": {},
+  "handoff": {
+    "tested": {
+      "snapshot": "4013e55784d981df57598c3a75b966ec745a29e0f67a4c7e10bf9ac9f8654d69",
+      "run_id": "local-20261229-175345",
+      "checks": "fcd9453179d57468bbfedbf37fa774e3b9a0cd88e282a4e7dc7b92c925e145f0",
+      "head": "944dd0ec7b7a042af2a98dc10ef9309fa539742c"
+    },
+    "next_action": "已部署 Universal 2 测试包 /Applications/Bruce.app（PID 56525），请用户在浅色模式订阅服务页触发移除确认弹窗实测遮罩颜色；用户确认后再回写设计/CHANGELOG 并同步 verified→closed",
+    "blockers": [],
+    "unverified": [
+      "macOS 安装态 /Applications/Bruce.app（Universal 2 测试包，含 C329/C330/C331，PID 56525）浅色模式下移除服务/移除账号确认弹窗与添加账号弹窗内确认层的真机目视（待用户实测）"
+    ],
+    "ruled_out": [
+      "遮罩仍为固定黑色 — 源码守卫确认 ProviderConfigSheet 不含 Color.black.opacity(0.38)，两处确认层共用 SettingsModalScrim / modalScrim",
+      "深色模式被误改 — modalScrim 深色保持 Color.black.opacity(0.38)，浅色独立为 0.14",
+      "原生弹层被误改 — 仅 ProviderConfigSheet.swift 一处替换，未改 .sheet/.confirmationDialog/.popover",
+      "确认流程回归 — 全量 Swift/Node 测试通过，未改确认/取消/忙碌禁用/回调逻辑"
+    ],
+    "pending_decisions": [],
+    "checkpoint": {
+      "branch": "fix/C330-modal-scrim-light-mode",
+      "head": "944dd0ec7b7a042af2a98dc10ef9309fa539742c",
+      "snapshot": "4013e55784d981df57598c3a75b966ec745a29e0f67a4c7e10bf9ac9f8654d69"
+    }
+  },
   "target": {
     "module": "macOS 设置中心共享模态层（FluentSettingsChrome / ProviderConfigSheet / SubscriptionConfirmationOverlay）",
     "design_doc": "docs/devel/design/02-订阅额度与凭据安全存储.md",
@@ -77,7 +101,7 @@
   "regression_test": "tests/unit/u_settings_modal_scrim.test.mjs 新增 UT-settings_modal_scrim 锁定 SettingsDemoTokens.modalScrim 浅色 14% 黑 / 深色 38% 黑 adaptive、SettingsModalScrim 复用 token 并覆盖安全区、SubscriptionConfirmationOverlay 改用 SettingsModalScrim() 且 ProviderConfigSheet 不再写死 0.38 黑遮罩；两处确认层调用点保持复用",
   "verification": {
     "result": null,
-    "run_id": "",
+    "run_id": "local-20261229-175345",
     "user_quote": "",
     "signoff": "",
     "signoff_run_id": "",
@@ -86,23 +110,23 @@
         "item": "全量测试",
         "true_if": "zsh scripts/verify-local.sh 返回 Exit 0（Rust fmt/test/clippy、Swift 构建与全部 XCTest、顶层 Node 契约测试全绿，含本卡新增回归）",
         "false_if": "任一构建、单测、clippy 或门禁失败，或缺少本卡回归",
-        "evidence": "",
-        "result": null
+        "evidence": "2026-12-29 在本卡分支实现提交 442bd3ce 的干净工作树上运行 zsh scripts/verify-local.sh 返回 Exit 0（日志 local/C330-verify.log，末行「Bruce 本地验证全部通过」）：Python 资产门禁、fixture 检查、Rust fmt/test/clippy 全绿，Swift 构建与全部 XCTest 通过（SoftwareUpdate 52、PricingCatalogSync 16 等全部测试目标 0 失败），顶层 Node 契约测试 48/48 通过（含新增 UT-settings_modal_scrim）。",
+        "result": true
       },
       {
         "rule": "design/02 规则 19",
         "item": "自适应模态遮罩与两处确认层生效",
         "true_if": "SettingsModalScrim / modalScrim 在浅色使用 14% 黑、深色使用 38% 黑；SubscriptionConfirmationOverlay 使用共享遮罩；订阅服务主页与添加账号弹窗内两处确认层均应用同一遮罩，不再出现写死 0.38 黑色遮罩",
         "false_if": "仍存在写死 Color.black.opacity(0.38) 或浅色模式遮罩仍压成深灰（#9B9B9B）",
-        "evidence": "",
-        "result": null
+        "evidence": "UT-settings_modal_scrim 断言 SettingsDemoTokens.modalScrim 为 Color.adaptive(light: Color.black.opacity(0.14), dark: Color.black.opacity(0.38))，SettingsModalScrim 复用 token 并 ignoresSafeArea；SubscriptionConfirmationOverlay 改为 SettingsModalScrim()，ProviderConfigSheet 不再含 Color.black.opacity(0.38)；SettingsView+SubscriptionPane 与 AddSubscriptionAccountSheet 两处调用点仍复用同一 SubscriptionConfirmationOverlay。本地 demo local/settings-modal-light-adaptive.png / settings-modal-light-current.png 对照：浅色面板由 #9B9B9B 改善为 #D7D7D7，深色保持 38% 不变。",
+        "result": true
       },
       {
         "item": "相邻功能回归（订阅移除/导入确认、添加账号弹窗、原生弹层）",
         "true_if": "确认/取消/忙碌禁用/确认后关闭与回调流程不变；添加账号/编辑账号/诊断预览/新建通道/模型计费表单/请求日志详情等原生 sheet 与 confirmationDialog/popover 外观行为不变",
         "false_if": "任一确认流程、回调、弹层关闭或原生弹层外观发生变化",
-        "evidence": "",
-        "result": null
+        "evidence": "全量 verify-local Exit 0：全部既有 Swift XCTest（含订阅配置/弹窗/凭据与引导 Harness）与 Node 契约 48/48 通过；改动仅新增遮罩 token/组件并替换一处写死颜色，未改确认弹层交互流程、回调与原生 sheet/dialog/popover；深色模式渲染值不变。",
+        "result": true
       }
     ]
   },
