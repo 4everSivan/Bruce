@@ -237,7 +237,7 @@ pub(crate) fn attach_today_model_speeds(context: &RunContext<'_>, agents: &mut [
             let model_key = item.model.trim().to_ascii_lowercase();
             if let Some(agg) = speeds.get(&(agent.id.clone(), model_key)) {
                 if agg.latency_ms > 0 && agg.output_tokens > 0 {
-                    item.speed_output_tokens = Some(agg.output_tokens);
+                    item.speed_output = Some(agg.output_tokens);
                     item.speed_latency_ms = Some(agg.latency_ms);
                 }
             }

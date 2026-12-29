@@ -23,18 +23,27 @@ struct RefreshBackoffPolicy {
     }
 
     /// 计算退避秒数. 共享入口不可用时回到上限 (最保守的等待), 不退回本地公式.
+    /// C334: 纯本地采集 (`localUsageOnly`) 不涉及外部 API 限流，采用较短的本地退避窗口
+    /// (`localBaseBackoffSeconds`..`localMaxBackoffSeconds`)，避免单机失败等待数百秒。
     func computeBackoff(
         retryCount: Int,
-        category: SnapshotErrorCategory?
+        category: SnapshotErrorCategory?,
+        localUsageOnly: Bool = false
     ) -> Double {
-        SharedRefreshPolicy.backoff(
+        let base = localUsageOnly
+            ? configuration.localBaseBackoffSeconds
+            : configuration.baseBackoffSeconds
+        let maxSeconds = localUsageOnly
+            ? configuration.localMaxBackoffSeconds
+            : configuration.maxBackoffSeconds
+        return SharedRefreshPolicy.backoff(
             retryCount: retryCount,
-            rateLimited: category == .rateLimit,
-            base: configuration.baseBackoffSeconds,
-            max: configuration.maxBackoffSeconds,
+            rateLimited: localUsageOnly ? false : (category == .rateLimit),
+            base: base,
+            max: maxSeconds,
             rateLimit: configuration.rateLimitBackoffSeconds,
             jitterFraction: jitterProvider()
-        ) ?? configuration.maxBackoffSeconds
+        ) ?? maxSeconds
     }
 }
 

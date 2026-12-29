@@ -10,30 +10,32 @@
   "is_hotfix": false,
   "handoff": {
     "tested": {
-      "snapshot": "5da37c84864b5cd8453f24c0c55d0f77a84857e1b2991e19cf522de5a95f7bac",
-      "run_id": "local-20261229-231308",
-      "checks": "ff62f847a3016f9eea5dae5ca3eaeff111f73713066ce328cf1f75d739000524",
-      "head": "4635e829d0c82894fa1b60a31344d4f2f6230d21"
+      "snapshot": "d6abe9f320c4f23cba80ee42de359a156526c258c1821c96ed1a10fc7c20f645",
+      "run_id": "local-20261229-233706",
+      "checks": "c2f904ca4ba23c02508c2a3b3d4420c72309fdb15f2fba3a6bad16270cdf8d39",
+      "head": "eb751cbecb355113d74a150a99ccfda0cef1dfd4"
     },
-    "next_action": "已按用户指示合入本地 main 并在 main 构建安装 /Applications/Bruce.app（待实机验收、不签收）；人工确认后再推进 C334 verified -> 回写 design/03、design/04 与 CHANGELOG -> closed",
+    "next_action": "已修复 speedOutputTokens 命中敏感字段校验导致的 Agent 刷新失败与速率无法刷出回归，并为纯本地 Agent 刷新配置 5s→30s 短退避与失败日志；全量 verify-local.sh 已通过，准备合入本地 main 重打包安装 /Applications/Bruce.app 并实机验证快照速率后交由人工验收（C334 保持 in_progress）",
     "blockers": [],
     "unverified": [
-      "macOS 实机运行态交互验收（在安装态 /Applications/Bruce.app 菜单栏中实际体验四套主题深浅色切换、S2 图标悬停/点选、点击「模型用量 →」跳转设置页、空态呈现与后台刷新触发的 C295 原位动效）尚未人工目视确认"
+      "macOS 实机运行态交互验收（在安装态 /Applications/Bruce.app 菜单栏中实际确认 Agent 刷新正常更新模型速率、四套主题深浅色切换、S2 图标悬停/点选、点击「模型用量 →」跳转设置页、空态呈现与后台刷新触发的 C295 原位动效）尚未人工目视确认"
     ],
     "ruled_out": [
       "KPI 行改用 GeometryReader 引发 Tab 模式窗口高度回环（首次基线实测 dashboard-tab-agent 被撑高至 663pt）— 改用纯 Layout 协议 KPIColumnsLayout 且将内边距移入 44pt 固定高度后彻底收敛至 380×383/380×380",
       "仅含 dailyModels 的工作台快照（如 workbench.json）在 Agent 用量卡底部模型列表为空 — 在 UsageMapping.agentTodayModelEntries 补齐 dailyModels 当日回退后，视觉基线与工作台快照均正常渲染多厂商模型行，且 PanelParityHarness 对拍基线零变动",
       "本机已同步远端价卡（含 glm-5.4）污染 PanelViewModelHarness 断言 — 在 PanelViewModelHarness.main() 固定使用 BuiltinModelPricingCatalog.builtinBaseline 并在退出时复原，消除宿主环境漂移",
-      "与 C333 价格表更新并行合入冲突 — 合并最新 main（9a0c502f）解决 docs/devel/change/index.json 总账顺序后，合并结果 verify-local.sh（Rust + 22 Swift testTargets + 51 Node 契约）全部通过"
+      "与 C333 价格表更新并行合入冲突 — 合并最新 main（9a0c502f）解决 docs/devel/change/index.json 总账顺序后，合并结果 verify-local.sh（Rust + 22 Swift testTargets + 51 Node 契约）全部通过",
+      "实机安装首版后 Agent 用量刷新必败且退避飙升至数百秒、速率刷不出 — 根因是 todayModels 新增字段 speedOutputTokens 含子串 token 触发 ArtifactValidator.isSensitiveKey 抛出 ArtifactValidationError.sensitiveField，经 publishFailed 静默吞错并沿用外部 30→480s 退避；已改名为 speedOutput 并补齐 ArtifactStoreHarness 落盘校验回归、纯本地 5→30s 短退避（保持 localUsageOnly）与错误日志"
     ],
     "pending_decisions": [],
     "checkpoint": {
       "branch": "dashboard_agent_usage_card",
-      "head": "4635e829d0c82894fa1b60a31344d4f2f6230d21",
-      "snapshot": "5da37c84864b5cd8453f24c0c55d0f77a84857e1b2991e19cf522de5a95f7bac"
+      "head": "eb751cbecb355113d74a150a99ccfda0cef1dfd4",
+      "snapshot": "d6abe9f320c4f23cba80ee42de359a156526c258c1821c96ed1a10fc7c20f645"
     },
     "retired_run_ids": [
-      "local-20261229-230610"
+      "local-20261229-230610",
+      "local-20261229-231308"
     ]
   },
   "target": {
@@ -64,19 +66,19 @@
     "不改动 Agent 系列色在柱状图/折线图/占比条中的数据编码语义（仍由各主题色板提供）",
     "不改动设置中心模型用量页与请求日志页既有布局及 RequestLogSpeedPolicy 的速度达标门槛（2xx / output≥200 / latency≥1s / ≤10000 tok/s）",
     "不改动订阅卡 ProviderBrandBadge 与 Token 用量卡热力图结构",
-    "不改动既有 PanelParityHarness 黄金对拍所需兼容字段（新增 speedOutputTokens/speedLatencyMs 等字段全部可选且默认 nil）"
+    "不改动既有 PanelParityHarness 黄金对拍所需兼容字段（新增 speedOutput/speedLatencyMs 等字段全部可选且默认 nil）"
   ],
   "changes": [
     {
       "scope": "Rust Collector 今日模型明细扩展上限与当日输出速率聚合（collector-domain / collector-aggregate / collector-application / collector-request-log）",
       "before": "collector-aggregate 仅按单 Agent 截断输出前 5 个 todayModels 且不含速率统计；模型输出速率仅存在于 request-log.sqlite 供设置页查询",
-      "after": "单 Agent todayModels 截断上限提升至 10 以支持最多 10 种模型展示；collector-application 在 persist_request_logs 完成后，从当日 request-log.sqlite 按 (agent_id, model) 以与 RequestLogSpeedPolicy 同源的 is_speed_eligible 规则聚合 speedOutputTokens 与 speedLatencyMs（全部为可选字段，旧快照与无样本来源默认省略/null），注入 agent-usage artifact 的 todayModels",
+      "after": "单 Agent todayModels 截断上限提升至 10 以支持最多 10 种模型展示；collector-application 在 persist_request_logs 完成后，从当日 request-log.sqlite 按 (agent_id, model) 以与 RequestLogSpeedPolicy 同源的 is_speed_eligible 规则聚合 speedOutput 与 speedLatencyMs（全部为可选字段，字段名沿用同结构 output 命名以避开快照敏感键 token 拦截，旧快照与无样本来源默认省略/null），注入 agent-usage artifact 的 todayModels",
       "impact": "collector-aggregate、collector-application、collector-request-log 及 AgentUsageArtifact JSON 契约（纯向后兼容增补）"
     },
     {
       "scope": "仪表盘视图模型与动画器扩展（ArtifactModels / PanelModels / UsageMapping / UsageMetricAnimator）",
       "before": "DistributionBar 仅保留 Top 3 + 其他且无速率字段；HourlyAllSummary 聚合 projects 但不聚合全盘 models；UsageMetricValue 仅支持 tokenCount / currency / percent / dayDelta",
-      "after": "AgentModelUsageItem 可选解码 speedOutputTokens / speedLatencyMs；DistributionBar 增加 speedTokensPerSecond 与 speedText（无 ≈ 符号，如 68/s、无样本为 —）；UsageMapping 同时为单 Agent 与全部总览页聚合最多 10 种模型（按用量降序，不追加「其他」行）并按 Σoutput ÷ Σlatency 计算全盘加权速率；UsageMetricValue 与 UsageMetricAnimator 增补 speed 数值域插值与解析，支持纯数字平滑滚动与「—」↔ 数值柔和淡切",
+      "after": "AgentModelUsageItem 可选解码 speedOutput / speedLatencyMs 并经 ArtifactValidator 校验非负且通过敏感键检查；DistributionBar 增加 speedTokensPerSecond 与 speedText（无 ≈ 符号，如 68/s、无样本为 —）；UsageMapping 同时为单 Agent 与全部总览页聚合最多 10 种模型（按用量降序，不追加「其他」行）并按 Σoutput ÷ Σlatency 计算全盘加权速率；UsageMetricValue 与 UsageMetricAnimator 增补 speed 数值域插值与解析；RefreshScheduler 对纯本地 Agent 刷新（localUsageOnly）独立使用短退避窗口（5s→10s→20s→30s，不沿用外部 30→480s 退避）并在自动重试时保持 localUsageOnly，同时在 publish/collector 失败路径记录系统错误日志",
       "impact": "BruceAppCore 模型层与原位更新动画器"
     },
     {
@@ -95,7 +97,7 @@
   },
   "verification": {
     "result": null,
-    "run_id": "local-20261229-231308",
+    "run_id": "local-20261229-233706",
     "user_quote": "",
     "signoff": "",
     "signoff_run_id": "",
@@ -104,14 +106,14 @@
         "item": "全量自动化验证与视觉基线回归",
         "true_if": "zsh scripts/verify-local.sh 返回 Exit 0（Rust fmt/test/clippy、JSON fixture 扫描、Swift build 与全部 22 个 XCTest testTarget、顶层 Node 契约测试全绿），且重录后的视觉基线对照图仅在 Agent 用量卡及含 Agent 卡的引导预览区域体现预期改版",
         "false_if": "任一构建、单测、clippy、视觉基线或门禁失败，或引入非预期回归",
-        "evidence": "2026-12-29 23:13 在合并最新 main（含 C333，提交 4635e829）后的工作树注入本机 arm64-darwin ripgrep 至 PATH 执行 zsh scripts/verify-local.sh 退出码 0（末行「Bruce 本地验证全部通过」）：Python 资产禁令（7 项自检 + 11 项白名单）、Bundle 静态资源清单、CI 依赖与发布流水线契约、53 份 JSON fixture 脱敏扫描、Rust fmt/test/clippy、Swift build 与全部 22 个 XCTest testTarget（含 VisualBaselineHarness 四主题深浅色重录后比对全绿）、Widget 性能、品牌/价卡同源校验、官网同步与顶层 Node 契约 51/51 全部通过；重录前逐张审阅 local/visual-baseline/ 对照图并核对 manifest.json diff，仅 dashboard-collapsed / dashboard-stack / dashboard-tab-agent 共 24 帧（3 画面 × 4 主题 × 深浅色）变动，其余 112 帧零像素漂移。",
+        "evidence": "2026-12-29 23:37 在提交 eb751cbe（修复 todayModels speedOutput 字段命名与纯本地 Agent 刷新短退避）后的工作树执行 zsh scripts/verify-local.sh 退出码 0（末行「Bruce 本地验证全部通过」，耗时 2m59s）：Python 资产禁令（7 项自检 + 11 项白名单）、Bundle 静态资源清单、CI 依赖与发布流水线契约、53 份 JSON fixture 脱敏扫描、Rust fmt/test/clippy、Swift build 与全部 22 个 XCTest testTarget（含 ArtifactStoreHarness 9/9、RefreshSchedulerHarness 140/140、PanelViewModelHarness 81/81 与 VisualBaselineHarness 四主题深浅色比对全绿）、Widget 性能、品牌/价卡同源校验、官网同步与顶层 Node 契约 51/51 全部通过。",
         "result": true
       },
       {
         "item": "Collector 当日模型速度聚合与 10 模型上限契约",
-        "true_if": "Rust 单测覆盖 collector-aggregate 输出最多 10 种 todayModels、collector-application 按 is_speed_eligible 规则聚合当日 (agent_id, model) 的 speedOutputTokens/speedLatencyMs、无样本或无 request-log.sqlite 时优雅省略不影响主采集，以及 Swift 端解码/加权聚合/最多 10 种截断与无 ≈ 速率格式化",
+        "true_if": "Rust 单测覆盖 collector-aggregate 输出最多 10 种 todayModels、collector-application 按 is_speed_eligible 规则聚合当日 (agent_id, model) 的 speedOutput/speedLatencyMs、无样本或无 request-log.sqlite 时优雅省略不影响主采集，以及 Swift 端 ArtifactStore 落盘校验/解码/加权聚合/最多 10 种截断、无 ≈ 速率格式化与纯本地刷新短退避保持 localUsageOnly",
         "false_if": "单测未覆盖速度聚合、截断上限错误、无样本报错或速率仍带 ≈",
-        "evidence": "Rust 新增并通过 3 项定向单测：collector-aggregate::today_models_keeps_top_ten_and_omits_unset_speed_fields（12 模型截断至 10 且无速率字段省略）、collector-request-log::model_speed_aggregates_filters_window_and_eligibility（时间窗 + is_speed_eligible 门槛 + 大小写不敏感分组）、collector-application::today_model_speeds_are_attached_from_request_log_and_omitted_without_samples（端到端回填与无样本省略）；Swift PanelViewModelHarnessTests 新增并通过 hourlyModelsTopTenAndWeightedSpeedAggregation 与更新后的 hourlyDetailAggregatesTopAndOther（共 81 项通过），覆盖单 Agent/跨 Agent 10 模型截断（无「其他」行）、Σoutput÷Σlatency 加权速率与无 ≈ 格式化（68/s / 0.8/s / —），PanelParityHarness 黄金对拍全绿。",
+        "evidence": "Rust 新增并通过 3 项定向单测：collector-aggregate::today_models_keeps_top_ten_and_omits_unset_speed_fields（12 模型截断至 10 且无速率字段省略）、collector-request-log::model_speed_aggregates_filters_window_and_eligibility（时间窗 + is_speed_eligible 门槛 + 大小写不敏感分组）、collector-application::today_model_speeds_are_attached_from_request_log_and_omitted_without_samples（端到端回填 speedOutput/speedLatencyMs 与无样本省略）；Swift 新增并通过 ArtifactStoreHarness::validatesAndPublishesTodayModelSpeeds（验证含 speedOutput/speedLatencyMs 的 artifact 通过 ArtifactValidator 敏感键与非负校验并完成 publish/load 闭环，拒绝负值）、RefreshSchedulerHarness::localUsageRefreshBackoffUsesShortWindowAndPreservesLocalOnly（验证纯本地失败按 5s→10s→20s 短退避且保持 localUsageOnly）、PanelViewModelHarness::hourlyModelsTopTenAndWeightedSpeedAggregation（共 81 项通过，PanelParityHarness 黄金对拍全绿）。",
         "result": true
       },
       {

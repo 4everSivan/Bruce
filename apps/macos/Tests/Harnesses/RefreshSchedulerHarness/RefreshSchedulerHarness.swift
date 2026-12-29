@@ -298,10 +298,12 @@ struct RefreshSchedulerHarness {
         try await screenLockSuppressedRunCarriesOverServices(repository: repository)
         print("Refresh scheduler: agent card refresh local-only (C212)")
         try await agentCardRefreshRunsLocalOnlyAndKeepsServices(repository: repository)
+        print("Refresh scheduler: local-only backoff short window & preserves localOnly (C334)")
+        try await localUsageRefreshBackoffUsesShortWindowAndPreservesLocalOnly(repository: repository)
         print("Refresh scheduler: quota refresh interval updates with scheduler interval")
         try await quotaRefreshIntervalUpdatesWithSchedulerRefreshInterval(repository: repository)
         print("Refresh scheduler: policy transport validates envelope + ABI version (C263)")
         try policyTransportValidatesEnvelopeAndABI()
-        print("Refresh scheduler tests passed: 139")
+        print("Refresh scheduler tests passed: 140")
     }
 }

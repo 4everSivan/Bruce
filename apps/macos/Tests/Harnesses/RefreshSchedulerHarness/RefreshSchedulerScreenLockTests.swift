@@ -264,4 +264,73 @@ extension RefreshSchedulerHarness {
         )
         scheduler.stop()
     }
+
+    /// C334: 纯本地 Agent 刷新失败走短退避窗口 (5s→10s→20s, 上限 30s),
+    /// 不沿用外部订阅 30→480s 退避, 且自动重试期间保持 localUsageOnly 不放大为外部额度查询.
+    static func localUsageRefreshBackoffUsesShortWindowAndPreservesLocalOnly(
+        repository: URL
+    ) async throws {
+        let base = Date(timeIntervalSince1970: 1_800_000_000)
+        let executor = MockCollectorExecutor()
+        executor.blocksUntilReleased = true
+        let clock = ManualClock(start: base)
+        let timers = FakeTimerScheduler()
+        let lockState = StubScreenLockState(isLocked: false)
+        let (scheduler, _, root) = try makeScheduler(
+            repository: repository,
+            executor: executor,
+            clock: clock,
+            timers: timers,
+            screenLock: lockState,
+            refreshInterval: 1800,
+            quotaRefreshInterval: 1800,
+            wakeDedupSeconds: 0
+        )
+        defer { try? FileManager.default.removeItem(at: root) }
+        let inputProvider = QuotaPolicyInputProvider()
+        scheduler.setRunInputProviderForTesting(inputProvider)
+
+        scheduler.start()
+        scheduler.enableModule(.agentUsage)
+        scheduler.refreshLocalUsage(.agentUsage)
+
+        // 第 1 次失败 → 5s 退避
+        await waitForRunCount({ executor.runCount[.agentUsage] ?? 0 }, count: 1)
+        executor.release(module: .agentUsage, throwing: CollectorRunnerError.timedOut)
+        await waitForPhase(scheduler, module: .agentUsage, phase: .backoff)
+        try refreshExpect(
+            timers.lastDelay == 5,
+            "纯本地 Agent 刷新第 1 次失败退避应为 5s, got \(String(describing: timers.lastDelay))"
+        )
+
+        // 第 2 次由退避定时器触发 → 必须仍为 localUsageOnly，失败后 10s 退避
+        timers.fireFirst()
+        await waitForRunCount({ executor.runCount[.agentUsage] ?? 0 }, count: 2)
+        try refreshExpect(
+            inputProvider.policies.last?.includeExternalQuotas == false,
+            "纯本地退避重试不得放大为外部订阅额度查询"
+        )
+        if case .boolean(true)? = executor.receivedContexts.last?["localUsageOnly"] {
+            // expected
+        } else {
+            throw RefreshTestFailure.expectation("纯本地退避重试未保持 localUsageOnly")
+        }
+        executor.release(module: .agentUsage, throwing: CollectorRunnerError.timedOut)
+        await waitForPhase(scheduler, module: .agentUsage, phase: .backoff)
+        try refreshExpect(
+            timers.lastDelay == 10,
+            "纯本地 Agent 刷新第 2 次失败退避应为 10s, got \(String(describing: timers.lastDelay))"
+        )
+
+        // 第 3 次由退避定时器触发 → 失败后 20s 退避 (远低于外部退避 120s/480s)
+        timers.fireFirst()
+        await waitForRunCount({ executor.runCount[.agentUsage] ?? 0 }, count: 3)
+        executor.release(module: .agentUsage, throwing: CollectorRunnerError.timedOut)
+        await waitForPhase(scheduler, module: .agentUsage, phase: .backoff)
+        try refreshExpect(
+            timers.lastDelay == 20,
+            "纯本地 Agent 刷新第 3 次失败退避应为 20s, got \(String(describing: timers.lastDelay))"
+        )
+        scheduler.stop()
+    }
 }

@@ -478,7 +478,7 @@ extension PanelViewModelMapper {
                     if let cost = item.costUsd, cost > 0 {
                         modelCostUsd[key, default: 0] += cost
                     }
-                    if let out = item.speedOutputTokens, let lat = item.speedLatencyMs, out > 0, lat > 0 {
+                    if let out = item.speedOutput, let lat = item.speedLatencyMs, out > 0, lat > 0 {
                         var existing = modelSpeedSamples[key] ?? (0, 0)
                         existing.output += out
                         existing.latencyMs += lat
@@ -714,7 +714,7 @@ extension PanelViewModelMapper {
                     if let cost = item.costUsd, cost > 0 {
                         acc.costUsd += cost
                     }
-                    if let out = item.speedOutputTokens, let lat = item.speedLatencyMs, out > 0, lat > 0 {
+                    if let out = item.speedOutput, let lat = item.speedLatencyMs, out > 0, lat > 0 {
                         acc.speedOutput += out
                         acc.speedLatencyMs += lat
                     }

@@ -800,8 +800,9 @@ pub struct ModelUsage {
     pub output: u64,
     pub cost_usd: Option<f64>,
     /// 当日该模型达标输出速度样本的 Σoutput (C334); 无样本时省略以保持向后兼容。
+    /// 字段名保持与同结构 `output` 一致且不含 `token` 子串，避免触发快照敏感键拦截。
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub speed_output_tokens: Option<u64>,
+    pub speed_output: Option<u64>,
     /// 当日该模型达标输出速度样本的 Σlatency_ms (C334); 无样本时省略。
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub speed_latency_ms: Option<u64>,
