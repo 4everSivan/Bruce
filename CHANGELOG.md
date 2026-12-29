@@ -5,6 +5,9 @@
 
 ## [Unreleased]
 
+### Fixed
+- **浅色模式下设置页确认弹窗压暗页面（[C330](docs/devel/change/C330.json)）**：按 design/02 规则 19，新增共享自适应遮罩 `SettingsDemoTokens.modalScrim` / `SettingsModalScrim`（浅色 14% 黑、深色沿用 38% 黑）；订阅服务主页面与添加账号弹窗内确认层统一复用，不再写死 38% 黑遮罩，浅色下页面由 `#9B9B9B` 深灰回到 `#D7D7D7` 轻遮罩；原生 sheet / confirmationDialog / popover 保持系统外观不变。
+
 ## [0.21.0] - 2026-12-29
 
 ### Added
