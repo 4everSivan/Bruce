@@ -1,10 +1,12 @@
 use super::{
-    scan_claude, scan_claude_cached, scan_codebuddy, scan_codebuddy_cached, scan_grok,
-    scan_grok_cached, scan_jsonl_tree_with_line_probe, scan_kimi_tree, scan_kimi_tree_cached,
-    scan_kimi_tree_with_cancellation, scan_opencode, scan_opencode_cached, scan_pi, scan_pi_cached,
-    scan_zcode, scan_zcode_cached,
+    scan_claude_cached, scan_codebuddy, scan_codebuddy_cached, scan_grok_cached,
+    scan_kimi_tree_cached, scan_opencode_cached, scan_pi_cached, scan_zcode_cached, SourceScan,
+    SourceScanError,
 };
-use collector_domain::CollectionWindow;
+use crate::jsonl_cache::{scan_jsonl_file_from_offset_with_truncated, CachedFilePayload};
+use crate::scan_store::ScanStore;
+use crate::{RequestDemand, ScanCache, ScanStats};
+use collector_domain::{CollectionWindow, TokenBucket};
 use collector_runtime::{CancellationToken, RuntimeError};
 use serde_json::{json, Map, Value};
 use std::fs;
@@ -34,6 +36,49 @@ pub(super) fn temp_root(label: &str) -> PathBuf {
     root
 }
 
+/// 参照结果: 用一份全新的缓存从头扫描发布入口, 与增量或取回的结果比较。
+fn from_scratch(scan: impl FnOnce(&Path) -> Result<SourceScan, SourceScanError>) -> SourceScan {
+    let cache = temp_root("reference-cache");
+    let result = scan(&cache).unwrap();
+    fs::remove_dir_all(cache).ok();
+    result
+}
+
+/// 逐日用量 `(日期, [输入, 输出, 缓存读, 缓存写])`: 与手算的期望值比较, 不依赖另一次扫描。
+pub(super) fn day_totals(scan: &SourceScan) -> Vec<(&str, [u64; 4])> {
+    let days = scan.contribution.by_day.iter();
+    days.map(|(day, bucket)| {
+        let TokenBucket {
+            input,
+            output,
+            cache_read,
+            cache_creation,
+            ..
+        } = bucket;
+        (
+            day.as_str(),
+            [*input, *output, *cache_read, *cache_creation],
+        )
+    })
+    .collect()
+}
+
+pub(super) fn fresh_claude(root: &Path, window: &CollectionWindow) -> SourceScan {
+    from_scratch(|cache| scan_claude_cached(root, window, cache, &CancellationToken::new()))
+}
+
+fn fresh_kimi_tree(root: &Path, window: &CollectionWindow) -> SourceScan {
+    from_scratch(|cache| scan_kimi_tree_cached(root, window, cache, &CancellationToken::new()))
+}
+
+fn fresh_opencode(root: &Path, window: &CollectionWindow) -> SourceScan {
+    from_scratch(|cache| scan_opencode_cached(root, window, cache, &CancellationToken::new()))
+}
+
+fn fresh_zcode(root: &Path, window: &CollectionWindow) -> SourceScan {
+    from_scratch(|cache| scan_zcode_cached(root, window, cache, &CancellationToken::new()))
+}
+
 #[test]
 fn cancellation_returns_typed_runtime_error_before_first_directory() {
     let root = temp_root("cancel-before-directory");
@@ -48,12 +93,14 @@ fn cancellation_returns_typed_runtime_error_before_first_directory() {
     let cancellation = CancellationToken::new();
     cancellation.cancel();
 
-    let result = scan_kimi_tree_with_cancellation(&root, &window(), &cancellation);
+    let cache_root = root.join("cache");
+    let result = scan_kimi_tree_cached(&root, &window(), &cache_root, &cancellation);
 
     assert!(matches!(
         result,
         Err(super::SourceScanError::Runtime(RuntimeError::Cancelled))
     ));
+    assert!(ScanStore::rows_for_tests(&cache_root).is_empty());
     fs::remove_dir_all(root).ok();
 }
 
@@ -70,17 +117,18 @@ fn cancellation_discards_mid_file_partial_result() {
     let cancellation = CancellationToken::new();
     let mut probes = 0;
 
-    let result = scan_jsonl_tree_with_line_probe(
-        &root,
-        window().cutoff_ts,
+    let result = scan_jsonl_file_from_offset_with_truncated(
+        &session,
+        0,
         &cancellation,
-        |_, _, line, stats| {
+        &mut ScanStats::default(),
+        &[],
+        &mut |_, line, stats| {
             let _ = super::parse_json_line(line, stats);
-        },
-        || {
             probes += 1;
             cancellation.cancel();
         },
+        &mut |_| {},
     );
 
     assert_eq!(
@@ -117,17 +165,22 @@ fn grok_later_root_io_error_preserves_earlier_root_contribution() {
         .unwrap(),
     )
     .unwrap();
-    let scan = scan_grok(&[valid, unreadable], &grok_window);
-
-    assert!(scan.found, "earlier readable root must remain published");
-    assert_eq!(scan.stats.io_errors, 1, "later root error must be counted");
-    assert_eq!(
-        scan.contribution
-            .by_day
-            .get(&grok_window.today)
-            .map(|bucket| bucket.total),
-        Some(2)
-    );
+    let roots = [valid, unreadable];
+    let cache_root = root.join("cache");
+    for round in ["cold", "warm"] {
+        let scan =
+            scan_grok_cached(&roots, &grok_window, &cache_root, &CancellationToken::new()).unwrap();
+        assert!(scan.found, "earlier readable root must remain published");
+        assert_eq!(scan.stats.io_errors, 1, "later root error must be counted");
+        assert_eq!(
+            scan.contribution
+                .by_day
+                .get(&grok_window.today)
+                .map(|bucket| bucket.total),
+            Some(2),
+            "{round}"
+        );
+    }
     fs::remove_dir_all(root).ok();
 }
 
@@ -161,7 +214,6 @@ fn cached_additive_jsonl_sources_match_cold_and_warm_results() {
         .join("\n"),
     )
     .unwrap();
-    let expected_kimi = scan_kimi_tree(&kimi_root, &window());
     let cold_kimi = scan_kimi_tree_cached(
         &kimi_root,
         &window(),
@@ -176,8 +228,8 @@ fn cached_additive_jsonl_sources_match_cold_and_warm_results() {
         &CancellationToken::new(),
     )
     .unwrap();
-    assert_eq!(cold_kimi.contribution, expected_kimi.contribution);
-    assert_eq!(warm_kimi.contribution, expected_kimi.contribution);
+    assert_eq!(day_totals(&cold_kimi), [("2026-07-28", [13, 3, 4, 0])]);
+    assert_eq!(warm_kimi.contribution, cold_kimi.contribution);
     assert!(warm_kimi.stats.cache_hits > 0);
     assert_eq!(warm_kimi.stats.json_lines_parsed, 0);
 
@@ -201,13 +253,12 @@ fn cached_additive_jsonl_sources_match_cold_and_warm_results() {
         .join("\n"),
     )
     .unwrap();
-    let expected_pi = scan_pi(&pi_root, &window());
     let cold_pi =
         scan_pi_cached(&pi_root, &window(), &cache_root, &CancellationToken::new()).unwrap();
     let warm_pi =
         scan_pi_cached(&pi_root, &window(), &cache_root, &CancellationToken::new()).unwrap();
-    assert_eq!(cold_pi.contribution, expected_pi.contribution);
-    assert_eq!(warm_pi.contribution, expected_pi.contribution);
+    assert_eq!(day_totals(&cold_pi), [("2026-07-28", [7, 7, 1, 0])]);
+    assert_eq!(warm_pi.contribution, cold_pi.contribution);
     assert!(warm_pi.stats.cache_hits > 0);
     assert_eq!(warm_pi.stats.json_lines_parsed, 0);
 
@@ -234,7 +285,6 @@ fn cached_additive_jsonl_sources_match_cold_and_warm_results() {
         .unwrap(),
     )
     .unwrap();
-    let expected_grok = scan_grok(std::slice::from_ref(&grok_root), &grok_window);
     let cold_grok = scan_grok_cached(
         std::slice::from_ref(&grok_root),
         &grok_window,
@@ -249,8 +299,9 @@ fn cached_additive_jsonl_sources_match_cold_and_warm_results() {
         &CancellationToken::new(),
     )
     .unwrap();
-    assert_eq!(cold_grok.contribution, expected_grok.contribution);
-    assert_eq!(warm_grok.contribution, expected_grok.contribution);
+    let grok_today = grok_window.today.as_str();
+    assert_eq!(day_totals(&cold_grok), [(grok_today, [2, 3, 0, 0])]);
+    assert_eq!(warm_grok.contribution, cold_grok.contribution);
     assert!(warm_grok.stats.cache_hits > 0);
     assert_eq!(warm_grok.stats.json_lines_parsed, 0);
     let mut grok_file = fs::OpenOptions::new()
@@ -272,7 +323,14 @@ fn cached_additive_jsonl_sources_match_cold_and_warm_results() {
         &CancellationToken::new(),
     )
     .unwrap();
-    let expected_appended_grok = scan_grok(&[root.join("grok/project/session")], &grok_window);
+    let expected_appended_grok = from_scratch(|cache| {
+        let roots = std::slice::from_ref(&grok_root);
+        scan_grok_cached(roots, &grok_window, cache, &CancellationToken::new())
+    });
+    assert_eq!(
+        day_totals(&expected_appended_grok),
+        [(grok_today, [2, 7, 0, 0])]
+    );
     assert_eq!(
         appended_grok.contribution,
         expected_appended_grok.contribution
@@ -320,7 +378,6 @@ fn cached_claude_and_codebuddy_preserve_cross_file_deduplication() {
     )
     .unwrap();
     fs::write(claude_b.join("two.jsonl"), claude_line("message-1", 20, 5)).unwrap();
-    let expected_claude = scan_claude(&claude_root, &window());
     let cold_claude = scan_claude_cached(
         &claude_root,
         &window(),
@@ -335,8 +392,8 @@ fn cached_claude_and_codebuddy_preserve_cross_file_deduplication() {
         &CancellationToken::new(),
     )
     .unwrap();
-    assert_eq!(cold_claude.contribution, expected_claude.contribution);
-    assert_eq!(warm_claude.contribution, expected_claude.contribution);
+    assert_eq!(day_totals(&cold_claude), [("2026-07-28", [23, 6, 8, 0])]);
+    assert_eq!(warm_claude.contribution, cold_claude.contribution);
     assert!(warm_claude.stats.cache_hits >= 2);
     assert_eq!(warm_claude.stats.json_lines_parsed, 0);
     let mut claude_file = fs::OpenOptions::new()
@@ -353,7 +410,11 @@ fn cached_claude_and_codebuddy_preserve_cross_file_deduplication() {
         &CancellationToken::new(),
     )
     .unwrap();
-    let expected_appended_claude = scan_claude(&claude_root, &window());
+    let expected_appended_claude = fresh_claude(&claude_root, &window());
+    assert_eq!(
+        day_totals(&expected_appended_claude),
+        [("2026-07-28", [33, 7, 8, 0])]
+    );
     assert_eq!(
         appended_claude.contribution,
         expected_appended_claude.contribution
@@ -419,7 +480,7 @@ fn cached_claude_and_codebuddy_preserve_cross_file_deduplication() {
     for entry in fs::read_dir(&cache_root).unwrap() {
         let path = entry.unwrap().path();
         if path.is_file() {
-            cache_text.push_str(&fs::read_to_string(path).unwrap());
+            cache_text.push_str(&String::from_utf8_lossy(&fs::read(path).unwrap()));
         }
     }
     assert!(
@@ -470,7 +531,11 @@ fn cached_jsonl_handles_append_rewrite_delete_and_corruption() {
         &CancellationToken::new(),
     )
     .unwrap();
-    let expected_appended = scan_kimi_tree(&source_root, &window());
+    let expected_appended = fresh_kimi_tree(&source_root, &window());
+    assert_eq!(
+        day_totals(&expected_appended),
+        [("2026-07-28", [7, 2, 0, 0])]
+    );
     assert_eq!(appended.contribution, expected_appended.contribution);
     assert_eq!(appended.stats.cache_appends, 1);
     assert_eq!(appended.stats.lines_seen, 1);
@@ -483,21 +548,18 @@ fn cached_jsonl_handles_append_rewrite_delete_and_corruption() {
         &CancellationToken::new(),
     )
     .unwrap();
-    let expected_rewritten = scan_kimi_tree(&source_root, &window());
+    let expected_rewritten = fresh_kimi_tree(&source_root, &window());
+    assert_eq!(
+        day_totals(&expected_rewritten),
+        [("2026-07-28", [9, 1, 0, 0])]
+    );
     assert_eq!(rewritten.contribution, expected_rewritten.contribution);
     assert!(rewritten.stats.cache_invalidations > 0);
     assert_eq!(rewritten.stats.cache_rebuilds, 1);
 
-    let entry_path = fs::read_dir(&cache_root)
-        .unwrap()
-        .map(|entry| entry.unwrap().path())
-        .find(|path| {
-            path.file_name()
-                .and_then(|name| name.to_str())
-                .is_some_and(|name| name.starts_with("jsonl-"))
-        })
-        .expect("source cache entry should exist");
-    fs::write(&entry_path, b"not-json").unwrap();
+    let damaged =
+        ScanStore::execute_for_tests(&cache_root, "UPDATE file SET payload = ?1", b"not-compact");
+    assert_eq!(damaged, 1, "source cache entry should exist");
     let repaired = scan_kimi_tree_cached(
         &source_root,
         &window(),
@@ -579,7 +641,8 @@ fn opencode_sqlite_cache_reuses_unchanged_and_reads_append() {
 
     let appended =
         scan_opencode_cached(&db_path, &window(), &cache_root, &CancellationToken::new()).unwrap();
-    let expected = scan_opencode(&db_path, &window());
+    let expected = fresh_opencode(&db_path, &window());
+    assert_eq!(day_totals(&expected), [("2026-07-28", [18, 4, 0, 0])]);
     assert_eq!(appended.contribution, expected.contribution);
     assert!(
         appended.stats.cache_appends > 0,
@@ -603,7 +666,8 @@ fn opencode_sqlite_cache_reuses_unchanged_and_reads_append() {
 
     let rewritten =
         scan_opencode_cached(&db_path, &window(), &cache_root, &CancellationToken::new()).unwrap();
-    let expected = scan_opencode(&db_path, &window());
+    let expected = fresh_opencode(&db_path, &window());
+    assert_eq!(day_totals(&expected), [("2026-07-28", [19, 2, 0, 0])]);
     assert_eq!(rewritten.contribution, expected.contribution);
     assert!(
         rewritten.stats.cache_rebuilds > 0,
@@ -674,7 +738,8 @@ fn zcode_sqlite_cache_window_mismatch_rebuilds_instead_of_empty_append() {
 
     let mismatched =
         scan_zcode_cached(&db_path, &window(), &cache_root, &CancellationToken::new()).unwrap();
-    let expected = scan_zcode(&db_path, &window());
+    let expected = fresh_zcode(&db_path, &window());
+    assert_eq!(day_totals(&expected), [("2026-07-28", [18, 6, 0, 0])]);
     assert_eq!(
         mismatched.contribution, expected.contribution,
         "窗口身份错位必须回退全量重建, 不得以空 base 增量合并"
@@ -697,7 +762,11 @@ fn zcode_sqlite_cache_window_mismatch_rebuilds_instead_of_empty_append() {
         &CancellationToken::new(),
     )
     .unwrap();
-    let expected_long = scan_zcode(&db_path, &long_window);
+    let expected_long = fresh_zcode(&db_path, &long_window);
+    assert_eq!(
+        day_totals(&expected_long),
+        [("2026-07-25", [5, 3, 0, 0]), ("2026-07-28", [31, 9, 0, 0])]
+    );
     assert_eq!(
         reverse.contribution, expected_long.contribution,
         "反方向窗口错位同样必须回退全量重建, 不得按错误日期合并"
@@ -758,21 +827,13 @@ fn zcode_sqlite_cache_aggregation_version_mismatch_rebuilds_detail() {
 
     // 把条目改写成 v2 形状: 剥离 aggregation_version 与逐日/逐小时明细
     // (字段均为 serde 可缺省), 复刻升级当晚生产缓存的真实状态。
-    let cache_files: Vec<_> = fs::read_dir(&cache_root)
-        .unwrap()
-        .filter_map(|entry| entry.ok())
-        .map(|entry| entry.path())
-        .filter(|path| {
-            path.file_name()
-                .and_then(|name| name.to_str())
-                .map(|name| name.starts_with("sqlite-") && name.ends_with(".json"))
-                .unwrap_or(false)
-        })
+    let entries: Vec<_> = ScanStore::rows_for_tests(&cache_root)
+        .into_iter()
+        .filter(|(scope, ..)| scope == "sqlite")
         .collect();
-    assert_eq!(cache_files.len(), 1, "应恰好存在一个 sqlite 缓存条目");
+    assert_eq!(entries.len(), 1, "应恰好存在一个 sqlite 缓存条目");
     let legacy: Value = {
-        let mut value: Value =
-            serde_json::from_str(&fs::read_to_string(&cache_files[0]).unwrap()).unwrap();
+        let mut value: Value = serde_json::from_slice(&entries[0].3).unwrap();
         let object = value.as_object_mut().unwrap();
         object.remove("aggregation_version");
         let contribution = object.get_mut("contribution").unwrap();
@@ -781,7 +842,11 @@ fn zcode_sqlite_cache_aggregation_version_mismatch_rebuilds_detail() {
         contribution.remove("hour_models");
         value
     };
-    fs::write(&cache_files[0], serde_json::to_string(&legacy).unwrap()).unwrap();
+    ScanStore::execute_for_tests(
+        &cache_root,
+        "UPDATE file SET payload = ?1 WHERE scope = 'sqlite'",
+        &serde_json::to_vec(&legacy).unwrap(),
+    );
 
     // DB 追加新行 (签名前进, 旧行为会走增量追加)。
     let connection = Connection::open(&db_path).unwrap();
@@ -790,7 +855,11 @@ fn zcode_sqlite_cache_aggregation_version_mismatch_rebuilds_detail() {
 
     let upgraded =
         scan_zcode_cached(&db_path, &window(), &cache_root, &CancellationToken::new()).unwrap();
-    let expected = scan_zcode(&db_path, &window());
+    let expected = fresh_zcode(&db_path, &window());
+    assert_eq!(
+        day_totals(&expected),
+        [("2026-07-26", [5, 3, 0, 0]), ("2026-07-28", [18, 6, 0, 0])]
+    );
     assert_eq!(
         upgraded.contribution, expected.contribution,
         "聚合版本失配必须回退全量重建, 不得以缺明细的 v2 base 增量合并"
@@ -865,7 +934,8 @@ fn zcode_sqlite_cache_reuses_unchanged_and_reads_append() {
 
     let appended =
         scan_zcode_cached(&db_path, &window(), &cache_root, &CancellationToken::new()).unwrap();
-    let expected = scan_zcode(&db_path, &window());
+    let expected = fresh_zcode(&db_path, &window());
+    assert_eq!(day_totals(&expected), [("2026-07-28", [18, 6, 0, 0])]);
     assert_eq!(appended.contribution, expected.contribution);
     assert!(
         appended.stats.cache_appends > 0,
@@ -881,7 +951,8 @@ fn zcode_sqlite_cache_reuses_unchanged_and_reads_append() {
 
     let rewritten =
         scan_zcode_cached(&db_path, &window(), &cache_root, &CancellationToken::new()).unwrap();
-    let expected = scan_zcode(&db_path, &window());
+    let expected = fresh_zcode(&db_path, &window());
+    assert_eq!(day_totals(&expected), [("2026-07-28", [19, 3, 0, 0])]);
     assert_eq!(rewritten.contribution, expected.contribution);
     assert!(
         rewritten.stats.cache_rebuilds > 0,
@@ -961,7 +1032,12 @@ fn zcode_reads_all_rows_without_cap() {
     connection.execute("COMMIT", []).unwrap();
     drop(connection);
 
-    let scan = scan_zcode(&db_path, &window());
+    let cache_root = root.join("cache");
+    let token = CancellationToken::new();
+    let scan = scan_zcode_cached(&db_path, &window(), &cache_root, &token).unwrap();
+    let warm = scan_zcode_cached(&db_path, &window(), &cache_root, &token).unwrap();
+    assert_eq!(warm.contribution, scan.contribution);
+    assert_eq!((warm.stats.cache_hits, warm.stats.sqlite_rows_read), (1, 0));
     assert!(scan.diagnostic.is_none(), "扫描不应报错");
     assert!(scan.found, "应识别到数据");
     assert_eq!(
@@ -1030,7 +1106,12 @@ fn opencode_reads_all_messages_without_cap() {
     connection.execute("COMMIT", []).unwrap();
     drop(connection);
 
-    let scan = scan_opencode(&db_path, &window());
+    let cache_root = root.join("cache");
+    let token = CancellationToken::new();
+    let scan = scan_opencode_cached(&db_path, &window(), &cache_root, &token).unwrap();
+    let warm = scan_opencode_cached(&db_path, &window(), &cache_root, &token).unwrap();
+    assert_eq!(warm.contribution, scan.contribution);
+    assert_eq!((warm.stats.cache_hits, warm.stats.sqlite_rows_read), (1, 0));
     assert!(scan.diagnostic.is_none(), "扫描不应报错");
     assert_eq!(
         scan.stats.sqlite_rows_read, 30_010,
@@ -1067,7 +1148,7 @@ fn window_at(now: &str, days: u32) -> CollectionWindow {
 }
 
 /// C116: JSONL 缓存条目与窗口无关 —— 跨日 (today 变化) 与改窗口长度都直接命中缓存,
-/// 不再整树重新解析; 聚合结果与不走缓存的参照实现逐字段一致。
+/// 不再整树重新解析; 聚合结果与从头扫描逐字段一致。
 #[test]
 fn jsonl_caches_survive_day_rollover_and_window_length_changes() {
     let root = temp_root("c116-rollover");
@@ -1115,14 +1196,26 @@ fn jsonl_caches_survive_day_rollover_and_window_length_changes() {
         let window = window_at(now, days);
         let claude = scan_claude_cached(&claude_dir, &window, &cache_root, &token).unwrap();
         let kimi = super::scan_kimi_cli_cached(&kimi_dir, &window, &cache_root, &token).unwrap();
+        let expected_claude = fresh_claude(&claude_dir, &window);
+        let expected_kimi = fresh_kimi_tree(&kimi_dir, &window);
         assert_eq!(
-            claude.contribution,
-            scan_claude(&claude_dir, &window).contribution,
+            day_totals(&expected_claude),
+            [("2026-07-27", [10, 2, 5, 0]), ("2026-07-28", [20, 2, 5, 0])]
+        );
+        assert_eq!(
+            day_totals(&expected_kimi),
+            [("2026-07-27", [3, 1, 0, 0]), ("2026-07-28", [4, 1, 0, 0])]
+        );
+        for scan in [&expected_claude, &expected_kimi] {
+            let today = scan.contribution.models_today.len();
+            assert_eq!(today, usize::from(cold), "只有 7/28 当天有今日模型");
+        }
+        assert_eq!(
+            claude.contribution, expected_claude.contribution,
             "{now}/{days}"
         );
         assert_eq!(
-            kimi.contribution,
-            scan_kimi_tree(&kimi_dir, &window).contribution,
+            kimi.contribution, expected_kimi.contribution,
             "{now}/{days}"
         );
         for (label, stats) in [("claude", &claude.stats), ("kimi-cli", &kimi.stats)] {
@@ -1145,76 +1238,15 @@ fn jsonl_caches_survive_day_rollover_and_window_length_changes() {
     fs::remove_dir_all(root).ok();
 }
 
-/// C116: v1 (按窗口压缩贡献 + today 身份) 条目按版本不匹配失效并重建, 不计为缓存损坏。
-#[test]
-fn v1_jsonl_cache_entries_are_invalidated_not_counted_as_corrupt() {
-    let root = temp_root("c116-v1");
-    let cache_root = root.join("cache");
-    let project = root.join("claude").join("-Users-demo-project");
-    fs::create_dir_all(&project).unwrap();
-    fs::write(
-        project.join("session.jsonl"),
-        json!({"type": "assistant", "timestamp": "2026-07-28T04:00:00Z", "message": {"id": "m1",
-            "model": "claude-opus-5-5", "usage": {"input_tokens": 1, "output_tokens": 1}}})
-        .to_string()
-            + "\n",
-    )
-    .unwrap();
-    let claude_dir = root.join("claude");
-    let token = CancellationToken::new();
-    scan_claude_cached(&claude_dir, &window(), &cache_root, &token).unwrap();
-    // 把条目改写成 v1 形状: schema_version 1 + 窗口身份 + 压缩贡献
-    for entry in fs::read_dir(&cache_root).unwrap().flatten() {
-        let name = entry.file_name().to_string_lossy().into_owned();
-        if !name.starts_with("jsonl-") {
-            continue;
-        }
-        let mut value: Value = serde_json::from_slice(&fs::read(entry.path()).unwrap()).unwrap();
-        let object = value.as_object_mut().unwrap();
-        object.insert("schema_version".into(), json!(1));
-        object.remove("timezone");
-        object.insert(
-            "window".into(),
-            json!({"days": 3, "timezone": "Asia/Shanghai", "today": "2026-07-28"}),
-        );
-        object["payload"]
-            .as_object_mut()
-            .unwrap()
-            .insert("contribution".into(), json!({"days": [], "hours": []}));
-        fs::write(entry.path(), serde_json::to_vec(&value).unwrap()).unwrap();
-    }
-    let rescanned = scan_claude_cached(&claude_dir, &window(), &cache_root, &token).unwrap();
-    assert_eq!(rescanned.stats.cache_corruptions, 0, "旧版本条目不是损坏");
-    assert_eq!(rescanned.stats.cache_invalidations, 1);
-    assert_eq!(rescanned.stats.cache_rebuilds, 1);
-    assert_eq!(
-        rescanned.contribution,
-        scan_claude(&claude_dir, &window()).contribution
-    );
-    fs::remove_dir_all(root).ok();
-}
-
-/// 缓存目录内以 `prefix` 开头的文件, 按文件名排序。
-fn cache_files_with_prefix(cache_root: &Path, prefix: &str) -> Vec<PathBuf> {
-    let mut paths: Vec<PathBuf> = fs::read_dir(cache_root)
-        .unwrap()
-        .map(|entry| entry.unwrap().path())
-        .filter(|path| {
-            path.file_name()
-                .and_then(|name| name.to_str())
-                .is_some_and(|name| name.starts_with(prefix))
-        })
-        .collect();
-    paths.sort();
-    paths
-}
-
-/// C175: 缓存写盘不 fsync 之后, 重建出的条目仍须是 0600 且不残留临时文件。
+/// C175: 缓存写盘不 fsync 之后, 重建出的存储仍须是 0600 且不残留临时文件或 WAL。
 pub(super) fn assert_cache_files_private_without_temporaries(cache_root: &Path) {
     for entry in fs::read_dir(cache_root).unwrap() {
         let path = entry.unwrap().path();
         let name = path.file_name().unwrap().to_string_lossy().into_owned();
-        assert!(!name.contains(".tmp-"), "临时文件残留: {name}");
+        assert!(
+            !name.contains(".tmp-") && !name.ends_with("-wal") && !name.ends_with("-shm"),
+            "临时文件残留: {name}"
+        );
         #[cfg(unix)]
         {
             use std::os::unix::fs::PermissionsExt;
@@ -1224,9 +1256,8 @@ pub(super) fn assert_cache_files_private_without_temporaries(cache_root: &Path) 
     }
 }
 
-/// C175 回归: 缓存写盘不再强制落盘, 掉电后条目可能为空或被截断, manifest 同理。
-/// 读取方必须把空 / 截断条目判为 Corrupt 并全量重建, 结果与无缓存解析一致;
-/// 下一轮恢复命中。
+/// C175 回归: 条目为空或被截断时必须判为 Corrupt 并重建该条目, 结果与无缓存解析一致;
+/// 下一轮恢复命中。整个存储文件损坏 (截断 / 非数据库) 时删除重建, 同样不影响结果。
 #[test]
 fn jsonl_cache_entries_left_empty_or_truncated_are_rebuilt() {
     let root = temp_root("jsonl-power-loss");
@@ -1243,7 +1274,8 @@ fn jsonl_cache_entries_left_empty_or_truncated_are_rebuilt() {
         });
         fs::write(source_root.join(name), format!("{line}\n")).unwrap();
     }
-    let expected = scan_kimi_tree(&source_root, &window());
+    let expected = fresh_kimi_tree(&source_root, &window());
+    assert_eq!(day_totals(&expected), [("2026-07-28", [8, 2, 0, 0])]);
     let scan = || {
         scan_kimi_tree_cached(
             &source_root,
@@ -1257,14 +1289,15 @@ fn jsonl_cache_entries_left_empty_or_truncated_are_rebuilt() {
     assert_eq!(cold.contribution, expected.contribution);
     assert_eq!(cold.stats.cache_rebuilds, 2);
 
-    let entries = cache_files_with_prefix(&cache_root, "jsonl-");
+    let entries = ScanStore::rows_for_tests(&cache_root);
     assert_eq!(entries.len(), 2);
-    let manifests = cache_files_with_prefix(&cache_root, "manifest-jsonl-");
-    assert_eq!(manifests.len(), 1);
-    let intact = fs::read(&entries[1]).unwrap();
-    fs::write(&entries[0], b"").unwrap();
-    fs::write(&entries[1], &intact[..intact.len() / 2]).unwrap();
-    fs::write(&manifests[0], b"").unwrap();
+    for (row, payload) in [
+        (&entries[0], &[][..]),
+        (&entries[1], &entries[1].3[..entries[1].3.len() / 2]),
+    ] {
+        let sql = format!("UPDATE file SET payload = ?1 WHERE key = '{}'", row.1);
+        assert_eq!(ScanStore::execute_for_tests(&cache_root, &sql, payload), 1);
+    }
 
     let repaired = scan();
     assert_eq!(repaired.contribution, expected.contribution);
@@ -1277,67 +1310,78 @@ fn jsonl_cache_entries_left_empty_or_truncated_are_rebuilt() {
     assert_eq!(warm.stats.cache_hits, 2, "重建后的条目下一轮应命中");
     assert_eq!(warm.stats.cache_corruptions, 0);
 
-    // manifest 已随修复轮重写: 删除源文件后仍能回收对应条目。
+    // 整个存储损坏: 计一次损坏并全部重建, 下一轮恢复命中。
+    let store = ScanStore::path_for_tests(&cache_root);
+    let intact = fs::read(&store).unwrap();
+    for damaged in [&b"not a database at all"[..], &intact[..intact.len() / 2]] {
+        fs::write(&store, damaged).unwrap();
+        let mut rebuilds = 0;
+        let mut corruptions = 0;
+        for _ in 0..2 {
+            let scan = scan();
+            assert_eq!(scan.contribution, expected.contribution);
+            rebuilds += scan.stats.cache_rebuilds;
+            corruptions += scan.stats.cache_corruptions;
+        }
+        assert!(rebuilds >= 2, "存储损坏后须重新解析");
+        assert!(corruptions >= 1, "存储损坏须计数");
+        assert_eq!(scan().stats.cache_hits, 2, "重建后的存储应命中");
+    }
+
+    // 删除源文件后回收对应条目。
     fs::remove_file(source_root.join("a.jsonl")).unwrap();
     let deleted = scan();
     assert_eq!(deleted.stats.cache_deletions, 1);
-    assert_eq!(
-        deleted.contribution,
-        scan_kimi_tree(&source_root, &window()).contribution
-    );
+    let expected = fresh_kimi_tree(&source_root, &window());
+    assert_eq!(day_totals(&expected), [("2026-07-28", [5, 1, 0, 0])]);
+    assert_eq!(deleted.contribution, expected.contribution);
     assert_cache_files_private_without_temporaries(&cache_root);
     fs::remove_dir_all(root).ok();
 }
 
-/// C260 回归: 源树与缓存集合都没变的第二轮扫描不得重写 manifest。
-/// 通过回拨 mtime 断言 —— 重写走临时文件 + rename, 不可能保留回拨值。
+/// C260 回归: 源树没有变化的第二轮扫描不得写存储。
 #[test]
-fn unchanged_scan_does_not_rewrite_jsonl_manifest() {
-    let root = temp_root("jsonl-manifest-dirty");
+fn unchanged_scan_does_not_write_the_store() {
+    let root = temp_root("jsonl-store-clean");
     let source_root = root.join("kimi");
     let cache_root = root.join("cache");
     fs::create_dir_all(&source_root).unwrap();
-    let base = 1_785_211_200_000_i64;
     let line = json!({
         "type": "usage.record",
-        "time": base,
+        "time": 1_785_211_200_000_i64,
         "model": "kimi-k2",
         "usage": {"inputOther": 3, "output": 1}
     });
     fs::write(source_root.join("a.jsonl"), format!("{line}\n")).unwrap();
-    let scan = || {
+    let scan = |requests| {
         scan_kimi_tree_cached(
             &source_root,
             &window(),
-            &cache_root,
+            ScanCache {
+                root: &cache_root,
+                requests,
+            },
             &CancellationToken::new(),
         )
         .unwrap()
     };
-    scan();
-    let manifests = cache_files_with_prefix(&cache_root, "manifest-jsonl-");
-    assert_eq!(manifests.len(), 1);
+    let revision = scan(RequestDemand::All).requests.revision.unwrap();
+    let store = ScanStore::path_for_tests(&cache_root);
     let pinned = UNIX_EPOCH + Duration::from_secs(1_000_000);
-    fs::OpenOptions::new()
-        .write(true)
-        .open(&manifests[0])
-        .unwrap()
-        .set_modified(pinned)
-        .unwrap();
+    let pin = || {
+        let file = fs::OpenOptions::new().write(true).open(&store).unwrap();
+        file.set_modified(pinned).unwrap();
+    };
+    let modified = || fs::metadata(&store).unwrap().modified().unwrap();
+    for demand in [RequestDemand::Since(&revision), RequestDemand::Skip] {
+        pin();
+        assert_eq!(scan(demand).stats.cache_hits, 1);
+        assert_eq!(modified(), pinned, "没有变化时不得写存储");
+    }
 
-    let warm = scan();
-    assert_eq!(warm.stats.cache_hits, 1);
-    assert_eq!(
-        fs::metadata(&manifests[0]).unwrap().modified().unwrap(),
-        pinned,
-        "集合未变时 manifest 不得重写"
-    );
-
-    // 新增源文件改变集合, manifest 必须重新落盘。
     fs::write(source_root.join("b.jsonl"), format!("{line}\n")).unwrap();
-    scan();
-    let rewritten = fs::metadata(&manifests[0]).unwrap().modified().unwrap();
-    assert!(rewritten > pinned, "集合变化后 manifest 必须重写");
+    scan(RequestDemand::Since(&revision));
+    assert!(modified() > pinned, "新增源文件后须写入存储");
     fs::remove_dir_all(root).ok();
 }
 
@@ -1369,18 +1413,19 @@ fn sqlite_cache_entry_left_empty_or_truncated_is_rebuilt() {
             .unwrap();
     }
     drop(connection);
-    let expected = scan_opencode(&db_path, &window());
+    let expected = fresh_opencode(&db_path, &window());
+    assert_eq!(day_totals(&expected), [("2026-07-28", [18, 4, 0, 0])]);
     let scan = || {
         scan_opencode_cached(&db_path, &window(), &cache_root, &CancellationToken::new()).unwrap()
     };
     let cold = scan();
     assert_eq!(cold.contribution, expected.contribution);
 
-    let entries = cache_files_with_prefix(&cache_root, "sqlite-");
+    let entries = ScanStore::rows_for_tests(&cache_root);
     assert_eq!(entries.len(), 1);
-    let intact = fs::read(&entries[0]).unwrap();
+    let intact = &entries[0].3;
     for damaged in [&intact[..0], &intact[..intact.len() / 2]] {
-        fs::write(&entries[0], damaged).unwrap();
+        ScanStore::execute_for_tests(&cache_root, "UPDATE file SET payload = ?1", damaged);
         let repaired = scan();
         assert_eq!(repaired.contribution, expected.contribution);
         assert_eq!(repaired.stats.cache_corruptions, 1);
@@ -1450,15 +1495,68 @@ fn write_claude_dedupe_order_fixture(claude_root: &Path) {
     }
 }
 
+/// C312 夹具: 全部重复都在同一个文件内, 最后写入者只由行序决定, 与目录遍历顺序无关。
+fn write_single_file_dedupe_order_fixture(root: &Path) {
+    let models = ["claude-opus-5-5", "claude-sonnet-5-5", "claude-haiku-5-5"];
+    let line = |id: Option<String>, hour: u64, model: u64, input: u64, output: u64| {
+        let mut message = json!({
+            "model": models[model as usize % 3],
+            "usage": {"input_tokens": input, "output_tokens": output}
+        });
+        if let Some(id) = id {
+            message["id"] = json!(id);
+        }
+        let timestamp = format!("2026-07-28T0{hour}:00:00Z");
+        json!({"type": "assistant", "timestamp": timestamp, "message": message}).to_string() + "\n"
+    };
+    let mut body = line(None, 3, 2, 5, 1);
+    for pass in 0..3 {
+        for message in (pass..12).step_by(2) {
+            let id = Some(format!("msg-{message}"));
+            body += &line(id, pass, message + pass, message * 3 + pass, 20 - message);
+        }
+    }
+    let project = root.join("alpha");
+    fs::create_dir_all(&project).unwrap();
+    fs::write(project.join("session.jsonl"), body).unwrap();
+}
+
 /// C176 回归: 去重键改为 128 位、逐文件流式聚合后, 跨文件去重与模型 / 项目首见顺序
-/// 与参照实现 (完整 64 位十六进制键、全部载入后聚合) 逐字段一致, 冷热两轮皆然。
+/// 冷热两轮逐字段一致, 期望值取自已删除的参照实现 (完整 64 位十六进制键、全部载入后聚合)。
 #[test]
 fn compact_dedupe_keys_and_streaming_keep_claude_aggregation_order() {
     let root = temp_root("jsonl-dedupe-order");
     let claude_root = root.join("claude");
     let cache_root = root.join("cache");
     write_claude_dedupe_order_fixture(&claude_root);
-    let expected = scan_claude(&claude_root, &window());
+    let expected = fresh_claude(&claude_root, &window());
+    let solo_root = root.join("solo");
+    write_single_file_dedupe_order_fixture(&solo_root);
+    let solo = fresh_claude(&solo_root, &window());
+    let models = solo.contribution.models_today.iter();
+    let models: Vec<_> = models
+        .map(|delta| {
+            (
+                delta.model.as_str(),
+                delta.bucket.input,
+                delta.bucket.output,
+            )
+        })
+        .collect();
+    assert_eq!(
+        models,
+        [
+            ("claude-opus-5-5", 96, 70),
+            ("claude-sonnet-5-5", 72, 58),
+            ("claude-haiku-5-5", 51, 47),
+        ],
+        "按去重键序聚合, 不是按出现顺序"
+    );
+    assert_eq!(solo.contribution.hours[8..12], [20, 198, 170, 6]);
+    assert_eq!(
+        day_totals(&expected),
+        [("2026-07-28", [2465, 829, 8000, 560])]
+    );
     assert!(
         expected.contribution.models_today.len() >= 3,
         "夹具应覆盖多个模型, 才能检出顺序差异"
@@ -1477,8 +1575,8 @@ fn compact_dedupe_keys_and_streaming_keep_claude_aggregation_order() {
     fs::remove_dir_all(root).ok();
 }
 
-/// C176 回归: 条目载荷为紧凑形状 —— 文件级 project、按文件去重的模型表、32 位十六进制
-/// 去重键、缩写字段名, 观测上不再重复 project; 模型下标越界的条目判损坏并重建。
+/// C176 / C317: 条目载荷为紧凑二进制 —— 去重键 16 字节、项目与模型名每个文件只写一次,
+/// 平均每条观测不超过 48 字节。
 #[test]
 fn jsonl_cache_entries_use_compact_payload() {
     let root = temp_root("jsonl-compact-payload");
@@ -1486,87 +1584,47 @@ fn jsonl_cache_entries_use_compact_payload() {
     let cache_root = root.join("cache");
     write_claude_dedupe_order_fixture(&claude_root);
     let token = CancellationToken::new();
-    scan_claude_cached(&claude_root, &window(), &cache_root, &token).unwrap();
+    let cold = scan_claude_cached(&claude_root, &window(), &cache_root, &token).unwrap();
 
-    let entries = cache_files_with_prefix(&cache_root, "jsonl-");
+    let entries = ScanStore::rows_for_tests(&cache_root);
     assert_eq!(entries.len(), 9);
-    for path in &entries {
-        let entry: Value = serde_json::from_slice(&fs::read(path).unwrap()).unwrap();
-        assert_eq!(entry["schema_version"], json!(3));
-        let payload = &entry["payload"];
-        let project = payload["project"].as_str().unwrap();
-        assert!(["alpha", "beta", "gamma"].contains(&project), "{project}");
-        let models = payload["models"].as_array().unwrap();
-        assert!(!models.is_empty() && models.len() <= 3);
-        let observations = payload["observations"].as_array().unwrap();
-        assert!(!observations.is_empty());
-        for observation in observations {
-            let object = observation.as_object().unwrap();
-            assert!(
-                object.keys().all(|key| key.len() == 1),
-                "观测字段名应为缩写: {object:?}"
-            );
-            assert!(object.get("project").is_none());
-            if let Some(key) = object.get("k") {
-                assert_eq!(key.as_str().unwrap().len(), 32);
-            }
-            let model = object["m"].as_u64().unwrap() as usize;
-            assert!(model < models.len());
+    let mut bytes = 0;
+    for (_, _, _, payload) in &entries {
+        let text = String::from_utf8_lossy(payload);
+        assert!(!text.contains("msg-"), "只保存去重键的摘要");
+        for name in ["alpha", "beta", "gamma", "claude-opus-5-5"] {
+            assert!(text.matches(name).count() <= 1, "{name} 在单个条目内重复");
         }
+        let mut decoded: CachedFilePayload = crate::compact::decode(payload).unwrap();
+        assert_eq!(crate::compact::encode(&decoded), *payload);
+        // 续读状态的大小与观测数无关, 单独计。
+        decoded.adapter_state = None;
+        bytes += crate::compact::encode(&decoded).len();
     }
-    let text = fs::read_to_string(&entries[0]).unwrap();
-    assert!(!text.contains("timestamp_millis") && !text.contains("dedupe_key"));
-
-    let mut broken: Value = serde_json::from_slice(&fs::read(&entries[0]).unwrap()).unwrap();
-    broken["payload"]["observations"][0]["m"] = json!(99);
-    fs::write(&entries[0], serde_json::to_vec(&broken).unwrap()).unwrap();
-    let repaired = scan_claude_cached(&claude_root, &window(), &cache_root, &token).unwrap();
-    assert_eq!(repaired.stats.cache_corruptions, 1, "模型下标越界视为损坏");
-    assert_eq!(repaired.stats.cache_rebuilds, 1);
-    assert_eq!(
-        repaired.contribution,
-        scan_claude(&claude_root, &window()).contribution
+    let observations = cold.stats.json_lines_parsed as usize;
+    assert!(
+        bytes <= observations * 48,
+        "{bytes} 字节 / {observations} 条观测"
     );
     fs::remove_dir_all(root).ok();
 }
 
-/// C176 回归: 升级前写下的 v2 条目 (观测带长字段名、64 位键与逐条 project) 按版本不匹配
-/// 重建一次, 不计为损坏; 下一轮全部命中。
+/// C116 / C176 回归: 其他版本写下的条目按版本不匹配重建一次, 不计为损坏; 下一轮全部命中。
 #[test]
-fn v2_jsonl_cache_entries_rebuild_once_without_counting_corruption() {
-    let root = temp_root("jsonl-v2-upgrade");
+fn entries_from_another_version_rebuild_once_without_counting_corruption() {
+    let root = temp_root("jsonl-version-upgrade");
     let claude_root = root.join("claude");
     let cache_root = root.join("cache");
     write_claude_dedupe_order_fixture(&claude_root);
     let token = CancellationToken::new();
     scan_claude_cached(&claude_root, &window(), &cache_root, &token).unwrap();
 
-    for path in cache_files_with_prefix(&cache_root, "jsonl-") {
-        let mut entry: Value = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
-        let project = entry["payload"]["project"].clone();
-        let models = entry["payload"]["models"].clone();
-        let observations: Vec<Value> = entry["payload"]["observations"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .map(|observation| {
-                let mut v2 = json!({
-                    "timestamp_millis": observation["t"],
-                    "model": models[observation["m"].as_u64().unwrap() as usize],
-                    "input": observation.get("i").cloned().unwrap_or(json!(0)),
-                    "output": observation.get("o").cloned().unwrap_or(json!(0)),
-                    "project": project,
-                });
-                if let Some(key) = observation.get("k").and_then(Value::as_str) {
-                    v2["dedupe_key"] = json!(format!("{key}{key}"));
-                }
-                v2
-            })
-            .collect();
-        entry["schema_version"] = json!(2);
-        entry["payload"] = json!({ "observations": observations });
-        fs::write(&path, serde_json::to_vec(&entry).unwrap()).unwrap();
-    }
+    // 载荷同时换成别的格式: 版本先于载荷判断, 不得当作损坏。
+    ScanStore::execute_for_tests(
+        &cache_root,
+        "UPDATE file SET identity = 'older-version', payload = ?1",
+        b"{\"observations\":[]}",
+    );
 
     let upgraded = scan_claude_cached(&claude_root, &window(), &cache_root, &token).unwrap();
     assert_eq!(upgraded.stats.cache_corruptions, 0, "旧版本条目不是损坏");
@@ -1574,7 +1632,7 @@ fn v2_jsonl_cache_entries_rebuild_once_without_counting_corruption() {
     assert_eq!(upgraded.stats.cache_rebuilds, 9);
     assert_eq!(
         upgraded.contribution,
-        scan_claude(&claude_root, &window()).contribution
+        fresh_claude(&claude_root, &window()).contribution
     );
     let warm = scan_claude_cached(&claude_root, &window(), &cache_root, &token).unwrap();
     assert_eq!(warm.stats.cache_hits, 9);
@@ -1679,13 +1737,26 @@ fn zcode_request_rows_normalize_tokens_and_survive_cache_hits() {
         scan_zcode_cached(&db_path, &window(), &cache_root, &CancellationToken::new()).unwrap();
     assert_eq!(again.requests.rows.len(), 1, "缓存命中仍应重放请求行");
     assert_eq!(again.requests.rows[0].key, request.key, "rowid 键必须稳定");
+    let revision = again.requests.revision.clone().unwrap();
+    let since = |revision: &str| {
+        let cache = ScanCache {
+            root: &cache_root,
+            requests: RequestDemand::Since(revision),
+        };
+        scan_zcode_cached(&db_path, &window(), cache, &CancellationToken::new()).unwrap()
+    };
+    let unchanged = since(&revision).requests;
+    assert_eq!(unchanged.rows.len(), 0, "已保存到该版本时不重复给出");
+    assert_eq!(unchanged.base.as_deref(), Some(revision.as_str()));
+    assert_eq!(unchanged.revision.as_deref(), Some(revision.as_str()));
+    let unknown = since("another-revision").requests;
     assert_eq!(
-        cache_files_with_prefix(&cache_root, "zcode-requests-").len(),
-        1,
-        "C260: 请求行应写入按库签名的侧缓存"
+        (unknown.rows.len(), unknown.base),
+        (1, None),
+        "版本对不上须给出全部行"
     );
 
-    // 库内容变化 (签名变化) 必须让侧缓存失效并重扫。
+    // 库内容变化后必须给出新行, 并换一个版本。
     let connection = Connection::open(&db_path).unwrap();
     connection
         .execute(
@@ -1697,7 +1768,12 @@ fn zcode_request_rows_normalize_tokens_and_survive_cache_hits() {
     drop(connection);
     let appended =
         scan_zcode_cached(&db_path, &window(), &cache_root, &CancellationToken::new()).unwrap();
-    assert_eq!(appended.requests.rows.len(), 2, "签名变化后必须重扫请求行");
+    assert_eq!(
+        appended.requests.rows.len(),
+        2,
+        "库变化后必须重新读取请求行"
+    );
+    assert_ne!(appended.requests.revision, Some(revision));
     fs::remove_dir_all(root).ok();
 }
 
@@ -2222,9 +2298,9 @@ fn claude_provider_extraction_is_independent_of_timing_and_cached() {
     for entry in fs::read_dir(&cache_root).unwrap() {
         let path = entry.unwrap().path();
         if path.is_file() {
-            let body = fs::read_to_string(&path).unwrap_or_default();
+            let body = fs::read(&path).unwrap();
             assert!(
-                !body.contains("fixture-secret-value-xyz"),
+                !String::from_utf8_lossy(&body).contains("fixture-secret-value-xyz"),
                 "credential leaked into cache file {}",
                 path.display()
             );
@@ -2440,7 +2516,7 @@ fn zcode_request_provider_column_is_optional_normalized_and_cached() {
 }
 
 /// design/17 §4.2.2: Claude 解析缓存版本 3→4 时旧条目按版本失配重建一次, 不记为损坏,
-/// 重建后 provider 驻留表与新字段写入落盘形状。
+/// 重建后 provider 写回条目。
 #[test]
 fn claude_parser_version_upgrade_rebuilds_old_cache_with_provider_table() {
     let token = CancellationToken::new();
@@ -2478,23 +2554,23 @@ fn claude_parser_version_upgrade_rebuilds_old_cache_with_provider_table() {
         cold.requests.rows[0].provider_id.as_deref(),
         Some("anthropic")
     );
-    let cache_path = cache_files_with_prefix(&cache_root, "jsonl-")
-        .into_iter()
-        .next()
-        .expect("claude jsonl cache entry");
-    let mut entry: Value = serde_json::from_str(&fs::read_to_string(&cache_path).unwrap()).unwrap();
-    assert_eq!(entry["parser_version"], 4);
-    assert_eq!(entry["payload"]["providers"], json!(["anthropic"]));
-    // Simulate a pre-provider cache entry (parser_version 3, no providers/p fields).
-    entry["parser_version"] = json!(3);
-    entry["payload"]
-        .as_object_mut()
-        .unwrap()
-        .remove("providers");
-    for observation in entry["payload"]["observations"].as_array_mut().unwrap() {
-        observation.as_object_mut().unwrap().remove("p");
+    let entry = || ScanStore::rows_for_tests(&cache_root).remove(0);
+    let (_, _, identity, _) = entry();
+    let provider = |payload: &[u8]| {
+        let payload: CachedFilePayload = crate::compact::decode(payload).unwrap();
+        payload.observations[0].provider_id.clone()
+    };
+    assert_eq!(provider(&entry().3).as_deref(), Some("anthropic"));
+    // 供应商字段加入之前的条目: 解析器版本不同, 观测不带 provider。
+    let mut old: CachedFilePayload = crate::compact::decode(&entry().3).unwrap();
+    for observation in &mut old.observations {
+        observation.provider_id = None;
     }
-    fs::write(&cache_path, serde_json::to_string(&entry).unwrap()).unwrap();
+    ScanStore::execute_for_tests(
+        &cache_root,
+        "UPDATE file SET identity = 'parser-3', payload = ?1",
+        &crate::compact::encode(&old),
+    );
 
     let upgraded = scan_claude_cached(&root, &window(), &cache_root, &token).unwrap();
     assert_eq!(upgraded.stats.cache_rebuilds, 1);
@@ -2503,8 +2579,8 @@ fn claude_parser_version_upgrade_rebuilds_old_cache_with_provider_table() {
         upgraded.requests.rows[0].provider_id.as_deref(),
         Some("anthropic")
     );
-    let rewritten: Value = serde_json::from_str(&fs::read_to_string(&cache_path).unwrap()).unwrap();
-    assert_eq!(rewritten["parser_version"], 4);
-    assert_eq!(rewritten["payload"]["providers"], json!(["anthropic"]));
+    let rewritten = entry();
+    assert_eq!(rewritten.2, identity);
+    assert_eq!(provider(&rewritten.3).as_deref(), Some("anthropic"));
     fs::remove_dir_all(&root).ok();
 }

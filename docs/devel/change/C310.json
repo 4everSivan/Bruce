@@ -1,0 +1,113 @@
+{
+  "$schema": "adflow-change-card-v1",
+  "id": "C310",
+  "title": "建立 macOS 看板与设置页四主题 × 深浅色渲染基线，锁定重构前后视觉一致",
+  "version": "0.22.0",
+  "created": "2026-12-28",
+  "type": "Enhancement",
+  "status": "in_progress",
+  "branch": "test/C310-visual-baseline",
+  "is_hotfix": false,
+  "handoff": {
+    "tested": {
+      "snapshot": "282fbc8d48fc8202c8e71f7740a0ca7bd40cd5e383363bbf3f3ac084e718c88e",
+      "run_id": "local-20261228-130234",
+      "checks": "676e4bc1f0eed67c5794ffee7a3e8ecc68f9c29b61e5005b5c917381592d6dea",
+      "head": "4b180797506a5a5a92a5b272981cb7f0c3d698bc"
+    },
+    "next_action": "全部卡片已完成，等待用户审阅",
+    "unverified": [
+      "系统玻璃、弹出窗口与悬停状态不在基线内"
+    ],
+    "blockers": [],
+    "pending_decisions": [],
+    "checkpoint": {
+      "branch": "refactor/C321-oversized-files",
+      "head": "4b180797506a5a5a92a5b272981cb7f0c3d698bc",
+      "snapshot": "282fbc8d48fc8202c8e71f7740a0ca7bd40cd5e383363bbf3f3ac084e718c88e"
+    }
+  },
+  "target": {
+    "module": "macOS 测试（apps/macos/Tests/Harnesses，新增看板与设置页渲染基线）",
+    "design_doc": "docs/devel/design/03-菜单栏状态与多风格原生渲染.md",
+    "design_topic": "MenuBarIndicator",
+    "design_version": {
+      "commit": "9218c7ae7e292e35aacff95abeba3c3f1993873e",
+      "date": "2026-12-28"
+    }
+  },
+  "why": "现有测试只有 SubscriptionBrandGlyphHarness 会真正渲染视图，看板与设置页没有任何渲染比对。后续重构（C311、C318、C320、C321）无法自动证明外观未变，需要先建立基线。",
+  "not_doing": [
+    "不修改任何生产视图、主题色或布局",
+    "不覆盖 Windows 与官网",
+    "不删除死代码（C311）"
+  ],
+  "changes": [
+    {
+      "scope": "渲染基线",
+      "before": "看板与设置页外观只能人工查看",
+      "after": "新增 VisualBaselineHarness：用固定样例与固定时钟在屏幕外渲染 17 个画面（看板展开、收起与三个页签；设置六类页面及其子页签、添加服务、出口校验）× 四主题 × 深浅色，共 136 个，与 tests/fixtures/visual-baseline 逐像素比较。窗口自报为 key，投影按主题核对（Nothing 看板无投影，其余均有）。相同画面共用图片，入库 70 张约 6.6 MB",
+      "impact": "仅测试目标、基线图片与 AGENTS.md 命令表，生产代码零变化；全量验证增加约 45 秒"
+    },
+    {
+      "scope": "隔离",
+      "before": "无",
+      "after": "偏好、凭据、网络、登录项与采集子进程全部使用替身，价格目录固定为样例，不读写用户配置与钥匙串，不激活应用、不抢焦点",
+      "impact": "测试可在正在运行 Bruce 的机器上执行"
+    },
+    {
+      "scope": "适用范围",
+      "before": "无",
+      "after": "文字与控件绘制随系统而变，只在录制环境（macOS 版本、架构、屏幕缩放、辅助功能显示选项）一致时比较，否则明确跳过。系统玻璃由窗口服务器合成，离屏取不到，基线以同主题实色垫底",
+      "impact": "升级 macOS 后须在未改动外观的提交上重录一次；玻璃质感、弹窗与悬停态仍需真机查看"
+    }
+  ],
+  "design": {
+    "modified": false
+  },
+  "verification": {
+    "result": null,
+    "run_id": "local-20261228-130234",
+    "user_quote": "",
+    "signoff": "",
+    "signoff_run_id": "",
+    "checks": [
+      {
+        "item": "全量测试",
+        "true_if": "zsh scripts/verify-local.sh 退出码为 0，含本卡新增或迁移的用例",
+        "false_if": "存在任何测试失败、报错，或缺少本卡约定的用例",
+        "evidence": "zsh scripts/verify-local.sh 在独立工作树对本批最后一个提交 4b180797 执行，退出码 0（local-20261228-130234）：Rust 893 项、顶层 Node 48 项通过，全部 Swift Harness 0 失败；本卡提交 8cc7c983 单独执行时为 local-20261228-113227，退出码 0。含新增的渲染基线用例。",
+        "result": true
+      },
+      {
+        "item": "基线覆盖范围",
+        "true_if": "四主题 × 深浅色下看板与设置页各有基线，连续运行两次结果一致",
+        "false_if": "缺少任一组合，或相同代码两次运行结果不同",
+        "evidence": "17 个场景 × 四套主题 × 深浅色共 136 个画面入库。固定数据、时钟与替身，连续重复比较六次全部一致；其后每张卡的全量验证均再次比对通过。",
+        "result": true
+      },
+      {
+        "item": "基线能发现变化",
+        "true_if": "临时改动一处间距或颜色后比对失败，还原后通过",
+        "false_if": "改动外观后比对仍通过",
+        "evidence": "临时把一处间距改动 1 pt，8 个画面比对失败；把一处颜色改动一级，44 个画面失败；还原后全部通过。",
+        "result": true
+      }
+    ]
+  },
+  "sync": {
+    "design_pinned": false,
+    "commit": "",
+    "tag": ""
+  },
+  "seal": {
+    "contract": 1
+  },
+  "gate": {
+    "tool": "adflow-verify",
+    "version": "1.11.0",
+    "ran_at": "",
+    "exit_code": null
+  },
+  "owner": "claude-opus"
+}

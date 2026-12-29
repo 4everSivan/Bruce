@@ -2,7 +2,7 @@
 //! 来源带消息级时间时优先使用。
 
 use super::scan_grok_cached;
-use super::tests_cache::{temp_root, window};
+use super::tests_cache::{day_totals, temp_root, window};
 use collector_runtime::CancellationToken;
 use serde_json::json;
 use std::fs;
@@ -91,17 +91,22 @@ fn grok_prefers_message_timestamps_over_file_mtime() {
     let content: String = lines.iter().map(|line| format!("{line}\n")).collect();
     fs::write(&session, content).unwrap();
     set_mtime(&session, JULY_27_NOON + 86_400);
-    let scan = scan_grok_cached(
-        std::slice::from_ref(&sessions),
-        &window(),
-        &cache_root,
-        &CancellationToken::new(),
-    )
-    .unwrap();
-    assert_eq!(day_total(&scan, "2026-07-26"), 10);
-    assert_eq!(day_total(&scan, "2026-07-27"), 20 + 2);
-    assert_eq!(day_total(&scan, "2026-07-28"), 0, "不按 mtime 归日");
-    let reference = super::scan_grok(std::slice::from_ref(&sessions), &window());
-    assert_eq!(scan.contribution, reference.contribution, "与参照实现一致");
+    for round in ["冷扫", "命中缓存"] {
+        let scan = scan_grok_cached(
+            std::slice::from_ref(&sessions),
+            &window(),
+            &cache_root,
+            &CancellationToken::new(),
+        )
+        .unwrap();
+        assert_eq!(
+            day_totals(&scan),
+            [
+                ("2026-07-26", [10, 0, 0, 0]),
+                ("2026-07-27", [0, 20 + 2, 0, 0])
+            ],
+            "{round}: 不按 mtime 归日"
+        );
+    }
     fs::remove_dir_all(root).ok();
 }

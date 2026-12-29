@@ -145,18 +145,6 @@ extension ThemeSpec {
     func shareColor(_ agentID: String, index: Int) -> Color {
         color(palette.shareColor(agentID: agentID, index: index))
     }
-
-    /// 占比行的序号与百分比: 图形色够深时沿用, 否则由主题给出文字墨色.
-    func shareInk(_ agentID: String, index: Int, otherwise ink: Color) -> Color {
-        palette.series.shareTiers == nil ? ink : shareColor(agentID, index: index)
-    }
-
-    /// 模型用量行: 数据自带颜色, 或主题色按次序减淡.
-    func modelColor(dataHex: String, index: Int) -> Color {
-        palette.series.modelsUseDataColor
-            ? Color(hex: dataHex)
-            : color(palette.colors.levelNormal.opacity(DashboardThemeSeries.tierOpacity(index)))
-    }
 }
 
 // MARK: - 阈值
@@ -265,12 +253,6 @@ extension ThemeSpec {
     func tracking(_ instrument: CGFloat) -> CGFloat { usesInstrumentType ? instrument : 0 }
 
     var labelCase: Text.Case? { usesInstrumentType ? .uppercase : nil }
-
-    /// 明细行名称的字距: 固定列宽内收紧, 减少截断.
-    var nestedTracking: CGFloat {
-        guard case let .system(isRounded, _, _, _) = palette.typography else { return 0 }
-        return isRounded ? -0.42 : -0.1
-    }
 
     /// 数字文本. SF Mono 的小数点与空格各占一整格, 大字号下显得断开;
     /// 系统字体主题只收紧这两处, 数字仍逐列对齐.

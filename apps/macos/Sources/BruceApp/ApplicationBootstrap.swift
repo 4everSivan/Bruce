@@ -211,7 +211,6 @@ final class SettingsWindowController: NSObject, NSWindowDelegate, AppearanceTran
     private let updates: SoftwareUpdateService
     private let pricingSync: PricingCatalogSyncService
     private let billingStore: MonthlyBillingStore
-    var onReopenWelcome: @MainActor () -> Void = {}
     var onWindowWillClose: @MainActor () -> Void = {}
     private var window: NSWindow?
     private var hostController: AppearanceTransitionHostController<AnyView>?
@@ -330,9 +329,7 @@ final class SettingsWindowController: NSObject, NSWindowDelegate, AppearanceTran
     }
 
     private func makeWindow() -> NSWindow {
-        let rootView = SettingsView(onReopenWelcome: { [weak self] in
-            self?.onReopenWelcome()
-        })
+        let rootView = SettingsView()
             .environmentObject(model)
             .environmentObject(coordinator)
             .environmentObject(diagnostics)

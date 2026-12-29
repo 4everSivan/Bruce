@@ -43,8 +43,7 @@ public enum CredentialRotationMerge {
 
     /// 把轮换令牌合并进 provider 的多账号 per-account record 的 credentialJSON.
     /// accountId 在 index 中必须存在; 更新后保存 record, 返回新 credentialJSON.
-    /// 凭证格式按 provider 组装: Kimi/Claude/Grok 为 JSON,
-    /// DeepSeek 为纯字符串, 火山为 {"accessKey","secretKey"}.
+    /// 各家的合并方式见 `ProviderRegistry`; API Key 类与不落盘的服务不接受写回, 返回 nil.
     public static func mergedAccountJSON(
         existingCredentialJSON: String?,
         update: CredentialRotationUpdate,
@@ -55,106 +54,45 @@ public enum CredentialRotationMerge {
         }
         guard !tokens.isEmpty else { return nil }
 
-        switch providerID {
-        case .kimi, .zhipu, .jev, .cline, .stepfun, .ollama:
-            // Kimi / 智谱 / Jev / Cline / StepFun / Ollama API key 不参与 OAuth 轮换, 无令牌写回.
-            return nil
-
-        case .grokBot:
-            // T40: Grok Bot 独立 OAuth 令牌轮换: 更新 accessToken / expiry, 服务端不轮换
-            // refresh_token 时保留既有 refreshToken.
-            var root: [String: Any] = [:]
-            if let existingCredentialJSON,
-               let data = existingCredentialJSON.data(using: .utf8),
-               let object = try? JSONSerialization.jsonObject(with: data),
-               let dict = object as? [String: Any] {
-                root = dict
-            }
-            if let access = tokens["access_token"] {
-                root["accessToken"] = access
-                root.removeValue(forKey: "access_token")
-            }
-            if let refresh = tokens["refresh_token"] {
-                root["refreshToken"] = refresh
-                root.removeValue(forKey: "refresh_token")
-            }
-            if let expiry = tokens["expiry"] {
-                root["expiry"] = expiry
-            }
-            return Self.jsonString(from: root)
-
-        case .claude:
-            var root: [String: Any] = [:]
-            if let existingCredentialJSON,
-               let data = existingCredentialJSON.data(using: .utf8),
-               let object = try? JSONSerialization.jsonObject(with: data),
-               let dict = object as? [String: Any] {
-                root = dict
-            }
-            for (key, value) in tokens { root[key] = value }
-            // C171: 首次写回零配置 claude-cli 账号时尚无已存记录, 也必须落成嵌套
-            // claudeAiOauth —— Collector 只从嵌套条目读取令牌, 只写顶层键等于把轮换后的
-            // refresh token 存在读不到的位置.
-            let nestedKey = root["claudeAiOauth"] == nil && root["claude.ai_oauth"] is [String: Any]
-                ? "claude.ai_oauth"
-                : "claudeAiOauth"
-            var oauth = (root[nestedKey] as? [String: Any]) ?? [:]
-            if let access = tokens["access_token"] { oauth["accessToken"] = access }
-            if let refresh = tokens["refresh_token"] { oauth["refreshToken"] = refresh }
-            if let expiry = tokens["expiry"], let secs = Double(expiry) {
-                oauth["expiresAt"] = Int64(secs * 1000)
-            }
-            root[nestedKey] = oauth
-            return Self.jsonString(from: root)
-
-        case .grok, .opencodeGo:
-            // scope 映射同构 JSON, 直接合并顶层
-            var root: [String: Any] = [:]
-            if let existingCredentialJSON,
-               let data = existingCredentialJSON.data(using: .utf8),
-               let object = try? JSONSerialization.jsonObject(with: data),
-               let dict = object as? [String: Any] {
-                root = dict
-            }
-            for (key, value) in tokens { root[key] = value }
-            return Self.jsonString(from: root)
-
-        case .deepseek:
-            // 纯字符串 API key: 轮换令牌取 access_token 或 refresh_token
-            let key = tokens["access_token"] ?? tokens["refresh_token"]
-            return key
-
-        case .volcengine:
-            var root: [String: Any] = [:]
-            if let existingCredentialJSON,
-               let data = existingCredentialJSON.data(using: .utf8),
-               let object = try? JSONSerialization.jsonObject(with: data),
-               let dict = object as? [String: Any] {
-                root = dict
-            }
-            if let ak = tokens["access_token"] { root["accessKey"] = ak }
-            if let sk = tokens["refresh_token"] { root["secretKey"] = sk }
-            return Self.jsonString(from: root)
-
-        case .codex:
-            return nil
-
-        case .googleOne:
-            return nil
-
-        case .codebuddy:
-            // T66: 令牌不落盘、不续期、不写回.
-            return nil
-        }
+        return ProviderRegistry.descriptor(for: providerID).credential.rotate?(existingCredentialJSON, tokens)
     }
 
-    private static func jsonString(from dict: [String: Any]) -> String? {
-        guard let data = try? JSONSerialization.data(
-            withJSONObject: dict, options: [.sortedKeys]
-        ), let json = String(data: data, encoding: .utf8) else {
-            return nil
-        }
-        return json
+    /// 令牌直接写入顶层键.
+    @Sendable static func topLevel(existing: String?, tokens: [String: String]) -> String? {
+        let root = (CredentialJSON.object(from: existing) ?? [:]).merging(tokens) { _, new in new }
+        return CredentialJSON.text(from: root)
     }
 
+    /// T40: Grok Bot 更新 accessToken / expiry; 服务端不轮换 refresh_token 时保留既有 refreshToken.
+    @Sendable static func grokBot(existing: String?, tokens: [String: String]) -> String? {
+        var root = CredentialJSON.object(from: existing) ?? [:]
+        if let access = tokens["access_token"] {
+            root["accessToken"] = access
+            root.removeValue(forKey: "access_token")
+        }
+        if let refresh = tokens["refresh_token"] {
+            root["refreshToken"] = refresh
+            root.removeValue(forKey: "refresh_token")
+        }
+        if let expiry = tokens["expiry"] { root["expiry"] = expiry }
+        return CredentialJSON.text(from: root)
+    }
+
+    /// C171: 首次写回零配置 claude-cli 账号时尚无已存记录, 也必须落成嵌套
+    /// claudeAiOauth —— Collector 只从嵌套条目读取令牌, 只写顶层键等于把轮换后的
+    /// refresh token 存在读不到的位置.
+    @Sendable static func claude(existing: String?, tokens: [String: String]) -> String? {
+        var root = (CredentialJSON.object(from: existing) ?? [:]).merging(tokens) { _, new in new }
+        let nestedKey = root["claudeAiOauth"] == nil && root["claude.ai_oauth"] is [String: Any]
+            ? "claude.ai_oauth"
+            : "claudeAiOauth"
+        var oauth = (root[nestedKey] as? [String: Any]) ?? [:]
+        if let access = tokens["access_token"] { oauth["accessToken"] = access }
+        if let refresh = tokens["refresh_token"] { oauth["refreshToken"] = refresh }
+        if let expiry = tokens["expiry"], let secs = Double(expiry) {
+            oauth["expiresAt"] = Int64(secs * 1000)
+        }
+        root[nestedKey] = oauth
+        return CredentialJSON.text(from: root)
+    }
 }

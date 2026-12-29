@@ -15,6 +15,7 @@ const MAC_SETTINGS = [
   "apps/macos/Sources/BruceApp/SettingsView+GeneralPane.swift",
   "apps/macos/Sources/BruceApp/SettingsView+MenuBarMetrics.swift",
   "apps/macos/Sources/BruceApp/SettingsView+SubscriptionPane.swift",
+  "apps/macos/Sources/BruceApp/SettingsView+SubscriptionRoute.swift",
   "apps/macos/Sources/BruceApp/SettingsView+MaintenancePane.swift",
   "apps/macos/Sources/BruceApp/GlobalHotkeyRecorder.swift",
   "apps/macos/Sources/BruceApp/Settings/AgentUsageWorkbenchView.swift",
@@ -172,7 +173,9 @@ test("UT-settings_copy-004: macOS 订阅服务页减法与分类更名契约 (C2
   assert.ok(!egressSrc.includes("受保护服务须通过出口校验后才能查额。"), "macOS 出口校验页不应残留副标题说明");
   assert.ok(!egressSrc.includes("尚未配置出口校验通道"), "macOS 出口校验空态应保持精简标题");
 
-  const subSrc = read("apps/macos/Sources/BruceApp/SettingsView+SubscriptionPane.swift");
+  const subSrc = ["Pane", "Route"]
+    .map((part) => read(`apps/macos/Sources/BruceApp/SettingsView+Subscription${part}.swift`))
+    .join("\n");
   assert.ok(!subSrc.includes("尚未配置任何订阅 Provider"), "macOS 订阅服务页不应残留旧单列空态文案");
 });
 
@@ -230,9 +233,8 @@ test("UT-settings_copy-007: macOS 侧栏 S3、分类重排与系统维护 Bento 
   assert.ok(categorySrc.includes('case .general: return "基础配置"'), "「通用」应更名为「基础配置」");
   assert.ok(categorySrc.includes('case .maintenance: return "系统维护"'), "「维护」应改为四字标题「系统维护」");
 
-  const welcome = read("apps/macos/Sources/BruceAppCore/WelcomeOnboardingPresentation.swift");
-  assert.ok(welcome.includes("设置 → 基础配置 → 授权与隐私"), "引导路径应指向基础配置");
-  assert.ok(!welcome.includes("设置 → 通用"), "引导路径不得残留旧「通用」名称");
+  const welcome = read("apps/macos/Sources/BruceApp/WelcomeOnboardingView.swift");
+  assert.ok(!welcome.includes("设置 → 通用"), "引导界面不得残留旧「通用」名称");
 
   const sidebarSrc = read("apps/macos/Sources/BruceApp/SettingsView+Sidebar.swift");
   assert.ok(!sidebarSrc.includes(".frame(width: 3)"), "侧栏不得残留左缘 3pt 蓝色高亮竖线");

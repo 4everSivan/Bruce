@@ -85,7 +85,7 @@ Bruce 现有用量链路只产出**聚合桶**（日 / 月 / 周 / 模型 / 小�
 
 ### 3.5 非功能约束
 
-1. **性能**：热刷新从缓存重放请求行，30 天量级（本机约数万行）应在 100 ms 量级完成写入；超过 200 ms 时再引入「只写变更文件 + 定期全量校准」，不在首版过度设计。C249 实测（本机 6.4 万行库副本、release）：稳态重放约 116 ms、0 行写入，处于 100 ms 量级、低于 200 ms 触发线，暂不引入增量写。
+1. **性能**：热刷新只写有变化的请求行，新增一条请求时写入耗时（`request_log_merge_ms`）不超过 30 ms，且不随 30 天总行数增长；每日全量校准一次（§4.2.4）。首版每轮重放全部行，约定超过 200 ms 时改为增量；C249 时 6.4 万行为 116 ms，2026-12-28 时 7.4 万行已达 267–380 ms，由 C315 改为增量。
 2. **存储**：请求库独立，WAL，`busy_timeout` 3 秒；目录 `0700`、文件 `0600`；30 天自然日截止。
 3. **内存**：每个来源在扫描期间最多保留 50,000 条请求行；超出时按时间倒序截断并附信息级说明，避免冷扫描峰值失控。C249 起所有来源（含 ZCode）共用 `RequestRowCollector`：缓冲达 10 万条时按时间压缩到最新 5 万条再继续收集（到达顺序不影响保留哪些行），精确计数截断量；首批来源有截断时以 `LOCAL_SOURCE_NOTICE`（stage = Agent）给出「未记录较早的 N 条」。
 4. **隐私**：请求键是 hash；工程只存 basename；不存 session id；不读会话正文进入任何持久化文件。
@@ -208,7 +208,7 @@ CREATE INDEX idx_request_log_status_time ON request_log(status_code, occurred_at
 
 - 写入打开时在 `BEGIN IMMEDIATE` 事务内重新读取 `PRAGMA user_version` 再分派：v0 直接建 v3 表；v1 执行 `ALTER TABLE request_log ADD COLUMN timing_source TEXT` 与 `ADD COLUMN provider_id TEXT` 后置 `user_version = 3`；v2 仅补 `provider_id` 后置 3；v3 幂等无操作；不得在事务外读取版本后直接 `ALTER TABLE`（并发写进程会撞 `duplicate column name`）。`RequestLogStore::migrated()` 报告本次是否由 v1/v2 迁移而来。
 - 只读查询兼容 v1/v2/v3：v1 的查询投影补 `NULL AS timing_source` 与 `NULL AS provider_id`，v2 补 `NULL AS provider_id`，不因版本旧而报错；未知版本或损坏仍按 §3.6 失败条件处理。
-- 迁移发生（或库被替换回 v1/v2 而 `.replay.json` 仍存在）时必须强制本轮不跳过重放，确保历史行补齐 `timing_source`/`provider_id` 与计时；迁移当轮 `entries` 为空时不提前写新 `.replay.json`，由后续可读轮次补齐历史 `provider_id`（见 §4.2.11.3 与 design/17 §4.2.1）。
+- 迁移发生（或库被替换回 v1/v2）时库内没有来源版本记录（见 §4.2.4「来源版本」），各来源须给出全部行，确保历史行补齐 `timing_source`/`provider_id` 与计时；迁移当轮没有给出行的来源不登记版本，由后续可读轮次补齐历史 `provider_id`（见 §4.2.11.3 与 design/17 §4.2.1）。
 
 #### 4.2.2 请求键与来源覆盖
 
@@ -219,7 +219,7 @@ CREATE INDEX idx_request_log_status_time ON request_log(status_code, occurred_at
 | Claude Code | `DedupeKey` = hash(`claude-message`, `message.id`) 的 128bit | ✓ | `estimated` | 同一 message 多行流式写入，取最终值；按 `api-request` / 对话链起点与内容块时间戳重建请求耗时，首字取首块思考的 `thinkingDurationMs` |
 | Codex | `r:<response_id>`；旧版无 response_id 时用 `t:<timestamp>:<usage>` 签名 | ✓ | `estimated` | 与现有 Codex 副本合并共用同一键；按请求边界、模型输出项与 `token_usage_record` 事件时间戳重建耗时与首字 |
 | Antigravity | hash(`antigravity`, `session_id:step_index`) | ✓ | `native` | transcript 同 step 后写覆盖；计时来自原生 protobuf field 11/12（现有实现） |
-| ZCode | hash(`zcode-request`, `model_usage.rowid`) | ✓ | `native` | 聚合缓存只存总量；请求行由 C260 侧缓存 `ZCodeRequestCache` 按 `SqliteSignature` 复用未变库的全表扫描结果（加入计时后递增其 schema 版本）；按列探测读取 `duration_ms` / `time_to_first_token_ms`，旧库缺列时回退 `NULL` |
+| ZCode | hash(`zcode-request`, `model_usage.rowid`) | ✓ | `native` | 聚合缓存只存总量；请求行以库签名为版本，库未变时不读取，库变化时续读（见 §4.2.3「ZCode 续读」）；按列探测读取 `duration_ms` / `time_to_first_token_ms`，旧库缺列时回退 `NULL` |
 | OpenCode | `message` 表 id / time + model | 二期 | — | 同上 |
 | CodeBuddy | `DedupeKey` = hash(codebuddy 需跨文件键) | 二期 | — | JSONL 观测已具备 |
 | DSH | 现有消息 id / 去重键 | 二期 | — | 需确认 dsh 观测是否带稳定键 |
@@ -239,6 +239,16 @@ CREATE INDEX idx_request_log_status_time ON request_log(status_code, occurred_at
 5. **单事务**：一轮扫描的全部来源在一个事务内写入；失败整轮回滚，不留下半轮数据。
 6. **失败隔离**：请求库失败只产生 `LOCAL_REQUEST_LOG_UNAVAILABLE` 信息级诊断；artifact 仍发布。
 
+**ZCode 续读（C316）**：库变化时只读上次位置之后的部分，不再查询整个 30 天窗口。读取范围为：rowid 大于上次末行的新增行、末尾 500 行重叠（完成后短时间内仍可能补写计时），以及上次仍为 `running` 的行（完成时原地更新，rowid 不变）。rowid 是写入顺序，因此开始时间乱序的行不会漏读。以下任一情况改为全量读取：
+
+- 请求日志记录的版本与保存的位置不是同一版本（例如上一轮写入失败）；
+- 库文件的设备号、inode 变化，或主库 change counter 回退（整库被替换）；
+- 上次末行不存在或其 `started_at` 不同，或原有行数减少（行被删除、rowid 被重排）；
+- 可选列有增减；库内没有 `status` 列，无法得知哪些行还会更新；
+- 每日校准（§4.2.4）。
+
+行数超过单来源 5 万条上限后仍续读：全量读取交出的是最新 5 万条，更早的行此前已写入请求日志且不会被删除，两种读法得到的库相同。重叠范围之外、非 `running` 行的事后改动由每日校准补上。
+
 #### 4.2.4 幂等与更新规则
 
 使用 `INSERT ... ON CONFLICT(agent_id, request_key) DO UPDATE`，只在以下条件更新：
@@ -250,7 +260,20 @@ CREATE INDEX idx_request_log_status_time ON request_log(status_code, occurred_at
 
 其余情况保持旧行。**禁止**把已落库的 Token 改小；Antigravity step 覆盖若出现修正值，按 `max` 合并，不向下覆盖。
 
-实现细则（C249 回写）：各 Token 列按列取 `max`；费用与计价键按规则 2 更新；模型 / 原始模型 / 工程 / 计价模型取新值（新值为空时保留旧值）；耗时与首字在 C249 时点只在首次出现时写入，2026-12-22 设计改为来源感知更新（§4.2.11.3）；保真度取新值。`DO UPDATE` 带与上述规则逐项对应的 `WHERE` 守卫，取值未变的重放行不再重写——每轮刷新都会重放 30 天窗口，无守卫时本机约 6.4 万行每轮全表重写（实测 267–287 ms、每轮约 3.9 MB WAL），加守卫后 0 行写入、约 116 ms。`merge` 返回实际写入与清理行数，写入指标。
+实现细则（C249 回写）：各 Token 列按列取 `max`；费用与计价键按规则 2 更新；模型 / 原始模型 / 工程 / 计价模型取新值（新值为空时保留旧值）；耗时与首字在 C249 时点只在首次出现时写入，2026-12-22 设计改为来源感知更新（§4.2.11.3）；保真度取新值。`DO UPDATE` 带与上述规则逐项对应的 `WHERE` 守卫，取值未变的重放行不再重写——重放 30 天窗口时若无守卫，本机约 6.4 万行每轮全表重写（实测 267–287 ms、每轮约 3.9 MB WAL），加守卫后 0 行写入、约 116 ms。`merge` 返回实际写入与清理行数，写入指标。
+
+**来源版本（C317）**：请求日志库的 `request_log_sync` 表记录每个来源已写入到哪个版本，以及写入时的价卡指纹、映射版本（`REQUEST_LOG_MAPPING_VERSION`）与本地日期，与请求行在同一事务提交。扫描前先读该表决定向来源要什么：
+
+- 四项全部相符：只要该版本之后的变化；来源也停在同一版本时不产出任何行，本轮不重放（`request_log_replay_skipped = 1`，仍执行保留期清理）。
+- 任一项不符（价卡或映射变化、跨日、首次写入、库被替换或迁移）：来源给出 30 天内全部行并重新写入。跨日的这一次同时是每日校准，手工删掉的行由此补回。
+- 来源本轮状态不确定（有文件读不到、读取期间文件变化）：不登记版本，下一轮给出全部行。
+- 不参与请求日志的来源不产出请求行。
+
+版本以来源的输入摘要为准（design/01 §7.1「来源快照与版本」；ZCode 为库签名）。它取代了库外的 `.replay.json` 标记（C260 / C273），后者在首次写入后删除：标记与库分属两个文件时，恢复旧库备份会让二者不一致。
+
+**只写变化行（C315）**：来源给出全部行时，先与该来源上次写入的摘要（`request_log_digest` 表，每个请求键 16 字节：键与内容的 64 位散列）比较，只对变化和新增的行计价并写入，摘要在同一事务更新。同一键有多行时整组重写。内容散列含价卡指纹、映射版本与日期，因此这三项任一变化都会写入全部行，与来源版本的失效条件一致。摘要只用来省写：缺失、残缺或散列算法变化只会多写，结果不变。来源续读（§4.2.3）给出的已是变化部分，直接写入。
+
+每日首轮的全量写入就是定期校准：当天库内行被手工删改不会立即修复，次日补回。
 
 不需要 cc-switch 式的 `session_usage_dedup` 墓碑表：写入前按 30 天截止过滤，旧行即使被重放也不会重新插入；主键本身保证幂等。
 
@@ -445,7 +468,7 @@ struct RequestTiming {
   - 按 `PRAGMA table_info(model_usage)` 探测 `duration_ms` / `time_to_first_token_ms` / 可选 `status`；缺列回退 `NULL`，不把计时列加入聚合 `schema_fingerprint` 必需列。
   - 列值用 `rusqlite::types::ValueRef` 宽容读取：整数直接取，有限非负实数四舍五入取整，`NULL`/文本/非法值降级 `None`；不得因某列类型不符（如 REAL 字符串）让整条请求日志扫描失败。
   - 存在 `status` 列且值为 `running` 时即使有非空 `duration_ms` 也不产出计时；缺失 `status` 列时按有效 `duration_ms` 产出。完成/失败/取消行按值构造 `Native`。
-  - 请求行走既有 C260 `ZCodeRequestCache`（按 `SqliteSignature` 复用未变库结果）；计时加入后递增 `ZCODE_REQUEST_CACHE_SCHEMA_VERSION`。聚合缓存不存逐请求明细，不受影响。
+  - 请求行以库签名为版本：库未变且请求日志已写到该版本时不读取（C317），库变化时续读（C316）；读取口径变化时递增 `ZCODE_REQUEST_PARSER`。聚合缓存不存逐请求明细，不受影响。
 - **Antigravity（原生）**：
   - 现有 protobuf field 11/12 推导迁入统一 `RequestTiming` 构造；**原生计时必须纳入缓存**：缓存条目按会话/step 保存已完结 DONE step 的 `Option<RequestTiming>` 与 native 库签名（如 `SqliteSignature`，含 WAL 变化），签名未变且所需 step 已有缓存结果时不再打开 `conversations/<id>.db` / 不重查 `gen_metadata`。
   - native 库签名变化时只查询缺失/待确认的 step；native 库不可读时保留已缓存计时而非清空；缓存版本递增一次重建。这样页面 60 s 前台观测不会放大为每轮全量打开所有会话库。
@@ -485,8 +508,8 @@ struct RequestTiming {
 - `first_token_ms` 在跨来源升级时随 `RequestTiming` 整组替换，不跨来源拼接；同来源更新时 `first_token_ms` 使用 `COALESCE(excluded.first_token_ms, request_log.first_token_ms)`，新值缺首字不清空旧值，新值非空且不同则更新。
 - **NULL 安全**：`SET` 与 `WHERE` 守卫中的所有可空字段（`latency_ms` / `first_token_ms` / `timing_source`）比较一律使用 `IS NOT` / `IS NULL`，不依赖 SQLite `<>` 的 NULL 语义。
 - v1 历史行的 `timing_source` 为 `NULL`，首次重放补齐（见下）。
-- `request_log_source_signature` 补充纳入 `timing_source`；实施时递增 `REQUEST_LOG_REPLAY_SCHEMA_VERSION` 触发一次全量重放。
-- **迁移强制重放**：`RequestLogStore::open` 报告本次是否发生 v1→v2 迁移；若发生迁移则忽略 `.replay.json` 命中结果，强制本轮重放，防止用户恢复旧 v1 库备份但保留新标记导致 `timing_source` 长期为空。
+- 判断请求行有没有变化时，计时与 `timing_source` 都计入（C315 起摘要覆盖 `RequestRecord` 的全部字段）；字段映射变化时递增 `REQUEST_LOG_MAPPING_VERSION` 触发一次全量重放。
+- **迁移强制重放**：来源版本记录在请求日志库内（§4.2.4），v1/v2 库没有该记录，因此恢复旧库备份后各来源必然给出全部行，不会让 `timing_source` 长期为空。
 - 稳态重放值未变时 `WHERE` 守卫仍保证 0 行重写，不回退 C249 的写放大优化。
 
 ##### 4.2.11.4 速度与展示策略
@@ -576,7 +599,7 @@ struct RequestTiming {
 **残余说明（截至 2026-12-22）**：
 
 - 合并按列取 `max`，同一请求的修正值若有升有降，库内可能是两次观测的组合（设计 §4.2.4 已接受）；此时费用保留最近一次覆盖性重放计得的值；
-- ZCode 请求行由 C260 `ZCodeRequestCache` 按 `SqliteSignature` 复用未变库的全表扫描结果，已读取原生计时列（`duration_ms` / `time_to_first_token_ms`，可选 `status` 与 REAL 容错）；
+- ZCode 请求行以库签名为版本（C317），已读取原生计时列（`duration_ms` / `time_to_first_token_ms`，可选 `status` 与 REAL 容错）；
 - 四源计时与 mac 来源展示已实现；Windows 现有 `speedText` 仍无 10,000 tok/s 上限与 `timingSource` 来源文案，但共享 collector 新增计时会被其直接消费，该连带影响按 TD-014 跟踪；
 - 截断说明是信息级诊断，请求日志页本身不展示「已截断」提示；需要时另卡评审。
 
@@ -598,7 +621,7 @@ struct RequestTiming {
 | V12 | ZCode 原生计时（运行中/完成/失败/旧库缺列/REAL 列/请求缓存） | 合法 `duration_ms`/`time_to_first_token_ms` 为 `Native`；running 即使有数值不产出计时；缺列回退 `NULL` 且聚合不受影响；非整数宽容读取不导致整源失败；请求缓存版本升级后命中/重建一致 |
 | V13 | Codex 计时状态机（新旧布局、毫秒精度、工具开头、大行截断、副本合并） | 起点/终点/同批 flush ≤100 ms 正确；首字仅来自 Reasoning/AgentMessage 的 `started_at_ms`，工具开头无首字但保留耗时；>1 MiB 工具输出行仍作为边界；`task_complete` 不参与；等量副本优先保留有效计时 |
 | V14 | Claude 计时（api-request/旧链、首字公式、旧首块、尾部上下文、跨文件顺序） | 首字 `(首块结束−thinkingDurationMs)−起点`、区间校验正确；旧日志单行完整回复可估、多行碎片无块索引不估；追加通过私有尾部上下文延续（无向后 seek）；跨文件合并结果与文件遍历顺序无关；仅 Claude 缓存重建 |
-| V15 | 请求库 v1→v2 迁移（并发/只读/重放标记） | `BEGIN IMMEDIATE` 内复检版本并加列无竞态；v1 只读返回 `NULL` 来源；迁移或恢复 v1 库覆盖旧标记强制重放补齐 `timing_source` |
+| V15 | 请求库 v1→v2 迁移（并发/只读/来源版本） | `BEGIN IMMEDIATE` 内复检版本并加列无竞态；v1 只读返回 `NULL` 来源；迁移或恢复 v1 库后没有来源版本记录，强制重放补齐 `timing_source` |
 | V16 | 计时合并优先级、COVERS 与空值语义 | 空补值、估算修正、估算→原生升级、原生不降级；部分重放（Token 更少）不覆写计时/首字；缺首字不擦除旧值；原生 `first_token=0/越界` 只降首字保留总耗时；NULL 比较用 `IS NOT`；稳态重放 0 行写入 |
 | V17 | 速度策略契约与来源展示 | 共享契约夹具覆盖阈值/2xx/上限/格式；`native` / `estimated` / 空来源文案区分正确；mac 与契约一致 |
 | V18 | Antigravity 原生计时缓存 | 缓存命中且 native 库签名未变时不重开 native 库；签名变化只查缺失 step；native 库不可读保留已缓存计时；缓存版本重建 |
@@ -624,6 +647,9 @@ struct RequestTiming {
 | 本设计 | Baseline | 请求日志独立库、复用观测去重键、三源首批、30 天明细、查询模块；前端为侧栏分类 + 摘要条 + 表格 + 居中 Sheet | 2026-11-19 维护者确认开工，转现行基线；由 T34–T38 实施 |
 | C248 | BugFix | ZCode 请求行、速度口径、默认筛选、未归一化模型原标签 | 首批扩为四源；速度按 output ÷ 总耗时；默认只勾选今日有用量的受支持 Agent |
 | C249 | BugFix | 评审收紧：查询后发先至、模型分面、upsert 守卫、来源范围门槛、ZCode 归一化复用、请求键收敛、截断说明与指标、空闲清理、价卡命中键、按当前价卡重算 | `REQUEST_LOG_AGENT_IDS` 为唯一范围门槛；`models` 为分面候选；重放未变行不写；空库响应同形；`cost_usd` 随当前价卡重算（取代「不回改历史行」）；`pricing_model` 为命中价卡键并回传 |
+| C315 | Enhancement | 请求日志由每轮全量重放改为只写变化行 | §3.5.1 改为增量耗时约束；§4.2.4 新增「只写变化行」与每日校准 |
+| C316 | Enhancement | ZCode 请求行由全量重查改为续读 | §4.2.3 新增「ZCode 续读」：读取范围、重叠行与全量回退条件 |
+| C317 | Refactor | 来源版本并入请求日志库，取代 `.replay.json`；来源没有变化时不再产出请求行 | §4.2.4 新增「来源版本」；§4.2.2 / §4.2.11 的 ZCode 侧缓存（C260）移除 |
 | 2026-12-22 补充设计（含评审修订） | Design | 多源计时/速度与 mac 请求日志页刷新架构（§4.2.11）；不新增入口、仅 mac 实施、Windows 登记 future；不拆卡 | 计时升级为一等领域模型 `RequestTiming`（含 `Native` / `Estimated` 来源；合法总耗时保留、异常首字降级）；毫秒级 ISO 解析与旧整秒请求键隔离；共享行头提取器兼容大行截断；Claude 私有尾部恢复上下文取代向后 seek；Antigravity 原生计时入缓存；请求库 schema v2 含事务内迁移、`COVERS` 守卫与 NULL-safe 合并；`RefreshScheduler` 新增正交前台观测意图（不推进主排程/不激活告警/遵守门禁/在途附着）与可取消防抖协调器（可见聚焦 60 s、可见失焦 120 s、回焦 ≥10 s 补扫、无 30 s 盲轮询与双 60 s 定时器）；共享 collector 对 Windows 的连带影响如实记录 |
 | 2026-12-23 页面交互修订（T47 于 2026-12-24 实施完成） | Design | 请求日志页去重、Agent 范围感知单选图标胶囊、页脚固定 50 条/页并居中分页、配置页徽章统一 18px 无框 | 摘要条「请求数」为唯一总数口径；请求日志页签不带总数、供应商/模型页签保留分组数且移除重复页脚计数；删除「50 条/页」选择器并居中分页；Agent 筛选替换为「全部 + 当前时间范围使用过的受支持 Agent 图标」单选胶囊（点图标只看该 Agent，重复点击不取消，范围切换失效回落全部）；macOS 配置页品牌图标统一 18px 去外圈/基底描边；交互与图标修订仅 mac 实施（Windows 不做） |
 
@@ -635,7 +661,7 @@ struct RequestTiming {
 | 前台刷新使用正交 observe 意图，不复用 manual 刷新 | 不新增外部入口、不新增 Bridge 命令/Collector 模块；页面刷新不得推进 30 min 主排程、不得触发手动出口告警、不得绕过断网/锁屏/认证/退避门禁、不得在途排队双跑 | 复用 `refreshLocalUsage(.agentUsage)` / `manualLocalUsage()` 做 60 s 轮询；或新增 `request-log-sync` 专用模块/命令/页面入口 | 若 observe 意图与现有调度器状态机/管道耦合无法在合理复杂度内隔离，或需跨端独立同步 |
 | Claude 增量计时使用适配器私有尾部上下文 | 通用 `JsonlObservation` 只携带 `Option<RequestTiming>`；不改共享观测/聚合器语义、不连带重建其他 JSONL 来源缓存 | 在共享 `CachedFilePayload`/`DedupedAggregator` 存 Claude 草稿状态；增量时按 256 KiB / 1 MiB 向后字节 seek | 若尾部上下文在真实日志上估算命中率显著不足（需实测），再评估补全策略 |
 | 时间精度分离且锁定旧请求键 | 新增毫秒 ISO 解析仅供计时推导；既有观测秒级时间戳与旧版 Codex 签名键保持不变 | 直接改观测 `timestamp_millis` 为真毫秒并沿用新值生成请求键 | 若未来允许迁移旧 Codex 请求键并接受重放/去重变化 |
-| 请求库合并采用来源感知 + COVERS 守卫 + 事务内迁移 | 已有非空计时不得被部分/更少 Token 重放覆写；首字不因空值擦除；迁移/并发幂等且强制重放 | 无 COVERS 仅按新值覆盖；在事务外读取版本后 ALTER；迁移后仍信任旧 `.replay.json` | 若请求日志存储引擎或合并语义整体替换 |
+| 请求库合并采用来源感知 + COVERS 守卫 + 事务内迁移 | 已有非空计时不得被部分/更少 Token 重放覆写；首字不因空值擦除；迁移/并发幂等且强制重放 | 无 COVERS 仅按新值覆盖；在事务外读取版本后 ALTER；版本记录放在库外的旁路文件 | 若请求日志存储引擎或合并语义整体替换 |
 | 不新增入口、本轮仅 mac、Windows 落 future 且如实声明连带影响 | 只完善现有请求日志功能；Windows 代码不动但共享 collector 会让其现有前端自动消费新计时（无上限/来源文案），列入 TD-014 | 同期改 Windows 前端或宣称 Windows 行为完全不变 | Windows 请求日志体验需要对齐、或异常速度显示不可接受时优先立项补齐上限与来源文案 |
 | 本轮只落设计、不拆卡 | 用户明确要求本轮不建 C/T 卡、不改代码 | 立即拆卡实施 | 进入实施阶段时按 ad-flow 流程建卡 |
 | 请求日志 Agent 筛选改为范围感知的单选行内图标胶囊 | 只显示所选时间范围内使用过的受支持 Agent 图标；点图标只看该 Agent，重复点击不取消；「全部」默认且始终可用；范围切换失效回落「全部」；不新增后端协议 | 保留原多选复选弹层；固定显示受支持 4 个图标、不随日期范围变化；允许再次点击取消选中 | 若用户明确要求同时查看多个 Agent 的日志对比，或范围集合来源无法与用量快照稳定一致时再评审 |
@@ -663,7 +689,7 @@ struct RequestTiming {
    - `apps/macos/Sources/BruceAppCore/RefreshTypes.swift`、`RefreshExecutionPipeline.swift`：intent 合并与 local-only 管线语义；
    - `core/collector/crates/collector-domain/src/lib.rs`：现有 `epoch_from_iso` 为整秒解析；
    - `core/collector/crates/collector-request-log/src/lib.rs`：`ensure_schema` 事务外读版本（并发迁移风险）与 `merge_sql()` 的 `COVERS` 守卫；
-   - `core/collector/crates/collector-application/src/lib.rs`：`.replay.json` 跳过重放判定；
+   - `core/collector/crates/collector-application/src/lib.rs`：按来源版本决定全量或跳过（`request_log.rs`）；
    - `core/collector/crates/collector-local/src/sources/antigravity.rs`：原生计时未缓存、每轮按 `wanted_steps` 重开 native 库；
    - `core/collector/crates/collector-local/src/sources/jsonl_adapters.rs`、`jsonl_cache.rs`、`codex.rs`、`sqlite_adapters.rs`：JSONL/Codex/ZCode 解析与缓存；
    - `apps/win/src/settings-requestlog.js`：Windows 现有速度展示直接消费 `latencyMs` 且无上限/来源文案。

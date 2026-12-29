@@ -1,3 +1,4 @@
+import BruceTestSupport
 import AppKit
 import Foundation
 import QuartzCore
@@ -51,12 +52,6 @@ private final class Runtime: ApplicationRuntimeControlling {
         forceCount += 1
         hasRunningTasks = false
     }
-
-    func resumeScheduling() {
-        resumeCount += 1
-    }
-
-    private(set) var resumeCount = 0
 }
 
 @MainActor
@@ -64,10 +59,8 @@ struct NativeLifecycleHarness {
     static func main() throws {
         try exitForcesRemainingTasksAfterGracePeriod()
         try exitCompletesImmediatelyWithoutRunningTasks()
-        try cancelTerminationRestoresScheduling()
         try closeTransitionPublishesHiddenWhenWindowAlreadyHidden()
         try occludedPanelIsNotPublishedAsVisible()
-        try statusItemToggleAlternatesOpenAndClosed()
         try statusItemResignDoesNotBreakToggle()
         try hiddenPanelDisablesAllDecorativeAnimations()
         try metricSelectionNormalizes()
@@ -104,6 +97,29 @@ struct NativeLifecycleHarness {
         print("Native lifecycle tests passed: 38")
     }
 
+    // C321: 拆成多个文件的界面. 守卫须读全部文件, 否则「不得出现」类断言会漏掉拆出去的部分.
+    private static let usageHeroFiles = [
+        "Views/UsageHeroCard", "Views/UsageHeroHeatmap", "Views/UsageHeroMotion", "Views/UsageHeroBackdrop",
+    ]
+    private static let agentCardFiles = [
+        "Views/HourlyLineCard", "Views/HourlyLineCard+Overview", "Views/HourlyLineCard+Agent",
+    ]
+    private static let subscriptionPaneFiles = [
+        "SettingsView+SubscriptionPane", "SettingsView+SubscriptionRoute",
+    ]
+
+    private static func joinedSource(_ names: [String]) throws -> String {
+        let app = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent() // NativeLifecycleHarness.swift -> NativeLifecycleHarness/
+            .deletingLastPathComponent() // -> Harnesses/
+            .deletingLastPathComponent() // -> Tests/
+            .deletingLastPathComponent() // -> macos/
+            .appendingPathComponent("Sources/BruceApp")
+        return try names.map {
+            try String(contentsOf: app.appendingPathComponent("\($0).swift"), encoding: .utf8)
+        }.joined(separator: "\n")
+    }
+
     /// C271 / T50: 旧风格退役、主题取值口径、Tab 页标题上移与 Hero 静态辉光的源码守卫.
     private static func nothingOnlyHeaderAndHeroGlowSourceGuards() throws {
         let macos = URL(fileURLWithPath: #filePath)
@@ -126,12 +142,11 @@ struct NativeLifecycleHarness {
 
         // T50: 看板视图只经 ThemeSpec 取值, 不按主题名分支.
         let dashboardViews = [
-            "MenuBarViews", "Views/PanelCardContainer", "Views/UsageHeroCard",
-            "Views/HourlyLineCard", "Views/AgentBrandBadge", "Views/SubscriptionCard", "Views/SubscriptionCardComponents",
+            "MenuBarViews", "Views/PanelCardContainer", "Views/AgentBrandBadge", "Views/SubscriptionCard", "Views/SubscriptionCardComponents",
             "Views/SubscriptionProviderSectionView", "Views/EgressFlagCornerBadge",
             "Views/SubscriptionEmptyCard", "Views/QuotaAlertBubbleView",
-            "SubscriptionReorderInteraction", "DashboardStackReorderInteraction",
-        ]
+            "ReorderInteractionHost", "SubscriptionReorderInteraction", "DashboardStackReorderInteraction",
+        ] + usageHeroFiles + agentCardFiles
         for name in dashboardViews {
             let source = try String(
                 contentsOf: macos.appendingPathComponent("Sources/BruceApp/\(name).swift"),
@@ -196,10 +211,7 @@ struct NativeLifecycleHarness {
             "C271: Tab 模式卡构造必须隐藏卡内标题行"
         )
 
-        let hero = try String(
-            contentsOf: macos.appendingPathComponent("Sources/BruceApp/Views/UsageHeroCard.swift"),
-            encoding: .utf8
-        )
+        let hero = try joinedSource(usageHeroFiles)
         try expect(
             hero.contains("theme.heroGlow.opacity(colorScheme == .dark ? 0.55 : 0.42)"),
             "C271: Hero 近层辉光参数缺失"
@@ -399,8 +411,9 @@ struct NativeLifecycleHarness {
         let menuBarViews = try source("Sources/BruceApp/MenuBarViews.swift")
         let subscriptionCard = try source("Sources/BruceApp/Views/SubscriptionCard.swift")
         let interaction = try source("Sources/BruceApp/SubscriptionReorderInteraction.swift")
+        let reorderHost = try source("Sources/BruceApp/ReorderInteractionHost.swift")
         let controller = try source("Sources/BruceApp/MenuBarStatusItemController.swift")
-        let settingsPane = try source("Sources/BruceApp/SettingsView+SubscriptionPane.swift")
+        let settingsPane = try joinedSource(subscriptionPaneFiles)
         let menuBarMetrics = try source("Sources/BruceApp/SettingsView+MenuBarMetrics.swift")
         let liveReorder = try source("Sources/BruceApp/LiveReorderDropDelegate.swift")
         let presentationPolicy = try source("Sources/BruceAppCore/SubscriptionPresentationPolicy.swift")
@@ -427,7 +440,7 @@ struct NativeLifecycleHarness {
         // 2. SubscriptionCard / 交互宿主接入引擎、无损合并与安全取消 (C295: 收起态动态活跃前 2 项且禁用内层排序).
         try expect(
             subscriptionCard.contains("SubscriptionReorderEngine")
-                && subscriptionCard.contains("SubscriptionReorderInteractionHost(")
+                && subscriptionCard.contains("ReorderInteractionHost(")
                 && subscriptionCard.contains("SubscriptionInsertionLineView(")
                 && subscriptionCard.contains("SubscriptionArmingProgressBar(")
                 && subscriptionCard.contains("updateGating(")
@@ -439,11 +452,11 @@ struct NativeLifecycleHarness {
         )
         try expect(
             interaction.contains("SubscriptionReorderPolicy.mergedProviderOrder(")
-                && interaction.contains("SubscriptionReorderLayout.reorderedRects(")
-                && interaction.contains("configuration.onReorder(merged)")
-                && interaction.contains("matching: [.mouseMoved, .leftMouseDown, .leftMouseDragged, .leftMouseUp]")
-                && interaction.contains("SubscriptionReorderPolicy.isQuickClick(")
-                && interaction.contains("containsControl(at:"),
+                && interaction.contains("onReorder(merged)")
+                && interaction.contains("containsControl(at:")
+                && reorderHost.contains("SubscriptionReorderLayout.reorderedRects(")
+                && reorderHost.contains("matching: [.mouseMoved, .leftMouseDown, .leftMouseDragged, .leftMouseUp]")
+                && reorderHost.contains("SubscriptionReorderPolicy.isQuickClick("),
             "T54/C295: 拖拽交互宿主必须无损合并回写顺序、不拦截滚轮、支持短点收缩防误触并排除卡内交互控件"
         )
 
@@ -458,7 +471,7 @@ struct NativeLifecycleHarness {
         ] {
             try expect(
                 !settingsPane.contains(token),
-                "T54: SettingsView+SubscriptionPane.swift 不得残留旧排序入口: \(token)"
+                "T54: 设置中心订阅服务页不得残留旧排序入口: \(token)"
             )
         }
         try expect(
@@ -898,37 +911,12 @@ struct NativeLifecycleHarness {
         )
     }
 
-    private static func statusItemToggleAlternatesOpenAndClosed() throws {
-        let closed = DashboardPanelToggleState.closed
-        let opened = closed.toggled
-        try expect(
-            opened == .open,
-            "the first status item toggle must open the dashboard"
-        )
-        try expect(
-            opened.toggled == .closed,
-            "the second status item toggle must close the dashboard"
-        )
-        try expect(
-            opened.toggled.toggled == .open,
-            "the third status item toggle must open the dashboard again"
-        )
-    }
-
     /// C233 + C275: 拖拽手柄必须完整落在卡片左边距内 (380pt 方案 A 为 14pt, 手柄 13pt <= 14pt) ——
     /// 手柄一旦宽过边距就得挤占标题行, 标题又会在每次收放时横移.
     private static func cardHeaderHandleStaysInsideCardGutter() throws {
         try expect(
             DashboardCardHeaderLayout.cardHorizontalPadding == 14,
             "C275: 卡片左边距应收敛为 14pt, got \(DashboardCardHeaderLayout.cardHorizontalPadding)"
-        )
-        try expect(
-            DashboardCardHeaderLayout.handleWidth > 0,
-            "drag handle must have a positive width"
-        )
-        try expect(
-            DashboardCardHeaderLayout.handleFitsGutter,
-            "drag handle must fit inside the card gutter"
         )
         let menuBarViews = try String(
             contentsOf: URL(fileURLWithPath: #filePath)
@@ -1344,32 +1332,6 @@ struct NativeLifecycleHarness {
         )
     }
 
-    /// 用户取消退出后恢复调度: cancelTermination 调用 resumeScheduling,
-    /// 后续刷新继续可用 (回归: 曾永久 stopped 导致刷新按钮失效).
-    private static func cancelTerminationRestoresScheduling() throws {
-        let runtime = Runtime()
-        runtime.hasRunningTasks = true
-        var graceAction: (@MainActor () -> Void)?
-        let coordinator = ApplicationLifecycleCoordinator(
-            runtime: runtime,
-            scheduleGracePeriod: { action in graceAction = action }
-        )
-
-        coordinator.beginTermination { }
-        try expect(graceAction != nil, "有运行任务时退出应先安排宽限期回调")
-        try expect(runtime.stopCount == 1, "cancel 前应 stop scheduling")
-        try expect(runtime.resumeCount == 0, "cancel 前不应 resume")
-
-        // 用户取消退出
-        coordinator.cancelTermination()
-        try expect(runtime.resumeCount == 1, "取消退出应恢复调度")
-        try expect(runtime.stopCount == 1, "取消退出不应重复 stop")
-
-        // 再次取消无操作 (幂等)
-        coordinator.cancelTermination()
-        try expect(runtime.resumeCount == 1, "重复取消应幂等")
-    }
-
     private static func metricSelectionNormalizes() throws {
         let config = MenuBarMetricConfiguration(rawValues: [
             MenuBarMetric.todayTokens.rawValue,
@@ -1395,12 +1357,16 @@ struct NativeLifecycleHarness {
     }
 
     private static func menuBarSummaryUsesValidQuotaWindows() throws {
-        let artifact = agentUsageArtifact()
+        guard case .agentUsage(let artifact) = try ArtifactValidator().validate(
+            agentUsageArtifact(), for: .agentUsage
+        ) else {
+            throw TestFailure.expectation("样例应为 agent-usage")
+        }
         let statuses: [DashboardModule: ModuleStatus] = [
             .agentUsage: ModuleStatus(state: .fresh, detail: nil),
         ]
         let summary = MenuBarSummaryBuilder().build(
-            agentArtifact: artifact,
+            from: artifact,
             moduleStatuses: statuses
         )
         try expect(
@@ -1712,19 +1678,8 @@ struct NativeLifecycleHarness {
             let keychainAccessConfigured: Bool
             let expected: Bool
         }
-        struct ReadyCase: Decodable {
-            let readyCount: Int
-            let expected: String
-        }
-        struct MetricsCase: Decodable {
-            let isNothingTheme: Bool
-            let iconOnly: Bool
-            let expected: String
-        }
         let copy: [String: String]
         let shouldPresentWelcomeCases: [PresentCase]
-        let readySourcesSummaryCases: [ReadyCase]
-        let menuBarPreviewMetricsCases: [MetricsCase]
     }
 
     private static func welcomeOnboardingPresentationMatchesParityFixture() throws {
@@ -1740,15 +1695,11 @@ struct NativeLifecycleHarness {
         let fixture = try JSONDecoder().decode(WelcomeParityFixture.self, from: data)
 
         try expect(fixture.copy["windowTitle"] == WelcomeCopy.windowTitle, "windowTitle mismatch")
-        try expect(fixture.copy["privacyTitle"] == WelcomeCopy.privacyTitle, "privacyTitle mismatch")
-        try expect(fixture.copy["step1NavTitle"] == WelcomeCopy.step1NavTitle, "step1NavTitle mismatch")
-        try expect(fixture.copy["step2NavTitle"] == WelcomeCopy.step2NavTitle, "step2NavTitle mismatch")
-        try expect(fixture.copy["step3NavTitle"] == WelcomeCopy.step3NavTitle, "step3NavTitle mismatch")
-        try expect(fixture.copy["step1PrimaryButton"] == WelcomeCopy.step1PrimaryButton, "step1PrimaryButton mismatch")
-        try expect(fixture.copy["step3FinishButton"] == WelcomeCopy.step3FinishButton, "step3FinishButton mismatch")
-        try expect(fixture.copy["settingsRowTitle"] == WelcomeCopy.settingsRowTitle, "settingsRowTitle mismatch")
-        try expect(fixture.copy["settingsRowSubtitle"] == WelcomeCopy.settingsRowSubtitle, "settingsRowSubtitle mismatch")
-        try expect(fixture.copy["settingsReopenButton"] == WelcomeCopy.settingsReopenButton, "settingsReopenButton mismatch")
+        try expect(fixture.copy["step1Title"] == WelcomeCopy.step1Title, "step1Title mismatch")
+        try expect(
+            WelcomeWizardStep.allCases.map(\.compactTitle) == ["扫描", "订阅", "外观"],
+            "顶栏三步名称应为 扫描 / 订阅 / 外观"
+        )
 
         for item in fixture.shouldPresentWelcomeCases {
             let actual = WelcomeOnboardingPresentation.shouldPresentWelcome(
@@ -1757,32 +1708,6 @@ struct NativeLifecycleHarness {
                 keychainAccessConfigured: item.keychainAccessConfigured
             )
             try expect(actual == item.expected, "shouldPresentWelcome mismatch for \(item.name)")
-
-            var config = OnboardingConfiguration()
-            config.welcomeCompletedVersion = item.welcomeCompletedVersion
-            config.consentVersion = item.consentConfirmed ? 1 : nil
-            config.keychainAccessConfigured = item.keychainAccessConfigured
-            try expect(
-                config.shouldPresentWelcomeOnStartup() == item.expected,
-                "OnboardingConfiguration.shouldPresentWelcomeOnStartup mismatch for \(item.name)"
-            )
-        }
-
-        for item in fixture.readySourcesSummaryCases {
-            try expect(
-                WelcomeOnboardingPresentation.readySourcesSummary(readyCount: item.readyCount) == item.expected,
-                "readySourcesSummary mismatch for \(item.readyCount)"
-            )
-        }
-
-        // C271: 仅 Nothing 格式仍可达; 旧 Fluent 格式用例随主题退役跳过.
-        for item in fixture.menuBarPreviewMetricsCases where item.isNothingTheme {
-            try expect(
-                WelcomeOnboardingPresentation.menuBarPreviewMetricsText(
-                    iconOnly: item.iconOnly
-                ) == item.expected,
-                "menuBarPreviewMetricsText mismatch"
-            )
         }
     }
 
@@ -1795,10 +1720,7 @@ struct NativeLifecycleHarness {
             .deletingLastPathComponent()
             .deletingLastPathComponent()
 
-        let hero = try String(
-            contentsOf: macos.appendingPathComponent("Sources/BruceApp/Views/UsageHeroCard.swift"),
-            encoding: .utf8
-        )
+        let hero = try joinedSource(usageHeroFiles)
         try expect(!hero.contains("今日消耗"), "T55: UsageHeroCard 双模式不得渲染「今日消耗」眉标")
         try expect(!hero.contains("modelUsageSection"), "T55: UsageHeroCard 不得残留卡内模型用量排行区块")
         try expect(!hero.contains("点击查看该月模型用量"), "T55: 按月芯片必须为纯静态只读，不得含点击联动")
@@ -1915,16 +1837,6 @@ struct NativeLifecycleHarness {
         let zeroHold = gate.end(at: 30.90, generation: g3)
         try expect(zeroHold == 0 && !gate.isVisible, "visible >=500ms must hide immediately")
 
-        // 3. SpinnerTurnPolicy: 640ms/圈, 至少转满一圈并停在整圈
-        let p0 = SpinnerTurnPolicy.completionPlan(elapsed: 0.0)
-        try expect(p0.totalTurns == 1 && p0.targetDegrees == 360.0 && abs(p0.remainingDuration - 0.64) < 1e-6, "0ms -> 1 full turn")
-        let pFast = SpinnerTurnPolicy.completionPlan(elapsed: 0.12)
-        try expect(pFast.totalTurns == 1 && pFast.targetDegrees == 360.0 && abs(pFast.remainingDuration - 0.52) < 1e-6, "120ms -> finish first turn")
-        let pExact = SpinnerTurnPolicy.completionPlan(elapsed: 0.64)
-        try expect(pExact.totalTurns == 1 && pExact.targetDegrees == 360.0 && pExact.remainingDuration < 1e-6, "640ms -> stop on exact 1st turn")
-        let pSecond = SpinnerTurnPolicy.completionPlan(elapsed: 0.80)
-        try expect(pSecond.totalTurns == 2 && pSecond.targetDegrees == 720.0 && abs(pSecond.remainingDuration - 0.48) < 1e-6, "800ms -> finish 2nd turn")
-
         // 4. SkeletonRevealPolicy: 40ms 逐行错峰 + 12 行上限 + 动效抑制归零
         try expect(SkeletonRevealPolicy.rowDelay(index: 0, motionSuppressed: false) == 0, "row 0 has 0 delay")
         try expect(abs(SkeletonRevealPolicy.rowDelay(index: 3, motionSuppressed: false) - 0.12) < 1e-9, "row 3 has 120ms delay")
@@ -2022,7 +1934,7 @@ struct NativeLifecycleHarness {
             "C287: 看板刷新完成提示胶囊必须居中挂在 actionFooter 空位，不遮挡上方卡片"
         )
 
-        let subPane = try source("Sources/BruceApp/SettingsView+SubscriptionPane.swift")
+        let subPane = try joinedSource(subscriptionPaneFiles)
         let genPane = try source("Sources/BruceApp/SettingsView+GeneralPane.swift")
         let welcome = try source("Sources/BruceApp/WelcomeOnboardingView.swift")
         try expect(
@@ -2041,10 +1953,7 @@ struct NativeLifecycleHarness {
             .deletingLastPathComponent()
             .deletingLastPathComponent()
 
-        let card = try String(
-            contentsOf: macos.appendingPathComponent("Sources/BruceApp/Views/HourlyLineCard.swift"),
-            encoding: .utf8
-        )
+        let card = try joinedSource(agentCardFiles)
         try expect(
             card.contains("FolderTabOpenBottomStroke")
                 && card.contains("square.grid.2x2.fill")
@@ -2256,7 +2165,7 @@ struct NativeLifecycleHarness {
         let inlineForm = try source("Sources/BruceApp/WelcomeInlineProviderForm.swift")
         let agySheet = try source("Sources/BruceApp/Settings/ProviderConfigSheet.swift")
         let accountFields = try source("Sources/BruceApp/Settings/SubscriptionAccountFields.swift")
-        let agyPane = try source("Sources/BruceApp/SettingsView+SubscriptionPane.swift")
+        let agyPane = try joinedSource(subscriptionPaneFiles)
         try expect(
             inlineForm.contains("SubscriptionAccountFields(")
                 && inlineForm.contains("onConnected(.googleOne)")
@@ -2386,7 +2295,7 @@ struct NativeLifecycleHarness {
                 && !welcomePreview.contains("headerStatusLabel")
                 && !welcomePreview.contains("AGENTS RUNNING")
                 && !welcomePreview.contains("个 Agent 运行中")
-                && menuBar.contains("DashboardStackReorderInteractionHost(")
+                && menuBar.contains("ReorderInteractionHost(")
                 && menuBar.contains("stackReorderEngine")
                 && menuBar.contains("stackInsertionLineOverlay")
                 && menuBar.contains("model.setCardOrder(")
@@ -2396,23 +2305,20 @@ struct NativeLifecycleHarness {
         )
 
         let stackInteraction = try source("Sources/BruceApp/DashboardStackReorderInteraction.swift")
-        let subInteraction = try source("Sources/BruceApp/SubscriptionReorderInteraction.swift")
+        let reorderHost = try source("Sources/BruceApp/ReorderInteractionHost.swift")
         try expect(
-            stackInteraction.contains("view.visibleRect")
+            reorderHost.contains("view.visibleRect")
+                && reorderHost.contains("engine.didSessionStayPureArming(")
                 && stackInteraction.contains("SubscriptionReorderPolicy.stackPointerAction(")
-                && stackInteraction.contains("SubscriptionReorderPolicy.isQuickClick(")
-                && stackInteraction.contains("engine.didSessionStayPureArming(")
-                && subInteraction.contains("engine.didSessionStayPureArming(")
-                && menuBar.contains("stackReorderRegistry.updateCardFrame(")
                 && stackInteraction.contains("SubscriptionReorderPolicy.reorderedCardOrder(")
-                && stackInteraction.contains("SubscriptionReorderLayout.reorderedRects(")
-                && !stackInteraction.contains(".repeatForever(")
-                && !stackInteraction.contains("Timer("),
-            "C295: DashboardStackReorderInteraction 与 SubscriptionReorderInteraction 必须具备视口裁切门控、sessionID 短点防 LIFO 竞态、实测帧回退与零循环动画"
+                && menuBar.contains("stackReorderRegistry.updateItemFrame(")
+                && !(reorderHost + stackInteraction).contains(".repeatForever(")
+                && !(reorderHost + stackInteraction).contains("Timer("),
+            "C295: 共用排序宿主与顶层卡片排序规则必须具备视口裁切门控、sessionID 短点防 LIFO 竞态、实测帧回退与零循环动画"
         )
 
-        let hero = try source("Sources/BruceApp/Views/UsageHeroCard.swift")
-        let hourly = try source("Sources/BruceApp/Views/HourlyLineCard.swift")
+        let hero = try joinedSource(usageHeroFiles)
+        let hourly = try joinedSource(agentCardFiles)
         try expect(
             hero.contains("UsageHeroBackdropView(")
                 && hero.contains("case .dotGrid:")
@@ -2449,7 +2355,7 @@ struct NativeLifecycleHarness {
                 && subscription.contains("expandedBody(")
                 && subscription.contains("CollapsedStackedBrandBadges(")
                 && subscription.contains(".blendMode(.destinationOut)")
-                && subscription.contains("allowsQuickCollapseOnBodyClick:")
+                && subscription.contains("acceptsQuickClick: showsHeader")
                 && subscription.contains("selection.hiddenBadges")
                 && subscription.contains("selection.hiddenOverflowCount")
                 && subscription.contains("ProviderBrandBadge(")

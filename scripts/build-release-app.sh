@@ -121,7 +121,8 @@ mkdir -p "$BRUCE_CONTENTS/MacOS" "$BRUCE_RESOURCES"
 
 ditto "$BRUCE_EXECUTABLE" "$BRUCE_CONTENTS/MacOS/BruceApp"
 chmod 755 "$BRUCE_CONTENTS/MacOS/BruceApp"
-strip -S "$BRUCE_CONTENTS/MacOS/BruceApp"
+BRUCE_STAGED_SYMBOLS="$BRUCE_STAGING_ROOT/Bruce.app.dSYM"
+Bruce_archive_symbols_and_strip "$BRUCE_CONTENTS/MacOS/BruceApp" "$BRUCE_STAGED_SYMBOLS"
 Bruce_copy_rust_collector "$BRUCE_REPO_ROOT" "$BRUCE_RESOURCES" release
 Bruce_validate_release_bundle "$BRUCE_STAGED_APP"
 
@@ -222,6 +223,8 @@ BRUCE_EXPECTED_ARCHS="$BRUCE_EXPECTED_ARCHS" \
 BRUCE_FINAL_APP="$BRUCE_DIST_DIR/Bruce-$BRUCE_VERSION-macos/Bruce.app"
 BRUCE_FINAL_ZIP="$BRUCE_DIST_DIR/Bruce-$BRUCE_VERSION-macos/Bruce-$BRUCE_VERSION-macos.zip"
 BRUCE_FINAL_DMG="$BRUCE_DIST_DIR/Bruce-$BRUCE_VERSION-macos/Bruce-$BRUCE_VERSION.dmg"
+# 还原崩溃日志用, 不进安装包也不随 Release 发布 (C314)。
+BRUCE_FINAL_SYMBOLS="$BRUCE_DIST_DIR/Bruce-$BRUCE_VERSION-macos/Bruce-$BRUCE_VERSION.app.dSYM"
 BRUCE_SHA256="$BRUCE_DIST_DIR/Bruce-$BRUCE_VERSION-macos/SHA256SUMS"
 BRUCE_NOTES="$BRUCE_DIST_DIR/Bruce-$BRUCE_VERSION-macos/release-notes-$BRUCE_VERSION.md"
 
@@ -229,6 +232,7 @@ mkdir -p "$(dirname "$BRUCE_FINAL_APP")"
 rm -rf "$(dirname "$BRUCE_FINAL_APP")"
 mkdir -p "$(dirname "$BRUCE_FINAL_APP")"
 ditto "$BRUCE_STAGED_APP" "$BRUCE_FINAL_APP"
+ditto "$BRUCE_STAGED_SYMBOLS" "$BRUCE_FINAL_SYMBOLS"
 ditto -c -k --sequesterRsrc --keepParent \
     "$BRUCE_FINAL_APP" "$BRUCE_FINAL_ZIP"
 zsh "$BRUCE_SCRIPT_DIR/package-dmg.sh" \
@@ -247,5 +251,6 @@ echo "正式版已生成:"
 echo "  $BRUCE_FINAL_APP"
 echo "  $BRUCE_FINAL_ZIP"
 echo "  $BRUCE_FINAL_DMG"
+echo "  $BRUCE_FINAL_SYMBOLS"
 echo "  $BRUCE_SHA256"
 echo "  $BRUCE_NOTES"

@@ -461,7 +461,6 @@ struct DashboardFloatingToastPill: View {
     let onDismiss: @MainActor () -> Void
 
     @Environment(\.theme) private var theme
-    @Environment(\.motionSuppressed) private var motionSuppressed
 
     @State private var isHovered = false
     @State private var dismissTask: Task<Void, Never>?

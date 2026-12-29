@@ -1,0 +1,141 @@
+{
+  "$schema": "adflow-change-card-v1",
+  "id": "C311",
+  "title": "清理 macOS 端零引用与仅测试引用的生产代码",
+  "version": "0.22.0",
+  "created": "2026-12-28",
+  "type": "Refactor",
+  "status": "in_progress",
+  "branch": "chore/C311-macos-dead-code",
+  "is_hotfix": false,
+  "handoff": {
+    "tested": {
+      "snapshot": "282fbc8d48fc8202c8e71f7740a0ca7bd40cd5e383363bbf3f3ac084e718c88e",
+      "run_id": "local-20261228-130234",
+      "checks": "72c9797663c2668b30f8496962d369a36d50a7a97dc6a934ea5994280d937f70",
+      "head": "4b180797506a5a5a92a5b272981cb7f0c3d698bc"
+    },
+    "next_action": "全部卡片已完成，等待用户审阅",
+    "unverified": [
+      "看板与设置页实机查看"
+    ],
+    "blockers": [],
+    "pending_decisions": [],
+    "checkpoint": {
+      "branch": "refactor/C321-oversized-files",
+      "head": "4b180797506a5a5a92a5b272981cb7f0c3d698bc",
+      "snapshot": "282fbc8d48fc8202c8e71f7740a0ca7bd40cd5e383363bbf3f3ac084e718c88e"
+    }
+  },
+  "target": {
+    "module": "macOS App 与 BruceAppCore（设置页旧组件、未使用类型、测试替身）",
+    "design_doc": "docs/devel/design/00-系统总体设计.md",
+    "design_topic": "SystemOverview",
+    "design_version": {
+      "commit": "992288595579e50e1bfd50bb791bea75bd131bc1",
+      "date": "2026-12-25"
+    }
+  },
+  "implements": [
+    "design/00 §3.1 依赖与死代码基线"
+  ],
+  "related": [
+    {
+      "id": "C265",
+      "reason": "建立死代码基线"
+    },
+    {
+      "id": "C269",
+      "reason": "死代码基线收口"
+    },
+    {
+      "id": "C310",
+      "reason": "提供外观比对基线，须先完成"
+    }
+  ],
+  "why": "多轮改版后留下从未显示或从未调用的代码。立卡时按名称检索，约 1,041 行 Swift 零引用、603 行仅被测试引用；实施时改用编译器索引，从应用入口 @main 沿真实引用逐层走查，实际为 2,341 行。",
+  "not_doing": [
+    "不删除 Codable 或原始值枚举的成员（如 CodingPlanPolicyClient.AttributionSource、cacheCreation1h），它们参与解码契约",
+    "EgressSettingsCard 只删结构体本身，同文件其余类型仍在使用，且 tests/unit/u_settings_copy.test.mjs 会读取该文件",
+    "不处理 WelcomeCopy（C313）与 Rust 测试专用扫描器（C312）",
+    "不改 CodeBuddy 相关文件，待该会话合入后再处理冲突文件",
+    "保留 SubscriptionPresentationPolicy.reordered：design/04 的 T54 规则明确要求保留",
+    "保留双端对拍使用的展示字段（collapsedPoints、timelineAxisTicks、costSummaries 等）与测试观察口（isStopped、refreshInterval、accountCount 等）",
+    "保留 CodexMigrationDisplayStatus 的提示文案：设置页改版（C288）后没有界面展示它，旧 Codex 数据无法迁移时用户看不到原因。这是功能缺口而非死代码，本卡只记录，是否补回由用户决定"
+  ],
+  "changes": [
+    {
+      "scope": "从未显示的视图",
+      "before": "旧设置页与旧卡片的视图仍在源码中",
+      "after": "删除 8 个文件：APIKeyProviderConfigDialog、ClaudeProviderSettingsSection、CodexProviderSettingsSection、GrokBotProviderSettingsSection、GrokProviderSettingsSection、OfficialLocalProviderSettingsSection、ProviderPopUpPicker、SettingsManagementChrome；并删除 ProviderStatusBanner、ProviderAPIKeyFormContent、AccountRenameSheet、EgressSettingsCard（仅结构体）、MiniMeterBar、SubscriptionCard_Previews 及样例等零散视图",
+      "impact": "无运行时变化"
+    },
+    {
+      "scope": "从未调用的类型与方法",
+      "before": "多处类型、方法、属性在应用内没有调用方，其中一部分只剩测试在调用",
+      "after": "逐项复核后删除，例如 AnalyticsChartDisplayType、SpinnerTurnPolicy、recordAttempt、setAutoRefresh、discoverAccountsFromFiles、ClaudeCLICredentialImporter、EffectiveModelPricing / ModelPricingOverride、同步版 Diagnostics.export、cancelTermination（对应的 applicationDidCancelTerminate 不是系统回调，从未执行过）。生产代码共删 2,341 行、涉及 72 个文件，完整清单见本卡提交的 diff",
+      "impact": "无运行时变化"
+    },
+    {
+      "scope": "仅测试使用的代码",
+      "before": "三个测试替身与 ProviderBrandGlyph.menuImage 随正式应用一起编译",
+      "after": "替身移入测试支持目标 BruceTestSupport（apps/macos/Tests/Support），menuImage 移入 SubscriptionBrandGlyphHarness",
+      "impact": "仅测试目标的引用路径"
+    },
+    {
+      "scope": "测试",
+      "before": "部分用例调用的是应用不再使用的函数",
+      "after": "改为调用应用实际使用的函数（诊断导出、订阅收起选取、快捷键、菜单栏摘要、凭据回写、设备码登录、账号发现）；只验证已删函数的用例一并删除",
+      "impact": "用例数量减少，正式路径的覆盖不减"
+    }
+  ],
+  "design": {
+    "modified": false
+  },
+  "verification": {
+    "result": null,
+    "run_id": "local-20261228-130234",
+    "user_quote": "",
+    "signoff": "",
+    "signoff_run_id": "",
+    "checks": [
+      {
+        "item": "全量测试",
+        "true_if": "zsh scripts/verify-local.sh 退出码为 0，含本卡新增或迁移的用例",
+        "false_if": "存在任何测试失败、报错，或缺少本卡约定的用例",
+        "evidence": "zsh scripts/verify-local.sh 在独立工作树对本批最后一个提交 4b180797 执行，退出码 0（local-20261228-130234）：Rust 893 项、顶层 Node 48 项通过，全部 Swift Harness 0 失败；本卡提交 a3f42d32 单独执行时为 local-20261228-115250，退出码 0。只验证已删函数的用例随函数删除，其余改为调用应用实际使用的函数。",
+        "result": true
+      },
+      {
+        "item": "引用复核",
+        "true_if": "每个删除项在 apps/macos 与 tests 中检索不到剩余引用，且卡内列出删除清单与行数",
+        "false_if": "仍有引用，或误删 Codable / 原始值枚举成员",
+        "evidence": "按编译器索引从应用入口逐层走查，删除后全部目标编译通过、检索无剩余引用；menuImage 与三个测试替身移入测试目标，仅测试引用。共删 2,341 行、涉及 72 个文件。整文件删除：APIKeyProviderConfigDialog.swift（165 行）、ClaudeProviderSettingsSection.swift（113 行）、CodexProviderSettingsSection.swift（120 行）、GrokBotProviderSettingsSection.swift（86 行）、GrokProviderSettingsSection.swift（24 行）、OfficialLocalProviderSettingsSection.swift（74 行）、ProviderPopUpPicker.swift（76 行）、SettingsManagementChrome.swift（30 行）、ProviderBrandGlyph+MenuIcon.swift（76 行）。其余按文件：ApplicationBootstrap.swift 4 行（onReopenWelcome）；ApplicationLifecycle.swift 6 行（applicationDidCancelTerminate）；AsyncFeedbackComponents.swift 1 行（motionSuppressed）；BruceApp.swift 3 行；DashboardStackReorderInteraction.swift 4 行（updateCardSize）；GlassTheme.swift 10 行（summary）；OnboardingCoordinator.swift 55 行（reverify、rollbackAddedSubscriptionProviderIfUnconfigured、setSubscriptionProviderEnabled、setSubscriptionProviderEnabledResult、accountSummaries、renameAccount、updateAccountAuthorizationState）；QuotaAlertBubblePanel.swift 17 行（show）；AccountRenameSheet.swift 110 行（displayName、existingDisplayNames、AccountRenameSheet）；AgentUsageWorkbenchView.swift 2 行；EgressSettingsCard.swift 10 行（EgressSettingsCard）；FluentSettingsChrome.swift 10 行（init）；ModelPricingSettingsView.swift 4 行；ModelPricingSheets.swift 1 行（monthKey）；ProviderConfigSheet.swift 19 行（hasInput、provider）；SubscriptionProviderField.swift 32 行（ProviderCredentialGuide、APIKeyProviderExtra）；TimelineChartCard.swift 2 行（peakSummary、avgSummary）；SettingsView.swift 3 行（onReopenWelcome、highlightEgressSettings）；SubscriptionReorderEngine.swift 5 行（isOverlayMounted）；SubscriptionReorderInteraction.swift 12 行（updateVerticalSize、updateHorizontalSize、updateHorizontalListRect）；SubscriptionService.swift 97 行（accountSummaries、updateAccountAuthorizationState、rollbackAddedSubscriptionProviderIfUnconfigured、setSubscriptionProviderEnabled、setSubscriptionProviderEnabledResult）；ThemeSpec.swift 18 行（shareInk、modelColor、nestedTracking）；QuotaAlertBubbleView.swift 16 行（init）；SubscriptionCard.swift 157 行（previewFixture、SubscriptionCard_Previews）；SubscriptionCardComponents.swift 67 行（MiniMeterBar）；AnalyticsModels.swift 14 行（AnalyticsChartDisplayType）；AppModel.swift 62 行（title、systemImage、symbolName、selectedModule、moveCard、setGoogleOneActiveEmail、subscriptionPlan）；AppRuntime.swift 9 行（startSchedulerIfNeeded、resumeScheduling）；ApplicationLifecycleCore.swift 8 行（cancelTermination）；ArtifactStore.swift 44 行（recordAttempt、writeMetadata、timestamp）；CollectorExecutable.swift 7 行（cancel）；CollectorRunInput.swift 14 行（attachCodexTokenInjector、apply）；DashboardPanelVisibility.swift 9 行（toggled）；Diagnostics.swift 12 行（export）；FeedbackMotionPolicy.swift 38 行（SpinnerCompletionPlan、SpinnerTurnPolicy）；LaunchAtLoginService.swift 79 行（MockLaunchAtLoginService）；MenuBarMetrics.swift 23 行（build、decodedAgentUsage）；MonthlyBillingStore.swift 4 行（excludedPlanRows）；PanelModels.swift 82 行（distributionHex、distributionShades、decimalBalanceText、firstExpandableAgentID、displayName、action、handleDotSpacing、handleHorizontalPadding、handleDotSize、handleWidth、handleFitsGutter）；QuotaAlertBubblePolicy.swift 2 行（exitTargetScale）；RefreshScheduler.swift 22 行（autoRefreshEnabled、setAutoRefresh）；RequestLogModels.swift 4 行（totalTokens）；RequestLogStatsModels.swift 66 行（init）；SoftwareUpdateService.swift 2 行（skippedVersion）；StatusBubbleAlertModels.swift 9 行（providerID）；SubscriptionCardPolicy.swift 16 行（collapsedSections、collapsedHiddenCount）；SubscriptionPresentationPolicy.swift 13 行（providerID、isCodex）；UsageMapping.swift 7 行（makeHourly）；BuiltinCodingPlanCatalog.swift 15 行（attributeModel）；BuiltinModelPricingCatalog.swift 142 行（EffectiveModelPricing、modelAliases、resolveAll、override、matchesModel、normalize）；CodexCredentialStore.swift 23 行（.indexMissing、discoverAccountsFromFiles）；CodexOAuthClient.swift 10 行（exchangeRequest）；CodexTokenManager.swift 7 行（refreshWindow、init）；CredentialStore.swift 26 行（InMemoryCredentialStore）；DeviceAuthLogin.swift 19 行（login）；EgressCountryGroups.swift 5 行（flag）；ExternalCredentialReader.swift 34 行（.accessBlocked、.readFailed、InMemoryExternalCredentialReader、lock、storage、requests、init、read、requestedSources）；GoogleOneAccountModels.swift 7 行（defaultShortLabel、hasStoredTokens、identity）；KeychainAccessPolicy.swift 8 行（clearBlocked）；KeychainCredentialStore.swift 1 行（.accessControlCreationFailed）；OnboardingConfiguration+Models.swift 23 行（ModelPricingOverride）；ProviderConnectionVerifier.swift 18 行（verifyGoogleOne、jsonObject）；SubscriptionCredentialImport.swift 28 行（ClaudeCLICredentialImporter）。",
+        "result": true
+      },
+      {
+        "item": "看板与设置页外观",
+        "true_if": "C310 渲染基线全部比对一致，用户实机查看无差异",
+        "false_if": "任一主题或深浅色出现基线以外的像素差异，或用户指出外观变化",
+        "evidence": "136 个基线画面（四套主题 × 深浅色的看板与设置页，屏幕外渲染）与 C310 入库图片逐像素一致。",
+        "result": false,
+        "gap": "用户尚未在实机查看；系统玻璃、弹出窗口与悬停状态不在基线覆盖范围内。"
+      }
+    ]
+  },
+  "sync": {
+    "design_pinned": false,
+    "commit": "",
+    "tag": ""
+  },
+  "seal": {
+    "contract": 1
+  },
+  "gate": {
+    "tool": "adflow-verify",
+    "version": "1.11.0",
+    "ran_at": "",
+    "exit_code": null
+  },
+  "owner": "claude-opus"
+}

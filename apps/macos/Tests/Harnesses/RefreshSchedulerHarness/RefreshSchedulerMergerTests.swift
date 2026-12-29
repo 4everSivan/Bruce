@@ -984,4 +984,99 @@ static func isCodexServiceTest(_ value: JSONValue) -> Bool {
     }
     return app == "codex"
 }
+
+// MARK: - 两个合并器共用的规则 (C319)
+
+/// 旧快照资格: 有效的 capturedAt 加上 fresh / stale, 或旧格式显式的 ok / 空状态。
+static func quotaRulesQualifyPreviousSuccess() throws {
+    let time = JSONValue.string("2026-07-28T10:00:00Z")
+    let cases: [(String, [String: JSONValue], Bool)] = [
+        ("fresh", ["freshness": .string("fresh"), "capturedAt": time], true),
+        ("stale 即使状态为 error", ["freshness": .string("stale"), "status": .string("error"), "capturedAt": time], true),
+        ("unavailable", ["freshness": .string("unavailable"), "status": .string("ok"), "capturedAt": time], false),
+        ("旧格式 ok", ["status": .string("ok"), "capturedAt": time], true),
+        ("旧格式空状态", ["status": .string(""), "capturedAt": time], true),
+        ("旧格式 empty", ["status": .string("empty"), "capturedAt": time], false),
+        ("旧格式 error", ["status": .string("error"), "capturedAt": time], false),
+        ("旧格式缺状态", ["capturedAt": time], false),
+        ("缺时间", ["freshness": .string("fresh")], false),
+        ("时间无效", ["freshness": .string("fresh"), "capturedAt": .string("昨天")], false),
+    ]
+    for (name, service, expected) in cases {
+        try refreshExpect(QuotaSnapshotRules.isQualifiedSuccess(service) == expected, "旧快照资格: \(name)")
+    }
+}
+
+/// 失败时只沿用指定字段, 本轮状态与说明不变; 旧数据不合格时不得留下 capturedAt。
+static func quotaRulesApplyHistory() throws {
+    let previous: [String: JSONValue] = [
+        "freshness": .string("fresh"), "capturedAt": .string("2026-07-28T10:00:00Z"),
+        "plan": .string("Pro"), "balance": .integer(5), "note": .string("旧说明"),
+    ]
+    let round: [String: JSONValue] = [
+        "status": .string("error"), "note": .string("本轮失败"), "plan": .null,
+        "capturedAt": .string("2026-07-28T12:00:00Z"),
+    ]
+    var service = round
+    QuotaSnapshotRules.applyHistory(to: &service, from: previous, fields: ["plan", "capturedAt", "extra"])
+    try refreshExpect(service == [
+        "status": .string("error"), "note": .string("本轮失败"), "plan": .string("Pro"),
+        "capturedAt": .string("2026-07-28T10:00:00Z"), "freshness": .string("stale"),
+    ], "合格旧数据应按字段沿用, got \(service)")
+
+    var unqualified = previous
+    unqualified["freshness"] = .string("unavailable")
+    for candidate in [nil, unqualified] {
+        service = round
+        QuotaSnapshotRules.applyHistory(to: &service, from: candidate, fields: ["plan", "capturedAt"])
+        try refreshExpect(service == [
+            "status": .string("error"), "note": .string("本轮失败"), "plan": .null,
+            "freshness": .string("unavailable"),
+        ], "无合格旧数据应标 unavailable, got \(service)")
+    }
+
+    service = ["freshness": .string("stale")]
+    QuotaSnapshotRules.markFresh(&service)
+    try refreshExpect(service["freshness"] == .string("stale"), "已有 freshness 时不得改写")
+    service = [:]
+    QuotaSnapshotRules.markFresh(&service)
+    try refreshExpect(service["freshness"] == .string("fresh"), "缺 freshness 时应补 fresh")
+}
+
+/// 整体状态、生成时间与按 id 索引。
+static func quotaRulesReadArtifacts() throws {
+    func artifact(agents: [String], services: [String]) -> JSONValue {
+        let entries = { (statuses: [String]) -> JSONValue in
+            .array(statuses.map { .object(["status": .string($0)]) })
+        }
+        return .object(["agents": entries(agents), "services": entries(services)])
+    }
+    let cases: [(JSONValue, BridgeStatus)] = [
+        (artifact(agents: ["ok"], services: ["ok", "empty"]), .success),
+        (artifact(agents: ["partial"], services: ["ok"]), .partial),
+        (artifact(agents: ["ok"], services: ["ok", "error"]), .partial),
+        (.object([:]), .success),
+        (.string("x"), .error),
+    ]
+    for (value, expected) in cases {
+        try refreshExpect(QuotaSnapshotRules.overallStatus(of: value) == expected, "整体状态应为 \(expected)")
+    }
+
+    var object: [String: JSONValue] = ["generatedAt": .string("first")]
+    QuotaSnapshotRules.adoptGeneratedAt(from: nil, into: &object)
+    try refreshExpect(object["generatedAt"] == .string("first"), "无 retry 时保留首轮时间")
+    QuotaSnapshotRules.adoptGeneratedAt(from: .object(["generatedAt": .string("retry")]), into: &object)
+    try refreshExpect(object["generatedAt"] == .string("retry"), "有 retry 时取 retry 时间")
+
+    // 定向合并此前遇到重复 id 会直接崩溃, 四源合并则取后者; 现统一取后者。
+    let duplicated = JSONValue.object(["services": .array([
+        .object(["id": .string("a"), "plan": .integer(1)]),
+        .object(["id": .string("a"), "plan": .integer(2)]),
+        .object(["plan": .integer(3)]),
+    ])])
+    let byID = QuotaSnapshotRules.servicesByID(in: duplicated)
+    try refreshExpect(
+        byID == ["a": .object(["id": .string("a"), "plan": .integer(2)])], "重复 id 应取后者, 无 id 应忽略"
+    )
+}
 }

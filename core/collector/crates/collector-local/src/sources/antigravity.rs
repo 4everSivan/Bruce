@@ -10,79 +10,98 @@ use super::super::{
     read_bounded_line, trim_line_end, ScanStats, MAX_JSONL_RECORD_BYTES, READ_BUFFER_BYTES,
 };
 use super::{finish, SourceScan, SourceScanError};
-use crate::cache_util::{file_identity, load_json_cache, write_json_atomic, CacheLoad};
+use crate::cache_util::source_roots_digest;
+use crate::compact::{decode, encode, Compact, Reader, Writer};
+use crate::jsonl_cache::JsonlFileSignature;
+use crate::scan_store::{now_millis, ScanCache, ScanStore, SnapshotInputs, StoredFile};
 use crate::sqlite_cache::SqliteSignature;
 use collector_domain::{
     CollectionWindow, RequestRecord, RequestTiming, UsageContributionBuilder, UsageSample,
 };
 use collector_runtime::CancellationToken;
 use rusqlite::{params_from_iter, types::Value as SqlValue};
-use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use sha2::{Digest, Sha256};
 use std::collections::{BTreeMap, HashMap};
 use std::fs::{self, File};
 use std::io::BufReader;
 use std::path::{Path, PathBuf};
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use std::time::Duration;
 
-const ANTIGRAVITY_CACHE_VERSION: u32 = 3;
+const ANTIGRAVITY_CACHE_VERSION: u32 = 4;
 const TRANSCRIPT_RELATIVE: &str = ".system_generated/logs/transcript_full.jsonl";
 const KIND_USER: u8 = 1;
 const KIND_PLANNER: u8 = 2;
 
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 struct CachedStep {
     step: u64,
     kind: u8,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
     status: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
     timestamp: Option<i64>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
     model: Option<String>,
     /// Parsed `Model Selection` display name from USER_INPUT; content is never stored.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
     selection: Option<String>,
-    #[serde(default, skip_serializing_if = "is_zero")]
     input: u64,
-    #[serde(default, skip_serializing_if = "is_zero")]
     output: u64,
-    #[serde(default, skip_serializing_if = "is_zero")]
     cache_read: u64,
-    #[serde(default, skip_serializing_if = "is_zero")]
     cache_creation: u64,
 }
 
-fn is_zero(value: &u64) -> bool {
-    *value == 0
+impl Compact for CachedStep {
+    fn write(&self, out: &mut Writer) {
+        out.number(self.step);
+        out.number(u64::from(self.kind));
+        out.option(self.status.as_deref(), Writer::name);
+        out.option(self.timestamp, |out, value| value.write(out));
+        out.option(self.model.as_deref(), Writer::name);
+        out.option(self.selection.as_deref(), Writer::name);
+        for value in [
+            self.input,
+            self.output,
+            self.cache_read,
+            self.cache_creation,
+        ] {
+            out.number(value);
+        }
+    }
+
+    fn read(input: &mut Reader<'_>) -> Option<Self> {
+        Some(Self {
+            step: input.number()?,
+            kind: u8::try_from(input.number()?).ok()?,
+            status: input.option(Reader::name)?,
+            timestamp: input.option(i64::read)?,
+            model: input.option(Reader::name)?,
+            selection: input.option(Reader::name)?,
+            input: input.number()?,
+            output: input.number()?,
+            cache_read: input.number()?,
+            cache_creation: input.number()?,
+        })
+    }
 }
 
-#[derive(Debug, Serialize, Deserialize)]
-struct CacheEntry {
-    version: u32,
-    mtime_ns: u64,
-    size: u64,
-    /// C258: 时区影响 ISO 时间戳换算，必须进缓存身份；切时区时整体重建。
-    #[serde(default)]
-    timezone: String,
-    #[serde(default)]
-    device: u64,
-    #[serde(default)]
-    inode: u64,
-    steps: Vec<CachedStep>,
+/// 一个会话文件的步骤列表; 文件身份与时区 (C258) 在索引列。
+struct SessionSteps(Vec<CachedStep>);
+
+impl Compact for SessionSteps {
+    fn write(&self, out: &mut Writer) {
+        out.list(&self.0);
+    }
+
+    fn read(input: &mut Reader<'_>) -> Option<Self> {
+        input.list().map(Self)
+    }
 }
 
-/// 写缓存时借用 steps，避免为了落盘再 clone 一整份步骤列表 (C258)。
-#[derive(Serialize)]
-struct CacheEntryRef<'a> {
-    version: u32,
-    mtime_ns: u64,
-    size: u64,
-    timezone: &'a str,
-    device: u64,
-    inode: u64,
-    steps: &'a [CachedStep],
+/// 目录遍历得到的一个会话。
+struct DiscoveredSession {
+    root_index: usize,
+    session_id: String,
+    transcript: PathBuf,
+    file: JsonlFileSignature,
+    native_db: Option<PathBuf>,
 }
 
 struct MergedStep {
@@ -105,27 +124,45 @@ fn antigravity_timing(value: Option<&NativeTiming>) -> Option<RequestTiming> {
     RequestTiming::native(value.latency_ms, Some(value.first_token_ms))
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 struct NativeTiming {
     first_token_ms: i64,
     latency_ms: i64,
 }
 
-const NATIVE_TIMING_CACHE_VERSION: u32 = 1;
+const TIMING_SCOPE: &str = "antigravity-timing";
+const TIMING_IDENTITY: &str = "antigravity-timing/2";
 
-#[derive(Debug, Serialize, Deserialize)]
-struct NativeTimingCache {
-    version: u32,
-    signature: SqliteSignature,
-    /// Positive results and known-negative (`None`) per step for this signature.
-    timings: BTreeMap<u64, Option<NativeTiming>>,
-}
+/// Positive results and known-negative (`None`) per step for one database signature.
+struct NativeTimings(BTreeMap<u64, Option<NativeTiming>>);
 
-fn native_timing_cache_path(cache_dir: &Path, native_db: &Path) -> PathBuf {
-    let mut hasher = Sha256::new();
-    hasher.update(b"bruce-antigravity-timing-v1\0");
-    hasher.update(native_db.to_string_lossy().as_bytes());
-    cache_dir.join(format!("timing-{:x}.json", hasher.finalize()))
+impl Compact for NativeTimings {
+    fn write(&self, out: &mut Writer) {
+        out.number(self.0.len() as u64);
+        for (step, timing) in &self.0 {
+            out.number(*step);
+            out.option(timing.as_ref(), |out, timing| {
+                timing.first_token_ms.write(out);
+                timing.latency_ms.write(out);
+            });
+        }
+    }
+
+    fn read(input: &mut Reader<'_>) -> Option<Self> {
+        (0..input.number()?)
+            .map(|_| {
+                let step = input.number()?;
+                let timing = input.option(|input| {
+                    Some(NativeTiming {
+                        first_token_ms: i64::read(input)?,
+                        latency_ms: i64::read(input)?,
+                    })
+                })?;
+                Some((step, timing))
+            })
+            .collect::<Option<_>>()
+            .map(Self)
+    }
 }
 
 /// 2026-12-22: 原生计时随 transcript 缓存一起持久化, 避免每次前台观测
@@ -134,36 +171,35 @@ fn native_timing_cache_path(cache_dir: &Path, native_db: &Path) -> PathBuf {
 fn read_native_timing_cached(
     path: &Path,
     wanted_steps: &[u64],
-    cache_dir: &Path,
+    store: &mut ScanStore,
     cancellation: &CancellationToken,
 ) -> Result<BTreeMap<u64, Option<NativeTiming>>, SourceScanError> {
     let mut result = BTreeMap::new();
     if wanted_steps.is_empty() {
         return Ok(result);
     }
-    let cache_path = native_timing_cache_path(cache_dir, path);
+    let key = path_key(path);
     let signature = SqliteSignature::from_path(path).ok();
-    let cached = match load_json_cache::<NativeTimingCache>(&cache_path) {
-        CacheLoad::Entry(entry) if entry.version == NATIVE_TIMING_CACHE_VERSION => Some(*entry),
-        _ => None,
-    };
+    let cached = store
+        .file(TIMING_SCOPE, &key)
+        .filter(|(stored, _)| stored.identity == TIMING_IDENTITY)
+        .and_then(|(stored, payload)| Some((stored.stamp, decode::<NativeTimings>(&payload)?.0)));
     let Some(signature) = signature else {
         // Unreadable native DB: keep whatever positive timing was cached.
-        if let Some(cache) = cached {
+        if let Some((_, timings)) = cached {
             for step in wanted_steps {
-                if let Some(Some(timing)) = cache.timings.get(step) {
+                if let Some(Some(timing)) = timings.get(step) {
                     result.insert(*step, Some(*timing));
                 }
             }
         }
         return Ok(result);
     };
-    let cache_matches = cached
-        .as_ref()
-        .is_some_and(|cache| cache.signature == signature);
+    let stamp = encode(&signature);
+    let cache_matches = cached.as_ref().is_some_and(|(stored, _)| *stored == stamp);
     let mut merged: BTreeMap<u64, Option<NativeTiming>> = BTreeMap::new();
-    if let Some(cache) = cached {
-        for (step, timing) in cache.timings {
+    if let Some((_, timings)) = cached {
+        for (step, timing) in timings {
             if cache_matches || timing.is_some() {
                 merged.insert(step, timing);
             }
@@ -174,6 +210,7 @@ fn read_native_timing_cached(
         .copied()
         .filter(|step| !merged.contains_key(step))
         .collect();
+    let known = merged.len();
     if !missing.is_empty() {
         let fetched = read_native_timing(path, &missing, cancellation)?;
         for step in missing {
@@ -185,18 +222,14 @@ fn read_native_timing_cached(
             result.insert(*step, *timing);
         }
     }
-    if !cache_matches {
-        let cache = NativeTimingCache {
-            version: NATIVE_TIMING_CACHE_VERSION,
-            signature,
-            timings: merged,
-        };
-        if let Err(error) = write_json_atomic(&cache_path, &cache, cancellation) {
-            match error {
-                SourceScanError::Runtime(error) => return Err(error.into()),
-                SourceScanError::Io(_) => {}
-            }
-        }
+    if !cache_matches || merged.len() != known {
+        store.put(
+            TIMING_SCOPE,
+            &key,
+            TIMING_IDENTITY,
+            stamp,
+            encode(&NativeTimings(merged)),
+        );
     }
     Ok(result)
 }
@@ -205,10 +238,10 @@ fn read_native_timing_cached(
 ///
 /// `roots` are the `brain` directories themselves; the sibling
 /// `conversation_summaries.db` is used only for an optional project name.
-pub fn scan_antigravity_cached(
+pub fn scan_antigravity_cached<'a>(
     roots: &[PathBuf],
     window: &CollectionWindow,
-    cache_root: &Path,
+    cache: impl Into<ScanCache<'a>>,
     cancellation: &CancellationToken,
 ) -> Result<SourceScan, SourceScanError> {
     let mut stats = ScanStats::default();
@@ -217,71 +250,66 @@ pub fn scan_antigravity_cached(
         return Ok(SourceScan::empty(window));
     }
 
-    let cache_dir = cache_root.join("antigravity");
-    let mut sessions: BTreeMap<String, SessionData> = BTreeMap::new();
-    let mut seen_caches = std::collections::BTreeSet::new();
-
+    let cache = cache.into();
+    let scope = format!(
+        "antigravity:{}",
+        source_roots_digest("bruce-antigravity-v1", roots)
+    );
+    let identity = format!(
+        "antigravity/{ANTIGRAVITY_CACHE_VERSION}/{}",
+        window.timezone_name
+    );
+    let mut inputs = SnapshotInputs::new(&scope, &identity, window);
+    let mut discovered = Vec::new();
     for (root_index, root) in roots.iter().enumerate() {
         cancellation.check()?;
-        // C258: 双根中只安装一方时，另一根不存在属正常缺席，不得每轮虚报 I/O 错误。
-        let canonical_root = match fs::canonicalize(root) {
-            Ok(path) => path,
-            Err(error) if error.kind() == std::io::ErrorKind::NotFound => continue,
-            Err(_) => {
-                stats.io_errors = stats.io_errors.saturating_add(1);
-                continue;
-            }
-        };
-        let projects = read_projects(root);
-        let entries = match fs::read_dir(root) {
-            Ok(entries) => entries,
-            Err(_) => {
-                stats.io_errors = stats.io_errors.saturating_add(1);
-                continue;
-            }
-        };
-        for entry in entries.flatten() {
-            cancellation.check()?;
-            let session_id = match entry.file_name().to_str().map(str::to_owned) {
-                Some(value) if valid_session_id(&value) => value,
-                _ => continue,
-            };
-            if !entry.file_type().map(|kind| kind.is_dir()).unwrap_or(false) {
-                continue;
-            }
-            stats.files_visited = stats.files_visited.saturating_add(1);
-            let transcript = entry.path().join(TRANSCRIPT_RELATIVE);
-            if !transcript.is_file() {
-                stats.files_skipped = stats.files_skipped.saturating_add(1);
-                continue;
-            }
-            let Ok(canonical_transcript) = fs::canonicalize(&transcript) else {
-                stats.io_errors = stats.io_errors.saturating_add(1);
-                continue;
-            };
-            if !canonical_transcript.starts_with(&canonical_root) {
-                stats.files_skipped = stats.files_skipped.saturating_add(1);
-                continue;
-            }
-            let metadata = match fs::metadata(&canonical_transcript) {
-                Ok(metadata) => metadata,
-                Err(_) => {
-                    stats.io_errors = stats.io_errors.saturating_add(1);
-                    continue;
-                }
-            };
-            let mtime_ns = modified_ns(&metadata);
-            let size = metadata.len();
-            let cache_path = cache_path(&cache_dir, &canonical_transcript);
-            seen_caches.insert(cache_path.clone());
-            let (device, inode) = file_identity(&metadata);
+        discover_sessions(root_index, root, &mut discovered, &mut stats, cancellation)?;
+        // 项目名来自同级的会话摘要库: 只比对签名, 有变化时才读取。
+        if let Some(summaries) = conversation_summaries(root) {
+            inputs.path(&summaries);
+            describe_database(&summaries, &mut inputs);
+        }
+    }
+    for session in &discovered {
+        inputs.number(session.root_index as u64);
+        inputs.path(&session.transcript);
+        session.file.describe(&mut inputs);
+        if let Some(native_db) = &session.native_db {
+            inputs.path(native_db);
+            describe_database(native_db, &mut inputs);
+        }
+    }
+    let snapshot = inputs.finish();
+    let mut store = ScanStore::open(cache.root, &mut stats);
+    if stats.io_errors == 0 {
+        let files = discovered.len() as u64;
+        if let Some(scan) = store.reuse_snapshot(&snapshot, cache.requests, &stats, files) {
+            return Ok(scan);
+        }
+    }
+
+    let projects: Vec<HashMap<String, String>> =
+        roots.iter().map(|root| read_projects(root)).collect();
+    let mut index = store.index(&scope);
+    let mut sessions: BTreeMap<String, SessionData> = BTreeMap::new();
+    for found in discovered {
+        cancellation.check()?;
+        let DiscoveredSession {
+            root_index,
+            session_id,
+            transcript,
+            file,
+            native_db,
+        } = found;
+        {
+            let key = path_key(&transcript);
+            let stored = index.remove(&key);
             let steps = match load_steps(
-                &canonical_transcript,
-                mtime_ns,
-                size,
-                device,
-                inode,
-                &cache_path,
+                &transcript,
+                &file,
+                (&scope, &key, &identity),
+                stored,
+                &mut store,
                 window,
                 cancellation,
                 &mut stats,
@@ -293,11 +321,7 @@ pub fn scan_antigravity_cached(
                     continue;
                 }
             };
-            let project = projects.get(&session_id).cloned();
-            let native_db = root
-                .parent()
-                .map(|app| app.join("conversations").join(format!("{session_id}.db")))
-                .filter(|path| path.is_file());
+            let project = projects[root_index].get(&session_id).cloned();
             let session = sessions.entry(session_id).or_insert_with(|| SessionData {
                 steps: BTreeMap::new(),
                 project: project.clone(),
@@ -347,8 +371,25 @@ pub fn scan_antigravity_cached(
         }
     }
 
-    // C258: 清理不再被任何现存 transcript 使用的过期缓存，避免缓存目录无限膨胀。
-    gc_stale_antigravity_caches(&cache_dir, &seen_caches, cancellation, &mut stats)?;
+    // C258: 清理不再被任何现存 transcript 使用的过期条目，避免存储无限膨胀。
+    let expired = now_millis() - STALE_ENTRY_MILLIS;
+    for (key, stored) in &index {
+        if stored.written_at < expired {
+            store.remove(&scope, key);
+            stats.cache_deletions = stats.cache_deletions.saturating_add(1);
+        }
+    }
+    let mut timing_index = store.index(TIMING_SCOPE);
+    for session in sessions.values() {
+        if let Some(native_db) = &session.native_db {
+            timing_index.remove(&path_key(native_db));
+        }
+    }
+    for (key, stored) in &timing_index {
+        if stored.written_at < expired {
+            store.remove(TIMING_SCOPE, key);
+        }
+    }
 
     let mut builder = UsageContributionBuilder::new(window.clone());
     let mut saw_completed = 0u64;
@@ -392,7 +433,7 @@ pub fn scan_antigravity_cached(
             collector_domain::request_log_cutoff_millis(window.now.timestamp_millis());
         let timings = match session.native_db.as_deref() {
             Some(path) if newest_wanted_ts.is_some_and(|ts| ts >= native_cutoff) => {
-                read_native_timing_cached(path, &wanted_steps, &cache_dir, cancellation)?
+                read_native_timing_cached(path, &wanted_steps, &mut store, cancellation)?
             }
             _ => BTreeMap::new(),
         };
@@ -502,6 +543,10 @@ pub fn scan_antigravity_cached(
 
     let mut result = finish(window, builder, stats, found);
     result.notice = (!notes.is_empty()).then(|| notes.join("；"));
+    if result.stats.io_errors == 0 {
+        store.save_snapshot(&snapshot, &mut result);
+    }
+    store.finish(cancellation, &mut result.stats)?;
     Ok(result)
 }
 
@@ -590,34 +635,104 @@ fn read_native_timing(
     Ok(result)
 }
 
-/// 删除 30 天未更新的 Antigravity 缓存文件 (C258)；仍被本轮引用的条目保留。
-fn gc_stale_antigravity_caches(
-    cache_dir: &Path,
-    seen: &std::collections::BTreeSet<PathBuf>,
-    cancellation: &CancellationToken,
+/// 不再被引用的条目保留 30 天 (C258): 源目录暂时缺席后恢复时不必全部重解析。
+const STALE_ENTRY_MILLIS: i64 = 30 * 24 * 60 * 60 * 1000;
+
+/// 列出一个根下的全部会话及其文件身份, 不读取内容。
+fn discover_sessions(
+    root_index: usize,
+    root: &Path,
+    discovered: &mut Vec<DiscoveredSession>,
     stats: &mut ScanStats,
+    cancellation: &CancellationToken,
 ) -> Result<(), SourceScanError> {
-    let Ok(entries) = fs::read_dir(cache_dir) else {
-        return Ok(());
+    // C258: 双根中只安装一方时，另一根不存在属正常缺席，不得每轮虚报 I/O 错误。
+    let canonical_root = match fs::canonicalize(root) {
+        Ok(path) => path,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(()),
+        Err(_) => {
+            stats.io_errors = stats.io_errors.saturating_add(1);
+            return Ok(());
+        }
     };
-    let now = SystemTime::now();
+    let entries = match fs::read_dir(root) {
+        Ok(entries) => entries,
+        Err(_) => {
+            stats.io_errors = stats.io_errors.saturating_add(1);
+            return Ok(());
+        }
+    };
     for entry in entries.flatten() {
         cancellation.check()?;
-        let path = entry.path();
-        if seen.contains(&path) {
+        let session_id = match entry.file_name().to_str().map(str::to_owned) {
+            Some(value) if valid_session_id(&value) => value,
+            _ => continue,
+        };
+        if !entry.file_type().map(|kind| kind.is_dir()).unwrap_or(false) {
             continue;
         }
-        let Ok(modified) = entry.metadata().and_then(|metadata| metadata.modified()) else {
-            continue;
+        stats.files_visited = stats.files_visited.saturating_add(1);
+        let transcript = canonical_root.join(&session_id).join(TRANSCRIPT_RELATIVE);
+        let (canonical_transcript, metadata) = match regular_file(&transcript, 2) {
+            Some(metadata) => (transcript, metadata),
+            None => {
+                if !transcript.is_file() {
+                    stats.files_skipped = stats.files_skipped.saturating_add(1);
+                    continue;
+                }
+                let Ok(canonical) = fs::canonicalize(&transcript) else {
+                    stats.io_errors = stats.io_errors.saturating_add(1);
+                    continue;
+                };
+                if !canonical.starts_with(&canonical_root) {
+                    stats.files_skipped = stats.files_skipped.saturating_add(1);
+                    continue;
+                }
+                let Ok(metadata) = fs::metadata(&canonical) else {
+                    stats.io_errors = stats.io_errors.saturating_add(1);
+                    continue;
+                };
+                (canonical, metadata)
+            }
         };
-        let Ok(age) = now.duration_since(modified) else {
-            continue;
-        };
-        if age > Duration::from_secs(30 * 24 * 60 * 60) && fs::remove_file(&path).is_ok() {
-            stats.cache_deletions = stats.cache_deletions.saturating_add(1);
-        }
+        let native_db = root
+            .parent()
+            .map(|app| app.join("conversations").join(format!("{session_id}.db")))
+            .filter(|path| path.is_file());
+        discovered.push(DiscoveredSession {
+            root_index,
+            session_id,
+            transcript: canonical_transcript,
+            file: JsonlFileSignature::from_metadata(&metadata),
+            native_db,
+        });
     }
     Ok(())
+}
+
+/// 普通文件且最近 `parents` 级目录都不是符号链接时返回其元数据: 此时路径本身即规范路径,
+/// 不必逐级解析 (C317)。其余情形返回 `None`, 由调用方按完整规则判断。
+fn regular_file(path: &Path, parents: usize) -> Option<fs::Metadata> {
+    let metadata = fs::symlink_metadata(path)
+        .ok()
+        .filter(fs::Metadata::is_file)?;
+    path.ancestors()
+        .skip(1)
+        .take(parents)
+        .all(|parent| fs::symlink_metadata(parent).is_ok_and(|metadata| metadata.is_dir()))
+        .then_some(metadata)
+}
+
+fn conversation_summaries(brain_root: &Path) -> Option<PathBuf> {
+    let path = brain_root.parent()?.join("conversation_summaries.db");
+    path.is_file().then_some(path)
+}
+
+fn describe_database(path: &Path, inputs: &mut SnapshotInputs) {
+    match SqliteSignature::from_path(path) {
+        Ok(signature) => signature.describe(inputs),
+        Err(_) => inputs.text("unreadable"),
+    }
 }
 
 /// `steps.metadata` -> field 20 (generation reference) -> field 3 index.
@@ -721,57 +836,44 @@ fn read_varint(bytes: &[u8], position: &mut usize) -> Option<u64> {
 #[allow(clippy::too_many_arguments)]
 fn load_steps(
     transcript: &Path,
-    mtime_ns: u64,
-    size: u64,
-    device: u64,
-    inode: u64,
-    cache_path: &Path,
+    file: &JsonlFileSignature,
+    (scope, key, identity): (&str, &str, &str),
+    stored: Option<StoredFile>,
+    store: &mut ScanStore,
     window: &CollectionWindow,
     cancellation: &CancellationToken,
     stats: &mut ScanStats,
 ) -> Result<Vec<CachedStep>, SourceScanError> {
-    // C258: 命中时直接移出 steps（不再 clone 两份）；未命中时保留旧步骤作解析失败兜底。
+    // C258: 未命中时保留旧步骤作解析失败兜底。
     let mut old_steps = None;
-    match load_json_cache::<CacheEntry>(cache_path) {
-        CacheLoad::Entry(entry) if entry.version == ANTIGRAVITY_CACHE_VERSION => {
-            if entry.mtime_ns == mtime_ns
-                && entry.size == size
-                && entry.device == device
-                && entry.inode == inode
-                && entry.timezone == window.timezone_name
-            {
-                stats.cache_hits = stats.cache_hits.saturating_add(1);
-                return Ok(entry.steps);
+    if let Some(stored) = stored.filter(|stored| stored.identity == identity) {
+        let steps = store
+            .payload(scope, key)
+            .and_then(|payload| decode::<SessionSteps>(&payload));
+        match steps {
+            Some(SessionSteps(steps)) => {
+                if decode::<JsonlFileSignature>(&stored.stamp).as_ref() == Some(file) {
+                    stats.cache_hits = stats.cache_hits.saturating_add(1);
+                    return Ok(steps);
+                }
+                old_steps = Some(steps);
             }
-            old_steps = Some(entry.steps);
+            None => stats.cache_corruptions = stats.cache_corruptions.saturating_add(1),
         }
-        CacheLoad::Corrupt => {
-            stats.cache_corruptions = stats.cache_corruptions.saturating_add(1);
-        }
-        _ => {}
     }
     stats.cache_invalidations = stats.cache_invalidations.saturating_add(1);
     match parse_transcript(transcript, window, cancellation, stats) {
         Ok(steps) => {
             stats.cache_rebuilds = stats.cache_rebuilds.saturating_add(1);
-            let entry = CacheEntryRef {
-                version: ANTIGRAVITY_CACHE_VERSION,
-                mtime_ns,
-                size,
-                timezone: &window.timezone_name,
-                device,
-                inode,
-                steps: &steps,
-            };
-            if let Err(error) = write_json_atomic(cache_path, &entry, cancellation) {
-                match error {
-                    SourceScanError::Runtime(error) => return Err(error.into()),
-                    SourceScanError::Io(_) => {
-                        stats.cache_corruptions = stats.cache_corruptions.saturating_add(1);
-                    }
-                }
-            }
-            Ok(steps)
+            let steps = SessionSteps(steps);
+            store.put(scope, key, identity, encode(file), encode(&steps));
+            store
+                .flush_if_large(cancellation)
+                .or_else(|error| match error {
+                    SourceScanError::Io(_) => Ok(()),
+                    error => Err(error),
+                })?;
+            Ok(steps.0)
         }
         Err(SourceScanError::Runtime(error)) => Err(error.into()),
         Err(SourceScanError::Io(error)) => {
@@ -879,13 +981,9 @@ fn parse_transcript(
 }
 
 fn read_projects(brain_root: &Path) -> HashMap<String, String> {
-    let Some(app_dir) = brain_root.parent() else {
+    let Some(db) = conversation_summaries(brain_root) else {
         return HashMap::new();
     };
-    let db = app_dir.join("conversation_summaries.db");
-    if !db.is_file() {
-        return HashMap::new();
-    }
     let Ok(connection) = collector_sqlite::open_read_only(&db, Duration::from_millis(300)) else {
         return HashMap::new();
     };
@@ -1025,580 +1123,9 @@ fn valid_session_id(value: &str) -> bool {
             .all(|character| character.is_ascii_alphanumeric() || character == '-')
 }
 
-fn modified_ns(metadata: &fs::Metadata) -> u64 {
-    metadata
-        .modified()
-        .ok()
-        .and_then(|value| value.duration_since(UNIX_EPOCH).ok())
-        .map(|value| value.as_nanos() as u64)
-        .unwrap_or_else(|| {
-            SystemTime::now()
-                .duration_since(UNIX_EPOCH)
-                .map_or(0, |value| value.as_nanos() as u64)
-        })
-}
-
-fn cache_path(cache_dir: &Path, transcript: &Path) -> PathBuf {
-    let mut hasher = Sha256::new();
-    hasher.update(transcript.to_string_lossy().as_bytes());
-    cache_dir.join(format!("{:x}.json", hasher.finalize()))
+fn path_key(path: &Path) -> String {
+    format!("{:x}", Sha256::digest(path.to_string_lossy().as_bytes()))
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use serde_json::json;
-
-    fn temp_dir(name: &str) -> PathBuf {
-        let path = std::env::temp_dir().join(format!(
-            "bruce-antigravity-{name}-{}-{}",
-            std::process::id(),
-            SystemTime::now()
-                .duration_since(UNIX_EPOCH)
-                .unwrap_or_default()
-                .as_nanos()
-        ));
-        let _ = fs::remove_dir_all(&path);
-        fs::create_dir_all(&path).unwrap();
-        path
-    }
-
-    fn window() -> CollectionWindow {
-        let context = json!({
-            "now": "2026-11-19T12:00:00Z",
-            "timezone": "UTC",
-            "days": 2
-        });
-        CollectionWindow::from_context(context.as_object().unwrap()).unwrap()
-    }
-
-    fn write_transcript(root: &Path, session: &str, rows: &[Value]) -> PathBuf {
-        let path = root.join(session).join(TRANSCRIPT_RELATIVE);
-        fs::create_dir_all(path.parent().unwrap()).unwrap();
-        let mut body = String::new();
-        for row in rows {
-            body.push_str(&serde_json::to_string(row).unwrap());
-            body.push('\n');
-        }
-        fs::write(&path, body).unwrap();
-        path
-    }
-
-    fn planner(step: u64, input: u64, output: u64, cache_read: u64) -> Value {
-        json!({
-            "step_index": step,
-            "type": "PLANNER_RESPONSE",
-            "status": "DONE",
-            "created_at": "2026-11-19T10:00:00Z",
-            "input_tokens": input,
-            "output_tokens": output,
-            "cache_read_tokens": cache_read
-        })
-    }
-
-    #[test]
-    fn token_semantics_and_model_inheritance() {
-        let root = temp_dir("tokens");
-        let cache = temp_dir("tokens-cache");
-        write_transcript(
-            &root,
-            "session-a",
-            &[
-                json!({
-                    "step_index": 0,
-                    "type": "USER_INPUT",
-                    "status": "DONE",
-                    "created_at": "2026-11-19T09:59:00Z",
-                    "content": "Model Selection` from None to Gemini 3.6 Flash (High). No need to comment."
-                }),
-                planner(1, 100, 5, 20),
-            ],
-        );
-        let scan = scan_antigravity_cached(
-            std::slice::from_ref(&root),
-            &window(),
-            &cache,
-            &CancellationToken::new(),
-        )
-        .unwrap();
-        let bucket = scan.contribution.by_day.values().next().unwrap();
-        assert_eq!(bucket.input, 100, "input excludes cache");
-        assert_eq!(bucket.cache_read, 20);
-        assert_eq!(bucket.output, 5);
-        assert_eq!(bucket.total, 125);
-        assert_eq!(scan.contribution.models_today[0].model, "gemini-3.6-flash");
-        assert_eq!(scan.stats.usage_records, 1);
-        assert_eq!(scan.requests.rows.len(), 1);
-        let request = &scan.requests.rows[0];
-        assert_eq!(request.key.len(), 32);
-        assert_eq!(
-            request.provider_id, None,
-            "Antigravity has no provider metadata and must not invent one"
-        );
-        assert_eq!(request.model.as_deref(), Some("gemini-3.6-flash"));
-        assert_eq!(
-            request.raw_model.as_deref(),
-            Some("Gemini 3.6 Flash (High)")
-        );
-        assert_eq!(
-            (request.input, request.output, request.cache_read),
-            (100, 5, 20)
-        );
-        let _ = fs::remove_dir_all(root);
-        let _ = fs::remove_dir_all(cache);
-    }
-
-    #[test]
-    fn orchestrator_rows_keep_raw_label_without_pricing_guess() {
-        let root = temp_dir("orchestrator-label");
-        let cache = temp_dir("orchestrator-label-cache");
-        write_transcript(
-            &root,
-            "session-o",
-            &[
-                json!({
-                    "step_index": 0,
-                    "type": "USER_INPUT",
-                    "status": "DONE",
-                    "created_at": "2026-11-19T09:59:00Z",
-                    "content": "Model Selection` from None to Orchestrator (Neon)."
-                }),
-                planner(1, 100, 5, 0),
-            ],
-        );
-        let scan = scan_antigravity_cached(
-            std::slice::from_ref(&root),
-            &window(),
-            &cache,
-            &CancellationToken::new(),
-        )
-        .unwrap();
-        assert_eq!(
-            scan.contribution.models_today[0].model, "Orchestrator (Neon)",
-            "模型用量不得落回 unknown"
-        );
-        assert_eq!(scan.requests.rows.len(), 1);
-        assert_eq!(
-            scan.requests.rows[0].model.as_deref(),
-            Some("Orchestrator (Neon)")
-        );
-        assert_eq!(
-            scan.requests.rows[0].raw_model.as_deref(),
-            Some("Orchestrator (Neon)")
-        );
-        let _ = fs::remove_dir_all(root);
-        let _ = fs::remove_dir_all(cache);
-    }
-
-    #[test]
-    fn same_step_last_write_wins_and_cache_is_warm() {
-        let root = temp_dir("rewrite");
-        let cache = temp_dir("rewrite-cache");
-        write_transcript(
-            &root,
-            "session-b",
-            &[
-                json!({
-                    "step_index": 0,
-                    "type": "USER_INPUT",
-                    "status": "DONE",
-                    "created_at": "2026-11-19T09:59:00Z",
-                    "content": "Model Selection` from None to Gemini 4 Pro (Low)."
-                }),
-                planner(1, 10, 1, 0),
-                planner(1, 10, 9, 0),
-            ],
-        );
-        let first = scan_antigravity_cached(
-            std::slice::from_ref(&root),
-            &window(),
-            &cache,
-            &CancellationToken::new(),
-        )
-        .unwrap();
-        assert_eq!(first.contribution.by_day.values().next().unwrap().output, 9);
-        let second = scan_antigravity_cached(
-            std::slice::from_ref(&root),
-            &window(),
-            &cache,
-            &CancellationToken::new(),
-        )
-        .unwrap();
-        assert_eq!(first.contribution, second.contribution);
-        assert!(second.stats.cache_hits > 0);
-        assert_eq!(second.stats.json_lines_parsed, 0);
-        assert_eq!(second.contribution.models_today[0].model, "gemini-4-pro");
-        let _ = fs::remove_dir_all(root);
-        let _ = fs::remove_dir_all(cache);
-    }
-
-    #[test]
-    fn cli_without_tokens_is_visible_not_error() {
-        let root = temp_dir("cli");
-        let cache = temp_dir("cli-cache");
-        write_transcript(
-            &root,
-            "session-c",
-            &[json!({
-                "step_index": 1,
-                "type": "PLANNER_RESPONSE",
-                "status": "DONE",
-                "created_at": "2026-11-19T10:00:00Z"
-            })],
-        );
-        let scan = scan_antigravity_cached(
-            std::slice::from_ref(&root),
-            &window(),
-            &cache,
-            &CancellationToken::new(),
-        )
-        .unwrap();
-        assert!(scan.found);
-        assert!(scan.diagnostic.is_none());
-        assert!(scan.contribution.by_day.is_empty());
-        assert!(scan.notice.unwrap_or_default().contains("未记录 Token"));
-        let _ = fs::remove_dir_all(root);
-        let _ = fs::remove_dir_all(cache);
-    }
-
-    #[test]
-    fn duplicate_roots_merge_steps_once() {
-        let cli = temp_dir("dual-cli");
-        let ide = temp_dir("dual-ide");
-        let cache = temp_dir("dual-cache");
-        write_transcript(
-            &cli,
-            "session-d",
-            &[
-                json!({
-                    "step_index": 0,
-                    "type": "USER_INPUT",
-                    "status": "DONE",
-                    "created_at": "2026-11-19T09:59:00Z",
-                    "content": "Model Selection` from None to Gemini 3.6 Flash (High)."
-                }),
-                planner(1, 10, 1, 0),
-            ],
-        );
-        write_transcript(
-            &ide,
-            "session-d",
-            &[
-                json!({
-                    "step_index": 0,
-                    "type": "USER_INPUT",
-                    "status": "DONE",
-                    "created_at": "2026-11-19T09:59:00Z",
-                    "content": "Model Selection` from None to Gemini 3.6 Flash (High)."
-                }),
-                planner(1, 10, 1, 0),
-                planner(2, 20, 2, 0),
-            ],
-        );
-        let scan = scan_antigravity_cached(
-            &[cli.clone(), ide.clone()],
-            &window(),
-            &cache,
-            &CancellationToken::new(),
-        )
-        .unwrap();
-        let bucket = scan.contribution.by_day.values().next().unwrap();
-        assert_eq!(bucket.input, 30, "step 1 counted once + step 2");
-        assert_eq!(bucket.output, 3);
-        assert_eq!(scan.stats.duplicate_session_groups, 1);
-        assert!(scan.notice.unwrap_or_default().contains("多根"));
-        let _ = fs::remove_dir_all(cli);
-        let _ = fs::remove_dir_all(ide);
-        let _ = fs::remove_dir_all(cache);
-    }
-
-    fn encode_varint(mut value: u64) -> Vec<u8> {
-        let mut bytes = Vec::new();
-        loop {
-            let byte = (value & 0x7f) as u8;
-            value >>= 7;
-            if value == 0 {
-                bytes.push(byte);
-                return bytes;
-            }
-            bytes.push(byte | 0x80);
-        }
-    }
-
-    fn encode_varint_field(field: u64, value: u64) -> Vec<u8> {
-        let mut bytes = encode_varint(field << 3);
-        bytes.extend(encode_varint(value));
-        bytes
-    }
-
-    fn encode_bytes_field(field: u64, payload: &[u8]) -> Vec<u8> {
-        let mut bytes = encode_varint((field << 3) | 2);
-        bytes.extend(encode_varint(payload.len() as u64));
-        bytes.extend_from_slice(payload);
-        bytes
-    }
-
-    fn duration(seconds: u64, nanos: u64) -> Vec<u8> {
-        let mut bytes = encode_varint_field(1, seconds);
-        bytes.extend(encode_varint_field(2, nanos));
-        bytes
-    }
-
-    #[test]
-    fn native_timing_decodes_duration_fields() {
-        let mut response = encode_bytes_field(11, &duration(1, 0));
-        response.extend(encode_bytes_field(12, &duration(1, 500_000_000)));
-        let generation = encode_bytes_field(1, &response);
-        let timing = timing_from_generation(&generation).unwrap();
-        assert_eq!(timing.first_token_ms, 1_000);
-        assert_eq!(timing.latency_ms, 2_500);
-        let metadata = encode_bytes_field(20, &encode_varint_field(3, 7));
-        assert_eq!(step_generation(&metadata), Some(7));
-    }
-
-    #[test]
-    fn native_timing_reads_the_session_database() {
-        let dir = temp_dir("native-timing");
-        let path = dir.join("session.db");
-        let connection = rusqlite::Connection::open(&path).unwrap();
-        connection
-            .execute_batch(
-                "CREATE TABLE steps (idx INTEGER PRIMARY KEY, metadata BLOB);
-                 CREATE TABLE gen_metadata (idx INTEGER PRIMARY KEY, data BLOB);",
-            )
-            .unwrap();
-        let metadata = encode_bytes_field(20, &encode_varint_field(3, 7));
-        let mut response = encode_bytes_field(11, &duration(0, 800_000_000));
-        response.extend(encode_bytes_field(12, &duration(1, 200_000_000)));
-        let data = encode_bytes_field(1, &response);
-        connection
-            .execute(
-                "INSERT INTO steps (idx, metadata) VALUES (5, ?1)",
-                rusqlite::params![metadata],
-            )
-            .unwrap();
-        connection
-            .execute(
-                "INSERT INTO gen_metadata (idx, data) VALUES (7, ?1)",
-                rusqlite::params![data],
-            )
-            .unwrap();
-        drop(connection);
-        let timings = read_native_timing(&path, &[5, 6], &CancellationToken::new()).unwrap();
-        assert_eq!(timings.len(), 1);
-        let timing = timings.get(&5).unwrap();
-        assert_eq!(timing.first_token_ms, 800);
-        assert_eq!(timing.latency_ms, 2_000);
-        let _ = fs::remove_dir_all(dir);
-    }
-
-    #[test]
-    fn native_timing_cache_survives_unreadable_database() {
-        let dir = temp_dir("native-timing-cache");
-        let cache = temp_dir("native-timing-cache-dir");
-        let path = dir.join("session.db");
-        let connection = rusqlite::Connection::open(&path).unwrap();
-        connection
-            .execute_batch(
-                "CREATE TABLE steps (idx INTEGER PRIMARY KEY, metadata BLOB);
-                 CREATE TABLE gen_metadata (idx INTEGER PRIMARY KEY, data BLOB);",
-            )
-            .unwrap();
-        let metadata = encode_bytes_field(20, &encode_varint_field(3, 7));
-        let mut response = encode_bytes_field(11, &duration(0, 800_000_000));
-        response.extend(encode_bytes_field(12, &duration(1, 200_000_000)));
-        let data = encode_bytes_field(1, &response);
-        connection
-            .execute(
-                "INSERT INTO steps (idx, metadata) VALUES (5, ?1)",
-                rusqlite::params![metadata],
-            )
-            .unwrap();
-        connection
-            .execute(
-                "INSERT INTO gen_metadata (idx, data) VALUES (7, ?1)",
-                rusqlite::params![data],
-            )
-            .unwrap();
-        drop(connection);
-        let token = CancellationToken::new();
-        let first = read_native_timing_cached(&path, &[5], &cache, &token).unwrap();
-        assert_eq!(first.get(&5).copied().flatten().unwrap().latency_ms, 2_000);
-        assert_eq!(
-            fs::read_dir(&cache)
-                .unwrap()
-                .filter_map(Result::ok)
-                .filter(|entry| entry.file_name().to_string_lossy().starts_with("timing-"))
-                .count(),
-            1,
-            "timing sidecar cache must be persisted"
-        );
-        fs::remove_file(&path).unwrap();
-        let cached = read_native_timing_cached(&path, &[5], &cache, &token).unwrap();
-        assert_eq!(
-            cached
-                .get(&5)
-                .copied()
-                .flatten()
-                .map(|t| (t.latency_ms, t.first_token_ms)),
-            Some((2_000, 800)),
-            "unreadable native database keeps cached timing"
-        );
-        let _ = fs::remove_dir_all(dir);
-        let _ = fs::remove_dir_all(cache);
-    }
-
-    #[test]
-    fn model_selection_parser_is_bounded() {
-        assert_eq!(
-            model_selection("Model Selection` from None to Gemini 3.8 Flash (High). No need"),
-            Some("Gemini 3.8 Flash (High)".to_owned())
-        );
-        assert_eq!(
-            normalize_model("Gemini 3.8 Flash (High)"),
-            Some("gemini-3.8-flash".to_owned())
-        );
-        assert_eq!(normalize_model("Orchestrator Carbon"), None);
-        assert_eq!(normalize_model("gemini-api"), None);
-    }
-    fn window_with_timezone(timezone: &str) -> CollectionWindow {
-        let context = json!({
-            "now": "2026-11-19T12:00:00Z",
-            "timezone": timezone,
-            "days": 2
-        });
-        CollectionWindow::from_context(context.as_object().unwrap()).unwrap()
-    }
-
-    /// C258: 双根只安装一方时，缺席根的 NotFound 不得计入 io_errors 或弹出读取失败提示。
-    #[test]
-    fn missing_secondary_root_is_silent() {
-        let root = temp_dir("single-root");
-        let cache = temp_dir("single-root-cache");
-        write_transcript(&root, "session-a", &[planner(1, 100, 0, 0)]);
-        let missing = root.parent().unwrap().join("antigravity-not-installed");
-        let roots = vec![root.clone(), missing];
-        let scan =
-            scan_antigravity_cached(&roots, &window(), &cache, &CancellationToken::new()).unwrap();
-        assert_eq!(scan.stats.io_errors, 0, "缺席根不是读取失败");
-        assert!(
-            !scan
-                .notice
-                .as_deref()
-                .unwrap_or_default()
-                .contains("读取失败"),
-            "不得弹出假失败提示: {:?}",
-            scan.notice
-        );
-        let _ = fs::remove_dir_all(root);
-    }
-
-    /// C258: 未 DONE 的 PLANNER_RESPONSE 不算「已完成响应」，不得触发「未记录 Token」提示。
-    #[test]
-    fn non_done_planner_is_not_counted_as_completed() {
-        let root = temp_dir("non-done");
-        let cache = temp_dir("non-done-cache");
-        write_transcript(
-            &root,
-            "session-a",
-            &[
-                planner(1, 100, 0, 0),
-                json!({
-                    "step_index": 2,
-                    "type": "PLANNER_RESPONSE",
-                    "status": "RUNNING",
-                    "created_at": "2026-11-19T10:05:00Z",
-                    "input_tokens": 0,
-                    "output_tokens": 0
-                }),
-            ],
-        );
-        let scan = scan_antigravity_cached(
-            std::slice::from_ref(&root),
-            &window(),
-            &cache,
-            &CancellationToken::new(),
-        )
-        .unwrap();
-        assert!(
-            !scan
-                .notice
-                .as_deref()
-                .unwrap_or_default()
-                .contains("未记录 Token"),
-            "进行中的响应不得被当成缺 Token 的完成响应: {:?}",
-            scan.notice
-        );
-        let _ = fs::remove_dir_all(root);
-    }
-
-    /// C258: 空行不是畸形行。
-    #[test]
-    fn blank_lines_are_not_malformed() {
-        let root = temp_dir("blank-lines");
-        let cache = temp_dir("blank-lines-cache");
-        let transcript = write_transcript(&root, "session-a", &[planner(1, 100, 0, 0)]);
-        let mut body = fs::read_to_string(&transcript).unwrap();
-        body.push_str("\n\n");
-        fs::write(&transcript, body).unwrap();
-        let scan = scan_antigravity_cached(
-            std::slice::from_ref(&root),
-            &window(),
-            &cache,
-            &CancellationToken::new(),
-        )
-        .unwrap();
-        assert_eq!(scan.stats.malformed_lines, 0, "空行不得计为畸形行");
-        let _ = fs::remove_dir_all(root);
-    }
-
-    /// C258: 时区进入缓存身份，切换时区必须整体重建而不是复用旧日期归类。
-    #[test]
-    fn timezone_change_invalidates_the_cache() {
-        let root = temp_dir("timezone-cache");
-        let cache = temp_dir("timezone-cache-root");
-        write_transcript(&root, "session-a", &[planner(1, 100, 0, 0)]);
-        let first = scan_antigravity_cached(
-            std::slice::from_ref(&root),
-            &window(),
-            &cache,
-            &CancellationToken::new(),
-        )
-        .unwrap();
-        assert_eq!(first.stats.cache_rebuilds, 1);
-        let second = scan_antigravity_cached(
-            std::slice::from_ref(&root),
-            &window_with_timezone("Asia/Shanghai"),
-            &cache,
-            &CancellationToken::new(),
-        )
-        .unwrap();
-        assert_eq!(second.stats.cache_hits, 0, "切时区不得命中旧条目");
-        assert_eq!(second.stats.cache_rebuilds, 1, "切时区必须整体重建");
-        let _ = fs::remove_dir_all(root);
-    }
-
-    /// C258: 超过 30 天且不再被引用的缓存文件由 GC 清理。
-    #[test]
-    fn stale_cache_files_are_collected() {
-        let root = temp_dir("gc-root");
-        let cache = temp_dir("gc-cache");
-        let cache_dir = cache.join("antigravity");
-        fs::create_dir_all(&cache_dir).unwrap();
-        let stale = cache_dir.join("stale.json");
-        let file = fs::File::create(&stale).unwrap();
-        file.set_modified(SystemTime::now() - Duration::from_secs(40 * 24 * 3600))
-            .unwrap();
-        drop(file);
-        let scan = scan_antigravity_cached(
-            std::slice::from_ref(&root),
-            &window(),
-            &cache,
-            &CancellationToken::new(),
-        )
-        .unwrap();
-        assert!(!stale.exists(), "过期缓存应被清理");
-        assert_eq!(scan.stats.cache_deletions, 1);
-        let _ = fs::remove_dir_all(root);
-    }
-}
+mod tests;

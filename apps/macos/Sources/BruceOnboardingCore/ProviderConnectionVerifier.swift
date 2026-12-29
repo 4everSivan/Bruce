@@ -304,14 +304,6 @@ public struct ProviderConnectionVerifier: Sendable {
         }
     }
 
-    public func verifyGoogleOne(credential: GoogleOneIdentity) async -> SubscriptionVerificationStatus {
-        let cli = GoogleOneCLI(homeURL: FileManager.default.homeDirectoryForCurrentUser)
-        let state = await Task.detached { cli.status() }.value
-        if state.identity == credential { return .ok }
-        if state == .signedOut { return .needsRelogin }
-        return .failed(reason: state.identity == nil ? state.message : "请先在官方客户端切换到此账号")
-    }
-
     /// TypeSafe Jev API key 结构校验: 非空且不含空白.
     /// 真实额度查询与模型列表由 collector 完成, 此处不发网络请求.
     public static func verifyJevAPIKey(_ apiKey: String) -> SubscriptionVerificationStatus {
@@ -340,15 +332,5 @@ public struct ProviderConnectionVerifier: Sendable {
             return .failed(reason: "API key 长度过短")
         }
         return .ok
-    }
-
-    /// 解析凭证 JSON 字符串为对象; 非对象或解析失败返回 nil.
-    private static func jsonObject(from json: String) -> [String: Any]? {
-        guard let data = json.data(using: .utf8),
-              let object = try? JSONSerialization.jsonObject(with: data),
-              let dict = object as? [String: Any] else {
-            return nil
-        }
-        return dict
     }
 }

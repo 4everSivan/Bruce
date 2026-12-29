@@ -35,10 +35,11 @@ use collector_domain::{
 };
 use collector_history::HistoryStore;
 use collector_local::{
-    default_cache_root, remove_legacy_kimi_cache, scan_antigravity_cached, scan_claude_cached,
-    scan_codebuddy_cached, scan_codex_cached_with_cancellation, scan_dsh_cached, scan_grok_cached,
-    scan_kimi_cli_cached, scan_kimi_tree_cached, scan_opencode_cached, scan_pi_cached,
-    scan_zcode_cached, ScanStats, SourceScan, SourceScanError,
+    codex_roots_with_archives, default_cache_root, remove_legacy_scan_caches,
+    scan_antigravity_cached, scan_claude_cached, scan_codebuddy_cached,
+    scan_codex_cached_with_cancellation, scan_dsh_cached, scan_grok_cached, scan_kimi_cli_cached,
+    scan_kimi_tree_cached, scan_opencode_cached, scan_pi_cached, scan_zcode_cached, ScanCache,
+    ScanStats, SourceScan, SourceScanError,
 };
 use collector_provider::{HttpClient, ProviderError, UreqHttpClient};
 use collector_runtime::{RuntimeError, RuntimeLimits};
@@ -54,13 +55,10 @@ use std::time::Instant;
 pub use billing::execute_billing_module;
 pub use collector_local::ScanStats as CollectionScanStats;
 pub use context::{CollectionMetrics, SourcePerformanceMetric};
-pub(crate) use request_log::persist_request_logs;
 pub use request_log::query_request_log_artifact;
+pub(crate) use request_log::{persist_request_logs, RequestLogPlan};
 #[cfg(test)]
-pub(crate) use request_log::{
-    replay_marker_matches, request_cost, request_log_pricing_fingerprint, write_replay_marker,
-    REQUEST_COST_PROBES,
-};
+pub(crate) use request_log::{request_cost, request_log_pricing_fingerprint, REQUEST_COST_PROBES};
 
 /// Validate credential outputs before the Bridge serializes the response.
 /// The Bridge depends on this application boundary rather than on the
@@ -241,7 +239,7 @@ fn assemble(context: &RunContext<'_>, gathered: Gathered) -> Result<Assembled, C
     let local = local.map_err(|diagnostic| run_failure(diagnostic, &quota.credential_updates))?;
     cancellation_fence(context, &quota.credential_updates)?;
     let mut diagnostics = local.diagnostics;
-    let pricing_table = resolve_pricing_table(context.request);
+    let pricing_table = local.pricing;
     persist_request_logs(context, &local.agents, &pricing_table, &mut diagnostics);
     billing::persist_balance_observations(context, &quota.services, &mut diagnostics);
     let agents = build_agents(context, &local.agents, &pricing_table);
@@ -441,6 +439,8 @@ fn build_agents(
 }
 
 struct LocalCollection {
+    /// 扫描前即需要 (决定请求行取全量还是增量), 组装阶段沿用同一份。
+    pricing: PricingTable,
     agents: BTreeMap<String, LocalAgentResult>,
     diagnostics: Vec<Diagnostic>,
     scan_stats: ScanStats,
@@ -461,6 +461,7 @@ struct LocalAgentResult {
 
 fn collect_local_usage(context: &RunContext<'_>) -> Result<LocalCollection, Diagnostic> {
     let mut collection = LocalCollection {
+        pricing: resolve_pricing_table(context.request),
         agents: BTreeMap::new(),
         diagnostics: Vec::new(),
         scan_stats: ScanStats::default(),
@@ -480,8 +481,8 @@ fn collect_local_usage(context: &RunContext<'_>) -> Result<LocalCollection, Diag
     };
     let home = PathBuf::from(home);
     let cache_root = default_cache_root(&home);
-    // C116: Kimi Code CLI 改用共享 JSONL 缓存引擎, 清理旧版引擎遗留的条目 (缓存可再生)。
-    remove_legacy_kimi_cache(&cache_root);
+    // C317: 派生缓存统一到一个存储, 清理此前六种格式的遗留文件 (可再生)。
+    remove_legacy_scan_caches(&cache_root);
     // T26: 全量本机扫描轮将派生数值合并进 collector 自有台账; 台账失败只降级,
     // 不影响本轮扫描结果 (回退为「仅扫描贡献」)。
     let history_path = source_path(
@@ -502,8 +503,10 @@ fn collect_local_usage(context: &RunContext<'_>) -> Result<LocalCollection, Diag
             None
         }
     };
-    let jobs = local_source_jobs(context, &home, &cache_root);
+    let plan = RequestLogPlan::new(context, &collection.pricing);
+    let jobs = local_source_jobs(context, &home, &cache_root, &plan);
     let mut timezone_rebased_agents = 0usize;
+    let mut preserved_history_days = 0usize;
     // C110 / C116: 9 个本机源交给 local_workers 大小的工作池并行扫描, 结果按源序合并,
     // 诊断与指标顺序不变。
     for (source, source_metric, degradation) in run_local_sources(context, jobs)? {
@@ -549,6 +552,7 @@ fn collect_local_usage(context: &RunContext<'_>) -> Result<LocalCollection, Diag
                 Ok(stats) => {
                     if stats.timezone_rebased {
                         timezone_rebased_agents += 1;
+                        preserved_history_days += stats.preserved_days;
                     }
                 }
                 Err(error) => {
@@ -576,14 +580,21 @@ fn collect_local_usage(context: &RunContext<'_>) -> Result<LocalCollection, Diag
         );
     }
     if timezone_rebased_agents > 0 {
+        let mut message = format!(
+            "用量历史台账已按 {} 重基 {} 个来源的窗口数据",
+            context.window.timezone_name, timezone_rebased_agents
+        );
+        if preserved_history_days > 0 {
+            // C322: 来源已清理或归档的日期无法重算, 保留原值并说明。
+            message.push_str(&format!(
+                "; 其中 {preserved_history_days} 天的原始会话已读不到, 保留原有用量"
+            ));
+        }
         collection.diagnostics.push(Diagnostic::new(
             LOCAL_HISTORY_TIMEZONE_REBASED,
             "local",
             "history",
-            format!(
-                "用量历史台账已按 {} 重基 {} 个来源的窗口数据",
-                context.window.timezone_name, timezone_rebased_agents
-            ),
+            message,
             false,
         ));
     }
@@ -638,7 +649,12 @@ fn local_source_jobs<'a>(
     context: &'a RunContext<'a>,
     home: &Path,
     cache_root: &'a Path,
+    plan: &'a RequestLogPlan,
 ) -> Vec<LocalSourceJob<'a>> {
+    let cache = |source_id: &str| ScanCache {
+        root: cache_root,
+        requests: plan.demand(source_id),
+    };
     let window = &context.window;
     let cancellation = &context.cancellation;
     let kimi_cli = source_path(
@@ -686,6 +702,7 @@ fn local_source_jobs<'a>(
             }
         }
     }
+    let codex_roots = codex_roots_with_archives(codex_roots);
     let grok_root = source_path(context, "grok_home", paths::resolve_grok_home_path(home));
     let grok_roots = [
         grok_root.join("sessions"),
@@ -721,57 +738,71 @@ fn local_source_jobs<'a>(
         LocalSourceJob {
             source_id: "kimi-code-cli",
             scan: Box::new(move || {
-                scan_kimi_cli_cached(&kimi_cli, window, cache_root, cancellation)
+                scan_kimi_cli_cached(&kimi_cli, window, cache("kimi-code-cli"), cancellation)
             }),
         },
         LocalSourceJob {
             source_id: "kimi-work",
             scan: Box::new(move || {
-                scan_kimi_tree_cached(&kimi_work, window, cache_root, cancellation)
+                scan_kimi_tree_cached(&kimi_work, window, cache("kimi-work"), cancellation)
             }),
         },
         LocalSourceJob {
             source_id: "claude-code",
-            scan: Box::new(move || scan_claude_cached(&claude, window, cache_root, cancellation)),
+            scan: Box::new(move || {
+                scan_claude_cached(&claude, window, cache("claude-code"), cancellation)
+            }),
         },
         LocalSourceJob {
             source_id: "codex",
             scan: Box::new(move || {
-                scan_codex_cached_with_cancellation(&codex_roots, window, cache_root, cancellation)
+                scan_codex_cached_with_cancellation(
+                    &codex_roots,
+                    window,
+                    cache("codex"),
+                    cancellation,
+                )
             }),
         },
         LocalSourceJob {
             source_id: "codebuddy",
             scan: Box::new(move || {
-                scan_codebuddy_cached(&codebuddy, window, cache_root, cancellation)
+                scan_codebuddy_cached(&codebuddy, window, cache("codebuddy"), cancellation)
             }),
         },
         LocalSourceJob {
             source_id: "grok",
-            scan: Box::new(move || scan_grok_cached(&grok_roots, window, cache_root, cancellation)),
+            scan: Box::new(move || {
+                scan_grok_cached(&grok_roots, window, cache("grok"), cancellation)
+            }),
         },
         LocalSourceJob {
             source_id: "opencode",
             scan: Box::new(move || {
-                scan_opencode_cached(&opencode, window, cache_root, cancellation)
+                scan_opencode_cached(&opencode, window, cache("opencode"), cancellation)
             }),
         },
         LocalSourceJob {
             source_id: "pi",
-            scan: Box::new(move || scan_pi_cached(&pi, window, cache_root, cancellation)),
+            scan: Box::new(move || scan_pi_cached(&pi, window, cache("pi"), cancellation)),
         },
         LocalSourceJob {
             source_id: "zcode",
-            scan: Box::new(move || scan_zcode_cached(&zcode, window, cache_root, cancellation)),
+            scan: Box::new(move || scan_zcode_cached(&zcode, window, cache("zcode"), cancellation)),
         },
         LocalSourceJob {
             source_id: "dsh",
-            scan: Box::new(move || scan_dsh_cached(&dsh, window, cache_root, cancellation)),
+            scan: Box::new(move || scan_dsh_cached(&dsh, window, cache("dsh"), cancellation)),
         },
         LocalSourceJob {
             source_id: "antigravity",
             scan: Box::new(move || {
-                scan_antigravity_cached(&antigravity_roots, window, cache_root, cancellation)
+                scan_antigravity_cached(
+                    &antigravity_roots,
+                    window,
+                    cache("antigravity"),
+                    cancellation,
+                )
             }),
         },
     ]

@@ -506,23 +506,4 @@ public struct CodexDeviceFlow: Sendable {
             receivedAt: tokens.receivedAt
         ))
     }
-
-    /// 完整状态机: 申请 -> onAuthorization 回调展示验证码 -> 轮询 -> 换码 -> 账号.
-    public func login(
-        session: (any URLSessionProtocol)? = nil,
-        onAuthorization: @Sendable (DeviceAuthorization) -> Void
-    ) async -> Result<CodexCLIAuthAccount, DeviceAuthError> {
-        switch await start(session: session) {
-        case .failure(let error):
-            return .failure(error)
-        case .success(let authorization):
-            onAuthorization(authorization)
-            switch await pollUntilAuthorized(authorization, session: session) {
-            case .failure(let error):
-                return .failure(error)
-            case .success(let grant):
-                return await exchange(grant, session: session)
-            }
-        }
-    }
 }

@@ -5,8 +5,6 @@ import Security
 /// 外部 CLI 凭证读取错误. 不携带凭证值或原始错误文本.
 public enum ExternalCredentialError: Error, Equatable, Sendable {
     case notAllowed(KeychainExternalSource)
-    case accessBlocked(KeychainExternalSource, OSStatus)
-    case readFailed(KeychainExternalSource, OSStatus)
 }
 
 /// 外部 CLI 凭证读取边界.
@@ -163,38 +161,6 @@ public struct SystemExternalCredentialReader: ExternalCredentialReader, Sendable
         } catch {
             return nil
         }
-    }
-}
-
-/// Harness 用确定性外部读取器. 只记录来源和意图, 不打印值.
-public final class InMemoryExternalCredentialReader: ExternalCredentialReader,
-    @unchecked Sendable
-{
-    private let lock = NSLock()
-    private var storage: [KeychainExternalSource: String]
-    private var requests: [(KeychainExternalSource, KeychainAccessIntent)] = []
-
-    public init(
-        values: [KeychainExternalSource: String] = [:]
-    ) {
-        self.storage = values
-    }
-
-    public func read(
-        source: KeychainExternalSource,
-        intent: KeychainAccessIntent
-    ) throws -> String? {
-        lock.lock()
-        requests.append((source, intent))
-        let value = storage[source]
-        lock.unlock()
-        return value
-    }
-
-    public func requestedSources() -> [KeychainExternalSource] {
-        lock.lock()
-        defer { lock.unlock() }
-        return requests.map { $0.0 }
     }
 }
 

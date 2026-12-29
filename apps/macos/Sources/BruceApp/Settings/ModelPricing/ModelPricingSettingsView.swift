@@ -100,10 +100,7 @@ struct ModelPricingSettingsView: View {
             }
         }
         .sheet(item: $topupTargetEntry) { entry in
-            ManualTopupSheet(
-                entry: entry,
-                monthKey: billingStore.selectedMonthKey
-            ) { accountId, occurredAt, month, amount, currency, note in
+            ManualTopupSheet(entry: entry) { accountId, occurredAt, month, amount, currency, note in
                 Task {
                     let ok = await billingStore.recordManualTopup(
                         providerId: entry.vendorId,

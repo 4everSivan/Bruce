@@ -1,10 +1,9 @@
-#[cfg(test)]
-use super::finish;
 use super::{
     number_u64, project_from_zcode, record, timestamp_number, SourceScan, SourceScanError,
 };
-use crate::cache_util::{load_json_cache, write_json_atomic, CacheLoad};
+use crate::cache_util::CacheLoad;
 use crate::jsonl_cache::UsageProbe;
+use crate::scan_store::{RequestDemand, ScanCache, ScanStore, SnapshotInputs};
 use crate::sqlite_cache::{
     scan_sqlite_cached, SqliteCacheConfig, SqliteCursor, SqliteIncrementalAdapter,
     SqliteReadResult, SqliteSignature,
@@ -13,27 +12,16 @@ use crate::ScanStats;
 use collector_domain::{
     normalize_provider_id, request_log_cutoff_millis, CollectionWindow, RequestRecord,
     RequestRowCollector, RequestRows, RequestTiming, UsageContribution, UsageContributionBuilder,
+    REQUEST_LOG_MAX_PER_SOURCE,
 };
 use collector_runtime::CancellationToken;
 use rusqlite::types::ValueRef;
-use rusqlite::Connection;
+use rusqlite::{Connection, OptionalExtension};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use sha2::{Digest, Sha256};
 use std::io;
-use std::path::{Path, PathBuf};
-
-#[cfg(test)]
-fn sqlite_error(window: &CollectionWindow, message: &str) -> SourceScan {
-    let mut result = SourceScan::empty(window);
-    result.diagnostic = Some(message.to_owned());
-    result
-}
-
-#[cfg(test)]
-fn open_read_only(path: &Path) -> rusqlite::Result<Connection> {
-    collector_sqlite::open_read_only(path, std::time::Duration::from_millis(250))
-}
+use std::path::Path;
 
 fn sqlite_schema_error(message: impl Into<String>) -> SourceScanError {
     SourceScanError::Io(io::Error::new(io::ErrorKind::InvalidData, message.into()))
@@ -364,24 +352,27 @@ impl SqliteIncrementalAdapter for OpenCodeSqliteAdapter {
     }
 }
 
-fn opencode_cache_config(cache_root: &Path, window: &CollectionWindow) -> SqliteCacheConfig {
+fn opencode_cache_config<'a>(
+    cache: ScanCache<'a>,
+    window: &CollectionWindow,
+) -> SqliteCacheConfig<'a> {
     SqliteCacheConfig {
-        cache_root: cache_root.to_owned(),
+        cache,
         source_id: "opencode".to_owned(),
         parser_version: 1,
         window: window.clone(),
     }
 }
 
-pub fn scan_opencode_cached(
+pub fn scan_opencode_cached<'a>(
     path: &Path,
     window: &CollectionWindow,
-    cache_root: &Path,
+    cache: impl Into<ScanCache<'a>>,
     cancellation: &CancellationToken,
 ) -> Result<SourceScan, SourceScanError> {
     scan_sqlite_cached(
         path,
-        &opencode_cache_config(cache_root, window),
+        &opencode_cache_config(cache.into(), window),
         &OpenCodeSqliteAdapter,
         cancellation,
     )
@@ -796,30 +787,34 @@ impl SqliteIncrementalAdapter for ZCodeSqliteAdapter {
     }
 }
 
-fn zcode_cache_config(cache_root: &Path, window: &CollectionWindow) -> SqliteCacheConfig {
+fn zcode_cache_config<'a>(
+    cache: ScanCache<'a>,
+    window: &CollectionWindow,
+) -> SqliteCacheConfig<'a> {
     SqliteCacheConfig {
-        cache_root: cache_root.to_owned(),
+        cache,
         source_id: "zcode".to_owned(),
         parser_version: 1,
         window: window.clone(),
     }
 }
 
-pub fn scan_zcode_cached(
+pub fn scan_zcode_cached<'a>(
     path: &Path,
     window: &CollectionWindow,
-    cache_root: &Path,
+    cache: impl Into<ScanCache<'a>>,
     cancellation: &CancellationToken,
 ) -> Result<SourceScan, SourceScanError> {
+    let cache = cache.into();
     let mut scan = scan_sqlite_cached(
         path,
-        &zcode_cache_config(cache_root, window),
+        &zcode_cache_config(cache, window),
         &ZCodeSqliteAdapter,
         cancellation,
     )?;
     // Request rows are a side-channel: the aggregate cache stays the source of
     // truth for usage; a failed request read only removes ZCode detail rows.
-    match scan_zcode_requests_cached(path, window, cache_root, cancellation) {
+    match scan_zcode_requests_cached(path, window, cache, cancellation) {
         Ok(requests) => scan.requests = requests,
         // C257: 取消/超时是 Runtime 错误，必须向上传播，不能降级成「读取失败」提示。
         Err(SourceScanError::Runtime(error)) => return Err(error.into()),
@@ -835,327 +830,305 @@ pub fn scan_zcode_cached(
     Ok(scan)
 }
 
-/// C260: ZCode 请求行侧缓存 —— 库签名不变时直接复用上次的全表扫描结果,
-/// 避免每轮刷新都重开外部库扫 30 天明细。签名与聚合缓存共用
-/// `SqliteSignature` (大小 / 时间戳 / WAL / change counter), 两者新鲜度一致。
-const ZCODE_REQUEST_CACHE_SCHEMA_VERSION: u32 = 3;
+/// 上次交出请求行时的来源状态 (C316 / C317)。请求行本身保存在请求日志里, 这里只留读取位置。
+#[derive(Debug, Serialize, Deserialize)]
+struct ZCodeRequestState {
+    revision: String,
+    signature: SqliteSignature,
+    /// 保留期内的请求数, 含超出单来源上限而未交出的。续读时只加新增行, 当天过期的行到
+    /// 每日校准时才减去: 该数只用于说明文案。
+    total: usize,
+    /// 续读位置; 结构不支持续读 (没有 `status` 列) 或库内无行时为空。
+    position: Option<ZCodeRequestPosition>,
+}
 
 #[derive(Debug, Serialize, Deserialize)]
-struct ZCodeRequestCache {
-    schema_version: u32,
-    signature: SqliteSignature,
-    #[allow(dead_code)]
-    cutoff: i64,
-    requests: RequestRows,
+struct ZCodeRequestPosition {
+    /// 可选列的投影; 列有增减时须全量重读。
+    projection: String,
+    /// `model_usage` 总行数与末行 (rowid, started_at): 三者用来发现删除、替换与 rowid 重排。
+    rows: i64,
+    last_rowid: i64,
+    last_started_at: i64,
+    /// 仍为 `running` 的行: 完成时原地更新, rowid 不变。
+    running: Vec<i64>,
 }
 
-fn zcode_request_cache_path(path: &Path, cache_root: &Path) -> PathBuf {
-    let mut hasher = Sha256::new();
-    hasher.update(b"bruce-zcode-request-cache-v1\0");
-    hasher.update(path.to_string_lossy().as_bytes());
-    cache_root.join(format!("zcode-requests-{:x}.json", hasher.finalize()))
-}
+const ZCODE_REQUEST_SCOPE: &str = "zcode-requests";
+/// 请求行口径版本; 字段映射变化时递增, 令已保存的版本失配并重新取全量。
+const ZCODE_REQUEST_PARSER: &str = "zcode-requests/5";
+/// 续读时重新读取的末尾行数: 行在完成后短时间内仍可能补写计时。更早的改动由每日校准补上。
+const ZCODE_REQUEST_OVERLAP: i64 = 500;
 
 fn scan_zcode_requests_cached(
     path: &Path,
     window: &CollectionWindow,
-    cache_root: &Path,
+    cache: ScanCache<'_>,
     cancellation: &CancellationToken,
 ) -> Result<RequestRows, SourceScanError> {
-    if !path.is_file() {
+    if !path.is_file() || cache.requests == RequestDemand::Skip {
         return Ok(RequestRows::default());
     }
-    let cutoff = request_log_cutoff_millis(window.now.timestamp_millis());
+    let key = format!("{:x}", Sha256::digest(path.to_string_lossy().as_bytes()));
+    // 签名先于读取取得: 读取期间的写入会让下一轮签名不同而重读, 不会漏行。
     let signature = SqliteSignature::from_path(path).ok();
-    let cache_path = zcode_request_cache_path(path, cache_root);
-    if let Some(signature) = &signature {
-        if let CacheLoad::Entry(cache) = load_json_cache::<ZCodeRequestCache>(&cache_path) {
-            let cache = *cache;
-            if cache.schema_version == ZCODE_REQUEST_CACHE_SCHEMA_VERSION
-                && cache.signature == *signature
-            {
-                cancellation.check()?;
-                // 保留期随 now 前移: 只剔除过期行, 窗口外的行本来就不计入截断。
-                let mut requests = cache.requests;
-                requests.rows.retain(|row| row.timestamp_millis >= cutoff);
-                return Ok(requests);
+    let revision = signature.as_ref().map(|signature| {
+        let mut inputs = SnapshotInputs::new(ZCODE_REQUEST_SCOPE, ZCODE_REQUEST_PARSER, window);
+        inputs.path(path);
+        signature.describe(&mut inputs);
+        inputs.finish().into_identity()
+    });
+    let mut store = ScanStore::open(cache.root, &mut ScanStats::default());
+    // 请求日志停在哪个版本, 就只能从那个版本的状态续读。
+    let previous = match cache.requests {
+        RequestDemand::Since(known) => {
+            match store.load_json::<ZCodeRequestState>(ZCODE_REQUEST_SCOPE, &key) {
+                CacheLoad::Entry(state) if state.revision == known => Some(state),
+                _ => None,
             }
         }
+        RequestDemand::All | RequestDemand::Skip => None,
+    };
+    if let Some(state) = &previous {
+        if Some(&state.revision) == revision.as_ref() {
+            return Ok(RequestRows {
+                rows: Vec::new(),
+                truncated: truncated_requests(state.total),
+                base: Some(state.revision.clone()),
+                revision,
+            });
+        }
     }
-    let requests = scan_zcode_requests(path, window, cancellation)?;
-    if let Some(signature) = signature {
-        let cache = ZCodeRequestCache {
-            schema_version: ZCODE_REQUEST_CACHE_SCHEMA_VERSION,
+    let reader = ZCodeRequestReader::open(path, window, cancellation)?;
+    let delta = match (&previous, &signature) {
+        (Some(state), Some(signature)) => reader.read_since(state, signature)?,
+        _ => None,
+    };
+    let (mut requests, total, position) = match delta {
+        Some(delta) => delta,
+        None => reader.read_all()?,
+    };
+    if let (Some(revision), Some(signature)) = (revision, signature) {
+        let state = ZCodeRequestState {
+            revision: revision.clone(),
             signature,
-            cutoff,
-            requests: requests.clone(),
+            total,
+            position,
         };
-        // 缓存可再生: 写失败只影响下一轮重扫, 不改 scan 结果。
-        let _ = write_json_atomic(&cache_path, &cache, cancellation);
+        // 存不下状态只影响下一轮是否重读, 不改本轮结果; 此时不声明版本。
+        if store
+            .save_json(ZCODE_REQUEST_SCOPE, &key, &state, cancellation)
+            .is_ok()
+        {
+            requests.revision = Some(revision);
+        }
     }
     Ok(requests)
 }
 
-fn scan_zcode_requests(
-    path: &Path,
-    window: &CollectionWindow,
-    cancellation: &CancellationToken,
-) -> Result<RequestRows, SourceScanError> {
-    if !path.is_file() {
-        return Ok(RequestRows::default());
-    }
-    // C257/C286: 统一走 collector_sqlite::open_read_only，避免瞬时锁冲突被误报为读取失败。
-    let connection = collector_sqlite::open_read_only(path, std::time::Duration::from_millis(250))
-        .map_err(|_| sqlite_query_error("zcode request log open failed"))?;
-    let cutoff = request_log_cutoff_millis(window.now.timestamp_millis());
-    let optional_columns = ZCodeOptionalColumns::detect(&connection)?;
-    let optional_projection = optional_columns.projection();
-    let query = format!(
-        "SELECT m.rowid, m.started_at, m.model_id, m.input_tokens, \
-         m.output_tokens, m.reasoning_tokens, m.cache_creation_input_tokens, \
-         m.cache_read_input_tokens, s.directory, s.task_type, \
-         {optional_projection} \
-         FROM model_usage m LEFT JOIN session s ON s.id = m.session_id \
-         WHERE m.started_at >= ?1"
-    );
-    let mut statement = connection
-        .prepare(&query)
-        .map_err(|_| sqlite_schema_error("zcode request log schema is incompatible"))?;
-    let rows = statement
-        .query_map([cutoff], ZCodeRow::read_request)
-        .map_err(|_| sqlite_query_error("zcode request log query failed"))?;
-    // Same bounded, newest-first collector (and truncation count) as every
-    // other source.
-    let mut requests = RequestRowCollector::new(window.now.timestamp_millis());
-    for row in rows {
-        cancellation.check()?;
-        let row = row.map_err(|_| sqlite_query_error("zcode request log row read failed"))?;
-        let (Some(tokens), Some(rowid)) = (row.tokens(), row.rowid) else {
-            continue;
-        };
-        requests.push(RequestRecord {
-            key: super::request_key("zcode-request", &rowid.to_string()),
-            timestamp_millis: row.started_at,
-            model: row.model.clone(),
-            raw_model: row.model.clone(),
-            provider_id: row.provider_id.clone(),
-            project: project_from_zcode(row.directory.clone(), row.task_type.clone()),
-            input: tokens.input,
-            output: tokens.output,
-            cache_read: tokens.cache_read,
-            cache_creation: tokens.cache_creation,
-            cache_creation_1h: 0,
-            fidelity: "exact".to_owned(),
-            timing: row.timing(),
-        });
-    }
-    Ok(requests.finish())
+fn truncated_requests(total: usize) -> usize {
+    total.saturating_sub(REQUEST_LOG_MAX_PER_SOURCE)
 }
 
-#[cfg(test)]
-pub(crate) fn scan_opencode(path: &Path, window: &CollectionWindow) -> SourceScan {
-    scan_opencode_with_cancellation(path, window, &CancellationToken::new())
-        .unwrap_or_else(|_| SourceScan::empty(window))
+/// 请求行、保留期内的请求数与下一轮的续读位置。
+type ZCodeRequestRead = (RequestRows, usize, Option<ZCodeRequestPosition>);
+
+/// 读取过程中的累积。
+struct ZCodeRequestRows {
+    requests: RequestRowCollector,
+    running: Vec<i64>,
+    /// 大于该 rowid 的行计入 `added`。
+    known_rowid: i64,
+    added: usize,
 }
 
-#[cfg(test)]
-pub(crate) fn scan_opencode_with_cancellation(
-    path: &Path,
-    window: &CollectionWindow,
-    cancellation: &CancellationToken,
-) -> Result<SourceScan, SourceScanError> {
-    cancellation.check()?;
-    if !path.is_file() {
-        return Ok(SourceScan::empty(window));
+struct ZCodeRequestReader<'a> {
+    connection: Connection,
+    columns: ZCodeOptionalColumns,
+    window: &'a CollectionWindow,
+    cancellation: &'a CancellationToken,
+}
+
+impl<'a> ZCodeRequestReader<'a> {
+    fn open(
+        path: &Path,
+        window: &'a CollectionWindow,
+        cancellation: &'a CancellationToken,
+    ) -> Result<Self, SourceScanError> {
+        // C257/C286: 统一走 collector_sqlite::open_read_only，避免瞬时锁冲突被误报为读取失败。
+        let connection =
+            collector_sqlite::open_read_only(path, std::time::Duration::from_millis(250))
+                .map_err(|_| sqlite_query_error("zcode request log open failed"))?;
+        // 行与续读位置取自同一个读快照; 只读连接, 关闭时随连接结束。
+        connection
+            .execute_batch("BEGIN")
+            .map_err(|_| sqlite_query_error("zcode request log open failed"))?;
+        let columns = ZCodeOptionalColumns::detect(&connection)?;
+        Ok(Self {
+            connection,
+            columns,
+            window,
+            cancellation,
+        })
     }
-    let connection = match open_read_only(path) {
-        Ok(connection) => connection,
-        Err(_) => return Ok(sqlite_error(window, "本机 opencode 数据库暂不可读")),
-    };
-    let any_message = match connection.query_row("SELECT 1 FROM message LIMIT 1", [], |row| {
-        row.get::<_, i64>(0)
-    }) {
-        Ok(_) => true,
-        Err(rusqlite::Error::QueryReturnedNoRows) => false,
-        Err(_) => return Ok(sqlite_error(window, "本机 opencode 数据库 schema 不兼容")),
-    };
-    if !any_message {
-        return Ok(SourceScan::empty(window));
+
+    fn rows_after(&self, known_rowid: i64) -> ZCodeRequestRows {
+        ZCodeRequestRows {
+            // Same bounded, newest-first collector (and truncation count) as every
+            // other source.
+            requests: RequestRowCollector::new(self.window.now.timestamp_millis()),
+            running: Vec::new(),
+            known_rowid,
+            added: 0,
+        }
     }
-    // 行数超上限时按 rowid DESC 截断, 保留最新插入的消息 (rowid 随追加单调递增);
-    // WITHOUT ROWID 表不支持该排序时回退旧行为 (无序全量前 N 行), 不把兼容性变成报错.
-    let mut statement = match connection
-        .prepare("SELECT data FROM message WHERE data LIKE '%tokens%' ORDER BY rowid ASC")
-        .or_else(|_| connection.prepare("SELECT data FROM message WHERE data LIKE '%tokens%'"))
-    {
-        Ok(statement) => statement,
-        Err(_) => return Ok(sqlite_error(window, "本机 opencode 数据库 schema 不兼容")),
-    };
-    let mut builder = UsageContributionBuilder::new(window.clone());
-    let mut stats = ScanStats::default();
-    let rows = match statement.query_map([], |row| row.get::<_, String>(0)) {
-        Ok(rows) => rows,
-        Err(_) => return Ok(sqlite_error(window, "本机 opencode 数据库查询失败")),
-    };
-    // T26: 不设行数上限, 逐行流式聚合 (按 rowid 升序, 保持模型出现顺序).
-    for row in rows {
-        cancellation.check()?;
-        stats.sqlite_rows_read = stats.sqlite_rows_read.saturating_add(1);
-        let Ok(data) = row else { continue };
-        let Ok(value) = serde_json::from_str::<Value>(&data) else {
-            stats.malformed_lines = stats.malformed_lines.saturating_add(1);
-            continue;
+
+    fn read_all(&self) -> Result<ZCodeRequestRead, SourceScanError> {
+        let mut rows = self.rows_after(i64::MIN);
+        self.read("m.started_at >= ?1 AND ?2 IS NULL", None, &mut rows)?;
+        let position = self.position(rows.running)?;
+        Ok((rows.requests.finish(), rows.added, position))
+    }
+
+    /// 只读 `state` 之后的变化: 新增行、末尾重叠行与当时未完成的行。
+    /// 库被替换、有行被删除或结构变化时返回 `None`, 由调用方全量读取。
+    ///
+    /// 超出单来源上限后仍可续读: 全量读取交出的是最新的若干行, 而更早的行此前已写入请求日志,
+    /// 写入从不删除, 两种读法得到的库相同。
+    fn read_since(
+        &self,
+        state: &ZCodeRequestState,
+        signature: &SqliteSignature,
+    ) -> Result<Option<ZCodeRequestRead>, SourceScanError> {
+        let Some(previous) = &state.position else {
+            return Ok(None);
         };
-        stats.json_lines_parsed = stats.json_lines_parsed.saturating_add(1);
-        if value.get("role").and_then(Value::as_str) != Some("assistant") {
-            continue;
+        let same_file = state.signature.device == signature.device
+            && state.signature.inode == signature.inode
+            && signature.change_counter >= state.signature.change_counter;
+        if !same_file || previous.projection != self.columns.projection() {
+            return Ok(None);
         }
-        let tokens = value.get("tokens").unwrap_or(&Value::Null);
-        let Some(created) =
-            timestamp_number(value.get("time").and_then(|value| value.get("created")))
-        else {
-            continue;
-        };
-        if created < (window.cutoff_ts * 1000.0) as i64 {
-            continue;
+        let added = self.count("WHERE rowid > ?1", Some(previous.last_rowid))?;
+        let kept = self.count("", None)? - added;
+        let last_started_at = self.started_at(previous.last_rowid)?;
+        if kept != previous.rows || last_started_at != Some(previous.last_started_at) {
+            return Ok(None);
         }
-        let cache = tokens.get("cache").unwrap_or(&Value::Null);
-        record(
-            &mut builder,
-            created,
-            value
-                .get("modelID")
-                .and_then(Value::as_str)
-                .or(Some("opencode")),
-            number_u64(tokens.get("input")),
-            number_u64(tokens.get("output")).saturating_add(number_u64(tokens.get("reasoning"))),
-            number_u64(cache.get("read")),
-            number_u64(cache.get("write")),
-            None,
+
+        let mut rows = self.rows_after(previous.last_rowid);
+        let overlap = previous.last_rowid.saturating_sub(ZCODE_REQUEST_OVERLAP);
+        // `+` 让查询按 rowid 定位, 不走 started_at 索引扫整个保留期。
+        self.read(
+            "+m.started_at >= ?1 AND m.rowid > ?2",
+            Some(overlap),
+            &mut rows,
+        )?;
+        for rowid in previous.running.iter().filter(|rowid| **rowid <= overlap) {
+            self.read(
+                "+m.started_at >= ?1 AND m.rowid = ?2",
+                Some(*rowid),
+                &mut rows,
+            )?;
+        }
+        let total = state.total + rows.added;
+        let position = self.position(rows.running)?;
+        let mut requests = rows.requests.finish();
+        requests.truncated = truncated_requests(total);
+        requests.base = Some(state.revision.clone());
+        Ok(Some((requests, total, position)))
+    }
+
+    fn read(
+        &self,
+        condition: &str,
+        rowid: Option<i64>,
+        rows: &mut ZCodeRequestRows,
+    ) -> Result<(), SourceScanError> {
+        let query = format!(
+            "SELECT m.rowid, m.started_at, m.model_id, m.input_tokens, \
+             m.output_tokens, m.reasoning_tokens, m.cache_creation_input_tokens, \
+             m.cache_read_input_tokens, s.directory, s.task_type, {} \
+             FROM model_usage m LEFT JOIN session s ON s.id = m.session_id \
+             WHERE {condition}",
+            self.columns.projection()
         );
-        stats.usage_records = stats.usage_records.saturating_add(1);
+        let mut statement = self
+            .connection
+            .prepare(&query)
+            .map_err(|_| sqlite_schema_error("zcode request log schema is incompatible"))?;
+        let cutoff = request_log_cutoff_millis(self.window.now.timestamp_millis());
+        let found = statement
+            .query_map(rusqlite::params![cutoff, rowid], ZCodeRow::read_request)
+            .map_err(|_| sqlite_query_error("zcode request log query failed"))?;
+        for row in found {
+            self.cancellation.check()?;
+            let row = row.map_err(|_| sqlite_query_error("zcode request log row read failed"))?;
+            if row.status.as_deref() == Some("running") {
+                rows.running.extend(row.rowid);
+            }
+            let (Some(tokens), Some(rowid)) = (row.tokens(), row.rowid) else {
+                continue;
+            };
+            rows.added += usize::from(rowid > rows.known_rowid);
+            rows.requests.push(RequestRecord {
+                key: super::request_key("zcode-request", &rowid.to_string()),
+                timestamp_millis: row.started_at,
+                model: row.model.clone(),
+                raw_model: row.model.clone(),
+                provider_id: row.provider_id.clone(),
+                project: project_from_zcode(row.directory.clone(), row.task_type.clone()),
+                input: tokens.input,
+                output: tokens.output,
+                cache_read: tokens.cache_read,
+                cache_creation: tokens.cache_creation,
+                cache_creation_1h: 0,
+                fidelity: "exact".to_owned(),
+                timing: row.timing(),
+            });
+        }
+        Ok(())
     }
-    Ok(finish(window, builder, stats, true))
-}
 
-#[cfg(test)]
-pub(crate) fn scan_zcode(path: &Path, window: &CollectionWindow) -> SourceScan {
-    scan_zcode_with_cancellation(path, window, &CancellationToken::new())
-        .unwrap_or_else(|_| SourceScan::empty(window))
-}
-
-#[cfg(test)]
-pub(crate) fn scan_zcode_with_cancellation(
-    path: &Path,
-    window: &CollectionWindow,
-    cancellation: &CancellationToken,
-) -> Result<SourceScan, SourceScanError> {
-    cancellation.check()?;
-    if !path.is_file() {
-        return Ok(SourceScan::empty(window));
-    }
-    let connection = match open_read_only(path) {
-        Ok(connection) => connection,
-        Err(error) => {
-            return Ok(sqlite_error(
-                window,
-                &format!("本机 zcode 数据库暂不可读: {error}"),
-            ))
+    fn position(&self, running: Vec<i64>) -> Result<Option<ZCodeRequestPosition>, SourceScanError> {
+        // 没有 status 列就无从得知哪些行还会更新, 不续读。
+        if !self.columns.status {
+            return Ok(None);
         }
-    };
-    let any_usage = match connection.query_row("SELECT 1 FROM model_usage LIMIT 1", [], |row| {
-        row.get::<_, i64>(0)
-    }) {
-        Ok(_) => true,
-        Err(rusqlite::Error::QueryReturnedNoRows) => false,
-        Err(error) => {
-            return Ok(sqlite_error(
-                window,
-                &format!("本机 zcode 数据库 schema 不兼容: {error}"),
-            ))
-        }
-    };
-    if !any_usage {
-        return Ok(SourceScan::empty(window));
-    }
-    let mut statement = match connection.prepare(
-        "SELECT m.started_at, m.model_id, m.input_tokens, m.output_tokens, \
-         m.reasoning_tokens, m.cache_creation_input_tokens, m.cache_read_input_tokens, \
-         s.directory, s.task_type FROM model_usage m LEFT JOIN session s ON s.id = m.session_id \
-         WHERE m.started_at >= ?1 ORDER BY m.started_at ASC",
-    ) {
-        Ok(statement) => statement,
-        Err(error) => {
-            return Ok(sqlite_error(
-                window,
-                &format!("本机 zcode 数据库 schema 不兼容: {error}"),
-            ))
-        }
-    };
-    let mut builder = UsageContributionBuilder::new(window.clone());
-    let mut stats = ScanStats::default();
-    let cutoff_ms = (window.cutoff_ts * 1000.0) as i64;
-    // T26: 不设行数上限, 按时间升序逐行流式聚合.
-    let rows = match statement.query_map(rusqlite::params![cutoff_ms], |row| {
-        Ok((
-            row.get::<_, i64>(0)?,
-            row.get::<_, Option<String>>(1)?,
-            row.get::<_, Option<i64>>(2)?,
-            row.get::<_, Option<i64>>(3)?,
-            row.get::<_, Option<i64>>(4)?,
-            row.get::<_, Option<i64>>(5)?,
-            row.get::<_, Option<i64>>(6)?,
-            row.get::<_, Option<String>>(7)?,
-            row.get::<_, Option<String>>(8)?,
-        ))
-    }) {
-        Ok(rows) => rows,
-        Err(error) => {
-            return Ok(sqlite_error(
-                window,
-                &format!("本机 zcode 数据库查询失败: {error}"),
-            ))
-        }
-    };
-    for row in rows {
-        cancellation.check()?;
-        stats.sqlite_rows_read = stats.sqlite_rows_read.saturating_add(1);
-        let Ok((
-            started_at,
-            model,
-            input,
-            output,
-            reasoning,
-            cache_creation,
-            cache_read,
-            directory,
-            task_type,
-        )) = row
-        else {
-            continue;
+        let last_rowid: Option<i64> = self
+            .connection
+            .query_row("SELECT MAX(rowid) FROM model_usage", [], |row| row.get(0))
+            .map_err(|_| sqlite_query_error("zcode request log query failed"))?;
+        let Some(last_rowid) = last_rowid else {
+            return Ok(None);
         };
-        let input = u64::try_from(input.unwrap_or(0)).unwrap_or(0);
-        let output = u64::try_from(output.unwrap_or(0)).unwrap_or(0);
-        let reasoning = u64::try_from(reasoning.unwrap_or(0)).unwrap_or(0);
-        let cache_creation = u64::try_from(cache_creation.unwrap_or(0)).unwrap_or(0);
-        let cache_read = u64::try_from(cache_read.unwrap_or(0)).unwrap_or(0);
-        if input == 0 && output == 0 && reasoning == 0 && cache_creation == 0 && cache_read == 0 {
-            continue;
-        }
-        let project = project_from_zcode(directory, task_type);
-        record(
-            &mut builder,
-            started_at,
-            model.as_deref().or(Some("unknown")),
-            input
-                .saturating_sub(cache_read)
-                .saturating_sub(cache_creation),
-            output.saturating_add(reasoning),
-            cache_read,
-            cache_creation,
-            project.as_deref(),
-        );
-        stats.usage_records = stats.usage_records.saturating_add(1);
+        let Some(last_started_at) = self.started_at(last_rowid)? else {
+            return Ok(None);
+        };
+        Ok(Some(ZCodeRequestPosition {
+            projection: self.columns.projection(),
+            rows: self.count("", None)?,
+            last_rowid,
+            last_started_at,
+            running,
+        }))
     }
-    Ok(finish(window, builder, stats, true))
+
+    fn count(&self, condition: &str, rowid: Option<i64>) -> Result<i64, SourceScanError> {
+        let query = format!("SELECT COUNT(*) FROM model_usage {condition}");
+        self.connection
+            .query_row(&query, rusqlite::params_from_iter(rowid), |row| row.get(0))
+            .map_err(|_| sqlite_query_error("zcode request log query failed"))
+    }
+
+    fn started_at(&self, rowid: i64) -> Result<Option<i64>, SourceScanError> {
+        self.connection
+            .query_row(
+                "SELECT started_at FROM model_usage WHERE rowid = ?1",
+                [rowid],
+                |row| row.get(0),
+            )
+            .optional()
+            .map_err(|_| sqlite_query_error("zcode request log query failed"))
+    }
 }

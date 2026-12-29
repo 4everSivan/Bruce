@@ -133,16 +133,6 @@ struct FluentRow<Tail: View>: View {
     }
 }
 
-extension FluentRow where Tail == EmptyView {
-    init(_ title: String, sub: String? = nil, divided: Bool = false, minHeight: CGFloat = 42) {
-        self.title = title
-        self.sub = sub
-        self.divided = divided
-        self.minHeight = minHeight
-        self.tail = EmptyView()
-    }
-}
-
 // MARK: - 维护页 Bento 状态槽 (C307)
 
 /// 维护页 Bento 卡底部状态槽/底注: surfaceSoft 底 + 1pt 顶分隔, 单行内容垂直居中,

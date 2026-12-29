@@ -196,9 +196,6 @@ struct BruceApp: App {
             }
         )
         self.welcomeWindowController = welcomeController
-        settingsController.onReopenWelcome = { [weak welcomeController] in
-            welcomeController?.present()
-        }
         // C274: 登记受管窗口宿主并联动关闭取消, 浅色/深色切换时各可见窗同步自上而下渐变过渡.
         bootstrap.registerAppearanceTransitionHost(statusController)
         bootstrap.registerAppearanceTransitionHost(settingsController)

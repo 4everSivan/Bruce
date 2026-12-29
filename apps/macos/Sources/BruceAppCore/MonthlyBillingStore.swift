@@ -129,10 +129,6 @@ package final class MonthlyBillingStore: ObservableObject {
         resolvedPlans.filter(\.included)
     }
 
-    package var excludedPlanRows: [ResolvedCodingPlanRow] {
-        resolvedPlans.filter { !$0.included }
-    }
-
     package var totalIncludedCodingPlanCny: Double {
         includedPlanRows.reduce(0) { $0 + $1.totalPriceCny }
     }

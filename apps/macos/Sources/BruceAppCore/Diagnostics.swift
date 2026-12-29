@@ -257,17 +257,7 @@ package final class DiagnosticService: ObservableObject {
         return "Bruce-diagnostics-\(formatter.string(from: now())).zip"
     }
 
-    package func export(to destination: URL) throws {
-        let report = try reportData()
-        try Self.writeAndVerifyArchive(
-            report: report,
-            destination: destination,
-            fileManager: fileManager,
-            archiver: archiver
-        )
-    }
-
-    /// 后台分阶段导出诊断包 (C287): 保持与同步 `export(to:)` 同等脱敏与回检契约,
+    /// 后台分阶段导出诊断包 (C287): 脱敏并回检归档内容,
     /// 将文件打包与解包回检移出主线程并回调阶段进度, 避免主线程卡顿.
     package func exportWithProgress(
         to destination: URL,
@@ -426,7 +416,7 @@ package final class DiagnosticService: ObservableObject {
                 readiness: result?.readiness.rawValue,
                 connection: result?.connection.rawValue,
                 schedulePhase: state?.phase.rawValue ?? "unknown",
-                autoRefreshEnabled: state?.autoRefreshEnabled ?? false,
+                autoRefreshEnabled: state != nil,
                 lastSuccessAt: state?.lastSuccessAt.map(Self.timestamp),
                 lastAttemptAt: state?.lastAttemptAt.map(Self.timestamp),
                 lastErrorCategory: state?.lastErrorCategory?.rawValue,

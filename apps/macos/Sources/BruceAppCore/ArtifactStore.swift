@@ -190,31 +190,6 @@ package final class ArtifactStore {
         return published.decoded
     }
 
-    func recordAttempt(
-        for module: CollectorModule,
-        at date: Date = Date(),
-        errorCategory: SnapshotErrorCategory?
-    ) throws {
-        var metadata = try readMetadata()
-        var moduleMetadata = metadata.modules[module.rawValue]
-            ?? ModuleSnapshotMetadata(
-                schemaVersion: 1,
-                artifactSchemaVersion: ArtifactValidator.currentSchemaVersion,
-                module: module,
-                lastSuccessAt: nil,
-                lastAttemptAt: nil,
-                isStale: true,
-                errorCategory: nil
-            )
-        moduleMetadata.lastAttemptAt = Self.timestamp(date)
-        moduleMetadata.errorCategory = errorCategory
-        if moduleMetadata.lastSuccessAt == nil {
-            moduleMetadata.isStale = true
-        }
-        metadata.modules[module.rawValue] = moduleMetadata
-        try writeMetadata(metadata)
-    }
-
     func load(
         _ module: CollectorModule,
         now: Date = Date(),
@@ -442,21 +417,6 @@ package final class ArtifactStore {
         }
     }
 
-    private func writeMetadata(_ metadata: ArtifactStoreMetadata) throws {
-        let data = try JSONEncoder().encode(metadata)
-        try atomicStoreWrite(
-            data,
-            to: metadataURL,
-            validate: { reread in
-                _ = try JSONDecoder().decode(
-                    ArtifactStoreMetadata.self,
-                    from: reread
-                )
-            },
-            stage: .beforeMetadataReplace
-        )
-    }
-
     private func loadArtifact(
         at url: URL,
         for module: CollectorModule,
@@ -623,10 +583,6 @@ package final class ArtifactStore {
             metadata: metadata,
             source: source
         )
-    }
-
-    private static func timestamp(_ date: Date) -> String {
-        ISODate.string(from: date)
     }
 
     /// 将 `AtomicJSONStore` 的写阶段映射到本 store 的 `ArtifactStoreStage`,

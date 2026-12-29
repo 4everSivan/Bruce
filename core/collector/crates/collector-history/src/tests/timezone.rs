@@ -819,3 +819,112 @@ fn concurrent_open_migrates_legacy_v1_and_v2_without_busy_or_duplicate_column() 
         std::fs::remove_dir_all(&directory).ok();
     }
 }
+
+/// C322: 来源只剩最近几天 (较早会话已清理 / 归档) 时换时区, 更早的日期保留原值,
+/// 仍可读的日期照常重算, 整月由日行重新汇总。
+#[test]
+fn rebase_keeps_days_the_source_can_no_longer_read() {
+    let mut store = HistoryStore::open_in_memory().unwrap();
+    let days: Vec<(String, u64)> = (1..=30)
+        .map(|day| (format!("2026-11-{day:02}"), 100))
+        .chain((1..=24).map(|day| (format!("2026-12-{day:02}"), 100)))
+        .collect();
+    let days: Vec<(&str, u64)> = days.iter().map(|(date, n)| (date.as_str(), *n)).collect();
+    let taipei = window_in_tz("Asia/Taipei", "2026-12-24T15:00:00+08:00", 182);
+    let full = contribution_with_today(&days, "2026-12-24", 8, 100, "bruce");
+    let merge = |store: &mut HistoryStore, scan: &_, window: &CollectionWindow| {
+        store
+            .merge_window(
+                AGENT,
+                scan,
+                true,
+                window,
+                &window.generated_at(),
+                BASELINE_DERIVATION_VERSION,
+            )
+            .unwrap()
+    };
+    merge(&mut store, &full, &taipei);
+
+    let new_york = window_in_tz("America/New_York", "2026-12-24T03:00:00-05:00", 182);
+    let recent = contribution_with_today(
+        &[
+            ("2026-12-20", 60),
+            ("2026-12-21", 110),
+            ("2026-12-22", 90),
+            ("2026-12-23", 120),
+            ("2026-12-24", 20),
+        ],
+        "2026-12-24",
+        2,
+        20,
+        "bruce",
+    );
+    let stats = merge(&mut store, &recent, &new_york);
+    assert!(stats.timezone_rebased);
+    assert_eq!(stats.preserved_days, 30 + 19, "11 月全月与 12-01..12-19");
+
+    let stored = agent_days(&store, AGENT);
+    assert_eq!(stored["2026-11-01"], 100);
+    assert_eq!(stored["2026-12-18"], 100);
+    assert_eq!(stored["2026-12-21"], 110, "仍可读的日期按新时区替换");
+    assert_eq!(stored["2026-12-24"], 20, "今日始终替换, 不被旧高水位卡死");
+    assert_eq!(agent_month_total(&store, AGENT, "2026-11"), 3_000);
+    assert_eq!(
+        agent_month_total(&store, AGENT, "2026-12"),
+        stored
+            .iter()
+            .filter(|(date, _)| date.starts_with("2026-12"))
+            .map(|(_, total)| total)
+            .sum::<i64>(),
+        "月合计与日合计一致"
+    );
+
+    // 来源恢复可读 (例如支持了压缩会话) 后, 同区单调合并把真实值补回。
+    let again = merge(&mut store, &full, &new_york);
+    assert!(!again.timezone_rebased);
+    assert_eq!(agent_days(&store, AGENT)["2026-12-20"], 100);
+}
+
+/// C322: 某天只丢了一部分会话时同样保留; 用量只是移到相邻日期时不误判为丢失。
+#[test]
+fn rebase_distinguishes_partial_loss_from_shifted_usage() {
+    let mut store = HistoryStore::open_in_memory().unwrap();
+    let taipei = window_in_tz("Asia/Taipei", "2026-12-24T15:00:00+08:00", 182);
+    let before = contribution_with_today(
+        &[("2026-12-10", 260), ("2026-12-15", 300)],
+        "2026-12-24",
+        8,
+        0,
+        "bruce",
+    );
+    let window = window_in_tz("America/New_York", "2026-12-24T03:00:00-05:00", 182);
+    // 12-10 只剩 20 可读; 12-15 整天移到了 12-14。
+    let after = contribution_with_today(
+        &[("2026-12-10", 20), ("2026-12-14", 300)],
+        "2026-12-24",
+        2,
+        0,
+        "bruce",
+    );
+    for (scan, window) in [(&before, &taipei), (&after, &window)] {
+        store
+            .merge_window(
+                AGENT,
+                scan,
+                true,
+                window,
+                &window.generated_at(),
+                BASELINE_DERIVATION_VERSION,
+            )
+            .unwrap();
+    }
+    assert_eq!(
+        agent_days(&store, AGENT),
+        BTreeMap::from([
+            ("2026-12-10".to_owned(), 260),
+            ("2026-12-14".to_owned(), 300)
+        ])
+    );
+    assert_eq!(agent_month_total(&store, AGENT, "2026-12"), 560);
+}

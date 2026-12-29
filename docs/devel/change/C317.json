@@ -1,0 +1,148 @@
+{
+  "$schema": "adflow-change-card-v1",
+  "id": "C317",
+  "title": "收敛本机采集的六套派生缓存格式为单一存储",
+  "version": "0.22.0",
+  "created": "2026-12-28",
+  "type": "Refactor",
+  "status": "in_progress",
+  "branch": "refactor/C317-unified-scan-store",
+  "is_hotfix": false,
+  "handoff": {
+    "tested": {
+      "snapshot": "282fbc8d48fc8202c8e71f7740a0ca7bd40cd5e383363bbf3f3ac084e718c88e",
+      "run_id": "local-20261228-130234",
+      "checks": "0eef8a0920465b04dfb8d4d802d058ee1e2d0c884647c573370f24327a5d6047",
+      "head": "4b180797506a5a5a92a5b272981cb7f0c3d698bc"
+    },
+    "next_action": "全部卡片已完成，等待用户审阅",
+    "unverified": [
+      "升级后首轮在用户正式数据目录上的重建未执行，只在副本上验证"
+    ],
+    "blockers": [],
+    "pending_decisions": [],
+    "checkpoint": {
+      "branch": "refactor/C321-oversized-files",
+      "head": "4b180797506a5a5a92a5b272981cb7f0c3d698bc",
+      "snapshot": "282fbc8d48fc8202c8e71f7740a0ca7bd40cd5e383363bbf3f3ac084e718c88e"
+    }
+  },
+  "target": {
+    "module": "collector-local 缓存层与 collector-request-log / collector-history 存储",
+    "design_doc": "docs/devel/design/01-数据采集与多模型计费引擎.md",
+    "design_topic": "TokenUsage",
+    "design_version": {
+      "commit": "70b8f695177600a9023764ff54d1598b6b7b74e4",
+      "date": "2026-12-24"
+    }
+  },
+  "implements": [
+    "design/01 §7.1 缓存持久化"
+  ],
+  "related": [
+    {
+      "id": "C315",
+      "reason": "请求日志增量写"
+    },
+    {
+      "id": "C316",
+      "reason": "ZCode 增量读取"
+    },
+    {
+      "id": "C322",
+      "reason": "须先完成，避免迁移重扫时丢失历史"
+    }
+  ],
+  "why": "本机采集有六种派生缓存格式，热刷新即使无变化也要全部读回并重新聚合：实测 160–290 ms、峰值约 100 MB。",
+  "not_doing": [
+    "历史台账 usage-history-v1.sqlite 不可再生，本卡不得清空或以重扫结果覆盖（现行取舍见 C322）",
+    "不改界面，不改 artifact 结构",
+    "不放宽 C116、C117、C176、C189、C192、C197 已约定的正确性规则；需要改动时在设计中逐条说明",
+    "方案原定先由用户确认再实现：用户看过实测方案后于 2026-12-28 要求按顺序完成全部修复，据此开工，实现结果由用户统一验收"
+  ],
+  "changes": [
+    {
+      "scope": "派生缓存",
+      "before": "jsonl-*、sqlite-*、codex-files-v1、dsh-sessions-v1、zcode-requests-*、antigravity/ 六种 JSON 格式",
+      "after": "统一为 scan-store-v1.sqlite：file 表每个来源文件一行（身份、续读位置、观测值分列），snapshot 表每个来源一行（上一轮聚合结果与输入摘要）。来源无变化时不读观测值，有变化时只重算该来源。解析、去重与聚合代码不变",
+      "impact": "本机采集全部来源；升级后首轮完整重解析一次，随后删除旧缓存文件"
+    },
+    {
+      "scope": "请求日志重放判定",
+      "before": "每轮重放近 30 天全部请求行，由库外的 .replay.json 标记决定是否跳过；ZCode 另存 18.8 MB 的请求行侧缓存",
+      "after": "请求日志库内 request_log_sync 表与请求行同事务记录每个来源的已写版本、价卡指纹、映射版本与日期；四项相符且来源无变化时不产出请求行，每日首轮全量校准一次。旁路标记与侧缓存移除",
+      "impact": "collector-application、collector-request-log；请求日志表结构与查询协议不变"
+    },
+    {
+      "scope": "目录遍历",
+      "before": "Codex 与 Antigravity 对每个会话文件重新解析完整路径",
+      "after": "每个目录只解析一次；路径含符号链接时仍按原规则判断",
+      "impact": "只影响耗时，收集到的文件与路径不变"
+    },
+    {
+      "scope": "发布冒烟",
+      "before": "按 jsonl-*.json 文件名与字段定位旧缓存条目",
+      "after": "改写存储中 kimi-code-cli 条目与快照的 identity",
+      "impact": "scripts/collector-release-smoke.sh"
+    }
+  ],
+  "design": {
+    "modified": true,
+    "rule_diff": {
+      "before": "§7.1 按来源各自维护缓存格式",
+      "after": "§7.1 改为统一存储，写明两张表、各来源的读取方式、来源快照与版本、复用与迁移、写盘口径；design/14 §4.2.4 新增「来源版本」取代 .replay.json"
+    }
+  },
+  "verification": {
+    "result": null,
+    "run_id": "local-20261228-130234",
+    "user_quote": "",
+    "signoff": "",
+    "signoff_run_id": "",
+    "checks": [
+      {
+        "item": "全量测试",
+        "true_if": "zsh scripts/verify-local.sh 退出码为 0，含本卡新增或迁移的用例",
+        "false_if": "存在任何测试失败、报错，或缺少本卡约定的用例",
+        "evidence": "zsh scripts/verify-local.sh 在独立工作树对本批最后一个提交 4b180797 执行，退出码 0（local-20261228-130234）：Rust 893 项、顶层 Node 48 项通过，全部 Swift Harness 0 失败；本卡提交 529ad9f6 单独执行时为 local-20261228-103157，退出码 0。",
+        "result": true
+      },
+      {
+        "item": "结果一致",
+        "true_if": "各来源在冷、热、追加、删除、跨日、切换时区场景下，artifact 与请求日志和旧实现逐项一致",
+        "false_if": "任一场景出现差异",
+        "evidence": "真实数据副本（182 天窗口、74,611 条请求）上，新旧采集程序按 18 个步骤逐步运行，每步比较完整 artifact 与请求行，全部一致：冷、热、追加、删除、文件截断改写、末行写到一半、新增文件、跨日、跨月、切换时区再切回、ZCode 乱序写入与 running 转完成等。",
+        "result": true
+      },
+      {
+        "item": "热刷新",
+        "true_if": "无变化时中位数不超过 60 ms、峰值不超过 21 MB；单行变化不超过 150 ms",
+        "false_if": "任一指标未达到",
+        "evidence": "本机真实数据、热缓存：无变化时 48–54 ms、峰值 8–9 MB（改动前 224–234 ms、约 100 MB）。单行变化在 C315、C316 合入后为 53–108 ms、峰值 12–17 MB。本批最后一个提交复测 5 次，中位数 45 ms、8 MB（改动前 约 230 ms、100 MB）。",
+        "result": true
+      },
+      {
+        "item": "中断安全",
+        "true_if": "写入过程中强制结束进程后，下一轮结果正确且历史不减少",
+        "false_if": "数据缺失、重复或历史减少",
+        "evidence": "在写入过程的不同时刻强制结束采集进程共 49 次（含 C314 产物复测），其中 11 次进程在信号到达前已正常完成。每次之后各数据库 quick_check 均为 ok，下一轮结果与未中断时一致，历史不减少。",
+        "result": true
+      }
+    ]
+  },
+  "sync": {
+    "design_pinned": false,
+    "commit": "",
+    "tag": ""
+  },
+  "seal": {
+    "contract": 1
+  },
+  "gate": {
+    "tool": "adflow-verify",
+    "version": "1.11.0",
+    "ran_at": "",
+    "exit_code": null
+  },
+  "owner": "claude-opus"
+}

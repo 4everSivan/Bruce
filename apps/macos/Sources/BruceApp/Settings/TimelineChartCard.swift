@@ -6,8 +6,6 @@ import BruceAppCore
 struct TimelineChartCard: View {
     let points: [AnalyticsTimelinePoint]
     let granularity: AnalyticsTimelineGranularity
-    let peakSummary: String
-    let avgSummary: String
     let availableAgents: [AnalyticsAgentCardItem]
     let availableModels: [CanonicalModelSummary]
 

@@ -146,44 +146,6 @@ package struct LoadingVisibilityGate: Equatable, Sendable {
 
 // MARK: - 按钮整圈旋转策略 (640ms/圈, 至少转满一圈, 停在整圈)
 
-/// 按钮旋转收尾计划: 保证按下即转、至少转满 1 圈 (640ms) 且停在 360° 整数倍.
-package struct SpinnerCompletionPlan: Equatable, Sendable {
-    package let totalTurns: Int
-    package let targetDegrees: Double
-    package let remainingDuration: TimeInterval
-}
-
-package enum SpinnerTurnPolicy {
-    private static let turnTolerance = 1e-6
-
-    /// 计算从按下到任务结束历经 `elapsed` 秒后, 收尾至最近整圈所需的总圈数、目标角度与剩余补转时长.
-    package static func completionPlan(
-        elapsed: TimeInterval,
-        turnDuration: TimeInterval = FeedbackMotionConstants.spinnerTurnDuration
-    ) -> SpinnerCompletionPlan {
-        let safeElapsed = max(0, elapsed)
-        let safeTurn = max(0.05, turnDuration)
-        let turns: Int
-        if safeElapsed <= 1e-9 {
-            turns = 1
-        } else {
-            let rawTurns = safeElapsed / safeTurn
-            let nearest = rawTurns.rounded()
-            if abs(rawTurns - nearest) < turnTolerance && nearest >= 1 {
-                turns = Int(nearest)
-            } else {
-                turns = max(1, Int(ceil(rawTurns)))
-            }
-        }
-        let totalDuration = Double(turns) * safeTurn
-        return SpinnerCompletionPlan(
-            totalTurns: turns,
-            targetDegrees: Double(turns) * 360.0,
-            remainingDuration: max(0, totalDuration - safeElapsed)
-        )
-    }
-}
-
 // MARK: - 骨架屏逐行替换策略 (40ms 错峰)
 
 package enum SkeletonRevealPolicy {

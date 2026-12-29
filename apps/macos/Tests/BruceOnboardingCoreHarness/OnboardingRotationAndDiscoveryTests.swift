@@ -1,3 +1,4 @@
+import BruceTestSupport
 import Foundation
 @testable import BruceOnboardingCore
 
@@ -430,8 +431,17 @@ extension BruceOnboardingCoreHarness {
         let cliBefore = try snapshot(of: cliURL)
         let memory = InMemoryCredentialStore()
         let store = CodexCredentialStore(store: memory)
-        _ = try store.discoverAccountsFromFiles(
-            ccSwitchURL: ccURL, cliAuthURL: cliURL, now: Date(timeIntervalSince1970: 1_752_000_000)
+        // 与设置页两个"发现"按钮同样的步骤: 读文件文本 → 解析 → 只存账号元数据.
+        let now = Date(timeIntervalSince1970: 1_752_000_000)
+        try store.saveDiscoveredAccounts(
+            CodexDiscovery.fromCCSwitchAccountsJSON(String(contentsOf: ccURL, encoding: .utf8)), now: now
+        )
+        try store.saveDiscoveredAccounts(
+            CodexDiscovery.fromCLIAuthJSON(String(contentsOf: cliURL, encoding: .utf8)), now: now
+        )
+        let found = Set(try store.loadIndex().accounts.map(\.accountID))
+        try coreExpect(
+            found == ["acct-a", "acct-c"], "两处来源的账号都应被发现"
         )
         let ccAfter = try snapshot(of: ccURL)
         let cliAfter = try snapshot(of: cliURL)

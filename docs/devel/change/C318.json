@@ -1,0 +1,142 @@
+{
+  "$schema": "adflow-change-card-v1",
+  "id": "C318",
+  "title": "合并订阅卡与纵向级联两套长按拖拽排序宿主",
+  "version": "0.22.0",
+  "created": "2026-12-28",
+  "type": "Refactor",
+  "status": "in_progress",
+  "branch": "refactor/C318-reorder-host-merge",
+  "is_hotfix": false,
+  "handoff": {
+    "tested": {
+      "snapshot": "282fbc8d48fc8202c8e71f7740a0ca7bd40cd5e383363bbf3f3ac084e718c88e",
+      "run_id": "local-20261228-130234",
+      "checks": "5d466e74c9cde566d79ae1e652fdb89cb16febf651b2684375f75732a65ee055",
+      "head": "4b180797506a5a5a92a5b272981cb7f0c3d698bc"
+    },
+    "next_action": "全部卡片已完成，等待用户审阅",
+    "unverified": [
+      "拖动手感、光标与浮出画面须实机确认"
+    ],
+    "blockers": [],
+    "pending_decisions": [],
+    "checkpoint": {
+      "branch": "refactor/C321-oversized-files",
+      "head": "4b180797506a5a5a92a5b272981cb7f0c3d698bc",
+      "snapshot": "282fbc8d48fc8202c8e71f7740a0ca7bd40cd5e383363bbf3f3ac084e718c88e"
+    }
+  },
+  "target": {
+    "module": "macOS 看板卡片排序与订阅排序（DashboardStackReorderInteraction.swift、SubscriptionReorderInteraction.swift）",
+    "design_doc": "docs/devel/design/03-菜单栏状态与多风格原生渲染.md",
+    "design_topic": "MenuBarIndicator",
+    "design_version": {
+      "commit": "9218c7ae7e292e35aacff95abeba3c3f1993873e",
+      "date": "2026-12-28"
+    }
+  },
+  "implements": [
+    "design/03 规则 34"
+  ],
+  "related": [
+    {
+      "id": "C310",
+      "reason": "提供外观比对基线，须先完成"
+    }
+  ],
+  "why": "两套长按排序宿主分别为 709 行与 618 行，几何登记、事件监视、蓄力、短点判定与落位几乎逐行相同，修复拖动问题时需要改两处。",
+  "not_doing": [
+    "不改变拖动手感、动画参数与 Esc / 失焦 / 拖远取消行为",
+    "不合并两者的排序数据模型与持久化",
+    "不改 SubscriptionReorderEngine 与 SubscriptionReorderPolicy"
+  ],
+  "changes": [
+    {
+      "scope": "拖动宿主",
+      "before": "DashboardStackReorderInteractionHost 与 SubscriptionReorderInteractionHost 两份实现，共 1,327 行",
+      "after": "新增 ReorderInteractionHost.swift（577 行）作为唯一宿主；两个原文件只保留各自的 ReorderRules、环境键与视图修饰器（142 行、80 行）",
+      "impact": "看板卡片排序与订阅排序"
+    },
+    {
+      "scope": "不可达代码",
+      "before": "订阅宿主保留横向排序分支，但调用处始终传入纵向，横向尺寸也从未登记",
+      "after": "删除宿主中的横向分支；引擎与布局函数的横向能力不变",
+      "impact": "无运行时变化"
+    },
+    {
+      "scope": "细微差异",
+      "before": "订阅宿主按下鼠标未命中时，可能留下上一次没有收到抬起事件的短点候选",
+      "after": "与看板宿主一致，每次按下先清空候选",
+      "impact": "只影响丢失抬起事件后的下一次点按"
+    },
+    {
+      "scope": "测试",
+      "before": "排序行为只有策略函数用例与源码文本检查",
+      "after": "新增 ReorderInteractionTests：以真实鼠标与键盘事件驱动离屏看板，先在旧实现上通过，再在新实现上通过",
+      "impact": "仅测试"
+    }
+  ],
+  "design": {
+    "modified": true,
+    "rule_diff": {
+      "before": "规则 34 描述外层与内层各有一套事件宿主",
+      "after": "规则 34 新增「共用接入层」：唯一宿主 ReorderInteractionHost，各区域只提供 ReorderRules"
+    }
+  },
+  "verification": {
+    "result": null,
+    "run_id": "local-20261228-130234",
+    "user_quote": "",
+    "signoff": "",
+    "signoff_run_id": "",
+    "checks": [
+      {
+        "item": "全量测试",
+        "true_if": "zsh scripts/verify-local.sh 退出码为 0，含本卡新增或迁移的用例",
+        "false_if": "存在任何测试失败、报错，或缺少本卡约定的用例",
+        "evidence": "zsh scripts/verify-local.sh 在独立工作树对本批最后一个提交 4b180797 执行，退出码 0（local-20261228-130234）：Rust 893 项、顶层 Node 48 项通过，全部 Swift Harness 0 失败；本卡提交 d6804a32 单独执行时为 local-20261228-121959，退出码 0。",
+        "result": true
+      },
+      {
+        "rule": "design/03 规则 34",
+        "item": "拖动行为",
+        "true_if": "两处的拖动、短点收放、取消与悬停与改动前一致，ReorderInteractionTests 在新旧实现上均通过，用户实机确认",
+        "false_if": "任一操作出现差异",
+        "evidence": "ReorderInteractionTests 用真实鼠标与键盘事件驱动，先在旧的两份实现上通过，再在合并后的实现上通过；临时引入三处错误产生 8 个失败，已还原。",
+        "result": false,
+        "gap": "用户尚未在实机确认拖动手感、光标与浮出画面。"
+      },
+      {
+        "item": "重复消除",
+        "true_if": "两文件不再有成段相同实现，事件监视器只有一处",
+        "false_if": "仍保留两份宿主逻辑",
+        "evidence": "两份宿主合并为一个 ReorderInteractionHost 加两份小规则，由 1,326 行降到 799 行；两处宿主的事件监视器合并为一处。拖动过程中的监视器原本就只在 SubscriptionReorderEngine，未改。",
+        "result": true
+      },
+      {
+        "item": "看板与设置页外观",
+        "true_if": "C310 渲染基线全部比对一致，用户实机查看无差异",
+        "false_if": "任一主题或深浅色出现基线以外的像素差异，或用户指出外观变化",
+        "evidence": "136 个基线画面（四套主题 × 深浅色的看板与设置页，屏幕外渲染）与 C310 入库图片逐像素一致。",
+        "result": false,
+        "gap": "用户尚未在实机查看；系统玻璃、弹出窗口与悬停状态不在基线覆盖范围内。"
+      }
+    ]
+  },
+  "sync": {
+    "design_pinned": false,
+    "commit": "",
+    "tag": ""
+  },
+  "seal": {
+    "contract": 1
+  },
+  "gate": {
+    "tool": "adflow-verify",
+    "version": "1.11.0",
+    "ran_at": "",
+    "exit_code": null
+  },
+  "owner": "claude-opus"
+}

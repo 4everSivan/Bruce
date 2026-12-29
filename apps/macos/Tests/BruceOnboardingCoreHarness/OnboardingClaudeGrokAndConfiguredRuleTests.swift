@@ -186,25 +186,6 @@ extension BruceOnboardingCoreHarness {
         )
     }
 
-    /// ClaudeCLIImporter: fixture 文件读取并规范化.
-    static func claudeCLIImporterReadsFixture() throws {
-        let dir = FileManager.default.temporaryDirectory
-            .appendingPathComponent("claude-importer-\(UUID().uuidString)", isDirectory: true)
-        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-        defer { try? FileManager.default.removeItem(at: dir) }
-        let file = dir.appendingPathComponent(".credentials.json")
-        try Data(#"{"claudeAiOauth":{"accessToken":"tok","expiresAt":"2026-12-31T00:00:00Z"}}"#.utf8)
-            .write(to: file)
-        let result = ClaudeCLICredentialImporter().importCredentials(fileURL: file)
-        guard case .success(let json) = result else {
-            throw CoreTestFailure.expectation("Claude fixture 读取失败")
-        }
-        try coreExpect(
-            SubscriptionCredentialEvaluator.claudeStatus(of: json, now: Date()) == .valid,
-            "Claude fixture 导入产物应 valid"
-        )
-    }
-
     /// GrokCLIImporter: fixture 文件读取并规范化.
     static func grokCLIImporterReadsFixture() throws {
         let dir = FileManager.default.temporaryDirectory

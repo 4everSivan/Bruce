@@ -25,6 +25,8 @@ pub struct MergeStats {
     pub unchanged_days: usize,
     /// T51: 本轮是否因时区切换或 v2→v3 多偏移/异偏移迁移自愈触发了窗口重基。
     pub timezone_rebased: bool,
+    /// C322: 时区重基中能证明来源已丢失该日数据、因而保留原值的日期数。
+    pub preserved_days: usize,
 }
 
 struct StoredAgentState {
@@ -91,6 +93,7 @@ impl HistoryStore {
     ///    `window.timezone_name` 不同（且台账已有历史数据），或 v2→v3 迁入后
     ///    `timezone IS NULL` 但既有 `agent_day` 偏移与 `now` 偏移不一致。
     ///
+    /// 时区重基只替换来源仍读得到的日期: 旧日总量超过扫描在相邻三天的总和时保留原值 (C322)。
     /// 窗口替换重写 `window.day_list`（182 天）内的日桶、日×模型、窗口内整月模型与今日
     /// 临时表；时区重基同时清除因西移残留在 `date > today` / `month > today[..7]` 及其他
     /// 日期上的陈旧临时表行，窗口外（>182 天）与 `found = false` 来源的历史保持不动。
@@ -193,8 +196,12 @@ impl HistoryStore {
         let replacing_window = version_correcting || timezone_rebasing;
         stats.timezone_rebased = timezone_rebasing;
 
+        // C322: 仅时区重基可以判断「来源丢了数据」; 口径升版 (C199) 的目的就是向下修正多计,
+        // 与来源缺失无法区分, 维持整窗替换。
+        let detect_loss = timezone_rebasing && !version_correcting;
+        let mut preserved_months = BTreeSet::<String>::new();
         if replacing_window {
-            for date in window_days {
+            for (index, date) in window_days.iter().enumerate() {
                 let date = date.as_str();
                 let stored: Option<i64> = transaction
                     .query_row(
@@ -203,6 +210,18 @@ impl HistoryStore {
                         |row| row.get(0),
                     )
                     .optional()?;
+                if detect_loss
+                    && date != today
+                    && stored.is_some_and(|total| {
+                        total > saturating_i64(scanned_around(contribution, window_days, index))
+                    })
+                {
+                    // 换时区只会把用量移到相邻日期: 旧日总量超过扫描在前后共三天的总和,
+                    // 说明来源已读不到其中一部分 (清理 / 归档), 替换会永久丢失历史。
+                    stats.preserved_days += 1;
+                    preserved_months.extend(date.get(..7).map(str::to_owned));
+                    continue;
+                }
                 let bucket = contribution
                     .by_day
                     .get(date)
@@ -389,7 +408,11 @@ impl HistoryStore {
             BTreeSet::new()
         };
         for month in &covered_months {
-            if !contribution.models_by_month.contains_key(*month) {
+            if preserved_months.contains(*month) {
+                // C322: 本月有保留的日期, 扫描的月桶不完整 —— 由落库后的日×模型行重新汇总。
+                rebuild_month_from_days(&transaction, agent_id, month)?;
+                stats.written_months += 1;
+            } else if !contribution.models_by_month.contains_key(*month) {
                 transaction.execute(
                     "DELETE FROM agent_month_model WHERE agent_id = ?1 AND month = ?2",
                     params![agent_id, month],
@@ -410,6 +433,9 @@ impl HistoryStore {
         for (month, models) in &contribution.models_by_month {
             let month = month.as_str();
             let replace = covered_months.contains(month);
+            if replace && preserved_months.contains(month) {
+                continue;
+            }
             let ordered = ordered_models(models);
             let new_total = ordered
                 .iter()
@@ -438,25 +464,7 @@ impl HistoryStore {
                 stats.kept_months += 1;
                 continue;
             }
-            transaction.execute(
-                "DELETE FROM agent_month_model WHERE agent_id = ?1 AND month = ?2",
-                params![agent_id, month],
-            )?;
-            for (ordinal, (model, bucket)) in ordered.iter().enumerate() {
-                transaction.execute(
-                    "INSERT INTO agent_month_model
-                         (agent_id, month, model, ordinal, total, bucket_json)
-                     VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
-                    params![
-                        agent_id,
-                        month,
-                        model.as_str(),
-                        ordinal as i64,
-                        saturating_i64(bucket.total),
-                        encode_bucket(bucket)?,
-                    ],
-                )?;
-            }
+            write_month_models(&transaction, agent_id, month, &ordered)?;
             stats.written_months += 1;
         }
 
@@ -524,6 +532,67 @@ impl HistoryStore {
         collector_sqlite::restrict_sidecar_files(&self.connection);
         Ok(stats)
     }
+}
+
+/// 扫描在窗口第 `index` 天及其前后各一天的总量之和 (C322)。
+fn scanned_around(contribution: &UsageContribution, window_days: &[String], index: usize) -> u64 {
+    window_days[index.saturating_sub(1)..window_days.len().min(index + 2)]
+        .iter()
+        .filter_map(|date| contribution.by_day.get(date))
+        .fold(0, |sum, bucket| sum.saturating_add(bucket.total))
+}
+
+/// 用已落库的日×模型行重写某个整月的月×模型行 (C322)。
+fn rebuild_month_from_days(
+    transaction: &rusqlite::Transaction<'_>,
+    agent_id: &str,
+    month: &str,
+) -> Result<(), HistoryError> {
+    let mut models = BTreeMap::<String, TokenBucket>::new();
+    let mut statement = transaction.prepare(
+        "SELECT model, bucket_json FROM agent_day_model
+         WHERE agent_id = ?1 AND date >= ?2 || '-01' AND date <= ?2 || '-31'",
+    )?;
+    let rows = statement.query_map(params![agent_id, month], |row| {
+        Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?))
+    })?;
+    for row in rows {
+        let (model, bucket_json) = row?;
+        models
+            .entry(model)
+            .or_default()
+            .merge(&serde_json::from_str(&bucket_json)?);
+    }
+    write_month_models(transaction, agent_id, month, &ordered_models(&models))
+}
+
+/// 整体替换某月的月×模型行。
+fn write_month_models(
+    transaction: &rusqlite::Transaction<'_>,
+    agent_id: &str,
+    month: &str,
+    ordered: &[(&String, &TokenBucket)],
+) -> Result<(), HistoryError> {
+    transaction.execute(
+        "DELETE FROM agent_month_model WHERE agent_id = ?1 AND month = ?2",
+        params![agent_id, month],
+    )?;
+    for (ordinal, (model, bucket)) in ordered.iter().enumerate() {
+        transaction.execute(
+            "INSERT INTO agent_month_model
+                 (agent_id, month, model, ordinal, total, bucket_json)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+            params![
+                agent_id,
+                month,
+                model.as_str(),
+                ordinal as i64,
+                saturating_i64(bucket.total),
+                encode_bucket(bucket)?,
+            ],
+        )?;
+    }
+    Ok(())
 }
 
 fn agent_has_prior_data(

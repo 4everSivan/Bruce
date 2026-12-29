@@ -34,8 +34,6 @@ struct AgentUsageWorkbenchView: View {
                 TimelineChartCard(
                     points: snapshot.timeline.points,
                     granularity: snapshot.timeline.granularity,
-                    peakSummary: snapshot.timeline.peakSummary,
-                    avgSummary: snapshot.timeline.avgSummary,
                     availableAgents: snapshot.agents,
                     availableModels: snapshot.models
                 )

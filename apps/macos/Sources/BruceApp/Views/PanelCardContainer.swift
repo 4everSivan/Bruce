@@ -129,7 +129,7 @@ extension View {
 /// 卡片可收起标题行 (design/03 规则 34 · C295):
 /// 版式: 左标题 (定宽 76, 三卡图形区左缘齐平) + 中间内容区 + 右 chevron;
 /// chevron 常态隐藏, 悬停标题行淡入 (0.15s), 展开时旋转 90°;
-/// 纵向级联中标题行短点切换收放、长按 300ms 由 `DashboardStackReorderInteractionHost` 浮出排序，
+/// 纵向级联中标题行短点切换收放、长按 300ms 由 `ReorderInteractionHost` 浮出排序，
 /// 彻底移除旧版左侧 2×3 拖拽柄与系统拖拽代理。
 struct CollapsibleCardHeader<Status: View, Mini: View>: View {
     let title: String

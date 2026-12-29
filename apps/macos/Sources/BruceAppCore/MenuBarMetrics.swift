@@ -81,16 +81,6 @@ package struct MenuBarSummary: Equatable, Sendable {
 package struct MenuBarSummaryBuilder {
     package init() {}
 
-    package func build(
-        agentArtifact: JSONValue?,
-        moduleStatuses: [DashboardModule: ModuleStatus]
-    ) -> MenuBarSummary {
-        build(
-            from: decodedAgentUsage(agentArtifact),
-            moduleStatuses: moduleStatuses
-        )
-    }
-
     /// 从已解码 artifact 构建摘要, 避免重复解码.
     package func build(
         from decoded: AgentUsageArtifact?,
@@ -113,19 +103,6 @@ package struct MenuBarSummaryBuilder {
             todayCostUsd: decoded?.totalCostUsd,
             overallStatus: overallStatus(moduleStatuses)
         )
-    }
-
-    private func decodedAgentUsage(
-        _ artifact: JSONValue?
-    ) -> AgentUsageArtifact? {
-        guard let artifact,
-              case .agentUsage(let decoded) = try? ArtifactValidator().validate(
-                  artifact,
-                  for: .agentUsage
-              ) else {
-            return nil
-        }
-        return decoded
     }
 
     private func validRemainingPercentages(

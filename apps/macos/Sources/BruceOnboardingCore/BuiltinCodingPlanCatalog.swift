@@ -445,21 +445,6 @@ public enum BuiltinCodingPlanCatalog {
         )
     }
 
-    /// 便捷入口: 通过共享策略按当前生效双目录归因模型 (R2.1)。
-    public static func attributeModel(
-        agentID: String?,
-        model: String,
-        activeVendorIDs: [String] = []
-    ) -> CodingPlanPolicyClient.AttributionDecision? {
-        try? CodingPlanPolicyClient.attributeModel(
-            agentId: agentID,
-            model: model,
-            activeVendorIds: activeVendorIDs,
-            codingPlansData: activeCatalogJSONData,
-            pricingCatalogData: BuiltinModelPricingCatalog.activeCatalogJSONData
-        )
-    }
-
     private static func policyError(
         code: String?,
         message: String?,

@@ -8,6 +8,7 @@ use rusqlite::params;
 use crate::error::RequestLogError;
 use crate::schema::RequestLogEntry;
 use crate::store::RequestLogStore;
+use crate::sync::{SyncStamp, SyncUpdate};
 
 /// Row counts from one [`RequestLogStore::merge`] (design/14 §3.5.6).
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -26,8 +27,7 @@ impl RequestLogStore {
     /// covers the stored tokens (C249), so request-log totals stay consistent
     /// with the aggregate artifact, which prices its buckets on every run; a
     /// partial replay can only fill a missing cost. The `WHERE` guard mirrors
-    /// the `SET` list so a replayed, unchanged row is not rewritten: every
-    /// refresh replays the whole 30-day window.
+    /// the `SET` list so a replayed, unchanged row is not rewritten.
     ///
     /// `provider_id` is defensively normalized here again (design/17 §4.2.1) so
     /// no direct caller can persist URL/path/credential-like strings; a new
@@ -36,6 +36,17 @@ impl RequestLogStore {
         &mut self,
         entries: &[RequestLogEntry],
         cutoff: i64,
+    ) -> Result<MergeOutcome, RequestLogError> {
+        self.merge_synced(entries, cutoff, None)
+    }
+
+    /// [`Self::merge`] plus the per-source revisions those entries bring the
+    /// store to, committed in the same transaction (C317).
+    pub fn merge_synced(
+        &mut self,
+        entries: &[RequestLogEntry],
+        cutoff: i64,
+        sync: Option<(&SyncStamp, &[SyncUpdate])>,
     ) -> Result<MergeOutcome, RequestLogError> {
         // C257: WAL 下 DEFERRED 事务的读升级写会绕过 busy_timeout 直接 SQLITE_BUSY。
         let transaction = self
@@ -71,6 +82,9 @@ impl RequestLogStore {
         }
         let pruned =
             transaction.execute("DELETE FROM request_log WHERE occurred_at < ?1", [cutoff])?;
+        if let Some((stamp, updates)) = sync {
+            crate::sync::apply(&transaction, stamp, updates)?;
+        }
         transaction.commit()?;
         // C257/C286: -wal/-shm 可能在本轮写入时重建，权限随之漂移；写后经 collector-sqlite 重新收紧。
         collector_sqlite::restrict_sidecar_files(&self.connection);

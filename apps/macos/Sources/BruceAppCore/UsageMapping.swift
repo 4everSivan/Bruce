@@ -421,13 +421,6 @@ extension PanelViewModelMapper {
 
     func makeHourly(
         _ artifact: AgentUsageArtifact,
-        diagnostics: inout [PanelDiagnostic]
-    ) -> HourlyLineViewModel {
-        makeHourly(artifact, now: now(), diagnostics: &diagnostics)
-    }
-
-    func makeHourly(
-        _ artifact: AgentUsageArtifact,
         now: Date,
         diagnostics: inout [PanelDiagnostic]
     ) -> HourlyLineViewModel {

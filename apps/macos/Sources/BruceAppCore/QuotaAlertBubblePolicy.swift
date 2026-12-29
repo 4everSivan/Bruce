@@ -39,8 +39,6 @@ package enum QuotaAlertBubbleMotion {
     package static let exitLiftOffset: CGFloat = 6
     /// 入场首帧内容微缩比例 (0.97 → 1.0).
     package static let enterInitialScale: CGFloat = 0.97
-    /// 退场终帧内容微缩比例 (1.0 → 0.98).
-    package static let exitTargetScale: CGFloat = 0.98
     /// 内部额度量条顺滑填满时长 (秒).
     package static let meterFillDuration: TimeInterval = 0.46
     /// 自动消失停留时长 (秒).

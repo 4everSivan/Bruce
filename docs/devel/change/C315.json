@@ -1,0 +1,145 @@
+{
+  "$schema": "adflow-change-card-v1",
+  "id": "C315",
+  "title": "请求日志由全量重放改为只写变更行并保留定期全量校准",
+  "version": "0.22.0",
+  "created": "2026-12-28",
+  "type": "Enhancement",
+  "status": "in_progress",
+  "branch": "perf/C315-request-log-delta",
+  "is_hotfix": false,
+  "handoff": {
+    "tested": {
+      "snapshot": "282fbc8d48fc8202c8e71f7740a0ca7bd40cd5e383363bbf3f3ac084e718c88e",
+      "run_id": "local-20261228-130234",
+      "checks": "5a58f538fa34001a27a5b9b331d5b8571889357a2fda3d014e4c319de4ab9141",
+      "head": "4b180797506a5a5a92a5b272981cb7f0c3d698bc"
+    },
+    "next_action": "全部卡片已完成，等待用户审阅",
+    "unverified": [],
+    "blockers": [],
+    "pending_decisions": [],
+    "checkpoint": {
+      "branch": "refactor/C321-oversized-files",
+      "head": "4b180797506a5a5a92a5b272981cb7f0c3d698bc",
+      "snapshot": "282fbc8d48fc8202c8e71f7740a0ca7bd40cd5e383363bbf3f3ac084e718c88e"
+    }
+  },
+  "target": {
+    "module": "collector-application request_log.rs（persist_request_logs）与 collector-request-log merge.rs",
+    "design_doc": "docs/devel/design/14-Agent请求日志.md",
+    "design_topic": "RequestLog",
+    "design_version": {
+      "commit": "bdd23f8e8687cdad93c18a70c949df967a2d6a63",
+      "date": "2026-12-24"
+    }
+  },
+  "implements": [
+    "design/14 §3.5.1",
+    "design/14 §4.2.4",
+    "design/14 R8"
+  ],
+  "related": [
+    {
+      "id": "C249",
+      "reason": "当时实测 116 ms，约定超过 200 ms 再引入增量写"
+    },
+    {
+      "id": "C316",
+      "reason": "ZCode 来源侧增量"
+    },
+    {
+      "id": "C317",
+      "reason": "已先行实施：来源无变化时不产出请求行；本卡处理来源有变化时的写入"
+    }
+  ],
+  "why": "任何一行变化都会把 30 天约 7.4 万行重新计价并逐行合并。实测 rows_written=1 时 request_log_merge_ms 为 267–380 ms，已超过设计约定的 200 ms 触发线（C249 时为 6.4 万行 116 ms）。",
+  "not_doing": [
+    "不改请求键、幂等更新条件与 30 天保留期",
+    "不改页面布局与刷新间隔",
+    "ZCode 来源读取的增量化归 C316；存储合并归 C317"
+  ],
+  "changes": [
+    {
+      "scope": "请求行合并",
+      "before": "任一来源变化就重放其 30 天全部请求行",
+      "after": "来源给出全部行时，与上次写入的摘要比较，只计价并写入变化和新增的行；价卡、映射版本或日期变化时写入全部行（每日校准）",
+      "impact": "热刷新耗时；请求日志与统计结果不变"
+    },
+    {
+      "scope": "过期请求",
+      "before": "聚合时为 182 天内每条请求生成请求键，再丢弃超过 30 天的",
+      "after": "先判断是否在 30 天内，过期的不生成",
+      "impact": "Codex、Claude Code 重新聚合时的耗时"
+    }
+  ],
+  "design": {
+    "modified": true,
+    "rule_diff": {
+      "before": "§3.5.1 超过 200 ms 时再引入「只写变更文件 + 定期全量校准」，暂不引入增量写",
+      "after": "§3.5.1 改为增量写的耗时约束；§4.2.4 新增「只写变化行」，每日首轮全量写入作为定期校准"
+    }
+  },
+  "verification": {
+    "result": null,
+    "run_id": "local-20261228-130234",
+    "user_quote": "",
+    "signoff": "",
+    "signoff_run_id": "",
+    "checks": [
+      {
+        "item": "全量测试",
+        "true_if": "zsh scripts/verify-local.sh 退出码为 0，含本卡新增或迁移的用例",
+        "false_if": "存在任何测试失败、报错，或缺少本卡约定的用例",
+        "evidence": "zsh scripts/verify-local.sh 在独立工作树对本批最后一个提交 4b180797 执行，退出码 0（local-20261228-130234）：Rust 893 项、顶层 Node 48 项通过，全部 Swift Harness 0 失败；本卡提交 4d4fc697 单独执行时为 local-20261228-104456，退出码 0。",
+        "result": true
+      },
+      {
+        "rule": "design/14 §3.5.1",
+        "item": "单行刷新耗时",
+        "true_if": "本机 7 万行以上，新增 1 行时 request_log_merge_ms 中位数不超过 30 ms（5 次）",
+        "false_if": "中位数超过 30 ms",
+        "evidence": "本机真实数据副本，库内 74,611 行，新增 1 行，每个来源 5 次：request_log_merge_ms 中位数由 377–380 ms 降到 3–5 ms；整轮刷新 Claude Code 592 → 79 ms、Codex 612 → 108 ms、ZCode 629 → 53 ms。",
+        "result": true
+      },
+      {
+        "rule": "design/14 §4.2.4",
+        "item": "结果一致",
+        "true_if": "同一数据下增量写入与全量重放得到的库逐行逐列一致",
+        "false_if": "出现缺行、多行或字段差异",
+        "evidence": "用例 incremental_request_log_matches_a_full_replay_and_is_calibrated_daily 比较增量写入与全量重放的整库内容；另在真实数据副本上按 20 个步骤与改动前的采集程序比较，请求行全部一致（72,424–76,119 行）。",
+        "result": true
+      },
+      {
+        "rule": "design/14 R8",
+        "item": "校准能修复",
+        "true_if": "人为删除库内若干行后，下一次全量校准补齐",
+        "false_if": "校准后仍缺行",
+        "evidence": "同一用例删除库内若干行后切到次日，首轮全量校准补齐。",
+        "result": true
+      },
+      {
+        "item": "价卡更新",
+        "true_if": "更换价卡后历史行费用按现行规则更新",
+        "false_if": "费用停留在旧值",
+        "evidence": "collector-application 的缓存热路径用例更换价卡后要求重放，并核对历史行按新价重算；synced_revision_requires_the_same_pricing_mapping_and_day 与 covering_replays_follow_the_current_price_table 覆盖存储层。",
+        "result": true
+      }
+    ]
+  },
+  "sync": {
+    "design_pinned": false,
+    "commit": "",
+    "tag": ""
+  },
+  "seal": {
+    "contract": 1
+  },
+  "gate": {
+    "tool": "adflow-verify",
+    "version": "1.11.0",
+    "ran_at": "",
+    "exit_code": null
+  },
+  "owner": "claude-opus"
+}

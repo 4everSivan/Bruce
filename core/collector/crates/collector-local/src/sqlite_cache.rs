@@ -7,8 +7,10 @@
 
 use super::sources::{SourceScan, SourceScanError};
 use super::{CompactContribution, ScanStats, AGGREGATION_VERSION};
-use crate::cache_util::{load_json_cache, write_json_atomic, CacheLoad};
+use crate::cache_util::CacheLoad;
+use crate::compact::{Compact, Reader, Writer};
 use crate::jsonl_cache::{UsageProbe, DATABASE_DRIFT_STREAK};
+use crate::scan_store::{ScanCache, ScanStore, SnapshotInputs};
 use collector_domain::{CollectionWindow, UsageContribution};
 use collector_runtime::CancellationToken;
 use rusqlite::Connection;
@@ -53,6 +55,48 @@ impl SqliteSignature {
             wal_size: wal.as_ref().map_or(0, fs::Metadata::len),
             wal_modified_ns: wal.as_ref().map_or(0, modified_ns),
             change_counter: read_change_counter(path),
+        })
+    }
+
+    pub(crate) fn describe(&self, inputs: &mut SnapshotInputs) {
+        for value in [
+            self.device,
+            self.inode,
+            self.size,
+            self.modified_ns,
+            self.wal_size,
+            self.wal_modified_ns,
+            u64::from(self.change_counter),
+        ] {
+            inputs.number(value);
+        }
+    }
+}
+
+impl Compact for SqliteSignature {
+    fn write(&self, out: &mut Writer) {
+        for value in [
+            self.device,
+            self.inode,
+            self.size,
+            self.modified_ns,
+            self.wal_size,
+            self.wal_modified_ns,
+        ] {
+            out.number(value);
+        }
+        self.change_counter.write(out);
+    }
+
+    fn read(input: &mut Reader<'_>) -> Option<Self> {
+        Some(Self {
+            device: input.number()?,
+            inode: input.number()?,
+            size: input.number()?,
+            modified_ns: input.number()?,
+            wal_size: input.number()?,
+            wal_modified_ns: input.number()?,
+            change_counter: u32::read(input)?,
         })
     }
 }
@@ -136,8 +180,8 @@ pub(crate) struct SqliteCacheEntry {
 }
 
 #[derive(Debug, Clone)]
-pub(crate) struct SqliteCacheConfig {
-    pub(crate) cache_root: PathBuf,
+pub(crate) struct SqliteCacheConfig<'a> {
+    pub(crate) cache: ScanCache<'a>,
     pub(crate) source_id: String,
     pub(crate) parser_version: u32,
     pub(crate) window: CollectionWindow,
@@ -187,7 +231,7 @@ pub(crate) trait SqliteIncrementalAdapter {
 
 pub(crate) fn scan_sqlite_cached<A: SqliteIncrementalAdapter>(
     path: &Path,
-    config: &SqliteCacheConfig,
+    config: &SqliteCacheConfig<'_>,
     adapter: &A,
     cancellation: &CancellationToken,
 ) -> Result<SourceScan, SourceScanError> {
@@ -218,6 +262,33 @@ pub(crate) fn scan_sqlite_cached<A: SqliteIncrementalAdapter>(
             ))
         }
     };
+    let mut store = ScanStore::open(config.cache.root, &mut stats);
+    let cache_key = cache_key(path, config);
+    let cached: Option<Box<SqliteCacheEntry>> = match store.load_json(CACHE_SCOPE, &cache_key) {
+        CacheLoad::Entry(entry) => Some(entry),
+        CacheLoad::Missing => None,
+        CacheLoad::Corrupt => {
+            stats.cache_corruptions = stats.cache_corruptions.saturating_add(1);
+            None
+        }
+    };
+    // C317: 库的签名没变, 表结构也不会变: 命中时不必再打开外部数据库。
+    if let Some(entry) = cached.as_ref() {
+        if entry.signature == signature && cache_identity_matches(entry, config) {
+            if let Some(contribution) = entry.contribution.to_domain(&config.window) {
+                stats.cache_hits = stats.cache_hits.saturating_add(1);
+                return Ok(SourceScan {
+                    found: entry.found,
+                    contribution,
+                    requests: collector_domain::RequestRows::default(),
+                    stats,
+                    diagnostic: entry.diagnostic.clone(),
+                    notice: database_drift_notice(&entry.usage_probe),
+                });
+            }
+            stats.cache_corruptions = stats.cache_corruptions.saturating_add(1);
+        }
+    }
     // C257/C286: 统一走 collector_sqlite::open_read_only（mode=ro、禁用 SQLITE_OPEN_URI、短 busy_timeout）。
     let connection = match collector_sqlite::open_read_only(path, Duration::from_millis(250)) {
         Ok(connection) => connection,
@@ -240,32 +311,9 @@ pub(crate) fn scan_sqlite_cached<A: SqliteIncrementalAdapter>(
             ))
         }
     };
-    let cache_path = cache_path(path, config);
-    let cached: Option<Box<SqliteCacheEntry>> = match load_json_cache(&cache_path) {
-        CacheLoad::Entry(entry) => Some(entry),
-        CacheLoad::Missing => None,
-        CacheLoad::Corrupt => {
-            stats.cache_corruptions = stats.cache_corruptions.saturating_add(1);
-            None
-        }
-    };
-
     if let Some(entry) = cached.as_ref() {
-        let identity_matches = cache_identity_matches(entry, config, &schema_fingerprint);
-        if identity_matches && entry.signature == signature {
-            if let Some(contribution) = entry.contribution.to_domain(&config.window) {
-                stats.cache_hits = stats.cache_hits.saturating_add(1);
-                return Ok(SourceScan {
-                    found: entry.found,
-                    contribution,
-                    requests: collector_domain::RequestRows::default(),
-                    stats,
-                    diagnostic: entry.diagnostic.clone(),
-                    notice: database_drift_notice(&entry.usage_probe),
-                });
-            }
-            stats.cache_corruptions = stats.cache_corruptions.saturating_add(1);
-        }
+        let identity_matches =
+            cache_identity_matches(entry, config) && entry.schema_fingerprint == schema_fingerprint;
         stats.cache_invalidations = stats.cache_invalidations.saturating_add(1);
 
         // C040 防线一: 增量追加以缓存身份全匹配为前置 (窗口长度/时区/今日)。
@@ -320,7 +368,12 @@ pub(crate) fn scan_sqlite_cached<A: SqliteIncrementalAdapter>(
                         probe,
                     ) {
                         Some(cache_entry) => {
-                            match write_json_atomic(&cache_path, &cache_entry, cancellation) {
+                            match store.save_json(
+                                CACHE_SCOPE,
+                                &cache_key,
+                                &cache_entry,
+                                cancellation,
+                            ) {
                                 Ok(()) => {}
                                 Err(SourceScanError::Runtime(error)) => return Err(error.into()),
                                 Err(SourceScanError::Io(_)) => {
@@ -391,7 +444,7 @@ pub(crate) fn scan_sqlite_cached<A: SqliteIncrementalAdapter>(
         contribution: compact,
         usage_probe: result.probe,
     };
-    match write_json_atomic(&cache_path, &entry, cancellation) {
+    match store.save_json(CACHE_SCOPE, &cache_key, &entry, cancellation) {
         Ok(()) => {}
         Err(SourceScanError::Runtime(error)) => return Err(error.into()),
         Err(SourceScanError::Io(_)) => stats.io_errors = stats.io_errors.saturating_add(1),
@@ -414,11 +467,7 @@ fn diagnostic_scan(window: &CollectionWindow, source_id: &str, detail: &str) -> 
     result
 }
 
-fn cache_identity_matches(
-    entry: &SqliteCacheEntry,
-    config: &SqliteCacheConfig,
-    schema_fingerprint: &str,
-) -> bool {
+fn cache_identity_matches(entry: &SqliteCacheEntry, config: &SqliteCacheConfig<'_>) -> bool {
     // C072: 聚合版本必须参与身份 —— 明细格式演进 (如 C070 的 day/hour 模型桶)
     // 只升 AGGREGATION_VERSION 即可让全部旧条目失配回退全量重建, 与 JSONL
     // 缓存 (lib.rs jsonl 条目身份) 同一防线。
@@ -426,7 +475,6 @@ fn cache_identity_matches(
         && entry.source_id == config.source_id
         && entry.parser_version == config.parser_version
         && entry.aggregation_version == AGGREGATION_VERSION
-        && entry.schema_fingerprint == schema_fingerprint
         && entry.window_days == config.window.days
         && entry.timezone == config.window.timezone_name
         && entry.today == config.window.today
@@ -464,7 +512,7 @@ fn merge_cursor(previous: &SqliteCursor, current: &SqliteCursor) -> SqliteCursor
 
 #[allow(clippy::too_many_arguments)]
 fn make_entry(
-    config: &SqliteCacheConfig,
+    config: &SqliteCacheConfig<'_>,
     signature: &SqliteSignature,
     schema_fingerprint: &str,
     cursor: &SqliteCursor,
@@ -509,15 +557,15 @@ fn database_drift_notice(probe: &UsageProbe) -> Option<String> {
     })
 }
 
-fn cache_path(path: &Path, config: &SqliteCacheConfig) -> PathBuf {
+const CACHE_SCOPE: &str = "sqlite";
+
+fn cache_key(path: &Path, config: &SqliteCacheConfig<'_>) -> String {
     let mut hasher = Sha256::new();
     hasher.update(b"bruce-sqlite-cache-v1\0");
     hasher.update(config.source_id.as_bytes());
     hasher.update([0]);
     hasher.update(path.to_string_lossy().as_bytes());
-    config
-        .cache_root
-        .join(format!("sqlite-{:x}.json", hasher.finalize()))
+    format!("{:x}", hasher.finalize())
 }
 
 #[cfg(test)]

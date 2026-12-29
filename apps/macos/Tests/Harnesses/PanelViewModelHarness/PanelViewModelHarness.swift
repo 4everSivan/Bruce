@@ -1841,14 +1841,6 @@ struct PanelViewModelHarness {
         try expect(PanelAgentColor.resolve(agentID: "codebuddy") == .orange, "CodeBuddy 应为显式 orange 色")
         try expect(PanelAgentColor.resolve(agentID: "dsh") == .azure, "DSH 应为显式 azure 色")
         try expect(PanelAgentColor.azure.hex == "#4d6bfe", "DSH 系列色应为 DeepSeek 官方蓝 #4d6bfe")
-        try expect(
-            (0..<4).allSatisfy { !PanelAgentColor.azure.distributionHex(at: $0).isEmpty },
-            "DSH 4 档占比色阶不得缺档"
-        )
-        try expect(
-            PanelAgentColor.azure.distributionHex(at: 0) == "#4d6bfe",
-            "DSH 占比条 0 档应为主色 #4d6bfe"
-        )
         let knownIDs = [
             "kimi-work", "kimi-code-cli", "grok", "codex",
             "claude-code", "pi", "zcode", "opencode", "codebuddy", "dsh",
@@ -1864,15 +1856,6 @@ struct PanelViewModelHarness {
                 "Pi 与 \(id) 不得共用同一色"
             )
         }
-        try expect(
-            PanelAgentColor.coral.distributionHex(at: 0) == PanelAgentColor.coral.hex,
-            "占比条 0 档应为主色"
-        )
-        try expect(
-            PanelAgentColor.coral.distributionHex(at: 1)
-                != PanelAgentColor.coral.distributionHex(at: 0),
-            "占比条相邻档必须可区分"
-        )
     }
 
     // 空 agents / 全缺失全部产生可诊断状态.
@@ -2562,11 +2545,6 @@ struct PanelViewModelHarness {
             )
         }
 
-        // codex 分组判定.
-        try expect(SubscriptionPresentationPolicy.isCodex(app: "codex"), "app=codex 应为 codex")
-        try expect(!SubscriptionPresentationPolicy.isCodex(app: "claude"), "app=claude 不应为 codex")
-        try expect(!SubscriptionPresentationPolicy.isCodex(app: nil), "app=nil 不应为 codex")
-
         // Codex 账号短名: 只剥开头前缀.
         let nameCases: [(String, String)] = [
             ("Codex · work", "work"),
@@ -3179,7 +3157,7 @@ struct PanelViewModelHarness {
 
         // 卡片顺序与拖拽调序持久化
         try expect(model.cardOrder == [.usage, .subscription, .hourly], "默认卡片顺序应为 usage, subscription, hourly")
-        model.moveCard(from: .hourly, to: .usage)
+        model.setCardOrder([.hourly, .usage, .subscription])
         try expect(model.cardOrder == [.hourly, .usage, .subscription], "卡片调序应成功")
         let restoredOrderModel = AppModel(collapsedDefaults: defaults)
         try expect(restoredOrderModel.cardOrder == [.hourly, .usage, .subscription], "重启后应恢复卡片顺序")

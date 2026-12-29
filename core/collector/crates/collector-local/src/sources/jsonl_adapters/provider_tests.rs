@@ -107,12 +107,14 @@ fn cached_file_payload_interns_providers() {
         timing: None,
     });
     payload.observations[0].provider_id = Some("anthropic".to_owned());
-    let wire = serde_json::to_value(&payload).unwrap();
-    assert_eq!(wire["providers"], serde_json::json!(["anthropic"]));
-    assert_eq!(wire["observations"][0]["p"], 0);
-    assert_eq!(wire["observations"][1]["p"], 0);
-    assert!(wire["observations"][0].get("provider_id").is_none());
-    let restored: CachedFilePayload = serde_json::from_value(wire).unwrap();
+    let wire = crate::compact::encode(&payload);
+    let text = String::from_utf8_lossy(&wire);
+    assert_eq!(
+        text.matches("anthropic").count(),
+        1,
+        "供应商名每个条目只写一次"
+    );
+    let restored: CachedFilePayload = crate::compact::decode(&wire).unwrap();
     assert_eq!(restored, payload);
 }
 
@@ -141,13 +143,4 @@ fn compact_usage_stays_copy_and_cache_versions_are_targeted() {
         jsonl_cache_config(cache_root, "grok", &window).parser_version,
         3
     );
-}
-
-#[test]
-fn cached_file_payload_without_providers_keeps_backward_compatible_defaults() {
-    let legacy: CachedFilePayload =
-        serde_json::from_value(serde_json::json!({"observations":[{"t":1,"i":2}]})).unwrap();
-    assert_eq!(legacy.observations.len(), 1);
-    assert_eq!(legacy.observations[0].provider_id, None);
-    assert_eq!(legacy.observations[0].input, 2);
 }

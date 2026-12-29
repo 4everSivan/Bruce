@@ -214,10 +214,6 @@ package struct RequestLogEntryModel: Codable, Identifiable, Equatable, Sendable 
         if let pricingModel, !pricingModel.isEmpty { return pricingModel }
         return "未计价"
     }
-
-    package var totalTokens: UInt64 {
-        input + output + cacheRead + cacheCreation
-    }
 }
 
 package struct RequestLogPageModel: Codable, Equatable, Sendable {

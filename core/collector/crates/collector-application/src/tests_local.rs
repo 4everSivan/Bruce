@@ -897,8 +897,8 @@ fn request_log_rows_are_idempotent_and_keep_aggregate_parity() {
     assert_eq!(first.metrics.request_log_replay_skipped, 0);
     assert_eq!(second.metrics.request_log_replay_skipped, 1);
     assert!(
-        home.join("request-log.sqlite.replay.json").is_file(),
-        "成功落盘后应写入重放标记"
+        !home.join("request-log.sqlite.replay.json").exists(),
+        "版本记在请求日志库内, C317 之前的旁路标记应被清理"
     );
 
     // 价卡指纹变化必须触发重放, 并按新价重算历史行。
@@ -927,13 +927,12 @@ fn request_log_rows_are_idempotent_and_keep_aggregate_parity() {
         "覆盖价必须写入请求日志"
     );
     let fourth = collect_agent_usage_with_dependencies(&repriced, &empty_http()).unwrap();
-    // C273: 失败时附带标记内容与缓存事件计数, 便于 Windows 复现时定位。
-    let marker_body = std::fs::read_to_string(home.join("request-log.sqlite.replay.json"))
-        .unwrap_or_else(|error| format!("<读取失败: {error}>"));
+    // C273: 失败时附带缓存事件计数, 便于 Windows 复现时定位。
     let stats = &fourth.scan_stats;
     assert_eq!(
-        fourth.metrics.request_log_replay_skipped, 1,
-        "同价卡再次跳过; 标记: {marker_body}; scan_stats: appends={} rebuilds={} corrupt={} invalid={} del={} io={}",
+        fourth.metrics.request_log_replay_skipped,
+        1,
+        "同价卡再次跳过; scan_stats: appends={} rebuilds={} corrupt={} invalid={} del={} io={}",
         stats.cache_appends,
         stats.cache_rebuilds,
         stats.cache_corruptions,
@@ -945,58 +944,81 @@ fn request_log_rows_are_idempotent_and_keep_aggregate_parity() {
     std::fs::remove_dir_all(&home).ok();
 }
 
-/// C272: 重放标记读写: 覆盖写让旧指纹失效、损坏标记判不匹配, 且不残留临时文件。
+/// C315: 逐轮只写变化行得到的请求日志, 与同一份数据一次全量写入逐行一致;
+/// 库内被删掉的行由下一次每日校准补回。
 #[test]
-fn replay_marker_round_trip_replaces_atomically_and_ignores_corruption() {
-    let home = history_test_home("request-log-marker");
+fn incremental_request_log_matches_a_full_replay_and_is_calibrated_daily() {
+    use collector_request_log::{RequestLogEntry, RequestLogFilter, RequestLogStore};
+
+    let home = history_test_home("request-log-incremental");
+    let project = home.join("claude").join("project");
+    std::fs::create_dir_all(&project).unwrap();
+    let line = |id: &str, minute: u32, output: u64| {
+        let line = json!({
+            "type": "assistant",
+            "message": {
+                "id": id, "model": "claude-opus-5-5", "stop_reason": "end_turn",
+                "usage": {"input_tokens": 10, "output_tokens": output}
+            },
+            "timestamp": format!("2026-07-28T03:{minute:02}:00Z")
+        });
+        format!("{line}\n")
+    };
+    let write = |name: &str, body: String| std::fs::write(project.join(name), body).unwrap();
+    let request = history_request(&home, &home.join("usage-history.sqlite"));
     let db = home.join("request-log.sqlite");
+    let rows = |db: &std::path::Path| -> Vec<RequestLogEntry> {
+        let filter = RequestLogFilter {
+            start: 0,
+            end: i64::MAX,
+            page_size: 200,
+            ..RequestLogFilter::default()
+        };
+        RequestLogStore::open(db)
+            .unwrap()
+            .query(&filter)
+            .unwrap()
+            .entries
+    };
+    let run = |request: &collector_domain::BridgeRequest| {
+        let metrics = collect_agent_usage_with_dependencies(request, &empty_http())
+            .unwrap()
+            .metrics;
+        (
+            metrics.request_log_rows_written,
+            metrics.request_log_replay_skipped,
+        )
+    };
 
-    assert!(
-        !crate::replay_marker_matches(&db, 11, 22),
-        "标记不存在时必须判不匹配"
-    );
+    let base: String = (0..40).map(|i| line(&format!("m{i}"), i, 5)).collect();
+    write("a.jsonl", base.clone());
+    assert_eq!(run(&request), (40, 0));
+    write("a.jsonl", base.clone() + &line("m40", 40, 7));
+    assert_eq!(run(&request), (1, 0), "追加一条只写一行");
+    write("b.jsonl", line("m3", 3, 50) + &line("m41", 41, 9));
+    assert_eq!(run(&request), (2, 0), "跨文件去重后变化的行与新增行");
+    write("a.jsonl", base + &line("m40", 40, 7) + "not json\n");
+    assert_eq!(run(&request), (0, 1), "来源变化但请求行不变时不写");
 
-    crate::write_replay_marker(&db, 11, 22);
-    assert!(crate::replay_marker_matches(&db, 11, 22));
-    assert!(
-        !crate::replay_marker_matches(&db, 12, 22),
-        "来源签名变化必须失配"
-    );
-    assert!(
-        !crate::replay_marker_matches(&db, 11, 23),
-        "价卡指纹变化必须失配"
-    );
+    let incremental = rows(&db);
+    assert_eq!(incremental.len(), 42);
+    let mut fresh = request.clone();
+    let full_db = home.join("full.sqlite");
+    fresh.context["paths"]["request_log_db"] = json!(full_db);
+    run(&fresh);
+    assert_eq!(rows(&full_db), incremental);
 
-    // 覆盖写: 旧指纹失效, 新指纹生效。
-    crate::write_replay_marker(&db, 33, 44);
-    assert!(!crate::replay_marker_matches(&db, 11, 22));
-    assert!(crate::replay_marker_matches(&db, 33, 44));
-
-    // 损坏标记按不匹配处理; 下一轮重放后会重写。
-    std::fs::write(home.join("request-log.sqlite.replay.json"), "{not-json").unwrap();
-    assert!(!crate::replay_marker_matches(&db, 33, 44));
-    crate::write_replay_marker(&db, 33, 44);
-    assert!(crate::replay_marker_matches(&db, 33, 44));
-
-    // C273: 旧形状签名 (schema_version=1) 的标记必须失效。
-    std::fs::write(
-        home.join("request-log.sqlite.replay.json"),
-        json!({"schema_version": 1, "source_signature": 33, "pricing_fingerprint": 44}).to_string(),
-    )
-    .unwrap();
-    assert!(
-        !crate::replay_marker_matches(&db, 33, 44),
-        "旧 schema 标记必须失效"
-    );
-
-    let leftovers: Vec<String> = std::fs::read_dir(&home)
+    rusqlite::Connection::open(&db)
         .unwrap()
-        .filter_map(|entry| entry.ok())
-        .map(|entry| entry.file_name().to_string_lossy().into_owned())
-        .filter(|name| name.contains(".tmp-"))
-        .collect();
-    assert!(leftovers.is_empty(), "不得残留临时文件: {leftovers:?}");
-
+        .execute("DELETE FROM request_log WHERE rowid % 3 = 0", [])
+        .unwrap();
+    assert_eq!(run(&request), (0, 1), "当天来源不变时不检查库内行");
+    let mut tomorrow = request.clone();
+    tomorrow
+        .context
+        .insert("now".to_owned(), json!("2026-07-29T09:00:00+08:00"));
+    assert_eq!(run(&tomorrow).1, 0);
+    assert_eq!(rows(&db), incremental, "每日校准补回缺失的行");
     std::fs::remove_dir_all(&home).ok();
 }
 
@@ -1140,7 +1162,11 @@ fn request_log_reports_truncation_and_stores_the_matched_price_key() {
     let agent = |rows: Vec<RequestRecord>, truncated: usize| crate::LocalAgentResult {
         found: true,
         contribution: UsageContributionBuilder::new(window.clone()).contribution(),
-        requests: RequestRows { rows, truncated },
+        requests: RequestRows {
+            rows,
+            truncated,
+            ..RequestRows::default()
+        },
         diagnostic: None,
         notice: None,
         history_note: None,
@@ -1296,77 +1322,12 @@ fn create_request_log_v2_database(path: &std::path::Path) {
         .unwrap();
 }
 
-fn empty_source_signature() -> u64 {
-    0xcbf2_9ce4_8422_2325_u64
-}
-
-/// design/17 §4.2.1: v2→v3 迁移必须强制重放, 即使 .replay.json 与为空来源匹配;
-/// 而且迁移当轮空 entries 不得重写标记 (保留原标记内容作为哨兵)。
+/// design/17 §4.2.1: v2→v3 迁移当轮算作重放; 该轮没有给出行的来源不登记版本,
+/// 下一轮仍被要求给出全部行。迁移完成后的空轮按普通跳过判定工作。
 #[test]
-fn request_log_v2_migration_forces_replay_despite_matching_marker() {
-    use collector_domain::{CollectionWindow, PricingTable};
-    use collector_request_log::RequestLogStore;
-    use std::collections::BTreeMap;
-
-    let home = history_test_home("request-log-v2-migration-replay");
-    let history_db = home.join("usage-history.sqlite");
-    let request = history_request(&home, &history_db);
-    let window = CollectionWindow::from_context(&request.context).unwrap();
-    let http = empty_http();
-    let context =
-        crate::RunContext::new(&request, window, &http, crate::RuntimeLimits::default()).unwrap();
-    let db = home.join("request-log.sqlite");
-    create_request_log_v2_database(&db);
-    let fingerprint = crate::request_log_pricing_fingerprint(&PricingTable::default());
-    let marker_path = home.join("request-log.sqlite.replay.json");
-    let marker = json!({
-        "schema_version": 4,
-        "source_signature": empty_source_signature(),
-        "pricing_fingerprint": fingerprint,
-        "sentinel": "migration-guard"
-    });
-    std::fs::write(&marker_path, marker.to_string()).unwrap();
-
-    let agents = BTreeMap::new();
-    let mut diagnostics = Vec::new();
-    crate::persist_request_logs(
-        &context,
-        &agents,
-        &PricingTable::default(),
-        &mut diagnostics,
-    );
-    assert!(diagnostics.is_empty(), "{diagnostics:?}");
-    assert_eq!(
-        context.metrics.snapshot().request_log_replay_skipped,
-        0,
-        "v2→v3 迁移必须跳过跳过判定而强制重放"
-    );
-    let store = RequestLogStore::open(&db).unwrap();
-    assert_eq!(store.schema_version().unwrap(), 3);
-    let marker_after = std::fs::read_to_string(&marker_path).unwrap();
-    assert!(
-        marker_after.contains("migration-guard"),
-        "迁移当轮空 entries 不得提前写新标记: {marker_after}"
-    );
-    let page = store
-        .query(&collector_request_log::RequestLogFilter {
-            start: 0,
-            end: i64::MAX,
-            page_size: 50,
-            ..collector_request_log::RequestLogFilter::default()
-        })
-        .unwrap();
-    assert_eq!(page.total, 1);
-    assert_eq!(page.entries[0].provider_id, None);
-
-    std::fs::remove_dir_all(&home).ok();
-}
-
-/// design/17 §4.2.1: 迁移当轮无请求行时不提前落盘 .replay.json, 下一轮才写;
-/// 迁移完成后的稳态空轮按普通跳过判定工作。
-#[test]
-fn request_log_v2_migration_empty_round_does_not_write_marker() {
-    use collector_domain::{CollectionWindow, PricingTable};
+fn request_log_v2_migration_does_not_record_sources_without_rows() {
+    use collector_domain::{CollectionWindow, PricingTable, RequestRows, UsageContributionBuilder};
+    use collector_local::RequestDemand;
     use collector_request_log::RequestLogStore;
     use std::collections::BTreeMap;
 
@@ -1375,37 +1336,66 @@ fn request_log_v2_migration_empty_round_does_not_write_marker() {
     let request = history_request(&home, &history_db);
     let window = CollectionWindow::from_context(&request.context).unwrap();
     let http = empty_http();
-    let context =
-        crate::RunContext::new(&request, window, &http, crate::RuntimeLimits::default()).unwrap();
+    let context = crate::RunContext::new(
+        &request,
+        window.clone(),
+        &http,
+        crate::RuntimeLimits::default(),
+    )
+    .unwrap();
     let db = home.join("request-log.sqlite");
     create_request_log_v2_database(&db);
-    let marker_path = home.join("request-log.sqlite.replay.json");
-    assert!(!marker_path.exists());
+    let pricing = PricingTable::default();
+    let demand = |agent: &str| {
+        let plan = crate::RequestLogPlan::new(&context, &pricing);
+        match plan.demand(agent) {
+            RequestDemand::Since(revision) => Some(revision.to_owned()),
+            RequestDemand::All => None,
+            RequestDemand::Skip => panic!("{agent} 应参与请求日志"),
+        }
+    };
+    assert_eq!(demand("claude-code"), None);
 
-    let agents = BTreeMap::new();
-    let mut diagnostics = Vec::new();
-    crate::persist_request_logs(
-        &context,
-        &agents,
-        &PricingTable::default(),
-        &mut diagnostics,
-    );
-    assert!(
-        !marker_path.exists(),
-        "迁移当轮空 entries 不得写 .replay.json"
-    );
-    assert_eq!(context.metrics.snapshot().request_log_replay_skipped, 0);
+    let agents = BTreeMap::from([(
+        "claude-code".to_owned(),
+        crate::LocalAgentResult {
+            found: true,
+            contribution: UsageContributionBuilder::new(window.clone()).contribution(),
+            requests: RequestRows {
+                revision: Some("revision-1".to_owned()),
+                ..RequestRows::default()
+            },
+            diagnostic: None,
+            notice: None,
+            history_note: None,
+        },
+    )]);
+    let persist = || {
+        let mut diagnostics = Vec::new();
+        crate::persist_request_logs(&context, &agents, &pricing, &mut diagnostics);
+        assert!(diagnostics.is_empty(), "{diagnostics:?}");
+        context.metrics.snapshot().request_log_replay_skipped
+    };
+    assert_eq!(persist(), 0, "迁移当轮不得计为跳过");
+    assert_eq!(demand("claude-code"), None, "迁移当轮没有行时不得登记版本");
     let store = RequestLogStore::open(&db).unwrap();
     assert_eq!(store.schema_version().unwrap(), 3);
+    let page = store
+        .query(&collector_request_log::RequestLogFilter {
+            start: 0,
+            end: i64::MAX,
+            page_size: 50,
+            ..collector_request_log::RequestLogFilter::default()
+        })
+        .unwrap();
+    assert_eq!(page.total, 1, "迁移保留原有行");
+    assert_eq!(page.entries[0].provider_id, None);
     drop(store);
 
-    crate::persist_request_logs(
-        &context,
-        &agents,
-        &PricingTable::default(),
-        &mut diagnostics,
-    );
-    assert!(marker_path.is_file(), "迁移完成后下一轮正常写重放标记");
+    assert_eq!(persist(), 1);
+    assert_eq!(demand("claude-code").as_deref(), Some("revision-1"));
+    let plan = crate::RequestLogPlan::new(&context, &pricing);
+    assert_eq!(plan.demand("grok"), RequestDemand::Skip);
 
     std::fs::remove_dir_all(&home).ok();
 }
@@ -1543,4 +1533,60 @@ fn request_log_replay_persists_claude_provider_id_end_to_end() {
         );
     }
     std::fs::remove_dir_all(&home).ok();
+}
+
+/// C043 / C314: 一个来源的解析代码 panic 时只降级该来源, 其余来源照常返回。
+/// 依赖发布配置保持 panic = unwind, 故发布构建也应能通过:
+/// `cargo test --release -p collector-application panicking_source`。
+#[test]
+fn panicking_source_only_degrades_itself() {
+    use crate::{LocalSourceJob, RunContext, RuntimeLimits};
+    use collector_domain::CollectionWindow;
+    use collector_local::SourceScan;
+
+    let home = history_test_home("panicking-source");
+    let request = history_request(&home, &home.join("usage-history.sqlite"));
+    let window = CollectionWindow::from_context(&request.context).unwrap();
+    let http = empty_http();
+    let limits = RuntimeLimits {
+        local_workers: 2,
+        ..RuntimeLimits::default()
+    };
+    let context = RunContext::new(&request, window.clone(), &http, limits).unwrap();
+    let healthy = |source_id| LocalSourceJob {
+        source_id,
+        scan: Box::new(|| {
+            let mut scan = SourceScan::empty(&window);
+            scan.found = true;
+            Ok(scan)
+        }),
+    };
+    let jobs = vec![
+        healthy("kimi-work"),
+        LocalSourceJob {
+            source_id: "codex",
+            scan: Box::new(|| panic!("simulated parser failure")),
+        },
+        healthy("grok"),
+        healthy("pi"),
+    ];
+
+    let results = crate::run_local_sources(&context, jobs).unwrap();
+
+    let summary = results
+        .iter()
+        .map(|(scan, metric, warning)| {
+            let code = warning.as_ref().map(|warning| warning.code.as_str());
+            (metric.source_id.as_str(), scan.found, code)
+        })
+        .collect::<Vec<_>>();
+    assert_eq!(
+        summary,
+        [
+            ("kimi-work", true, None),
+            ("codex", false, Some("COLLECTOR_WORKER_PANICKED")),
+            ("grok", true, None),
+            ("pi", true, None),
+        ]
+    );
 }

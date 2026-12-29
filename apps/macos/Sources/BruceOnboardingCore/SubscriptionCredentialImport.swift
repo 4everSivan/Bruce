@@ -40,23 +40,7 @@ public enum SubscriptionImportError: Error, Equatable, CustomStringConvertible {
 extension SubscriptionProviderID {
     /// 设置页展示名.
     public var displayName: String {
-        switch self {
-        case .kimi: return "Kimi"
-        case .deepseek: return "DeepSeek"
-        case .volcengine: return "火山引擎"
-        case .zhipu: return "Z.ai"
-        case .codex: return "Codex"
-        case .claude: return "Claude"
-        case .grok: return "Grok"
-        case .opencodeGo: return "OpenCode"
-        case .stepfun: return "StepFun"
-        case .jev: return "Jev"
-        case .cline: return "Cline"
-        case .grokBot: return "Grok Bot"
-        case .ollama: return "Ollama"
-        case .googleOne: return "Google One AI"
-        case .codebuddy: return "CodeBuddy"
-        }
+        ProviderRegistry.descriptor(for: self).displayName
     }
 
     /// 该 provider 在 Keychain 中占用的全部 account 键.
@@ -362,34 +346,6 @@ public enum GrokPasteParser {
 }
 
 // MARK: - ClaudeCLICredentialImporter
-
-/// 只读导入 Claude CLI 本机凭证 (~/.claude/.credentials.json).
-/// 路径可注入便于测试; 保留原始 expiresAt.
-public struct ClaudeCLICredentialImporter: Sendable {
-    public static let defaultFileURL: @Sendable (URL) -> URL = { home in
-        home.appendingPathComponent(".claude/.credentials.json")
-    }
-
-    public init() {}
-
-    public func importCredentials(
-        fileURL: URL,
-        fileManager: FileManager = .default
-    ) -> Result<String, SubscriptionImportError> {
-        guard fileManager.fileExists(atPath: fileURL.path) else {
-            return .failure(.fileNotFound("Claude CLI 凭证文件"))
-        }
-        do {
-            let data = try Data(contentsOf: fileURL)
-            guard let json = String(data: data, encoding: .utf8) else {
-                return .failure(.unreadable("Claude CLI 凭证文件非 UTF-8"))
-            }
-            return ClaudePasteParser.parse(json)
-        } catch {
-            return .failure(.unreadable("读取 Claude CLI 凭证文件失败"))
-        }
-    }
-}
 
 // MARK: - GrokCLICredentialImporter
 

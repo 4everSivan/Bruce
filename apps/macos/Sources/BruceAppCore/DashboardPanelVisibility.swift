@@ -24,15 +24,6 @@ package struct DashboardPanelVisibilityTransition: Equatable, Sendable {
 package enum DashboardPanelToggleState: Equatable, Sendable {
     case closed
     case open
-
-    package var toggled: Self {
-        switch self {
-        case .closed:
-            .open
-        case .open:
-            .closed
-        }
-    }
 }
 
 /// Decides whether losing application active state means that the dashboard

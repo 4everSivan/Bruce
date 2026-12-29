@@ -2,10 +2,8 @@ import Foundation
 
 // MARK: - StoredCredentialParser
 
-/// 解析 `ProviderAccountStore` 中持久化的 `credentialJSON`, 供「重新验证」复用
-/// 已存凭证. 不同 provider 的凭证形态各异, 本解析器只覆盖可本地重跑的结构化形态:
-/// Kimi / DeepSeek 裸 key 字符串, 火山引擎 `{"accessKey","secretKey"}`,
-/// 智谱 `{"api_key","base_url"}`. Claude / Grok / OpenCode 为 OAuth JSON,
+/// 解析 `ProviderAccountStore` 中持久化的 `credentialJSON`, 供「重新验证」复用已存凭证.
+/// 每家用哪一种形态见 `ProviderRegistry`; Claude / Grok / OpenCode 等 OAuth 形态
 /// 重新验证走对应 Evaluator, 本法返回 nil.
 public enum StoredCredentialParser {
     /// 解析出的结构化凭证形态.
@@ -15,55 +13,53 @@ public enum StoredCredentialParser {
         case zhipu(apiKey: String, baseURL: String)
     }
 
-    /// 按 provider 解析 `credentialJSON`.
-    /// 裸字符串按 kimi/deepseek 处理; 非法 JSON / 缺字段 / OAuth 形态返回 nil.
+    /// 按 provider 解析 `credentialJSON`; 非法 JSON / 缺字段 / OAuth 形态返回 nil.
     public static func parse(
         provider: SubscriptionProviderID,
         credentialJSON: String
     ) -> Parsed? {
-        let trimmed = credentialJSON.trimmingCharacters(in: .whitespacesAndNewlines)
-        switch provider {
-        case .kimi, .deepseek, .cline, .ollama:
-            return trimmed.isEmpty ? nil : .apiKey(trimmed)
-        case .stepfun:
-            // C278: 新凭据为 {"api_key":"..."}; 旧网页登录令牌记录返回 nil 待清理.
-            return StepFunCredential.apiKey(from: trimmed).map { .apiKey($0) }
-        case .jev:
-            if let dict = jsonObject(from: trimmed),
-               let key = (dict["apiKey"] as? String) ?? (dict["api_key"] as? String) {
-                let trimmedKey = key.trimmingCharacters(in: .whitespacesAndNewlines)
-                return trimmedKey.isEmpty ? nil : .apiKey(trimmedKey)
-            }
-            return trimmed.isEmpty ? nil : .apiKey(trimmed)
-        case .volcengine:
-            guard let dict = jsonObject(from: trimmed),
-                  let ak = dict["accessKey"] as? String,
-                  let sk = dict["secretKey"] as? String,
-                  !ak.isEmpty, !sk.isEmpty else {
-                return nil
-            }
-            return .akSk(accessKey: ak, secretKey: sk)
-        case .zhipu:
-            guard let dict = jsonObject(from: trimmed),
-                  let key = dict["api_key"] as? String,
-                  let base = dict["base_url"] as? String,
-                  !key.isEmpty, !base.isEmpty else {
-                return nil
-            }
-            return .zhipu(apiKey: key, baseURL: base)
-        case .claude, .grok, .opencodeGo, .codex, .grokBot, .googleOne, .codebuddy:
-            // OAuth / token manager 形态与 Grok Bot / Google One AI: 重新验证由对应入口承担, 此处不解析.
-            return nil
-        }
+        ProviderRegistry.descriptor(for: provider).credential.parse(credentialJSON)
     }
 
-    /// 解析 JSON 字符串为字典; 非对象或解析失败返回 nil.
-    private static func jsonObject(from json: String) -> [String: Any]? {
-        guard let data = json.data(using: .utf8),
-              let object = try? JSONSerialization.jsonObject(with: data),
-              let dict = object as? [String: Any] else {
+    /// 整段文本就是 API Key.
+    @Sendable static func plainKey(_ raw: String) -> Parsed? {
+        let key = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        return key.isEmpty ? nil : .apiKey(key)
+    }
+
+    /// Jev: `{"apiKey","balance"}`, 或 API Key 原文.
+    @Sendable static func jevKey(_ raw: String) -> Parsed? {
+        plainKey(CredentialJSON.object(from: raw).flatMap(CredentialJSON.apiKey) ?? raw)
+    }
+
+    /// 火山引擎: `{"accessKey","secretKey"}`.
+    @Sendable static func volcengineKeys(_ raw: String) -> Parsed? {
+        guard let object = CredentialJSON.object(from: raw),
+              let accessKey = object["accessKey"] as? String,
+              let secretKey = object["secretKey"] as? String,
+              !accessKey.isEmpty, !secretKey.isEmpty else {
             return nil
         }
-        return dict
+        return .akSk(accessKey: accessKey, secretKey: secretKey)
+    }
+
+    /// 智谱: `{"api_key","base_url"}`.
+    @Sendable static func zhipuKey(_ raw: String) -> Parsed? {
+        guard let object = CredentialJSON.object(from: raw),
+              let key = object["api_key"] as? String,
+              let baseURL = object["base_url"] as? String,
+              !key.isEmpty, !baseURL.isEmpty else {
+            return nil
+        }
+        return .zhipu(apiKey: key, baseURL: baseURL)
+    }
+
+    /// Grok auth.json 中的 key (用于生成 accountID).
+    /// C255: 字典遍历顺序不稳定, 按 scope 排序保证同一 JSON 总生成同一 accountID.
+    package static func grokKey(from json: String) -> String? {
+        let object = CredentialJSON.object(from: json) ?? [:]
+        return object.keys.sorted().lazy
+            .compactMap { (object[$0] as? [String: Any])?["key"] as? String }
+            .first { !$0.isEmpty }
     }
 }

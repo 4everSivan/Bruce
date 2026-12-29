@@ -7,22 +7,22 @@
 //! 窗口天数 —— 每次运行再按当前窗口聚合。旧实现把按窗口天序号压缩的贡献写进条目并以
 //! `today` 为身份, 每天首轮刷新与改动窗口长度都会让全部条目失效、整树重新解析。
 //!
-//! C176: 扫描逐文件把载荷并入适配器的聚合器, 不再同时持有全部文件的观测; 条目载荷改为
-//! 紧凑形状 (文件级 project、按文件去重的模型表、128 位去重键、缩写字段名)。
+//! C176: 扫描逐文件把载荷并入适配器的聚合器, 不再同时持有全部文件的观测。
+//!
+//! C317: 条目存入统一存储 (`scan_store`)。先遍历目录得到全部文件身份; 与上一轮完全一致时直接
+//! 取回聚合结果, 否则只重新解析变化的文件, 其余读回观测值后重新聚合。
 
 use super::sources::{SourceScan, SourceScanError};
 use super::{
     read_bounded_line, trim_line_end, ScanStats, MAX_DIRECTORY_SCAN_DEPTH, MAX_JSONL_RECORD_BYTES,
     READ_BUFFER_BYTES,
 };
-use crate::cache_util::{
-    ends_with_newline, file_identity, fingerprint_range, load_json_cache, write_json_atomic,
-    CacheLoad,
-};
+use crate::cache_util::{ends_with_newline, file_identity, fingerprint_range};
+use crate::compact::{decode, encode, Compact, Reader, Writer};
+use crate::scan_store::{ScanCache, ScanStore, SnapshotInputs, StoredFile};
 use collector_domain::{CollectionWindow, RequestTiming, UsageContribution};
 use collector_runtime::CancellationToken;
-use serde::de::Error as _;
-use serde::{Deserialize, Deserializer, Serialize, Serializer};
+use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::collections::HashMap;
 use std::fs::{self, File};
@@ -30,13 +30,13 @@ use std::io::{self, BufReader, Seek, SeekFrom};
 use std::path::{Path, PathBuf};
 use std::time::UNIX_EPOCH;
 
-/// v2 (C116): 条目去掉按窗口压缩的贡献与窗口身份, 只存观测值。
-/// v3 (C176): 紧凑载荷 (见 `CachedFilePayload`); 旧版本条目仍可解析, 按版本不匹配重建一次,
-/// 不计为损坏。
-const JSONL_CACHE_SCHEMA_VERSION: u32 = 3;
+/// 观测载荷与续读位置的格式版本; 变化时全部条目按版本不匹配重建一次, 不计为损坏。
+/// v2 (C116): 只存与窗口无关的观测值; v3 (C176): 紧凑载荷; v4 (C317): 统一存储的二进制载荷。
+const JSONL_CACHE_SCHEMA_VERSION: u32 = 4;
 const FINGERPRINT_SEGMENT_BYTES: u64 = 64 * 1024;
 
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+/// 来源文件的物理身份; JSONL / Codex / dsh / Antigravity 共用。
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct JsonlFileSignature {
     pub(crate) device: u64,
     pub(crate) inode: u64,
@@ -45,7 +45,7 @@ pub(crate) struct JsonlFileSignature {
 }
 
 impl JsonlFileSignature {
-    fn from_metadata(metadata: &fs::Metadata) -> Self {
+    pub(crate) fn from_metadata(metadata: &fs::Metadata) -> Self {
         let modified_ns = metadata
             .modified()
             .ok()
@@ -62,36 +62,46 @@ impl JsonlFileSignature {
     }
 }
 
-/// 一条与窗口无关的用量观测 (C116)。缺省值不落盘以控制条目体积。
-/// C176 起只剩 Codex 按文件缓存使用 (其格式不随 JSONL 层变化); JSONL 层见 `JsonlObservation`。
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
-pub(crate) struct CachedUsageObservation {
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub(crate) dedupe_key: Option<String>,
-    pub(crate) timestamp_millis: i64,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub(crate) model: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub(crate) provider_id: Option<String>,
-    #[serde(default, skip_serializing_if = "is_zero")]
-    pub(crate) input: u64,
-    #[serde(default, skip_serializing_if = "is_zero")]
-    pub(crate) output: u64,
-    #[serde(default, skip_serializing_if = "is_zero")]
-    pub(crate) cache_read: u64,
-    #[serde(default, skip_serializing_if = "is_zero")]
-    pub(crate) cache_creation: u64,
-    /// cache_creation 中按 1 小时 TTL 写入的部分 (C107)。
-    #[serde(default, skip_serializing_if = "is_zero")]
-    pub(crate) cache_creation_1h: u64,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub(crate) project: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub(crate) timing: Option<RequestTiming>,
+impl JsonlFileSignature {
+    pub(crate) fn describe(&self, inputs: &mut SnapshotInputs) {
+        for value in [self.device, self.inode, self.size, self.modified_ns] {
+            inputs.number(value);
+        }
+    }
 }
 
-fn is_zero(value: &u64) -> bool {
-    *value == 0
+impl Compact for JsonlFileSignature {
+    fn write(&self, out: &mut Writer) {
+        for value in [self.device, self.inode, self.size, self.modified_ns] {
+            out.number(value);
+        }
+    }
+
+    fn read(input: &mut Reader<'_>) -> Option<Self> {
+        Some(Self {
+            device: input.number()?,
+            inode: input.number()?,
+            size: input.number()?,
+            modified_ns: input.number()?,
+        })
+    }
+}
+
+/// Codex 的一条与窗口无关的用量观测 (C117); JSONL 层见 `JsonlObservation`。
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) struct CachedUsageObservation {
+    pub(crate) dedupe_key: Option<String>,
+    pub(crate) timestamp_millis: i64,
+    pub(crate) model: Option<String>,
+    pub(crate) provider_id: Option<String>,
+    pub(crate) input: u64,
+    pub(crate) output: u64,
+    pub(crate) cache_read: u64,
+    pub(crate) cache_creation: u64,
+    /// cache_creation 中按 1 小时 TTL 写入的部分 (C107)。
+    pub(crate) cache_creation_1h: u64,
+    pub(crate) project: Option<String>,
+    pub(crate) timing: Option<RequestTiming>,
 }
 
 impl CachedUsageObservation {
@@ -202,10 +212,6 @@ impl UsageProbe {
     pub(crate) fn drifted(&self, threshold: u32) -> bool {
         self.zero_streak >= threshold
     }
-
-    fn is_empty(&self) -> bool {
-        *self == Self::default()
-    }
 }
 
 /// C195: 疑似用量行超过单行上限被跳过的说明 (文案引用常量, C050)。
@@ -233,9 +239,7 @@ pub(crate) fn file_drift_notice(files: u64) -> String {
     )
 }
 
-/// 一个 JSONL 文件的观测载荷。落盘形状 (v3) 由下方手写 serde 决定:
-/// `{"project", "models": [..], "observations": [{"k","t","m","i","o","r","w","h"}], "u": {"c","z"}}`,
-/// 其中 `m` 是 `models` 下标, `k` 是 32 位十六进制去重键, `u` 是 C193 口径哨兵, 零值与缺省不落盘。
+/// 一个 JSONL 文件的观测载荷; 存储形状见下方 `Compact` 实现 (C317)。
 #[derive(Debug, Clone, PartialEq, Default)]
 pub(crate) struct CachedFilePayload {
     pub(crate) project: Option<String>,
@@ -246,216 +250,115 @@ pub(crate) struct CachedFilePayload {
     pub(crate) adapter_state: Option<serde_json::Value>,
 }
 
-#[derive(Serialize)]
-struct PayloadWireOut<'a> {
-    #[serde(skip_serializing_if = "Option::is_none")]
-    project: Option<&'a str>,
-    #[serde(skip_serializing_if = "Vec::is_empty")]
-    models: Vec<&'a str>,
-    #[serde(skip_serializing_if = "Vec::is_empty")]
-    providers: Vec<&'a str>,
-    observations: Vec<ObservationWireOut>,
-    #[serde(rename = "u", skip_serializing_if = "UsageProbe::is_empty")]
-    probe: UsageProbe,
-    #[serde(rename = "s", skip_serializing_if = "Option::is_none")]
-    adapter_state: Option<&'a serde_json::Value>,
-}
+impl Compact for UsageProbe {
+    fn write(&self, out: &mut Writer) {
+        self.candidates.write(out);
+        self.zero_streak.write(out);
+        self.truncated_usage.write(out);
+    }
 
-#[derive(Serialize, Deserialize, Clone, Copy)]
-struct TimingWire {
-    latency_ms: i64,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    first_token_ms: Option<i64>,
-    source: collector_domain::TimingSource,
-}
-
-impl From<RequestTiming> for TimingWire {
-    fn from(value: RequestTiming) -> Self {
-        Self {
-            latency_ms: value.latency_ms,
-            first_token_ms: value.first_token_ms,
-            source: value.source,
-        }
+    fn read(input: &mut Reader<'_>) -> Option<Self> {
+        Some(Self {
+            candidates: u32::read(input)?,
+            zero_streak: u32::read(input)?,
+            truncated_usage: u32::read(input)?,
+        })
     }
 }
 
-impl From<TimingWire> for RequestTiming {
-    fn from(value: TimingWire) -> Self {
-        Self {
-            latency_ms: value.latency_ms,
-            first_token_ms: value.first_token_ms,
-            source: value.source,
+impl Compact for JsonlObservation {
+    fn write(&self, out: &mut Writer) {
+        out.option(self.dedupe_key, Writer::fixed);
+        self.timestamp_millis.write(out);
+        out.option(self.model.as_deref(), Writer::name);
+        out.option(self.provider_id.as_deref(), Writer::name);
+        for value in [
+            self.input,
+            self.output,
+            self.cache_read,
+            self.cache_creation,
+            self.cache_creation_1h,
+        ] {
+            out.number(value);
         }
+        out.option(self.timing, |out, value| value.write(out));
+    }
+
+    fn read(input: &mut Reader<'_>) -> Option<Self> {
+        Some(Self {
+            dedupe_key: input.option(Reader::fixed)?,
+            timestamp_millis: i64::read(input)?,
+            model: input.option(Reader::name)?,
+            provider_id: input.option(Reader::name)?,
+            input: input.number()?,
+            output: input.number()?,
+            cache_read: input.number()?,
+            cache_creation: input.number()?,
+            cache_creation_1h: input.number()?,
+            timing: input.option(RequestTiming::read)?,
+        })
     }
 }
 
-#[derive(Serialize)]
-struct ObservationWireOut {
-    #[serde(rename = "k", skip_serializing_if = "Option::is_none")]
-    dedupe_key: Option<String>,
-    #[serde(rename = "t")]
-    timestamp_millis: i64,
-    #[serde(rename = "m", skip_serializing_if = "Option::is_none")]
-    model: Option<u32>,
-    #[serde(rename = "p", skip_serializing_if = "Option::is_none")]
-    provider: Option<u32>,
-    #[serde(rename = "i", skip_serializing_if = "is_zero")]
-    input: u64,
-    #[serde(rename = "o", skip_serializing_if = "is_zero")]
-    output: u64,
-    #[serde(rename = "r", skip_serializing_if = "is_zero")]
-    cache_read: u64,
-    #[serde(rename = "w", skip_serializing_if = "is_zero")]
-    cache_creation: u64,
-    #[serde(rename = "h", skip_serializing_if = "is_zero")]
-    cache_creation_1h: u64,
-    #[serde(rename = "q", skip_serializing_if = "Option::is_none")]
-    timing: Option<TimingWire>,
-}
+impl Compact for CachedFilePayload {
+    fn write(&self, out: &mut Writer) {
+        out.option(self.project.as_deref(), Writer::name);
+        out.list(&self.observations);
+        self.probe.write(out);
+        out.option(self.adapter_state.as_ref(), |out, state| {
+            out.text(&state.to_string());
+        });
+    }
 
-/// 读取侧全部字段可缺省、未知字段忽略: 旧版本条目 (字段名不同) 也能解析出来,
-/// 再由条目身份按版本不匹配判失效 —— 版本升级不计为损坏。
-#[derive(Deserialize)]
-struct PayloadWireIn {
-    #[serde(default)]
-    project: Option<String>,
-    #[serde(default)]
-    models: Vec<String>,
-    #[serde(default)]
-    providers: Vec<String>,
-    #[serde(default)]
-    observations: Vec<ObservationWireIn>,
-    #[serde(rename = "u", default)]
-    probe: UsageProbe,
-    #[serde(rename = "s", default)]
-    adapter_state: Option<serde_json::Value>,
-}
-
-#[derive(Deserialize)]
-struct ObservationWireIn {
-    #[serde(rename = "k", default)]
-    dedupe_key: Option<String>,
-    #[serde(rename = "t", default)]
-    timestamp_millis: i64,
-    #[serde(rename = "m", default)]
-    model: Option<u32>,
-    #[serde(rename = "p", default)]
-    provider: Option<u32>,
-    #[serde(rename = "i", default)]
-    input: u64,
-    #[serde(rename = "o", default)]
-    output: u64,
-    #[serde(rename = "r", default)]
-    cache_read: u64,
-    #[serde(rename = "w", default)]
-    cache_creation: u64,
-    #[serde(rename = "h", default)]
-    cache_creation_1h: u64,
-    #[serde(rename = "q", default)]
-    timing: Option<TimingWire>,
-}
-
-impl Serialize for CachedFilePayload {
-    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
-        let mut models = Vec::<&str>::new();
-        let mut model_index = HashMap::<&str, u32>::new();
-        let mut providers = Vec::<&str>::new();
-        let mut provider_index = HashMap::<&str, u32>::new();
-        let mut observations = Vec::with_capacity(self.observations.len());
-        for observation in &self.observations {
-            let model = observation.model.as_deref().map(|model| {
-                *model_index.entry(model).or_insert_with(|| {
-                    models.push(model);
-                    (models.len() - 1) as u32
-                })
-            });
-            let provider = observation.provider_id.as_deref().map(|provider| {
-                *provider_index.entry(provider).or_insert_with(|| {
-                    providers.push(provider);
-                    (providers.len() - 1) as u32
-                })
-            });
-            observations.push(ObservationWireOut {
-                dedupe_key: observation.dedupe_key.map(|key| format!("{key:032x}")),
-                timestamp_millis: observation.timestamp_millis,
-                model,
-                provider,
-                input: observation.input,
-                output: observation.output,
-                cache_read: observation.cache_read,
-                cache_creation: observation.cache_creation,
-                cache_creation_1h: observation.cache_creation_1h,
-                timing: observation.timing.map(TimingWire::from),
-            });
-        }
-        PayloadWireOut {
-            project: self.project.as_deref(),
-            models,
-            providers,
-            observations,
-            probe: self.probe,
-            adapter_state: self.adapter_state.as_ref(),
-        }
-        .serialize(serializer)
+    fn read(input: &mut Reader<'_>) -> Option<Self> {
+        Some(Self {
+            project: input.option(Reader::name)?,
+            observations: input.list()?,
+            probe: UsageProbe::read(input)?,
+            adapter_state: input.option(|input| serde_json::from_str(&input.text()?).ok())?,
+        })
     }
 }
 
-impl<'de> Deserialize<'de> for CachedFilePayload {
-    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
-        let wire = PayloadWireIn::deserialize(deserializer)?;
-        let mut observations = Vec::with_capacity(wire.observations.len());
-        for observation in wire.observations {
-            let dedupe_key = match observation.dedupe_key {
-                Some(raw) if raw.len() == 32 => Some(
-                    u128::from_str_radix(&raw, 16)
-                        .map_err(|_| D::Error::custom("invalid jsonl dedupe key"))?,
-                ),
-                Some(_) => return Err(D::Error::custom("invalid jsonl dedupe key")),
-                None => None,
-            };
-            let model = match observation.model {
-                Some(index) => Some(
-                    wire.models
-                        .get(index as usize)
-                        .cloned()
-                        .ok_or_else(|| D::Error::custom("jsonl model index out of range"))?,
-                ),
-                None => None,
-            };
-            let provider_id = match observation.provider {
-                Some(index) => Some(
-                    wire.providers
-                        .get(index as usize)
-                        .cloned()
-                        .ok_or_else(|| D::Error::custom("jsonl provider index out of range"))?,
-                ),
-                None => None,
-            };
-            observations.push(JsonlObservation {
-                dedupe_key,
-                timestamp_millis: observation.timestamp_millis,
-                model,
-                provider_id,
-                input: observation.input,
-                output: observation.output,
-                cache_read: observation.cache_read,
-                cache_creation: observation.cache_creation,
-                cache_creation_1h: observation.cache_creation_1h,
-                timing: observation.timing.map(RequestTiming::from),
-            });
+impl Compact for CachedUsageObservation {
+    fn write(&self, out: &mut Writer) {
+        out.option(self.dedupe_key.as_deref(), Writer::text);
+        self.timestamp_millis.write(out);
+        out.option(self.model.as_deref(), Writer::name);
+        out.option(self.provider_id.as_deref(), Writer::name);
+        for value in [
+            self.input,
+            self.output,
+            self.cache_read,
+            self.cache_creation,
+            self.cache_creation_1h,
+        ] {
+            out.number(value);
         }
-        Ok(Self {
-            project: wire.project,
-            observations,
-            probe: wire.probe,
-            adapter_state: wire.adapter_state,
+        out.option(self.project.as_deref(), Writer::name);
+        out.option(self.timing, |out, value| value.write(out));
+    }
+
+    fn read(input: &mut Reader<'_>) -> Option<Self> {
+        Some(Self {
+            dedupe_key: input.option(Reader::text)?,
+            timestamp_millis: i64::read(input)?,
+            model: input.option(Reader::name)?,
+            provider_id: input.option(Reader::name)?,
+            input: input.number()?,
+            output: input.number()?,
+            cache_read: input.number()?,
+            cache_creation: input.number()?,
+            cache_creation_1h: input.number()?,
+            project: input.option(Reader::name)?,
+            timing: input.option(RequestTiming::read)?,
         })
     }
 }
 
 #[derive(Debug, Clone)]
-pub(crate) struct JsonlCacheConfig {
-    pub(crate) cache_root: PathBuf,
+pub(crate) struct JsonlCacheConfig<'a> {
+    pub(crate) cache: ScanCache<'a>,
     pub(crate) source_id: String,
     pub(crate) parser_version: u32,
     pub(crate) aggregation_version: u32,
@@ -519,36 +422,53 @@ pub(crate) trait JsonlCacheAdapter {
     fn aggregator(&self, window: &CollectionWindow) -> Self::Aggregator;
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
-struct JsonlCacheEntry {
-    schema_version: u32,
-    source_id: String,
-    source_path_digest: String,
-    parser_version: u32,
-    aggregation_version: u32,
-    /// 解析无时区时间戳所用的时区 (C116: 仅此项与窗口相关; 天数 / today 不进身份)。
-    #[serde(default)]
-    timezone: String,
+/// 文件身份与续读位置; 与载荷分列存放, 判断命中时不读载荷。
+#[derive(Debug, Clone, PartialEq)]
+struct JsonlStamp {
     file: JsonlFileSignature,
     safe_offset: u64,
     head_length: u64,
     prefix_tail_length: u64,
     head_fingerprint: String,
     prefix_tail_fingerprint: String,
-    payload: CachedFilePayload,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
-struct JsonlCacheManifest {
-    schema_version: u32,
-    source_id: String,
-    source_root_digest: String,
-    source_path_digests: std::collections::BTreeSet<String>,
+impl Compact for JsonlStamp {
+    fn write(&self, out: &mut Writer) {
+        self.file.write(out);
+        out.number(self.safe_offset);
+        out.number(self.head_length);
+        out.number(self.prefix_tail_length);
+        out.text(&self.head_fingerprint);
+        out.text(&self.prefix_tail_fingerprint);
+    }
+
+    fn read(input: &mut Reader<'_>) -> Option<Self> {
+        let stamp = Self {
+            file: JsonlFileSignature::read(input)?,
+            safe_offset: input.number()?,
+            head_length: input.number()?,
+            prefix_tail_length: input.number()?,
+            head_fingerprint: input.text()?,
+            prefix_tail_fingerprint: input.text()?,
+        };
+        (stamp.safe_offset <= stamp.file.size
+            && stamp.head_length <= stamp.file.size
+            && stamp.prefix_tail_length <= stamp.file.size)
+            .then_some(stamp)
+    }
+}
+
+/// 目录遍历得到的一个会话文件。
+struct DiscoveredFile {
+    path: PathBuf,
+    modified: f64,
+    file: JsonlFileSignature,
 }
 
 pub(crate) fn scan_cached_jsonl_tree<A: JsonlCacheAdapter>(
     root: &Path,
-    config: &JsonlCacheConfig,
+    config: &JsonlCacheConfig<'_>,
     adapter: &A,
     cancellation: &CancellationToken,
 ) -> Result<SourceScan, SourceScanError> {
@@ -568,7 +488,7 @@ pub(crate) fn scan_cached_jsonl_tree<A: JsonlCacheAdapter>(
 #[cfg(test)]
 pub(crate) fn scan_cached_jsonl_tree_with_hook<A: JsonlCacheAdapter>(
     root: &Path,
-    config: &JsonlCacheConfig,
+    config: &JsonlCacheConfig<'_>,
     adapter: &A,
     cancellation: &CancellationToken,
     before_file: &mut dyn FnMut(&Path),
@@ -588,7 +508,7 @@ pub(crate) fn scan_cached_jsonl_tree_with_hook<A: JsonlCacheAdapter>(
 #[cfg(test)]
 pub(crate) fn scan_cached_jsonl_tree_with_stat_hook<A: JsonlCacheAdapter>(
     root: &Path,
-    config: &JsonlCacheConfig,
+    config: &JsonlCacheConfig<'_>,
     adapter: &A,
     cancellation: &CancellationToken,
     after_stat: &mut dyn FnMut(&Path),
@@ -606,7 +526,7 @@ pub(crate) fn scan_cached_jsonl_tree_with_stat_hook<A: JsonlCacheAdapter>(
 
 fn scan_cached_jsonl_tree_impl<A: JsonlCacheAdapter>(
     root: &Path,
-    config: &JsonlCacheConfig,
+    config: &JsonlCacheConfig<'_>,
     adapter: &A,
     cancellation: &CancellationToken,
     #[cfg(test)] before_file: Option<FileHook<'_>>,
@@ -631,39 +551,93 @@ fn scan_cached_jsonl_tree_impl<A: JsonlCacheAdapter>(
         .into());
     }
 
+    let scope = format!(
+        "{}:{}",
+        config.source_id,
+        digest_with_source(&config.source_id, root)
+    );
+    let mut stats = ScanStats::default();
+    let mut files = Vec::new();
+    let mut visited_dirs = std::collections::BTreeSet::new();
+    discover_tree(
+        root,
+        config.window.cutoff_ts,
+        cancellation,
+        &mut files,
+        &mut stats,
+        &mut visited_dirs,
+        0,
+    )?;
+    cancellation.check()?;
+    let identity = config.identity();
+    let mut inputs = SnapshotInputs::new(&scope, &identity, &config.window);
+    for file in &files {
+        inputs.path(&file.path);
+        file.file.describe(&mut inputs);
+    }
+    let snapshot = inputs.finish();
+    let mut store = ScanStore::open(config.cache.root, &mut stats);
+    if stats.io_errors == 0 {
+        if let Some(scan) =
+            store.reuse_snapshot(&snapshot, config.cache.requests, &stats, files.len() as u64)
+        {
+            return Ok(scan);
+        }
+    }
+
+    let index = store.index(&scope);
     let mut state = TreeState {
         config,
         adapter,
         cancellation,
-        stats: ScanStats::default(),
+        scope,
+        identity,
+        store,
+        index,
+        stats,
         drifted_files: 0,
         truncated_usage: 0,
         unreadable_files: 0,
-        seen: std::collections::BTreeSet::new(),
-        manifest_dirty: true,
-        visited_dirs: std::collections::BTreeSet::new(),
+        raced: false,
         #[cfg(test)]
         before_file,
         #[cfg(test)]
         after_stat,
     };
     let mut aggregator = adapter.aggregator(&config.window);
-    visit_tree(root, &mut state, &mut aggregator, 0)?;
-    cancellation.check()?;
-    reconcile_deleted_cache(root, &mut state)?;
+    for file in &files {
+        cancellation.check()?;
+        #[cfg(test)]
+        if let Some(hook) = state.before_file.as_deref_mut() {
+            hook(&file.path);
+        }
+        if let Some(payload) = process_file(file, &mut state)? {
+            if payload.probe.drifted(FILE_DRIFT_STREAK) {
+                state.drifted_files = state.drifted_files.saturating_add(1);
+            }
+            state.truncated_usage = state
+                .truncated_usage
+                .saturating_add(u64::from(payload.probe.truncated_usage));
+            aggregator.absorb(&payload);
+        }
+        state
+            .store
+            .flush_if_large(cancellation)
+            .or_else(|error| record_cache_write_error(error, &mut state.stats))?;
+    }
+    // 已删除 / 移出窗口的文件: 索引里剩下的就是本轮没有遇到的。
+    for key in state.index.keys() {
+        state.store.remove(&state.scope, key);
+        state.stats.cache_deletions = state.stats.cache_deletions.saturating_add(1);
+    }
     cancellation.check()?;
     let (contribution, requests, adapter_found, diagnostic) = aggregator.finish()?;
     cancellation.check()?;
-    if let Err(error) = write_manifest(root, &state) {
-        record_cache_write_error(error, &mut state.stats)?;
-    }
-    cancellation.check()?;
-    let found = state.stats.files_scanned > 0 || adapter_found;
-    Ok(SourceScan {
-        found,
+    let mut scan = SourceScan {
+        found: state.stats.files_scanned > 0 || adapter_found,
         contribution,
         requests,
-        stats: state.stats,
+        stats: ScanStats::default(),
         diagnostic,
         // C193 / C195: 口径哨兵与超长疑似用量行走信息级通道 (C198), 不把 agent 置 error。
         notice: join_notices(
@@ -677,13 +651,25 @@ fn scan_cached_jsonl_tree_impl<A: JsonlCacheAdapter>(
             .flatten()
             .collect(),
         ),
-    })
+    };
+    // 本轮有文件读不到或正在被写入时不留结果: 同样的文件身份下一轮应当重试。
+    if state.stats.io_errors == 0 && !state.raced {
+        state.store.save_snapshot(&snapshot, &mut scan);
+    }
+    state.store.finish(cancellation, &mut state.stats)?;
+    scan.stats = state.stats;
+    Ok(scan)
 }
 
 struct TreeState<'a, A> {
-    config: &'a JsonlCacheConfig,
+    config: &'a JsonlCacheConfig<'a>,
     adapter: &'a A,
     cancellation: &'a CancellationToken,
+    scope: String,
+    identity: String,
+    store: ScanStore,
+    /// 上一轮的文件索引; 处理到的文件逐个取出, 剩余即已删除。
+    index: HashMap<String, StoredFile>,
     stats: ScanStats,
     /// C193: 末尾连续取不到用量的会话文件数。
     drifted_files: u64,
@@ -691,11 +677,8 @@ struct TreeState<'a, A> {
     truncated_usage: u64,
     /// C201: 本轮读取 / 解析失败的会话文件数。
     unreadable_files: u64,
-    seen: std::collections::BTreeSet<String>,
-    /// C260: 上一轮 manifest 与本次集合一致时跳过落盘 (每轮重写只会抖动目录 mtime)。
-    manifest_dirty: bool,
-    /// C045: 已访问目录 canonical 路径集合, 与 `walk_jsonl_tree` 同款环防护。
-    visited_dirs: std::collections::BTreeSet<PathBuf>,
+    /// C253: 有文件在本轮遍历之后又发生变化。
+    raced: bool,
     #[cfg(test)]
     before_file: Option<FileHook<'a>>,
     /// C253: 每个文件 stat 之后、解析之前回调 (模拟活跃 CLI 在 stat 与解析之间追加)。
@@ -712,13 +695,16 @@ type FileHook<'a> = Box<dyn FnMut(&Path) + 'a>;
 /// C045: 深度上限与已访问集合是硬性护栏 —— 会话目录可能包含 symlink 环
 /// (如 a -> b -> a), 无防护时递归不会终止 (栈溢出/路径无限增长)。
 /// 与 `sources.rs::walk_jsonl_tree` 使用同一套判定语义 (深度上限 + canonical 去重)。
-fn visit_tree<A: JsonlCacheAdapter>(
+fn discover_tree(
     root: &Path,
-    state: &mut TreeState<'_, A>,
-    aggregator: &mut A::Aggregator,
+    cutoff_ts: f64,
+    cancellation: &CancellationToken,
+    files: &mut Vec<DiscoveredFile>,
+    stats: &mut ScanStats,
+    visited_dirs: &mut std::collections::BTreeSet<PathBuf>,
     depth: usize,
 ) -> Result<(), SourceScanError> {
-    state.cancellation.check()?;
+    cancellation.check()?;
     if depth > MAX_DIRECTORY_SCAN_DEPTH {
         return Ok(());
     }
@@ -726,26 +712,34 @@ fn visit_tree<A: JsonlCacheAdapter>(
         Ok(entries) => entries,
         Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(()),
         Err(error) if error.kind() == io::ErrorKind::PermissionDenied => {
-            state.stats.io_errors = state.stats.io_errors.saturating_add(1);
+            stats.io_errors = stats.io_errors.saturating_add(1);
             return Ok(());
         }
         Err(error) => return Err(error.into()),
     };
     for entry in entries {
-        state.cancellation.check()?;
+        cancellation.check()?;
         let Ok(entry) = entry else {
-            state.stats.io_errors = state.stats.io_errors.saturating_add(1);
+            stats.io_errors = stats.io_errors.saturating_add(1);
             continue;
         };
         let path = entry.path();
         let Ok(metadata) = entry.metadata() else {
-            state.stats.io_errors = state.stats.io_errors.saturating_add(1);
+            stats.io_errors = stats.io_errors.saturating_add(1);
             continue;
         };
         if metadata.is_dir() {
             let canonical = fs::canonicalize(&path).unwrap_or_else(|_| path.clone());
-            if state.visited_dirs.insert(canonical) {
-                visit_tree(&path, state, aggregator, depth + 1)?;
+            if visited_dirs.insert(canonical) {
+                discover_tree(
+                    &path,
+                    cutoff_ts,
+                    cancellation,
+                    files,
+                    stats,
+                    visited_dirs,
+                    depth + 1,
+                )?;
             }
             continue;
         }
@@ -753,47 +747,39 @@ fn visit_tree<A: JsonlCacheAdapter>(
         {
             continue;
         }
-        state.stats.files_visited = state.stats.files_visited.saturating_add(1);
+        stats.files_visited = stats.files_visited.saturating_add(1);
         let modified = metadata
             .modified()
             .ok()
             .and_then(|value| value.duration_since(UNIX_EPOCH).ok())
             .map(|value| value.as_secs_f64())
             .unwrap_or(0.0);
-        if modified < state.config.window.cutoff_ts {
-            state.stats.files_skipped = state.stats.files_skipped.saturating_add(1);
+        if modified < cutoff_ts {
+            stats.files_skipped = stats.files_skipped.saturating_add(1);
             continue;
         }
-        state.stats.files_scanned = state.stats.files_scanned.saturating_add(1);
-        #[cfg(test)]
-        if let Some(hook) = state.before_file.as_deref_mut() {
-            hook(&path);
-        }
-        if let Some(payload) = process_file(&path, modified, state)? {
-            if payload.probe.drifted(FILE_DRIFT_STREAK) {
-                state.drifted_files = state.drifted_files.saturating_add(1);
-            }
-            state.truncated_usage = state
-                .truncated_usage
-                .saturating_add(u64::from(payload.probe.truncated_usage));
-            aggregator.absorb(&payload);
-        }
+        stats.files_scanned = stats.files_scanned.saturating_add(1);
+        files.push(DiscoveredFile {
+            path,
+            modified,
+            file: JsonlFileSignature::from_metadata(&metadata),
+        });
     }
     Ok(())
 }
 
 fn process_file<A: JsonlCacheAdapter>(
-    path: &Path,
-    modified: f64,
+    discovered: &DiscoveredFile,
     state: &mut TreeState<'_, A>,
 ) -> Result<Option<CachedFilePayload>, SourceScanError> {
     state.cancellation.check()?;
-    let source_path_digest = digest_with_source(state.config.source_id.as_str(), path);
-    state.seen.insert(source_path_digest.clone());
-    let cache_path = entry_path(&state.config.cache_root, &source_path_digest);
+    let path = discovered.path.as_path();
+    let modified = discovered.modified;
+    let key = digest_with_source(state.config.source_id.as_str(), path);
+    // 取出即视为仍存在: 本轮不回收该条目, 文件真被删除时下一轮按差集回收。
+    let stored = state.index.remove(&key);
     // C196: 文件在列目录与 stat 之间被删除 / 轮转 (会话清理竞态) 只跳过该文件, 不中止整个来源
     // —— 否则本轮整源按 LOCAL_SOURCE_IO_DEGRADED 跳过, found=false 时还会被误标为 history。
-    // 已登记进 seen, 本轮不回收其缓存条目; 文件真被删除时下一轮按差集回收。
     let metadata = match fs::metadata(path) {
         Ok(metadata) => metadata,
         Err(error) => {
@@ -806,80 +792,47 @@ fn process_file<A: JsonlCacheAdapter>(
         }
     };
     let current_file = JsonlFileSignature::from_metadata(&metadata);
+    state.raced |= current_file != discovered.file;
     // C253 测试钩子: stat 之后、解析之前 (模拟活跃 CLI 在两者之间追加)。
     #[cfg(test)]
     if let Some(hook) = state.after_stat.as_deref_mut() {
         hook(path);
     }
-    let loaded: CacheLoad<JsonlCacheEntry> = load_json_cache(&cache_path);
-    if matches!(loaded, CacheLoad::Corrupt) {
-        state.stats.cache_corruptions = state.stats.cache_corruptions.saturating_add(1);
-    }
     // C196: 同身份的旧条目即使签名已变, 也作为解析失败时的陈旧兜底 (与 dsh / Codex 同口径)。
     let mut stale: Option<CachedFilePayload> = None;
-    if let CacheLoad::Entry(mut entry) = loaded {
-        let reusable = cache_identity_matches(&entry, &source_path_digest, state.config)
-            && cache_payload_is_valid(&entry);
-        if reusable && entry.file == current_file {
-            state.stats.cache_hits = state.stats.cache_hits.saturating_add(1);
-            return Ok(Some(std::mem::take(&mut entry.payload)));
-        }
-        // 追加指纹读不到 (文件在 stat 后被截断 / 删除) 按「不可追加」处理, 走整文件重解析。
-        let append_safe = reusable
-            && match append_is_safe(path, &entry, &current_file, state.cancellation) {
-                Ok(safe) => safe,
-                Err(SourceScanError::Runtime(error)) => return Err(error.into()),
-                Err(SourceScanError::Io(_)) => false,
-            };
-        if append_safe {
-            match state.adapter.parse_file(
-                path,
-                modified,
-                entry.safe_offset,
-                &state.config.window,
-                state.cancellation,
-                &mut state.stats,
-                Some(&entry.payload),
-            ) {
-                Ok(appended) => {
-                    let previous = std::mem::take(&mut entry.payload);
-                    // C193: 哨兵随追加段接续 (适配器的 merge_append 只管观测与项目)。
-                    let probe = previous.probe.then(appended.probe);
-                    let mut merged = state.adapter.merge_append(previous, appended, modified);
-                    merged.probe = probe;
-                    // C253: 解析期间文件若被追加，payload 已含新字节但旧 metadata 的
-                    // safe_offset 不含它们；写回会让下一轮从旧 offset 重复解析该段。
-                    // 本轮结果照常返回，缓存条目保持原样，下一轮按追加正常结算。
-                    if file_unchanged_since(path, &current_file) {
-                        if let Err(error) = cache_payload_entry(
-                            path,
-                            &metadata,
-                            state.config,
-                            source_path_digest.as_str(),
-                            merged.clone(),
-                            &cache_path,
-                            state.cancellation,
-                        ) {
-                            record_cache_write_error(error, &mut state.stats)?;
-                        }
-                    } else {
-                        state.stats.cache_invalidations =
-                            state.stats.cache_invalidations.saturating_add(1);
-                    }
-                    state.stats.cache_appends = state.stats.cache_appends.saturating_add(1);
-                    return Ok(Some(merged));
-                }
-                Err(SourceScanError::Runtime(error)) => return Err(error.into()),
-                Err(SourceScanError::Io(_)) => {
-                    state.stats.io_errors = state.stats.io_errors.saturating_add(1);
-                    state.unreadable_files = state.unreadable_files.saturating_add(1);
-                    return Ok(Some(std::mem::take(&mut entry.payload)));
-                }
+    if let Some(stored) = stored {
+        let reusable = stored.identity == state.identity;
+        let entry = reusable.then(|| {
+            let stamp = decode::<JsonlStamp>(&stored.stamp)?;
+            let payload = state.store.payload(&state.scope, &key)?;
+            Some((stamp, decode::<CachedFilePayload>(&payload)?))
+        });
+        match entry {
+            Some(Some((stamp, payload))) if stamp.file == current_file => {
+                state.stats.cache_hits = state.stats.cache_hits.saturating_add(1);
+                return Ok(Some(payload));
             }
-        }
-        state.stats.cache_invalidations = state.stats.cache_invalidations.saturating_add(1);
-        if reusable {
-            stale = Some(std::mem::take(&mut entry.payload));
+            Some(Some((stamp, previous))) => {
+                // 追加指纹读不到 (文件在 stat 后被截断 / 删除) 按「不可追加」处理, 走整文件重解析。
+                let append_safe =
+                    match append_is_safe(path, &stamp, &current_file, state.cancellation) {
+                        Ok(safe) => safe,
+                        Err(SourceScanError::Runtime(error)) => return Err(error.into()),
+                        Err(SourceScanError::Io(_)) => false,
+                    };
+                if append_safe {
+                    return append_file(discovered, &key, &metadata, &stamp, previous, state)
+                        .map(Some);
+                }
+                state.stats.cache_invalidations = state.stats.cache_invalidations.saturating_add(1);
+                stale = Some(previous);
+            }
+            Some(None) => {
+                state.stats.cache_corruptions = state.stats.cache_corruptions.saturating_add(1);
+            }
+            None => {
+                state.stats.cache_invalidations = state.stats.cache_invalidations.saturating_add(1);
+            }
         }
     }
 
@@ -896,32 +849,81 @@ fn process_file<A: JsonlCacheAdapter>(
         Err(SourceScanError::Runtime(error)) => return Err(error.into()),
         Err(SourceScanError::Io(_)) => {
             // C196: 解析失败 (活写撕读 / 瞬时读错误) 沿用旧条目的陈旧载荷, 本轮数字不骤降;
-            // 只计 io_errors (不计 cache_hits / cache_rebuilds), 旧条目原样留在磁盘上,
+            // 只计 io_errors (不计 cache_hits / cache_rebuilds), 旧条目原样留在存储里,
             // 签名仍不一致, 下一轮重试。没有旧条目时本轮不计入该文件。
             state.stats.io_errors = state.stats.io_errors.saturating_add(1);
             state.unreadable_files = state.unreadable_files.saturating_add(1);
             return Ok(stale);
         }
     };
-    // C253: 解析期间被追加时不写缓存 —— 旧 metadata 的 safe_offset 无法覆盖实际读到的
-    // 新字节；保留旧条目让下一轮从旧 offset 追加，避免追加段被永久重复累计。
-    if file_unchanged_since(path, &current_file) {
-        if let Err(error) = cache_payload_entry(
-            path,
-            &metadata,
-            state.config,
-            source_path_digest.as_str(),
-            payload.clone(),
-            &cache_path,
-            state.cancellation,
-        ) {
-            record_cache_write_error(error, &mut state.stats)?;
-        }
-    } else {
-        state.stats.cache_invalidations = state.stats.cache_invalidations.saturating_add(1);
-    }
+    store_payload(path, &key, &metadata, &payload, state)?;
     state.stats.cache_rebuilds = state.stats.cache_rebuilds.saturating_add(1);
     Ok(Some(payload))
+}
+
+/// 只解析上次读到的位置之后追加的内容, 与旧观测合并。
+fn append_file<A: JsonlCacheAdapter>(
+    discovered: &DiscoveredFile,
+    key: &str,
+    metadata: &fs::Metadata,
+    stamp: &JsonlStamp,
+    previous: CachedFilePayload,
+    state: &mut TreeState<'_, A>,
+) -> Result<CachedFilePayload, SourceScanError> {
+    let path = discovered.path.as_path();
+    let appended = match state.adapter.parse_file(
+        path,
+        discovered.modified,
+        stamp.safe_offset,
+        &state.config.window,
+        state.cancellation,
+        &mut state.stats,
+        Some(&previous),
+    ) {
+        Ok(appended) => appended,
+        Err(SourceScanError::Runtime(error)) => return Err(error.into()),
+        Err(SourceScanError::Io(_)) => {
+            state.stats.io_errors = state.stats.io_errors.saturating_add(1);
+            state.unreadable_files = state.unreadable_files.saturating_add(1);
+            return Ok(previous);
+        }
+    };
+    // C193: 哨兵随追加段接续 (适配器的 merge_append 只管观测与项目)。
+    let probe = previous.probe.then(appended.probe);
+    let mut merged = state
+        .adapter
+        .merge_append(previous, appended, discovered.modified);
+    merged.probe = probe;
+    store_payload(path, key, metadata, &merged, state)?;
+    state.stats.cache_appends = state.stats.cache_appends.saturating_add(1);
+    Ok(merged)
+}
+
+/// C253: 解析期间被追加时不写条目 —— 载荷已含新字节, 但 `metadata` 的 `safe_offset` 不含它们,
+/// 写回会让下一轮重复解析该段。保留旧条目, 本轮结果照常返回, 下一轮按追加正常结算。
+fn store_payload<A: JsonlCacheAdapter>(
+    path: &Path,
+    key: &str,
+    metadata: &fs::Metadata,
+    payload: &CachedFilePayload,
+    state: &mut TreeState<'_, A>,
+) -> Result<(), SourceScanError> {
+    let file = JsonlFileSignature::from_metadata(metadata);
+    if !file_unchanged_since(path, &file) {
+        state.raced = true;
+        state.stats.cache_invalidations = state.stats.cache_invalidations.saturating_add(1);
+        return Ok(());
+    }
+    match make_stamp(path, file, state.cancellation) {
+        Ok(stamp) => {
+            let (stamp, payload) = (encode(&stamp), encode(payload));
+            state
+                .store
+                .put(&state.scope, key, &state.identity, stamp, payload);
+            Ok(())
+        }
+        Err(error) => record_cache_write_error(error, &mut state.stats),
+    }
 }
 
 /// C253: 解析前 stat 与解析后复 stat 必须一致才允许落缓存 (size/mtime/inode/device)。
@@ -929,32 +931,6 @@ fn file_unchanged_since(path: &Path, before: &JsonlFileSignature) -> bool {
     fs::metadata(path)
         .map(|metadata| JsonlFileSignature::from_metadata(&metadata) == *before)
         .unwrap_or(false)
-}
-
-fn cache_payload_is_valid(entry: &JsonlCacheEntry) -> bool {
-    entry.safe_offset <= entry.file.size
-        && entry.head_length <= entry.file.size
-        && entry.prefix_tail_length <= entry.file.size
-}
-
-fn cache_payload_entry(
-    path: &Path,
-    metadata: &fs::Metadata,
-    config: &JsonlCacheConfig,
-    source_path_digest: &str,
-    payload: CachedFilePayload,
-    cache_path: &Path,
-    cancellation: &CancellationToken,
-) -> Result<(), SourceScanError> {
-    let entry = make_entry(
-        path,
-        metadata,
-        config,
-        source_path_digest,
-        payload,
-        cancellation,
-    )?;
-    write_json_atomic(cache_path, &entry, cancellation)
 }
 
 fn record_cache_write_error(
@@ -970,22 +946,9 @@ fn record_cache_write_error(
     }
 }
 
-fn cache_identity_matches(
-    entry: &JsonlCacheEntry,
-    source_path_digest: &str,
-    config: &JsonlCacheConfig,
-) -> bool {
-    entry.schema_version == JSONL_CACHE_SCHEMA_VERSION
-        && entry.source_id == config.source_id
-        && entry.source_path_digest == source_path_digest
-        && entry.parser_version == config.parser_version
-        && entry.aggregation_version == config.aggregation_version
-        && entry.timezone == config.window.timezone_name
-}
-
 fn append_is_safe(
     path: &Path,
-    entry: &JsonlCacheEntry,
+    entry: &JsonlStamp,
     current_file: &JsonlFileSignature,
     cancellation: &CancellationToken,
 ) -> Result<bool, SourceScanError> {
@@ -1008,15 +971,11 @@ fn append_is_safe(
     Ok(head == entry.head_fingerprint && prefix_tail == entry.prefix_tail_fingerprint)
 }
 
-fn make_entry(
+fn make_stamp(
     path: &Path,
-    metadata: &fs::Metadata,
-    config: &JsonlCacheConfig,
-    source_path_digest: &str,
-    payload: CachedFilePayload,
+    file: JsonlFileSignature,
     cancellation: &CancellationToken,
-) -> Result<JsonlCacheEntry, SourceScanError> {
-    let file = JsonlFileSignature::from_metadata(metadata);
+) -> Result<JsonlStamp, SourceScanError> {
     let head_length = file.size.min(FINGERPRINT_SEGMENT_BYTES);
     let prefix_tail_length = file.size.min(FINGERPRINT_SEGMENT_BYTES);
     let safe_offset = if ends_with_newline(path, file.size, cancellation)? {
@@ -1024,14 +983,7 @@ fn make_entry(
     } else {
         0
     };
-    Ok(JsonlCacheEntry {
-        schema_version: JSONL_CACHE_SCHEMA_VERSION,
-        source_id: config.source_id.clone(),
-        source_path_digest: source_path_digest.to_owned(),
-        parser_version: config.parser_version,
-        aggregation_version: config.aggregation_version,
-        timezone: config.window.timezone_name.clone(),
-        file,
+    Ok(JsonlStamp {
         safe_offset,
         head_length,
         prefix_tail_length,
@@ -1042,79 +994,18 @@ fn make_entry(
             prefix_tail_length,
             cancellation,
         )?,
-        payload,
+        file,
     })
 }
 
-fn reconcile_deleted_cache<A: JsonlCacheAdapter>(
-    root: &Path,
-    state: &mut TreeState<'_, A>,
-) -> Result<(), SourceScanError> {
-    state.cancellation.check()?;
-    let manifest_path = manifest_path(root, state.config);
-    let previous = match fs::read(&manifest_path) {
-        Ok(data) => serde_json::from_slice::<JsonlCacheManifest>(&data).ok(),
-        Err(error) if error.kind() == io::ErrorKind::NotFound => None,
-        Err(_) => {
-            state.stats.cache_corruptions = state.stats.cache_corruptions.saturating_add(1);
-            None
-        }
-    };
-    if let Some(previous) = previous {
-        if previous.schema_version == JSONL_CACHE_SCHEMA_VERSION
-            && previous.source_id == state.config.source_id
-        {
-            // C260: 集合与根指纹都没变时, 本轮无需重写 manifest。
-            if previous.source_root_digest
-                == digest_with_source(state.config.source_id.as_str(), root)
-                && previous.source_path_digests == state.seen
-            {
-                state.manifest_dirty = false;
-            }
-            for digest in previous.source_path_digests.difference(&state.seen) {
-                state.cancellation.check()?;
-                match fs::remove_file(entry_path(&state.config.cache_root, digest)) {
-                    Ok(()) => {
-                        state.stats.cache_deletions = state.stats.cache_deletions.saturating_add(1)
-                    }
-                    Err(error) if error.kind() == io::ErrorKind::NotFound => {}
-                    Err(_) => state.stats.io_errors = state.stats.io_errors.saturating_add(1),
-                }
-            }
-        }
+impl JsonlCacheConfig<'_> {
+    /// 条目身份: 解析口径与解析无时区时间戳所用的时区; 天数与 today 不参与 (C116)。
+    fn identity(&self) -> String {
+        format!(
+            "jsonl/{JSONL_CACHE_SCHEMA_VERSION}/{}/{}/{}",
+            self.parser_version, self.aggregation_version, self.window.timezone_name
+        )
     }
-    Ok(())
-}
-
-fn write_manifest<A: JsonlCacheAdapter>(
-    root: &Path,
-    state: &TreeState<'_, A>,
-) -> Result<(), SourceScanError> {
-    if !state.manifest_dirty {
-        return Ok(());
-    }
-    let manifest = JsonlCacheManifest {
-        schema_version: JSONL_CACHE_SCHEMA_VERSION,
-        source_id: state.config.source_id.clone(),
-        source_root_digest: digest_with_source(state.config.source_id.as_str(), root),
-        source_path_digests: state.seen.clone(),
-    };
-    write_json_atomic(
-        &manifest_path(root, state.config),
-        &manifest,
-        state.cancellation,
-    )
-}
-
-fn manifest_path(root: &Path, config: &JsonlCacheConfig) -> PathBuf {
-    config.cache_root.join(format!(
-        "manifest-jsonl-{}.json",
-        digest_with_source(config.source_id.as_str(), root)
-    ))
-}
-
-fn entry_path(cache_root: &Path, source_path_digest: &str) -> PathBuf {
-    cache_root.join(format!("jsonl-{source_path_digest}.json"))
 }
 
 fn digest_with_source(source_id: &str, path: &Path) -> String {

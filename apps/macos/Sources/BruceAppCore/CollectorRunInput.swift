@@ -226,11 +226,6 @@ package final class OnboardingRunInputProvider: CollectorRunInputProviding {
         self.codexStore = codexStore
     }
 
-    /// 装配 Codex access token 注入器 (App 启动时调用一次).
-    package func attachCodexTokenInjector(_ injector: any CodexAccessTokenInjecting) {
-        codexTokenInjector = injector
-    }
-
     /// 已决议的 Codex 账号 id (非敏感, 仅 Swift 内使用).
     package func resolvedCodexAccountIDs() -> [String] {
         codexQuotaAccountIDs
@@ -558,117 +553,24 @@ package final class OnboardingRunInputProvider: CollectorRunInputProviding {
 
         // 从 ProviderAccountStore 按账号加载凭证, 注入为多账号结构.
         // Codex 仍走独立的 token manager 决议路径.
-        for descriptor in ProviderRegistry.all {
-            guard isEnabled(descriptor.id) else { continue }
-
+        for descriptor in ProviderRegistry.all where isEnabled(descriptor.id) {
+            var accounts: [String: JSONValue]
             switch descriptor.injectionKind {
-            case .kimiAPIKeyEnv:
-                guard let store = accountStores[descriptor.id],
-                      let index = try? store.loadIndex(),
-                      !index.accounts.isEmpty else { continue }
-                var accounts: [String: JSONValue] = [:]
-                for entry in index.accounts {
-                    guard let record = try? store.loadRecord(for: entry.accountID) else { continue }
-                    accounts[entry.accountID] = .object([
-                        "display_name": .string(entry.displayName),
-                        "api_key": .string(record.credentialJSON),
-                    ])
-                }
-                if !accounts.isEmpty {
-                    credentials["kimiQuotaAccounts"] = .object(accounts)
-                }
-
-            case .deepseekAPIKeyEnv:
-                guard let store = accountStores[descriptor.id],
-                      let index = try? store.loadIndex(),
-                      !index.accounts.isEmpty else { continue }
-                var accounts: [String: JSONValue] = [:]
-                for entry in index.accounts {
-                    guard let record = try? store.loadRecord(for: entry.accountID) else { continue }
-                    accounts[entry.accountID] = .object([
-                        "display_name": .string(entry.displayName),
-                        "api_key": .string(record.credentialJSON),
-                    ])
-                }
-                if !accounts.isEmpty {
-                    credentials["deepseekQuotaAccounts"] = .object(accounts)
-                }
-
-            case .volcengineUsageScriptKeys:
-                guard let store = accountStores[descriptor.id],
-                      let index = try? store.loadIndex(),
-                      !index.accounts.isEmpty else { continue }
-                var accounts: [String: JSONValue] = [:]
-                for entry in index.accounts {
-                    guard let record = try? store.loadRecord(for: entry.accountID) else { continue }
-                    // credentialJSON 是 {"accessKey":..., "secretKey":...}
-                    guard let data = record.credentialJSON.data(using: .utf8),
-                          let dict = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-                          let ak = dict["accessKey"] as? String,
-                          let sk = dict["secretKey"] as? String else { continue }
-                    accounts[entry.accountID] = .object([
-                        "display_name": .string(entry.displayName),
-                        "accessKeyId": .string(ak),
-                        "secretAccessKey": .string(sk),
-                    ])
-                }
-                if !accounts.isEmpty {
-                    credentials["volcengineQuotaAccounts"] = .object(accounts)
-                }
-
-            case .zhipuAPIKeyEnv:
-                guard let store = accountStores[descriptor.id],
-                      let index = try? store.loadIndex(),
-                      !index.accounts.isEmpty else { continue }
-                var accounts: [String: JSONValue] = [:]
-                for entry in index.accounts {
-                    guard let record = try? store.loadRecord(for: entry.accountID) else { continue }
-                    // credentialJSON 是 {"api_key":..., "base_url":...}
-                    guard let data = record.credentialJSON.data(using: .utf8),
-                          let dict = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-                          let key = dict["api_key"] as? String,
-                          let baseURL = dict["base_url"] as? String else { continue }
-                    accounts[entry.accountID] = .object([
-                        "display_name": .string(entry.displayName),
-                        "api_key": .string(key),
-                        "base_url": .string(baseURL),
-                    ])
-                }
-                if !accounts.isEmpty {
-                    credentials["zhipuQuotaAccounts"] = .object(accounts)
-                }
-
-            case .codexQuotaAccounts:
-                guard codexMigrationCompleted,
-                      let codexAccounts = await resolveCodexQuotaAccounts() else {
-                    continue
-                }
-                credentials["codexQuotaAccounts"] = codexAccounts
+            case .kimiAPIKeyEnv, .deepseekAPIKeyEnv, .volcengineUsageScriptKeys, .zhipuAPIKeyEnv,
+                 .opencodeGoQuotaAccounts, .stepfunQuotaAccounts, .jevAPIKeyEnv, .clineQuotaAccounts,
+                 .grokBotQuotaAccounts, .ollamaQuotaAccounts:
+                accounts = storedAccounts(of: descriptor)
 
             case .claudeMetaEnabledPlusOptionalOAuth:
                 providerMeta["claude"] = .object(["enabled": .boolean(true)])
-                var accounts: [String: JSONValue] = [:]
-                if let store = accountStores[descriptor.id],
-                   let index = try? store.loadIndex(),
-                   !index.accounts.isEmpty {
-                    for entry in index.accounts {
-                        guard let record = try? store.loadRecord(for: entry.accountID),
-                              let oauth = jsonObjectValue(from: record.credentialJSON) else { continue }
-                        accounts[entry.accountID] = .object([
-                            "display_name": .string(entry.displayName),
-                            "oauth": oauth,
-                        ])
-                    }
-                }
+                accounts = storedAccounts(of: descriptor)
                 let external = externalOAuthAccount(
                     source: .claudeCLI,
                     accountID: "claude-cli",
                     displayName: "Claude CLI"
                 )
                 if accounts.isEmpty {
-                    if let external {
-                        accounts["claude-cli"] = external
-                    }
+                    accounts["claude-cli"] = external
                 } else if let storedCLI = accounts["claude-cli"], let external {
                     let externalExp = Self.claudeExpiresAt(from: external) ?? 0
                     let storedExp = Self.claudeExpiresAt(from: storedCLI) ?? 0
@@ -676,193 +578,35 @@ package final class OnboardingRunInputProvider: CollectorRunInputProviding {
                         accounts["claude-cli"] = external
                     }
                 }
-                if !accounts.isEmpty {
-                    credentials["claudeQuotaAccounts"] = .object(accounts)
-                }
 
             case .grokMetaEnabledPlusOptionalOAuth:
                 providerMeta["grok"] = .object(["enabled": .boolean(true)])
-                var accounts: [String: JSONValue] = [:]
-                if let store = accountStores[descriptor.id],
-                   let index = try? store.loadIndex(),
-                   !index.accounts.isEmpty {
-                    for entry in index.accounts {
-                        guard let record = try? store.loadRecord(for: entry.accountID),
-                              let oauth = jsonObjectValue(from: record.credentialJSON) else { continue }
-                        accounts[entry.accountID] = .object([
-                            "display_name": .string(entry.displayName),
-                            "oauth": oauth,
-                        ])
-                    }
-                }
-                if accounts.isEmpty,
-                   let external = externalOAuthAccount(
-                       source: .grokCLI,
-                       accountID: "grok-cli",
-                       displayName: "Grok CLI"
-                   ) {
-                    accounts["grok-cli"] = external
-                }
-                if !accounts.isEmpty {
-                    credentials["grokQuotaAccounts"] = .object(accounts)
-                }
-
-            case .opencodeGoQuotaAccounts:
-                guard let store = accountStores[descriptor.id],
-                      let index = try? store.loadIndex(),
-                      !index.accounts.isEmpty else { continue }
-                var accounts: [String: JSONValue] = [:]
-                for entry in index.accounts {
-                    guard let record = try? store.loadRecord(for: entry.accountID),
-                          let oauth = jsonObjectValue(from: record.credentialJSON) else { continue }
-                    accounts[entry.accountID] = .object([
-                        "display_name": .string(entry.displayName),
-                        "oauth": oauth,
-                    ])
-                }
-                if !accounts.isEmpty {
-                    credentials["opencodeGoQuotaAccounts"] = .object(accounts)
-                }
-
-            case .stepfunQuotaAccounts:
-                guard let store = accountStores[descriptor.id],
-                      let index = try? store.loadIndex(),
-                      !index.accounts.isEmpty else { continue }
-                var accounts: [String: JSONValue] = [:]
-                for entry in index.accounts {
-                    guard let record = try? store.loadRecord(for: entry.accountID),
-                          let apiKey = StepFunCredential.apiKey(from: record.credentialJSON) else {
-                        // C278: 旧网页登录令牌记录不注入 (fail-closed), 等清理删除.
-                        continue
-                    }
-                    accounts[entry.accountID] = .object([
-                        "display_name": .string(entry.displayName),
-                        "api_key": .string(apiKey),
-                    ])
-                }
-                if !accounts.isEmpty {
-                    credentials["stepfunQuotaAccounts"] = .object(accounts)
-                }
-
-            case .jevAPIKeyEnv:
-                guard let store = accountStores[descriptor.id],
-                      let index = try? store.loadIndex(),
-                      !index.accounts.isEmpty else { continue }
-                var accounts: [String: JSONValue] = [:]
-                for entry in index.accounts {
-                    guard let record = try? store.loadRecord(for: entry.accountID) else { continue }
-                    var apiKey = record.credentialJSON
-                    var balanceValue: JSONValue? = nil
-                    if let data = record.credentialJSON.data(using: .utf8),
-                       let dict = try? JSONSerialization.jsonObject(with: data) as? [String: Any] {
-                        if let key = (dict["apiKey"] as? String) ?? (dict["api_key"] as? String) {
-                            apiKey = key
-                        }
-                        if let b = (dict["balance"] as? Double) ?? (dict["balance"] as? NSNumber)?.doubleValue {
-                            balanceValue = .double(b)
-                        }
-                    }
-                    var accObj: [String: JSONValue] = [
-                        "display_name": .string(entry.displayName),
-                        "api_key": .string(apiKey),
-                    ]
-                    if let balanceValue {
-                        accObj["balance"] = balanceValue
-                    }
-                    accounts[entry.accountID] = .object(accObj)
-                }
-                if !accounts.isEmpty {
-                    credentials["jevQuotaAccounts"] = .object(accounts)
-                }
-
-            case .clineQuotaAccounts:
-                guard let store = accountStores[descriptor.id],
-                      let index = try? store.loadIndex(),
-                      !index.accounts.isEmpty else { continue }
-                var accounts: [String: JSONValue] = [:]
-                for entry in index.accounts {
-                    guard let record = try? store.loadRecord(for: entry.accountID),
-                          !record.credentialJSON.isEmpty else { continue }
-                    var apiKey = record.credentialJSON
-                    if let data = record.credentialJSON.data(using: .utf8),
-                       let dict = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-                       let key = (dict["apiKey"] as? String) ?? (dict["api_key"] as? String) {
-                        apiKey = key
-                    }
-                    accounts[entry.accountID] = .object([
-                        "display_name": .string(entry.displayName),
-                        "api_key": .string(apiKey),
-                    ])
-                }
-                if !accounts.isEmpty {
-                    credentials["clineQuotaAccounts"] = .object(accounts)
-                }
-
-            case .ollamaQuotaAccounts:
-                guard let store = accountStores[descriptor.id],
-                      let index = try? store.loadIndex(),
-                      !index.accounts.isEmpty else { continue }
-                var accounts: [String: JSONValue] = [:]
-                for entry in index.accounts {
-                    guard let record = try? store.loadRecord(for: entry.accountID),
-                          !record.credentialJSON.isEmpty else { continue }
-                    accounts[entry.accountID] = .object([
-                        "display_name": .string(entry.displayName),
-                        "api_key": .string(record.credentialJSON),
-                    ])
-                }
-                if !accounts.isEmpty {
-                    credentials["ollamaQuotaAccounts"] = .object(accounts)
-                }
-
-            case .grokBotQuotaAccounts:
-                // T40: 注入独立 PKCE OAuth 令牌 (access_token / refresh_token / expiry);
-                // 旧 T39 纯账号字符串记录不满足 OAuth 形状, 静默跳过 (fail-closed) 由 UI 引导重登.
-                guard let store = accountStores[descriptor.id],
-                      let index = try? store.loadIndex(),
-                      !index.accounts.isEmpty else { continue }
-                var accounts: [String: JSONValue] = [:]
-                for entry in index.accounts {
-                    guard let record = try? store.loadRecord(for: entry.accountID),
-                          let oauth = GrokBotAccountIdentity.parseStoredOAuth(
-                              from: record.credentialJSON
-                          ) else { continue }
-                    var payload: [String: JSONValue] = [
-                        "display_name": .string(entry.displayName),
-                        "access_token": .string(oauth.accessToken),
-                    ]
-                    if let refresh = oauth.refreshToken, !refresh.isEmpty {
-                        payload["refresh_token"] = .string(refresh)
-                    }
-                    if let expiry = oauth.expiry {
-                        payload["expiry"] = .string(String(expiry))
-                    }
-                    accounts[entry.accountID] = .object(payload)
-                }
-                if !accounts.isEmpty {
-                    credentials["grokBotQuotaAccounts"] = .object(accounts)
+                accounts = storedAccounts(of: descriptor)
+                if accounts.isEmpty {
+                    accounts["grok-cli"] = externalOAuthAccount(
+                        source: .grokCLI,
+                        accountID: "grok-cli",
+                        displayName: "Grok CLI"
+                    )
                 }
 
             case .googleOneQuotaAccounts:
-                guard let store = accountStores[descriptor.id],
-                      let index = try? store.loadIndex(),
-                      !index.accounts.isEmpty else { continue }
                 let activeLower = googleOneActiveEmail?
                     .trimmingCharacters(in: .whitespacesAndNewlines)
                     .lowercased()
-                var accounts: [String: JSONValue] = [:]
-                for entry in index.accounts {
-                    guard let record = try? store.loadRecord(for: entry.accountID),
-                          let identity = GoogleOneIdentity.parseStoredJSON(record.credentialJSON),
-                          identity.accountID == entry.accountID else { continue }
-                    accounts[entry.accountID] = .object([
-                        "display_name": .string(entry.displayName),
-                        "is_active": .boolean(identity.email == activeLower),
-                    ])
+                accounts = storedAccounts(of: descriptor) { accountID, credentialJSON in
+                    guard let identity = GoogleOneIdentity.parseStoredJSON(credentialJSON),
+                          identity.accountID == accountID else { return nil }
+                    return ["is_active": .boolean(identity.email == activeLower)]
                 }
-                if !accounts.isEmpty {
-                    credentials["googleOneQuotaAccounts"] = .object(accounts)
+
+            case .codexQuotaAccounts:
+                guard codexMigrationCompleted,
+                      let codexAccounts = await resolveCodexQuotaAccounts() else {
+                    continue
                 }
+                credentials[descriptor.injectionKind.rawValue] = codexAccounts
+                continue
 
             case .codebuddyQuotaAccounts:
                 // T66 (design/02 规则 23): 每轮现读本机 CodeBuddy CLI 凭据文件,
@@ -872,11 +616,12 @@ package final class OnboardingRunInputProvider: CollectorRunInputProviding {
                     now: nowProvider()
                 )
                 guard let credential = probe.credential else { continue }
-                credentials["codebuddyQuotaAccounts"] = .object([
-                    CodeBuddyLocalCredentialProbe.accountKey: .object(
-                        credential.bridgeCredentialFields
-                    ),
-                ])
+                accounts = [
+                    CodeBuddyLocalCredentialProbe.accountKey: .object(credential.bridgeCredentialFields),
+                ]
+            }
+            if !accounts.isEmpty {
+                credentials[descriptor.injectionKind.rawValue] = .object(accounts)
             }
         }
 
@@ -884,6 +629,25 @@ package final class OnboardingRunInputProvider: CollectorRunInputProviding {
             credentials["providerMeta"] = .object(providerMeta)
         }
         return credentials
+    }
+
+    /// 一家服务的已存账号 → `{accountID: {display_name, ...}}`; 读不出或格式不符的账号跳过.
+    /// 字段默认按该服务的凭证格式给出.
+    private func storedAccounts(
+        of descriptor: ProviderDescriptor,
+        fields: ((_ accountID: String, _ credentialJSON: String) -> [String: JSONValue]?)? = nil
+    ) -> [String: JSONValue] {
+        guard let store = accountStores[descriptor.id],
+              let index = try? store.loadIndex() else { return [:] }
+        let read = fields ?? { _, json in descriptor.credential.bridgeFields(json) }
+        var accounts: [String: JSONValue] = [:]
+        for entry in index.accounts {
+            guard let json = (try? store.loadRecord(for: entry.accountID))?.credentialJSON,
+                  var account = read(entry.accountID, json) else { continue }
+            account["display_name"] = .string(entry.displayName)
+            accounts[entry.accountID] = .object(account)
+        }
+        return accounts
     }
 
     /// 兼容尚未经过启动准备的测试/一次性输入调用, 但只迁移当前 enabled Provider.
@@ -941,7 +705,7 @@ package final class OnboardingRunInputProvider: CollectorRunInputProviding {
             }
         }
         guard let normalized,
-              let oauth = jsonObjectValue(from: normalized) else {
+              let oauth = JSONValue.object(parsing: normalized) else {
             return nil
         }
         return .object([
@@ -1041,70 +805,5 @@ package final class OnboardingRunInputProvider: CollectorRunInputProviding {
             ])
         }
         return resolved.isEmpty ? nil : .object(resolved)
-    }
-
-    /// 把 Keychain 读出的 JSON 字符串解析为 JSONValue 对象;
-    /// 非对象, 解析失败或含不支持的值类型一律返回 nil.
-    private func jsonObjectValue(from raw: String) -> JSONValue? {
-        guard let data = raw.data(using: .utf8),
-              let object = try? JSONSerialization.jsonObject(with: data),
-              let dict = object as? [String: Any] else {
-            return nil
-        }
-        var result: [String: JSONValue] = [:]
-        for (key, value) in dict {
-            guard let converted = jsonValue(from: value) else {
-                return nil
-            }
-            result[key] = converted
-        }
-        return .object(result)
-    }
-
-    private func jsonValue(from value: Any) -> JSONValue? {
-        switch value {
-        case is NSNull:
-            return .null
-        case let string as String:
-            return .string(string)
-        case let number as NSNumber:
-            // JSONSerialization 的布尔与数字都是 NSNumber, 先按 CFBoolean 判定
-            if CFGetTypeID(number) == CFBooleanGetTypeID() {
-                return .boolean(number.boolValue)
-            }
-            if let int = Int(exactly: number) {
-                return .integer(int)
-            }
-            return .double(number.doubleValue)
-        case let dict as [String: Any]:
-            var result: [String: JSONValue] = [:]
-            for (key, child) in dict {
-                guard let converted = jsonValue(from: child) else {
-                    return nil
-                }
-                result[key] = converted
-            }
-            return .object(result)
-        case let array as [Any]:
-            var result: [JSONValue] = []
-            for child in array {
-                guard let converted = jsonValue(from: child) else {
-                    return nil
-                }
-                result.append(converted)
-            }
-            return .array(result)
-        default:
-            return nil
-        }
-    }
-
-    /// 把 Collector 轮换的新令牌写回 Keychain (薄封装, 委托 CredentialUpdateCoordinator).
-    /// 返回 applied/skipped/failed; 单条失败不阻断其他条目与 artifact 发布.
-    /// Codex 轮换条目被明确跳过: 令牌链由 token manager 独占持有.
-    @discardableResult
-    package func apply(credentialUpdates: [JSONValue]) -> CredentialUpdateApplyResult {
-        CredentialUpdateCoordinator(credentialStore: credentialStore)
-            .apply(credentialUpdates: credentialUpdates)
     }
 }

@@ -160,7 +160,6 @@ struct BruceOnboardingCoreHarness {
         try systemExternalCredentialReaderMockAndFallback()
         try grokPasteParserTokenAndJSON()
         try grokPasteParserRejectsEmpty()
-        try claudeCLIImporterReadsFixture()
         try grokCLIImporterReadsFixture()
         try claudeGrokCredentialAccountsReturnNewKeys()
         try configSubscriptionProviderOrderRoundTrip()
@@ -187,7 +186,6 @@ struct BruceOnboardingCoreHarness {
         try ollamaCredentialAccountsAndRegistry()
         try ollamaStoredCredentialParserRawKey()
         try pricingCatalogMatchesCollectorRows()
-        try pricingOverrideSelectionMatchesCollector()
         try codingPlanBuiltinCatalogCompleteness()
         try codingPlanParityFixtureMatchesRust()
         try billingPreferencesAndLegacyPricingOverridesCompatibility()
@@ -253,7 +251,7 @@ struct BruceOnboardingCoreHarness {
         // 1. 全新安装: welcomeCompletedVersion == nil, 两个门禁均未完成 -> true
         let fresh = OnboardingConfiguration()
         guard fresh.welcomeCompletedVersion == nil,
-              fresh.shouldPresentWelcomeOnStartup() else {
+              fresh.presentsWelcome else {
             throw NSError(domain: "WelcomeTest", code: 1)
         }
 
@@ -261,14 +259,14 @@ struct BruceOnboardingCoreHarness {
         var onlyConsent = OnboardingConfiguration()
         onlyConsent.consentVersion = 1
         onlyConsent.keychainAccessConfigured = false
-        guard onlyConsent.shouldPresentWelcomeOnStartup() else {
+        guard onlyConsent.presentsWelcome else {
             throw NSError(domain: "WelcomeTest", code: 2)
         }
 
         var onlyKeychain = OnboardingConfiguration()
         onlyKeychain.consentVersion = nil
         onlyKeychain.keychainAccessConfigured = true
-        guard onlyKeychain.shouldPresentWelcomeOnStartup() else {
+        guard onlyKeychain.presentsWelcome else {
             throw NSError(domain: "WelcomeTest", code: 3)
         }
 
@@ -276,7 +274,7 @@ struct BruceOnboardingCoreHarness {
         var upgraded = OnboardingConfiguration()
         upgraded.consentVersion = 1
         upgraded.keychainAccessConfigured = true
-        guard !upgraded.shouldPresentWelcomeOnStartup() else {
+        guard !upgraded.presentsWelcome else {
             throw NSError(domain: "WelcomeTest", code: 4)
         }
 
@@ -293,8 +291,19 @@ struct BruceOnboardingCoreHarness {
 
         guard let loaded = store.load(),
               loaded.welcomeCompletedVersion == OnboardingConfiguration.currentWelcomeVersion,
-              !loaded.shouldPresentWelcomeOnStartup() else {
+              !loaded.presentsWelcome else {
             throw NSError(domain: "WelcomeTest", code: 5)
         }
+    }
+}
+
+private extension OnboardingConfiguration {
+    /// 与应用启动时相同的判定: 已保存的字段交给 WelcomeGate.
+    var presentsWelcome: Bool {
+        WelcomeGate.shouldPresent(
+            welcomeCompletedVersion: welcomeCompletedVersion,
+            consentConfirmed: consentVersion == 1,
+            keychainAccessConfigured: keychainAccessConfigured
+        )
     }
 }

@@ -41,22 +41,6 @@ struct QuotaAlertBubbleView: View {
         self.onHoverChange = onHoverChange
     }
 
-    init(
-        alerts: [QuotaAlert],
-        rendersBackdrop: Bool = false,
-        onOpenDashboard: @escaping () -> Void = {},
-        onOpenSettings: @escaping () -> Void = {},
-        onClose: @escaping () -> Void = {},
-        onHoverChange: @escaping (Bool) -> Void = { _ in }
-    ) {
-        self.items = alerts.map { .quota($0) }
-        self.rendersBackdrop = rendersBackdrop
-        self.onOpenDashboard = onOpenDashboard
-        self.onOpenSettings = onOpenSettings
-        self.onClose = onClose
-        self.onHoverChange = onHoverChange
-    }
-
     @Environment(\.theme) private var theme
     @Environment(\.displayScale) private var displayScale
     @Environment(\.motionSuppressed) private var motionSuppressed

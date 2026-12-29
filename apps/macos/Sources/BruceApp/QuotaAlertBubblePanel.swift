@@ -173,23 +173,6 @@ final class QuotaAlertBubbleController {
         scheduleDismiss(after: QuotaAlertBubbleMotion.autoDismissDuration)
     }
 
-    /// 便利方法: 兼容旧版仅传额度预警
-    func show(
-        alerts: [QuotaAlert],
-        theme: ResolvedTheme = .nothing,
-        colorScheme: ColorScheme? = nil,
-        motionSuppressed: Bool = false,
-        relativeTo button: NSStatusBarButton?
-    ) {
-        show(
-            items: alerts.map { .quota($0) },
-            theme: theme,
-            colorScheme: colorScheme,
-            motionSuppressed: motionSuppressed,
-            relativeTo: button
-        )
-    }
-
     /// 隐藏气泡 (完成后卸载内容控制器, 保证 1s 读秒 Timer 立即销毁 · C044)
     func hide(animated: Bool = true) {
         dismissTimer?.invalidate()

@@ -79,26 +79,3 @@ public struct SubscriptionProviderConfiguration: Codable, Equatable, Sendable {
 }
 
 // MARK: - ModelPricingOverride
-
-/// 模型单价人工校准项. 未设置的单价项自动继承内置基准.
-public struct ModelPricingOverride: Codable, Equatable, Sendable {
-    public var inputPricePerMillion: Double?
-    public var outputPricePerMillion: Double?
-    public var cacheReadPricePerMillion: Double?
-    public var currency: String?
-    public var note: String?
-
-    public init(
-        inputPricePerMillion: Double? = nil,
-        outputPricePerMillion: Double? = nil,
-        cacheReadPricePerMillion: Double? = nil,
-        currency: String? = nil,
-        note: String? = nil
-    ) {
-        self.inputPricePerMillion = inputPricePerMillion
-        self.outputPricePerMillion = outputPricePerMillion
-        self.cacheReadPricePerMillion = cacheReadPricePerMillion
-        self.currency = currency
-        self.note = note
-    }
-}

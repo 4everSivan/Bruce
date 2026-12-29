@@ -523,6 +523,11 @@ impl UsageContributionBuilder {
 
     /// Collect one request row beside the aggregate sample; see
     /// [`RequestRowCollector`] for retention and cap handling.
+    /// 该时刻的请求是否在保留期内。生成请求键要做摘要, 过期的请求先行跳过。
+    pub fn keeps_request(&self, timestamp_millis: i64) -> bool {
+        self.requests.keeps(timestamp_millis)
+    }
+
     pub fn record_request(&mut self, request: RequestRecord) {
         self.requests.push(request);
     }
@@ -1097,7 +1102,7 @@ mod tests {
             LOCAL_SOURCE_NOTICE,
             "local",
             "codex",
-            "Codex 缓存文件格式异常, 已整体重建",
+            "Codex 缓存内容异常, 已重新解析受影响的会话",
             false,
         );
         assert_eq!(

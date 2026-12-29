@@ -13,7 +13,7 @@ public struct AccountCredentialPreview: Equatable, Sendable {
     public let zhipuSiteIsCN: Bool?
     public let cliSourceSummary: String?
     public let oauthIdentity: String?
-    public let updatedAt: Date?
+    public private(set) var updatedAt: Date?
 
     public init(
         maskedAPIKey: String? = nil,
@@ -64,118 +64,16 @@ public struct AccountCredentialPreview: Equatable, Sendable {
         record: ProviderAccountRecord
     ) -> AccountCredentialPreview {
         let raw = record.credentialJSON.trimmingCharacters(in: .whitespacesAndNewlines)
-        switch provider {
-        case .kimi, .deepseek, .cline, .ollama, .stepfun, .jev:
-            let key: String?
-            if case let .apiKey(parsed) = StoredCredentialParser.parse(
-                provider: provider, credentialJSON: raw
-            ) {
-                key = parsed
-            } else {
-                key = raw.isEmpty ? nil : raw
-            }
-            return AccountCredentialPreview(
-                maskedAPIKey: key.flatMap(maskSecret),
-                updatedAt: record.updatedAt
-            )
+        var preview = ProviderRegistry.descriptor(for: provider).credential.preview(raw, record.accountID)
+        preview.updatedAt = record.updatedAt
+        return preview
+    }
 
-        case .volcengine:
-            if case let .akSk(ak, sk) = StoredCredentialParser.parse(
-                provider: .volcengine, credentialJSON: raw
-            ) {
-                return AccountCredentialPreview(
-                    maskedAccessKey: maskSecret(ak),
-                    hasSecretKey: !sk.isEmpty,
-                    updatedAt: record.updatedAt
-                )
-            }
-            return AccountCredentialPreview(updatedAt: record.updatedAt)
-
-        case .zhipu:
-            if case let .zhipu(key, baseURL) = StoredCredentialParser.parse(
-                provider: .zhipu, credentialJSON: raw
-            ) {
-                let isCN = !baseURL.lowercased().contains("api.z.ai")
-                return AccountCredentialPreview(
-                    maskedAPIKey: maskSecret(key),
-                    zhipuSiteIsCN: isCN,
-                    updatedAt: record.updatedAt
-                )
-            }
-            return AccountCredentialPreview(
-                maskedAPIKey: maskSecret(raw),
-                zhipuSiteIsCN: true,
-                updatedAt: record.updatedAt
-            )
-
-        case .opencodeGo:
-            if let dict = jsonObject(from: raw) {
-                let apiKey = (dict["apiKey"] as? String) ?? (dict["api_key"] as? String) ?? ""
-                let workspace = (dict["workspaceId"] as? String)?
-                    .trimmingCharacters(in: .whitespacesAndNewlines)
-                return AccountCredentialPreview(
-                    maskedAPIKey: maskSecret(apiKey),
-                    workspaceId: (workspace?.isEmpty == false) ? workspace : nil,
-                    updatedAt: record.updatedAt
-                )
-            }
-            return AccountCredentialPreview(
-                maskedAPIKey: maskSecret(raw),
-                updatedAt: record.updatedAt
-            )
-
-        case .claude:
-            let hasOAuthEnvelope = jsonObject(from: raw)?["claudeAiOauth"] != nil
-                || jsonObject(from: raw)?["claude.ai_oauth"] != nil
-            let summary = hasOAuthEnvelope
-                ? "本机 Claude CLI（静默只读）"
-                : "已保存凭证"
-            return AccountCredentialPreview(
-                cliSourceSummary: summary,
-                updatedAt: record.updatedAt
-            )
-
-        case .grok:
-            let hasAuthEnvelope = jsonObject(from: raw) != nil
-            let summary = hasAuthEnvelope
-                ? "本机 Grok CLI（静默只读）"
-                : "已保存凭证"
-            return AccountCredentialPreview(
-                cliSourceSummary: summary,
-                updatedAt: record.updatedAt
-            )
-
-        case .grokBot:
-            let identity = extractGrokBotIdentity(from: raw)
-                ?? String(record.accountID.prefix(8))
-            return AccountCredentialPreview(
-                oauthIdentity: identity,
-                updatedAt: record.updatedAt
-            )
-
-        case .codex:
-            return AccountCredentialPreview(
-                oauthIdentity: String(record.accountID.prefix(8)),
-                updatedAt: record.updatedAt
-            )
-
-        case .googleOne:
-            let parsed = GoogleOneIdentity.parseStoredJSON(raw)
-            let identity = parsed.flatMap { maskEmail($0.email) } ?? String(record.accountID.prefix(8))
-            let sourceSummary = "Antigravity CLI"
-            return AccountCredentialPreview(
-                cliSourceSummary: sourceSummary,
-                oauthIdentity: identity,
-                updatedAt: record.updatedAt
-            )
-
-        case .codebuddy:
-            // 零配置跟随 provider, 无持久账号记录; 摘要只标识只读来源.
-            return AccountCredentialPreview(
-                cliSourceSummary: "本机 CodeBuddy CLI（只读）",
-                updatedAt: record.updatedAt
-            )
-        }
+    /// API Key 类: 按已解析的密钥脱敏; 解析不出时按原文脱敏, 让用户认得出是哪条.
+    static func apiKey(_ raw: String, parsed: StoredCredentialParser.Parsed?) -> AccountCredentialPreview {
+        var key = raw
+        if case let .apiKey(value)? = parsed { key = value }
+        return AccountCredentialPreview(maskedAPIKey: maskSecret(key))
     }
 
     /// 从 Codex v2 账号记录解析非敏感配置摘要.
@@ -188,17 +86,8 @@ public struct AccountCredentialPreview: Equatable, Sendable {
         )
     }
 
-    private static func jsonObject(from json: String) -> [String: Any]? {
-        guard let data = json.data(using: .utf8),
-              let object = try? JSONSerialization.jsonObject(with: data),
-              let dict = object as? [String: Any] else {
-            return nil
-        }
-        return dict
-    }
-
-    private static func extractGrokBotIdentity(from raw: String) -> String? {
-        guard let dict = jsonObject(from: raw) else { return nil }
+    static func grokBotIdentity(from raw: String) -> String? {
+        guard let dict = CredentialJSON.object(from: raw) else { return nil }
         if let email = dict["email"] as? String, let masked = maskEmail(email) {
             return masked
         }

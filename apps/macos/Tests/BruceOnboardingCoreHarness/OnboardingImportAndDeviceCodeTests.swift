@@ -722,3 +722,21 @@ extension BruceOnboardingCoreHarness {
     }
 
 }
+
+private extension CodexDeviceFlow {
+    /// 按正式流程依次申请、轮询、换码。
+    func login(
+        session: any URLSessionProtocol,
+        onAuthorization: @Sendable (DeviceAuthorization) -> Void
+    ) async -> Result<CodexCLIAuthAccount, DeviceAuthError> {
+        switch await start(session: session) {
+        case .failure(let error): return .failure(error)
+        case .success(let authorization):
+            onAuthorization(authorization)
+            switch await pollUntilAuthorized(authorization, session: session) {
+            case .failure(let error): return .failure(error)
+            case .success(let grant): return await exchange(grant, session: session)
+            }
+        }
+    }
+}

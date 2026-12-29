@@ -35,7 +35,6 @@ enum KeychainPreparationResult: Equatable {
     case failed
 }
 
-
 /// 订阅额度 CRUD / 导入 / 验证 / 本机探测工作流.
 /// 由 OnboardingCoordinator 持有并以同签名 façade 转发, Settings 调用点零变更.
 @MainActor
@@ -687,13 +686,6 @@ final class SubscriptionService {
 
     // MARK: - 多账号管理 (Phase 2)
 
-    /// 当前 provider 的账号摘要列表 (非 Codex). Codex 走 codexAccountStatuses.
-    func accountSummaries(for id: SubscriptionProviderID) -> [ProviderAccountSummary] {
-        guard keychainAccessConfigured, id != .codex else { return [] }
-        let store = accountStore(for: id)
-        return (try? store.summaries()) ?? []
-    }
-
     /// 移除单个账号: 删除 per-account record + index 条目.
     /// 移除后若 provider 无任何账号, 保留 provider 配置条目 (用户可再添加).
     func removeAccount(
@@ -853,7 +845,6 @@ final class SubscriptionService {
         }
     }
 
-
     /// Codex 单账号移除: 通过 token manager 取消该账号的刷新与存储重试,
     /// 再删除对应 v2 record/index 条目, 不影响其他账号.
     @discardableResult
@@ -880,41 +871,6 @@ final class SubscriptionService {
 
     func publishCodexAccountStatuses() async {
         model.applyCodexRuntime(await codexTokenManager.statusSnapshot())
-    }
-
-    /// 更新账号授权状态 (验证失败标记 needsReauthorization, 成功后 connected).
-    func updateAccountAuthorizationState(
-        accountID: String,
-        from id: SubscriptionProviderID,
-        state: ProviderAccountAuthorizationState
-    ) {
-        let store = accountStore(for: id)
-        do {
-            try store.updateAuthorizationState(state, for: accountID)
-            publishAllProviderAccountSummaries(
-                enabledProviders: enabledProviderIDs(from: configStore?.load())
-            )
-        } catch {
-            model.setSettingsError("\(id.displayName) 账号状态更新失败", for: id)
-        }
-    }
-
-    /// C278: 新添加但尚未保存凭据就关闭配置窗时回滚空条目 (不删除任何凭据).
-    @discardableResult
-    func rollbackAddedSubscriptionProviderIfUnconfigured(_ id: SubscriptionProviderID) -> Bool {
-        // 只要该 Provider 已落盘任何账号凭据就不回滚 (含验证失败的已存凭据);
-        // 本机 CLI 零配置跟随但未保存凭据属于空条目, 仍回滚.
-        if id == .codex {
-            guard let index = try? codexStore.loadIndex(), index.accounts.isEmpty else {
-                return false
-            }
-        } else {
-            let store = accountStore(for: id)
-            guard let index = try? store.loadIndex(), index.accounts.isEmpty else {
-                return false
-            }
-        }
-        return removeSubscriptionFromConfig(id)
     }
 
     /// 从配置删除 provider 条目; 失败发布错误并返回 false.
@@ -961,59 +917,6 @@ final class SubscriptionService {
         model.setCodexAccountIndex([])
         model.setSettingsError(nil)
         return true
-    }
-
-    /// enabled 开关: 只有凭证已配置才允许开启; 保存失败不变更 (fail-closed).
-    func setSubscriptionProviderEnabled(
-        _ id: SubscriptionProviderID, _ enabled: Bool
-    ) {
-        _ = setSubscriptionProviderEnabledResult(id, enabled)
-    }
-
-    /// C287: 返回结构化结果供设置行乐观更新回滚与原地重试使用 (底层仍严守 fail-closed).
-    @discardableResult
-    func setSubscriptionProviderEnabledResult(
-        _ id: SubscriptionProviderID,
-        _ enabled: Bool,
-        postErrorToModel: Bool = true
-    ) -> Result<Void, OptimisticSaveError> {
-        if enabled {
-            guard credentialConfigured(id) else {
-                let reason = "请先配置 \(id.displayName) 凭证再启用"
-                if postErrorToModel {
-                    model.setSettingsError(reason, for: id)
-                }
-                return .failure(OptimisticSaveError(reason))
-            }
-        }
-        guard let configStore else {
-            let reason = "配置存储不可用，无法保存开关状态"
-            if postErrorToModel {
-                model.setSettingsError(reason, for: id)
-            }
-            return .failure(OptimisticSaveError(reason))
-        }
-        var config = configStore.load() ?? OnboardingConfiguration()
-        guard var entry = config.subscriptionProviders[id.rawValue] else {
-            return .failure(OptimisticSaveError("\(id.displayName) 条目已移除"))
-        }
-        entry.enabled = enabled
-        config.subscriptionProviders[id.rawValue] = entry
-        do {
-            try configStore.save(config)
-        } catch {
-            let reason = "\(id.displayName) 开关保存失败"
-            if postErrorToModel {
-                model.setSettingsError(reason, for: id)
-            }
-            return .failure(OptimisticSaveError(reason))
-        }
-        publishSubscriptionProviders(from: config)
-        model.setSettingsError(nil, for: id)
-        if postErrorToModel {
-            model.setSettingsError(nil)
-        }
-        return .success(())
     }
 
     /// 用户调整订阅 provider 展示顺序: 持久化并发布.
@@ -1069,23 +972,6 @@ final class SubscriptionService {
         let token = (entry["accessToken"] as? String ?? "")
             .trimmingCharacters(in: .whitespacesAndNewlines)
         return token.isEmpty ? nil : token
-    }
-
-    /// Grok 凭证 JSON -> key (用于生成 accountID).
-    static func grokKey(from json: String) -> String? {
-        guard let data = json.data(using: .utf8),
-              let object = try? JSONSerialization.jsonObject(with: data),
-              let dict = object as? [String: Any] else {
-            return nil
-        }
-        // C255: 字典遍历顺序不稳定，按 key 排序保证同一 JSON 总生成同一 accountID。
-        for name in dict.keys.sorted() {
-            guard let entry = dict[name] as? [String: Any],
-                  let key = entry["key"] as? String,
-                  !key.isEmpty else { continue }
-            return key
-        }
-        return nil
     }
 
     // MARK: - 订阅额度本机文件检测 (供设置页条件渲染; 转发 LocalCredentialProbe)

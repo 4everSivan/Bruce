@@ -116,20 +116,6 @@ package enum AnalyticsChartSeriesMode: String, CaseIterable, Identifiable, Senda
     }
 }
 
-package enum AnalyticsChartDisplayType: String, CaseIterable, Identifiable, Sendable {
-    case line = "line"
-    case area = "area"
-
-    package var id: String { rawValue }
-
-    package var displayName: String {
-        switch self {
-        case .line: return "折线"
-        case .area: return "面积"
-        }
-    }
-}
-
 // MARK: - 时序图表点与系列元数据
 
 package struct AnalyticsChartSeriesMeta: Identifiable, Equatable, Sendable {

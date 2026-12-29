@@ -141,32 +141,6 @@ public struct OnboardingConfiguration: Codable, Equatable, Sendable {
         dashboardHotkey
     }
 
-    /// 判定当前配置在启动时是否应自动弹出首次启动欢迎向导 (T22, 10-首次启动欢迎与引导向导 §4.2 R1).
-    /// - 已记录 `welcomeCompletedVersion >= currentWelcomeVersion` 时返回 false;
-    /// - 存量老用户平滑免打扰: `welcomeCompletedVersion == nil` 但已同时满足
-    ///   `consentVersion == requiredConsentVersion` 与 `keychainAccessConfigured == true` 时返回 false;
-    /// - 其余情况 (全新首次启动或尚未完成基础授权) 返回 true.
-    public func shouldPresentWelcomeOnStartup(
-        requiredConsentVersion: Int = 1
-    ) -> Bool {
-        WelcomeGate.shouldPresent(
-            welcomeCompletedVersion: welcomeCompletedVersion,
-            consentConfirmed: consentVersion == requiredConsentVersion,
-            keychainAccessConfigured: keychainAccessConfigured
-        )
-    }
-
-    /// 静态入口: 当配置文件尚不存在 (`configuration == nil`) 时为全新安装, 返回 true.
-    public static func shouldPresentWelcomeOnStartup(
-        configuration: OnboardingConfiguration?,
-        requiredConsentVersion: Int = 1
-    ) -> Bool {
-        guard let configuration else { return true }
-        return configuration.shouldPresentWelcomeOnStartup(
-            requiredConsentVersion: requiredConsentVersion
-        )
-    }
-
     /// 运行态主题: 未选择或磁盘上是已退役 / 未知值时为 Nothing.
     public var resolvedTheme: ResolvedTheme {
         ThemeResolution.resolve(interfaceStyle: interfaceStyle)

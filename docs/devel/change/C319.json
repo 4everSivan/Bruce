@@ -1,0 +1,110 @@
+{
+  "$schema": "adflow-change-card-v1",
+  "id": "C319",
+  "title": "收敛 macOS 两个额度快照合并器的重复辅助逻辑",
+  "version": "0.22.0",
+  "created": "2026-12-28",
+  "type": "Refactor",
+  "status": "in_progress",
+  "branch": "refactor/C319-quota-merger-helpers",
+  "is_hotfix": false,
+  "handoff": {
+    "tested": {
+      "snapshot": "282fbc8d48fc8202c8e71f7740a0ca7bd40cd5e383363bbf3f3ac084e718c88e",
+      "run_id": "local-20261228-130234",
+      "checks": "e8f957bd8c564ce4ba42346ec2f8198448d568b545dc3a2af01f56c570645624",
+      "head": "4b180797506a5a5a92a5b272981cb7f0c3d698bc"
+    },
+    "next_action": "全部卡片已完成，等待用户审阅",
+    "unverified": [],
+    "blockers": [],
+    "pending_decisions": [],
+    "checkpoint": {
+      "branch": "refactor/C321-oversized-files",
+      "head": "4b180797506a5a5a92a5b272981cb7f0c3d698bc",
+      "snapshot": "282fbc8d48fc8202c8e71f7740a0ca7bd40cd5e383363bbf3f3ac084e718c88e"
+    }
+  },
+  "target": {
+    "module": "BruceAppCore 额度快照合并（CodexQuotaSnapshotMerger.swift、ScopedQuotaSnapshotMerger.swift）",
+    "design_doc": "docs/devel/design/08-跨端共享策略核心.md",
+    "design_topic": "SharedPolicyCore",
+    "design_version": {
+      "commit": "c4c040da99afcc85be2d13c09dcc3a4eaadd2bf6",
+      "date": "2026-12-09"
+    }
+  },
+  "why": "两个合并器（430 行 / 263 行）各自实现诊断类型、上次成功数据的保留判断与状态重算，规则需要双份维护，容易出现口径不一致。",
+  "not_doing": [
+    "不把 Codex 四源合并迁入 Rust：维护者已在 2026-10-27 决定保留在 Swift",
+    "不改变合并优先级与对外诊断码"
+  ],
+  "changes": [
+    {
+      "scope": "共用规则",
+      "before": "结果与诊断类型、旧快照资格、失败时沿用旧字段、整体状态重算、生成时间取值、按编号索引各写一份",
+      "after": "新增 QuotaSnapshotRules.swift，两个合并器调用同一实现；沿用哪些字段仍由各合并器声明（Codex 不沿用余额与币种）",
+      "impact": "Codex 与其他服务的额度合并"
+    },
+    {
+      "scope": "重复服务编号",
+      "before": "定向合并用 uniqueKeysWithValues 建索引，旧快照若含重复编号会直接崩溃",
+      "after": "与 Codex 合并一致，取后者",
+      "impact": "仅影响异常数据，正常快照结果不变"
+    },
+    {
+      "scope": "测试",
+      "before": "规则只经合并结果间接验证",
+      "after": "新增三组直接用例：旧快照资格、失败沿用与 markFresh、整体状态与索引",
+      "impact": "仅测试"
+    }
+  ],
+  "design": {
+    "modified": false
+  },
+  "verification": {
+    "result": null,
+    "run_id": "local-20261228-130234",
+    "user_quote": "",
+    "signoff": "",
+    "signoff_run_id": "",
+    "checks": [
+      {
+        "item": "全量测试",
+        "true_if": "zsh scripts/verify-local.sh 退出码为 0，含本卡新增或迁移的用例",
+        "false_if": "存在任何测试失败、报错，或缺少本卡约定的用例",
+        "evidence": "zsh scripts/verify-local.sh 在独立工作树对本批最后一个提交 4b180797 执行，退出码 0（local-20261228-130234）：Rust 893 项、顶层 Node 48 项通过，全部 Swift Harness 0 失败；本卡提交 398dca7d 单独执行时为 local-20261228-122429，退出码 0。",
+        "result": true
+      },
+      {
+        "item": "合并结果",
+        "true_if": "现有合并用例全部通过且未修改预期，共用规则有直接用例，新旧实现对随机快照的合并结果一致",
+        "false_if": "需要改动预期才能通过",
+        "evidence": "现有合并用例未改预期并全部通过，QuotaSnapshotRules 有直接用例；另以 60,000 组随机快照比较新旧实现，结果完全一致，其中旧数据 28,095 次、不可用 88,856 次、诊断 9,329 次。",
+        "result": true
+      },
+      {
+        "item": "职责位置",
+        "true_if": "Codex 四源合并仍在 Swift，策略 FFI 无新增接口",
+        "false_if": "合并逻辑被移入 Rust",
+        "evidence": "Codex 四源合并仍在 Swift；策略 FFI 的头文件与导出接口无改动。",
+        "result": true
+      }
+    ]
+  },
+  "sync": {
+    "design_pinned": false,
+    "commit": "",
+    "tag": ""
+  },
+  "seal": {
+    "contract": 1
+  },
+  "gate": {
+    "tool": "adflow-verify",
+    "version": "1.11.0",
+    "ran_at": "",
+    "exit_code": null
+  },
+  "owner": "claude-opus"
+}

@@ -113,7 +113,7 @@ pub fn merge_provider_id(
 
 /// One request-granularity row emitted alongside the aggregate sample.
 /// C260: 可序列化 —— ZCode 请求行按 SQLite 签名做侧缓存, 无变更时跳过全表扫描。
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub struct RequestRecord {
     pub key: String,
     pub timestamp_millis: i64,
@@ -139,6 +139,10 @@ pub struct RequestRows {
     pub rows: Vec<RequestRecord>,
     /// Rows inside the retention window dropped by [`REQUEST_LOG_MAX_PER_SOURCE`].
     pub truncated: usize,
+    /// 产出这些行的来源状态标识 (C317); `None` 表示本轮有读取失败或并发写入, 下一轮须重新取全量。
+    pub revision: Option<String>,
+    /// `Some` 时 `rows` 只含该版本之后的变化, 而不是保留期内的全部行 (C317)。
+    pub base: Option<String>,
 }
 
 /// Bounded request-row collector shared by every adapter (C249).
@@ -163,8 +167,12 @@ impl RequestRowCollector {
         }
     }
 
+    pub fn keeps(&self, timestamp_millis: i64) -> bool {
+        timestamp_millis >= self.cutoff_millis
+    }
+
     pub fn push(&mut self, request: RequestRecord) {
-        if request.timestamp_millis < self.cutoff_millis {
+        if !self.keeps(request.timestamp_millis) {
             return;
         }
         if self.rows.len() >= REQUEST_LOG_HARD_CAP {
@@ -179,6 +187,8 @@ impl RequestRowCollector {
         RequestRows {
             rows: self.rows,
             truncated: self.truncated,
+            revision: None,
+            base: None,
         }
     }
 
