@@ -115,7 +115,7 @@
         "item": "全量测试",
         "true_if": "zsh scripts/verify-local.sh 返回 Exit 0（Rust fmt/test/clippy、Swift 构建与全部 XCTest、顶层 Node 契约测试全绿，含本卡新增回归）",
         "false_if": "任一构建、单测、clippy 或门禁失败，或缺少本卡回归",
-        "evidence": "2026-12-29 在本卡分支实现提交 3a03aa02 的干净工作树上运行 zsh scripts/verify-local.sh 返回 Exit 0（日志 local/C329-verify.log，末行「Bruce 本地验证全部通过」）：Python 资产门禁、fixture 检查、Rust fmt/test/clippy 全绿，Swift 构建与全部 XCTest 通过（SoftwareUpdate tests passed: 52 (parity assertions: 43)、PricingCatalogSync tests passed: 16 (parity assertions: 51)、全部 19 个 Swift 测试目标 0 失败），顶层 Node 契约测试 48/48 通过（含新增 UT-settings_update_layout）。",
+        "evidence": "2026-12-29 在本卡分支实现提交 b5e86d73 的干净工作树上运行 zsh scripts/verify-local.sh 返回 Exit 0（日志 local/C329-verify.log，末行「Bruce 本地验证全部通过」）：Python 资产门禁、fixture 检查、Rust fmt/test/clippy 全绿，Swift 构建与全部 XCTest 通过（SoftwareUpdate tests passed: 52 (parity assertions: 43)、PricingCatalogSync tests passed: 16 (parity assertions: 51)、全部 19 个 Swift 测试目标 0 失败），顶层 Node 契约测试 48/48 通过（含新增 UT-settings_update_layout）。",
         "result": true
       },
       {
