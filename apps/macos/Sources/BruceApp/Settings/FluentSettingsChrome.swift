@@ -55,6 +55,22 @@ enum SettingsDemoTokens {
     /// 1:1 仪表盘 IssueBadge 橙底深墨告警色 (C288 / C284).
     static let issueBadge = Color.adaptive(light: Color(hex: "EB7A0C"), dark: Color(hex: "FF9F0A"))
     static let issueInk = Color(hex: "2B1600")
+    /// 设置页自定义模态层统一遮罩 (C330): 浅色轻量中性遮罩 / 深色沿用 38% 黑.
+    static let modalScrim = Color.adaptive(
+        light: Color.black.opacity(0.14),
+        dark: Color.black.opacity(0.38)
+    )
+}
+
+// MARK: - 自定义模态遮罩 (C330)
+
+/// 设置页自定义模态层统一遮罩：浅色 14% 黑保持浅色观感，深色沿用 38% 黑；
+/// 自定义 ZStack 确认层统一复用，不得硬编码固定黑色遮罩.
+struct SettingsModalScrim: View {
+    var body: some View {
+        SettingsDemoTokens.modalScrim
+            .ignoresSafeArea()
+    }
 }
 
 // MARK: - 卡片 (demo .card)

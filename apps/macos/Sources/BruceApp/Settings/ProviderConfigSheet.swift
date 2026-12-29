@@ -691,8 +691,7 @@ struct SubscriptionConfirmationOverlay: View {
 
     var body: some View {
         ZStack {
-            Color.black.opacity(0.38)
-                .ignoresSafeArea()
+            SettingsModalScrim()
             VStack(alignment: .leading, spacing: 11) {
                 Text(request.title)
                     .font(.system(size: 14, weight: .semibold))
