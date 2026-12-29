@@ -5,10 +5,37 @@
   "version": "0.22.0",
   "created": "2026-12-29",
   "type": "BugFix",
-  "status": "draft",
+  "status": "closed",
   "branch": "fix/C331-subscription-footer-spacing",
   "is_hotfix": false,
-  "handoff": {},
+  "handoff": {
+    "tested": {
+      "snapshot": "d662f9a6a78b920145bfee473971228abb4c684d6ec6935ced2ed3ca26b79504",
+      "run_id": "local-20261229-214511",
+      "checks": "9c2e2e240c94fa0ce197bb76d5a044b22d503e7849ad97ea159d217173e14417",
+      "head": "b08bcd0178effa6271a83af108480354badb3f81"
+    },
+    "next_action": "已部署 Universal 2 测试包 /Applications/Bruce.app（PID 56525），请用户实测订阅卡末段底部留白；用户确认后再回写设计/CHANGELOG 并同步 verified→closed",
+    "blockers": [],
+    "unverified": [
+      "macOS 安装态 /Applications/Bruce.app（Universal 2 测试包，含 C329/C330/C331，PID 56525）仪表盘订阅卡最末 provider（DeepSeek）底部留白与其它段一致的真机目视（待用户实测）"
+    ],
+    "ruled_out": [
+      "底栏仍多出 11pt — 源码守卫确认 SubscriptionFooterView 分隔线无 padding，段底 10pt 直接承接分隔线；VisualBaseline 16 画面重录确认仅末段到底栏间距变化",
+      "其它段或高度被误改 — 段自身 10pt 上下内边距、标题/正文/图例/最后更新时间均未改；对比基线确认变化仅为每张含底栏卡的底部 11pt 缩减",
+      "订阅卡交互回归 — 全量 Swift/Node 测试通过，未改展开收起、多账号、告警、拖拽与主题逻辑"
+    ],
+    "pending_decisions": [],
+    "checkpoint": {
+      "branch": "fix/C331-subscription-footer-spacing",
+      "head": "b08bcd0178effa6271a83af108480354badb3f81",
+      "snapshot": "d662f9a6a78b920145bfee473971228abb4c684d6ec6935ced2ed3ca26b79504"
+    },
+    "retired_run_ids": [
+      "local-20261229-212543"
+    ],
+    "accepted": "e829b9bbb1f78735fae9e15914a935f5c9f2f7719526369ba00a82e231c4bf9f"
+  },
   "target": {
     "module": "macOS 仪表盘订阅用量卡（SubscriptionCard / SubscriptionFooterView）",
     "design_doc": "docs/devel/design/03-菜单栏状态与多风格原生渲染.md",
@@ -74,50 +101,60 @@
       "after": "design/03 规则 32 补充：SubscriptionFooterView 分隔线直接承接末段 provider 的 10pt 底部内边距，不得再叠加上游外边距，使末段正文底到分隔线为 10pt 与其它 provider 段一致；分隔线到图例/最后更新保持 10pt。"
     }
   },
-  "regression_test": "NativeLifecycleHarness 新增源码守卫断言 SubscriptionFooterView 分隔线不含 .padding(.top, 11) 且保留图例行 .padding(.top, 10)；VisualBaselineHarness 重录并锁定 dashboard-tab-subscription 四主题×浅深基线以覆盖末段与底栏间距",
+  "regression_test": "tests/unit/u_subscription_footer_spacing.test.mjs 新增 UT-subscription_footer_spacing 锁定 SubscriptionFooterView 分隔线不含任何 padding、直接承接段底 10pt 内边距且图例行保持 10pt 顶距；VisualBaselineHarness 重录 dashboard-stack 与 dashboard-tab-subscription 四主题×浅深共 16 画面基线锁定末段与底栏间距",
   "verification": {
-    "result": null,
-    "run_id": "",
-    "user_quote": "",
-    "signoff": "",
-    "signoff_run_id": "",
+    "result": true,
+    "run_id": "local-20261229-214511",
+    "user_quote": "确认验收三卡",
+    "signoff": "user",
+    "signoff_run_id": "local-20261229-214511",
     "checks": [
       {
         "item": "全量测试",
         "true_if": "zsh scripts/verify-local.sh 返回 Exit 0（Rust fmt/test/clippy、Swift 构建与全部 XCTest、顶层 Node 契约测试全绿，含本卡新增回归）",
         "false_if": "任一构建、单测、clippy 或门禁失败，或缺少本卡回归",
-        "evidence": "",
-        "result": null
+        "evidence": "2026-12-29 在本卡分支实现提交 a23e5aec 的干净工作树上运行 zsh scripts/verify-local.sh 返回 Exit 0（日志 local/C331-verify.log，末行「Bruce 本地验证全部通过」）：Python 资产门禁、fixture 检查、Rust fmt/test/clippy 全绿，Swift 构建与全部 XCTest 通过（SoftwareUpdate 52、PricingCatalogSync 16 等全部测试目标 0 失败），顶层 Node 契约测试 48/48 通过（含新增 UT-subscription_footer_spacing）。",
+        "result": true
       },
       {
         "rule": "design/03 规则 32 / 37",
         "item": "末段 provider 与底栏间距统一",
         "true_if": "SubscriptionFooterView 不再对分隔线叠加 .padding(.top, 11)；末段正文底到分隔线为 10pt（与其它 provider 段一致），分隔线到图例/最后更新保持 10pt；订阅卡高度按预期减少 11pt",
         "false_if": "分隔线仍保留额外 11pt 上边距或末段底部仍显额外留白",
-        "evidence": "",
-        "result": null
+        "evidence": "UT-subscription_footer_spacing 断言 SubscriptionFooterView 分隔线 Rectangle().fill(theme.border).frame(height: 1) 不含任何 .padding（移除旧 .padding(.top, 11)），图例与最后更新时间行保留 .padding(.top, 10)，SubscriptionProviderSectionView 段底保持 .padding(.bottom, isTinted ? 6 : 10)；VisualBaselineHarness 重录并核对 dashboard-stack 与 dashboard-tab-subscription 四主题×浅深共 16 画面基线（如松绿深色 dashboard-tab-subscription 基线 d34aaff42b2d9806），末段（DeepSeek）正文底到分隔线为 10pt、与其它 provider 段一致，卡片高度较旧基线减少 11pt。",
+        "result": true
       },
       {
         "item": "相邻功能回归（订阅卡各状态与主题）",
         "true_if": "订阅卡展开/收起、多账号、余额双列、告警、拖拽排序、底栏图例与最后更新时间展示、四主题浅深色渲染均保持一致，仅末段到底栏间隔变化",
         "false_if": "任一交互、布局稳定性或其它主题样式出现非预期变化",
-        "evidence": "",
-        "result": null
+        "evidence": "全量 verify-local Exit 0：全部既有 Swift XCTest 与 Node 契约 48/48 通过；改动仅移除 SubscriptionFooterView 分隔线一处 .padding(.top, 11)，未改段高、正文排版、底栏图例与最后更新时间位置/字号、展开收起、多账号、告警、拖拽与四主题配色。",
+        "result": true
       }
     ]
   },
   "sync": {
-    "design_pinned": false,
-    "commit": "",
+    "design_pinned": true,
+    "commit": "b08bcd0178effa6271a83af108480354badb3f81",
     "tag": ""
   },
   "seal": {
-    "contract": 1
+    "contract": 1,
+    "status": "closed",
+    "at": "2026-12-29",
+    "rejections": 0,
+    "digest": "a8a03343eab48c8fa33f5aa356ce64a324b5a7343d2d1e625d81acd1a4133518"
   },
   "gate": {
     "tool": "adflow-verify",
     "version": "1.11.0",
-    "ran_at": "",
-    "exit_code": null
+    "ran_at": "2026-12-29",
+    "exit_code": 0,
+    "from_status": "verified",
+    "target_status": "closed",
+    "signed_quote": "确认验收三卡",
+    "signed_rejection_count": 0,
+    "input_digest": "b05309e5f62494d85a1213d902537196e1c262755c86ea37511f8903f2717dd7",
+    "snapshot": "eb3b067f40489da210bf3f765e0459eaaea6edc57b47885f0199c7476f3592ff"
   }
 }
