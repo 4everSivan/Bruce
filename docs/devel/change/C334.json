@@ -10,28 +10,31 @@
   "is_hotfix": false,
   "handoff": {
     "tested": {
-      "snapshot": "57856468f69805ac139e8853f426cf550bc114f6a79aa672bc9442cde962975e",
-      "run_id": "local-20261229-230610",
-      "checks": "3e39bd72dd65310736ecee637abf11e3de06d7de6735defec8b164395e477849",
-      "head": "e5381358cfb7bb07916e982c21aecd2fe481c859"
+      "snapshot": "5da37c84864b5cd8453f24c0c55d0f77a84857e1b2991e19cf522de5a95f7bac",
+      "run_id": "local-20261229-231308",
+      "checks": "ff62f847a3016f9eea5dae5ca3eaeff111f73713066ce328cf1f75d739000524",
+      "head": "4635e829d0c82894fa1b60a31344d4f2f6230d21"
     },
-    "next_action": "请用户确认 C334 验收（交互 Demo 已定稿且全量自动化/四主题深浅视觉基线全绿；如需实机体验可按授权构建安装 Bruce.app）；确认后推进 verified -> 回写 design/03 规则 36、design/04 规则 11 与 CHANGELOG -> closed",
+    "next_action": "已按用户指示合入本地 main 并在 main 构建安装 /Applications/Bruce.app（待实机验收、不签收）；人工确认后再推进 C334 verified -> 回写 design/03、design/04 与 CHANGELOG -> closed",
     "blockers": [],
     "unverified": [
-      "macOS 实机运行态交互验收（在构建安装后的 Bruce.app 菜单栏中实际体验四套主题深浅色切换、S2 图标悬停/点选、点击「模型用量 →」跳转设置页、空态呈现与后台刷新触发的 C295 原位动效）尚未人工目视确认"
+      "macOS 实机运行态交互验收（在安装态 /Applications/Bruce.app 菜单栏中实际体验四套主题深浅色切换、S2 图标悬停/点选、点击「模型用量 →」跳转设置页、空态呈现与后台刷新触发的 C295 原位动效）尚未人工目视确认"
     ],
     "ruled_out": [
       "KPI 行改用 GeometryReader 引发 Tab 模式窗口高度回环（首次基线实测 dashboard-tab-agent 被撑高至 663pt）— 改用纯 Layout 协议 KPIColumnsLayout 且将内边距移入 44pt 固定高度后彻底收敛至 380×383/380×380",
       "仅含 dailyModels 的工作台快照（如 workbench.json）在 Agent 用量卡底部模型列表为空 — 在 UsageMapping.agentTodayModelEntries 补齐 dailyModels 当日回退后，视觉基线与工作台快照均正常渲染多厂商模型行，且 PanelParityHarness 对拍基线零变动",
       "本机已同步远端价卡（含 glm-5.4）污染 PanelViewModelHarness 断言 — 在 PanelViewModelHarness.main() 固定使用 BuiltinModelPricingCatalog.builtinBaseline 并在退出时复原，消除宿主环境漂移",
-      "改版牵连 Token 用量卡、订阅卡或设置中心页面 — VisualBaselineHarness 136 帧中仅含 Agent 用量卡的 24 帧变化，其余 112 帧逐像素一致"
+      "与 C333 价格表更新并行合入冲突 — 合并最新 main（9a0c502f）解决 docs/devel/change/index.json 总账顺序后，合并结果 verify-local.sh（Rust + 22 Swift testTargets + 51 Node 契约）全部通过"
     ],
     "pending_decisions": [],
     "checkpoint": {
       "branch": "dashboard_agent_usage_card",
-      "head": "e5381358cfb7bb07916e982c21aecd2fe481c859",
-      "snapshot": "57856468f69805ac139e8853f426cf550bc114f6a79aa672bc9442cde962975e"
-    }
+      "head": "4635e829d0c82894fa1b60a31344d4f2f6230d21",
+      "snapshot": "5da37c84864b5cd8453f24c0c55d0f77a84857e1b2991e19cf522de5a95f7bac"
+    },
+    "retired_run_ids": [
+      "local-20261229-230610"
+    ]
   },
   "target": {
     "module": "macOS 仪表盘 Agent 用量卡与采集聚合链路（HourlyLineCard / AgentBrandBadge / DashboardThemePalette / UsageMapping / UsageMetricAnimator / collector-aggregate / collector-application）",
@@ -92,7 +95,7 @@
   },
   "verification": {
     "result": null,
-    "run_id": "local-20261229-230610",
+    "run_id": "local-20261229-231308",
     "user_quote": "",
     "signoff": "",
     "signoff_run_id": "",
@@ -101,7 +104,7 @@
         "item": "全量自动化验证与视觉基线回归",
         "true_if": "zsh scripts/verify-local.sh 返回 Exit 0（Rust fmt/test/clippy、JSON fixture 扫描、Swift build 与全部 22 个 XCTest testTarget、顶层 Node 契约测试全绿），且重录后的视觉基线对照图仅在 Agent 用量卡及含 Agent 卡的引导预览区域体现预期改版",
         "false_if": "任一构建、单测、clippy、视觉基线或门禁失败，或引入非预期回归",
-        "evidence": "2026-12-29 23:06 注入本机 arm64-darwin ripgrep 至 PATH 执行 zsh scripts/verify-local.sh 退出码 0（末行「Bruce 本地验证全部通过」）：Python 资产禁令（7 项自检 + 11 项白名单）、Bundle 静态资源清单、CI 依赖与发布流水线契约、53 份 JSON fixture 脱敏扫描、Rust fmt/test/clippy、Swift build 与全部 22 个 XCTest testTarget（含 VisualBaselineHarness 四主题深浅色重录后比对全绿）、Widget 性能、品牌/价卡同源校验、官网同步与顶层 Node 契约 51/51 全部通过；重录前逐张审阅 local/visual-baseline/ 对照图并核对 manifest.json diff，仅 dashboard-collapsed / dashboard-stack / dashboard-tab-agent 共 24 帧（3 画面 × 4 主题 × 深浅色）变动，其余 112 帧零像素漂移。",
+        "evidence": "2026-12-29 23:13 在合并最新 main（含 C333，提交 4635e829）后的工作树注入本机 arm64-darwin ripgrep 至 PATH 执行 zsh scripts/verify-local.sh 退出码 0（末行「Bruce 本地验证全部通过」）：Python 资产禁令（7 项自检 + 11 项白名单）、Bundle 静态资源清单、CI 依赖与发布流水线契约、53 份 JSON fixture 脱敏扫描、Rust fmt/test/clippy、Swift build 与全部 22 个 XCTest testTarget（含 VisualBaselineHarness 四主题深浅色重录后比对全绿）、Widget 性能、品牌/价卡同源校验、官网同步与顶层 Node 契约 51/51 全部通过；重录前逐张审阅 local/visual-baseline/ 对照图并核对 manifest.json diff，仅 dashboard-collapsed / dashboard-stack / dashboard-tab-agent 共 24 帧（3 画面 × 4 主题 × 深浅色）变动，其余 112 帧零像素漂移。",
         "result": true
       },
       {
