@@ -5,7 +5,7 @@
   "version": "0.22.0",
   "created": "2026-12-29",
   "type": "BugFix",
-  "status": "verified",
+  "status": "closed",
   "branch": "fix/C329-update-compact-banner",
   "is_hotfix": false,
   "handoff": {
@@ -147,10 +147,10 @@
   },
   "seal": {
     "contract": 1,
-    "status": "verified",
+    "status": "closed",
     "at": "2026-12-29",
     "rejections": 0,
-    "digest": "28c802441df7ac3ea0d60121fdec860f878722ac042a77fa7d8bf170cf438111"
+    "digest": "b37a6ce59191bede4314493524e6a350d78ce80ffdb1f080bc5880430a9e1ad6"
   },
   "gate": {
     "tool": "adflow-verify",
@@ -158,11 +158,10 @@
     "ran_at": "2026-12-29",
     "exit_code": 0,
     "from_status": "verified",
-    "target_status": "verified",
+    "target_status": "closed",
     "signed_quote": "确认验收三卡",
     "signed_rejection_count": 0,
-    "input_digest": "45dd0064636e3ec46f9d3fc1b6e4612c59d9e4858797f3440e8a88407b6b2373",
+    "input_digest": "c35b1b65a8bad5ecb20b65fcdae44b617087b016487e4494e0579aafdcedcdb9",
     "snapshot": "61a9b09310f71470daeec3d84042f8561e638a2fb8b57aff1c7b5f0f858e499e"
-  },
-  "owner": "agent"
+  }
 }
