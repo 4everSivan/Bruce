@@ -507,7 +507,7 @@
       "topic": "TokenUsage"
     },
     "C324": {
-      "status": "in_progress",
+      "status": "closed",
       "title": "移除 Windows 端实现与 CI/CD，更新签名与清单迁入 macOS 发布作业，保留共享接口",
       "version": "0.21.0",
       "branch": "chore/C324-remove-windows",
@@ -515,7 +515,7 @@
       "topic": "WindowsCompat"
     },
     "C325": {
-      "status": "in_progress",
+      "status": "closed",
       "title": "文档与 v0.21.0 实现对齐，移除现行文档中的 Windows 内容",
       "version": "0.21.0",
       "branch": "docs/C325-sync-docs",

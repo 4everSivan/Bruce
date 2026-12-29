@@ -5,7 +5,7 @@
   "version": "0.21.0",
   "created": "2026-12-29",
   "type": "Refactor",
-  "status": "in_progress",
+  "status": "closed",
   "branch": "chore/C324-remove-windows",
   "is_hotfix": false,
   "handoff": {
@@ -17,7 +17,7 @@
     },
     "blockers": [],
     "pending_decisions": [],
-    "next_action": "等待用户确认验收，确认后同步 verified、关闭并准备 0.21.0 发布",
+    "next_action": "已验收并关闭，随 0.21.0 批次归档",
     "unverified": [
       "GitHub 上的签名与发布作业（下一次推送标签时验证）"
     ],
@@ -25,7 +25,8 @@
       "branch": "fix/C326-update-note-links",
       "head": "706f880148d5c3e2e34f5f7aa2e69f0ae27fab75",
       "snapshot": "db09e23f7508eb38369e9d03b1f581aa16d82c315a6c412f69e69a5db24b7c56"
-    }
+    },
+    "accepted": "87d8262b9bd52f355bdbbc2a067367fa986d178348e3ed4ecb8858da9beefce6"
   },
   "target": {
     "module": "apps/win（移除）、.github/workflows/ci.yml、发布与签名脚本、品牌代码生成脚本、collector 注释",
@@ -96,11 +97,11 @@
     }
   },
   "verification": {
-    "result": null,
+    "result": true,
     "run_id": "local-20261229-020528",
-    "user_quote": "",
-    "signoff": "",
-    "signoff_run_id": "",
+    "user_quote": "Accept C324 and C325, and go ahead and close both cards and merge the three branches into your local main.",
+    "signoff": "sivan (AI代签)",
+    "signoff_run_id": "local-20261229-020528",
     "checks": [
       {
         "item": "全量测试",
@@ -145,17 +146,27 @@
     ]
   },
   "sync": {
-    "design_pinned": false,
-    "commit": "",
+    "design_pinned": true,
+    "commit": "706f880148d5c3e2e34f5f7aa2e69f0ae27fab75",
     "tag": ""
   },
   "seal": {
-    "contract": 1
+    "contract": 1,
+    "status": "closed",
+    "at": "2026-12-29",
+    "rejections": 0,
+    "digest": "afad0a9628a3f4443ac933df752a79526e79b2131b9307e1062efc7e59b8c940"
   },
   "gate": {
     "tool": "adflow-verify",
     "version": "1.11.0",
-    "ran_at": "",
-    "exit_code": null
+    "ran_at": "2026-12-29",
+    "exit_code": 0,
+    "from_status": "verified",
+    "target_status": "closed",
+    "signed_quote": "Accept C324 and C325, and go ahead and close both cards and merge the three branches into your local main.",
+    "signed_rejection_count": 0,
+    "input_digest": "8101d36a485270604d943e7c4d9cf7fd63b485429959f28eec0bfb50e8826a60",
+    "snapshot": "db09e23f7508eb38369e9d03b1f581aa16d82c315a6c412f69e69a5db24b7c56"
   }
 }

@@ -5,7 +5,7 @@
   "version": "0.21.0",
   "created": "2026-12-29",
   "type": "Enhancement",
-  "status": "in_progress",
+  "status": "closed",
   "branch": "docs/C325-sync-docs",
   "is_hotfix": false,
   "handoff": {
@@ -17,13 +17,14 @@
     },
     "blockers": [],
     "pending_decisions": [],
-    "next_action": "等待用户确认验收，确认后同步 verified、关闭并准备 0.21.0 发布",
+    "next_action": "已验收并关闭，随 0.21.0 批次归档",
     "unverified": [],
     "checkpoint": {
       "branch": "fix/C326-update-note-links",
       "head": "706f880148d5c3e2e34f5f7aa2e69f0ae27fab75",
       "snapshot": "db09e23f7508eb38369e9d03b1f581aa16d82c315a6c412f69e69a5db24b7c56"
-    }
+    },
+    "accepted": "550d74e646bf81401f2baf34ad6e39e68963d0dc7d207b716b784cbbed624c97"
   },
   "target": {
     "module": "README、AGENTS.md、docs/devel/design、docs/guide、docs/official、docs/assets、tests/docs、CHANGELOG",
@@ -93,11 +94,11 @@
     }
   },
   "verification": {
-    "result": null,
+    "result": true,
     "run_id": "local-20261229-020528",
-    "user_quote": "",
-    "signoff": "",
-    "signoff_run_id": "",
+    "user_quote": "Accept C324 and C325, and go ahead and close both cards and merge the three branches into your local main.",
+    "signoff": "sivan (AI代签)",
+    "signoff_run_id": "local-20261229-020528",
     "checks": [
       {
         "item": "全量验证",
@@ -130,17 +131,27 @@
     ]
   },
   "sync": {
-    "design_pinned": false,
-    "commit": "",
+    "design_pinned": true,
+    "commit": "706f880148d5c3e2e34f5f7aa2e69f0ae27fab75",
     "tag": ""
   },
   "seal": {
-    "contract": 1
+    "contract": 1,
+    "status": "closed",
+    "at": "2026-12-29",
+    "rejections": 0,
+    "digest": "6a3d5dba1c4b5f6f7fa3f188e952b2488fc8c75aa4c8e0998622d6eed8f11f7a"
   },
   "gate": {
     "tool": "adflow-verify",
     "version": "1.11.0",
-    "ran_at": "",
-    "exit_code": null
+    "ran_at": "2026-12-29",
+    "exit_code": 0,
+    "from_status": "verified",
+    "target_status": "closed",
+    "signed_quote": "Accept C324 and C325, and go ahead and close both cards and merge the three branches into your local main.",
+    "signed_rejection_count": 0,
+    "input_digest": "f6a1891f9584716b90f4e2fe76e3a03cabbddfdcc8088cbe738508ad72e09e45",
+    "snapshot": "db09e23f7508eb38369e9d03b1f581aa16d82c315a6c412f69e69a5db24b7c56"
   }
 }
