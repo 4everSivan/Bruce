@@ -489,6 +489,7 @@ struct MenuBarDashboardView: View {
                         isCollapsed: false,
                         showsHeader: false,
                         onToggleCollapse: {},
+                        onOpenModelUsage: openModelUsageSettings,
                         onRefresh: refreshAgentUsage,
                         isRefreshing: isAgentUsageRefreshing,
                         panelVisible: model.dashboardPanelVisible
@@ -550,6 +551,7 @@ struct MenuBarDashboardView: View {
                     isCollapsed: false,
                     showsHeader: false,
                     onToggleCollapse: {},
+                    onOpenModelUsage: openModelUsageSettings,
                     onRefresh: refreshAgentUsage,
                     isRefreshing: isAgentUsageRefreshing,
                     panelVisible: model.dashboardPanelVisible
@@ -813,6 +815,7 @@ struct MenuBarDashboardView: View {
                         dailyLegend: panel.usage?.legend ?? [],
                         isCollapsed: model.isCardCollapsed(.hourly),
                         onToggleCollapse: { model.toggleCardCollapsed(.hourly) },
+                        onOpenModelUsage: openModelUsageSettings,
                         onRefresh: refreshAgentUsage,
                         isRefreshing: isAgentUsageRefreshing,
                         panelVisible: effectivePanelVisible

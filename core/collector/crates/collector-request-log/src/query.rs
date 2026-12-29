@@ -4,13 +4,20 @@
 //! one streaming pass producing summary plus provider/model statistics
 //! (design/17 §4.2.5).
 
-use collector_domain::TimingSource;
-use rusqlite::{params_from_iter, types::Value};
+use collector_domain::{is_speed_eligible, TimingSource};
+use rusqlite::{params, params_from_iter, types::Value};
+use std::collections::HashMap;
 
 use crate::error::RequestLogError;
 use crate::schema::{RequestLogEntry, LEGACY_SCHEMA_VERSION_V1, SCHEMA_VERSION};
 use crate::stats::{RequestLogStats, RequestLogStatsAccumulator, StatsObservation};
 use crate::store::RequestLogStore;
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct ModelSpeedAggregate {
+    pub output_tokens: u64,
+    pub latency_ms: u64,
+}
 
 #[derive(Debug, Clone, Default)]
 pub struct RequestLogFilter {
@@ -149,6 +156,50 @@ impl RequestLogStore {
             stats,
             entries,
         })
+    }
+
+    /// 按 `(agent_id, lowercased_model)` 聚合时间窗口内达标请求的输出速率分子分母 (C334)。
+    /// 门槛与 `RequestLogStatsAccumulator` 完全一致 (`is_speed_eligible`)。
+    pub fn model_speed_aggregates(
+        &self,
+        start_ms: i64,
+        end_ms: i64,
+    ) -> Result<HashMap<(String, String), ModelSpeedAggregate>, RequestLogError> {
+        let mut statement = self.connection.prepare(
+            "SELECT agent_id, model, raw_model, output, latency_ms, status_code
+             FROM request_log
+             WHERE occurred_at >= ?1 AND occurred_at <= ?2
+               AND latency_ms IS NOT NULL",
+        )?;
+        let mut rows = statement.query(params![start_ms, end_ms])?;
+        let mut aggregates: HashMap<(String, String), ModelSpeedAggregate> = HashMap::new();
+        while let Some(row) = rows.next()? {
+            let agent_id: String = row.get(0)?;
+            let model: Option<String> = row.get(1)?;
+            let raw_model: Option<String> = row.get(2)?;
+            let output = row.get::<_, i64>(3)?.max(0) as u64;
+            let latency_ms: Option<i64> = row.get(4)?;
+            let status_code = u16::try_from(row.get::<_, i64>(5)?).unwrap_or(200);
+            if !is_speed_eligible(status_code, output, latency_ms) {
+                continue;
+            }
+            let Some(latency) = latency_ms.and_then(|v| u64::try_from(v).ok()) else {
+                continue;
+            };
+            let model_key = [model.as_deref(), raw_model.as_deref()]
+                .into_iter()
+                .flatten()
+                .map(str::trim)
+                .find(|value| !value.is_empty())
+                .map(str::to_ascii_lowercase);
+            let Some(model_key) = model_key else {
+                continue;
+            };
+            let entry = aggregates.entry((agent_id, model_key)).or_default();
+            entry.output_tokens = entry.output_tokens.saturating_add(output);
+            entry.latency_ms = entry.latency_ms.saturating_add(latency);
+        }
+        Ok(aggregates)
     }
 }
 

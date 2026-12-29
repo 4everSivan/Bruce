@@ -469,29 +469,38 @@ extension PanelViewModelMapper {
         let grandTodayTotal = activeAgents.reduce(0) { $0 + $1.today.total }
 
         let rows: [HourlyAgentRow] = activeAgents.map { agent in
-            // 单模型今日费用映射: 优先取 todayModels, 缺失时回退当日 dailyModels.
+            // 单模型今日费用与输出速率映射: 优先取 todayModels, 费用缺失时回退当日 dailyModels.
             var modelCostUsd: [String: Double] = [:]
+            var modelSpeedSamples: [String: (output: Int, latencyMs: Int)] = [:]
             if let todayModels = agent.todayModels, !todayModels.isEmpty {
                 for item in todayModels {
+                    let key = Self.normalizedModelKey(item.model)
                     if let cost = item.costUsd, cost > 0 {
-                        modelCostUsd[item.model, default: 0] += cost
+                        modelCostUsd[key, default: 0] += cost
+                    }
+                    if let out = item.speedOutputTokens, let lat = item.speedLatencyMs, out > 0, lat > 0 {
+                        var existing = modelSpeedSamples[key] ?? (0, 0)
+                        existing.output += out
+                        existing.latencyMs += lat
+                        modelSpeedSamples[key] = existing
                     }
                 }
             } else {
                 for detail in agent.dailyModels ?? [] where detail.date == todayKey {
+                    let key = Self.normalizedModelKey(detail.model)
                     if let cost = detail.costUsd, cost > 0 {
-                        modelCostUsd[detail.model, default: 0] += cost
+                        modelCostUsd[key, default: 0] += cost
                     }
                 }
             }
 
-            let models = Self.topDistribution(
-                entries: (agent.models ?? [:]).sorted { lhs, rhs in
-                    lhs.value != rhs.value ? lhs.value > rhs.value : lhs.key < rhs.key
-                }.map { ($0.key, $0.value) },
+            let rawModelEntries = Self.agentTodayModelEntries(agent, todayKey: todayKey)
+            let models = Self.topModelBars(
+                entries: rawModelEntries,
                 base: agent.today.total,
-                limit: 3,
-                costUsdByName: modelCostUsd
+                limit: Self.maxDisplayedHourlyModels,
+                costUsdByKey: modelCostUsd,
+                speedSamplesByKey: modelSpeedSamples
             )
             let projects = Self.topDistribution(
                 entries: (agent.projects ?? []).map { ($0.name, $0.total) },
@@ -666,7 +675,87 @@ extension PanelViewModelMapper {
             return HourlyStackedSlot(hour: hour, total: total, segments: segments)
         }
 
-        // 跨活跃 Agent 聚合今日项目分布 (Top 3 工作区 + 其他).
+        // 跨活跃 Agent 聚合今日模型分布与加权输出速率 (C334: 最多 10 种, 不追加「其他」).
+        struct AggregatedModel {
+            var displayName: String
+            var bestSingleTotal: Int
+            var total: Int
+            var costUsd: Double
+            var speedOutput: Int
+            var speedLatencyMs: Int
+        }
+        var aggregatedByModelKey: [String: AggregatedModel] = [:]
+        for agent in activeAgents {
+            let entries = Self.agentTodayModelEntries(agent, todayKey: todayKey)
+            for entry in entries where entry.total > 0 {
+                let key = Self.normalizedModelKey(entry.name)
+                if var acc = aggregatedByModelKey[key] {
+                    acc.total += entry.total
+                    if entry.total > acc.bestSingleTotal {
+                        acc.bestSingleTotal = entry.total
+                        acc.displayName = entry.name
+                    }
+                    aggregatedByModelKey[key] = acc
+                } else {
+                    aggregatedByModelKey[key] = AggregatedModel(
+                        displayName: entry.name,
+                        bestSingleTotal: entry.total,
+                        total: entry.total,
+                        costUsd: 0,
+                        speedOutput: 0,
+                        speedLatencyMs: 0
+                    )
+                }
+            }
+            if let todayModels = agent.todayModels, !todayModels.isEmpty {
+                for item in todayModels {
+                    let key = Self.normalizedModelKey(item.model)
+                    guard var acc = aggregatedByModelKey[key] else { continue }
+                    if let cost = item.costUsd, cost > 0 {
+                        acc.costUsd += cost
+                    }
+                    if let out = item.speedOutputTokens, let lat = item.speedLatencyMs, out > 0, lat > 0 {
+                        acc.speedOutput += out
+                        acc.speedLatencyMs += lat
+                    }
+                    aggregatedByModelKey[key] = acc
+                }
+            } else {
+                for detail in agent.dailyModels ?? [] where detail.date == todayKey {
+                    let key = Self.normalizedModelKey(detail.model)
+                    guard var acc = aggregatedByModelKey[key] else { continue }
+                    if let cost = detail.costUsd, cost > 0 {
+                        acc.costUsd += cost
+                    }
+                    aggregatedByModelKey[key] = acc
+                }
+            }
+        }
+        let sortedAllModels = aggregatedByModelKey.values.sorted { lhs, rhs in
+            if lhs.total != rhs.total { return lhs.total > rhs.total }
+            return lhs.displayName < rhs.displayName
+        }
+        let allModelsCostByKey = Dictionary(
+            uniqueKeysWithValues: sortedAllModels.compactMap { item -> (String, Double)? in
+                guard item.costUsd > 0 else { return nil }
+                return (Self.normalizedModelKey(item.displayName), item.costUsd)
+            }
+        )
+        let allModelsSpeedByKey = Dictionary(
+            uniqueKeysWithValues: sortedAllModels.compactMap { item -> (String, (output: Int, latencyMs: Int))? in
+                guard item.speedOutput > 0, item.speedLatencyMs > 0 else { return nil }
+                return (Self.normalizedModelKey(item.displayName), (item.speedOutput, item.speedLatencyMs))
+            }
+        )
+        let aggregatedModels = Self.topModelBars(
+            entries: sortedAllModels.map { ($0.displayName, $0.total) },
+            base: grandTodayTotal,
+            limit: Self.maxDisplayedHourlyModels,
+            costUsdByKey: allModelsCostByKey,
+            speedSamplesByKey: allModelsSpeedByKey
+        )
+
+        // 跨活跃 Agent 聚合今日项目分布 (Top 3 工作区 + 其他; 保留向后兼容字段).
         var projectTotals: [String: Int] = [:]
         var hasAnyProject = false
         for agent in activeAgents {
@@ -698,6 +787,7 @@ extension PanelViewModelMapper {
             tokenComposition: grandComposition,
             hourlySlots: hourlySlots,
             dailyCostByDate: dailyCostByDate,
+            models: aggregatedModels,
             projects: aggregatedProjects
         )
 
@@ -743,8 +833,94 @@ extension PanelViewModelMapper {
         id == "kimi-code-cli" ? "Kimi Code" : fallback
     }
 
+    /// Agent 用量卡单页/全盘模型展示上限 (C334: 最多 10 种, 不追加「其他」行).
+    static let maxDisplayedHourlyModels = 10
+
+    private static func normalizedModelKey(_ model: String) -> String {
+        model.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+    }
+
+    private static func weightedSpeed(outputTokens: Int, latencyMs: Int) -> Double? {
+        guard outputTokens > 0, latencyMs > 0 else { return nil }
+        let speed = Double(outputTokens) * 1000.0 / Double(latencyMs)
+        return speed.isFinite && speed > 0 ? speed : nil
+    }
+
+    /// 读取单个 Agent 今日模型条目: 优先使用全量 `agent.models`, 缺失时回退 `agent.todayModels`,
+    /// 两者皆空时再回退当日 `agent.dailyModels` (兼容仅含明细桶的工作台快照).
+    private static func agentTodayModelEntries(
+        _ agent: AgentUsageItem,
+        todayKey: String
+    ) -> [(name: String, total: Int)] {
+        if let models = agent.models, !models.isEmpty {
+            return models
+                .filter { $0.value > 0 }
+                .sorted { lhs, rhs in
+                    lhs.value != rhs.value ? lhs.value > rhs.value : lhs.key < rhs.key
+                }
+                .map { ($0.key, $0.value) }
+        }
+        if let todayModels = agent.todayModels, !todayModels.isEmpty {
+            return todayModels
+                .filter { $0.total > 0 }
+                .sorted { lhs, rhs in
+                    lhs.total != rhs.total ? lhs.total > rhs.total : lhs.model < rhs.model
+                }
+                .map { ($0.model, $0.total) }
+        }
+        if let dailyModels = agent.dailyModels, !dailyModels.isEmpty {
+            var totals: [String: Int] = [:]
+            for detail in dailyModels where detail.date == todayKey && detail.total > 0 {
+                totals[detail.model, default: 0] += detail.total
+            }
+            if !totals.isEmpty {
+                return totals
+                    .sorted { lhs, rhs in
+                        lhs.value != rhs.value ? lhs.value > rhs.value : lhs.key < rhs.key
+                    }
+                    .map { ($0.key, $0.value) }
+            }
+        }
+        return []
+    }
+
+    /// 模型分布聚合 (C334): 按用量降序截断至 `limit` (10), 附带费用与加权输出速率, 不追加「其他」行.
+    static func topModelBars(
+        entries: [(name: String, total: Int)],
+        base: Int,
+        limit: Int,
+        costUsdByKey: [String: Double] = [:],
+        speedSamplesByKey: [String: (output: Int, latencyMs: Int)] = [:]
+    ) -> [DistributionBar] {
+        let positive = entries.filter { $0.total > 0 }
+        guard !positive.isEmpty else {
+            return []
+        }
+        let denominator = max(base, positive.reduce(0) { $0 + $1.total })
+        guard denominator > 0 else {
+            return []
+        }
+        return Array(positive.prefix(limit)).map { entry in
+            let key = normalizedModelKey(entry.name)
+            let costText: String? = if let usd = costUsdByKey[key], usd > 0 {
+                PanelFormat.cnyText(usd)
+            } else {
+                nil
+            }
+            let speed: Double? = speedSamplesByKey[key].flatMap {
+                weightedSpeed(outputTokens: $0.output, latencyMs: $0.latencyMs)
+            }
+            return DistributionBar(
+                name: entry.name,
+                total: entry.total,
+                share: Double(entry.total) / Double(denominator),
+                costText: costText,
+                speedTokensPerSecond: speed
+            )
+        }
+    }
+
     /// Top N + 其他聚合; base 为分组总量 (份额分母).
-    /// models 的 entries 覆盖全部模型, 其他 = Top N 之外的余量;
     /// projects 的 entries 只有 Top 3, 其他 = 今日总量与已知的差值.
     static func topDistribution(
         entries: [(name: String, total: Int)],

@@ -132,11 +132,6 @@ extension ThemeSpec {
         Color(palette.agentGlyph(agentID: agentID, appearance: appearance))
     }
 
-    /// 顶部文件夹页签圆角实底徽章的图形色 (T60: Nothing 自动按亮度取深墨/浅白高对比度).
-    func agentFilledGlyphColor(_ agentID: String) -> Color {
-        Color(palette.agentFilledGlyph(agentID: agentID, appearance: appearance))
-    }
-
     func lineColor(_ agentID: String) -> Color {
         color(palette.lineColor(agentID: agentID))
     }
@@ -215,8 +210,8 @@ extension ThemeSpec {
         case .heroUnit: text(11.5, .medium)
         case .cost: number(15, .semibold)
         case .summary: number(16, .semibold)
-        case .kpiMetric: hero(17, .bold)
-        case .kpiUnit: hero(12.5, .semibold)
+        case .kpiMetric: hero(15, .bold)
+        case .kpiUnit: hero(11, .semibold)
         case .agentRow: text(10.5, .medium)
         case .agentRowStrong: text(10.5, .semibold)
         case .agentMeta: text(9.5, .regular)

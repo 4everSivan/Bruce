@@ -1278,3 +1278,133 @@ fn digest_is_stored_per_source_and_tolerates_damage() {
         RowDigest::default()
     );
 }
+
+/// C334: 当日模型输出速率按时间窗口 + is_speed_eligible 规则汇总, 大小写不敏感。
+#[test]
+fn model_speed_aggregates_filters_window_and_eligibility() {
+    let mut store = RequestLogStore::open_in_memory().unwrap();
+    let make = |key: &str,
+                agent: &str,
+                model: Option<&str>,
+                at: i64,
+                output: u64,
+                latency_ms: Option<i64>,
+                status: u16| {
+        let mut row = RequestLogEntry::exact(agent, key, at);
+        row.model = model.map(str::to_owned);
+        row.output = output;
+        row.latency_ms = latency_ms;
+        row.status_code = status;
+        row
+    };
+    let rows = vec![
+        // 两条同模型达标样本 (含大小写差异) 应合并相加: output=1000, latency=15000ms
+        make(
+            "ok-1",
+            "claude-code",
+            Some("Claude-Opus-4-6"),
+            2_000,
+            400,
+            Some(5_000),
+            200,
+        ),
+        make(
+            "ok-2",
+            "claude-code",
+            Some("claude-opus-4-6"),
+            3_000,
+            600,
+            Some(10_000),
+            201,
+        ),
+        // 另一 Agent 同名模型应独立计数
+        make(
+            "ok-codex",
+            "codex",
+            Some("gpt-5.4"),
+            4_000,
+            800,
+            Some(8_000),
+            200,
+        ),
+        // 窗口外不计入
+        make(
+            "old",
+            "claude-code",
+            Some("claude-opus-4-6"),
+            500,
+            1_000,
+            Some(5_000),
+            200,
+        ),
+        // 非 2xx 不计入
+        make(
+            "err",
+            "claude-code",
+            Some("claude-opus-4-6"),
+            2_500,
+            1_000,
+            Some(5_000),
+            500,
+        ),
+        // output < 200 不计入
+        make(
+            "short-out",
+            "claude-code",
+            Some("claude-sonnet-4-6"),
+            2_500,
+            199,
+            Some(5_000),
+            200,
+        ),
+        // latency < 1000ms 不计入
+        make(
+            "short-lat",
+            "claude-code",
+            Some("claude-sonnet-4-6"),
+            2_500,
+            500,
+            Some(999),
+            200,
+        ),
+        // > 10000 tok/s 异常值不计入
+        make(
+            "outlier",
+            "claude-code",
+            Some("claude-sonnet-4-6"),
+            2_500,
+            50_000,
+            Some(1_000),
+            200,
+        ),
+        // 无延迟不计入
+        make(
+            "no-lat",
+            "claude-code",
+            Some("claude-sonnet-4-6"),
+            2_500,
+            500,
+            None,
+            200,
+        ),
+    ];
+    store.merge(&rows, 0).unwrap();
+
+    let speeds = store.model_speed_aggregates(1_000, 5_000).unwrap();
+    assert_eq!(speeds.len(), 2);
+    assert_eq!(
+        speeds.get(&("claude-code".to_owned(), "claude-opus-4-6".to_owned())),
+        Some(&ModelSpeedAggregate {
+            output_tokens: 1_000,
+            latency_ms: 15_000,
+        })
+    );
+    assert_eq!(
+        speeds.get(&("codex".to_owned(), "gpt-5.4".to_owned())),
+        Some(&ModelSpeedAggregate {
+            output_tokens: 800,
+            latency_ms: 8_000,
+        })
+    );
+    assert!(!speeds.contains_key(&("claude-code".to_owned(), "claude-sonnet-4-6".to_owned())));
+}

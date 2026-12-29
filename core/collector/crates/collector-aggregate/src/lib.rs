@@ -128,9 +128,12 @@ impl UsageAccumulator {
                 input: bucket.display_input(),
                 output: bucket.output,
                 cost_usd,
+                speed_output_tokens: None,
+                speed_latency_ms: None,
             });
         }
-        today_models.truncate(5);
+        // C334: 仪表盘 Agent 用量卡最多展示 10 种模型。
+        today_models.truncate(10);
         let models = today_models
             .iter()
             .map(|model| (model.model.clone(), model.total))
@@ -496,5 +499,47 @@ mod tests {
         assert!(encoded["monthModels"][0]["month"].is_string());
         assert!(encoded["hourModels"][0]["hour"].is_u64());
         assert!(encoded["daily"][0]["cacheCreation"].is_u64());
+    }
+
+    /// C334: 仪表盘最多展示 10 种模型, today_models 截断上限同步至 10,
+    /// 且无速率样本时省略 speedOutputTokens / speedLatencyMs 保持向后兼容。
+    #[test]
+    fn today_models_keeps_top_ten_and_omits_unset_speed_fields() {
+        const NOW: i64 = 1_785_211_200_000;
+        let mut builder = UsageContributionBuilder::new(window());
+        for idx in 1..=12u64 {
+            let model = format!("model-{idx:02}");
+            assert!(builder.record(UsageSample {
+                timestamp_millis: NOW,
+                model: Some(&model),
+                input: idx * 100,
+                output: idx * 10,
+                cache_read: 0,
+                cache_creation: 0,
+                cache_creation_1h: 0,
+                project: None,
+            }));
+        }
+        let mut aggregate = UsageAccumulator::new(window());
+        assert!(aggregate.merge_delta(&builder.contribution()));
+        let agent = aggregate.finalize("fixture", "Fixture");
+
+        assert_eq!(agent.today_models.len(), 10);
+        let names: Vec<&str> = agent
+            .today_models
+            .iter()
+            .map(|item| item.model.as_str())
+            .collect();
+        assert_eq!(
+            names,
+            vec![
+                "model-12", "model-11", "model-10", "model-09", "model-08", "model-07", "model-06",
+                "model-05", "model-04", "model-03",
+            ]
+        );
+        let encoded = serde_json::to_value(&agent).unwrap();
+        let first = encoded["todayModels"][0].as_object().unwrap();
+        assert!(!first.contains_key("speedOutputTokens"));
+        assert!(!first.contains_key("speedLatencyMs"));
     }
 }

@@ -267,6 +267,8 @@ private let readyStatuses: [DashboardModule: ModuleStatus] = [
 struct PanelViewModelHarness {
     @MainActor
     static func main() throws {
+        BuiltinModelPricingCatalog.setActiveCatalog(BuiltinModelPricingCatalog.builtinBaseline)
+        defer { BuiltinModelPricingCatalog.setActiveCatalog(nil) }
         try windowWordingMatrixMapsMinutes()
         try windowWordingFallsBackToKnownLabels()
         try windowWordingKeepsSuffixedWeeklyLabels()
@@ -357,7 +359,8 @@ struct PanelViewModelHarness {
         try timelineAxisAndViewportMatchSharedParityFixture()
         try timelineHoverPresentationContracts()
         try hourlyRedesignC3AndA1AggregationContracts()
-        print("PanelViewModel tests passed: 80")
+        try hourlyModelsTopTenAndWeightedSpeedAggregation()
+        print("PanelViewModel tests passed: 81")
     }
 
     // 措辞映射矩阵: windowMinutes 优先, 容差约 2%.
@@ -1717,7 +1720,7 @@ struct PanelViewModelHarness {
         try expect(ids == ["codex-cli", "kimi-code-cli"], "行应按今日用量降序: \(ids)")
     }
 
-    // 明细: 模型 Top 3 + 其他; 项目 collector 只给 Top 3, 其他由总量补差.
+    // C334: 模型最多 10 种且不追加「其他」行; 项目保留向后兼容的 Top 3 + 其他补差.
     private static func hourlyDetailAggregatesTopAndOther() throws {
         let agent = makeAgent(
             id: "kimi-code-cli",
@@ -1735,10 +1738,12 @@ struct PanelViewModelHarness {
             moduleStatuses: readyStatuses
         ).hourly?.rows.first
         let models = row?.models ?? []
-        try expect(models.count == 4, "Top 3 + 其他: \(models.map(\.name))")
+        try expect(models.count == 4, "4 种模型应完整保留且不合并为其他: \(models.map(\.name))")
         try expect(models[0].name == "kimi-k2" && models[0].total == 70500, "模型排序错误")
-        try expect(models.last?.name == "其他" && models.last?.total == 1900, "模型其他聚合错误")
+        try expect(models.last?.name == "m4" && models.last?.total == 1900, "第 4 模型应保持原名 m4")
+        try expect(!models.contains(where: { $0.name == "其他" }), "C334: 模型列表不得追加其他行")
         try expect(abs(models[0].share - 70500.0 / 98000.0) < 0.0001, "模型份额错误")
+        try expect(models[0].speedText == "—", "无速率样本时应显示占位符 —")
         let projects = row?.projects ?? []
         try expect(projects.count == 3, "项目 Top 2 + 其他: \(projects.map(\.name))")
         try expect(projects.last?.name == "其他" && projects.last?.total == 10800, "项目其他补差错误")
@@ -4085,6 +4090,74 @@ struct PanelViewModelHarness {
         try expect(all.projects.count == 4, "跨 Agent 聚合 Top 3 + 其他: \(all.projects.map(\.name))")
         try expect(all.projects[0].name == "Bruce" && all.projects[0].total == 90_000, "跨 Agent Bruce 应合并为 90K")
         try expect(all.projects.last?.name == "其他" && all.projects.last?.total == 15_000, "跨 Agent 其他补差 15K")
+    }
+
+    // C334: 单 Agent 与全盘模型最多保留 10 种（不追加其他）并按 Σoutput ÷ Σlatency 聚合无 ≈ 输出速率.
+    private static func hourlyModelsTopTenAndWeightedSpeedAggregation() throws {
+        var agentAModels: [String: Int] = [:]
+        var agentATodayModels: [AgentModelUsageItem] = []
+        for idx in 1...12 {
+            let name = String(format: "model-%02d", idx)
+            let total = idx * 10_000
+            agentAModels[name] = total
+            if idx == 12 {
+                // 680 / 10s = 68/s
+                agentATodayModels.append(AgentModelUsageItem(
+                    model: name, total: total, input: total - 1_000, output: 1_000,
+                    costUsd: 1.0, speedOutputTokens: 680, speedLatencyMs: 10_000
+                ))
+            } else if idx == 11 {
+                // 8 / 10s = 0.8/s
+                agentATodayModels.append(AgentModelUsageItem(
+                    model: name, total: total, input: total - 100, output: 100,
+                    costUsd: 0.5, speedOutputTokens: 8, speedLatencyMs: 10_000
+                ))
+            }
+        }
+        let agentA = makeAgent(
+            id: "claude-code",
+            name: "Claude Code",
+            today: makeBucket(input: 700_000, output: 80_000),
+            models: agentAModels,
+            todayModels: agentATodayModels
+        )
+        // 另一 Agent 使用大小写变体 "MODEL-12", 速度样本 1320 / 10s -> 合并 (680+1320)/(10+10)s = 100/s
+        let agentB = makeAgent(
+            id: "zcode",
+            name: "ZCode",
+            today: makeBucket(input: 50_000, output: 10_000),
+            models: ["MODEL-12": 60_000],
+            todayModels: [
+                AgentModelUsageItem(
+                    model: "MODEL-12", total: 60_000, input: 50_000, output: 10_000,
+                    costUsd: 0.5, speedOutputTokens: 1_320, speedLatencyMs: 10_000
+                ),
+            ]
+        )
+        let artifact = makeAgentUsageArtifact(agents: [agentA, agentB], services: [])
+        let hourly = try unwrap(
+            makeMapper().make(agentUsage: artifact, moduleStatuses: readyStatuses).hourly
+        )
+
+        let rowA = try unwrap(hourly.rows.first(where: { $0.agentID == "claude-code" }))
+        try expect(rowA.models.count == 10, "单 Agent 最多展示 10 种模型, 实际 \(rowA.models.count)")
+        try expect(!rowA.models.contains(where: { $0.name == "其他" }), "单 Agent 模型列表不得追加其他行")
+        try expect(rowA.models[0].name == "model-12" && rowA.models[0].speedText == "68/s", "首模型速率应为 68/s, 实际 \(rowA.models[0].speedText)")
+        try expect(rowA.models[1].name == "model-11" && rowA.models[1].speedText == "0.8/s", "低速模型应为 0.8/s, 实际 \(rowA.models[1].speedText)")
+        try expect(rowA.models[2].name == "model-10" && rowA.models[2].speedText == "—", "无样本模型速率应为 —")
+
+        let allModels = hourly.allSummary.models
+        try expect(allModels.count == 10, "全盘最多展示 10 种模型, 实际 \(allModels.count)")
+        try expect(!allModels.contains(where: { $0.name == "其他" }), "全盘模型列表不得追加其他行")
+        try expect(
+            allModels[0].name == "model-12" && allModels[0].total == 180_000,
+            "全盘 model-12 应大小写归并为 180K, 实际 \(allModels[0].name)=\(allModels[0].total)"
+        )
+        try expect(
+            allModels[0].speedText == "100/s" && !allModels[0].speedText.contains("≈"),
+            "全盘加权速率应为 100/s 且无 ≈, 实际 \(allModels[0].speedText)"
+        )
+        try expect(allModels[0].costText == "¥10.80", "全盘合并费用 $1.5 -> ¥10.80, 实际 \(String(describing: allModels[0].costText))")
     }
 
     private static func resolveRepoRoot() -> URL {
