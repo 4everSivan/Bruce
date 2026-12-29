@@ -1,0 +1,130 @@
+{
+  "$schema": "adflow-change-card-v1",
+  "id": "C332",
+  "title": "macOS 模型用量排行卡标题改为「用量排行」并统一跟随顶部时间切片",
+  "version": "0.22.0",
+  "created": "2026-12-29",
+  "type": "Enhancement",
+  "status": "in_progress",
+  "branch": "model_usage_ranking_card",
+  "is_hotfix": false,
+  "handoff": {
+    "tested": {
+      "snapshot": "ea62edfbfeec0e5890fbff54ad045434dfbe18b291e1aa8712d038a892afa156",
+      "run_id": "local-20261229-215833",
+      "checks": "f0236dea77ef05a0c2f8b2baa6340dc32241d748aa1a594c7a7dff79ad5968e3",
+      "head": "284ae7db9c993b3e49d1c78ad85eb34662bc878b"
+    },
+    "next_action": "已按用户指示合入本地 main（不签收、不打包），后续人工确认后再推进 C332 verified -> 回写 design/06 与 CHANGELOG -> closed",
+    "blockers": [],
+    "unverified": [
+      "macOS Bruce.app 实机交互验收（在安装态 App 内手动切换顶部 5 档时间切片、点击多来源「N ▾」展开及悬停滚动条）尚未人工目视确认"
+    ],
+    "ruled_out": [
+      "修改排行卡引发 L1 双栏错位或牵连其他画面 — VisualBaselineHarness 差异图确认仅 settings-agentUsage 排行卡片区域 (661, 194, 301, 310) 像素变动，其余 16 个画面零改动",
+      "接入顶部时间切片破坏 PanelParityHarness 对拍基线 — 未改动 AnalyticsTimeRange.allCases 与 WorkbenchAnalytics.make，PanelParityHarnessTests 全绿",
+      "与 C329–C331 并行合入冲突 — 合并最新 main 后视觉基线清单与总账无冲突，合并结果 verify-local.sh (51/51 Node + 22 Swift testTargets) 全绿"
+    ],
+    "pending_decisions": [],
+    "checkpoint": {
+      "branch": "model_usage_ranking_card",
+      "head": "284ae7db9c993b3e49d1c78ad85eb34662bc878b",
+      "snapshot": "ea62edfbfeec0e5890fbff54ad045434dfbe18b291e1aa8712d038a892afa156"
+    },
+    "retired_run_ids": [
+      "local-20261229-215211"
+    ]
+  },
+  "target": {
+    "module": "macOS 设置中心模型用量页（AgentUsageWorkbenchView / CanonicalModelAnalyticsCard / WorkbenchAnalytics / AppModel）",
+    "design_doc": "docs/devel/design/06-Agent用量分析与Token统计工作台.md",
+    "design_topic": "AgentAnalytics",
+    "design_version": {
+      "commit": "4e1f461295ce828be936613f6a6e6fc29a748351",
+      "date": "2026-12-29"
+    }
+  },
+  "related": [
+    {
+      "id": "T55",
+      "reason": "建立设置页模型用量 L1 双栏并引入模型用量排行卡独立周期（本月 / 近 3 月 / 近 6 月）"
+    },
+    {
+      "id": "C290",
+      "reason": "将模型用量排行卡周期切换上移至 24pt 单行顶栏与时序趋势卡齐平；本卡移除该独立周期并统一跟随顶部时间切片"
+    }
+  ],
+  "why": "设置中心「模型用量」页内，KPI 磁贴、时序趋势、Agent 表现、Token 构成与导出账单均由顶部时间切片（今日 / 近 7 天 / 近 30 天 / 本月 / 全部历史）驱动，唯独右侧「模型用量排行」卡保留独立的「本月 / 近 3 月 / 近 6 月」切换，导致同屏口径不一致且标题与页面名重复；改为「用量排行」并统一跟随顶部时间切片。",
+  "not_doing": [
+    "不改动顶部时间切片选项集合 AnalyticsTimeRange.allCases 与 WorkbenchAnalytics.make 统计口径（守护 PanelParityHarness 对拍基线）",
+    "不改动菜单栏 UsageHeroCard 的「模型排行 →」深链入口与设置侧边栏「模型用量」名称",
+    "不改动排行行展示样式、多来源「N ▾」展开下钻、L1 等高双栏布局及极细悬浮滚动条机制",
+    "不改动时序趋势、KPI、Agent 表现、Token 构成与底部会话探针卡片"
+  ],
+  "changes": [
+    {
+      "scope": "排行卡片标题与顶栏精简（CanonicalModelAnalyticsCard）",
+      "before": "顶栏左侧标题为「模型用量排行」，右侧展示「本月 / 近 3 月 / 近 6 月」独立周期分段选择器，组件接收 @Binding var rankingPeriod: WorkbenchModelRankingPeriod",
+      "after": "顶栏左侧标题改为「用量排行」，移除右侧独立周期分段选择器与 rankingPeriod 绑定，保留 24pt 单行顶栏高度与左侧「时序趋势」对齐；scrollContentVersion 改为按 canonicalModels 与展开状态计算，确保切换顶部时间切片后滚动指标及时更新",
+      "impact": "CanonicalModelAnalyticsCard 视图签名与渲染表现"
+    },
+    {
+      "scope": "工作台统一时间切片数据源与死代码清理（AgentUsageWorkbenchView / WorkbenchAnalytics / AppModel）",
+      "before": "AgentUsageWorkbenchView 维护独立 @State rankingPeriod 并调用 model.analyticsModelRanking(period:) 驱动排行卡；WorkbenchAnalytics 提供 WorkbenchModelRankingPeriod 与 modelRanking(artifact:period:)",
+      "after": "AgentUsageWorkbenchView 移除 rankingPeriod 状态，直接将顶部时间切片生成的 snapshot.models 传给 CanonicalModelAnalyticsCard，与 KPI、时序趋势、Agent 表现及 CSV 导出保持同口径联动；移除不再被任何调用方使用的 WorkbenchModelRankingPeriod、WorkbenchAnalytics.modelRanking 与 AppModel.analyticsModelRanking",
+      "impact": "AgentUsageWorkbenchView、WorkbenchAnalytics、AppModel 及对应单测与源码守卫"
+    }
+  ],
+  "design": {
+    "modified": true,
+    "rule_diff": {
+      "before": "design/06 §4.4 规定右侧卡片标题为「模型用量排行」，并在单行 24pt 顶栏右侧提供 WorkbenchModelRankingPeriod 三档独立周期（本月 / 近 3 月 / 近 6 月），通过 WorkbenchAnalytics.modelRanking(artifact:period:) 独立聚合",
+      "after": "design/06 §4.4 修订为右侧卡片标题为「用量排行」，移除卡片内独立周期切换及 WorkbenchModelRankingPeriod / modelRanking 独立聚合路径，统一复用工作台顶部时间切片（今日 / 近 7 天 / 近 30 天 / 本月 / 全部历史）对应的 snapshot.models 展示归并排行，保留 24pt 单行顶栏齐平、多来源「N ▾」下钻、L1 等高双栏与极细悬浮滚动条"
+    }
+  },
+  "verification": {
+    "result": null,
+    "run_id": "local-20261229-215833",
+    "user_quote": "",
+    "signoff": "",
+    "signoff_run_id": "",
+    "checks": [
+      {
+        "item": "全量自动化验证与视觉基线回归",
+        "true_if": "zsh scripts/verify-local.sh 返回 Exit 0（Rust fmt/test/clippy、JSON fixture 扫描、Swift build 与全部 22 个 XCTest testTarget、顶层 Node 契约测试全绿），且 settings-agentUsage 视觉基线对照图仅体现标题改为「用量排行」、去除独立周期选择器与排行数据跟随「近 7 天」变化并已重录通过",
+        "false_if": "任一构建、单测、视觉基线、clippy 或门禁失败，或存在非预期外观变动",
+        "evidence": "2026-12-29 21:58 在合并最新 main（含 C329–C331，提交 284ae7db）后的工作树注入本机 rg 15.2.0 至 PATH 执行 zsh scripts/verify-local.sh 退出码 0（日志 local/C332-merge-verify-local.log，末行「Bruce 本地验证全部通过」）：Rust fmt/test/clippy、53 份 fixture 扫描、Swift build 与全部 22 个 testTarget（含 VisualBaselineHarness 四主题深浅色重录后比对全绿）、顶层 Node 契约 51/51 通过；重录前 local/visual-baseline/ 对照图核验仅 settings-agentUsage 排行卡区域 (661, 194, 301, 310) 变化，其余 16 个画面零像素变动。",
+        "result": true
+      },
+      {
+        "item": "排行卡标题改为「用量排行」且移除独立周期切换",
+        "true_if": "CanonicalModelAnalyticsCard 顶栏仅展示「用量排行」（保持 24pt 高度与左侧齐平），不再渲染「模型用量排行」或「本月 / 近 3 月 / 近 6 月」分段选择器，且已清理 WorkbenchModelRankingPeriod / analyticsModelRanking 死代码；对应源码守卫与契约测试通过",
+        "false_if": "仍残留「模型用量排行」标题、独立周期切换控件或未清理的独立周期状态/接口",
+        "evidence": "CanonicalModelAnalyticsCard 标题改为「用量排行」并移除 FluentSegmentedPicker 与 rankingPeriod 绑定，保持 24pt 顶栏；AgentUsageWorkbenchView、WorkbenchAnalytics 与 AppModel 清理 rankingPeriod / WorkbenchModelRankingPeriod / modelRanking / analyticsModelRanking。NativeLifecycleHarnessTests 源码守卫与 tests/unit/u_settings_copy.test.mjs 新增 UT-settings_copy-011 全部通过。",
+        "result": true
+      },
+      {
+        "item": "排行数据统一跟随顶部时间切片并与相邻组件零回归",
+        "true_if": "AgentUsageWorkbenchView 将 snapshot.models 直接传入 CanonicalModelAnalyticsCard，切换顶部 5 档时间切片（今日 / 近 7 天 / 近 30 天 / 本月 / 全部历史）时排行与 KPI/时序/Agent 表现口径一致；多来源「N ▾」展开下钻、L1 等高双栏、极细悬浮滚动条与 PanelParityHarness 对拍基线行为不变",
+        "false_if": "排行数据未随顶部时间切片同步、出现滚动条或高度异常，或破坏多来源下钻与对拍基线",
+        "evidence": "AgentUsageWorkbenchView 直接传入 canonicalModels: snapshot.models；CanonicalModelAnalyticsCard.scrollContentVersion 按模型列表 ID 与展开状态更新以触发滚动条重算。PanelViewModelHarnessTests.workbenchSnapshotModelsFollowsTopTimeRanges 覆盖今日/近 7 天/本月/全部历史归并与排序，PanelParityHarnessTests 对拍基线全绿，视觉基线渲染图确认「近 7 天」下排行数据（Claude Opus 5.5 1.3M / Claude Sonnet 5 868.6K）与下方 Agent 表现完全一致。",
+        "result": true
+      }
+    ]
+  },
+  "sync": {
+    "design_pinned": false,
+    "commit": "",
+    "tag": ""
+  },
+  "seal": {
+    "contract": 1
+  },
+  "gate": {
+    "tool": "adflow-verify",
+    "version": "1.11.0",
+    "ran_at": "",
+    "exit_code": null
+  },
+  "owner": "antigravity"
+}

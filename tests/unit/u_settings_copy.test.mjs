@@ -339,3 +339,21 @@ test("UT-settings_copy-010: Agent 表现方案 D 模型份额顶条与纯文字�
   assert.ok(src.includes("private static let bodyHeight: CGFloat = 252"), "主体固定高度 252pt 不得改变");
   assert.ok(src.split("size: AgentBrandBadge.configurationSize").length - 1 === 2, "两处徽章仍为 18pt configurationSize");
 });
+
+test("UT-settings_copy-011: 模型用量排行卡标题改为「用量排行」且统一跟随顶部时间切片 (C332)", () => {
+  const card = read("apps/macos/Sources/BruceApp/Settings/CanonicalModelAnalyticsCard.swift");
+  const workbench = read("apps/macos/Sources/BruceApp/Settings/AgentUsageWorkbenchView.swift");
+  const analytics = read("apps/macos/Sources/BruceAppCore/WorkbenchAnalytics.swift");
+  const appModel = read("apps/macos/Sources/BruceAppCore/AppModel.swift");
+
+  assert.ok(card.includes('Text("用量排行")'), "排行卡标题必须为「用量排行」");
+  assert.ok(!card.includes('Text("模型用量排行")'), "排行卡不得残留旧标题「模型用量排行」");
+  assert.ok(!card.includes("FluentSegmentedPicker"), "排行卡顶栏不得保留独立周期分段选择器");
+  assert.ok(!card.includes("rankingPeriod"), "排行卡不得残留 rankingPeriod 绑定");
+  assert.ok(card.includes(".frame(height: 24)"), "排行卡须保持 24pt 单行顶栏与左侧时序趋势齐平");
+
+  assert.ok(workbench.includes("canonicalModels: snapshot.models"), "工作台须将顶部时间切片 snapshot.models 传入排行卡");
+  assert.ok(!workbench.includes("rankingPeriod") && !workbench.includes("analyticsModelRanking"), "工作台不得残留独立周期状态或调用");
+  assert.ok(!analytics.includes("WorkbenchModelRankingPeriod") && !analytics.includes("func modelRanking("), "WorkbenchAnalytics 不得残留废弃的独立周期排行接口");
+  assert.ok(!appModel.includes("analyticsModelRanking"), "AppModel 不得残留废弃的 analyticsModelRanking 接口");
+});

@@ -296,7 +296,7 @@ struct PanelViewModelHarness {
         try usageHeatmapBuildsWeekGrid()
         try usageHeatmapEndsTodayWithoutData()
         try usageHeatmapPopulatesDailyDetailsAndCost()
-        try workbenchModelRankingSupportsPeriodsAndLegacyFallback()
+        try workbenchSnapshotModelsFollowsTopTimeRanges()
         try usageMonthlyAggregatesCalendarMonths()
         try liveStateFollowsFreshnessThreshold()
         try chartBuilds14DaysWithStableSegments()
@@ -1389,12 +1389,25 @@ struct PanelViewModelHarness {
         try expect(d30.costText == nil, "07-30 未定价时费用应为 nil (不估算)")
     }
 
-    /// T55 L1: WorkbenchAnalytics.modelRanking 覆盖本月/近3月/近6月及旧 artifact modelMonths 退化.
-    private static func workbenchModelRankingSupportsPeriodsAndLegacyFallback() throws {
+    /// C332: 设置页「用量排行」卡统一复用 WorkbenchAnalytics.make(artifact:range:).models，
+    /// 验证今日 / 近 7 天 / 近 30 天 / 本月 / 全部历史五档时间切片下的跨源归并、排序与费用口径.
+    private static func workbenchSnapshotModelsFollowsTopTimeRanges() throws {
+        let daily: [AgentDailyUsage] =
+            (20...30).map { day in
+                AgentDailyUsage(date: String(format: "2026-06-%02d", day), input: 100, output: 50, total: 150)
+            } + (1...30).map { day in
+                AgentDailyUsage(date: String(format: "2026-07-%02d", day), input: 100, output: 50, total: 150)
+            }
+        let dailyModels = [
+            AgentModelDetail(date: "2026-06-25", model: "openai/gpt-5", input: 100, output: 50, cacheRead: 0, cacheCreation: 0, total: 150, costUsd: 1.0, cacheSavingsUsd: nil),
+            AgentModelDetail(date: "2026-07-05", model: "deepseek/deepseek-v4.1-flash", input: 200, output: 100, cacheRead: 0, cacheCreation: 0, total: 300, costUsd: 2.0, cacheSavingsUsd: nil),
+            AgentModelDetail(date: "2026-07-26", model: "cline-pass/deepseek-v4.1-flash", input: 400, output: 100, cacheRead: 0, cacheCreation: 0, total: 500, costUsd: 3.0, cacheSavingsUsd: nil),
+            AgentModelDetail(date: "2026-07-30", model: "anthropic/claude-sonnet-4-6", input: 600, output: 200, cacheRead: 0, cacheCreation: 0, total: 800, costUsd: 5.0, cacheSavingsUsd: nil),
+        ]
         let monthModels = [
-            AgentModelDetail(month: "2026-03", model: "openai/gpt-5", input: 100, output: 50, cacheRead: 0, cacheCreation: 0, total: 150, costUsd: 1.0, cacheSavingsUsd: nil),
-            AgentModelDetail(month: "2026-05", model: "deepseek/deepseek-v4.1-flash", input: 200, output: 100, cacheRead: 0, cacheCreation: 0, total: 300, costUsd: 2.0, cacheSavingsUsd: nil),
-            AgentModelDetail(month: "2026-06", model: "cline-pass/deepseek-v4.1-flash", input: 400, output: 100, cacheRead: 0, cacheCreation: 0, total: 500, costUsd: 3.0, cacheSavingsUsd: nil),
+            AgentModelDetail(month: "2026-03", model: "openai/gpt-5", input: 200, output: 100, cacheRead: 0, cacheCreation: 0, total: 300, costUsd: 2.0, cacheSavingsUsd: nil),
+            AgentModelDetail(month: "2026-07", model: "deepseek/deepseek-v4.1-flash", input: 200, output: 100, cacheRead: 0, cacheCreation: 0, total: 300, costUsd: 2.0, cacheSavingsUsd: nil),
+            AgentModelDetail(month: "2026-07", model: "cline-pass/deepseek-v4.1-flash", input: 400, output: 100, cacheRead: 0, cacheCreation: 0, total: 500, costUsd: 3.0, cacheSavingsUsd: nil),
             AgentModelDetail(month: "2026-07", model: "anthropic/claude-sonnet-4-6", input: 600, output: 200, cacheRead: 0, cacheCreation: 0, total: 800, costUsd: 5.0, cacheSavingsUsd: nil),
         ]
         let agent = AgentUsageItem(
@@ -1403,52 +1416,46 @@ struct PanelViewModelHarness {
             status: "ok",
             note: nil,
             today: AgentTokenBucket(input: 600, output: 200, cacheRead: 0, cacheCreation: 0, total: 800),
-            daily: [AgentDailyUsage(date: "2026-07-30", input: 600, output: 200, total: 800)],
+            daily: daily,
             hours: Array(repeating: 0, count: 24),
             todayCostUsd: 5.0,
             models: nil,
             modelMonths: nil,
             projects: nil,
-            dailyModels: [
-                AgentModelDetail(date: "2026-07-30", model: "anthropic/claude-sonnet-4-6", input: 600, output: 200, cacheRead: 0, cacheCreation: 0, total: 800, costUsd: 5.0, cacheSavingsUsd: nil),
-            ],
+            dailyModels: dailyModels,
             monthModels: monthModels
         )
         let artifact = makeAgentUsageArtifact(agents: [agent], services: [])
 
+        let todayModels = WorkbenchAnalytics.make(artifact: artifact, range: .today).models
         try expect(
-            WorkbenchModelRankingPeriod.allCases == [.thisMonth, .threeMonths, .sixMonths],
-            "T55: 模型排行周期仅保留本月/近3月/近6月，不含同步上方"
+            todayModels.count == 1 && todayModels[0].canonicalKey == "claude-sonnet-4-6" && todayModels[0].totalTokens == 800 && todayModels[0].estimatedCostUsd == 5.0,
+            "今日排行应仅包含 2026-07-30 的 claude-sonnet-4-6"
         )
 
-        let thisMonth = WorkbenchAnalytics.modelRanking(artifact: artifact, period: .thisMonth)
-        try expect(thisMonth.count == 1 && thisMonth[0].totalTokens == 800 && thisMonth[0].estimatedCostUsd == 5.0, "本月应仅包含 2026-07")
-
-        let threeMonths = WorkbenchAnalytics.modelRanking(artifact: artifact, period: .threeMonths)
-        try expect(threeMonths.count == 2, "近 3 月 (05/06/07) 应跨源合并 deepseek 与 claude: \(threeMonths.count)")
-        let deepseek3m = try unwrap(threeMonths.first(where: { $0.canonicalKey == "deepseek-v4.1-flash" }))
-        try expect(deepseek3m.totalTokens == 800 && deepseek3m.estimatedCostUsd == 5.0 && deepseek3m.sources.count == 2, "近 3 月 deepseek 跨源归并应保留 2 个来源与 5.0 费用")
-
-        let sixMonths = WorkbenchAnalytics.modelRanking(artifact: artifact, period: .sixMonths)
-        try expect(sixMonths.count == 3, "近 6 月应包含 03 月 gpt-5 共 3 款主模型")
-
-        // 旧 artifact 无 monthModels 时退化读取 modelMonths, 费用保持 nil (零估算)
-        let legacyAgent = AgentUsageItem(
-            id: "codex",
-            name: "Codex",
-            status: "ok",
-            note: nil,
-            today: AgentTokenBucket(input: 100, output: 0, cacheRead: 0, cacheCreation: 0, total: 100),
-            daily: [AgentDailyUsage(date: "2026-07-30", input: 100, output: 0, total: 100)],
-            hours: Array(repeating: 0, count: 24),
-            todayCostUsd: nil,
-            models: nil,
-            modelMonths: ["2026-06": ["gpt-5": 200], "2026-07": ["gpt-5": 400]],
-            projects: nil
+        let sevenDaysModels = WorkbenchAnalytics.make(artifact: artifact, range: .sevenDays).models
+        try expect(
+            sevenDaysModels.map(\.canonicalKey) == ["claude-sonnet-4-6", "deepseek-v4.1-flash"]
+                && sevenDaysModels[1].totalTokens == 500
+                && sevenDaysModels[1].sources.count == 1,
+            "近 7 天排行应包含 07-26 deepseek (500) 与 07-30 claude (800)"
         )
-        let legacyArtifact = makeAgentUsageArtifact(agents: [legacyAgent], services: [])
-        let legacy3m = WorkbenchAnalytics.modelRanking(artifact: legacyArtifact, period: .threeMonths)
-        try expect(legacy3m.count == 1 && legacy3m[0].totalTokens == 600 && legacy3m[0].estimatedCostUsd == nil, "旧 artifact 退化 modelMonths 不得估算费用")
+
+        let thisMonthModels = WorkbenchAnalytics.make(artifact: artifact, range: .thisMonth).models
+        let deepseekMonth = try unwrap(thisMonthModels.first(where: { $0.canonicalKey == "deepseek-v4.1-flash" }))
+        try expect(
+            thisMonthModels.count == 2
+                && deepseekMonth.totalTokens == 800
+                && deepseekMonth.estimatedCostUsd == 5.0
+                && deepseekMonth.sources.count == 2,
+            "本月排行应跨源合并 07-05 与 07-26 的 deepseek (800 / 2 来源 / $5.0)"
+        )
+
+        let allTimeModels = WorkbenchAnalytics.make(artifact: artifact, range: .allTime).models
+        try expect(
+            allTimeModels.count == 3 && allTimeModels.contains(where: { $0.canonicalKey == "gpt-5" && $0.totalTokens == 300 }),
+            "全部历史排行应读取 monthModels 包含 03 月 gpt-5 共 3 款主模型"
+        )
     }
 
     // 按月聚合: 日历月分组, 保留最近 6 个月, 末位为当月;

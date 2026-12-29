@@ -35,7 +35,9 @@
     },
     "AgentAnalytics": {
       "design_doc": "docs/devel/design/06-Agent用量分析与Token统计工作台.md",
-      "changes": []
+      "changes": [
+        "C332"
+      ]
     },
     "SoftwareUpdate": {
       "design_doc": "docs/devel/design/07-软件更新.md",
@@ -102,6 +104,14 @@
       "branch": "fix/C331-subscription-footer-spacing",
       "file": "docs/devel/change/C331.json",
       "topic": "MenuBarIndicator"
+    },
+    "C332": {
+      "status": "in_progress",
+      "title": "macOS 模型用量排行卡标题改为「用量排行」并统一跟随顶部时间切片",
+      "version": "0.22.0",
+      "branch": "model_usage_ranking_card",
+      "file": "docs/devel/change/C332.json",
+      "topic": "AgentAnalytics"
     }
   }
 }

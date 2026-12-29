@@ -1745,7 +1745,13 @@ struct NativeLifecycleHarness {
             encoding: .utf8
         )
         try expect(workbench.contains("DualColumnSplitLayout") && workbench.contains("lockedHeight = bounds.height"), "T55: 设置页「模型用量」必须采用左右等高 L1 首屏双栏融合布局")
-        try expect(workbench.contains("analyticsModelRanking(period: rankingPeriod)"), "T55: 设置页模型排行必须接入独立周期纯函数")
+        try expect(
+            workbench.contains("canonicalModels: snapshot.models")
+                && !workbench.contains("rankingPeriod")
+                && !workbench.contains("analyticsModelRanking")
+                && !workbench.contains("WorkbenchModelRankingPeriod"),
+            "C332: 设置页用量排行必须统一复用顶部时间切片 snapshot.models，不得保留独立周期状态"
+        )
         try expect(workbench.contains("probesExpanded || hasIssues"), "T55: S3 会话探针必须常态折叠并在异常时自动展开")
 
         let modelCard = try String(
@@ -1758,8 +1764,12 @@ struct NativeLifecycleHarness {
             encoding: .utf8
         )
         try expect(
-            modelCard.contains("模型用量排行")
-                && modelCard.contains("WorkbenchModelRankingPeriod")
+            modelCard.contains("Text(\"用量排行\")")
+                && !modelCard.contains("Text(\"模型用量排行\")")
+                && !modelCard.contains("FluentSegmentedPicker")
+                && !modelCard.contains("WorkbenchModelRankingPeriod")
+                && !modelCard.contains("rankingPeriod")
+                && modelCard.contains(".frame(height: 24)")
                 && modelCard.contains("ScrollView(.vertical, showsIndicators: false)")
                 && modelCard.contains(".scrollIndicators(.hidden)")
                 && modelCard.contains("SlimOverlayScrollBridge")
@@ -1774,7 +1784,7 @@ struct NativeLifecycleHarness {
                 && !modelCard.contains("(\"合并\", true)")
                 && !modelCard.contains("(\"原始\", false)")
                 && !modelCard.contains("rawSourceRow"),
-            "T55/C290: CanonicalModelAnalyticsCard 必须移除合并/原始切换并将周期单行齐平顶栏，同时保持零抖动极细悬停悬浮滚动条"
+            "T55/C290/C332: CanonicalModelAnalyticsCard 标题须为「用量排行」、移除卡片内周期切换并保持 24pt 单行齐平顶栏与零抖动极细悬停悬浮滚动条"
         )
 
         let timelineCard = try String(

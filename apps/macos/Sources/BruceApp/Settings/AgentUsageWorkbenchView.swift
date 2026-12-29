@@ -11,8 +11,6 @@ struct AgentUsageWorkbenchView: View {
     @Environment(\.motionSuppressed) private var motionSuppressed
 
     @State private var timeRange: AnalyticsTimeRange = .sevenDays
-    /// T55 L1: 「模型用量排行」独立周期切片 (本月 / 近 3 月 / 近 6 月).
-    @State private var rankingPeriod: WorkbenchModelRankingPeriod = .thisMonth
     /// T55 S3: 底部会话探针展开状态 (默认收起为单行摘要条; 遇异常自动展开).
     @State private var probesExpanded: Bool = false
     /// C287: 仅追踪用户手动点击「重新检查」, 完成后发轻量 Toast.
@@ -20,7 +18,6 @@ struct AgentUsageWorkbenchView: View {
 
     var body: some View {
         let snapshot = model.analyticsSnapshot(range: timeRange)
-        let rankedModels = model.analyticsModelRanking(period: rankingPeriod)
 
         return VStack(alignment: .leading, spacing: 14) {
             // 顶部时间切片与导出工具条
@@ -29,7 +26,7 @@ struct AgentUsageWorkbenchView: View {
             // 4 格核心 KPI 磁贴
             kpiTilesGrid(snapshot.kpi)
 
-            // T55 L1 黄金双栏主区: 左 57% 时序趋势决定行高, 右 43% 模型用量排行严格等高内滚动
+            // T55 L1 / C332 黄金双栏主区: 左 57% 时序趋势决定行高, 右 43% 用量排行严格等高内滚动并统一跟随顶部时间切片
             DualColumnSplitLayout(leftRatio: 0.57, spacing: 12) {
                 TimelineChartCard(
                     points: snapshot.timeline.points,
@@ -39,8 +36,7 @@ struct AgentUsageWorkbenchView: View {
                 )
 
                 CanonicalModelAnalyticsCard(
-                    canonicalModels: rankedModels,
-                    rankingPeriod: $rankingPeriod
+                    canonicalModels: snapshot.models
                 )
             }
 
