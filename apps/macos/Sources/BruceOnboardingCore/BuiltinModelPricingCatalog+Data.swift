@@ -4,8 +4,35 @@
 
 extension BuiltinModelPricingCatalog {
     public static let builtinSchemaVersion: Int = 1
-    public static let builtinUpdatedAt: String = "2026-12-22.1"
+    public static let builtinUpdatedAt: String = "2026-12-29.1"
     public static let builtinModels: [BuiltinModelPricing] = [
+        BuiltinModelPricing(
+            modelName: "kimi-k3.2-flash",
+            displayName: "Kimi K3.2 Flash",
+            vendor: "Moonshot Kimi",
+            inputPricePerMillion: 0.3,
+            outputPricePerMillion: 1.2,
+            cacheReadPricePerMillion: 0.006,
+            defaultNote: "2026-12 发布 · 1M 上下文高速轻量模型"
+        ),
+        BuiltinModelPricing(
+            modelName: "kimi-k3.1-pro",
+            displayName: "Kimi K3.1 Pro",
+            vendor: "Moonshot Kimi",
+            inputPricePerMillion: 2.0,
+            outputPricePerMillion: 10.0,
+            cacheReadPricePerMillion: 0.2,
+            defaultNote: "2026-10 发布 · 1M 上下文旗舰推理模型"
+        ),
+        BuiltinModelPricing(
+            modelName: "kimi-k3.1-pro-highspeed",
+            displayName: "Kimi K3.1 Pro Highspeed",
+            vendor: "Moonshot Kimi",
+            inputPricePerMillion: 4.0,
+            outputPricePerMillion: 20.0,
+            cacheReadPricePerMillion: 0.2,
+            defaultNote: "Kimi K3.1 Pro 高速推理档"
+        ),
         BuiltinModelPricing(
             modelName: "k3-agent",
             displayName: "Kimi K3 (Agent)",
@@ -59,6 +86,15 @@ extension BuiltinModelPricingCatalog {
             outputPricePerMillion: 15.0,
             cacheReadPricePerMillion: 0.3,
             defaultNote: "ClinePass 渠道包"
+        ),
+        BuiltinModelPricing(
+            modelName: "gpt-6.3-astra",
+            displayName: "GPT-6.3 Astra",
+            vendor: "OpenAI / Codex",
+            inputPricePerMillion: 8.0,
+            outputPricePerMillion: 40.0,
+            cacheReadPricePerMillion: 0.4,
+            defaultNote: "2026-12-11 发布 · ≤272K 基准价 (>272K 另计)"
         ),
         BuiltinModelPricing(
             modelName: "gpt-6.2-sol",
@@ -158,6 +194,15 @@ extension BuiltinModelPricingCatalog {
             outputPricePerMillion: 12.0,
             cacheReadPricePerMillion: 0.2,
             defaultNote: "主力平衡型编程模型"
+        ),
+        BuiltinModelPricing(
+            modelName: "gpt-5.5",
+            displayName: "GPT-5.5",
+            vendor: "OpenAI / Codex",
+            inputPricePerMillion: 5.0,
+            outputPricePerMillion: 30.0,
+            cacheReadPricePerMillion: 0.5,
+            defaultNote: "≤272K 基准价 (>272K 另计)"
         ),
         BuiltinModelPricing(
             modelName: "gpt-5.4",
@@ -502,6 +547,15 @@ extension BuiltinModelPricingCatalog {
             defaultNote: "2026-11 新增 · 标准档"
         ),
         BuiltinModelPricing(
+            modelName: "gemini-helium",
+            displayName: "Gemini Helium",
+            vendor: "Google",
+            inputPricePerMillion: 1.5,
+            outputPricePerMillion: 7.5,
+            cacheReadPricePerMillion: 0.075,
+            defaultNote: "Gemini 4 代 1M 上下文主力快速模型"
+        ),
+        BuiltinModelPricing(
             modelName: "gemini-3.8-flash",
             displayName: "Gemini 3.8 Flash",
             vendor: "Google",
@@ -592,6 +646,15 @@ extension BuiltinModelPricingCatalog {
             defaultNote: "轻量低成本高吞吐"
         ),
         BuiltinModelPricing(
+            modelName: "glm-5.4",
+            displayName: "GLM-5.4",
+            vendor: "智谱 AI (Zhipu)",
+            inputPricePerMillion: 1.4,
+            outputPricePerMillion: 4.4,
+            cacheReadPricePerMillion: 0.26,
+            defaultNote: "新一代 1M 上下文旗舰通用模型"
+        ),
+        BuiltinModelPricing(
             modelName: "glm-5.3",
             displayName: "GLM-5.3",
             vendor: "智谱 AI (Zhipu)",
@@ -652,6 +715,15 @@ extension BuiltinModelPricingCatalog {
             inputPricePerMillion: 0.14,
             outputPricePerMillion: 0.14,
             defaultNote: "多语言代码生成"
+        ),
+        BuiltinModelPricing(
+            modelName: "qwen4-max",
+            displayName: "Qwen4 Max",
+            vendor: "阿里通义千问",
+            inputPricePerMillion: 1.5,
+            outputPricePerMillion: 4.5,
+            cacheReadPricePerMillion: 0.075,
+            defaultNote: "新一代千问 1M 上下文旗舰"
         ),
         BuiltinModelPricing(
             modelName: "qwen3.8-max",
@@ -762,6 +834,24 @@ extension BuiltinModelPricingCatalog {
             defaultNote: "极速轻量模型"
         ),
         BuiltinModelPricing(
+            modelName: "hy4",
+            displayName: "Hunyuan 4",
+            vendor: "腾讯混元",
+            inputPricePerMillion: 0.834,
+            outputPricePerMillion: 2.5,
+            cacheReadPricePerMillion: 0.042,
+            defaultNote: "腾讯混元 4 正式版 (6.0/18.0/0.3 CNY)"
+        ),
+        BuiltinModelPricing(
+            modelName: "hy4-flash",
+            displayName: "Hunyuan 4 Flash",
+            vendor: "腾讯混元",
+            inputPricePerMillion: 0.07,
+            outputPricePerMillion: 0.28,
+            cacheReadPricePerMillion: 0.003,
+            defaultNote: "混元 4 高性价比轻量模型 (0.5/2.0/0.02 CNY)"
+        ),
+        BuiltinModelPricing(
             modelName: "hy4-preview",
             displayName: "Hunyuan 4 Preview",
             vendor: "腾讯混元",
@@ -825,6 +915,15 @@ extension BuiltinModelPricingCatalog {
             defaultNote: "阶跃通用多模态"
         ),
         BuiltinModelPricing(
+            modelName: "grok-4.7",
+            displayName: "Grok 4.7",
+            vendor: "xAI",
+            inputPricePerMillion: 2.0,
+            outputPricePerMillion: 6.0,
+            cacheReadPricePerMillion: 0.5,
+            defaultNote: "xAI 旗舰推理模型 (≤200K 基准价; >200K 翻倍)"
+        ),
+        BuiltinModelPricing(
             modelName: "grok-3",
             displayName: "Grok 3",
             vendor: "xAI",
@@ -852,6 +951,15 @@ extension BuiltinModelPricingCatalog {
             defaultNote: "经典通用模型"
         ),
         BuiltinModelPricing(
+            modelName: "minimax-m4",
+            displayName: "MiniMax M4",
+            vendor: "MiniMax",
+            inputPricePerMillion: 0.8,
+            outputPricePerMillion: 3.1,
+            cacheReadPricePerMillion: 0.05,
+            defaultNote: "新一代高智能推理旗舰"
+        ),
+        BuiltinModelPricing(
             modelName: "minimax-m3",
             displayName: "MiniMax M3",
             vendor: "MiniMax",
@@ -868,6 +976,24 @@ extension BuiltinModelPricingCatalog {
             outputPricePerMillion: 0.28,
             cacheReadPricePerMillion: 0.014,
             defaultNote: "极速对话模型"
+        ),
+        BuiltinModelPricing(
+            modelName: "mimo-v2.6-pro",
+            displayName: "MiMo V2.6 Pro",
+            vendor: "小米 (Xiaomi)",
+            inputPricePerMillion: 0.435,
+            outputPricePerMillion: 0.87,
+            cacheReadPricePerMillion: 0.0036,
+            defaultNote: "小米新一代旗舰推理模型"
+        ),
+        BuiltinModelPricing(
+            modelName: "mimo-v2.6-flash",
+            displayName: "MiMo V2.6 Flash",
+            vendor: "小米 (Xiaomi)",
+            inputPricePerMillion: 0.14,
+            outputPricePerMillion: 0.28,
+            cacheReadPricePerMillion: 0.0028,
+            defaultNote: "小米高性价比轻量模型"
         ),
         BuiltinModelPricing(
             modelName: "mimo-v2.5",
@@ -934,5 +1060,6 @@ extension BuiltinModelPricingCatalog {
     ]
     public static let builtinModelAliases: [String: String] = [
         "deepseek-flash": "deepseek-v4-flash",
+        "gemini-4-helium": "gemini-helium",
     ]
 }

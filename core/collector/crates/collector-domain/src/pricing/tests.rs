@@ -880,3 +880,112 @@ fn c289_catalog_validates_alias_of_rules() {
         Err(CatalogValidationError::InvalidModel(_))
     ));
 }
+
+/// C333: 2026-12-29 价卡更新锁定本机未定价模型与新发布主流模型单价、缓存写倍率、
+/// 长上下文分档及防跨档误匹配边界。
+#[test]
+fn c333_pricing_catalog_2026_12_29_models_and_tiers() {
+    assert_eq!(builtin_updated_at(), "2026-12-29.1");
+    let table = PricingTable::default();
+
+    for (model, input, output, cache_read) in [
+        ("kimi-k3.2-flash", 0.30, 1.20, 0.006),
+        ("kimi-k3.1-pro", 2.0, 10.0, 0.20),
+        ("kimi-k3.1-pro-highspeed", 4.0, 20.0, 0.20),
+        ("gpt-6.3-astra", 8.0, 40.0, 0.40),
+        ("gpt-5.5", 5.0, 30.0, 0.50),
+        ("gemini-helium", 1.5, 7.5, 0.075),
+        ("gemini-4-helium", 1.5, 7.5, 0.075),
+        ("glm-5.4", 1.4, 4.4, 0.26),
+        ("GLM-5.4", 1.4, 4.4, 0.26),
+        ("zhipu/glm-5.4:cloud", 1.4, 4.4, 0.26),
+        ("qwen4-max", 1.5, 4.5, 0.075),
+        ("hy4", 0.834, 2.5, 0.042),
+        ("hy4-free", 0.834, 2.5, 0.042),
+        ("hy4-flash", 0.07, 0.28, 0.003),
+        ("hy4-preview", 0.85, 2.55, 0.08),
+        ("grok-4.7", 2.0, 6.0, 0.50),
+        ("minimax-m4", 0.8, 3.1, 0.05),
+        ("mimo-v2.6-pro", 0.435, 0.87, 0.0036),
+        ("mimo-v2.6-flash", 0.14, 0.28, 0.0028),
+    ] {
+        let rule = table
+            .resolve(model)
+            .unwrap_or_else(|| panic!("{model} 应存在于 2026-12-29 内置价卡"));
+        assert_eq!(rule.input_price_per_million, input, "{model} input");
+        assert_eq!(rule.output_price_per_million, output, "{model} output");
+        assert_eq!(
+            rule.cache_read_price_per_million,
+            Some(cache_read),
+            "{model} cache read"
+        );
+    }
+
+    // Kimi K3.1 / K3.2 缓存写入 TTL 倍率 (5m 1x / 1h 2x)
+    for model in [
+        "kimi-k3.2-flash",
+        "kimi-k3.1-pro",
+        "kimi-k3.1-pro-highspeed",
+    ] {
+        let rule = table.resolve(model).unwrap();
+        assert_eq!(rule.cache_write_multiplier, Some(1.0), "{model} 5m write");
+        assert_eq!(
+            rule.cache_write_1h_multiplier,
+            Some(2.0),
+            "{model} 1h write"
+        );
+    }
+
+    // GPT-6.3 Astra: cacheWrite [1.25, 2] 与 >272K 长上下文分档
+    let astra = table.resolve("gpt-6.3-astra").unwrap();
+    assert_eq!(astra.cache_write_multiplier, Some(1.25));
+    assert_eq!(astra.cache_write_1h_multiplier, Some(2.0));
+    assert_eq!(
+        astra.long_context.as_ref().map(|tier| (
+            tier.threshold,
+            tier.input,
+            tier.output,
+            tier.cache_read
+        )),
+        Some((272_000, 16.0, 60.0, Some(0.80)))
+    );
+    let ts = utc_millis("2026-12-29T08:00:00Z");
+    assert_eq!(table.rate_class("gpt-6.3-astra", ts, 272_000), None);
+    assert_eq!(table.rate_class("gpt-6.3-astra", ts, 272_001), Some("long"));
+    let astra_bucket = TokenBucket {
+        input: 2_000_000,
+        output: 2_000_000,
+        total: 4_000_000,
+        rate_splits: BTreeMap::from([(
+            "long".to_owned(),
+            crate::TokenTally {
+                input: 1_000_000,
+                output: 1_000_000,
+                ..Default::default()
+            },
+        )]),
+        ..Default::default()
+    };
+    // 标准档 1M: 8 + 40 = 48; 长上下文档 1M: 16 + 60 = 76; 合计 124
+    assert!((table.calculate_cost(&astra_bucket, &astra) - 124.0).abs() < 1e-9);
+
+    // GPT-5.5 (>272K) 与 Grok 4.7 (>200K) 长上下文分档边界
+    assert_eq!(table.rate_class("gpt-5.5", ts, 272_000), None);
+    assert_eq!(table.rate_class("gpt-5.5", ts, 272_001), Some("long"));
+    assert_eq!(table.rate_class("grok-4.7", ts, 200_000), None);
+    assert_eq!(table.rate_class("grok-4.7", ts, 200_001), Some("long"));
+
+    // 未收录定位档与 Antigravity 非公开模式/worker 不得被误匹配
+    for unpriced in [
+        "gpt-5.5-pro",
+        "hy4.1-flash",
+        "Orchestrator (Neon)",
+        "gemini-flash-worker-agy",
+        "gemini-pro-orchestrator-neon",
+    ] {
+        assert!(
+            table.resolve(unpriced).is_none(),
+            "{unpriced} 不得误套内置价卡"
+        );
+    }
+}

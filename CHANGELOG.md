@@ -5,6 +5,9 @@
 
 ## [Unreleased]
 
+### Changed
+- **更新模型价格表至 2026-12-29（[C333](docs/devel/change/C333.json)）**：按 design/04 规则 0 将 `config/pricing-catalog.json` 升至 `2026-12-29.1`（126 条 / 117 listed）并同步生成 macOS 内置价卡，补全本机未定价的 `gpt-6.3-astra`（含 `>272K` 长上下文与 `[1.25, 2]` 缓存写倍率）、`glm-5.4`、`kimi-k3.2-flash`（`[1, 2]` 缓存写倍率）、`gpt-5.5`（含 `>272K` 长上下文）与 `hy4`（自动覆盖 `hy4-free`），并新增 `kimi-k3.1-pro` / `kimi-k3.1-pro-highspeed`、`gemini-helium`（配 `gemini-4-helium` 别名归并）、`qwen4-max`、`hy4-flash`、`grok-4.7`（含 `>200K` 长上下文）、`minimax-m4` 与 `mimo-v2.6-pro` / `mimo-v2.6-flash`。
+
 ### Fixed
 - **系统维护页发现新版本时整页高度抖动（[C329](docs/devel/change/C329.json)）**：按 design/04 规则 15 / design/07 R4 / design/09 R4，`FluentCardSlot` 改为固定 64pt 高度（上下内边距 8pt、内容区 48pt、溢出裁切）；软件更新卡「发现新版本」改为固定槽内两行紧凑横幅（标题 + 版本流 + 包体尺寸成组、动作行右端「更新说明」popover 展示完整说明，不再内联展开撑高），失败/待重启/跳过与模型价格表失败态均在槽内紧凑排版；卡片恒 232pt，右侧模型价格表卡与下排数据/诊断不再联动跳动。
 - **浅色模式下设置页确认弹窗压暗页面（[C330](docs/devel/change/C330.json)）**：按 design/02 规则 19，新增共享自适应遮罩 `SettingsDemoTokens.modalScrim` / `SettingsModalScrim`（浅色 14% 黑、深色沿用 38% 黑）；订阅服务主页面与添加账号弹窗内确认层统一复用，不再写死 38% 黑遮罩，浅色下页面由 `#9B9B9B` 深灰回到 `#D7D7D7` 轻遮罩；原生 sheet / confirmationDialog / popover 保持系统外观不变。
