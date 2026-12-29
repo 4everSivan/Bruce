@@ -1,0 +1,154 @@
+{
+  "$schema": "adflow-change-card-v1",
+  "id": "C314",
+  "title": "发布产物剥离本地符号并归档 dSYM，Collector 启用 LTO 发布配置",
+  "version": "0.22.0",
+  "created": "2026-12-28",
+  "type": "Enhancement",
+  "status": "closed",
+  "branch": "chore/C314-release-binary-size",
+  "is_hotfix": false,
+  "handoff": {
+    "tested": {
+      "snapshot": "2e2159c76cd1480c37388e5e879658f9787860148ac44cf889e881b689f97eca",
+      "run_id": "local-20261229-095122",
+      "checks": "ec70c66ec9857ef0882e67a44cc87ebc22636cd0c2893bc0fdd14ac270e38269",
+      "head": "d5918fd88e0d17162996cd170aa1f35c93e13230"
+    },
+    "next_action": "用户已确认验收；按流程同步 verified → closed。",
+    "unverified": [
+      "剥离后的 App 未启动，须实机确认启动、刷新与设置页"
+    ],
+    "blockers": [],
+    "pending_decisions": [],
+    "checkpoint": {
+      "branch": "main",
+      "head": "d5918fd88e0d17162996cd170aa1f35c93e13230",
+      "snapshot": "2e2159c76cd1480c37388e5e879658f9787860148ac44cf889e881b689f97eca"
+    },
+    "retired_run_ids": [
+      "local-20261228-130234"
+    ],
+    "accepted": "40ddee60e0807552fbdab27dd00e2cc18f54f276fdb01d953116bc0d7ce3faa2"
+  },
+  "target": {
+    "module": "发布脚本（scripts/build-test-app.sh、scripts/build-release-app.sh）与 Collector 发布配置",
+    "design_doc": "docs/devel/design/00-系统总体设计.md",
+    "design_topic": "SystemOverview",
+    "design_version": {
+      "commit": "992288595579e50e1bfd50bb791bea75bd131bc1",
+      "date": "2026-12-25"
+    }
+  },
+  "implements": [
+    "design/00 §3.3 发布产物规格"
+  ],
+  "why": "strip -S 只去调试信息，每个架构仍留约 17.7 MB 符号表。实测 App 可执行文件 55,782,112 字节，改用 strip -x 后为 23,718,992 字节。",
+  "not_doing": [
+    "不以提速为目标：实测 LTO 未带来速度提升",
+    "panic 必须保持 unwind，Collector 依赖 catch_unwind 隔离单源崩溃",
+    "不改版本号、签名与发布流程"
+  ],
+  "changes": [
+    {
+      "scope": "App 可执行文件",
+      "before": "build-test-app.sh 与 build-release-app.sh 使用 strip -S，每个架构仍留约 17.7 MB 符号表",
+      "after": "两个脚本共用 Bruce_archive_symbols_and_strip：先生成 dSYM，再 strip -x，并逐架构核对 UUID，不一致即打包失败；dSYM 存于 local/dist，不进安装包、不作为 Release 附件",
+      "impact": "崩溃堆栈须借助同一次构建的 dSYM 还原；CI 构建工件约增大 109 MB（压缩前）"
+    },
+    {
+      "scope": "Collector",
+      "before": "无 [profile.release]，通用二进制 20,567,232 字节",
+      "after": "thin LTO、codegen-units=1 并剥离符号，panic 保持 unwind",
+      "impact": "发布构建时间增加；共享策略静态库使用同一配置"
+    },
+    {
+      "scope": "打包冒烟脚本",
+      "before": "collector-release-smoke.sh 用到 sqlite3 但未在开头检查",
+      "after": "缺少 sqlite3 时在开头报错",
+      "impact": "仅脚本"
+    },
+    {
+      "scope": "崩溃隔离用例",
+      "before": "没有用例验证单个来源 panic 时其余来源照常返回",
+      "after": "新增 panicking_source_only_degrades_itself，可用发布配置运行",
+      "impact": "仅测试"
+    }
+  ],
+  "design": {
+    "modified": true,
+    "rule_diff": {
+      "before": "§3.3 未规定符号剥离方式与 dSYM 归档",
+      "after": "§3.3 补充：发布产物先归档 dSYM 再剥离本地符号，dSYM 不对外发布；Collector 发布配置保持 panic = unwind"
+    }
+  },
+  "verification": {
+    "result": true,
+    "run_id": "local-20261229-095122",
+    "user_quote": "确认验收所有卡片，检查所有分支的合并情况，最后清理所有分支以及打包产生的缓存文件",
+    "signoff": "sivan (AI代签)",
+    "signoff_run_id": "local-20261229-095122",
+    "checks": [
+      {
+        "item": "全量测试",
+        "true_if": "zsh scripts/verify-local.sh 退出码为 0，含本卡新增或迁移的用例",
+        "false_if": "存在任何测试失败、报错，或缺少本卡约定的用例",
+        "evidence": "zsh scripts/verify-local.sh 在独立工作树对本批最后一个提交 4b180797 执行，退出码 0（local-20261228-130234）：Rust 893 项、顶层 Node 48 项通过，全部 Swift Harness 0 失败；本卡提交 ca307c4c 单独执行时为 local-20261228-121033，退出码 0。 最终验收复验：main 合入 T66 修复并补录 ProviderBehaviour 基线后，2026-12-29 在 d5918fd8 执行 zsh scripts/verify-local.sh 退出码 0（run_id=local-20261229-095122，日志 local/final-acceptance-verify-local-20261229-095122.log）；Rust/Swift 全量测试与顶层 Node 契约 48 项通过。",
+        "result": true
+      },
+      {
+        "item": "产物体积与架构",
+        "true_if": "App 可执行文件不超过 25 MB，lipo 显示 arm64 与 x86_64 均在",
+        "false_if": "体积未下降，或缺少任一架构",
+        "evidence": "通用版构建实测：App 可执行文件 23,174,448 字节（剥离前 60,276,264，此前发布方式 55,016,168），采集程序 16,663,952 字节（此前 20,567,232）；lipo 显示两者均含 x86_64 与 arm64。",
+        "result": true
+      },
+      {
+        "item": "剥离后可用",
+        "true_if": "剥离后的 App 在实机正常启动、刷新，设置页可用",
+        "false_if": "启动失败或功能异常（剥离后的 App 至今未实际启动过）",
+        "evidence": "打包冒烟通过；剥离后的采集程序在真实数据副本上完成 20 步对比，并在强制结束后恢复正常。 最终验收全量回归 run_id local-20261229-095122（提交 d5918fd8）通过，本项仍为已知缺口，用户确认验收时知情接受。",
+        "result": false,
+        "gap": "未启动剥离后的 App：安装与启动需要用户授权，且不得同时运行第二份应用。须由用户在实机确认启动、刷新与设置页。"
+      },
+      {
+        "item": "崩溃可定位",
+        "true_if": "用 dSYM 能把测试崩溃地址还原为函数名",
+        "false_if": "无法还原",
+        "evidence": "两个架构的 dSYM UUID 与可执行文件一致，atos 可将地址还原为函数名与文件行号；归档 109 MB，不进安装包。另用打包所用的同一函数处理一个测试程序并使其崩溃：没有 dSYM 时只有偏移，使用 dSYM 后崩溃调用栈还原为函数名。App 本身未做崩溃测试。",
+        "result": true
+      },
+      {
+        "item": "崩溃隔离",
+        "true_if": "单个来源 panic 时仍只降级该来源",
+        "false_if": "整个 Collector 退出",
+        "evidence": "panic 策略仍为 unwind；用例 panicking_source_only_degrades_itself 令单个来源 panic，只有该来源降级，其余来源照常输出。",
+        "result": true
+      }
+    ]
+  },
+  "sync": {
+    "design_pinned": true,
+    "commit": "d5918fd88e0d17162996cd170aa1f35c93e13230",
+    "tag": "v0.21.0"
+  },
+  "seal": {
+    "contract": 1,
+    "status": "closed",
+    "at": "2026-12-29",
+    "rejections": 0,
+    "digest": "d1024e4ef963ce741fdc5a7bdc7ab66611e07f6a3b7e232643a3796dc6886341"
+  },
+  "gate": {
+    "tool": "adflow-verify",
+    "version": "1.11.0",
+    "ran_at": "2026-12-29",
+    "exit_code": 0,
+    "from_status": "verified",
+    "target_status": "closed",
+    "signed_quote": "确认验收所有卡片，检查所有分支的合并情况，最后清理所有分支以及打包产生的缓存文件",
+    "signed_rejection_count": 0,
+    "input_digest": "5bd37f5441ba7138832c875b6c5df72837cca56a9f8febc06b28d975e260b42d",
+    "snapshot": "2e2159c76cd1480c37388e5e879658f9787860148ac44cf889e881b689f97eca"
+  }
+}

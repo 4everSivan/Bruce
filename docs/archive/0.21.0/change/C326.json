@@ -1,0 +1,70 @@
+{
+  "$schema": "adflow-change-card-v1",
+  "id": "C326",
+  "title": "应用内更新说明不再显示卡片链接",
+  "version": "0.21.0",
+  "created": "2026-12-29",
+  "type": "BugFix",
+  "status": "closed",
+  "branch": "fix/C326-update-note-links",
+  "handoff": {
+    "tested": {
+      "snapshot": "db09e23f7508eb38369e9d03b1f581aa16d82c315a6c412f69e69a5db24b7c56",
+      "run_id": "local-20261229-020528",
+      "checks": "ccdba3d7a148761ee3a4c7b89011b4242ea9e94e5939761ab19659bd39dbb22b",
+      "head": "706f880148d5c3e2e34f5f7aa2e69f0ae27fab75"
+    },
+    "blockers": [],
+    "pending_decisions": [],
+    "next_action": "轻量卡实测通过，直接关闭，随 0.21.0 批次合入",
+    "unverified": [],
+    "checkpoint": {
+      "branch": "fix/C326-update-note-links",
+      "head": "706f880148d5c3e2e34f5f7aa2e69f0ae27fab75",
+      "snapshot": "db09e23f7508eb38369e9d03b1f581aa16d82c315a6c412f69e69a5db24b7c56"
+    }
+  },
+  "target": {},
+  "why": "应用内更新提示直接显示清单里的说明摘要。CHANGELOG 的卡号改成链接写法后，生成器只能去掉纯文本卡号，摘要里露出「[T56](docs/devel/task/T56.json)」这样的原始链接；已发布的 0.20.0 也有这个问题。design/07 R1.3 已规定摘要不含卡号，本卡让实现符合该规则。",
+  "changes": [
+    {
+      "before": "generate-update-manifest.mjs 只去掉「(C123)」形式的卡号，链接写法的卡号原样进入 latest.json 的 notes",
+      "after": "先把 Markdown 链接还原为文字，再去掉卡号；卡号与其他说明同在一个括号内时只去掉卡号。发布流程契约测试的样例改用这两种真实写法"
+    }
+  ],
+  "verification": {
+    "result": true,
+    "run_id": "local-20261229-020528",
+    "checks": [
+      {
+        "item": "全量测试",
+        "true_if": "zsh scripts/verify-local.sh 退出码为 0，发布流程契约测试含链接写法的卡号并在修复前失败、修复后通过",
+        "false_if": "存在任何失败，或摘要中仍出现卡号链接",
+        "evidence": "zsh scripts/verify-local.sh 对本批最后一个提交 706f8801 执行，退出码 0（local-20261229-020528）：Rust 538 项、顶层 Node 47 项通过，全部 Swift 测试目标 0 失败。发布流程契约测试的样例改用链接写法后，修复前报「字段不符: notes 摘要」，修复后通过；用 0.21.0 的真实发布说明重新生成清单，摘要中不再有卡号或链接。",
+        "result": true
+      }
+    ]
+  },
+  "sync": {
+    "commit": "706f880148d5c3e2e34f5f7aa2e69f0ae27fab75",
+    "tag": "v0.21.0"
+  },
+  "seal": {
+    "contract": 1,
+    "status": "closed",
+    "at": "2026-12-29",
+    "rejections": 0,
+    "digest": "8ae5c5fec27ebb9f1e416b5ca68c64e9c37f7d1f8b87274b363ef1c66c38e08b"
+  },
+  "gate": {
+    "tool": "adflow-verify",
+    "version": "1.11.0",
+    "ran_at": "2026-12-29",
+    "exit_code": 0,
+    "from_status": "in_progress",
+    "target_status": "closed",
+    "input_digest": "6a867392cfd7e3720ba2409e1d0dd9d125c322a1f827b31dc2e2ec2a5631353e",
+    "snapshot": "db09e23f7508eb38369e9d03b1f581aa16d82c315a6c412f69e69a5db24b7c56"
+  },
+  "lane": "light"
+}

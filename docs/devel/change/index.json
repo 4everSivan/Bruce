@@ -5,77 +5,31 @@
   "topics": {
     "SystemOverview": {
       "design_doc": "docs/devel/design/00-系统总体设计.md",
-      "changes": [
-        "C286",
-        "C287",
-        "C311",
-        "C314",
-        "C321",
-        "C325"
-      ]
+      "changes": []
     },
     "MenuBarIndicator": {
       "design_doc": "docs/devel/design/03-菜单栏状态与多风格原生渲染.md",
-      "changes": [
-        "C283",
-        "C292",
-        "C295",
-        "C296",
-        "C306",
-        "C308",
-        "C310",
-        "C318"
-      ]
+      "changes": []
     },
     "PricingEngine": {
       "design_doc": "docs/devel/design/04-设置中心与价格校准交互.md",
-      "changes": [
-        "C280",
-        "C281",
-        "C293",
-        "C307"
-      ]
+      "changes": []
     },
     "WindowsCompat": {
       "design_doc": "docs/devel/design/05-Windows平台适配.md",
-      "changes": [
-        "C306",
-        "C324"
-      ]
+      "changes": []
     },
     "SubscriptionQuota": {
       "design_doc": "docs/devel/design/02-订阅额度与凭据安全存储.md",
-      "changes": [
-        "C278",
-        "C288",
-        "C297",
-        "C298",
-        "C299",
-        "C300",
-        "C301",
-        "C303",
-        "C304",
-        "C306",
-        "C320"
-      ]
+      "changes": []
     },
     "TokenUsage": {
       "design_doc": "docs/devel/design/01-数据采集与多模型计费引擎.md",
-      "changes": [
-        "C312",
-        "C317",
-        "C322",
-        "C323"
-      ]
+      "changes": []
     },
     "AgentAnalytics": {
       "design_doc": "docs/devel/design/06-Agent用量分析与Token统计工作台.md",
-      "changes": [
-        "C282",
-        "C289",
-        "C290",
-        "C309"
-      ]
+      "changes": []
     },
     "SoftwareUpdate": {
       "design_doc": "docs/devel/design/07-软件更新.md",
@@ -83,9 +37,7 @@
     },
     "SharedPolicyCore": {
       "design_doc": "docs/devel/design/08-跨端共享策略核心.md",
-      "changes": [
-        "C319"
-      ]
+      "changes": []
     },
     "AgentBrandIdentity": {
       "design_doc": "docs/devel/design/04-设置中心与价格校准交互.md",
@@ -97,29 +49,19 @@
     },
     "FirstLaunchWelcome": {
       "design_doc": "docs/devel/design/10-首次启动欢迎与引导向导.md",
-      "changes": [
-        "C313"
-      ]
+      "changes": []
     },
     "NetworkEgressCountry": {
       "design_doc": "docs/devel/design/11-网络出口国家校验.md",
-      "changes": [
-        "C284"
-      ]
+      "changes": []
     },
     "OfficialWebsite": {
       "design_doc": "docs/devel/design/13-官方网站.md",
-      "changes": [
-        "C277",
-        "C279"
-      ]
+      "changes": []
     },
     "RequestLog": {
       "design_doc": "docs/devel/design/14-Agent请求日志.md",
-      "changes": [
-        "C315",
-        "C316"
-      ]
+      "changes": []
     },
     "AntigravityUsage": {
       "design_doc": "docs/devel/design/15-Antigravity接入.md",
@@ -127,414 +69,8 @@
     },
     "MonthlyBilling": {
       "design_doc": "docs/devel/design/18-模型计费与CodingPlan月度账单.md",
-      "changes": [
-        "C302"
-      ]
+      "changes": []
     }
   },
-  "cards": {
-    "C277": {
-      "title": "官网对齐仪表盘 380pt 收窄与顶栏精简版式",
-      "type": "Enhancement",
-      "status": "closed",
-      "branch": "fix/C277-website-dashboard-380",
-      "topic": "OfficialWebsite",
-      "version": "0.20.1",
-      "file": "docs/devel/change/C277.json"
-    },
-    "C278": {
-      "status": "closed",
-      "title": "订阅额度配置交互统一与 StepFun 官方 API Key 迁移",
-      "version": "0.21.0",
-      "branch": "fix/C278-subscription-config-interaction",
-      "file": "docs/devel/change/C278.json",
-      "topic": "SubscriptionQuota"
-    },
-    "C279": {
-      "status": "closed",
-      "title": "官网补充 Ollama 订阅内容与数据源口径",
-      "version": "0.21.0",
-      "branch": "fix/C279-website-ollama-content",
-      "file": "docs/devel/change/C279.json",
-      "topic": "OfficialWebsite"
-    },
-    "C280": {
-      "status": "closed",
-      "title": "更新模型价格表至 2026-12-22（Claude 5.6 / Fable 5.2 与到期调价）",
-      "version": "0.21.0",
-      "branch": "fix/C280-pricing-catalog-20261222",
-      "file": "docs/devel/change/C280.json",
-      "topic": "PricingEngine"
-    },
-    "C281": {
-      "status": "closed",
-      "title": "设置中心文案消噪：清理双端多余副标题与说明",
-      "version": "0.21.0",
-      "branch": "fix/C281-settings-copy-cleanup",
-      "file": "docs/devel/change/C281.json",
-      "topic": "PricingEngine"
-    },
-    "C282": {
-      "status": "closed",
-      "title": "模型分布补齐 Google/Gemini 图标与冒号部署标签归一化",
-      "version": "0.21.0",
-      "branch": "fix/C282-model-distribution-gemini-colon",
-      "file": "docs/devel/change/C282.json",
-      "topic": "AgentAnalytics"
-    },
-    "C283": {
-      "status": "closed",
-      "title": "macOS 订阅卡片拖拽视觉手感打磨、悬停刷新按钮、三进度条单行与量条平滑更新",
-      "version": "0.21.0",
-      "branch": "fix/C283-subscription-card-polish-and-motion",
-      "file": "docs/devel/change/C283.json",
-      "topic": "MenuBarIndicator"
-    },
-    "C284": {
-      "status": "closed",
-      "title": "macOS 订阅卡出口国家样式调整为 40pt 品牌徽章右下角 14pt 柔化圆形国旗角标",
-      "version": "0.21.0",
-      "branch": "fix/C284-egress-flag-corner-badge",
-      "file": "docs/devel/change/C284.json",
-      "topic": "NetworkEgressCountry"
-    },
-    "C285": {
-      "status": "closed",
-      "title": "修复 CollectorRunnerHarness 在 UTC 宿主上的 Foundation 时区标识别名比对失败",
-      "version": "0.21.0",
-      "branch": "fix/C285-timezone-harness-utc-canonical",
-      "file": "docs/devel/change/C285.json"
-    },
-    "C286": {
-      "status": "closed",
-      "title": "抽离 collector-sqlite 基础 crate 统一 WAL 并发重试、RAII 迁移与只读打开",
-      "version": "0.21.0",
-      "branch": "fix/C286-collector-sqlite-foundation",
-      "file": "docs/devel/change/C286.json",
-      "topic": "SystemOverview"
-    },
-    "C287": {
-      "status": "closed",
-      "title": "macOS 前端异步反馈与加载交互选择性优化（Spinner/Skeleton/Progress/Optimistic）",
-      "version": "0.21.0",
-      "branch": "fix/C287-frontend-async-feedback-patterns",
-      "file": "docs/devel/change/C287.json",
-      "topic": "SystemOverview"
-    },
-    "C288": {
-      "status": "closed",
-      "title": "macOS 设置页「订阅服务」左右分栏改版、出口校验整合与账号配置页重构",
-      "version": "0.21.0",
-      "branch": "fix/C288-macos-subscription-settings-redesign",
-      "file": "docs/devel/change/C288.json",
-      "topic": "SubscriptionQuota"
-    },
-    "C289": {
-      "status": "closed",
-      "title": "升级 ModelNormalizer v2 四阶段模型归并、aliasOf 显式别名与采集端/双端对拍同步",
-      "version": "0.21.0",
-      "branch": "feat/C289-model-normalizer-v2",
-      "file": "docs/devel/change/C289.json",
-      "topic": "AgentAnalytics"
-    },
-    "C290": {
-      "status": "closed",
-      "title": "设置页模型用量 L1 双栏重设计：时序趋势图内浮卡/面积图/单行零抖动顶栏与模型排行单行周期顶栏",
-      "version": "0.21.0",
-      "branch": "feat/C290-workbench-l1-trend-hover-card",
-      "file": "docs/devel/change/C290.json",
-      "topic": "AgentAnalytics"
-    },
-    "C291": {
-      "status": "closed",
-      "title": "macOS 订阅服务顶栏移除启用勾选框并协调按钮布局",
-      "version": "0.21.0",
-      "branch": "fix/C291-subscription-header-toolbar",
-      "file": "docs/devel/change/C291.json"
-    },
-    "C292": {
-      "status": "closed",
-      "title": "macOS 额度告警气泡放大图标与顶栏间隔、接入四主题与柔落微浮动画",
-      "version": "0.21.0",
-      "branch": "quota_alert_modal_redesign",
-      "file": "docs/devel/change/C292.json",
-      "topic": "MenuBarIndicator"
-    },
-    "C293": {
-      "status": "closed",
-      "title": "macOS 设置页「通用」2×2 Bento 布局重设计与「授权与隐私」收拢去噪",
-      "version": "0.21.0",
-      "branch": "redesign_settings_layout",
-      "file": "docs/devel/change/C293.json",
-      "topic": "PricingEngine"
-    },
-    "C294": {
-      "status": "closed",
-      "title": "修复 macOS Agent 用量卡未选中文件夹页签底线居中贯穿图标",
-      "version": "0.21.0",
-      "branch": "fix/C294-agent-folder-tab-baseline",
-      "file": "docs/devel/change/C294.json"
-    },
-    "C295": {
-      "status": "closed",
-      "title": "macOS 纵向级联收起态重构、同款长按浮出排序与四主题 Token 底纹",
-      "version": "0.21.0",
-      "branch": "adjust_vertical_cascade_collapse",
-      "file": "docs/devel/change/C295.json",
-      "topic": "MenuBarIndicator"
-    },
-    "C296": {
-      "status": "cancelled",
-      "title": "恢复 macOS 订阅用量卡原 20 格量条、完整窗口标签与同行重置时间样式",
-      "version": "0.21.0",
-      "branch": "fix/C296-restore-subscription-card-style",
-      "file": "docs/devel/change/C296.json",
-      "topic": "MenuBarIndicator"
-    },
-    "C297": {
-      "status": "closed",
-      "title": "Claude 订阅与模型图标切换为 Anthropic A\\ 图形，菊花纹仅保留给 Claude Code",
-      "version": "0.21.0",
-      "branch": "feat/C297-claude-anthropic-icon-split",
-      "file": "docs/devel/change/C297.json",
-      "topic": "SubscriptionQuota"
-    },
-    "C298": {
-      "status": "closed",
-      "title": "修正已合入的 AGY 导入和查额边界，仅通过官方 CLI 识别与查询，停用凭据切号",
-      "version": "0.21.0",
-      "branch": "fix/agy-official-cli-import",
-      "file": "docs/devel/change/C298.json",
-      "topic": "SubscriptionQuota"
-    },
-    "C299": {
-      "status": "closed",
-      "title": "恢复 Google One AI 一键切号：账号凭据快照写回、官方 CLI 对齐与自动重启客户端",
-      "version": "0.21.0",
-      "branch": "fix/agy-restore-account-switch",
-      "file": "docs/devel/change/C299.json",
-      "topic": "SubscriptionQuota"
-    },
-    "C300": {
-      "status": "closed",
-      "title": "修复 AGY 切号后未激活账号误报重新导入",
-      "version": "0.21.0",
-      "branch": "fix/agy-inactive-quota-history",
-      "file": "docs/devel/change/C300.json",
-      "topic": "SubscriptionQuota"
-    },
-    "C301": {
-      "status": "closed",
-      "title": "修正 AGY 设置页双池额度显示和添加账号弹窗布局",
-      "version": "0.21.0",
-      "branch": "fix/agy-settings-quota-login",
-      "file": "docs/devel/change/C301.json",
-      "topic": "SubscriptionQuota"
-    },
-    "C302": {
-      "status": "closed",
-      "title": "修复旧同步目录导致 Google One AI 计费档位未关联",
-      "version": "0.21.0",
-      "branch": "fix/google-one-billing-tier",
-      "file": "docs/devel/change/C302.json",
-      "topic": "MonthlyBilling"
-    },
-    "C303": {
-      "status": "closed",
-      "title": "修复 ChatGPT 已配置账号在冷启动及部分刷新后误显为空",
-      "version": "0.21.0",
-      "branch": "fix/chatgpt-indexed-accounts",
-      "file": "docs/devel/change/C303.json",
-      "topic": "SubscriptionQuota"
-    },
-    "C304": {
-      "status": "closed",
-      "title": "统一订阅服务添加账号的登录、导入和密钥表单",
-      "version": "0.21.0",
-      "branch": "fix/subscription-add-account-sheet",
-      "file": "docs/devel/change/C304.json",
-      "topic": "SubscriptionQuota"
-    },
-    "C305": {
-      "status": "closed",
-      "title": "macOS DeepSeek 仪表盘余额卡片改为充值/赠金双列",
-      "version": "0.21.0",
-      "branch": "fix/C305-deepseek-balance-card",
-      "file": "docs/devel/change/C305.json"
-    },
-    "C306": {
-      "status": "closed",
-      "title": "同步 DeepSeek 充值/赠金双列设计正文（C305 回写）",
-      "version": "0.21.0",
-      "branch": "docs/C306-deepseek-balance-design-sync",
-      "file": "docs/devel/change/C306.json",
-      "topic": "MenuBarIndicator"
-    },
-    "C307": {
-      "status": "closed",
-      "title": "macOS 设置页基础配置更名、侧栏重排与系统维护 Bento 布局",
-      "version": "0.21.0",
-      "branch": "feat/C307-settings-layout",
-      "file": "docs/devel/change/C307.json",
-      "topic": "PricingEngine"
-    },
-    "C309": {
-      "status": "closed",
-      "title": "macOS 模型用量 Agent 表现改为主从详情双栏布局",
-      "version": "0.21.0",
-      "branch": "refactor/C309-agent-master-detail",
-      "file": "docs/devel/change/C309.json",
-      "topic": "AgentAnalytics"
-    },
-    "C308": {
-      "status": "closed",
-      "title": "macOS 订阅卡全局移除「上次成功」时间展示",
-      "version": "0.21.0",
-      "branch": "fix/C308-remove-last-success",
-      "file": "docs/devel/change/C308.json",
-      "topic": "MenuBarIndicator"
-    },
-    "C310": {
-      "status": "closed",
-      "title": "建立 macOS 看板与设置页四主题 × 深浅色渲染基线，锁定重构前后视觉一致",
-      "version": "0.22.0",
-      "branch": "test/C310-visual-baseline",
-      "file": "docs/devel/change/C310.json",
-      "topic": "MenuBarIndicator"
-    },
-    "C311": {
-      "status": "closed",
-      "title": "清理 macOS 端零引用与仅测试引用的生产代码",
-      "version": "0.22.0",
-      "branch": "chore/C311-macos-dead-code",
-      "file": "docs/devel/change/C311.json",
-      "topic": "SystemOverview"
-    },
-    "C312": {
-      "status": "closed",
-      "title": "采集测试迁移到带缓存的真实扫描入口并删除仅测试编译的旧扫描器",
-      "version": "0.22.0",
-      "branch": "refactor/C312-scanner-tests-on-shipped-path",
-      "file": "docs/devel/change/C312.json",
-      "topic": "TokenUsage"
-    },
-    "C313": {
-      "status": "closed",
-      "title": "移除 macOS 欢迎向导从未显示的文案常量及对其的无效断言",
-      "version": "0.22.0",
-      "branch": "chore/C313-welcome-copy-cleanup",
-      "file": "docs/devel/change/C313.json",
-      "topic": "FirstLaunchWelcome"
-    },
-    "C314": {
-      "status": "closed",
-      "title": "发布产物剥离本地符号并归档 dSYM，Collector 启用 LTO 发布配置",
-      "version": "0.22.0",
-      "branch": "chore/C314-release-binary-size",
-      "file": "docs/devel/change/C314.json",
-      "topic": "SystemOverview"
-    },
-    "C315": {
-      "status": "closed",
-      "title": "请求日志由全量重放改为只写变更行并保留定期全量校准",
-      "version": "0.22.0",
-      "branch": "perf/C315-request-log-delta",
-      "file": "docs/devel/change/C315.json",
-      "topic": "RequestLog"
-    },
-    "C316": {
-      "status": "closed",
-      "title": "ZCode 请求明细改为增量读取，退役 18.8 MB 整份 JSON 侧缓存",
-      "version": "0.22.0",
-      "branch": "perf/C316-zcode-request-delta",
-      "file": "docs/devel/change/C316.json",
-      "topic": "RequestLog"
-    },
-    "C317": {
-      "status": "closed",
-      "title": "收敛本机采集的六套派生缓存格式为单一存储",
-      "version": "0.22.0",
-      "branch": "refactor/C317-unified-scan-store",
-      "file": "docs/devel/change/C317.json",
-      "topic": "TokenUsage"
-    },
-    "C318": {
-      "status": "closed",
-      "title": "合并订阅卡与纵向级联两套长按拖拽排序宿主",
-      "version": "0.22.0",
-      "branch": "refactor/C318-reorder-host-merge",
-      "file": "docs/devel/change/C318.json",
-      "topic": "MenuBarIndicator"
-    },
-    "C319": {
-      "status": "closed",
-      "title": "收敛 macOS 两个额度快照合并器的重复辅助逻辑",
-      "version": "0.22.0",
-      "branch": "refactor/C319-quota-merger-helpers",
-      "file": "docs/devel/change/C319.json",
-      "topic": "SharedPolicyCore"
-    },
-    "C320": {
-      "status": "closed",
-      "title": "以 Provider 描述表收敛分散在 11 个文件的按服务商分支",
-      "version": "0.22.0",
-      "branch": "refactor/C320-provider-descriptor",
-      "file": "docs/devel/change/C320.json",
-      "topic": "SubscriptionQuota"
-    },
-    "C321": {
-      "status": "closed",
-      "title": "拆分超过 1,500 行规模边界的五个源文件",
-      "version": "0.22.0",
-      "branch": "refactor/C321-oversized-files",
-      "file": "docs/devel/change/C321.json",
-      "topic": "SystemOverview"
-    },
-    "C322": {
-      "status": "closed",
-      "title": "用量台账时区重基不得删除来源已不可读的历史日期",
-      "version": "0.22.0",
-      "branch": "fix/C322-ledger-rebase-history-loss",
-      "file": "docs/devel/change/C322.json",
-      "topic": "TokenUsage"
-    },
-    "C323": {
-      "status": "closed",
-      "title": "Codex 扫描支持 zstd 压缩会话与归档会话目录",
-      "version": "0.22.0",
-      "branch": "fix/C323-codex-compressed-sessions",
-      "file": "docs/devel/change/C323.json",
-      "topic": "TokenUsage"
-    },
-    "C324": {
-      "status": "closed",
-      "title": "移除 Windows 端实现与 CI/CD，更新签名与清单迁入 macOS 发布作业，保留共享接口",
-      "version": "0.21.0",
-      "branch": "chore/C324-remove-windows",
-      "file": "docs/devel/change/C324.json",
-      "topic": "WindowsCompat"
-    },
-    "C325": {
-      "status": "closed",
-      "title": "文档与 v0.21.0 实现对齐，移除现行文档中的 Windows 内容",
-      "version": "0.21.0",
-      "branch": "docs/C325-sync-docs",
-      "file": "docs/devel/change/C325.json",
-      "topic": "SystemOverview"
-    },
-    "C326": {
-      "status": "closed",
-      "title": "应用内更新说明不再显示卡片链接",
-      "version": "0.21.0",
-      "branch": "fix/C326-update-note-links",
-      "file": "docs/devel/change/C326.json"
-    },
-    "C327": {
-      "status": "closed",
-      "title": "移除不再使用的看板截图",
-      "version": "0.21.0",
-      "branch": "fix/C326-update-note-links",
-      "file": "docs/devel/change/C327.json"
-    }
-  }
+  "cards": {}
 }

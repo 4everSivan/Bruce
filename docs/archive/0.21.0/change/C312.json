@@ -1,0 +1,132 @@
+{
+  "$schema": "adflow-change-card-v1",
+  "id": "C312",
+  "title": "采集测试迁移到带缓存的真实扫描入口并删除仅测试编译的旧扫描器",
+  "version": "0.22.0",
+  "created": "2026-12-28",
+  "type": "Refactor",
+  "status": "closed",
+  "branch": "refactor/C312-scanner-tests-on-shipped-path",
+  "is_hotfix": false,
+  "handoff": {
+    "tested": {
+      "snapshot": "2e2159c76cd1480c37388e5e879658f9787860148ac44cf889e881b689f97eca",
+      "run_id": "local-20261229-095122",
+      "checks": "bfdb68b1f4c2b8621293cc4a205986ece78c1c32dad8e84dff1127023e0ad7b5",
+      "head": "d5918fd88e0d17162996cd170aa1f35c93e13230"
+    },
+    "next_action": "用户已确认验收；按流程同步 verified → closed。",
+    "unverified": [],
+    "blockers": [],
+    "pending_decisions": [],
+    "checkpoint": {
+      "branch": "main",
+      "head": "d5918fd88e0d17162996cd170aa1f35c93e13230",
+      "snapshot": "2e2159c76cd1480c37388e5e879658f9787860148ac44cf889e881b689f97eca"
+    },
+    "retired_run_ids": [
+      "local-20261228-130234"
+    ],
+    "accepted": "149a9dd322845972198169051f90a17bea2ce6d88aa3d48269a88be863cceca6"
+  },
+  "target": {
+    "module": "collector-local 测试与 sources.rs / sqlite_adapters.rs",
+    "design_doc": "docs/devel/design/01-数据采集与多模型计费引擎.md",
+    "design_topic": "TokenUsage",
+    "design_version": {
+      "commit": "70b8f695177600a9023764ff54d1598b6b7b74e4",
+      "date": "2026-12-24"
+    }
+  },
+  "implements": [
+    "design/01 §7.1 缓存持久化"
+  ],
+  "why": "#[cfg(test)] 下保留了一套不带缓存的旧扫描器（sources.rs 约 294 行、sqlite_adapters.rs 约 230 行），32 处测试调用的是它们，而不是实际发布的带缓存入口，测试通过不能说明线上路径正确。",
+  "not_doing": [
+    "不改变任何生产扫描逻辑",
+    "不减少现有断言",
+    "不改缓存格式（C317）",
+    "不迁移 CodeBuddy（由另一会话处理）、Codex 与 dsh 的测试入口"
+  ],
+  "changes": [
+    {
+      "scope": "测试入口",
+      "before": "32 处调用走旧扫描器：claude 10、grok 4、pi 1、kimi_tree 7、opencode 4、zcode 6",
+      "after": "改为调用发布路径 scan_*_cached；期望值写成固定数值（先用旧扫描器核对过再删除旧扫描器），冷扫与命中缓存各跑一次，增量结果与全新缓存的从头扫描比较",
+      "impact": "仅测试代码"
+    },
+    {
+      "scope": "旧扫描器",
+      "before": "scan_claude / scan_grok / scan_pi / scan_kimi_tree / scan_opencode / scan_zcode 仅在测试编译",
+      "after": "迁移完成后删除",
+      "impact": "减少约 520 行仅测试编译的代码"
+    },
+    {
+      "scope": "行级测试探针",
+      "before": "生产函数 scan_jsonl_file_with_truncated 等带有仅测试编译的 line_probe 参数",
+      "after": "取消语义用例改为直接调用发布路径的逐行读取函数，探针参数删除",
+      "impact": "生产函数签名不再带测试参数，行为不变"
+    }
+  ],
+  "design": {
+    "modified": true,
+    "rule_diff": {
+      "before": "design/01 §7.1：不走缓存的参照实现以 #[cfg(test)] 保留，用于逐字段对拍",
+      "after": "用例只走发布入口并与固定期望值比较；仅 Codex、CodeBuddy、dsh 保留不走缓存的测试入口"
+    }
+  },
+  "verification": {
+    "result": true,
+    "run_id": "local-20261229-095122",
+    "user_quote": "确认验收所有卡片，检查所有分支的合并情况，最后清理所有分支以及打包产生的缓存文件",
+    "signoff": "sivan (AI代签)",
+    "signoff_run_id": "local-20261229-095122",
+    "checks": [
+      {
+        "item": "全量测试",
+        "true_if": "zsh scripts/verify-local.sh 退出码为 0，含本卡新增或迁移的用例",
+        "false_if": "存在任何测试失败、报错，或缺少本卡约定的用例",
+        "evidence": "zsh scripts/verify-local.sh 在独立工作树对本批最后一个提交 4b180797 执行，退出码 0（local-20261228-130234）：Rust 893 项、顶层 Node 48 项通过，全部 Swift Harness 0 失败；本卡提交 563e54be 单独执行时为 local-20261228-105637，退出码 0。该提交首次执行（local-20261228-105225）因 PricingCatalogSyncHarness「全程单轮双表只各拉取一次」失败，当时同机正在编译；该用例单独执行 3 次均通过，重跑全量通过。 最终验收复验：main 合入 T66 修复并补录 ProviderBehaviour 基线后，2026-12-29 在 d5918fd8 执行 zsh scripts/verify-local.sh 退出码 0（run_id=local-20261229-095122，日志 local/final-acceptance-verify-local-20261229-095122.log）；Rust/Swift 全量测试与顶层 Node 契约 48 项通过。",
+        "result": true
+      },
+      {
+        "item": "用例数量与断言",
+        "true_if": "迁移前后 collector-local 用例数不减少，原断言全部保留",
+        "false_if": "用例减少，或通过放宽断言才通过",
+        "evidence": "迁移前后 collector-local 均为 141 项；期望值先与旧扫描器核对，再写成固定值，原断言全部保留。",
+        "result": true
+      },
+      {
+        "item": "覆盖发布路径",
+        "true_if": "在带缓存入口中临时引入错误时，迁移后的用例失败",
+        "false_if": "发布路径出错但用例仍通过",
+        "evidence": "在带缓存入口逐一引入 13 处错误，12 处被用例发现；余下一处与原代码等价，不影响结果。全部已还原。",
+        "result": true
+      }
+    ]
+  },
+  "sync": {
+    "design_pinned": true,
+    "commit": "d5918fd88e0d17162996cd170aa1f35c93e13230",
+    "tag": "v0.21.0"
+  },
+  "seal": {
+    "contract": 1,
+    "status": "closed",
+    "at": "2026-12-29",
+    "rejections": 0,
+    "digest": "73d5410a805e7a0a719d63df64eaa131d527e433db40b3ccd88f93873bdbe043"
+  },
+  "gate": {
+    "tool": "adflow-verify",
+    "version": "1.11.0",
+    "ran_at": "2026-12-29",
+    "exit_code": 0,
+    "from_status": "verified",
+    "target_status": "closed",
+    "signed_quote": "确认验收所有卡片，检查所有分支的合并情况，最后清理所有分支以及打包产生的缓存文件",
+    "signed_rejection_count": 0,
+    "input_digest": "ea46df1ab7e166dd5a33c1816edc7bc17efa518976f61daf9a20312e4880656c",
+    "snapshot": "2e2159c76cd1480c37388e5e879658f9787860148ac44cf889e881b689f97eca"
+  }
+}

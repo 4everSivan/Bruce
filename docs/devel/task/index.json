@@ -282,14 +282,7 @@
     },
     "SubscriptionQuota": {
       "design_doc": "docs/devel/design/02-订阅额度与凭据安全存储.md",
-      "tasks": [
-        "T41",
-        "T42",
-        "T62",
-        "T63",
-        "T65",
-        "T66"
-      ]
+      "tasks": []
     },
     "AgentAnalytics": {
       "design_doc": "docs/devel/design/06-Agent用量分析与Token统计工作台.md",
@@ -309,9 +302,7 @@
     },
     "FirstLaunchWelcome": {
       "design_doc": "docs/devel/design/10-首次启动欢迎与引导向导.md",
-      "tasks": [
-        "T61"
-      ]
+      "tasks": []
     },
     "NetworkEgressCountry": {
       "design_doc": "docs/devel/design/11-网络出口国家校验.md",
@@ -323,9 +314,7 @@
     },
     "OfficialWebsite": {
       "design_doc": "docs/devel/design/13-官方网站.md",
-      "tasks": [
-        "T67"
-      ]
+      "tasks": []
     },
     "AntigravityUsage": {
       "design_doc": "docs/devel/design/15-Antigravity接入.md",
@@ -333,52 +322,27 @@
     },
     "RequestLog": {
       "design_doc": "docs/devel/design/14-Agent请求日志.md",
-      "tasks": [
-        "T43",
-        "T47"
-      ]
+      "tasks": []
     },
     "RequestLogStats": {
       "design_doc": "docs/devel/design/17-请求日志供应商与模型汇总.md",
-      "tasks": [
-        "T44",
-        "T45",
-        "T46"
-      ]
+      "tasks": []
     },
     "PricingEngine": {
       "design_doc": "docs/devel/design/04-设置中心与价格校准交互.md",
-      "tasks": [
-        "T48"
-      ]
+      "tasks": []
     },
     "MenuBarIndicator": {
       "design_doc": "docs/devel/design/03-菜单栏状态与多风格原生渲染.md",
-      "tasks": [
-        "T49",
-        "T50",
-        "T53",
-        "T54",
-        "T55",
-        "T60",
-        "T64"
-      ]
+      "tasks": []
     },
     "TokenUsage": {
       "design_doc": "docs/devel/design/01-数据采集与多模型计费引擎.md",
-      "tasks": [
-        "T51",
-        "T52"
-      ]
+      "tasks": []
     },
     "MonthlyBilling": {
       "design_doc": "docs/devel/design/18-模型计费与CodingPlan月度账单.md",
-      "tasks": [
-        "T56",
-        "T57",
-        "T58",
-        "T59"
-      ]
+      "tasks": []
     }
   },
   "tasks": {
@@ -435,300 +399,6 @@
       ],
       "file": "docs/devel/task/T04.json",
       "branch_note": "2026-10-06 用户指示: Windows 适配全程不开特性分支, 直接在 main 开发"
-    },
-    "T41": {
-      "status": "completed",
-      "title": "Ollama 订阅额度接入（macOS + 共享采集层）",
-      "version": "0.21.0",
-      "branch": "feat/T41-ollama-quota",
-      "file": "docs/devel/task/T41.json",
-      "topic": "SubscriptionQuota",
-      "milestone": "M21-Ollama订阅额度",
-      "depends_on": []
-    },
-    "T42": {
-      "status": "cancelled",
-      "title": "Ollama 订阅额度 Windows 端接入（配置入口与凭证注入）",
-      "version": "0.21.0",
-      "branch": "feat/T42-ollama-quota-win",
-      "file": "docs/devel/task/T42.json",
-      "topic": "SubscriptionQuota",
-      "milestone": "M21-Ollama订阅额度",
-      "depends_on": [
-        "T41"
-      ]
-    },
-    "T43": {
-      "status": "completed",
-      "title": "请求日志多源计时、速度与 mac 前台刷新",
-      "version": "0.21.0",
-      "branch": "feat/T43-request-log-timing-refresh",
-      "file": "docs/devel/task/T43.json",
-      "topic": "RequestLog",
-      "milestone": "M22-请求日志多源计时与刷新",
-      "depends_on": []
-    },
-    "T44": {
-      "status": "completed",
-      "title": "请求日志领域拆分、schema v3 与单遍流式统计引擎",
-      "version": "0.21.0",
-      "branch": "feat/T44-request-log-stats-core",
-      "file": "docs/devel/task/T44.json",
-      "topic": "RequestLogStats",
-      "milestone": "M23-请求日志供应商与模型汇总",
-      "depends_on": []
-    },
-    "T45": {
-      "status": "completed",
-      "title": "多源供应商标识采集、C176 缓存压缩与确定性合并",
-      "version": "0.21.0",
-      "branch": "feat/T45-request-log-provider-collect",
-      "file": "docs/devel/task/T45.json",
-      "topic": "RequestLogStats",
-      "milestone": "M23-请求日志供应商与模型汇总",
-      "depends_on": [
-        "T44"
-      ]
-    },
-    "T46": {
-      "status": "completed",
-      "title": "macOS 请求日志三页签、策略下沉与页签感知刷新",
-      "version": "0.21.0",
-      "branch": "feat/T46-request-log-stats-macos",
-      "file": "docs/devel/task/T46.json",
-      "topic": "RequestLogStats",
-      "milestone": "M23-请求日志供应商与模型汇总",
-      "depends_on": [
-        "T44",
-        "T45"
-      ]
-    },
-    "T47": {
-      "status": "completed",
-      "title": "macOS 请求日志页交互修订与配置页品牌图标统一",
-      "version": "0.21.0",
-      "branch": "feat/T47-request-log-ui-config-icons-macos",
-      "file": "docs/devel/task/T47.json",
-      "topic": "RequestLog",
-      "milestone": "M24-请求日志页交互与配置页图标统一",
-      "depends_on": []
-    },
-    "T48": {
-      "status": "cancelled",
-      "title": "Windows 配置页 Agent/模型品牌图标统一 18px 无框规格",
-      "version": "0.21.0",
-      "branch": "feat/T48-config-brand-badges-windows",
-      "file": "docs/devel/task/T48.json",
-      "topic": "PricingEngine",
-      "milestone": "M24-请求日志页交互与配置页图标统一",
-      "depends_on": []
-    },
-    "T49": {
-      "status": "completed",
-      "title": "macOS 订阅用量卡并列版式、多账号平铺与刷新失败分级",
-      "version": "0.21.0",
-      "branch": "feat/T49-subscription-card-layout-macos",
-      "file": "docs/devel/task/T49.json",
-      "topic": "MenuBarIndicator",
-      "milestone": "M25-看板多主题与订阅卡版式",
-      "depends_on": []
-    },
-    "T50": {
-      "status": "completed",
-      "title": "macOS 看板主题引擎与原生 / 石墨 / 松绿三套主题",
-      "version": "0.21.0",
-      "branch": "feat/T50-dashboard-themes-macos",
-      "file": "docs/devel/task/T50.json",
-      "topic": "MenuBarIndicator",
-      "milestone": "M25-看板多主题与订阅卡版式",
-      "depends_on": [
-        "T49"
-      ]
-    },
-    "T51": {
-      "status": "completed",
-      "title": "用量历史台账时区一致性、跨时区窗口重基与迁移自愈",
-      "version": "0.21.0",
-      "branch": "feat/T51-history-timezone-consistency",
-      "file": "docs/devel/task/T51.json",
-      "topic": "TokenUsage",
-      "milestone": "M26-用量台账时区一致性与宿主时区防护",
-      "depends_on": []
-    },
-    "T52": {
-      "status": "completed",
-      "title": "macOS 宿主启动防 TZ 环境变量污染与动态时区跟踪",
-      "version": "0.21.0",
-      "branch": "feat/T52-macos-host-timezone-guard",
-      "file": "docs/devel/task/T52.json",
-      "topic": "TokenUsage",
-      "milestone": "M26-用量台账时区一致性与宿主时区防护",
-      "depends_on": []
-    },
-    "T53": {
-      "status": "completed",
-      "title": "macOS 订阅排序策略、四主题动效色板与 120Hz 弹簧拖拽引擎",
-      "version": "0.21.0",
-      "branch": "feat/T53-subscription-reorder-core-macos",
-      "file": "docs/devel/task/T53.json",
-      "topic": "MenuBarIndicator",
-      "milestone": "M27-仪表盘订阅卡片拖拽排序",
-      "depends_on": []
-    },
-    "T54": {
-      "status": "completed",
-      "title": "macOS 仪表盘订阅卡接入长按浮出排序并移除设置页订阅排序入口",
-      "version": "0.21.0",
-      "branch": "feat/T54-dashboard-subscription-reorder-macos",
-      "file": "docs/devel/task/T54.json",
-      "topic": "MenuBarIndicator",
-      "milestone": "M27-仪表盘订阅卡片拖拽排序",
-      "depends_on": [
-        "T53"
-      ]
-    },
-    "T55": {
-      "status": "completed",
-      "title": "macOS Token 用量卡重设计与设置页模型用量双栏/探针精简",
-      "version": "0.21.0",
-      "branch": "feat/T55-token-card-workbench-redesign",
-      "file": "docs/devel/task/T55.json",
-      "topic": "MenuBarIndicator",
-      "milestone": "M28-Token用量卡与模型用量工作台重设计",
-      "depends_on": []
-    },
-    "T56": {
-      "status": "completed",
-      "title": "供应商 Coding Plan 目录契约、品牌图标资产与双表热同步基座",
-      "version": "0.21.0",
-      "branch": "feat/T56-coding-plan-catalog-extensibility",
-      "file": "docs/devel/task/T56.json",
-      "topic": "MonthlyBilling",
-      "milestone": "M29-模型计费与CodingPlan月度账单",
-      "depends_on": []
-    },
-    "T57": {
-      "status": "completed",
-      "title": "通用余额消耗台账 collector-billing 与 Bridge 月度账单聚合引擎",
-      "version": "0.21.0",
-      "branch": "feat/T57-billing-ledger-and-bridge",
-      "file": "docs/devel/task/T57.json",
-      "topic": "MonthlyBilling",
-      "milestone": "M29-模型计费与CodingPlan月度账单",
-      "depends_on": [
-        "T56"
-      ]
-    },
-    "T58": {
-      "status": "completed",
-      "title": "macOS 计费协调层、多账号汇总与退役手动改价 pricingOverrides",
-      "version": "0.21.0",
-      "branch": "feat/T58-macos-billing-store-and-override-retire",
-      "file": "docs/devel/task/T58.json",
-      "topic": "MonthlyBilling",
-      "milestone": "M29-模型计费与CodingPlan月度账单",
-      "depends_on": [
-        "T56",
-        "T57"
-      ]
-    },
-    "T59": {
-      "status": "completed",
-      "title": "macOS 设置页「模型计费」三页签高保真原生实现与全量回归",
-      "version": "0.21.0",
-      "branch": "feat/T59-macos-model-pricing-ui-redesign",
-      "file": "docs/devel/task/T59.json",
-      "topic": "MonthlyBilling",
-      "milestone": "M29-模型计费与CodingPlan月度账单",
-      "depends_on": [
-        "T58"
-      ]
-    },
-    "T60": {
-      "status": "completed",
-      "title": "macOS 仪表盘 Agent 用量卡重设计（C+C3+A1）",
-      "version": "0.21.0",
-      "branch": "redesign_dashboard_agent_usage",
-      "file": "docs/devel/task/T60.json",
-      "topic": "MenuBarIndicator",
-      "milestone": "M30-Agent用量卡重设计",
-      "depends_on": []
-    },
-    "T61": {
-      "status": "completed",
-      "title": "macOS 首次启动欢迎与引导向导重构（方案 B 极简去噪版）",
-      "version": "0.21.0",
-      "branch": "refactor_welcome_onboarding",
-      "file": "docs/devel/task/T61.json",
-      "topic": "FirstLaunchWelcome",
-      "milestone": "M31-首次启动欢迎与引导向导重构",
-      "depends_on": []
-    },
-    "T62": {
-      "status": "completed",
-      "title": "Google One AI 共享采集层、Hybrid 查额引擎与四色图标基座",
-      "version": "0.21.0",
-      "branch": "feat/T62-google-one-ai-collector-and-assets",
-      "file": "docs/devel/task/T62.json",
-      "topic": "SubscriptionQuota",
-      "milestone": "M32-GoogleOneAI订阅额度与账号切换",
-      "depends_on": []
-    },
-    "T63": {
-      "status": "completed",
-      "title": "macOS Google One AI 账号管理、安全零弹窗钥匙串切号与设置中心 S2",
-      "version": "0.21.0",
-      "branch": "feat/T63-macos-google-one-auth-and-switch",
-      "file": "docs/devel/task/T63.json",
-      "topic": "SubscriptionQuota",
-      "milestone": "M32-GoogleOneAI订阅额度与账号切换",
-      "depends_on": [
-        "T62"
-      ]
-    },
-    "T64": {
-      "status": "completed",
-      "title": "macOS 仪表盘 D2-B 同行切池、SW-A 行尾切号与全局 5h 优先/单行三账号收起态",
-      "version": "0.21.0",
-      "branch": "feat/T64-macos-dashboard-d2b-swa-and-3col-digest",
-      "file": "docs/devel/task/T64.json",
-      "topic": "MenuBarIndicator",
-      "milestone": "M32-GoogleOneAI订阅额度与账号切换",
-      "depends_on": [
-        "T63"
-      ]
-    },
-    "T65": {
-      "status": "completed",
-      "title": "CodeBuddy 订阅积分共享采集层、品牌资产与官网契约",
-      "version": "0.21.0",
-      "branch": "feat/T65-codebuddy-quota-collector-and-assets",
-      "file": "docs/devel/task/T65.json",
-      "topic": "SubscriptionQuota",
-      "milestone": "M33-CodeBuddy订阅积分接入",
-      "depends_on": []
-    },
-    "T66": {
-      "status": "completed",
-      "title": "macOS CodeBuddy 本机登录态零配置跟随与订阅卡积分展示",
-      "version": "0.21.0",
-      "branch": "feat/T66-codebuddy-macos-subscription",
-      "file": "docs/devel/task/T66.json",
-      "topic": "SubscriptionQuota",
-      "milestone": "M33-CodeBuddy订阅积分接入",
-      "depends_on": [
-        "T65"
-      ]
-    },
-    "T67": {
-      "status": "completed",
-      "title": "官网整站重做：Mac 桌面八章原地更替、应用真实渲染素材与竹影壁纸",
-      "version": "0.21.0",
-      "branch": "feat/T67-website-rebuild",
-      "file": "docs/devel/task/T67.json",
-      "topic": "OfficialWebsite",
-      "milestone": "M34-官网整站重做",
-      "depends_on": []
     }
   }
 }

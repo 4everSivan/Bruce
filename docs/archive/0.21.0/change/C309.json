@@ -1,0 +1,163 @@
+{
+  "$schema": "adflow-change-card-v1",
+  "id": "C309",
+  "title": "macOS 模型用量 Agent 表现改为主从详情双栏布局",
+  "version": "0.21.0",
+  "created": "2026-12-27",
+  "type": "Enhancement",
+  "status": "closed",
+  "branch": "refactor/C309-agent-master-detail",
+  "is_hotfix": false,
+  "handoff": {
+    "tested": {
+      "snapshot": "fdc3e8b0aa7a925484dba3fbf8bec5486d0e843a71487e80522f7bcce2c3f6b7",
+      "run_id": "local-20261228-020410",
+      "checks": "3fb5cb59b9d33367544638a343dd2f63719919df2d3af32a32f7b21df9c8f9a9",
+      "head": "f36125ec31407f2823844666ed03ec76363e265b"
+    },
+    "next_action": "用户已确认验收，正在按流程同步 verified 与 closed",
+    "blockers": [],
+    "unverified": [],
+    "ruled_out": [],
+    "pending_decisions": [],
+    "checkpoint": {
+      "branch": "refactor/C309-agent-master-detail",
+      "head": "c79ab22bd24d3af657f01b69f7ab18ce63cf8f2c",
+      "snapshot": "fdc3e8b0aa7a925484dba3fbf8bec5486d0e843a71487e80522f7bcce2c3f6b7"
+    },
+    "retired_run_ids": [
+      "local-20261227-230611",
+      "local-20261228-013320",
+      "local-20261228-013414"
+    ],
+    "accepted": "fb264a37f96171e6efcd229e28d7e5683402d481cc7a04b0ae08f000a804a1ec"
+  },
+  "target": {
+    "module": "macOS 设置中心「模型用量」Agent 表现卡片（AgentComparisonMatrixCard）",
+    "design_doc": "docs/devel/design/06-Agent用量分析与Token统计工作台.md",
+    "design_topic": "AgentAnalytics",
+    "design_version": {
+      "commit": "3322c8d3a7b029beb7b4f5320623e2abc5f33486",
+      "date": "2026-12-25"
+    }
+  },
+  "implements": [
+    "design/06 §2.1 第 4 条（多 Agent 对比与下钻）",
+    "design/06 §4.3.3 徽章与图例规格"
+  ],
+  "why": "现有「Agent 表现」堆叠每行圆角卡，卡头重复「N 个活跃」胶囊（上方 KPI 磁贴已有）、行内直出灰色 ok 状态胶囊与混杂 note（如「本机会话聚合」「额度见下方…」，真实数据跳过告警反被淹没），右侧 80pt 各自归一化的彩条把 5.51B 与 168M 画成同长且无图例，绿费用与蓝色圆钮争抢视线，下钻依赖 emoji 标题与 chip 胶囊盒且手风琴展开撑动下方内容；用户在 HTML 原型对比 A/B/C/D 后明确选定方案 C 主从详情双栏布局。",
+  "not_doing": [
+    "不改 Rust Collector 与 AnalyticsAgentCardItem / WorkbenchAnalytics 数据口径（topProjects 仍仅今日范围非空、模型 Top 3、inputTokens 含缓存写入）",
+    "不改模型用量页顶部时间范围与导出工具条、KPI 磁贴、时序趋势与模型用量排行 L1 双栏、Token 构成四象限与底部探针条",
+    "不改 Windows 端设置页（继续保留原结构与双端对拍口径）",
+    "设置窗口保持 Fluent 主题与 18pt 无框品牌徽章规格（followsTheme=false, frameless=true），不引入看板 Nothing 主题或 Doto 字体"
+  ],
+  "changes": [
+    {
+      "scope": "整体版式：左主列表 + 右常驻详情板",
+      "before": "FluentCard 内纵向 VStack 堆叠每行圆角灰底卡（间距 8），点击 chevron 手风琴就地展开工程与模型标签云，展开后外卡与下方卡片整体下移",
+      "after": "卡头仅保留「Agent 表现」标题（无右侧胶囊）；下方为固定高度（252pt）双栏：左栏 232pt 主选择列表（可内部滚动、隐藏原生粗滚动条），右栏常驻展示当前选中 Agent 详情；整卡高度不随选中或点击改变，彻底消除手风琴伸缩",
+      "impact": "仅 AgentComparisonMatrixCard.swift；AgentUsageWorkbenchView 调用签名 AgentComparisonMatrixCard(agents:) 不变"
+    },
+    {
+      "scope": "主列表行去噪与异常状态",
+      "before": "行首 18pt 徽章 + 名称旁 status 灰胶囊（ok/历史）+ note 副标题，右侧 80×5 蓝紫绿自归一彩条 + Token/绿费用/百分比 + 蓝色圆 chevron 按钮",
+      "after": "左行仅含 18pt 无框徽章 + 名称 + 等宽 Token 总量，第二行缩进对齐名称的 3pt 系列色份额条 + 小占比数字；选中行用 railSelected 圆角浅底（无左竖线，C288）；删除 ok 胶囊、note 副标题、80pt 彩条、圆按钮与展开箭头。history 以徽章变淡 + 名称次级色 + 无边框 10pt「历史」小字呈现（保留 T26 文案契约）；note 含跳过/损坏/未记录时仅显示 5pt 琥珀圆点并在 hover tooltip 给出原文",
+      "impact": "active 行零状态标签；T26「历史」文案保留但去掉胶囊底；AgentBrandBadge 18pt configurationSize + frameless 不变"
+    },
+    {
+      "scope": "右详情板自解释指标、模型与工程布局",
+      "before": "展开后在灰底盒内以「📁 今日 Top 工程:」「⚡️ 主要消耗模型:」90pt 标签列 + FlowLayout chip 展示名称与括号内数值",
+      "after": "右栏顶部基线对齐三个等宽数字（大号 Token、$费用（nil 显示 —）、占比 %，均不带文字标签）→ 全宽 6pt 输入/输出/缓存分段条（沿用 4C9CFF/A855F7/10B981）→ 3 组「6pt 色块 + 紧凑数值」图例值（.help 提供中文名）→ 1pt 分隔线 → Top 3 模型行（18pt 厂商徽章 + 模型名 + 份额细条 + % + Token，无小标题）；topProjects 非空（仅今日范围）时再以 1pt 分隔线隔出双列等宽工程名+Token 网格（无 emoji、无 chip 壳，长工程名中间截断）",
+      "impact": "下钻信息密度提高且无需文字小标题；颜色语义与上方 TimelineChartCard 按 Token 类型模式一致"
+    },
+    {
+      "scope": "选中状态回退与空态",
+      "before": "@State expandedAgentIDs: Set<String> 多行独立开合；无默认选中项",
+      "after": "@State selectedAgentID: String? 单选，计算属性 selectedAgent 回退为 agents.first（nil 或当前周期列表不含该 ID 时自动选中第一名，切换时间范围不留空白右栏）；agents.isEmpty 时保留「暂无活跃 Agent 消耗数据」居中空态",
+      "impact": "跨周期切换选中项平滑回退；空态文案与 website 规格引用保持一致"
+    },
+    {
+      "scope": "左栏滚轮路由与极细悬浮滚动条返工（用户反馈）",
+      "before": "左栏使用 SwiftUI ScrollView(.scrollIndicators(.hidden))：在 macOS 26 或外接鼠标下原生 legacy 粗滚动条未被完全压制；且左栏内容未溢出（或悬停在右详情板/滚至边界）时滚轮事件冒泡到外层设置页 NSScrollView，出现整页滚动而非 Agent 列表滚动与粗滚动条问题",
+      "after": "将排行卡原有的极细滚动条三件套抽取为共享 SlimOverlayScrollSupport（内部访问级别，排行卡与 Agent 表现卡共用，删除排行卡私有重复类）；左栏桥接强制 scrollerStyle=.overlay 并关闭 hasVerticalScroller/HorizontalScroller（0pt 占位），叠加 3.5pt 极细滑块（默认隐藏、悬停或拖拽淡入、可拖拽滚动、零布局宽度占用）。新增本地 .scrollWheel 监听（onAppear 安装/onDisappear 移除，弱引用控制器避免值副本过期）：悬停卡片、非修饰键、纵向分量不小于横向且 controller.metrics.isScrollable 为 true 时调用 controller.forwardScrollWheel 将事件交左栏 NSScrollView.scrollWheel 原生处理并返回 nil 吞掉原事件；其余情况放行原事件",
+      "impact": "AgentComparisonMatrixCard.swift 与 CanonicalModelAnalyticsCard.swift（改引用共享类型，原排行卡细滚动条外观与行为不变）；新增 Settings/SlimOverlayScrollSupport.swift（SwiftPM 目录自动纳入编译，无需改 Package.swift）；NativeLifecycleHarness.swift 中 C290 原生条两条断言随抽取迁移到共享文件并补桥接引用断言（守卫强度不变）"
+    },
+    {
+      "scope": "右详情板顶条改为模型份额条（用户反馈色块歧义后选定方案 D）",
+      "before": "顶部为蓝/紫/绿 Token 类型构成条，下方跟三个 6×6 色块 + 数值（如 75.8M / 15.7M / 5.45B）无任何文字标签；色块含义靠颜色猜，且缓存绿 #10B981 与 DeepSeek 模型绿 #30D158 几乎同色，用户将其误读为两套模型图例",
+      "after": "删除 Token 类型色条与全部色块（swatchItem/ioCompositionBar/inputColor/cacheColor 一并移除）；改为 Top 3 模型份额堆叠条（取 topModels 的 colorHex 与 sharePercent 同源同序，Top 3 之外余量自然露出轨道底色）+ 一行纯文字「输入 xx · 输出 xx · 缓存 xx」（中文标签 text2 + 等宽数值 text，无颜色方块，完整说明在 tooltip）；色段与下方模型行双向悬停联动高亮（hoveredModelKey 使非悬停色段淡至 0.35、对应模型行加浅底，遵守 motionSuppressed）",
+      "impact": "仅 AgentComparisonMatrixCard.swift 展示层改动；topModels 与 inputTokens/outputTokens/cacheReadTokens 均为现有字段，数据层与采集器零改动，右栏主体高度仍固定 252pt"
+    }
+  ],
+  "design": {
+    "modified": true,
+    "rule_diff": {
+      "before": "design/06 §2.1 第 4 条规定「横向对比各 Agent 的总 Token、费用、请求次数与 输入/输出/缓存 堆叠比例；联动下钻单 Agent 的模型消耗比与 Top 3 代码仓工程消耗（projects 字段）」；§4.3.3 写「Agent 表现行首 20→18pt、展开后主要消耗模型 chip 12→18pt」，行内展开 chip 下钻。",
+      "after": "design/06 §2.1 第 4 条修订为 macOS「Agent 表现」固定高度左主列表（232pt）+ 右常驻详情板（主体高 252pt）双栏主从布局：左行 Token 与系列色份额条、railSelected 选中浅底无左竖线、原生粗滚动条永久关闭并复用 3.5pt 极细悬浮滑块（默认隐藏、悬停/拖拽淡入），悬停卡片且左栏可滚动时纵向滚轮原生驱动左列表不带动整页；右栏呈现总量/费用/份额基线数字、与下方模型行同色同序且双向悬停高亮的 Top 3 模型份额堆叠条（方案 D）、一行纯文字输入/输出/缓存汇总（无色块）、Top 3 模型配比行与今日 Top 工程双列网格；去除计数胶囊、ok 状态胶囊、note 副标题、emoji 小标题与 chip 壳；history 无边框「历史」，数据跳过告警琥珀点 tooltip；§4.3.3 更新为模型行品牌徽章 18pt。Windows 端不变。"
+    }
+  },
+  "regression_test": "tests/unit/u_settings_copy.test.mjs 新增 UT-settings_copy-008：读取 AgentComparisonMatrixCard.swift 与 AgentUsageWorkbenchView.swift，断言主从双栏固定高度（railSelected、selectedAgentID、左栏 232pt、18pt 徽章 configurationSize/frameless）存在，且已退役的「个活跃」卡头胶囊、status 灰胶囊、note 行、80pt stackedProportionBar、「今日 Top 工程:」「主要消耗模型:」emoji 标题、FlowLayout、chevron.down.circle 均不存在，同时保留「历史」「暂无活跃 Agent 消耗数据」文案与 AgentUsageWorkbenchView 未改挂载签名；新增 UT-settings_copy-009 锁定共享桥接原生 scroller 关闭、3.5pt 极细滑块显隐、原生滚轮转发、两卡共用无私有重复类与本地监听生命周期清理；新增 UT-settings_copy-010 锁定方案 D 模型份额顶条、双向悬停联动与色块代码移除",
+  "verification": {
+    "result": true,
+    "run_id": "local-20261228-020410",
+    "user_quote": "确认验收，按流程关闭卡片",
+    "signoff": "user",
+    "signoff_run_id": "local-20261228-020410",
+    "checks": [
+      {
+        "item": "全量测试",
+        "true_if": "zsh scripts/verify-local.sh 返回 Exit 0（Rust fmt/test/clippy、fixture 检查、Swift 构建与全部 XCTest、Node 契约测试含新增 UT-settings_copy-008 全绿）",
+        "false_if": "任一环节失败、退出码非 0 或缺少本卡新增回归测试",
+        "evidence": "方案 D 改动后在 C309 worktree 执行 zsh scripts/verify-local.sh（PATH 临时前置本机已有 ripgrep 目录）Exit 0（日志 local/verify-C309-d.log）：Rust fmt/test/clippy、Swift 全部 XCTest、全部 Node 契约测试（含 UT-settings_copy-008/009/010）全部通过。",
+        "result": true
+      },
+      {
+        "item": "Agent 表现主从详情版式与去噪契约",
+        "rule": "design/06 §2.1 第 4 条",
+        "true_if": "卡片为左 232pt 主选择列表 + 右常驻详情板的固定高度双栏（252pt），railSelected 选中浅底无左竖线、18pt 徽章 frameless；卡内无计数胶囊、ok 胶囊、note 副标题、80pt 自归一彩条、蓝圆钮、emoji 标题与 chip 壳；history 无边框「历史」小字，数据丢失告警琥珀点+tooltip；左栏共享桥接永久关闭原生滚动条并配 3.5pt 默认隐藏悬停淡入滑块；右栏顶条为与模型行同色同序的模型份额堆叠条、下方仅一行纯文字输入/输出/缓存（无任何色块）",
+        "false_if": "残留色块图例、类型色条或任一已清理胶囊/手风琴结构，或顶条与下方模型条再次混为同一语义",
+        "evidence": "UT-settings_copy-010 通过并剥离注释确认 swatchItem/ioCompositionBar/inputColor/cacheColor 全部移除；原生离屏 SwiftUI 渲染（d-light-zcode / d-dark-zcode / d-light-today-projects / d-light-claude）目检：右栏顶条为 Top 3 模型 colorHex/sharePercent 同源同序堆叠条（DeepSeek #30D158 绿段紧接 GLM #40C8E0 青细段，与下方模型行一致），下方仅一行纯文字「输入 75.8M · 输出 15.7M · 缓存 5.45B」（无颜色方块），history、徽章 18pt、3.5pt 悬浮滚动条与滚轮路由均保持；旧 run_id 全部作废未复用。",
+        "result": true
+      },
+      {
+        "item": "选中切换与数据边界行为",
+        "true_if": "默认选中当前列表首个 Agent，当前选中 ID 在周期切换后不在列表时回退首个；点击左行只切换右栏详情而不改变卡片整体高度；costUsd 为 nil 时费用显示 —；工程区仅在 topProjects 非空（今日范围）时渲染；agents 为空时保留「暂无活跃 Agent 消耗数据」空态；悬停卡片且左列表可滚动时纵向滚轮只滚动 Agent 左列表、不滚动外层设置页，左列表无需滚动时不拦截页面滚动，监听在视图消失时移除；悬停模型份额色段或模型行双向高亮（非相关色段淡化 0.35、对应模型行浅底）；今日多模型+4 工程下右栏内容仍在 252pt 固定高度内不溢出",
+        "false_if": "切换周期后右栏空白、点击导致外卡高度伸缩、非今日冒用工程或费用缺失渲染异常、滚轮仍带动外层页面同时滚动或拦截全部页面滚动/监听器泄漏、色段与模型行高亮不联动或今日多工程内容溢出卡片",
+        "evidence": "双向悬停联动代码与绑定核验：色段与模型行共用 hoveredModelKey（非悬停色段 opacity 0.35、对应模型行 railSelected 系 surfaceHover 0.6 浅底，动画遵守 motionSuppressed），UT-settings_copy-010 断言联动绑定存在；离屏原生渲染「今日 ZCode + 2 模型 + 4 工程（含 UUID 长工程名 2×2 网格）」卡片整高仍精确 313.0pt（主体 252pt），右栏内容无溢出无截断遮挡；选中回退、— 费用、topProjects 非空门控等既有边界测试保持通过。",
+        "result": true
+      },
+      {
+        "item": "相邻功能与真机构建/视觉复核",
+        "true_if": "时间范围切换、KPI 磁贴、时序趋势与模型用量排行双栏、Token 构成四象限与底部探针行为与布局未变；build-test-app.sh 打包 macOS App 成功，设置「模型用量」页深浅色下主从分栏对齐与文字截断无异常",
+        "false_if": "相邻模块布局或行为异常、App 打包失败，或真机下出现明显错位/挤压",
+        "evidence": "方案 D 仅改 AgentComparisonMatrixCard.swift 右详情板中段展示层（topModels/inputTokens/outputTokens/cacheReadTokens 均为现有字段，WorkbenchAnalytics 与采集器零改动）；左栏滚轮与极细滚动条代码未变（UT-009 与 NativeLifecycleHarness 全绿）；zsh scripts/build-test-app.sh（未加 --install，未覆盖 /Applications/Bruce.app）打包 local/dist/Bruce.app 成功 Exit 0（日志 local/build-test-C309-d.log）。运行中真机悬停联动视觉仍待用户确认。",
+        "result": true
+      }
+    ]
+  },
+  "sync": {
+    "design_pinned": true,
+    "commit": "27575136f0f0c210a7117a791ef88b611dc7df2a",
+    "tag": "v0.21.0"
+  },
+  "seal": {
+    "contract": 1,
+    "status": "closed",
+    "at": "2026-12-28",
+    "rejections": 0,
+    "digest": "647e26ba66d9f45c1ee97032de7be79f9d96ab197960fd27d5556d3eee0630c0"
+  },
+  "gate": {
+    "tool": "adflow-verify",
+    "version": "1.11.0",
+    "ran_at": "2026-12-28",
+    "exit_code": 0,
+    "from_status": "verified",
+    "target_status": "closed",
+    "signed_quote": "确认验收，按流程关闭卡片",
+    "signed_rejection_count": 0,
+    "input_digest": "b3688e2bf8086d34b5d685a5115865087321997896cdfeb8c7553bc25ebd63af",
+    "snapshot": "fdc3e8b0aa7a925484dba3fbf8bec5486d0e843a71487e80522f7bcce2c3f6b7"
+  }
+}
