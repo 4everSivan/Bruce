@@ -23,7 +23,7 @@ mod tests;
 pub use digest::RowDigest;
 pub use error::RequestLogError;
 pub use merge::MergeOutcome;
-pub use query::{RequestLogFilter, RequestLogPage};
+pub use query::{ModelSpeedAggregate, RequestLogFilter, RequestLogPage};
 pub use schema::RequestLogEntry;
 pub use stats::{ModelStatRow, ProviderStatRow, RequestLogStats};
 pub use store::RequestLogStore;

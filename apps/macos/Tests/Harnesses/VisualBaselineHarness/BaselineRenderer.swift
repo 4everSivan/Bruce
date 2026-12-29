@@ -28,7 +28,7 @@ struct BaselineScene {
         .init(
             name: "dashboard-tab-agent",
             kind: .dashboard(.tabbed, card: .hourly, collapsed: false),
-            clicks: [CGPoint(x: 78, y: 76)]
+            clicks: [CGPoint(x: 65, y: 66)]
         ),
         .init(name: "settings-general", kind: .settings(.general, height: 680)),
         .init(name: "settings-subscription", kind: .settings(.subscription, height: 680)),

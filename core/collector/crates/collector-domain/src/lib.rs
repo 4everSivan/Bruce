@@ -238,6 +238,17 @@ impl CollectionWindow {
             .filter(|index| *index < self.day_list.len())
     }
 
+    /// 今日自然日在本地时区下的 `[start_ms, end_ms]` 闭区间 (C334)。
+    pub fn today_millis_range(&self) -> Option<(i64, i64)> {
+        let len = self.day_list.len();
+        if len == 0 || self.day_start_millis.len() <= len {
+            return None;
+        }
+        let start = self.day_start_millis[len - 1];
+        let end = self.day_start_millis[len].saturating_sub(1);
+        Some((start, end))
+    }
+
     pub fn hour_of_millis(&self, timestamp_millis: i64) -> Option<usize> {
         let value = Utc.timestamp_millis_opt(timestamp_millis).single()?;
         Some(value.with_timezone(&self.timezone).hour() as usize)
@@ -788,6 +799,12 @@ pub struct ModelUsage {
     pub input: u64,
     pub output: u64,
     pub cost_usd: Option<f64>,
+    /// 当日该模型达标输出速度样本的 Σoutput (C334); 无样本时省略以保持向后兼容。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub speed_output_tokens: Option<u64>,
+    /// 当日该模型达标输出速度样本的 Σlatency_ms (C334); 无样本时省略。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub speed_latency_ms: Option<u64>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]

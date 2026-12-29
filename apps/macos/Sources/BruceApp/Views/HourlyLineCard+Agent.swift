@@ -3,49 +3,35 @@ import BruceOnboardingCore
 import SwiftUI
 
 extension HourlyLineCard {
-    // MARK: - 单 Agent 聚焦舱 (C3 · 三区平铺控高)
+    // MARK: - 单 Agent 聚焦页（身份行 + 3-KPI + 24时/14日趋势 + M1 单 Agent Top-10 模型）
 
     func singleAgentCabin(_ agent: HourlyAgentRow) -> some View {
         let color = theme.agentColor(agent.agentID)
-        return VStack(alignment: .leading, spacing: 6.5) {
+        let tokenAccent = theme.usesInstrumentType ? theme.accent : theme.display
+
+        return VStack(alignment: .leading, spacing: 8) {
             identityHeaderRow(
                 title: agent.name,
-                pillText: "占 \(Self.sharePercentText(agent.share))",
-                deltaText: agent.dayDeltaText,
-                deltaNegative: agent.dayDeltaNegative,
-                savingsText: agent.cacheSavingsText
+                pillText: "占 \(Self.sharePercentText(agent.share))"
             )
 
             kpiThreeRow(
-                tokenLabel: theme.usesInstrumentType ? "TOKENS" : "今日用量",
+                tokenLabel: theme.usesInstrumentType ? "TOTAL" : "今日用量",
+                tokenValue: agent.todayTotal,
                 tokenText: agent.todayTotalText,
-                tokenAccent: theme.usesInstrumentType ? color : theme.display,
-                costLabel: theme.usesInstrumentType ? "EST COST" : "估算费用",
+                tokenAccent: tokenAccent,
+                costLabel: theme.usesInstrumentType ? "TOTAL COST" : "估算费用",
                 costText: agent.costText,
-                cacheLabel: theme.usesInstrumentType ? "CACHE" : "缓存命中",
+                cacheLabel: theme.usesInstrumentType ? "AVG CACHE" : "缓存命中",
                 cacheText: agent.tokenComposition.cacheHitRateText,
                 cacheRate: agent.tokenComposition.cacheHitRate
             )
 
             singleAgentTrendSection(agent, color: color)
 
-            hairlineDivider
-
-            tokenCompositionStrip(agent.tokenComposition, agentID: agent.agentID)
-
             if !agent.models.isEmpty {
                 hairlineDivider
-                fullWidthModelsSection(agent.models, agentID: agent.agentID)
-            }
-
-            if !agent.projects.isEmpty {
-                hairlineDivider
-                projectChipsSection(
-                    title: theme.usesInstrumentType ? "PROJECTS" : "项目分布",
-                    countText: "\(agent.projects.count) 个工作区",
-                    projects: agent.projects,
-                    colorAgentID: agent.agentID
-                )
+                modelsListSection(agent.models, colorAgentID: agent.agentID)
             }
         }
     }
@@ -81,7 +67,7 @@ extension HourlyLineCard {
             }
         }()
 
-        return VStack(alignment: .leading, spacing: 3) {
+        return VStack(alignment: .leading, spacing: 4) {
             HStack(alignment: .center, spacing: 6) {
                 if let hovered = hoveredReadout {
                     HStack(spacing: 4) {
@@ -89,25 +75,22 @@ extension HourlyLineCard {
                             .font(theme.font(.agentMeta, instrument: NothingFont.mono(8.5, weight: .bold)))
                             .fontWeight(.semibold)
                             .foregroundStyle(color)
-                        Text("· \(hovered.valueText) tokens\(hovered.costText.map { " · \($0)" } ?? "")")
+                        Text("· \(hovered.valueText)\(hovered.costText.map { " · \($0)" } ?? "")")
                             .font(theme.font(.agentMeta, instrument: NothingFont.mono(8.5)))
                             .foregroundStyle(theme.primary)
                     }
                     .monospacedDigit()
                     .lineLimit(1)
                 } else {
-                    Text("峰值 \(peakReadout.label) · \(peakReadout.valueText)")
-                        .font(theme.font(.agentMeta, instrument: NothingFont.mono(8.5)))
-                        .monospacedDigit()
-                        .foregroundStyle(theme.secondary)
-                        .lineLimit(1)
+                    peakReadoutView(label: peakReadout.label, valueText: peakReadout.valueText)
                 }
                 Spacer(minLength: 4)
                 chartSpanSegmentedControl
             }
+            .frame(minHeight: 19)
 
             if is24h {
-                singleAgentAreaChart(points: hours24, color: color)
+                singleAgentAreaChart(points: hours24, agentID: agent.agentID)
             } else {
                 singleAgentDailyBarChart(points: daily, color: color)
             }
@@ -116,10 +99,10 @@ extension HourlyLineCard {
         }
     }
 
-    /// 36pt 单 Agent 24h 面积折线图 (纯 Path 绘制 + 24 列透明悬停区, 零 Swift Charts 折叠副作用).
-    private func singleAgentAreaChart(points: [Int], color: Color) -> some View {
+    /// 38pt 单 Agent 24h 面积折线图 (纯 Path 绘制 + 24 列透明悬停区, 零 Swift Charts 折叠副作用).
+    private func singleAgentAreaChart(points: [Int], agentID: String) -> some View {
         let maxVal = max(points.max() ?? 0, 1)
-        let lineColor = theme.lineColor(focusedAgent?.agentID ?? "")
+        let lineColor = theme.lineColor(agentID)
         return GeometryReader { proxy in
             let w = max(proxy.size.width, 1)
             let h = max(proxy.size.height, 1)
@@ -150,7 +133,7 @@ extension HourlyLineCard {
                     .fill(
                         LinearGradient(
                             colors: [
-                                lineColor.opacity(colorScheme == .dark ? 0.26 : 0.18),
+                                lineColor.opacity(colorScheme == .dark ? 0.28 : 0.20),
                                 Color.clear,
                             ],
                             startPoint: .top,
@@ -204,25 +187,30 @@ extension HourlyLineCard {
                 }
             }
         }
-        .frame(height: 36)
+        .frame(height: 38)
     }
 
     private func singleAgentDailyBarChart(points: [HourlyDailyPoint], color: Color) -> some View {
         let maxVal = max(points.map(\.total).max() ?? 0, 1)
         let corner = CGFloat(min(theme.barRadius, 2))
-        return HStack(alignment: .bottom, spacing: 4) {
+        let barAnimation: Animation? = allowsDataUpdateAnimation
+            ? .timingCurve(0.22, 1.0, 0.36, 1.0, duration: 0.38)
+            : nil
+
+        return HStack(alignment: .bottom, spacing: 3.5) {
             ForEach(Array(points.enumerated()), id: \.offset) { index, pt in
                 let barH: CGFloat = pt.total == 0
                     ? 2
-                    : max(4, 34 * CGFloat(pt.total) / CGFloat(maxVal))
+                    : max(4, 35 * CGFloat(pt.total) / CGFloat(maxVal))
                 let isDimmed = hoveredChartIndex != nil && hoveredChartIndex != index
                 ZStack(alignment: .bottom) {
                     RoundedRectangle(cornerRadius: corner, style: .continuous)
                         .fill(pt.total == 0 ? theme.columnTrack : color)
                         .frame(height: barH)
-                        .opacity(isDimmed ? 0.35 : 1)
+                        .animation(barAnimation, value: barH)
+                        .opacity(isDimmed ? 0.42 : 1)
                 }
-                .frame(maxWidth: .infinity, minHeight: 36, maxHeight: 36, alignment: .bottom)
+                .frame(maxWidth: .infinity, minHeight: 38, maxHeight: 38, alignment: .bottom)
                 .contentShape(Rectangle())
                 .onHover { hovering in
                     if hovering {
@@ -233,152 +221,6 @@ extension HourlyLineCard {
                 }
             }
         }
-        .frame(height: 36)
-    }
-
-    /// 单 Agent C3 「Token 构成」带: 4pt 四段堆叠条 + 单行四元数值.
-    private func tokenCompositionStrip(
-        _ composition: HourlyTokenComposition,
-        agentID: String
-    ) -> some View {
-        let total = max(composition.total, 1)
-        let values: [(kind: TokenPartKind, value: Int, text: String)] = [
-            (.input, composition.input, composition.inputText),
-            (.output, composition.output, composition.outputText),
-            (.cacheRead, composition.cacheRead, composition.cacheReadText),
-            (.cacheCreation, composition.cacheCreation, composition.cacheCreationText),
-        ]
-        let hoveredItem = hoveredTokenPart.flatMap { kind in
-            values.first(where: { $0.kind == kind })
-        }
-
-        return VStack(alignment: .leading, spacing: 3.5) {
-            HStack(alignment: .firstTextBaseline, spacing: 6) {
-                sectionEyebrow(theme.usesInstrumentType ? "TOKEN MIX" : "Token 构成")
-                Spacer(minLength: 4)
-                Text(
-                    hoveredItem.map {
-                        "\($0.kind.fullLabel) · \($0.text) (\(Self.sharePercentText(Double($0.value) / Double(total))))"
-                    } ?? (theme.usesInstrumentType ? "4-PART SPLIT" : "输入 / 输出 / 缓存")
-                )
-                .font(theme.font(.agentMeta, instrument: NothingFont.mono(8.5)))
-                .monospacedDigit()
-                .foregroundStyle(hoveredItem != nil ? theme.primary : theme.tertiary)
-                .lineLimit(1)
-            }
-
-            // 4pt 四段堆叠构成条
-            GeometryReader { proxy in
-                let gap: CGFloat = theme.usesInstrumentType ? 1.5 : 2
-                let nonZero = values.filter { $0.value > 0 }
-                let totalGap = gap * CGFloat(max(nonZero.count - 1, 0))
-                let usable = max(proxy.size.width - totalGap, 1)
-                HStack(spacing: gap) {
-                    if nonZero.isEmpty {
-                        RoundedRectangle(cornerRadius: CGFloat(min(theme.barRadius, 2)), style: .continuous)
-                            .fill(theme.shareTrack)
-                            .frame(maxWidth: .infinity, maxHeight: 4)
-                    } else {
-                        ForEach(nonZero, id: \.kind) { item in
-                            let share = Double(item.value) / Double(total)
-                            let isDimmed = hoveredTokenPart != nil && hoveredTokenPart != item.kind
-                            RoundedRectangle(cornerRadius: CGFloat(min(theme.barRadius, 2)), style: .continuous)
-                                .fill(theme.shareColor(agentID, index: item.kind.tierIndex))
-                                .frame(width: max(3, usable * share), height: 4)
-                                .opacity(isDimmed ? 0.28 : 1)
-                                .contentShape(Rectangle())
-                                .onHover { hovering in
-                                    if hovering {
-                                        hoveredTokenPart = item.kind
-                                    } else if hoveredTokenPart == item.kind {
-                                        hoveredTokenPart = nil
-                                    }
-                                }
-                        }
-                    }
-                }
-            }
-            .frame(height: 4)
-
-            // 单行四元数值
-            HStack(spacing: 0) {
-                ForEach(Array(values.enumerated()), id: \.element.kind) { index, item in
-                    if index > 0 { Spacer(minLength: 4) }
-                    let isHl = hoveredTokenPart == item.kind
-                    HStack(spacing: 3.5) {
-                        RoundedRectangle(cornerRadius: theme.usesInstrumentType ? 0 : 1.5, style: .continuous)
-                            .fill(theme.shareColor(agentID, index: item.kind.tierIndex))
-                            .frame(width: 5, height: 5)
-                        Text(item.kind.shortLabel)
-                            .font(theme.font(.agentMeta, instrument: NothingFont.mono(8.5)))
-                            .foregroundStyle(isHl ? theme.primary : theme.tertiary)
-                        Text(item.text)
-                            .font(theme.font(.agentRowStrong, instrument: NothingFont.mono(9, weight: .bold)))
-                            .monospacedDigit()
-                            .foregroundStyle(isHl ? theme.display : theme.primary)
-                    }
-                    .opacity(hoveredTokenPart != nil && !isHl ? 0.45 : 1)
-                    .lineLimit(1)
-                    .fixedSize()
-                    .contentShape(Rectangle())
-                    .onHover { hovering in
-                        if hovering {
-                            hoveredTokenPart = item.kind
-                        } else if hoveredTokenPart == item.kind {
-                            hoveredTokenPart = nil
-                        }
-                    }
-                }
-            }
-        }
-    }
-
-    /// 单 Agent C3 「模型分布」: 全宽紧凑单行 (模型名 + 内联细条 + 占比 + Token + 费用).
-    private func fullWidthModelsSection(_ models: [DistributionBar], agentID: String) -> some View {
-        VStack(alignment: .leading, spacing: 3.5) {
-            HStack(alignment: .firstTextBaseline) {
-                sectionEyebrow(theme.usesInstrumentType ? "MODELS" : "模型分布")
-                Spacer(minLength: 6)
-                Text("\(models.count) 个模型")
-                    .font(theme.font(.agentAxis, instrument: NothingFont.mono(8.5)))
-                    .foregroundStyle(theme.tertiary)
-            }
-            VStack(spacing: 2) {
-                ForEach(Array(models.enumerated()), id: \.offset) { index, bar in
-                    HStack(spacing: 6) {
-                        Text(bar.name)
-                            .font(theme.font(.agentRow, instrument: NothingFont.mono(9.5)))
-                            .foregroundStyle(theme.primary)
-                            .lineLimit(1)
-                            .truncationMode(.tail)
-                            .frame(width: 106, alignment: .leading)
-                            .help(bar.name)
-                        inlineProgressBar(
-                            share: bar.share,
-                            color: theme.shareColor(agentID, index: index),
-                            height: 3
-                        )
-                        .frame(maxWidth: .infinity)
-                        Text(Self.sharePercentText(bar.share))
-                            .font(theme.font(.agentRowStrong, instrument: NothingFont.mono(9.5, weight: .bold)))
-                            .monospacedDigit()
-                            .foregroundStyle(theme.primary)
-                            .frame(width: 26, alignment: .trailing)
-                        Text(bar.totalText)
-                            .font(theme.font(.agentMeta, instrument: NothingFont.mono(9)))
-                            .monospacedDigit()
-                            .foregroundStyle(theme.secondary)
-                            .frame(width: 34, alignment: .trailing)
-                        Text(bar.costText ?? "—")
-                            .font(theme.font(.agentMeta, instrument: NothingFont.mono(9)))
-                            .monospacedDigit()
-                            .foregroundStyle(bar.costText != nil ? theme.tertiary : theme.tertiary.opacity(0.6))
-                            .frame(width: 38, alignment: .trailing)
-                    }
-                    .frame(height: 16)
-                    .accessibilityElement(children: .combine)
-                }
-            }
-        }
+        .frame(height: 38)
     }
 }

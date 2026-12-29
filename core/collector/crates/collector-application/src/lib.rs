@@ -242,7 +242,8 @@ fn assemble(context: &RunContext<'_>, gathered: Gathered) -> Result<Assembled, C
     let pricing_table = local.pricing;
     persist_request_logs(context, &local.agents, &pricing_table, &mut diagnostics);
     billing::persist_balance_observations(context, &quota.services, &mut diagnostics);
-    let agents = build_agents(context, &local.agents, &pricing_table);
+    let mut agents = build_agents(context, &local.agents, &pricing_table);
+    request_log::attach_today_model_speeds(context, &mut agents);
     // C124: 未授予 externalQuotas (无订阅凭证 / 未同意授权) 或本轮只做本地统计时,
     // 额度 worker 不会启动, quota 为空: 不输出占位 service, 也不消费/产生额度诊断。
     // 旧版的「CC Switch 云端额度」/「Codex 账号额度」占位状态为 partial, 会让纯本机

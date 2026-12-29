@@ -1590,3 +1590,78 @@ fn panicking_source_only_degrades_itself() {
         ]
     );
 }
+
+/// C334: collector-application 在写完 request-log.sqlite 后自动为今日模型回填输出速率字段;
+/// 无达标样本时字段保持省略不影响主采集。
+#[test]
+fn today_model_speeds_are_attached_from_request_log_and_omitted_without_samples() {
+    let home = history_test_home("today-model-speeds");
+    let claude_dir = home.join("claude").join("demo");
+    std::fs::create_dir_all(&claude_dir).unwrap();
+    let session = claude_dir.join("session-speed.jsonl");
+    let lines = [
+        json!({
+            "type": "api-request",
+            "sessionId": "s-speed",
+            "id": "r-speed-1",
+            "timestamp": "2026-07-28T03:00:00.000Z"
+        })
+        .to_string(),
+        json!({
+            "type": "assistant",
+            "parentUuid": "p-speed-1",
+            "apiBlockIndex": 0,
+            "requestRef": "r-speed-1",
+            "timestamp": "2026-07-28T03:00:05.000Z",
+            "message": {
+                "id": "m-speed-1",
+                "model": "claude-opus-5-5",
+                "content": [{ "type": "text" }],
+                "stop_reason": "end_turn",
+                "usage": { "input_tokens": 500, "output_tokens": 350 }
+            }
+        })
+        .to_string(),
+        json!({
+            "type": "assistant",
+            "parentUuid": "p-short-1",
+            "timestamp": "2026-07-28T03:05:00.000Z",
+            "message": {
+                "id": "m-short-1",
+                "model": "claude-haiku-5-5",
+                "content": [{ "type": "text" }],
+                "stop_reason": "end_turn",
+                "usage": { "input_tokens": 100, "output_tokens": 20 }
+            }
+        })
+        .to_string(),
+    ];
+    std::fs::write(&session, format!("{}\n", lines.join("\n"))).unwrap();
+
+    let history_db = home.join("usage-history.sqlite");
+    let request = history_request(&home, &history_db);
+    let output = collect_agent_usage_with_dependencies(&request, &empty_http()).unwrap();
+
+    let agents = output.artifact["agents"].as_array().unwrap();
+    let claude = agents
+        .iter()
+        .find(|agent| agent["id"] == "claude-code")
+        .expect("claude-code agent present");
+    let today_models = claude["todayModels"].as_array().unwrap();
+
+    let opus = today_models
+        .iter()
+        .find(|item| item["model"] == "claude-opus-5-5")
+        .expect("opus model present");
+    assert_eq!(opus["speedOutputTokens"], 350);
+    assert_eq!(opus["speedLatencyMs"], 5_000);
+
+    let haiku = today_models
+        .iter()
+        .find(|item| item["model"] == "claude-haiku-5-5")
+        .expect("haiku model present");
+    assert!(haiku.get("speedOutputTokens").is_none());
+    assert!(haiku.get("speedLatencyMs").is_none());
+
+    std::fs::remove_dir_all(&home).ok();
+}

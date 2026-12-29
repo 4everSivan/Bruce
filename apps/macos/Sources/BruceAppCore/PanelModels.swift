@@ -156,6 +156,17 @@ package enum PanelFormat {
         "≈ " + cnyText(usd)
     }
 
+    /// 模型输出速度文案 (C334, 无 `≈` 符号): 无样本为 `"—"`, `< 0.95` 保留 1 位小数, `>= 0.95` 四舍五入取整.
+    package static func speedText(_ tokensPerSecond: Double?) -> String {
+        guard let speed = tokensPerSecond, speed.isFinite, speed > 0 else {
+            return "—"
+        }
+        if speed < 0.95 {
+            return String(format: "%.1f/s", max(0.1, speed))
+        }
+        return "\(Int(speed.rounded()))/s"
+    }
+
     /// 余额文案, 左右排版右侧大数字 (mockup "¥ 38.21").
     package static func balanceText(_ amount: Double, currency: String?) -> String {
         let symbol: String
@@ -896,7 +907,7 @@ package struct SubscriptionViewModel: Equatable, Sendable {
     }
 }
 
-// MARK: - 逐小时卡 (design/03 规则 36 · T60)
+// MARK: - 逐小时卡 (design/03 规则 36 · C334)
 
 package struct DistributionBar: Equatable, Sendable {
     package let name: String
@@ -906,13 +917,29 @@ package struct DistributionBar: Equatable, Sendable {
     package let share: Double
     /// 单项估算费用文案 (如 "¥19.98"); 无定价或非模型维度时为 nil (不估算).
     package let costText: String?
+    /// C334: 当日达标请求加权输出速率 (tok/s); 无达标样本或非模型维度时为 nil.
+    package let speedTokensPerSecond: Double?
+    /// C334: 输出速率展示文案 (无 `≈`, 如 "68/s"; 无样本为 "—").
+    package let speedText: String
 
-    package init(name: String, total: Int, share: Double, costText: String? = nil) {
+    package init(
+        name: String,
+        total: Int,
+        share: Double,
+        costText: String? = nil,
+        speedTokensPerSecond: Double? = nil
+    ) {
         self.name = name
         self.total = total
         self.totalText = PanelFormat.tokenCount(total)
         self.share = share
         self.costText = costText
+        if let speed = speedTokensPerSecond, speed.isFinite, speed > 0 {
+            self.speedTokensPerSecond = speed
+        } else {
+            self.speedTokensPerSecond = nil
+        }
+        self.speedText = PanelFormat.speedText(self.speedTokensPerSecond)
     }
 }
 
@@ -1022,7 +1049,9 @@ package struct HourlyAllSummary: Equatable, Sendable {
     package let hourlySlots: [HourlyStackedSlot]
     /// 14 日窗口内有定价记录日期的费用文案 ("yyyy-MM-dd" -> "¥XX.XX").
     package let dailyCostByDate: [String: String]
-    /// 跨活跃 Agent 聚合的今日项目分布 (Top 3 + 其他).
+    /// 跨活跃 Agent 聚合的今日模型分布 (最多 10 种, 按用量降序, 含加权输出速率; C334).
+    package let models: [DistributionBar]
+    /// 跨活跃 Agent 聚合的今日项目分布 (Top 3 + 其他; 保留向后兼容字段).
     package let projects: [DistributionBar]
 
     package static let empty = HourlyAllSummary(
@@ -1034,6 +1063,7 @@ package struct HourlyAllSummary: Equatable, Sendable {
         tokenComposition: .empty,
         hourlySlots: (0..<24).map { HourlyStackedSlot(hour: $0, total: 0, segments: []) },
         dailyCostByDate: [:],
+        models: [],
         projects: []
     )
 
@@ -1046,7 +1076,8 @@ package struct HourlyAllSummary: Equatable, Sendable {
         tokenComposition: HourlyTokenComposition,
         hourlySlots: [HourlyStackedSlot],
         dailyCostByDate: [String: String],
-        projects: [DistributionBar]
+        models: [DistributionBar] = [],
+        projects: [DistributionBar] = []
     ) {
         self.totalTokens = totalTokens
         self.totalTokensText = PanelFormat.tokenCount(totalTokens)
@@ -1057,6 +1088,7 @@ package struct HourlyAllSummary: Equatable, Sendable {
         self.tokenComposition = tokenComposition
         self.hourlySlots = hourlySlots
         self.dailyCostByDate = dailyCostByDate
+        self.models = models
         self.projects = projects
     }
 }
@@ -1071,7 +1103,7 @@ package struct HourlyAgentRow: Equatable, Sendable {
     package let points: [Int]
     /// 有模型或项目明细时可展开.
     package let isExpandable: Bool
-    /// 模型占比, Top 3 + 其他.
+    /// 模型占比 (C334: 最多 10 种, 按今日用量降序, 含输出速率, 不追加「其他」行).
     package let models: [DistributionBar]
     /// 项目分布, Top 3 + 其他.
     package let projects: [DistributionBar]

@@ -483,7 +483,13 @@ package enum WelcomeDashboardPreviewBuilder {
             : Array(readyAgentIDs.prefix(4))
 
         let sampleTotals = [68_400_000, 34_200_000, 14_800_000, 6_900_000]
-        let sampleCosts = ["≈ ¥5.04", "≈ ¥2.54", "≈ ¥1.12", "≈ ¥0.52"]
+        let sampleCosts = ["¥5.04", "¥2.54", "¥1.12", "¥0.52"]
+        let sampleModelSpecs: [(name: String, speed: Double)] = [
+            ("claude-opus-4-6", 68),
+            ("gpt-5.4", 94),
+            ("gemini-3.1-pro", 112),
+            ("kimi-k2.5", 76),
+        ]
         let totalSum = sampleTotals.prefix(targetIDs.count).reduce(0, +)
 
         let rows: [HourlyAgentRow] = targetIDs.enumerated().map { idx, agentID in
@@ -495,6 +501,7 @@ package enum WelcomeDashboardPreviewBuilder {
             }
             let name = Self.agentDisplayName(for: agentID)
             let color = PanelAgentColor.resolve(agentID: agentID)
+            let modelSpec = sampleModelSpecs[min(idx, sampleModelSpecs.count - 1)]
             return HourlyAgentRow(
                 agentID: agentID,
                 name: name,
@@ -502,7 +509,13 @@ package enum WelcomeDashboardPreviewBuilder {
                 todayTotal: today,
                 points: points,
                 models: activated ? [
-                    DistributionBar(name: "claude-sonnet-4", total: today, share: 1.0, costText: sampleCosts[min(idx, sampleCosts.count - 1)])
+                    DistributionBar(
+                        name: modelSpec.name,
+                        total: today,
+                        share: 1.0,
+                        costText: sampleCosts[min(idx, sampleCosts.count - 1)],
+                        speedTokensPerSecond: modelSpec.speed
+                    )
                 ] : [],
                 projects: activated ? [
                     DistributionBar(name: "Bruce", total: today, share: 1.0)
@@ -533,9 +546,20 @@ package enum WelcomeDashboardPreviewBuilder {
             )
         }
 
+        let allModels: [DistributionBar] = activated ? rows.enumerated().map { idx, row in
+            let spec = sampleModelSpecs[min(idx, sampleModelSpecs.count - 1)]
+            return DistributionBar(
+                name: spec.name,
+                total: row.todayTotal,
+                share: totalSum > 0 ? Double(row.todayTotal) / Double(totalSum) : 0,
+                costText: row.costText,
+                speedTokensPerSecond: spec.speed
+            )
+        } : []
+
         let summary = HourlyAllSummary(
             totalTokens: activated ? totalSum : 0,
-            costText: activated ? "≈ ¥9.22" : nil,
+            costText: activated ? "¥9.22" : nil,
             cacheSavingsText: activated ? "¥6.05" : nil,
             dayDeltaText: activated ? "↑12%" : nil,
             dayDeltaNegative: false,
@@ -550,6 +574,7 @@ package enum WelcomeDashboardPreviewBuilder {
                 : .empty,
             hourlySlots: slots,
             dailyCostByDate: [:],
+            models: allModels,
             projects: activated ? [DistributionBar(name: "Bruce", total: totalSum, share: 1.0)] : []
         )
 

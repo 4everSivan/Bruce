@@ -6,9 +6,9 @@
 use super::paths;
 use super::{source_path, LocalAgentResult, RunContext};
 use collector_domain::{
-    request_log_cutoff_millis, Diagnostic, PricingTable, RequestRecord, TimingSource, TokenBucket,
-    UsageSample, LOCAL_REQUEST_LOG_UNAVAILABLE, LOCAL_SOURCE_NOTICE, REQUEST_LOG_AGENT_IDS,
-    REQUEST_LOG_MAX_PER_SOURCE,
+    request_log_cutoff_millis, AgentUsage, Diagnostic, PricingTable, RequestRecord, TimingSource,
+    TokenBucket, UsageSample, LOCAL_REQUEST_LOG_UNAVAILABLE, LOCAL_SOURCE_NOTICE,
+    REQUEST_LOG_AGENT_IDS, REQUEST_LOG_MAX_PER_SOURCE,
 };
 use collector_local::RequestDemand;
 use collector_request_log::{
@@ -211,6 +211,37 @@ pub(crate) fn persist_request_logs(
             format!("请求日志写入失败, 已跳过本轮明细: {error}"),
             true,
         )),
+    }
+}
+
+/// 从已落盘的 `request-log.sqlite` 只读聚合当日各 `(agent, model)` 的输出速率分子分母,
+/// 回填至 `AgentUsage.today_models` (C334)。请求库缺失或无达标样本时静默跳过, 不影响主采集。
+pub(crate) fn attach_today_model_speeds(context: &RunContext<'_>, agents: &mut [AgentUsage]) {
+    let Some((start_ms, end_ms)) = context.window.today_millis_range() else {
+        return;
+    };
+    let Some(path) = request_log_path(context).filter(|path| path.is_file()) else {
+        return;
+    };
+    let Ok(store) = RequestLogStore::open_read_only(&path) else {
+        return;
+    };
+    let Ok(speeds) = store.model_speed_aggregates(start_ms, end_ms) else {
+        return;
+    };
+    if speeds.is_empty() {
+        return;
+    }
+    for agent in agents {
+        for item in &mut agent.today_models {
+            let model_key = item.model.trim().to_ascii_lowercase();
+            if let Some(agg) = speeds.get(&(agent.id.clone(), model_key)) {
+                if agg.latency_ms > 0 && agg.output_tokens > 0 {
+                    item.speed_output_tokens = Some(agg.output_tokens);
+                    item.speed_latency_ms = Some(agg.latency_ms);
+                }
+            }
+        }
     }
 }
 

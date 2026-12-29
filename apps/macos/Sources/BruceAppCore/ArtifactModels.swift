@@ -80,6 +80,27 @@ package struct AgentModelUsageItem: Codable, Equatable, Sendable {
     package let input: Int
     package let output: Int
     package let costUsd: Double?
+    /// C334: 当日达标请求的输出速率分子分母 (可选, 旧 artifact 与无样本来源为 nil).
+    package var speedOutputTokens: Int? = nil
+    package var speedLatencyMs: Int? = nil
+
+    package init(
+        model: String,
+        total: Int,
+        input: Int,
+        output: Int,
+        costUsd: Double?,
+        speedOutputTokens: Int? = nil,
+        speedLatencyMs: Int? = nil
+    ) {
+        self.model = model
+        self.total = total
+        self.input = input
+        self.output = output
+        self.costUsd = costUsd
+        self.speedOutputTokens = speedOutputTokens
+        self.speedLatencyMs = speedLatencyMs
+    }
 }
 
 package struct AgentUsageItem: Codable, Equatable, Sendable {

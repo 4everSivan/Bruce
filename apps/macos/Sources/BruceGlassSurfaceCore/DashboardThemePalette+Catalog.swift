@@ -81,7 +81,8 @@ extension DashboardThemePalette {
             chipCurrentBorder: .hex(0xCCCCCC, 0x333333),
             chipCurrentInk: .hex(0xD4A843, 0x4A9E5C),
             line: .hex(0xD4A843, 0x30D158),
-            agentGlyph: .clear
+            agentGlyph: .clear,
+            speedInk: .hex(0x946A08, 0x8CCB98)
         ),
         shape: DashboardThemeShape(
             panelRadius: 14, cardRadius: 8, alertBubbleRadius: 8, innerRadius: 6, controlRadius: 6,
@@ -89,7 +90,6 @@ extension DashboardThemePalette {
             swatchRadius: 0, modelSwatchRadius: 1, heatCellRadius: 0, dotRadius: 0,
             barRadius: 0, meterSegmentRadius: 0, logoMinRadius: 3, logoRadiusRatio: 0.2,
             agentBadgeSize: 9,
-            folderTabRadius: 3, folderTabUsesTrueColor: false, folderTabShowsTopAccent: true,
             meter: .segmented, dayColumn: .dots, agentBadge: .outlined, cardEdge: .solid,
             heroBackdrop: .dotGrid, castsWindowShadow: false
         ),
@@ -246,7 +246,8 @@ extension DashboardThemePalette {
             chipCurrentBorder: .clear,
             chipCurrentInk: .hex(0x0052BA, 0xA3D0FF),
             line: .hex(0x0A7AFF, 0x3D97FF),
-            agentGlyph: .hex(0xFFFFFF, 0xFFFFFF)
+            agentGlyph: .hex(0xFFFFFF, 0xFFFFFF),
+            speedInk: .hex(0x0052BA, 0x7CC4FF)
         ),
         shape: DashboardThemeShape(
             panelRadius: 20, cardRadius: 12, alertBubbleRadius: 14, innerRadius: 7, controlRadius: 13,
@@ -254,7 +255,6 @@ extension DashboardThemePalette {
             swatchRadius: 2.5, modelSwatchRadius: 2.5, heatCellRadius: 2.5, dotRadius: 1.5,
             barRadius: 5, meterSegmentRadius: 5, logoMinRadius: 4, logoRadiusRatio: 0.235,
             agentBadgeSize: 12,
-            folderTabRadius: 7, folderTabUsesTrueColor: true, folderTabShowsTopAccent: false,
             meter: .continuous, dayColumn: .solid, agentBadge: .filled, cardEdge: .hairline,
             heroBackdrop: .opticalHairlineGrid, castsWindowShadow: true
         ),
@@ -466,7 +466,8 @@ extension DashboardThemePalette {
             chipCurrentBorder: .clear,
             chipCurrentInk: .hex(0x1D1D1F, 0xF2F2F5),
             line: .hex(0x1D1D1F, 0xE4E4E8),
-            agentGlyph: .hex(0xFFFFFF, 0x1F1F21)
+            agentGlyph: .hex(0xFFFFFF, 0x1F1F21),
+            speedInk: .hex(0x44444A, 0xD4D4DC)
         ),
         shape: DashboardThemeShape(
             panelRadius: 16, cardRadius: 10, alertBubbleRadius: 11, innerRadius: 6, controlRadius: 7,
@@ -474,7 +475,6 @@ extension DashboardThemePalette {
             swatchRadius: 2, modelSwatchRadius: 2, heatCellRadius: 2, dotRadius: 1.5,
             barRadius: 2, meterSegmentRadius: 1.5, logoMinRadius: 4, logoRadiusRatio: 0.235,
             agentBadgeSize: 12,
-            folderTabRadius: 6, folderTabUsesTrueColor: false, folderTabShowsTopAccent: false,
             meter: .segmented, dayColumn: .dots, agentBadge: .filled, cardEdge: .hairline,
             heroBackdrop: .brushedMicroRules, castsWindowShadow: true
         ),
@@ -667,7 +667,8 @@ extension DashboardThemePalette {
             chipCurrentBorder: .clear,
             chipCurrentInk: .hex(0x1B7A41, 0x7FE0A8),
             line: .hex(0x2B9A57, 0x41BF78),
-            agentGlyph: .hex(0xFFFFFF, 0x141C18)
+            agentGlyph: .hex(0xFFFFFF, 0x141C18),
+            speedInk: .hex(0x1B7A41, 0x7FE0A8)
         ),
         shape: DashboardThemeShape(
             panelRadius: 18, cardRadius: 11, alertBubbleRadius: 12, innerRadius: 7, controlRadius: 9,
@@ -675,7 +676,6 @@ extension DashboardThemePalette {
             swatchRadius: 2.5, modelSwatchRadius: 2.5, heatCellRadius: 2.5, dotRadius: 1.5,
             barRadius: 3, meterSegmentRadius: 2, logoMinRadius: 4, logoRadiusRatio: 0.235,
             agentBadgeSize: 12,
-            folderTabRadius: 7, folderTabUsesTrueColor: false, folderTabShowsTopAccent: false,
             meter: .segmented, dayColumn: .dots, agentBadge: .filled, cardEdge: .hairline,
             heroBackdrop: .washiLinenWeave, castsWindowShadow: true
         ),

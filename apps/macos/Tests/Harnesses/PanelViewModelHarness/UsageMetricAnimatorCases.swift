@@ -25,6 +25,7 @@ enum UsageMetricAnimatorCases {
         try currencyParsingAndInterpolation()
         try percentAndBreakdownParsingAndInterpolation()
         try signedDayDeltaParsingAndInterpolation()
+        try speedAndIdentityPillParsingAndInterpolation()
         try placeholderCrossfadeAvoidsZeroRamp()
         try emphasisPulseAndCrossfadeOpacityCurves()
         try heatmapChangedCellDetectionIsolatesRealDataUpdates()
@@ -186,6 +187,65 @@ enum UsageMetricAnimatorCases {
                 progress: 1.0
             ) == "↑999%+",
             "封顶环比终帧必须严格保留 ↑999%+"
+        )
+    }
+
+    /// C334: Agent 用量卡模型输出速度（无 ≈）与身份行胶囊原位插值单测。
+    private static func speedAndIdentityPillParsingAndInterpolation() throws {
+        try expect(PanelFormat.speedText(nil) == "—", "空速率应显示占位符 —")
+        try expect(PanelFormat.speedText(0) == "—", "零速率应显示占位符 —")
+        try expect(PanelFormat.speedText(0.42) == "0.4/s", "低速应保留 1 位小数且不含 ≈")
+        try expect(PanelFormat.speedText(68.4) == "68/s", "常规速率应四舍五入取整且不含 ≈")
+        try expect(!PanelFormat.speedText(112.6).contains("≈"), "速度文案不得包含 ≈")
+
+        let slow = UsageMetricAnimator.parseSpeed("40/s")
+        let fast = UsageMetricAnimator.parseSpeed("80/s")
+        let sub = UsageMetricAnimator.parseSpeed("0.8/s")
+        try expect(slow == .speed(40) && fast == .speed(80) && sub == .speed(0.8), "速度文案应准确解析")
+        try expect(UsageMetricAnimator.parseSpeed("—") == nil, "占位符不应解析为速度")
+        try expect(UsageMetricAnimator.parseSpeed("≈ 68/s") == nil, "带 ≈ 的旧文案不应误解析")
+        try expect(
+            UsageMetricAnimator.interpolatedText(
+                fromText: "40/s",
+                toText: "80/s",
+                fromValue: slow,
+                toValue: fast,
+                progress: 0.5
+            ) == "60/s",
+            "速度中点应平滑插值至 60/s"
+        )
+        try expect(
+            !UsageMetricAnimator.canInterpolate(from: nil, to: fast),
+            "无样本占位 — 切换真实速度应走柔和淡切而非从 0 伪增长"
+        )
+
+        let shareFrom = UsageMetricAnimator.parseIdentityPill("占 20%")
+        let shareTo = UsageMetricAnimator.parseIdentityPill("占 60%")
+        let activeFrom = UsageMetricAnimator.parseIdentityPill("2 活跃")
+        let activeTo = UsageMetricAnimator.parseIdentityPill("4 活跃")
+        try expect(
+            UsageMetricAnimator.interpolatedText(
+                fromText: "占 20%",
+                toText: "占 60%",
+                fromValue: shareFrom,
+                toValue: shareTo,
+                progress: 0.5
+            ) == "占 40%",
+            "占比胶囊中点应平滑插值至 占 40%"
+        )
+        try expect(
+            UsageMetricAnimator.interpolatedText(
+                fromText: "2 活跃",
+                toText: "4 活跃",
+                fromValue: activeFrom,
+                toValue: activeTo,
+                progress: 0.5
+            ) == "3 活跃",
+            "活跃计数胶囊中点应平滑插值至 3 活跃"
+        )
+        try expect(
+            !UsageMetricAnimator.canInterpolate(from: activeTo, to: shareTo),
+            "全部页活跃数切单 Agent 占比应走柔和淡切"
         )
     }
 

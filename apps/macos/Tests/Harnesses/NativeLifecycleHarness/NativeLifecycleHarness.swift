@@ -1736,8 +1736,8 @@ struct NativeLifecycleHarness {
             encoding: .utf8
         )
         try expect(
-            menuBar.components(separatedBy: "onOpenModelUsage: openModelUsageSettings").count - 1 == 3,
-            "T55: MenuBarViews 全部三处 UsageHeroCard 装配点均须接入 openModelUsageSettings 深链"
+            menuBar.components(separatedBy: "onOpenModelUsage: openModelUsageSettings").count - 1 == 6,
+            "T55/C334: MenuBarViews 全部六处 UsageHeroCard(3) 与 HourlyLineCard(3) 装配点均须接入 openModelUsageSettings 深链"
         )
 
         let workbench = try String(
@@ -1955,7 +1955,7 @@ struct NativeLifecycleHarness {
         )
     }
 
-    /// T60: Agent 用量卡重设计 (C + C3 + A1) 纯图标相连页签、三区平铺、Nothing 顶栏圆角实底与收起态芯片守卫.
+    /// C334: Agent 用量卡重构 (S2 纯明暗无框原色选卡 + M1 Top-10 模型用量与速度 + 极简空态 + C295 动效) 源码守卫.
     private static func agentUsageCardRedesignGuards() throws {
         let macos = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent()
@@ -1965,38 +1965,50 @@ struct NativeLifecycleHarness {
 
         let card = try joinedSource(agentCardFiles)
         try expect(
-            card.contains("FolderTabOpenBottomStroke")
+            card.contains("selectorBar(activeOnly:")
                 && card.contains("square.grid.2x2.fill")
-                && card.contains("theme.folderTabUsesTrueColor")
-                && card.contains("theme.folderTabShowsTopAccent")
-                && card.contains("roundedFilled: true")
-                && card.contains(".frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)"),
-            "T60/C294: HourlyLineCard 必须采用单层纯图标相连文件夹页签，且未选中底线须撑满页签高度并贴底对齐"
+                && card.contains("followsTheme: false")
+                && card.contains("usesBrandChrome: true")
+                && card.contains("frameless: true")
+                && !card.contains("FolderTabOpenBottomStroke")
+                && !card.contains("roundedFilled"),
+            "C334: HourlyLineCard 必须采用 S2 纯明暗无框原色图标选卡并移除旧文件夹页签与实底描边"
         )
         try expect(
-            card.contains("tokenCompositionStrip")
-                && card.contains("fullWidthModelsSection")
-                && card.contains("projectChipsSection")
-                && card.contains("allAgentLeaderboardSection")
-                && card.contains("kpiThreeRow"),
-            "T60: HourlyLineCard 必须实现全部页 A1 与单页 C3 三区平铺布局及统一 3-KPI"
+            card.contains("onOpenModelUsage")
+                && card.contains("\"模型用量\"")
+                && !card.contains("\"较昨日\"")
+                && card.contains("kpiThreeRow")
+                && card.contains("modelsListSection")
+                && card.contains("AgentBrandPalette.asset(forModelKey:")
+                && card.contains("bar.speedText")
+                && card.contains("models.prefix(10)")
+                && !card.contains("projectChipsSection")
+                && !card.contains("allAgentLeaderboardSection")
+                && !card.contains("tokenCompositionStrip"),
+            "C334: HourlyLineCard 必须保留身份行与「模型用量 →」深链、3-KPI 去底绿线与 M1 最多 10 模型行（厂商图标+用量+速度），并移除项目分布/Agent 排行/Token 构成"
         )
         try expect(
-            card.contains("FullTurnSpinningIcon")
-                && card.contains("emptyTodayState")
+            card.contains("AnimatedUsageMetric(")
+                && card.contains("AnimatedUsagePulseBox(")
+                && card.contains("UsageMetricAnimator.parseSpeed(")
+                && card.contains("FullTurnSpinningIcon")
+                && card.contains("emptyTodayWithHistoryCabin")
+                && card.contains("emptyNoneCabin")
+                && card.contains("emptyGhostBarHeights")
+                && !card.contains("dash: [3, 3]")
                 && card.contains("viewModel.rows.prefix(3)")
                 && !card.contains("import Charts"),
-            "T60: HourlyLineCard 必须保留正文刷新与空态, 并使用零 Charts 形变风险的 Top-3 芯片收起态"
+            "C334: HourlyLineCard 必须复用 C295 原位更新动效、提供极简空态（无虚线方框）、保留刷新与 Top-3 无框芯片收起态并保持零 Swift Charts"
         )
 
-        let badge = try String(
-            contentsOf: macos.appendingPathComponent("Sources/BruceApp/Views/AgentBrandBadge.swift"),
+        let menuBarViews = try String(
+            contentsOf: macos.appendingPathComponent("Sources/BruceApp/MenuBarViews.swift"),
             encoding: .utf8
         )
         try expect(
-            badge.contains("var roundedFilled: Bool = false")
-                && badge.contains("theme.agentFilledGlyphColor(agentID)"),
-            "T60: AgentBrandBadge 必须支持顶栏圆角实底模式并走 ThemeSpec 自动高对比度图形色"
+            menuBarViews.contains("onOpenModelUsage: openModelUsageSettings"),
+            "C334: MenuBarViews 必须把 openModelUsageSettings 深链传入 HourlyLineCard"
         )
     }
 
