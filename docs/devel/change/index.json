@@ -10,7 +10,8 @@
     "MenuBarIndicator": {
       "design_doc": "docs/devel/design/03-菜单栏状态与多风格原生渲染.md",
       "changes": [
-        "C331"
+        "C331",
+        "C334"
       ]
     },
     "PricingEngine": {
@@ -112,6 +113,14 @@
       "branch": "model_usage_ranking_card",
       "file": "docs/devel/change/C332.json",
       "topic": "AgentAnalytics"
+    },
+    "C334": {
+      "status": "in_progress",
+      "title": "macOS 仪表盘 Agent 用量卡重构：全主题无框原色图标、S2 纯明暗选卡、Top-10 模型用量与速度及 C295 动效",
+      "version": "0.22.0",
+      "branch": "dashboard_agent_usage_card",
+      "file": "docs/devel/change/C334.json",
+      "topic": "MenuBarIndicator"
     }
   }
 }

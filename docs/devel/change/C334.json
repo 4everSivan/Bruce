@@ -1,0 +1,145 @@
+{
+  "$schema": "adflow-change-card-v1",
+  "id": "C334",
+  "title": "macOS 仪表盘 Agent 用量卡重构：全主题无框原色图标、S2 纯明暗选卡、Top-10 模型用量与速度及 C295 动效",
+  "version": "0.22.0",
+  "created": "2026-12-29",
+  "type": "Enhancement",
+  "status": "in_progress",
+  "branch": "dashboard_agent_usage_card",
+  "is_hotfix": false,
+  "handoff": {
+    "tested": {
+      "snapshot": "57856468f69805ac139e8853f426cf550bc114f6a79aa672bc9442cde962975e",
+      "run_id": "local-20261229-230610",
+      "checks": "3e39bd72dd65310736ecee637abf11e3de06d7de6735defec8b164395e477849",
+      "head": "e5381358cfb7bb07916e982c21aecd2fe481c859"
+    },
+    "next_action": "请用户确认 C334 验收（交互 Demo 已定稿且全量自动化/四主题深浅视觉基线全绿；如需实机体验可按授权构建安装 Bruce.app）；确认后推进 verified -> 回写 design/03 规则 36、design/04 规则 11 与 CHANGELOG -> closed",
+    "blockers": [],
+    "unverified": [
+      "macOS 实机运行态交互验收（在构建安装后的 Bruce.app 菜单栏中实际体验四套主题深浅色切换、S2 图标悬停/点选、点击「模型用量 →」跳转设置页、空态呈现与后台刷新触发的 C295 原位动效）尚未人工目视确认"
+    ],
+    "ruled_out": [
+      "KPI 行改用 GeometryReader 引发 Tab 模式窗口高度回环（首次基线实测 dashboard-tab-agent 被撑高至 663pt）— 改用纯 Layout 协议 KPIColumnsLayout 且将内边距移入 44pt 固定高度后彻底收敛至 380×383/380×380",
+      "仅含 dailyModels 的工作台快照（如 workbench.json）在 Agent 用量卡底部模型列表为空 — 在 UsageMapping.agentTodayModelEntries 补齐 dailyModels 当日回退后，视觉基线与工作台快照均正常渲染多厂商模型行，且 PanelParityHarness 对拍基线零变动",
+      "本机已同步远端价卡（含 glm-5.4）污染 PanelViewModelHarness 断言 — 在 PanelViewModelHarness.main() 固定使用 BuiltinModelPricingCatalog.builtinBaseline 并在退出时复原，消除宿主环境漂移",
+      "改版牵连 Token 用量卡、订阅卡或设置中心页面 — VisualBaselineHarness 136 帧中仅含 Agent 用量卡的 24 帧变化，其余 112 帧逐像素一致"
+    ],
+    "pending_decisions": [],
+    "checkpoint": {
+      "branch": "dashboard_agent_usage_card",
+      "head": "e5381358cfb7bb07916e982c21aecd2fe481c859",
+      "snapshot": "57856468f69805ac139e8853f426cf550bc114f6a79aa672bc9442cde962975e"
+    }
+  },
+  "target": {
+    "module": "macOS 仪表盘 Agent 用量卡与采集聚合链路（HourlyLineCard / AgentBrandBadge / DashboardThemePalette / UsageMapping / UsageMetricAnimator / collector-aggregate / collector-application）",
+    "design_doc": "docs/devel/design/03-菜单栏状态与多风格原生渲染.md",
+    "design_topic": "MenuBarIndicator",
+    "design_version": {
+      "commit": "d29c53b4bb38c49d9044492110df5a620a3db460",
+      "date": "2026-12-29"
+    }
+  },
+  "related": [
+    {
+      "id": "T60",
+      "reason": "首次建立 Agent 用量卡焦点工作台（文件夹页签 + 主题色块图标 + 3-KPI + 项目分布）；本卡按交互 Demo 定稿全面演进为 S2 + M1 + 极简空态"
+    },
+    {
+      "id": "C295",
+      "reason": "建立 Token 用量卡原位数据更新动效（AnimatedUsageMetric / AnimatedUsagePulseBox / UsageMetricAnimator）；本卡直接复用该动效体系覆盖 Agent 用量卡全部数值更新"
+    },
+    {
+      "id": "T47",
+      "reason": "确立设置中心无框原色 Agent/模型品牌徽章规格（design/04 规则 11）；本卡将仪表盘 Agent 与模型厂商图标统一对齐该无框原色风格"
+    }
+  ],
+  "why": "当前仪表盘 Agent 用量卡存在四类体验问题：(1) 原生主题图标带外层彩色系列环、Nothing/石墨/松绿主题退回单色方块甚至 Z/A 字母占位，与设置中心无框原色图标割裂；(2) 顶部文件夹页签带凹槽边线显得厚重；(3) 下方展示了具体工作区项目与次要说明文案，缺少模型输出速度且全盘页看不到模型明细；(4) 三列 KPI 中长金额易挤边、命中率底绿线打破三卡对称，数据刷新缺少原位动态过渡。经交互 Demo（local/dashboard-agent-usage-card-demo/index.html）逐轮确认后定稿 S2 + M1 + 极简空态并落地。",
+  "not_doing": [
+    "不改动 Agent 系列色在柱状图/折线图/占比条中的数据编码语义（仍由各主题色板提供）",
+    "不改动设置中心模型用量页与请求日志页既有布局及 RequestLogSpeedPolicy 的速度达标门槛（2xx / output≥200 / latency≥1s / ≤10000 tok/s）",
+    "不改动订阅卡 ProviderBrandBadge 与 Token 用量卡热力图结构",
+    "不改动既有 PanelParityHarness 黄金对拍所需兼容字段（新增 speedOutputTokens/speedLatencyMs 等字段全部可选且默认 nil）"
+  ],
+  "changes": [
+    {
+      "scope": "Rust Collector 今日模型明细扩展上限与当日输出速率聚合（collector-domain / collector-aggregate / collector-application / collector-request-log）",
+      "before": "collector-aggregate 仅按单 Agent 截断输出前 5 个 todayModels 且不含速率统计；模型输出速率仅存在于 request-log.sqlite 供设置页查询",
+      "after": "单 Agent todayModels 截断上限提升至 10 以支持最多 10 种模型展示；collector-application 在 persist_request_logs 完成后，从当日 request-log.sqlite 按 (agent_id, model) 以与 RequestLogSpeedPolicy 同源的 is_speed_eligible 规则聚合 speedOutputTokens 与 speedLatencyMs（全部为可选字段，旧快照与无样本来源默认省略/null），注入 agent-usage artifact 的 todayModels",
+      "impact": "collector-aggregate、collector-application、collector-request-log 及 AgentUsageArtifact JSON 契约（纯向后兼容增补）"
+    },
+    {
+      "scope": "仪表盘视图模型与动画器扩展（ArtifactModels / PanelModels / UsageMapping / UsageMetricAnimator）",
+      "before": "DistributionBar 仅保留 Top 3 + 其他且无速率字段；HourlyAllSummary 聚合 projects 但不聚合全盘 models；UsageMetricValue 仅支持 tokenCount / currency / percent / dayDelta",
+      "after": "AgentModelUsageItem 可选解码 speedOutputTokens / speedLatencyMs；DistributionBar 增加 speedTokensPerSecond 与 speedText（无 ≈ 符号，如 68/s、无样本为 —）；UsageMapping 同时为单 Agent 与全部总览页聚合最多 10 种模型（按用量降序，不追加「其他」行）并按 Σoutput ÷ Σlatency 计算全盘加权速率；UsageMetricValue 与 UsageMetricAnimator 增补 speed 数值域插值与解析，支持纯数字平滑滚动与「—」↔ 数值柔和淡切",
+      "impact": "BruceAppCore 模型层与原位更新动画器"
+    },
+    {
+      "scope": "仪表盘 Agent 用量卡全主题 UI 重构与 C295 动效复用（HourlyLineCard / HourlyLineCard+Overview / HourlyLineCard+Agent / AgentBrandBadge / DashboardThemePalette / ThemeSpec / MenuBarViews / WelcomeLivePreviewCanvas）",
+      "before": "顶部为文件夹凹槽页签 + Nothing 绿色/字母占位 + 原生外层彩色环；身份行右侧显示较昨日与省费；3-KPI 宽 1fr:1fr:96pt 且 17pt 易挤边、命中率带底部绿线；下方显示 Agent 排行 / Token 构成 / 项目分布；空态使用虚线方框与长段说明；数据更新无原位动效",
+      "after": "所有 4 套主题（展开顶栏、收起态 Top-3 芯片、模型行厂商图标）统一采用无框原色品牌徽章（followsTheme: false, usesBrandChrome: true, frameless: true）；顶栏改为 S2 纯明暗图标选择条（选中全彩高亮微放大、未选中柔和退后）+ 下方单条 1pt 直线分隔线；身份行保留名称与占比/活跃胶囊，右侧替换为与 Token 卡同款的强调色「模型用量 →」跳转入口（复用 onOpenModelUsage）；3-KPI 调整字号与列宽比例并移除命中率底绿线；趋势图下方去掉项目分布、Agent 排行与 Token 构成，统一渲染 M1 单行紧凑模型列表（14pt 无框厂商图标 + 模型名 + 占比条 + 用量 + 无 ≈ 速率，最多 10 种）；空态改为「今日暂无（同构零跳动 + 14D/24H 切换 + 单行今日暂无用量）」与「无数据（24 格静默柱状基线 + 单行暂无 Agent 用量）」；全面复用 AnimatedUsageMetric / AnimatedUsagePulseBox 与 C295 缓动曲线驱动所有数值与柱条原位动态更新",
+      "impact": "macOS 仪表盘单卡 Tab 与纵向级联双布局、首次引导预览及 4 套主题深浅色视觉基线"
+    }
+  ],
+  "design": {
+    "modified": true,
+    "rule_diff": {
+      "before": "design/03 规则 36（T60）规定 Agent 用量卡采用相连文件夹页签（原生真彩带外环、其余主题圆角系列色实底）、身份行右侧显示较昨日与省费、3-KPI 为 17pt 含缓存命中率底绿线、下方包含全部页 Agent 排行与 2×2 项目胶囊及单 Agent 页 Token 构成/Top-3 模型/项目胶囊、空态含虚线方框与长说明；design/04 规则 11 规定无框原色规格仅用于设置中心配置页",
+      "after": "design/03 规则 36 修订为 S2 + M1 + 极简空态规格：全主题 Agent 与模型厂商图标统一对齐无框原色样式（与配置页一致）；顶栏改为 S2 纯明暗图标条 + 单条 1pt 直线分隔线；身份行右侧改为「模型用量 →」设置页深链；3-KPI 统一精调字号与列宽并移除命中率底绿线；下方移除项目分布/Agent 排行/Token 构成，统一展示最多 10 种模型的单行列表（14pt 厂商图标 + 模型名 + 占比条 + 用量 + 无 ≈ 输出速度）；空态收敛为今日暂无同构态与无数据 24 格静默基线态；全卡数值与柱条复用 C295 AnimatedUsageMetric 原位更新动效。design/04 规则 11 同步放开仪表盘 Agent/模型品牌徽章的无框原色复用边界"
+    }
+  },
+  "verification": {
+    "result": null,
+    "run_id": "local-20261229-230610",
+    "user_quote": "",
+    "signoff": "",
+    "signoff_run_id": "",
+    "checks": [
+      {
+        "item": "全量自动化验证与视觉基线回归",
+        "true_if": "zsh scripts/verify-local.sh 返回 Exit 0（Rust fmt/test/clippy、JSON fixture 扫描、Swift build 与全部 22 个 XCTest testTarget、顶层 Node 契约测试全绿），且重录后的视觉基线对照图仅在 Agent 用量卡及含 Agent 卡的引导预览区域体现预期改版",
+        "false_if": "任一构建、单测、clippy、视觉基线或门禁失败，或引入非预期回归",
+        "evidence": "2026-12-29 23:06 注入本机 arm64-darwin ripgrep 至 PATH 执行 zsh scripts/verify-local.sh 退出码 0（末行「Bruce 本地验证全部通过」）：Python 资产禁令（7 项自检 + 11 项白名单）、Bundle 静态资源清单、CI 依赖与发布流水线契约、53 份 JSON fixture 脱敏扫描、Rust fmt/test/clippy、Swift build 与全部 22 个 XCTest testTarget（含 VisualBaselineHarness 四主题深浅色重录后比对全绿）、Widget 性能、品牌/价卡同源校验、官网同步与顶层 Node 契约 51/51 全部通过；重录前逐张审阅 local/visual-baseline/ 对照图并核对 manifest.json diff，仅 dashboard-collapsed / dashboard-stack / dashboard-tab-agent 共 24 帧（3 画面 × 4 主题 × 深浅色）变动，其余 112 帧零像素漂移。",
+        "result": true
+      },
+      {
+        "item": "Collector 当日模型速度聚合与 10 模型上限契约",
+        "true_if": "Rust 单测覆盖 collector-aggregate 输出最多 10 种 todayModels、collector-application 按 is_speed_eligible 规则聚合当日 (agent_id, model) 的 speedOutputTokens/speedLatencyMs、无样本或无 request-log.sqlite 时优雅省略不影响主采集，以及 Swift 端解码/加权聚合/最多 10 种截断与无 ≈ 速率格式化",
+        "false_if": "单测未覆盖速度聚合、截断上限错误、无样本报错或速率仍带 ≈",
+        "evidence": "Rust 新增并通过 3 项定向单测：collector-aggregate::today_models_keeps_top_ten_and_omits_unset_speed_fields（12 模型截断至 10 且无速率字段省略）、collector-request-log::model_speed_aggregates_filters_window_and_eligibility（时间窗 + is_speed_eligible 门槛 + 大小写不敏感分组）、collector-application::today_model_speeds_are_attached_from_request_log_and_omitted_without_samples（端到端回填与无样本省略）；Swift PanelViewModelHarnessTests 新增并通过 hourlyModelsTopTenAndWeightedSpeedAggregation 与更新后的 hourlyDetailAggregatesTopAndOther（共 81 项通过），覆盖单 Agent/跨 Agent 10 模型截断（无「其他」行）、Σoutput÷Σlatency 加权速率与无 ≈ 格式化（68/s / 0.8/s / —），PanelParityHarness 黄金对拍全绿。",
+        "result": true
+      },
+      {
+        "item": "全主题无框原色图标、S2 纯明暗选卡、KPI 去绿线、模型行厂商图标与极简空态",
+        "true_if": "源码守卫、ThemePaletteHarness、PanelViewModelHarness 与 VisualBaselineHarness 四主题深浅色渲染图确认：四套主题所有 Agent/模型图标均无外层彩色环与描边且保留原色位图/矢量；顶栏无文件夹描边且下方仅一条 1pt 直线分隔线；身份行右侧为「模型用量 →」；KPI 命中率无底部绿线；下方无项目分布且模型行带厂商图标+用量+无 ≈ 速度；空态无虚线框与长段描述",
+        "false_if": "任一主题残留绿色/字母占位/外层彩色环、文件夹描边、项目分布、命中率绿线或旧空态文案",
+        "evidence": "NativeLifecycleHarnessTests 源码守卫确认 HourlyLineCard 移除 FolderTabOpenBottomStroke / roundedFilled / projectChipsSection / allAgentLeaderboardSection / tokenCompositionStrip / 较昨日与虚线空态框，全处徽章传 followsTheme: false, usesBrandChrome: true, frameless: true，顶栏下方单条 hairlineDivider，身份行右侧接入 onOpenModelUsage「模型用量 →」（MenuBarViews 全部 6 处装配点全接入），模型行调用 AgentBrandPalette.asset(forModelKey:) 并限制 prefix(10)；DashboardGlassSurfaceHarnessTests 新增 agentUsageCardSpeedInkContrast 验证四主题深浅色 speedInk 对比度均 ≥ 4.5:1 且石墨保持中性灰；四主题深浅色 VisualBaseline 渲染图目视复核完全一致。",
+        "result": true
+      },
+      {
+        "item": "C295 原位数据更新动效复用与相邻卡片零回归",
+        "true_if": "UsageMetricAnimator 新增 speed 数值域解析/插值单测全绿，HourlyLineCard 复用 AnimatedUsageMetric 驱动标题胶囊/3-KPI/峰值/模型用量与速度/收起态芯片更新且受 panelVisible && !motionSuppressed 门控，单卡 Tab 与纵向级联切换及 Token/订阅卡行为无回归",
+        "false_if": "缺少 speed 插值测试、未复用项目动效、未受 motionSuppressed/panelVisible 门控或牵连相邻卡片",
+        "evidence": "UsageMetricAnimator 新增 .speed / .prefixedPercent / .countSuffix 数值域解析与插值，UsageMetricAnimatorCases.speedAndIdentityPillParsingAndInterpolation 全部通过（含 40/s→80/s 插值、—↔真实速率淡切、占比/活跃胶囊插值与跨形态淡切）；HourlyLineCard 全卡数值与柱条复用 AnimatedUsageMetric / AnimatedUsagePulseBox 并统一受 panelVisible && !motionSuppressed 门控；KPI 改用纯 Layout 协议 KPIColumnsLayout 彻底避免 Tab 模式高度回环，VisualBaselineHarness 确认 dashboard-tab-usage / dashboard-tab-subscription 与所有设置页零像素回归。",
+        "result": true
+      }
+    ]
+  },
+  "sync": {
+    "design_pinned": false,
+    "commit": "",
+    "tag": ""
+  },
+  "seal": {
+    "contract": 1
+  },
+  "gate": {
+    "tool": "adflow-verify",
+    "version": "1.11.0",
+    "ran_at": "",
+    "exit_code": null
+  },
+  "owner": "antigravity"
+}
