@@ -10,7 +10,8 @@
         "C287",
         "C311",
         "C314",
-        "C321"
+        "C321",
+        "C325"
       ]
     },
     "MenuBarIndicator": {
@@ -512,6 +513,14 @@
       "branch": "chore/C324-remove-windows",
       "file": "docs/devel/change/C324.json",
       "topic": "WindowsCompat"
+    },
+    "C325": {
+      "status": "in_progress",
+      "title": "文档与 v0.21.0 实现对齐，移除现行文档中的 Windows 内容",
+      "version": "0.21.0",
+      "branch": "docs/C325-sync-docs",
+      "file": "docs/devel/change/C325.json",
+      "topic": "SystemOverview"
     }
   }
 }

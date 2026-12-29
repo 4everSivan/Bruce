@@ -66,7 +66,7 @@
 
 - **技术路线**：旧版采用 Tauri 2（Rust 后端 + WebView2），以 Rust 库方式在进程内调用采集器，不经 stdio。重建时可以重新选型。
 - **目录布局**：2026-10-23 维护者在 Windows 真机核验过 Claude Code、Codex、Grok、Pi、ZCode、CodeBuddy、OpenCode 的会话目录，与 `paths.rs` 的预期一致。之后接入的 Antigravity 没有做过 Windows 真机核验。
-- **应用数据**：设置与凭据在 `%APPDATA%\Bruce\`，缓存与数据库在 `%LOCALAPPDATA%\Bruce\`。凭据文件的 ACL 只允许当前用户访问，写入用临时文件加重命名，收权失败时拒绝写入。
+- **应用数据**：设置与凭据在 `%APPDATA%\Bruce\`，缓存与数据库在 `%LOCALAPPDATA%\Bruce\`。凭据文件的 ACL 只允许当前用户访问，内容再用 DPAPI 加密（`BRUCE-DPAPI-V1\n` 前缀加密文，C252）；写入用临时文件加重命名，收权失败时拒绝写入。
 - **Claude 登录态**：依次只读 `%USERPROFILE%\.claude\.credentials.json` 与 `.claude.json`，读取失败时静默跳过，不回写外部文件。
 - **更新签名**：Windows 与 macOS 共用同一对 minisign 密钥（key ID `3C89880C672D7C33`），重建时沿用公钥，不得重新生成。`tauri-plugin-updater` 要求清单里每个平台条目都带 `url` 与 `signature`，缺一个就会让整份清单解析失败。
 - **踩过的坑**（细节见原设计全文）：

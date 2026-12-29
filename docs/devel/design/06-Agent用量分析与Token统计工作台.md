@@ -2,7 +2,7 @@
 
 <!-- @topic: AgentAnalytics -->
 > **文档ID**: DESIGN-ANALYTICS ｜ **状态**: 现行基线
-> **最后更新**: 2026-12-25 ｜ **所属总体**: [00-系统总体设计.md](00-系统总体设计.md) ｜ **对应 Topic**: `AgentAnalytics`
+> **最后更新**: 2026-12-29 ｜ **所属总体**: [00-系统总体设计.md](00-系统总体设计.md) ｜ **对应 Topic**: `AgentAnalytics`
 
 ---
 
@@ -41,7 +41,7 @@
 4. **多 Agent 主从对比与联动详情（C309 修订，仅 macOS）**：
    - macOS「Agent 表现」采用**固定高度左主选择列表（232pt）+ 右常驻详情板（主体高 252pt）**双栏主从布局，替代逐行手风琴展开，切换选中或刷新周期时外卡高度恒定；左行展示 18pt 无框品牌徽章、名称、等宽 Token 总量与系列色份额条 + 占比，选中项使用 `railSelected` 圆角浅底（无左竖线）；右栏依次呈现「总 Token / 费用 / 份额」基线对齐等宽数字（无文字标签）、与下方模型行同源色同序的 Top 3 模型份额堆叠条（悬停色段与模型行双向高亮，超出 Top 3 余量留轨道底色）+ 一行纯文字「输入 / 输出 / 缓存」汇总（无颜色方块图例）、Top 3 模型行（18pt 厂商徽章 + 模型名 + 份额细条 + % + Token）与今日 Top 工程双列等宽网格（仅 `range == today` 且 `topProjects` 非空时渲染，`projects` 字段）；
    - **左栏滚动与极细悬浮滚动条（C309 返工补充）**：左栏经 AppKit 桥接切 `overlay` 并永久关闭原生 scroller（`hasVerticalScroller = false`，0pt 布局占位），与「模型用量排行」共用 `SlimOverlayScrollSupport`（3.5pt 极细胶囊滑块 + 12pt 隐形命中槽，默认隐藏，仅悬停卡片或拖拽时淡入并遵守 `motionSuppressed`）；悬停 Agent 表现卡片且左栏确实可滚动（`contentHeight > viewportHeight + 1`）时，本地滚轮监听将纵向滚轮直接转发给左栏 `NSScrollView.scrollWheel` 原生处理并吞掉原事件（保留触控板惯性与方向，不吞修饰键与横向滑动），阻断外层设置页跟着滚动；左栏装得下无需滚动时不拦截，页面照常滚动。监听随 `.onAppear`/`.onDisappear` 安装与移除，闭包弱引用控制器、不捕获过期 SwiftUI 值副本；
-   - **去噪与异常例外**：去除卡头「N 个活跃」胶囊、行内 `ok` 状态胶囊、`note` 副标题、80pt 自归一彩条、蓝圆按钮与 emoji 小标题 / chip 壳；`history` 保留无边框「历史」小字（T26）并将徽章去色淡化，`note` 含跳过/损坏/未记录时仅显示 5pt 琥珀圆点并在 hover tooltip 展示原文；费用缺失显示 `—`；默认选中第一名，周期切换后原选中 ID 不存在时回退首个。Windows 端保持原矩阵与下钻结构不变。
+   - **去噪与异常例外**：去除卡头「N 个活跃」胶囊、行内 `ok` 状态胶囊、`note` 副标题、80pt 自归一彩条、蓝圆按钮与 emoji 小标题 / chip 壳；`history` 保留无边框「历史」小字（T26）并将徽章去色淡化，`note` 含跳过/损坏/未记录时仅显示 5pt 琥珀圆点并在 hover tooltip 展示原文；费用缺失显示 `—`；默认选中第一名，周期切换后原选中 ID 不存在时回退首个。
 5. **Token 构成四象限与 24 小时密度**：
    - 明确拆解 Prompt Input、Model Output、Cache Read、Cache Creation；
    - 呈现 24 小时活跃时段热力密度图。
@@ -100,7 +100,7 @@ flowchart TD
 ### 4.1 模型智能归一化算法规范 (`ModelNormalizer`)
 
 #### 1. 规范键 (Canonical Key) —— C070 / C282 / C289 修订（ModelNormalizer v2）
-归一化只做「同一型号的不同写法」收敛, **不做跨型号/跨版本模糊合并** (C070 前的子串别名表会把 `glm-4.5` 记为 GLM 5.3、把任何含 `opus` 的模型记为 Claude Opus 5.5、把 `deepseek-chat` 并入 `deepseek-v4.1-flash`, 不同单价的模型被混算)。自 C289 起升级为四阶段确定性幂等归并管道（Swift `ModelNormalizer.swift` 与 Windows `apps/win/viewmodel/src/analytics.rs` 逐条镜像）：
+归一化只做「同一型号的不同写法」收敛, **不做跨型号/跨版本模糊合并** (C070 前的子串别名表会把 `glm-4.5` 记为 GLM 5.3、把任何含 `opus` 的模型记为 Claude Opus 5.5、把 `deepseek-chat` 并入 `deepseek-v4.1-flash`, 不同单价的模型被混算)。自 C289 起升级为四阶段确定性幂等归并管道（`ModelNormalizer.swift`）：
 1. **文本与通道清洗**：转小写、去首尾空白；截去 `[...]`；仅当尾部 `(...)` 内全为已知部署/加速/推理/日期修饰词时剥离（保留 `Orchestrator (Neon)` 等含型号身份词的括号）；以最后一个 `/` 剥离渠道前缀，并剥离已知云平台点分前缀（如 `us.anthropic.`、`anthropic.`）；截去 `@` 版本/路由后缀；无保留括号时将空白与 `_` 统一为 `-` 并折叠连续 `--`；
 2. **冒号标签智能分类**：若 `:<tag>` 以参数规模开头（如 `:8b`、`:70b`、`:8x7b`、`:1.5b`），保留参数规模（纯量化/修饰尾标如 `llama3:8b-q4_k_m` 收敛为 `llama3:8b`，不合并不同参数量）；其余所有非参数部署/路由标签（`:cloud`、`:1214-cloud`、`:fast`、`:free`、`:nitro`、`:online`、`:0` 等）**无论模型是否在价格目录中一律剥离**；
 3. **迭代剥离尾部非型号修饰词 + 显式 `aliasOf`**：构建目录「点/横杠版本中性键」索引与显式别名表（**仅限** `config/pricing-catalog.json` 中 `listed: false` 且显式声明 `aliasOf` 指向同目录 `listed` 目标的条目，如 `deepseek-flash` → `deepseek-v4-flash`，经 `pricingValidate` 拦截非法/链式引用）；每轮前置目录精确命中与 `aliasOf` 短路保护，未命中时从右向左迭代剥离日期快照（`-YYYY-MM-DD`/`-YYYYMMDD`/`-YYYYMM`/`-MMDD`）、前有数字版本时的通道尾标（`-v1`/`-v2`）与部署/路由/加速/模式/推理强度修饰词（`cloud`/`fast`/`tiered`/`free`/`vip`/`nitro`/`thinking`/`high`/`latest`/`1m` 等），并受短名护栏保护（剥离后须命中目录、含数字或 ≥2 段，避免误伤 `mistral-medium`）；
@@ -108,7 +108,7 @@ flowchart TD
 5. **未入目录新模型版本分隔符规范化**：尚未收录的新模型，对 `claude-*` 保留 `-`（如 `claude-opus-6.1` → `claude-opus-6-1`），其余系列统一收敛为小数点（如 `glm-5-4` → `glm-5.4`、`gpt-6-3-astra` → `gpt-6.3-astra`）。
 
 #### 2. 展示元数据
-- **展示名 / 厂商**: 规范键与内置价格目录 (`BuiltinModelPricingCatalog` / Windows `model_catalog.rs`, 与采集端 `PricingTable` 同表) 的模型名**按同一规则归一后精确相等**时取目录的展示名与厂商; 否则展示名即规范键, 厂商按前缀表推断 (`claude`→Anthropic, `gpt`/`o`→OpenAI, `deepseek`→DeepSeek, `glm`→智谱, `kimi`/`k`→Moonshot …), 未知为「其他」;
+- **展示名 / 厂商**: 规范键与内置价格目录 (`BuiltinModelPricingCatalog`, 与采集端 `PricingTable` 同表) 的模型名**按同一规则归一后精确相等**时取目录的展示名与厂商; 否则展示名即规范键, 厂商按前缀表推断 (`claude`→Anthropic, `gpt`/`o`→OpenAI, `deepseek`→DeepSeek, `glm`→智谱, `kimi`/`k`→Moonshot …), 未知为「其他」;
 - **配色**: 按规范键前缀取品牌色 (纯展示, 不参与统计)。
 
 #### 3. 费用归属
@@ -176,9 +176,9 @@ C070 前工作台多处数值为估算 (今日逐小时固定按 42/18/40 拆输
 - 费用 / 缓存收益: 范围内无明细桶 (无用量) 为 `$0.00`; 有桶但全部未定价为「—」; 旧 artifact 无明细数组为「—」, 费用标签为「无明细」(有未定价桶时标签为「X 未定价」, 否则「单价表计价」);
 - 旧 artifact 的多日范围缺 `daily` 缓存拆分时, 输入 / 缓存读取 / 缓存写入 / 命中率显示「—」(输出照常), 时序不出 Token 构成序列; 「今日」恒取 `today` 桶 (自带拆分);
 - 次序键全部显式: 模型按 token 降序 → 规范键; 来源按 token 降序 → 原始模型名 → Agent 在 artifact 中的位置; Agent 按 token 降序 → artifact 位置; 峰值取首个最大点, 全 0 时为「—」; 均值为整数除法;
-- 浮点累加顺序固定 (按 artifact 中 Agent 顺序、各明细数组原序左累加), 保证双端逐位相同。
+- 浮点累加顺序固定 (按 artifact 中 Agent 顺序、各明细数组原序左累加), 保证结果逐位可复现。
 
-**双端一致性**: mac `BruceAppCore/WorkbenchAnalytics.swift` 为计算事实源; Windows 在 `apps/win/viewmodel/src/analytics.rs` 逐条镜像, 经 Tauri 命令 `get_usage_analytics(range)` 下发, 前端只做呈现。mac `PanelParityHarness` 对共享 fixture (`workbench.json` 新版 / `valid.json` 旧版) 逐范围产出 `tests/fixtures/viewmodel-parity/agent-usage-*.analytics.json`, 由 `apps/win/viewmodel/tests/analytics_parity.rs` 逐字段 (含浮点位) 对拍锁定 (与面板视图模型同一机制)。工作台「导出 CSV 账单」双端列一致 (未定价模型费用列留空)。
+**回归基线**: `BruceAppCore/WorkbenchAnalytics.swift` 为计算事实源。`PanelParityHarness` 对共享 fixture (`workbench.json` 新版 / `valid.json` 旧版) 逐范围产出 `tests/fixtures/viewmodel-parity/agent-usage-*.analytics.json`, 逐字段 (含浮点位) 锁定。工作台「导出 CSV 账单」对未定价模型留空费用列。
 
 ### 4.3 时序趋势折线图设计 (`TimelineChartCard`)
 
@@ -188,27 +188,27 @@ C070 前工作台多处数值为估算 (今日逐小时固定按 42/18/40 拆输
 3. **按 Token 构成拆分**（输入 [含缓存写入] 蓝、输出 紫、缓存读取 绿, 三者之和等于该点总量）；
 4. **按费用走势 ($)**（各点模型桶 `costUsd` 之和; 未定价桶计 0, 未定价 token 量见费用 KPI 标签）。
 
-#### 2. 实现参数 (mac Swift Charts; Windows SVG 等价实现)
-- 曲线平滑：macOS 端（C290）采用单调三次样条 `.interpolationMethod(.monotone)` 且默认固定为面积图（移除「折线 / 面积」开关，消除 `.catmullRom` 在 0 基线附近的负数过冲），面积填充为 `LinearGradient(color.opacity(0.34) → 0.03)`，点数 ≤ 14 时绘制点标记；Windows 端保留既有 SVG 折线/面积实现；
+#### 2. 实现参数 (Swift Charts)
+- 曲线平滑：C290 起采用单调三次样条 `.interpolationMethod(.monotone)` 且默认固定为面积图（移除「折线 / 面积」开关，消除 `.catmullRom` 在 0 基线附近的负数过冲），面积填充为 `LinearGradient(color.opacity(0.34) → 0.03)`，点数 ≤ 14 时绘制点标记；
 - x 轴刻度抽稀与峰值胶囊高亮（C162，C165 修订）：
   - **显式刻度抽稀（方案 A1）**：Swift Charts 对字符串分类轴忽略 `.automatic(desiredCount:)`，必须显式传入 `AxisMarks(values: xAxisTicks.map(\.label))`。刻度按**视口内可见点数 N** 选步长（全景时 N 即总点数）：小时粒度 N ≤ 10 逐 1 小时、11–18 每 2 小时、其余每 3 小时（今日全景即 `00:00, 03:00 … 21:00`），`minGap` 逐时为 0、其余为 1；日 / 月粒度 N ≤ 8 全显，否则 `step = max(2, ceil((N-1)/6))`、`minGap = max(1, step/2)`，末点（今日 / 最后一月）在视口内时收口（距末个刻度 ≤ minGap 则替换，否则追加）；
   - **全局下标锚定（C165）**：刻度取「全局下标 % 步长 == 0」的点，平移时标签随数据移动；C163 按视口起点重排，平移 1 小时所有标签在奇偶整点间跳变，且 1.1x–1.2x（20–22 点）落入长跨度公式退化为 4 小时步长；
-  - **峰值防撞合入与 S2 胶囊高亮**：峰值点为当前维度的首个最大点（**费用维度按 `costUsd`**，其余按 `totalTokens`，C165；`WorkbenchAnalytics.timelinePeakIndex` / Windows `timelinePeakIndex`），仅在视口内时显示。峰值不在刻度上时，先移除距峰值 $\le \text{minGap}$ 的**全部**刻度再插入（C162 只移除最近的一个，2 小时步长下峰值落在两刻度正中时仍与另一侧相邻 1 格）。峰值刻度以 S2 胶囊徽章渲染：文案 `🔥 <label>`，字色、16% 透明底与 42% 细描边跟随该峰值时刻数值最大的系列色（`peakDominantColorHex` / Windows `peakDominantColor`；费用维度单系列取费用绿）；
-  - **均值展示口径（C290 修订，macOS）**：移除卡片底部悬停/均值条；改为在**绘区内部右上角**叠放半透明「时均 / 日均 / 月均」微标（`.allowsHitTesting(false)`，费用维度取 `$x.xx`/`$x.xxxx`，Token 维度取紧凑 Token 格式化），仅当图内悬浮用量卡与其边界碰撞时自动淡出（Windows 端保留既有底部摘要条与 `costSummaries` 对拍口径）；
+  - **峰值防撞合入与 S2 胶囊高亮**：峰值点为当前维度的首个最大点（**费用维度按 `costUsd`**，其余按 `totalTokens`，C165；`WorkbenchAnalytics.timelinePeakIndex`），仅在视口内时显示。峰值不在刻度上时，先移除距峰值 $\le \text{minGap}$ 的**全部**刻度再插入（C162 只移除最近的一个，2 小时步长下峰值落在两刻度正中时仍与另一侧相邻 1 格）。峰值刻度以 S2 胶囊徽章渲染：文案 `🔥 <label>`，字色、16% 透明底与 42% 细描边跟随该峰值时刻数值最大的系列色（`peakDominantColorHex`；费用维度单系列取费用绿）；
+  - **均值展示口径（C290 修订）**：移除卡片底部悬停/均值条；改为在**绘区内部右上角**叠放半透明「时均 / 日均 / 月均」微标（`.allowsHitTesting(false)`，费用维度取 `$x.xx`/`$x.xxxx`，Token 维度取紧凑 Token 格式化），仅当图内悬浮用量卡与其边界碰撞时自动淡出；
 - x 轴手势缩放与平移（C163，C165，C290 修订）：
-  - **视口模型**：只存倍率 `zoom`（1.0x–4.0x）与起点下标，计算集中在 `AnalyticsTimelineViewport` / Windows `timelineViewport`：可见点数 `min(N, max(4, round(N / zoom)))`，起点钳制在 `[0, N − 可见点数]`；按钮（±0.5x）、滚轮与捏合均**以视口中心为锚点**缩放；macOS 端缩放条采用定宽 `[- 1.0x +]`（放大态高亮倍率并支持点击直接复位全景，无额外按钮插入宽度抖动），`minimapIndicator` 以 `overlay` 叠放于绘区底边不改变卡片高度；
-  - **手势**：mac 触控板双指捏合（`MagnifyGesture`，倍率相对手势起点计算，C163 叠乘到每帧已更新倍率导致轻捏即到 4x）或 ⌘ + 滚轮（每格 ×1.2）；Windows Ctrl + 滚轮（WebView2 触控板捏合同为 ctrlKey 滚轮，每 100 deltaY ×1.2）。**普通纵向滚轮不拦截**，设置页照常滚动（C163 悬停在图表上时吞掉全部纵向滚动）。放大后可鼠标拖拽平移（位移相对按下时的视口，按实测点宽换算）或水平滑动平移（累计位移按点宽换算）；双击或点击高亮倍率（Windows 为「全景」按钮）复位；
-  - **复位时机**：换时间范围（时序标签序列变化）才复位为 1.0x 全景；同一范围的后台刷新（Windows `dashboard-updated`、mac 快照重算）保留当前缩放（C163 Windows 每次刷新都复位）；
-  - **拖拽态**：Windows 拖拽状态挂在模块级（平移会重绘卡片，闭包状态随旧 plot 丢失，C163 一次拖拽只能移一格），`mouseup` 在模块加载时注册一次，并以 `buttons === 0` 兜底结束窗口外松开的拖拽（C163 每次重绘注册 `{ once: true }`，第二次点击后拖拽卡死、悬停探针失效）；拖拽期间抑制竖线探针与图内悬浮卡，松手后恢复；
-  - **双端对拍**：刻度与视口计算以 `tests/fixtures/timeline-axis-parity/cases.json` 共享用例对拍（mac PanelViewModelHarness / Windows frontend.test.mjs），任一端改动先改 fixture。
+  - **视口模型**：只存倍率 `zoom`（1.0x–4.0x）与起点下标，计算集中在 `AnalyticsTimelineViewport`：可见点数 `min(N, max(4, round(N / zoom)))`，起点钳制在 `[0, N − 可见点数]`；按钮（±0.5x）、滚轮与捏合均**以视口中心为锚点**缩放；缩放条采用定宽 `[- 1.0x +]`（放大态高亮倍率并支持点击直接复位全景，无额外按钮插入宽度抖动），`minimapIndicator` 以 `overlay` 叠放于绘区底边不改变卡片高度；
+  - **手势**：触控板双指捏合（`MagnifyGesture`，倍率相对手势起点计算，C163 叠乘到每帧已更新倍率导致轻捏即到 4x）或 ⌘ + 滚轮（每格 ×1.2）。**普通纵向滚轮不拦截**，设置页照常滚动（C163 悬停在图表上时吞掉全部纵向滚动）。放大后可鼠标拖拽平移（位移相对按下时的视口，按实测点宽换算）或水平滑动平移（累计位移按点宽换算）；双击或点击高亮倍率复位；
+  - **复位时机**：换时间范围（时序标签序列变化）才复位为 1.0x 全景；同一范围的后台刷新（快照重算）保留当前缩放；
+  - **拖拽态**：拖拽期间抑制竖线探针与图内悬浮卡，松手后恢复；
+  - **共享用例**：刻度与视口计算由 `tests/fixtures/timeline-axis-parity/cases.json` 锁定（PanelViewModelHarness），改动先改 fixture。
 - y 轴刻度在左（费用 `$x.xx`，token `x.xM` / `xK` / `xB`）；
 - **图内悬浮用量卡与模型去重配色（C290，macOS）**：采用 `.chartOverlay` + `.onContinuousHover` 驱动选点（离开绘区与拖拽平移时立刻清空防粘滞），在绘区绘制虚线 `RuleMark` 与各活跃曲线交点高亮圆点，并以紧凑清单悬浮卡（`.allowsHitTesting(false)`，逻辑收口于 `BruceAppCore.TimelineHoverPresentation`）展示当日明细——按当日实际用量降序过滤 0 值、左右智能避让翻转并钳制于绘区内部（不挡 Y 轴与底部峰值胶囊）、峰值日附 `🔥 峰值`、模型模式 Top 5 之外差额补灰字「其他模型」核平占比、Token 构成附缓存命中率、费用模式展示总用量/每 1M 均价/较均值增减（严守零估算）；呈现层对 `模型` 维度同色系曲线自动去重并对浅色模式纯白（如 Grok）做高对比深色替换；
 - （C070 校正：此前文档所列 7 日均线 mac 端从未实现，已删除。）
 
 #### 3. 徽章与图例规格（2026-12-23 修订 / 2026-12-24 仅 macOS，T47 已实施；C290 移除时序图例条）
-- **macOS** Agent 用量页属于设置中心配置页，页内 Agent / 模型品牌徽章统一按 [04-设置中心与价格校准交互.md](04-设置中心与价格校准交互.md) §5.1 规则 11 的「配置页统一规格」执行：**18×18pt、无系列色外圈、无基底描边**，只保留图标本体（位图或品牌底色 + 图形 / 字标）。Windows 端按用户 2026-12-24 决定「不做win端」，不调整本页徽章。
+- Agent 用量页属于设置中心配置页，页内 Agent / 模型品牌徽章统一按 [04-设置中心与价格校准交互.md](04-设置中心与价格校准交互.md) §5.1 规则 11 的「配置页统一规格」执行：**18×18pt、无系列色外圈、无基底描边**，只保留图标本体（位图或品牌底色 + 图形 / 字标）。
 - 尺寸收敛：Agent 表现主列表行首与详情板模型行品牌徽章均为 18pt（C309 起移除 chip 下钻壳与手风琴展开）、归并模型行 18pt；时序趋势卡片自 C290 起全维度移除图例条，改由图内悬浮用量卡色点直接映射各曲线，彻底消除多行折行导致的高度跳动。
-- 2026-12-24 由 T47 在 macOS 实施并完成验收（completed）；Windows 端不做。
+- 2026-12-24 由 T47 实施并完成验收（completed）。
 
 ### 4.4 模型用量排行双栏融合与探针折叠摘要（L1 + S3 · T55 / C290，macOS）
 
@@ -216,14 +216,14 @@ C070 前工作台多处数值为估算 (今日逐小时固定按 42/18/40 拆输
 - **L1 黄金双栏融合（`AgentUsageWorkbenchView` + `CanonicalModelAnalyticsCard` + `TimelineChartCard`）**：
   - 4 格核心 KPI 下方改为首屏等高双栏主区（左 ~57% `TimelineChartCard` 决定行高，右 ~43% 升级版 `CanonicalModelAnalyticsCard`「模型用量排行」严格锁定同高并采用内部垂直滚动，避免「展开全部」或展开多渠道撑破双栏结构），无需滚动外页即可同屏对照趋势与模型排行；列表滚动区永久压制原生粗滚动条（`scrollerStyle = .overlay` + `hasVerticalScroller = false` 零占位），并在右侧留白槽以 `3.5pt` 极细悬浮胶囊滑块仅在悬停卡片且可滚动时淡入（支持拖拽），显隐全程零布局抖动伸缩；
   - `TimelineChartCard` 在双栏窄宽下全面做零抖动适配（C290）：头部收敛为单行 `24pt` 齐平顶栏（标题 + 定宽缩放条 `[- 1.0x +]` + 紧凑 4 维度分段器，在 980pt 最小窗宽下零换行零截断）；移除折线/面积开关（固定 `.monotone` 面积图）、全维度图例条与底部条，将释放空间回补给恒高 `276pt` 绘区（空态同锁 `276pt`、`minimapIndicator` 以 overlay 叠放），全维度/缩放/空态切换 0pt 高度变化；绘区右上角叠放均值微标并配合图内紧凑悬浮用量卡提供完整无截断明细；
-  - 「模型用量排行」卡移除「合并 / 原始」切换，将 `WorkbenchModelRankingPeriod` 三档独立周期（`本月` / `近 3 月` / `近 6 月`，不含「同步上方」）上移至单行 `24pt` 顶栏右侧与左侧卡片齐平，在不改动 `AnalyticsTimeRange.allCases`（守护 `PanelParityHarness` 与 Windows 双端对拍）的前提下，通过 `WorkbenchAnalytics.modelRanking(artifact:period:)` 完整承接原 Token 卡的月度/多月排行能力（真实读取 `monthModels`，旧 artifact 缺明细时按 `modelMonths` 退化展示纯 Token 排行且不估算费用）；
+  - 「模型用量排行」卡移除「合并 / 原始」切换，将 `WorkbenchModelRankingPeriod` 三档独立周期（`本月` / `近 3 月` / `近 6 月`，不含「同步上方」）上移至单行 `24pt` 顶栏右侧与左侧卡片齐平，在不改动 `AnalyticsTimeRange.allCases`（守护 `PanelParityHarness` 对拍基线）的前提下，通过 `WorkbenchAnalytics.modelRanking(artifact:period:)` 完整承接原 Token 卡的月度/多月排行能力（真实读取 `monthModels`，旧 artifact 缺明细时按 `modelMonths` 退化展示纯 Token 排行且不估算费用）；
   - 去除冗余次要徽章与描述（如卡头「N 款」胶囊与「渠道」字样），排行行以「名次徽章（#1/#2/#3 主题色阶）+ 18pt 品牌徽章 + 模型名 + 极简多渠道计数指示 + 份额色条 + Token/占比/费用」自解释，始终展示归并视图并保留点击多渠道行「`N ▾`」在固定高度滚动区内直接展开/收起原始来源树。
 - **S3 折叠摘要条（`SessionProbeCompactFooter`）**：
   - 取代原 12 行纵向 `FluentRow` 探针列表（~560pt → 收起态 ~44pt / 展开态 ~165pt）；
   - 常态收起为极简单行摘要栏：状态灯 + `会话来源` + 至多 6 个就绪来源的 18pt 叠层品牌图标 + 紧凑比例 `N/M` + `详情 ▾` 与 `重新检查` 按钮（不堆砌冗余次要描述）；
   - 任一探针为未授权、Rust Collector 不可用或存在可见告警时，自动高亮琥珀提示并自动展开，不掩盖异常；
   - 展开后在分隔线下方以 **3 列紧凑微格矩阵**展示全部会话源（保留未安装置灰项，含 18pt 品牌图标、来源名与状态点/状态词），并附告警条。
-- **平台范围**：仅 macOS（由 `T55` 交付）；Windows 端继续保留原有单列布局与双端对拍契约（差异登记 `docs/devel/todo/future.md` `TD-018`）。
+- **交付**：`T55`。
 
 ---
 
@@ -234,4 +234,4 @@ C070 前工作台多处数值为估算 (今日逐小时固定按 42/18/40 拆输
 3. **定价自动继承**：带有前缀的 `cline-pass/deepseek-v4.1-flash` 由采集端自动命中 `deepseek-v4.1-flash` 的价格，无需手动补充单价；前缀匹配多候选时取最长键, 结果确定；
 4. **UI 性能与流畅度**：切换时间维度（今日/7天/30天/历史）与切换归并模式时，视图响应延迟 $\le 16\text{ms}$，Swift Charts 缩放平滑无撕裂；
 5. **零估算**（C070）：工作台任何数值都可追溯到 artifact 字段或采集端计价结果, 不存在固定比例拆分、平均单价兜底或常数乘数; 数据缺失显示「—」；
-6. **双端对拍**（C070）：同一 fixture 下 mac 与 Windows 各范围的 KPI、模型归并、时序点与 Agent 矩阵逐字段一致。
+6. **对拍基线**（C070）：同一 fixture 下各范围的 KPI、模型归并、时序点与 Agent 矩阵与入库基线逐字段一致。

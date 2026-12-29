@@ -1,9 +1,9 @@
 # Agent 请求日志设计方案
 
 <!-- @topic: RequestLog -->
-> **created**: 2026-11-19 ｜ **last-change**: 2026-12-24 ｜ **status**: baseline
-> **文档ID**: DESIGN-REQUESTLOG ｜ **状态**: 现行基线（2026-11-19 维护者确认开工；2026-12-22 补充多源计时/速度与页面刷新设计已由 T43 实现，待人工验收；2026-12-23 页面交互修订已确认并先落文档，待建卡实施；2026-12-24 明确仅 macOS、不做 Windows 端）
-> **最后更新**: 2026-12-24 ｜ **所属总体**: [00-系统总体设计.md](00-系统总体设计.md) ｜ **对应 Topic**: `RequestLog`
+> **created**: 2026-11-19 ｜ **last-change**: 2026-12-29 ｜ **status**: baseline
+> **文档ID**: DESIGN-REQUESTLOG ｜ **状态**: 现行基线（2026-11-19 维护者确认开工；2026-12-22 补充多源计时/速度与页面刷新由 T43 实现，2026-12-23 页面交互修订由 T47 实现，均已验收）
+> **最后更新**: 2026-12-29 ｜ **所属总体**: [00-系统总体设计.md](00-系统总体设计.md) ｜ **对应 Topic**: `RequestLog`
 > 📌 **关联设计**: [01-数据采集与多模型计费引擎.md](01-数据采集与多模型计费引擎.md)（观测、去重键与增量缓存）｜ [06-Agent用量分析与Token统计工作台.md](06-Agent用量分析与Token统计工作台.md)（工作台承载）｜ [15-Antigravity接入.md](15-Antigravity接入.md)（本机来源与 Token 口径）
 
 ---
@@ -16,9 +16,9 @@ Bruce 现有用量链路只产出**聚合桶**（日 / 月 / 周 / 模型 / 小�
 
 **当前状态**：2026-11-19 维护者确认前端骨架并下达「开工」，本文转为现行基线；实现由 T34–T38 承接，代码交付与验收证据以任务卡为准。
 
-**2026-12-22 设计补充**：维护者确认将请求计时与速度展示扩展至请求日志四源（Claude Code、Codex、Antigravity、ZCode），并在现有请求日志页内完善刷新行为。约束为**不新增页面/设置项/Bridge 命令/Collector 模块等入口、仅 mac 版本实施、不采用最小改动式快速开发**；Windows 端对齐项登记至 `docs/devel/todo/future.md`。本轮只落设计文档、不拆卡、不改代码；设计内容见 §4.2.11，实施状态以 §4.3 为准。
+**2026-12-22 设计补充**：维护者确认将请求计时与速度展示扩展至请求日志四源（Claude Code、Codex、Antigravity、ZCode），并在现有请求日志页内完善刷新行为。约束为**不新增页面/设置项/Bridge 命令/Collector 模块等入口、不采用最小改动式快速开发**，由 T43 实施并验收；设计内容见 §4.2.11，实施状态以 §4.3 为准。
 
-**2026-12-23 页面交互修订**：维护者确认请求日志页去重与 Agent 筛选行内化：摘要条「请求数」作为唯一总数口径，删除页脚 / 页签重复计数；页脚移除每页条数选择器、固定 50 条/页并居中分页；Agent 筛选由多选复选弹层改为「全部 + 当前时间范围内使用过的受支持 Agent 图标」行内单选胶囊（点图标只看该 Agent，重复点击不取消；范围切换后选中 Agent 不存在则回落「全部」）；macOS 配置页品牌徽章统一 18px 并去掉系列色外圈与基底描边（作用于 macOS 所有配置页面；Windows 端按 2026-12-24 决定「不做win端」，见 design/04 §5.1 规则 11）。2026-12-24 由 T47 在 macOS 实施并完成验收（completed）；Windows 端不做；细则见 §4.2.12。
+**2026-12-23 页面交互修订**：维护者确认请求日志页去重与 Agent 筛选行内化：摘要条「请求数」作为唯一总数口径，删除页脚 / 页签重复计数；页脚移除每页条数选择器、固定 50 条/页并居中分页；Agent 筛选由多选复选弹层改为「全部 + 当前时间范围内使用过的受支持 Agent 图标」行内单选胶囊（点图标只看该 Agent，重复点击不取消；范围切换后选中 Agent 不存在则回落「全部」）；macOS 配置页品牌徽章统一 18px 并去掉系列色外圈与基底描边（作用于所有配置页面，见 design/04 §5.1 规则 11）。2026-12-24 由 T47 实施并完成验收（completed）；细则见 §4.2.12。
 
 ---
 
@@ -66,7 +66,7 @@ Bruce 现有用量链路只产出**聚合桶**（日 / 月 / 周 / 模型 / 小�
 3. **不一次性覆盖全部 Agent**：首批四源（Claude Code、Codex、Antigravity，C248 补入 ZCode）；其余 SQLite 源与无稳定 ID 的源放二期。范围以 `collector-domain::REQUEST_LOG_AGENT_IDS` 为唯一门槛（C249），见 §4.2.2。
 4. **不做请求内容检索**：没有全文搜索、没有 prompt 回放、没有对话预览。
 5. **不替代额度查询**：请求日志不参与订阅额度、预警或出口校验。
-6. **Windows 端本阶段不改代码**：collector 与查询协议保持跨平台兼容；本次计时、速度与页面刷新设计仅在 macOS 落地，Windows 前端代码不动。但共享 collector 新增计时后，Windows 现有速度公式会直接消费并展示这些来源的速度（缺少上限与来源文案），该连带影响已如实记录在 §4.2.11.6 并登记 `docs/devel/todo/future.md`（TD-014），待后续评审立项补齐。
+6. **保持平台中立**：collector 与查询协议不依赖 macOS 框架，供以后的客户端复用（design/05 §3）；计时、速度与页面刷新在 macOS 应用层实现。
 
 ### 3.4 功能需求
 
@@ -228,7 +228,7 @@ CREATE INDEX idx_request_log_status_time ON request_log(status_code, occurred_at
 
 首版只承诺四源（Claude Code / Codex / Antigravity / ZCode）。其余来源在 UI 显示「该 Agent 暂无逐请求明细」，不伪造空行。计时重建算法、统一校验与缓存合并规则见 §4.2.11。
 
-**范围门槛（C249）**：`collector-domain::REQUEST_LOG_AGENT_IDS` 是请求行落库与 Bridge 查询 `agentIds` 的唯一门槛。CodeBuddy / DSH 与 Claude 共用 `DedupedAggregator`，扫描时也会产出请求行，但落库前按该常量过滤；查询传入范围外 Agent 视为协议错误。Mac `RequestLogAgentFilter.supportedAgentIDs` 与之由 `tests/fixtures/bridge/request-log-agents.json` 双端锁定，二期扩源时三处同改。三源请求键统一为 SHA-256(`{namespace}:{id}`) 前 128 位（`codex-request` / `zcode-request` / `antigravity-request`），键已落库，字节布局由金值测试锁定。
+**范围门槛（C249）**：`collector-domain::REQUEST_LOG_AGENT_IDS` 是请求行落库与 Bridge 查询 `agentIds` 的唯一门槛。CodeBuddy / DSH 与 Claude 共用 `DedupedAggregator`，扫描时也会产出请求行，但落库前按该常量过滤；查询传入范围外 Agent 视为协议错误。macOS `RequestLogAgentFilter.supportedAgentIDs` 与之由 `tests/fixtures/bridge/request-log-agents.json` 锁定，二期扩源时三处同改。三源请求键统一为 SHA-256(`{namespace}:{id}`) 前 128 位（`codex-request` / `zcode-request` / `antigravity-request`），键已落库，字节布局由金值测试锁定。
 
 #### 4.2.3 采集与写入
 
@@ -392,7 +392,7 @@ Bridge 增加 `module = "request-log"`，与 `agent-usage` 并列；`context` �
 
 **design/17 增量（2026-12-22，T46 落地；2026-12-23 修订）**：表格卡片顶部新增「请求日志 / 供应商 / 模型」三页签（2026-12-23 修订后：请求日志不带总数，供应商 / 模型显示分组数；默认请求日志；切换页签只改 `activeTab`、不发起新查询）；供应商与模型为 7 列可排序汇总表，排序（空值恒置底）/内置供应商标签/未计价/命中率/汇总速度/首字来源与双中位数 tooltip 统一由 `BruceAppCore.RequestLogStatsPolicy` 提供，`RequestLogFormat` 下沉 `BruceAppCore`，视图拆为 `RequestLogView` / `RequestLogStatsTableView` / `RequestLogDetailSheet`。摘要条与汇总表在全未定价时统一显示「未计价」；供应商/模型页签按加载中 → 错误 → 旧采集器缺 `stats` → 空结果 → 正常表降级（不再有「未选 Agent」分支）；`refreshInPlace()` 对汇总页签不受明细 `page == 0` 限制、保留明细页码且不触发明细行高亮。完整口径见 [17-请求日志供应商与模型汇总.md](17-请求日志供应商与模型汇总.md) §4.2.6 与本文件 §4.2.12。
 
-首版范围：不做列设置与导出；Windows 前端与计时/刷新/汇总对齐项登记 `docs/devel/todo/future.md`（TD-014、TD-015），不在本阶段实施；状态列等二期错误状态出现后再显示。
+首版范围：不做列设置与导出；状态列等二期错误状态出现后再显示。
 
 **高保真 demo 先行**：已产出 `local/designs/request-log-demo/index.html`（`local/` 未跟踪，不进入仓库），支持 `?theme=dark`、`?state=empty|loading|error`、`?sheet=1`、`?agent=antigravity`、`?menu=agent` 直接预览各状态；Agent 列已按 `AgentBrandBadge` 口径接入 Claude / Codex / Antigravity / ZCode / OpenCode 图标。页面已由 T35–T38 实施；C248 按实机验收补齐速度列、筛选图标、自动刷新、ZCode 请求行与默认勾选。
 
@@ -416,7 +416,7 @@ Bridge 增加 `module = "request-log"`，与 `agent-usage` 并列；`context` �
 
 #### 4.2.11 多源计时、速度与 mac 刷新架构（2026-12-22 补充设计）
 
-**状态**：设计已确认并由 T43 在 macOS 与共享采集层实现，待人工验收与收口；实施范围仅 macOS 请求日志，不新增外部入口，Windows 代码不在本轮修改；Windows 对齐见 §4.2.11.6 与 `docs/devel/todo/future.md`（TD-014）。
+**状态**：已由 T43 在 macOS 与共享采集层实现并验收，不新增外部入口。
 
 ##### 4.2.11.1 一等领域模型与不变量
 
@@ -518,7 +518,7 @@ struct RequestTiming {
   - 适用条件：2xx（当前会话行均为 200）、`output ≥ 200`、`latency ≥ 1000ms`、`output × 1000 ≤ 10000 × latency`（上限过滤整段突发或异常计时）；
   - 计算：`speed = output ÷ (latency_ms / 1000)`，含首字等待；结果有效则前缀 `≈`，否则显示「—」；无需代理精确口径（`output ÷ (latency − 首字)`），因为 Bruce 没有代理数据源；
   - 原生计时与估算计时在速度公式上一视同仁（都是会话行总耗时口径）；`timing_source` 只决定来源文案与合并优先级。
-- **跨端口径锁定**：速度阈值与边界用例作为共享契约夹具（如 `tests/fixtures/bridge/request-log-speed-policy.json`，含达标/未达标/上限/来源文案输入输出）由 mac Harness 消费；Windows 后续测试复用同一夹具。评估结论：速度属于展示策略，不塞入 `collector-policy` 运行时共享库（避免为 UI 规则引入跨端 FFI/构建耦合），用契约夹具 + 双端测试防漂移更清晰。
+- **跨端口径锁定**：速度阈值与边界用例作为共享契约夹具（如 `tests/fixtures/bridge/request-log-speed-policy.json`，含达标/未达标/上限/来源文案输入输出）由 `RequestLogHarness` 消费，以后的客户端复用同一夹具。评估结论：速度属于展示策略，不塞入 `collector-policy` 运行时共享库（避免为 UI 规则引入跨端 FFI/构建耦合），用契约夹具防漂移更清晰。
 - 详情 Sheet 按 `timingSource` 显示来源：`native` →「原生计时」，`estimated` →「按会话日志时间戳估算」，`NULL` →「未记录」；v1 历史行即使有耗时也显示「未记录」直到重放补齐，不误标原生。
 
 ##### 4.2.11.5 mac 页面刷新架构
@@ -555,13 +555,11 @@ struct RequestTiming {
 
 ##### 4.2.11.6 范围与跨端连带影响
 
-- 本设计实施仅覆盖 macOS App（请求日志页、速度策略、刷新协调器）及共享 Rust collector/Bridge 的计时契约；不新增外部入口、不新增 Collector 模块、不修改 Windows 前端代码，也不在 Windows 实施刷新对齐。
-- **不得声称 Windows「保持现状」而忽略共享收集器影响**：Windows 链接同一套 Rust collector，现有 `apps/win/src/settings-requestlog.js` 已直接消费 `latencyMs` / `output` 计算并展示速度，但缺少 10,000 tok/s 上限过滤和 `timingSource` 文案。共享 collector 产出 Claude/Codex/ZCode 计时后，Windows 会立即开始显示这些来源的速度（遇异常突发短耗时可能直接显示荒诞数值），只是其页面刷新与来源标签仍未对齐。
-- 该连带影响与前置风险已登记 `docs/devel/todo/future.md`（TD-014）：后续 Windows 对齐必须补齐速度上限与 `timingSource` 文案（复用 §4.2.11.4 共享契约夹具）、刷新语义与本设计一致；mac 实施验收时须验证共享契约与 v1/v2 请求库兼容，不能破坏 Windows 现有可读性。是否把速度策略下沉为 `collector-policy` 共享运行时：本轮评估为不必要（展示策略，契约夹具 + 双端测试足够），后续如需运行时统一再评审。
+- 本设计实施仅覆盖 macOS App（请求日志页、速度策略、刷新协调器）及共享 Rust collector/Bridge 的计时契约；不新增外部入口，不新增 Collector 模块。
 
 #### 4.2.12 请求日志页交互修订（2026-12-23 已确认，2026-12-24 由 T47 实施）
 
-**状态**：维护者已确认设计；2026-12-24 由 T47 在 macOS 实施并完成验收（completed）；Windows 端不做。
+**状态**：维护者已确认设计；2026-12-24 由 T47 实施并完成验收（completed）。
 
 1. **计数去重（单一口径）**：
    - 摘要条「请求数」是整页唯一的总数口径；
@@ -584,8 +582,8 @@ struct RequestTiming {
      - 所选范围使用集合为空时仅显示「全部」，按现有空结果空态渲染；
    - 刷新联动：后台观测 / 用量快照变化导致当前范围使用集合变化时，若当前选中 Agent 从集合中消失，按上条回落「全部」并重查；若仍存在或当前为「全部」，保留当前选择与页码，不打断用户操作。
 4. **模型菜单**：`全部模型` 下拉只保留尾部单箭头（与 Agent 筛选控件方向一致），不改变菜单选项、筛选语义或查询参数。
-5. **配置页品牌徽章规格**：配置页 Agent / 模型品牌图标统一 18px、无系列色外圈、无基底描边，**仅作用于 macOS 设置中心全部配置页**；完整规则见 design/04 §5.1 规则 11。请求日志的 Agent 筛选胶囊、明细行、供应商 / 模型汇总行同步；若详情 Sheet 承载品牌徽章亦遵循同一规则。**Windows 端不做本轮调整（用户 2026-12-24「不做win端」）。**
-6. **保留不变与非目标**：时间范围分段、模型筛选、刷新按钮与刷新协调器、三页签与排序、摘要条其余指标、范围说明「本机会话日志 · 保留 30 天」、查询协议与 collector schema 均不改；交互修订实施范围仍为 macOS 请求日志页，Windows 请求日志功能与配置页图标本轮均不做（用户 2026-12-24「不做win端」），既有对齐缺口继续按 TD-014 / TD-015 跟踪。
+5. **配置页品牌徽章规格**：配置页 Agent / 模型品牌图标统一 18px、无系列色外圈、无基底描边，**作用于设置中心全部配置页**；完整规则见 design/04 §5.1 规则 11。请求日志的 Agent 筛选胶囊、明细行、供应商 / 模型汇总行同步；若详情 Sheet 承载品牌徽章亦遵循同一规则。
+6. **保留不变与非目标**：时间范围分段、模型筛选、刷新按钮与刷新协调器、三页签与排序、摘要条其余指标、范围说明「本机会话日志 · 保留 30 天」、查询协议与 collector schema 均不改。
 7. **验收要点（实施后）**：
    - 去重与布局：全页只有一个总请求数（摘要条）；请求日志页签无数字；供应商 / 模型页签无「共 N 个…」页脚；无每页条数选择器；分页组水平居中、固定每页 50 条；
    - 筛选：默认「全部」；点图标后明细 / 摘要 / 页签计数联动为仅该 Agent；重复点击当前图标仍保持选中；图标集合随 今日 / 近 7 天 / 近 30 天 变化；范围切换使当前 Agent 失效时回落「全部」；无「未选 Agent」空态；
@@ -594,13 +592,13 @@ struct RequestTiming {
 
 ### 4.3 验证与实现情况
 
-**实现状态**：基础能力已实现。T34–T38 交付独立库、四源请求行、Bridge 查询与 Mac 页面；C248 补齐 ZCode 请求行、速度列与默认筛选；C249 收紧查询调度、模型分面、写放大、来源范围、ZCode 归一化复用，并补齐截断说明、例行指标、空闲清理、价卡命中键与按当前价卡重算费用。**2026-12-22 补充设计（§4.2.11）已由 T43 在 macOS 与共享采集层实现**：`RequestTiming` / `TimingSource`、`epoch_millis_from_iso`、请求库 schema v2 事务迁移与来源感知合并、四源计时与缓存升级、mac 速度策略/来源文案与正交前台观测刷新均已落地；Windows 前端对齐仍登记 `docs/devel/todo/future.md`（TD-014）。**2026-12-23 页面交互修订（§4.2.12）已由 T47 于 2026-12-24 在 macOS 实施并完成验收（completed）；Windows 端不做，不改变以上已实现能力结论。**
+**实现状态**：基础能力已实现。T34–T38 交付独立库、四源请求行、Bridge 查询与 macOS 页面；C248 补齐 ZCode 请求行、速度列与默认筛选；C249 收紧查询调度、模型分面、写放大、来源范围、ZCode 归一化复用，并补齐截断说明、例行指标、空闲清理、价卡命中键与按当前价卡重算费用。**2026-12-22 补充设计（§4.2.11）已由 T43 在 macOS 与共享采集层实现**：`RequestTiming` / `TimingSource`、`epoch_millis_from_iso`、请求库 schema v2 事务迁移与来源感知合并、四源计时与缓存升级、mac 速度策略/来源文案与正交前台观测刷新均已落地。**2026-12-23 页面交互修订（§4.2.12）已由 T47 于 2026-12-24 实施并完成验收（completed）。**
 
 **残余说明（截至 2026-12-22）**：
 
 - 合并按列取 `max`，同一请求的修正值若有升有降，库内可能是两次观测的组合（设计 §4.2.4 已接受）；此时费用保留最近一次覆盖性重放计得的值；
 - ZCode 请求行以库签名为版本（C317），已读取原生计时列（`duration_ms` / `time_to_first_token_ms`，可选 `status` 与 REAL 容错）；
-- 四源计时与 mac 来源展示已实现；Windows 现有 `speedText` 仍无 10,000 tok/s 上限与 `timingSource` 来源文案，但共享 collector 新增计时会被其直接消费，该连带影响按 TD-014 跟踪；
+- 四源计时与 mac 来源展示已实现；
 - 截断说明是信息级诊断，请求日志页本身不展示「已截断」提示；需要时另卡评审。
 
 **计划测试**：
@@ -635,7 +633,7 @@ struct RequestTiming {
 2. 四源请求行可在 UI 查询，且聚合 KPI 不变；
 3. 删除请求库不影响 `usage-history-v1.sqlite`；
 4. 不出现会话正文、路径或凭据落库；计时缓存同样只含派生值、哈希锚点与去重 key；
-5. 共享 collector 契约夹具在双端产出一致；v1/v2 请求库可无痛读取/迁移；Windows 现有前端可读取新增字段不报错，其速度上限/来源文案/刷新缺口按 TD-014 记录真实影响；
+5. 共享 collector 契约夹具产出稳定；v1/v2 请求库可无痛读取/迁移；
 6. 四源速度按契约策略展示，原生与估算来源可区分，无计时显示「—」；
 7. mac 请求日志页在页面进入、可见聚焦/失焦与手动刷新时无需新增入口即可看到新请求行，隐藏/切离暂停；observe 不饿死 30 min 主排程、不引发告警/状态闪烁；
 8. 现有扩展与性能基线不回退：缓存命中、重放守卫、页内筛选分页与详情交互保持，且默认 Agent 自动更新不重置用户页码/Sheet。
@@ -662,11 +660,10 @@ struct RequestTiming {
 | Claude 增量计时使用适配器私有尾部上下文 | 通用 `JsonlObservation` 只携带 `Option<RequestTiming>`；不改共享观测/聚合器语义、不连带重建其他 JSONL 来源缓存 | 在共享 `CachedFilePayload`/`DedupedAggregator` 存 Claude 草稿状态；增量时按 256 KiB / 1 MiB 向后字节 seek | 若尾部上下文在真实日志上估算命中率显著不足（需实测），再评估补全策略 |
 | 时间精度分离且锁定旧请求键 | 新增毫秒 ISO 解析仅供计时推导；既有观测秒级时间戳与旧版 Codex 签名键保持不变 | 直接改观测 `timestamp_millis` 为真毫秒并沿用新值生成请求键 | 若未来允许迁移旧 Codex 请求键并接受重放/去重变化 |
 | 请求库合并采用来源感知 + COVERS 守卫 + 事务内迁移 | 已有非空计时不得被部分/更少 Token 重放覆写；首字不因空值擦除；迁移/并发幂等且强制重放 | 无 COVERS 仅按新值覆盖；在事务外读取版本后 ALTER；版本记录放在库外的旁路文件 | 若请求日志存储引擎或合并语义整体替换 |
-| 不新增入口、本轮仅 mac、Windows 落 future 且如实声明连带影响 | 只完善现有请求日志功能；Windows 代码不动但共享 collector 会让其现有前端自动消费新计时（无上限/来源文案），列入 TD-014 | 同期改 Windows 前端或宣称 Windows 行为完全不变 | Windows 请求日志体验需要对齐、或异常速度显示不可接受时优先立项补齐上限与来源文案 |
 | 本轮只落设计、不拆卡 | 用户明确要求本轮不建 C/T 卡、不改代码 | 立即拆卡实施 | 进入实施阶段时按 ad-flow 流程建卡 |
 | 请求日志 Agent 筛选改为范围感知的单选行内图标胶囊 | 只显示所选时间范围内使用过的受支持 Agent 图标；点图标只看该 Agent，重复点击不取消；「全部」默认且始终可用；范围切换失效回落「全部」；不新增后端协议 | 保留原多选复选弹层；固定显示受支持 4 个图标、不随日期范围变化；允许再次点击取消选中 | 若用户明确要求同时查看多个 Agent 的日志对比，或范围集合来源无法与用量快照稳定一致时再评审 |
 | 请求日志页脚固定 50 条/页、去除条数选择器并居中分页；摘要条为唯一总数口径 | 请求日志页签无「共 N 条」、无 pageSize 选择器；供应商/模型页签无「共 N 个…」页脚；分页组居中；查询协议 `pageSize` 1–200 保留兼容 | 保留 50/100/200 选择器或左对齐页脚；保留页脚/页签重复计数 | 若请求明细规模增长需要可调页大，或产品要求页脚恢复其他控件时再评审 |
-| 配置页品牌徽章统一 18px 无外圈/无基底描边，仅作用于 macOS 设置中心配置页 | macOS 设置中心所有配置页（Agent 用量、请求日志等）统一 18×18pt 无框真彩档；看板、首次引导与 Windows 端保持原尺寸样式（用户 2026-12-24「不做win端」） | 仅请求日志页去外圈；保留 12/13/16/20 多档尺寸；或把 18px 无框规则同步到看板/引导/Windows | 看板/引导/Windows 需要重新评审统一规格，或 18px 在配置页紧凑上下文中被证明破坏布局时再评审 |
+| 配置页品牌徽章统一 18px 无外圈/无基底描边 | 设置中心所有配置页（Agent 用量、请求日志等）统一 18×18pt 无框真彩档；看板与首次引导保持原尺寸样式 | 仅请求日志页去外圈；保留 12/13/16/20 多档尺寸；或把 18px 无框规则同步到看板/引导 | 看板/引导需要重新评审统一规格，或 18px 在配置页紧凑上下文中被证明破坏布局时再评审 |
 | 2026-12-23 交互修订先落设计文档、暂不建卡 | 用户确认方案后要求先落地相关文档；本轮只改设计文档，不改代码、不建卡 | 立即建卡并实施 | 用户下达建卡/实施指令时按 ad-flow 流程拆分与建卡 |
 
 ### 4.6 参考资料
@@ -692,7 +689,6 @@ struct RequestTiming {
    - `core/collector/crates/collector-application/src/lib.rs`：按来源版本决定全量或跳过（`request_log.rs`）；
    - `core/collector/crates/collector-local/src/sources/antigravity.rs`：原生计时未缓存、每轮按 `wanted_steps` 重开 native 库；
    - `core/collector/crates/collector-local/src/sources/jsonl_adapters.rs`、`jsonl_cache.rs`、`codex.rs`、`sqlite_adapters.rs`：JSONL/Codex/ZCode 解析与缓存；
-   - `apps/win/src/settings-requestlog.js`：Windows 现有速度展示直接消费 `latencyMs` 且无上限/来源文案。
 3. 本机只读抽查（2026-11-19，仅结构，不落内容）：Claude 会话含 `message.id`、`requestId`、`usage`、`timestamp`；Codex 含 `token_count`；Antigravity IDE transcript 含 `input_tokens` / `cache_read_tokens` / `output_tokens`。
 4. cc-switch 4.0.60（2026-12-21 只读对照，仅借鉴策略，不复制代码、不留在仓库/系统）：
    - `src-tauri/src/services/session_usage_agy.rs`、`session_usage_agy/native_models.rs`：Antigravity protobuf field 11/12 原生耗时/首字与回填；

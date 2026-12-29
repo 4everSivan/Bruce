@@ -1,9 +1,9 @@
 # 模型计费与 Coding Plan 月度账单设计方案
 
-> **created**: 2026-12-25 ｜ **last-change**: 2026-12-25 ｜ **status**: baseline
+> **created**: 2026-12-29 ｜ **last-change**: 2026-12-29 ｜ **status**: baseline
 
 <!-- @topic: MonthlyBilling -->
-> **文档ID**: DESIGN-MONTHLY-BILLING ｜ **状态**: 现行基线（2026-12-25 维护者确认高保真原型 `local/model-pricing-monthly-billing-demo.html` 与五项架构边界后批准定稿，拆解为 M29：T56–T59；仅实施共享核心层与 macOS 端，Windows 对齐登记 `TD-019`）
+> **文档ID**: DESIGN-MONTHLY-BILLING ｜ **状态**: 现行基线（2026-12-25 维护者确认高保真原型 `local/model-pricing-monthly-billing-demo.html` 与五项架构边界后批准定稿，拆解为 M29：T56–T59，均已实现并验收）
 > **所属总体**: [00-系统总体设计.md](00-系统总体设计.md) ｜ **对应 Topic**: `MonthlyBilling`
 > 📌 **关联设计**: [01-数据采集与多模型计费引擎.md](01-数据采集与多模型计费引擎.md)（Token 桶、分时/长上下文 `rate_splits` 与 `usage-history-v1.sqlite`）｜ [02-订阅额度与凭据安全存储.md](02-订阅额度与凭据安全存储.md)（`SubscriptionProviderID` 与多账号额度查询）｜ [04-设置中心与价格校准交互.md](04-设置中心与价格校准交互.md)（Fluent 设置窗口、侧栏比例锁定 C152、18pt 无框图标与文案消噪 C281；原手动校准条目退役迁移至本文）｜ [08-跨端共享策略核心.md](08-跨端共享策略核心.md)（`collector-policy` 纯策略与契约夹具纪律）｜ [09-模型价格表远端同步.md](09-模型价格表远端同步.md)（`config/pricing-catalog.json` GitHub Raw 热同步与防倒退机制）
 
@@ -29,7 +29,6 @@
 - 所属总体：[系统总体设计](00-系统总体设计.md)
 - 对应主题：`MonthlyBilling`
 - 执行记录：[任务总账](../task/index.json)（M29：T56–T59）、[变更总账 (MonthlyBilling)](../change/index.json#MonthlyBilling)
-- 跨端待办：[future.md](../todo/future.md)（TD-019：Windows 端对齐待评审）
 - 定稿原型：`local/model-pricing-monthly-billing-demo.html`（本地高保真交互规格基准，仅作设计参考不入库）
 
 ---
@@ -41,7 +40,7 @@
 | 编号 | 目标 |
 |---|---|
 | G1 | **单一事实源与高可拓展性**：引入声明式 `config/coding-plans.json`（与 `config/pricing-catalog.json`、`docs/assets/provider-icons/` 正交协同），新增供应商（无论纯套餐、按量余额或全接入额度）无需改写 UI 业务分支，模型单价、月度归因、档位自动识别与品牌视觉自动匹配 |
-| G2 | **向前兼容零破坏**：保持 `config/pricing-catalog.json` (`schemaVersion: 1`) 与 `CatalogModel`（`deny_unknown_fields`）字段结构不变，确保已发布的 v0.20.0 与 Windows 客户端远端同步零报错 |
+| G2 | **向前兼容零破坏**：保持 `config/pricing-catalog.json` (`schemaVersion: 1`) 与 `CatalogModel`（`deny_unknown_fields`）字段结构不变，确保已安装的旧版客户端远端同步零报错 |
 | G3 | **真实财务台账与历史不可变**：新建独立 `billing-ledger-v1.sqlite`（复用 `collector-sqlite` C286），通用支持所有 `kind == "balance"` 服务的余额差分与充值识别、手动补录充值、以及不可变历史月份套餐快照，与可重建的会话缓存彻底隔离 |
 | G4 | **统一月度使用分析**：通过 `collector-bridge` 新增 `module = "billing"` 单次聚合近 6 个月真实支出、服务占比、等价 API 价值、净省金额、综合回本、百万 Token 实付、缓存省费与日均花费，不区分「订阅 vs DeepSeek」、不做预算与优化建议、绝不伪造历史数据 |
 | G5 | **退役手动模型改价**：macOS 端移除手动调价 UI、校准弹窗、`onboarding-v1.json` 预览与 `context.pricingOverrides` 注入，统一以 GitHub 同步价格表（兜底编译期内置基线）作为唯一单价依据，同时对旧配置键静默兼容 |
@@ -52,7 +51,6 @@
 1. **不接入外部实时汇率或银行账单 API**：汇率作为 `config/coding-plans.json` 顶层参考配置随 GitHub 同步，遵循 Local-First，不引入第三方外汇网络依赖。
 2. **严禁爬取厂商官网（尤其 Claude 官方域）**：任何价格更新均由维护者核验后提交至仓库 `config/`；Claude 套餐定价**严格禁止**访问、抓取或引用 `anthropic.com` / `claude.ai` / `claude.com`，仅采自第三方公开比价渠道。
 3. **不做月预算追踪、超支预警与「优化建议」模块**：已由用户明确否决，不在设置页或仪表盘引入预算设置或套餐推荐建议。
-4. **不改造 Windows 端 UI**：本批次仅交付共享核心层（`config/`、`docs/assets/provider-icons/`、`core/collector/`）与 macOS 端（`apps/macos/`），Windows 端保持编译与协议兼容，UI 对齐登记 `TD-019`。
 5. **不改造 `usage-history-v1.sqlite` 或 `request-log-v1.sqlite` 表结构**：复读 `usage-history` 既有 `agent_month_model` 与 `agent_day`，避免引入跨库迁移耦合。
 
 ### 3.3 非功能约束
@@ -70,7 +68,7 @@
   - `~/Library/Application Support/Bruce/config/onboarding-v1.json` 中的 `billingPreferences`
 - **台账存储路径**：
   - macOS：`~/Library/Application Support/Bruce/billing-ledger-v1.sqlite`
-  - Windows（共享核心路径约定，待 TD-019 启用）：`%LOCALAPPDATA%\Bruce\billing-ledger-v1.sqlite`
+  - Windows（保留的路径接口，见 design/05 §3）：`%LOCALAPPDATA%\Bruce\billing-ledger-v1.sqlite`
 - **失败条件（Fail-Closed）**：
   - 远端 `coding-plans.json` 校验失败或版本早于编译期内置基线（`updatedAt < builtin.updatedAt`）时，拒绝覆写本地副本并保留当前生效目录；
   - `billing-ledger-v1.sqlite` 遇未知更高 `user_version` 时返回结构化错误，不删除或覆写未知版本数据库；
@@ -365,7 +363,7 @@ sequenceDiagram
   - `BuiltinModelPricingCatalog.resolveAll()` 默认无覆盖直出基准价卡（`EffectiveModelPricing.isCustom` 恒为 `false` 或使用纯只读 `BuiltinModelPricing`）。
 - **R5.2 · 历史配置与共享协议兼容**
   - `OnboardingConfiguration` 反序列化时宽容忽略既有 `onboarding-v1.json` 中的 `pricingOverrides` 字段（避免升级后配置解析失败），写盘时不再输出该键；
-  - `core/collector`（`collector-bridge` 白名单、`collector-domain::PricingTable`）暂保留 `pricingOverrides` 字段解析以维持未改造的 Windows 端与历史协议测试兼容，待 Windows 对齐（`TD-019`）时一并评估退役。
+  - `core/collector`（`collector-bridge` 白名单、`collector-domain::PricingTable`）暂保留 `pricingOverrides` 字段解析以保持协议兼容，Windows 版重建时一并评估退役。
 
 ---
 
@@ -448,7 +446,6 @@ sequenceDiagram
 
 #### R9 跨端边界与验证门禁
 
-1. **平台边界**：本设计在 M29 仅落地共享核心层与 macOS 端；Windows 端保持 `pricing-catalog.json`、`collector-bridge` 与 `apps/win` 构建零破坏，Windows 前端三页签与计费台账对齐项记入 `docs/devel/todo/future.md`（`TD-019`）。
 2. **门禁与回归**：
    - `zsh scripts/verify-local.sh` 必须 Exit 0，并新增 `node scripts/gen-coding-plans.mjs --check` 与 `tests/unit/u_coding_plans_contract.test.mjs`（校验 Claude 官方域名禁止、全部供应商字段完整性与图标/色板覆盖）；
    - 新增 macOS XCTest 套件 `MonthlyBillingHarness`（覆盖双表同步、防倒退、归因匹配、余额差分、多账号汇总、方案 1 取消/撤销与旧 `pricingOverrides` 兼容）与 `collector-billing` Rust 单元/并发/迁移测试。
@@ -480,13 +477,12 @@ sequenceDiagram
 
 | 决策 | 约束 | 否决方案 | 重议条件 |
 |---|---|---|---|
-| 独立新增 `config/coding-plans.json` 而非向 `pricing-catalog.json` 的 `models[]` 加字段 | `CatalogModel` 带 `#[serde(deny_unknown_fields)]`，已发版 v0.20.0 与 Windows 端会自动拉取 `main/config/pricing-catalog.json` | 直接修改 `pricing-catalog.json` 结构或升级 `schemaVersion: 2` | 当旧版客户端全部淘汰且确需统一为单份 v2 价卡格式时 |
+| 独立新增 `config/coding-plans.json` 而非向 `pricing-catalog.json` 的 `models[]` 加字段 | `CatalogModel` 带 `#[serde(deny_unknown_fields)]`，已安装的旧版客户端会自动拉取 `main/config/pricing-catalog.json` | 直接修改 `pricing-catalog.json` 结构或升级 `schemaVersion: 2` | 当旧版客户端全部淘汰且确需统一为单份 v2 价卡格式时 |
 | 余额消耗与历史月套餐快照独立落盘 `billing-ledger-v1.sqlite` | `usage-history-v1.sqlite` 属可重建会话缓存，受时区重基与缓存清理影响；财务流水与历史套餐快照不可随缓存重建丢失 | 将余额表塞入 `usage-history-v1.sqlite` 或仅靠 `snapshots/agent-usage.json` 内存估算 | 若未来引入端到端加密本地财务备份导出需求，可在此库之上扩展 |
 | 月度账单统一平铺全部活跃服务，去掉「订阅 vs DeepSeek」分栏、月预算与优化建议 | 用户明确要求消噪，避免次要标签与无效建议干扰；所有活跃服务用品牌色占比条与明细行统一表达 | 独立 DeepSeek 余额卡、双栏拆分订阅与余额、月预算进度条、自动优化建议卡 | 当用户明确提出需要预算上限提醒或跨套餐推荐计算器时 |
 | Hero 占比条下方零常驻品牌文字，仅悬停色段浮现磨砂品牌胶囊 | 保持 Hero 卡极简视觉密度，通过悬停交互按需呈现品牌/金额/占比 | 进度条下方常驻横向折行品牌图例 | 若触控屏或纯键盘用户需要无悬停的常驻图例模式时 |
 | Coding Plan 取消计费采用「方案 1：再点已选档位 + 悬停行末 `×` + Toast 撤销」，并解耦「订阅服务」 | 静止态零常驻控件，同时支持一键取消且不关闭额度监控；误点可 4 秒撤销 | 每行常驻 macOS Toggle 开关 / 勾选框 / 必须跳回「订阅服务」关闭 | 若用户反馈悬停发现成本过高、要求显性常驻开关时 |
 | Coding Plan 保持「1 厂商 1 行」，底层支持多账号余额汇总与订阅份数/实付总额 | 兼顾多账号真实场景（T18/T49）与列表高可读性 | 多账号展开为多行，或完全忽略多账号仅按单份计价 | 若用户需要按单个子账号分别核算独立 ROI 与分账报表时 |
-| 仅实施共享核心层与 macOS 端，Windows 端暂不动 UI（登记 `TD-019`） | 沿用 2026-12-24 维护者「不做 win 端」与 `TD-014`~`TD-018` 一致口径，同时保证共享协议兼容不破 Windows 构建 | 本批次同步重写 Windows `settings-pricing.js` | 维护者统一启动 Windows 端补齐里程碑（合议 `TD-014`~`TD-019`）时 |
 
 ---
 
@@ -497,4 +493,4 @@ sequenceDiagram
 - 品牌注册表与图标管线：`config/brand-registry.json`、`docs/assets/provider-icons/SOURCES.json`、`scripts/gen-brand-registry.mjs`、`scripts/gen-provider-glyphs.mjs`
 - 历史用量台账与 SQLite 原语：`core/collector/crates/collector-history/src/{schema,query}.rs`、`core/collector/crates/collector-sqlite/src/lib.rs`
 - 额度与余额解析：`core/collector/crates/collector-provider/src/quota_parsers.rs`、`apps/macos/Sources/BruceOnboardingCore/ProviderRegistry.swift`
-- 现行 macOS 价格同步与设置页：`apps/macos/Sources/BruceAppCore/PricingCatalogSyncService.swift`、`apps/macos/Sources/BruceApp/Settings/ModelPricingSettingsView.swift`
+- 现行 macOS 价格同步与设置页：`apps/macos/Sources/BruceAppCore/PricingCatalogSyncService.swift`、`apps/macos/Sources/BruceApp/Settings/ModelPricing/ModelPricingSettingsView.swift`

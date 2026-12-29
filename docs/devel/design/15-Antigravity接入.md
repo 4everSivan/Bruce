@@ -1,9 +1,9 @@
 # Antigravity 本机用量接入设计方案
 
 <!-- @topic: AntigravityUsage -->
-> **created**: 2026-11-19 ｜ **last-change**: 2026-12-27 ｜ **status**: baseline
+> **created**: 2026-11-19 ｜ **last-change**: 2026-12-29 ｜ **status**: baseline
 > **文档ID**: DESIGN-ANTIGRAVITY ｜ **状态**: 现行基线（2026-11-19 P1/P2 开工；2026-12-26 P3 订阅额度定稿转入 M32；2026-12-27 C298 收口官方 CLI 边界，C299 恢复人工一键切号）
-> **最后更新**: 2026-12-27 ｜ **所属总体**: [00-系统总体设计.md](00-系统总体设计.md) ｜ **对应 Topic**: `AntigravityUsage`
+> **最后更新**: 2026-12-29 ｜ **所属总体**: [00-系统总体设计.md](00-系统总体设计.md) ｜ **对应 Topic**: `AntigravityUsage`
 > 📌 **关联设计**: [01-数据采集与多模型计费引擎.md](01-数据采集与多模型计费引擎.md)（`TokenUsage`）｜ [02-订阅额度与凭据安全存储.md](02-订阅额度与凭据安全存储.md)（`SubscriptionQuota` 规则 22）｜ [14-Agent请求日志.md](14-Agent请求日志.md)（`RequestLog`）
 
 ---
@@ -78,7 +78,7 @@ Bruce 在此批之前支持 10 个本机 Agent，没有 Antigravity。2026-11-19
 | R7 | 工程 | 可选从 `conversation_summaries.db.workspace_uris` 取 basename |
 | R8 | 状态 | 根存在但无 Token 时给可见说明，不报 `error` |
 | R9 | 请求日志 | 每个计入的响应产出一条 `RequestObservation` |
-| R10 | 双端 | macOS 与 Windows collector 共用解析；路径解析跨平台 |
+| R10 | 跨平台 | 解析与路径解析位于共享 collector，不依赖 macOS 框架 |
 
 ### 3.5 非功能约束
 
@@ -166,7 +166,7 @@ Bruce 在此批之前支持 10 个本机 Agent，没有 Antigravity。2026-11-19
 - `session-id` 必须非空且只含 `[A-Za-z0-9-]`；
 - transcript 必须真实存在且规范化后仍位于 `<root>/brain` 内；
 - 不扫描 `antigravity-backup`、`antigravity-ide`；
-- Windows 使用同一 `home/.gemini/...` 结构；路径解析集中在 `collector-application/src/paths.rs`。
+- 路径解析集中在 `collector-application/src/paths.rs`。
 
 #### 4.2.2 会话发现与跨根合并
 
@@ -287,7 +287,7 @@ Model Selection` from None to Gemini 3.6 Flash (High).
 | 解析故障 | `error` | 沿用 `LOCAL_SOURCE_SCHEMA_INCOMPATIBLE` |
 | 部分文件失败/重复会话 | `ok` | `LOCAL_SOURCE_NOTICE` 说明，不改变状态 |
 
-#### 4.2.9 注册与双端改动清单
+#### 4.2.9 注册与改动清单
 
 | 位置 | 改动 |
 |---|---|
@@ -297,11 +297,9 @@ Model Selection` from None to Gemini 3.6 Flash (High).
 | `core/collector/crates/collector-local/src/lib.rs` | 导出扫描函数；`source_derivation_version("antigravity") = 1` |
 | `core/collector/crates/collector-local/src/sources/antigravity.rs` | 新增解析器、缓存与测试 |
 | `apps/macos/Sources/BruceAppCore/PanelModels.swift` | 固定品牌色与 Nothing 档位 |
-| `apps/macos/Sources/BruceAppCore/AgentBrandPalette.swift`、`apps/win/src/agent-brand.js` | 新增 Antigravity 品牌图标（官方 App 图标，指示性识别）、tile/mark/monogram 与系列色环 |
+| `apps/macos/Sources/BruceAppCore/AgentBrandPalette.swift` | 新增 Antigravity 品牌图标（官方 App 图标，指示性识别）、tile/mark/monogram 与系列色环 |
 | `docs/assets/provider-icons/agent-icons/agent-antigravity.png`、`SOURCES.json` | 登记官方 App 图标来源、许可证与指示性使用边界 |
 | `apps/macos/Sources/BruceOnboardingCore/LocalDependencyScanner.swift` | 欢迎向导探测 Antigravity 会话根 |
-| `apps/win/viewmodel/src/color.rs` | Windows 颜色与档位 |
-| `apps/win/src-tauri/src/paths.rs` | Windows 路径探测 |
 | `docs/devel/design/01`、`06`、`10`、`README` | 10 → 11 个 Agent；补 `@topic: AntigravityUsage` 路由 |
 | `config/pricing-catalog.json` | Gemini 3.x / 4.x 价卡条目 |
 
@@ -362,7 +360,7 @@ Model Selection` from None to Gemini 3.6 Flash (High).
 2. 有 IDE 会话时 Token 与模型构成可见；
 3. CLI 旧版会话不产生假 0，说明可见；
 4. 冷/热扫描结果一致；
-5. macOS / Windows 对同一 fixture 产出相同 artifact；
+5. 同一 fixture 的 artifact 输出稳定；
 6. 不读取或写入任何凭据。
 
 ### 4.4 规则演进
