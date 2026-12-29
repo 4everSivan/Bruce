@@ -1,0 +1,128 @@
+{
+  "$schema": "adflow-change-card-v1",
+  "id": "C329",
+  "title": "macOS 设置页软件更新卡固定 64pt 状态槽与紧凑横幅，消除发现新版本时高度抖动",
+  "version": "0.22.0",
+  "created": "2026-12-29",
+  "type": "BugFix",
+  "status": "draft",
+  "branch": "fix/C329-update-compact-banner",
+  "is_hotfix": false,
+  "handoff": {},
+  "target": {
+    "module": "macOS 设置中心系统维护页（FluentSettingsChrome / SoftwareUpdateCard / PricingCatalogSyncCard）",
+    "design_doc": "docs/devel/design/04-设置中心与价格校准交互.md",
+    "design_topic": "PricingEngine",
+    "design_version": {
+      "commit": "4e1f461295ce828be936613f6a6e6fc29a748351",
+      "date": "2026-12-29"
+    }
+  },
+  "implements": [
+    "design/04 规则 15（维护页状态槽固定 64pt 修订）",
+    "design/07 R4（状态区紧凑布局与更新说明弹层修订）",
+    "design/09 R4（模型价格表失败态紧凑状态区修订）"
+  ],
+  "related": [
+    {
+      "id": "C307",
+      "reason": "引入 2×2 Bento 与 FluentCardSlot(minHeight 64) 状态槽；本卡修正其仍可被横幅撑高的问题"
+    },
+    {
+      "id": "C287",
+      "reason": "状态槽加载门槛与耗时提示基础；本卡保留既有 300ms/500ms 加载门槛不改动"
+    }
+  ],
+  "why": "系统维护页发现新版本时，软件更新卡的完整横幅把 64pt 状态槽撑到约 148pt，卡片与整页高度从 232pt 跳到约 316pt，右侧模型价格表卡被 Grid 同行拉高、下排数据/诊断整体下移，视觉抖动。用户选定方案 A（固定 64pt 状态槽）并要求按 V2 排版（版本与大小成组、更新说明移到按钮行右端、槽内边距 10→8pt）落地。",
+  "not_doing": [
+    "不改变软件更新检查/下载/校验/安装/跳过/恢复检查的状态机、更新清单契约、网络请求与持久化",
+    "不改变模型价格表同步与恢复内置业务逻辑、文案口径与 fixture",
+    "不改变系统维护页 2×2 Bento 网格结构、行高、底注与诊断导出进度行为",
+    "不改动 Windows 端设置页与官网",
+    "不引入新窗口/新路由承载更新说明（仅使用 popover）"
+  ],
+  "symptom": {
+    "description": "设置 → 系统维护页点击「检查更新」发现新版本后，软件更新卡出现完整横幅并长高，整页高度发生变化导致抖动；右侧模型价格表卡被同步拉高、底部状态被推到最下方留下大片空白，下排「数据 / 诊断」随之下移；点「展开」查看更新说明时卡片继续变高。",
+    "source": "用户 2026-12-29 提供截图反馈；本机 demo local/settings-update-height-demo.html 复现（旧方案 available 上排卡 232pt→316pt，下排位移 +84pt）"
+  },
+  "reproduce": {
+    "steps": [
+      "打开 1000×680 设置的「系统维护」页（软件更新与模型价格表位于同一 Grid 行）",
+      "点击软件更新卡「检查更新」，使更新服务进入 .available（发现新版本）态",
+      "观察软件更新卡与模型价格表卡高度以及下排数据/诊断位置变化"
+    ],
+    "actual": "软件更新卡由 232pt 撑高至约 316pt（+84pt）；模型价格表卡被同行拉伸到 316pt，状态行下移 84pt；下排卡片 Y 位移 +84pt；展开更新说明继续增高",
+    "expected": "所有更新状态（空闲/检查中/发现新版本/说明展开/下载中/待重启/失败/跳过/已是最新）下上排卡片恒为 232pt、两卡等高、下排零位移"
+  },
+  "root_cause": {
+    "cause": "FluentSettingsChrome.FluentCardSlot 只设置 minHeight: 64 而非固定高度；SoftwareUpdateCard 的 available 横幅（标题 + 2 行说明 + 操作按钮约 128pt）叠加槽内边距后约 148pt，撑高卡片；GridRow 等高机制把右侧模型价格表卡同步拉高；离线说明展开继续增加高度。PricingCatalogSyncCard 失败态的多行 VStack 也有同样溢出隐患。",
+    "confirmed_by": "对照 FluentCardSlot / SoftwareUpdateCard / PricingCatalogSyncCard 源码与 UpdatePresentation 输出，并以 local/settings-update-height-demo.html 按真实 token 复现：idle 232pt、available 316pt、下排 +84pt"
+  },
+  "changes": [
+    {
+      "scope": "软件更新卡固定 64pt 状态槽 + 紧凑横幅（方案 A / V2 排版）",
+      "before": "FluentCardSlot 仅有 minHeight 64（上下 padding 10）；available 态渲染弱蓝底完整横幅（标题行 + 2 行说明 + 展开链接 + 动作行，约 148pt），失败/待重启 VStack 也可能超过 64pt；状态区随内容增高。",
+      "after": "FluentCardSlot 改为固定 height 64 且上下 padding 8（内容区 48pt）并裁切溢出；available 态改为两行紧凑布局：第一行「发现新版本 + 版本流 + 18.9 MB（紧跟版本左对齐）」；第二行 primary/plain/link 三个动作按钮 + 右端「更新说明」链接；更新说明改为 popover 展示全量 notes（不再内联展开/收起）；失败态两行（标题+操作行 / 单行详情带 tooltip）；待重启收敛单行；跳过/最新/检查中/下载中继续单行或既有进度条布局；不可自替换提示在紧凑槽内单行省略并保留完整 tooltip。",
+      "impact": "FluentSettingsChrome.FluentCardSlot、SoftwareUpdateCard、SoftwareUpdatePresentation（新增「更新说明」文案，移除展开/收起常量）及对应文案契约测试"
+    },
+    {
+      "scope": "模型价格表失败态紧凑化（保持同一固定槽）",
+      "before": "PricingCatalogSyncCard 的 failure 态用 VStack 依次展示标题、说明（可换行）与重试按钮，高度可能超过 64pt，撑高上排同行。",
+      "after": "failure 态改为两行紧凑布局：首行「同步失败」warn 色 + 右端「重试」链接，次行单行失败说明（尾部截断 + .help 完整文案）；其余 syncing/confirmation 单行状态保持在固定 64pt 槽内。",
+      "impact": "PricingCatalogSyncCard.stageBody；不改变 PricingCatalogSyncStage / PricingStageDisplay 文案映射"
+    }
+  ],
+  "design": {
+    "modified": true,
+    "rule_diff": {
+      "before": "design/04 规则 15：FluentCardSlot 为 minHeight 64pt 常驻状态槽，检查/同步各阶段在槽内就地替换；design/07 R4：available 为带弱蓝底的完整横幅（标题行 + 2 行说明 + 内联展开/收起 + 动作行），失败/待重启为纵向堆叠；design/09 R4 失败态为标题 + 说明 + 重试按钮的 V 堆叠。",
+      "after": "design/04 规则 15：FluentCardSlot 固定 height 64pt（上下内边距 8pt、内容区 48pt，溢出裁切），所有状态均在该槽内排版且卡片恒 232pt；design/07 R4：available 改为两行紧凑横幅（信息成组 + 动作行右端「更新说明」popover），失败两行/待重启单行/其余单行，新增「更新说明」文案并移除内联展开/收起；design/09 R4 失败态同步改为两行紧凑布局。"
+    }
+  },
+  "regression_test": "tests/unit/u_settings_copy.test.mjs 新增 UT-settings_copy-009 锁定 FluentCardSlot 固定 height/minHeight 移除、SoftwareUpdateCard 紧凑横幅与更新说明 popover、PricingCatalogSyncCard 失败态紧凑布局、不再存在内联 notesExpanded；SoftwareUpdateHarness / PricingCatalogSyncHarness 文案与状态机契约保持全绿；VisualBaselineHarness 重录并锁定 settings-maintenance 四主题×浅深渲染基线",
+  "verification": {
+    "result": null,
+    "run_id": "",
+    "user_quote": "",
+    "signoff": "",
+    "signoff_run_id": "",
+    "checks": [
+      {
+        "item": "全量测试",
+        "true_if": "zsh scripts/verify-local.sh 返回 Exit 0（Rust fmt/test/clippy、Swift 构建与全部 XCTest、顶层 Node 契约测试全绿，含本卡新增回归）",
+        "false_if": "任一构建、单测、clippy 或门禁失败，或缺少本卡回归",
+        "evidence": "",
+        "result": null
+      },
+      {
+        "rule": "design/04 规则 15 / design/07 R4",
+        "item": "所有更新状态不改变上排卡片高度与下排位置",
+        "true_if": "FluentCardSlot 为固定 height 64pt；软件更新与模型价格表在空闲/检查中/发现新版本/说明展开/下载中/待重启/失败/跳过/已是最新各态下卡片高度保持 232pt，发现新版本以两行紧凑横幅呈现且更新说明经 popover 展示，下排不位移",
+        "false_if": "任一状态改变卡片高度、出现纵向裁切/溢出截断关键文案或按钮，或仍以内联展开撑高卡片",
+        "evidence": "",
+        "result": null
+      },
+      {
+        "item": "相邻功能回归（软件更新、价格表同步、维护页其它功能）",
+        "true_if": "更新 8 态文案、动作与状态机、跳过/恢复检查、下载进度、价格表同步/恢复内置及失败文案、清理缓存与诊断导出行为与改动前一致，共享文案 fixture 全绿",
+        "false_if": "任一行为、文案映射、持久化或导出结果变化",
+        "evidence": "",
+        "result": null
+      }
+    ]
+  },
+  "sync": {
+    "design_pinned": false,
+    "commit": "",
+    "tag": ""
+  },
+  "seal": {
+    "contract": 1
+  },
+  "gate": {
+    "tool": "adflow-verify",
+    "version": "1.11.0",
+    "ran_at": "",
+    "exit_code": null
+  }
+}

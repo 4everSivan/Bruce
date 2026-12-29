@@ -1,0 +1,123 @@
+{
+  "$schema": "adflow-change-card-v1",
+  "id": "C331",
+  "title": "macOS 仪表盘订阅卡移除底栏分隔线上游 11pt 留白，统一末段与其它 provider 段间距",
+  "version": "0.22.0",
+  "created": "2026-12-29",
+  "type": "BugFix",
+  "status": "draft",
+  "branch": "fix/C331-subscription-footer-spacing",
+  "is_hotfix": false,
+  "handoff": {},
+  "target": {
+    "module": "macOS 仪表盘订阅用量卡（SubscriptionCard / SubscriptionFooterView）",
+    "design_doc": "docs/devel/design/03-菜单栏状态与多风格原生渲染.md",
+    "design_topic": "MenuBarIndicator",
+    "design_version": {
+      "commit": "4e1f461295ce828be936613f6a6e6fc29a748351",
+      "date": "2026-12-29"
+    }
+  },
+  "implements": [
+    "design/03 规则 32 / 37 底栏间距口径"
+  ],
+  "related": [
+    {
+      "id": "C182",
+      "reason": "订阅卡底栏刷新时间与三档图例布局基线；本卡仅修正底栏分隔线上游留白"
+    },
+    {
+      "id": "C305",
+      "reason": "DeepSeek 余额段充值/赠金双列实现；截图中末段为 DeepSeek"
+    },
+    {
+      "id": "C306",
+      "reason": "DeepSeek 余额段设计正文回写；本卡补充末段与底栏间距规则"
+    }
+  ],
+  "why": "仪表盘订阅卡最后一段 provider（当前顺序为 DeepSeek）正文下方视觉上多出一块留白，与其它 provider 段的高度/节奏不一致。根因是段底已有 10pt 内边距，底栏分隔线又叠加了 11pt 上边距，使末段正文底到分隔线为 21pt，而其它段只有 10pt。用户确认移除底栏分隔线上游的 11pt 留白。",
+  "not_doing": [
+    "不改变 provider 段自身 10pt 上下内边距、段高 67pt 与正文排版",
+    "不改变底栏图例（<50 / 50–79 / ≥80）与最后更新时间的位置、字号和 10pt 顶部内边距",
+    "不改变订阅卡拖拽排序、多账号、空态、收起态与各主题配色",
+    "不影响 Windows 端与官网"
+  ],
+  "symptom": {
+    "description": "深色松绿主题仪表盘中，订阅卡最末 provider（DeepSeek）的充值/赠金内容下方到卡片底栏分隔线之间空白明显偏大，使该段视觉高度与其它 provider 段不一致（像是底部多出空格）。",
+    "source": "用户 2026-12-29 提供截图（仪表盘订阅卡 DeepSeek 段 + 底栏）；对照源码 SubscriptionCard.swift:778-781 与 SubscriptionProviderSectionView.swift:225 确认"
+  },
+  "reproduce": {
+    "steps": [
+      "仪表盘订阅卡展开态或 Tab 模式中至少配置两个 provider，且 DeepSeek 排在最后",
+      "观察 DeepSeek 正文底到「<50 / 50–79 / ≥80」底栏分隔线之间的距离",
+      "与其它 provider 段正文底到下一段分隔线的距离对比"
+    ],
+    "actual": "末段正文底 → 底栏分隔线 = 10pt（段 bottom）+ 11pt（底栏 divider top）= 21pt；其它 provider 段正文底 → 分隔线 = 10pt；整卡高度多 11pt",
+    "expected": "末段正文底 → 底栏分隔线 = 10pt，与其它 provider 段分隔线节奏一致；底栏分隔线 → 图例/最后更新仍为 10pt；整卡高度减少 11pt"
+  },
+  "root_cause": {
+    "cause": "SubscriptionFooterView 内 Rectangle 分隔线在 SubscriptionProviderSectionView 已有的 .padding(.bottom, 10) 之上又添加 .padding(.top, 11)，导致最后一个 provider 段与底栏之间的留白比段间分隔多 11pt；规律对任意排在末位的 provider 都成立，DeepSeek 只是当前顺序末段。",
+    "confirmed_by": "对照 SubscriptionCard.swift:776-799 与 SubscriptionProviderSectionView.swift:224-225；local/dashboard-deepseek-spacing-demo.html 并排测得现状 21pt / 修正后 10pt，卡片高度 193pt→182pt（-11pt）"
+  },
+  "changes": [
+    {
+      "scope": "订阅卡底栏分隔线间距",
+      "before": "SubscriptionFooterView 分隔线：Rectangle().fill(theme.border).frame(height: 1).padding(.top, 11)，叠加在段底 10pt 上形成 21pt 留白",
+      "after": "删除分隔线的 .padding(.top, 11)，分隔线紧接末段 10pt 底部内边距；图例/最后更新行保持 .padding(.top, 10)；末段与其它 provider 段间距节奏统一，整卡高度减少 11pt",
+      "impact": "SubscriptionCard.swift SubscriptionFooterView；所有主题与任意末位 provider 一致生效"
+    }
+  ],
+  "design": {
+    "modified": true,
+    "rule_diff": {
+      "before": "design/03 规则 32/37 仅规定底栏包含三档阈值图例与最后更新时间，未明确底栏分隔线与末段 provider 的间距；实现为段底 10pt + 底栏额外 11pt = 21pt。",
+      "after": "design/03 规则 32 补充：SubscriptionFooterView 分隔线直接承接末段 provider 的 10pt 底部内边距，不得再叠加上游外边距，使末段正文底到分隔线为 10pt 与其它 provider 段一致；分隔线到图例/最后更新保持 10pt。"
+    }
+  },
+  "regression_test": "NativeLifecycleHarness 新增源码守卫断言 SubscriptionFooterView 分隔线不含 .padding(.top, 11) 且保留图例行 .padding(.top, 10)；VisualBaselineHarness 重录并锁定 dashboard-tab-subscription 四主题×浅深基线以覆盖末段与底栏间距",
+  "verification": {
+    "result": null,
+    "run_id": "",
+    "user_quote": "",
+    "signoff": "",
+    "signoff_run_id": "",
+    "checks": [
+      {
+        "item": "全量测试",
+        "true_if": "zsh scripts/verify-local.sh 返回 Exit 0（Rust fmt/test/clippy、Swift 构建与全部 XCTest、顶层 Node 契约测试全绿，含本卡新增回归）",
+        "false_if": "任一构建、单测、clippy 或门禁失败，或缺少本卡回归",
+        "evidence": "",
+        "result": null
+      },
+      {
+        "rule": "design/03 规则 32 / 37",
+        "item": "末段 provider 与底栏间距统一",
+        "true_if": "SubscriptionFooterView 不再对分隔线叠加 .padding(.top, 11)；末段正文底到分隔线为 10pt（与其它 provider 段一致），分隔线到图例/最后更新保持 10pt；订阅卡高度按预期减少 11pt",
+        "false_if": "分隔线仍保留额外 11pt 上边距或末段底部仍显额外留白",
+        "evidence": "",
+        "result": null
+      },
+      {
+        "item": "相邻功能回归（订阅卡各状态与主题）",
+        "true_if": "订阅卡展开/收起、多账号、余额双列、告警、拖拽排序、底栏图例与最后更新时间展示、四主题浅深色渲染均保持一致，仅末段到底栏间隔变化",
+        "false_if": "任一交互、布局稳定性或其它主题样式出现非预期变化",
+        "evidence": "",
+        "result": null
+      }
+    ]
+  },
+  "sync": {
+    "design_pinned": false,
+    "commit": "",
+    "tag": ""
+  },
+  "seal": {
+    "contract": 1
+  },
+  "gate": {
+    "tool": "adflow-verify",
+    "version": "1.11.0",
+    "ran_at": "",
+    "exit_code": null
+  }
+}

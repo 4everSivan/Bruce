@@ -9,11 +9,15 @@
     },
     "MenuBarIndicator": {
       "design_doc": "docs/devel/design/03-菜单栏状态与多风格原生渲染.md",
-      "changes": []
+      "changes": [
+        "C331"
+      ]
     },
     "PricingEngine": {
       "design_doc": "docs/devel/design/04-设置中心与价格校准交互.md",
-      "changes": []
+      "changes": [
+        "C329"
+      ]
     },
     "WindowsCompat": {
       "design_doc": "docs/devel/design/05-Windows平台适配.md",
@@ -21,7 +25,9 @@
     },
     "SubscriptionQuota": {
       "design_doc": "docs/devel/design/02-订阅额度与凭据安全存储.md",
-      "changes": []
+      "changes": [
+        "C330"
+      ]
     },
     "TokenUsage": {
       "design_doc": "docs/devel/design/01-数据采集与多模型计费引擎.md",
@@ -72,5 +78,30 @@
       "changes": []
     }
   },
-  "cards": {}
+  "cards": {
+    "C329": {
+      "status": "draft",
+      "title": "macOS 设置页软件更新卡固定 64pt 状态槽与紧凑横幅，消除发现新版本时高度抖动",
+      "version": "0.22.0",
+      "branch": "fix/C329-update-compact-banner",
+      "file": "docs/devel/change/C329.json",
+      "topic": "PricingEngine"
+    },
+    "C330": {
+      "status": "draft",
+      "title": "macOS 设置页自定义模态遮罩改为明暗自适应，修复浅色模式下页面变黑",
+      "version": "0.22.0",
+      "branch": "fix/C330-modal-scrim-light-mode",
+      "file": "docs/devel/change/C330.json",
+      "topic": "SubscriptionQuota"
+    },
+    "C331": {
+      "status": "draft",
+      "title": "macOS 仪表盘订阅卡移除底栏分隔线上游 11pt 留白，统一末段与其它 provider 段间距",
+      "version": "0.22.0",
+      "branch": "fix/C331-subscription-footer-spacing",
+      "file": "docs/devel/change/C331.json",
+      "topic": "MenuBarIndicator"
+    }
+  }
 }

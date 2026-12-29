@@ -1,0 +1,123 @@
+{
+  "$schema": "adflow-change-card-v1",
+  "id": "C330",
+  "title": "macOS 设置页自定义模态遮罩改为明暗自适应，修复浅色模式下页面变黑",
+  "version": "0.22.0",
+  "created": "2026-12-29",
+  "type": "BugFix",
+  "status": "draft",
+  "branch": "fix/C330-modal-scrim-light-mode",
+  "is_hotfix": false,
+  "handoff": {},
+  "target": {
+    "module": "macOS 设置中心共享模态层（FluentSettingsChrome / ProviderConfigSheet / SubscriptionConfirmationOverlay）",
+    "design_doc": "docs/devel/design/02-订阅额度与凭据安全存储.md",
+    "design_topic": "SubscriptionQuota",
+    "design_version": {
+      "commit": "4e1f461295ce828be936613f6a6e6fc29a748351",
+      "date": "2026-12-29"
+    }
+  },
+  "implements": [
+    "design/02 规则 19（确认层遮罩明暗规则补充）"
+  ],
+  "related": [
+    {
+      "id": "C278",
+      "reason": "统一配置弹窗外壳与模态确认层挂载规范；本卡修正其遮罩配色"
+    },
+    {
+      "id": "C288",
+      "reason": "订阅服务页分栏与主视图确认层挂载；共用 SubscriptionConfirmationOverlay"
+    },
+    {
+      "id": "C307",
+      "reason": "Fluent 设置中心 token 与平面视觉基线；本卡新增共享自适应遮罩 token"
+    }
+  ],
+  "why": "浅色模式下设置中心订阅服务页的确认弹窗（移除服务/移除账号/CC Switch 导入发现等）以及添加账号弹窗内确认层共用写死的 38% 黑遮罩，将页面面板压成深灰（#9B9B9B），视觉上像整页变黑。用户确认全局改为自适应纯色遮罩：浅色 14% 黑 / 深色沿用 38% 黑。",
+  "not_doing": [
+    "不改审核/确认弹层的挂载位置、交互流程、文案、按钮样式与禁用逻辑",
+    "不改原生 .sheet / .confirmationDialog / .popover 的系统外观呈现（已审计无自定义黑遮罩）",
+    "不引入磨砂玻璃材质或新的页面视觉风格（与 Fluent 纯平面规范保持一致）",
+    "不影响看板、Windows 端与官网"
+  ],
+  "symptom": {
+    "description": "浅色模式下在「设置 → 订阅服务」点击移除服务或移除账号，确认层出现时整个订阅服务面板被压成深灰（#9B9B9B），看起来像页面变黑；添加账号弹窗内的确认层同样被黑色遮罩压暗。",
+    "source": "用户 2026-12-29 提供截图（移除 CodeBuddy 服务确认弹窗）；源码确认 ProviderConfigSheet.swift:694 写死 Color.black.opacity(0.38)"
+  },
+  "reproduce": {
+    "steps": [
+      "设置 → 配色模式切换为浅色",
+      "进入订阅服务页，点击已配置服务右上角移除按钮（或打开添加账号弹窗触发确认层）",
+      "观察确认弹层背后的订阅服务面板颜色"
+    ],
+    "actual": "面板被 38% 黑遮罩覆盖，浅色底 #FAFAFA/#FFFFFF 叠成 #9B9B9B 中深灰（看起来页面变黑）",
+    "expected": "浅色模式使用轻量中性遮罩（14% 黑，叠成约 #D7D7D7），保持浅色观感与弹窗对比；深色模式维持 38% 黑不变"
+  },
+  "root_cause": {
+    "cause": "SubscriptionConfirmationOverlay 在 ZStack 中将遮罩写死为 Color.black.opacity(0.38)，未区分明暗；该组件同时被 SettingsView+SubscriptionPane 与 AddSubscriptionAccountSheet 使用。其余设置弹层为原生 sheet/confirmationDialog/popover，无自定义遮罩。",
+    "confirmed_by": "对照 ProviderConfigSheet.swift:686-725 及两处调用点；以 local/settings-light-modal-demo.html 在浅/深色与两个场景复现：current 38% 与 adaptive 14% 对比"
+  },
+  "changes": [
+    {
+      "scope": "设置页自定义模态遮罩全局自适应",
+      "before": "SubscriptionConfirmationOverlay 直接使用 Color.black.opacity(0.38)，浅色与深色相同；无共享遮罩 token/组件。",
+      "after": "SettingsDemoTokens 新增 modalScrim = Color.adaptive(light: Color.black.opacity(0.14), dark: Color.black.opacity(0.38))，并提供 SettingsModalScrim 共享遮罩组件；SubscriptionConfirmationOverlay 改用 SettingsModalScrim()，订阅服务主页与 AddSubscriptionAccountSheet 两处确认层自动统一；后续自定义模态层可复用同一 token，禁止硬编码黑色遮罩。",
+      "impact": "FluentSettingsChrome.swift（SettingsDemoTokens / SettingsModalScrim）与 ProviderConfigSheet.swift（SubscriptionConfirmationOverlay）；原生 sheet/dialog/popover 不变"
+    }
+  ],
+  "design": {
+    "modified": true,
+    "rule_diff": {
+      "before": "design/02 规则 19：确认层仅规定在配置 sheet/dialog 内挂载 ZStack overlay、取消只关闭确认层并保留输入、点击遮罩不关闭配置窗；未规定遮罩明暗策略，实现沿用 38% 黑。",
+      "after": "design/02 规则 19 补充：设置页自定义模态确认层统一使用共享自适应纯色遮罩 SettingsModalScrim / SettingsDemoTokens.modalScrim（浅色 14% 黑、深色 38% 黑；浅色底约 #D7D7D7），禁止硬编码固定黑色遮罩；原生 .sheet / .confirmationDialog / .popover 保持系统外观不叠加自定义遮罩。"
+    }
+  },
+  "regression_test": "tests/unit/u_settings_copy.test.mjs 新增 UT-settings_copy-010 断言 SettingsDemoTokens.modalScrim 使用 light 0.14 / dark 0.38 adaptive，定义 SettingsModalScrim，且 ProviderConfigSheet.swift 不再包含写死 Color.black.opacity(0.38) 并改为调用 SettingsModalScrim；本地渲染/截图核对浅色与深色两个场景",
+  "verification": {
+    "result": null,
+    "run_id": "",
+    "user_quote": "",
+    "signoff": "",
+    "signoff_run_id": "",
+    "checks": [
+      {
+        "item": "全量测试",
+        "true_if": "zsh scripts/verify-local.sh 返回 Exit 0（Rust fmt/test/clippy、Swift 构建与全部 XCTest、顶层 Node 契约测试全绿，含本卡新增回归）",
+        "false_if": "任一构建、单测、clippy 或门禁失败，或缺少本卡回归",
+        "evidence": "",
+        "result": null
+      },
+      {
+        "rule": "design/02 规则 19",
+        "item": "自适应模态遮罩与两处确认层生效",
+        "true_if": "SettingsModalScrim / modalScrim 在浅色使用 14% 黑、深色使用 38% 黑；SubscriptionConfirmationOverlay 使用共享遮罩；订阅服务主页与添加账号弹窗内两处确认层均应用同一遮罩，不再出现写死 0.38 黑色遮罩",
+        "false_if": "仍存在写死 Color.black.opacity(0.38) 或浅色模式遮罩仍压成深灰（#9B9B9B）",
+        "evidence": "",
+        "result": null
+      },
+      {
+        "item": "相邻功能回归（订阅移除/导入确认、添加账号弹窗、原生弹层）",
+        "true_if": "确认/取消/忙碌禁用/确认后关闭与回调流程不变；添加账号/编辑账号/诊断预览/新建通道/模型计费表单/请求日志详情等原生 sheet 与 confirmationDialog/popover 外观行为不变",
+        "false_if": "任一确认流程、回调、弹层关闭或原生弹层外观发生变化",
+        "evidence": "",
+        "result": null
+      }
+    ]
+  },
+  "sync": {
+    "design_pinned": false,
+    "commit": "",
+    "tag": ""
+  },
+  "seal": {
+    "contract": 1
+  },
+  "gate": {
+    "tool": "adflow-verify",
+    "version": "1.11.0",
+    "ran_at": "",
+    "exit_code": null
+  }
+}
