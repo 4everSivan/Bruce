@@ -16,7 +16,8 @@
     "PricingEngine": {
       "design_doc": "docs/devel/design/04-设置中心与价格校准交互.md",
       "changes": [
-        "C329"
+        "C329",
+        "C333"
       ]
     },
     "WindowsCompat": {
@@ -112,6 +113,14 @@
       "branch": "model_usage_ranking_card",
       "file": "docs/devel/change/C332.json",
       "topic": "AgentAnalytics"
+    },
+    "C333": {
+      "status": "closed",
+      "title": "更新模型价格表至 2026-12-29（补全 gpt-6.3-astra / glm-5.4 / kimi-k3.2-flash / gpt-5.5 / hy4 等未定价与新发布模型）",
+      "version": "0.22.0",
+      "branch": "update_model_pricing",
+      "file": "docs/devel/change/C333.json",
+      "topic": "PricingEngine"
     }
   }
 }

@@ -3264,7 +3264,17 @@ struct PanelViewModelHarness {
             "glm-5.4-cloud-fast",
         ] {
             let k = ModelNormalizer.canonicalKey(for: raw)
-            try expect(k == "glm-5.4", "未入目录新模型 \(raw) 必须归并至 glm-5.4: \(k)")
+            try expect(k == "glm-5.4", "目录模型变体 \(raw) 必须归并至 glm-5.4: \(k)")
+            try expect(ModelNormalizer.canonicalKey(for: k) == k, "幂等性失败: \(raw)")
+        }
+        for raw in [
+            "GLM-5.9",
+            "glm-5-9",
+            "zhipu/glm-5.9:cloud",
+            "glm-5.9-fast-1214",
+        ] {
+            let k = ModelNormalizer.canonicalKey(for: raw)
+            try expect(k == "glm-5.9", "未入目录新模型 \(raw) 必须归并至 glm-5.9: \(k)")
             try expect(ModelNormalizer.canonicalKey(for: k) == k, "幂等性失败: \(raw)")
         }
         try expect(
@@ -3311,8 +3321,12 @@ struct PanelViewModelHarness {
             try expect(k == raw, "\(raw) 不得被别名合并: \(k)")
             try expect(ModelNormalizer.canonicalKey(for: k) == k, "幂等性失败: \(raw)")
         }
-        try expect(ModelNormalizer.displayName(for: "glm-5.4") == "glm-5.4", "目录未收录时展示名即规范键")
-        try expect(ModelNormalizer.vendor(for: "glm-5.4") == "智谱 AI (Zhipu)", "目录未收录时按前缀推断厂商")
+        try expect(ModelNormalizer.displayName(for: "glm-5.4") == "GLM-5.4", "C333 入表后展示名取目录名")
+        try expect(ModelNormalizer.canonicalKey(for: "gemini-4-helium") == "gemini-helium", "C333 aliasOf 显式别名归并至 gemini-helium")
+        try expect(ModelNormalizer.displayName(for: "gemini-helium") == "Gemini Helium", "gemini-helium 展示名取目录名")
+        try expect(ModelNormalizer.canonicalKey(for: "hy4-free") == "hy4", "hy4-free 剥离 -free 归并至 hy4")
+        try expect(ModelNormalizer.displayName(for: "glm-5.9") == "glm-5.9", "目录未收录时展示名即规范键")
+        try expect(ModelNormalizer.vendor(for: "glm-5.9") == "智谱 AI (Zhipu)", "目录未收录时按前缀推断厂商")
         try expect(ModelNormalizer.vendor(for: "acme-coder") == "其他", "未知厂商为「其他」")
 
         // 4. C282: 合并视图按冒号标签归并同一主模型，来源保留原始名
