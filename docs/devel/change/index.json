@@ -530,7 +530,7 @@
       "file": "docs/devel/change/C326.json"
     },
     "C327": {
-      "status": "in_progress",
+      "status": "closed",
       "title": "移除不再使用的看板截图",
       "version": "0.21.0",
       "branch": "fix/C326-update-note-links",
