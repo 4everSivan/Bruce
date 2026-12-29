@@ -113,7 +113,9 @@ for (const line of readFileSync(notesPath, "utf8").split(/\r?\n/)) {
   } else if (/^- /.test(line)) {
     const bold = line.match(/^- \*\*(.+?)\*\*/);
     const title = (bold ? bold[1] : line.slice(2))
+      .replace(/\[([^\]]*)\]\([^)]*\)/g, "$1") // 卡号多为链接 `[C326](…)`, 先还原为文字 (C326)
       .replace(/\s*[(（][CT]\d+[^)）]*[)）]/g, "")
+      .replace(/[，,、/\s]+[CT]\d+(?=[)）])/g, "")
       .replace(/[`*]/g, "")
       .trim();
     if (title) sections.at(-1).push(title);

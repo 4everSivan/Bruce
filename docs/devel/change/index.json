@@ -521,6 +521,13 @@
       "branch": "docs/C325-sync-docs",
       "file": "docs/devel/change/C325.json",
       "topic": "SystemOverview"
+    },
+    "C326": {
+      "status": "in_progress",
+      "title": "应用内更新说明不再显示卡片链接",
+      "version": "0.21.0",
+      "branch": "fix/C326-update-note-links",
+      "file": "docs/devel/change/C326.json"
     }
   }
 }

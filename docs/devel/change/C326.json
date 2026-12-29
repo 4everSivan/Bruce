@@ -1,0 +1,45 @@
+{
+  "$schema": "adflow-change-card-v1",
+  "id": "C326",
+  "title": "应用内更新说明不再显示卡片链接",
+  "version": "0.21.0",
+  "created": "2026-12-29",
+  "type": "BugFix",
+  "status": "in_progress",
+  "branch": "fix/C326-update-note-links",
+  "handoff": {},
+  "target": {},
+  "why": "应用内更新提示直接显示清单里的说明摘要。CHANGELOG 的卡号改成链接写法后，生成器只能去掉纯文本卡号，摘要里露出「[T56](docs/devel/task/T56.json)」这样的原始链接；已发布的 0.20.0 也有这个问题。design/07 R1.3 已规定摘要不含卡号，本卡让实现符合该规则。",
+  "changes": [
+    {
+      "before": "generate-update-manifest.mjs 只去掉「(C123)」形式的卡号，链接写法的卡号原样进入 latest.json 的 notes",
+      "after": "先把 Markdown 链接还原为文字，再去掉卡号；卡号与其他说明同在一个括号内时只去掉卡号。发布流程契约测试的样例改用这两种真实写法"
+    }
+  ],
+  "verification": {
+    "result": null,
+    "run_id": "",
+    "checks": [
+      {
+        "item": "全量测试",
+        "true_if": "zsh scripts/verify-local.sh 退出码为 0，发布流程契约测试含链接写法的卡号并在修复前失败、修复后通过",
+        "false_if": "存在任何失败，或摘要中仍出现卡号链接",
+        "evidence": "",
+        "result": null
+      }
+    ]
+  },
+  "sync": {
+    "commit": ""
+  },
+  "seal": {
+    "contract": 1
+  },
+  "gate": {
+    "tool": "adflow-verify",
+    "version": "1.11.0",
+    "ran_at": "",
+    "exit_code": null
+  },
+  "lane": "light"
+}

@@ -111,13 +111,13 @@ try {
   writeFileSync(join(dir, "SHA256SUMS"), `${zipSha}  Bruce.zip\n`);
   writeFileSync(join(dir, "Bruce.zip.sig"), `${macSigPayload}\n`);
   // 发布说明按 CHANGELOG 真实形态: `- **标题 (卡号)**：面向开发者的说明`, 部分条目正文全在
-  // 嵌套子要点里; 新功能 6 条 + 调整 1 条 + 修复 3 条, 覆盖卡号剥离与按小节轮转分配名额。
+  // 嵌套子要点里; 新功能 6 条 + 调整 1 条 + 修复 3 条, 覆盖卡号剥离 (纯文本与链接两种写法, C326) 与按小节轮转分配名额。
   const notesText = [
     "## Bruce 0.13.0 发布说明",
     "",
     "### 新功能 (Added)",
-    "- **软件更新 (T09)**：应用内检查更新, 清单含 `platforms.darwin-universal`",
-    "- **看板 Tab 切换 (C066)**：",
+    "- **软件更新（[T09](docs/devel/task/T09.json) / [T10](docs/devel/task/T10.json)）**：应用内检查更新, 清单含 `platforms.darwin-universal`",
+    "- **看板 Tab 切换（两种密度，[C066](docs/devel/change/C066.json)）**：",
     "  - 嵌套子要点不入摘要",
     "- **锁屏暂停订阅刷新 (C091–C093)**：持久化至 `OnboardingConfiguration.pauseSubscriptionRefreshOnScreenLock`",
     "- **品牌图形徽章**：无卡号条目保留标题",
@@ -166,7 +166,7 @@ try {
       ["sha256", m.platforms["darwin-universal"].sha256 === zipSha],
       ["signature", m.platforms["darwin-universal"].signature === macSigPayload],
       ["url", m.platforms["darwin-universal"].url === "https://github.com/4everSivan/Bruce/releases/download/v0.13.0/Bruce.zip"],
-      ["notes 摘要", m.notes === "软件更新; 看板 Tab 切换; 锁屏暂停订阅刷新; 品牌图形徽章; 看板顶部零输出; 诊断码不再直出; 订阅额度按 provider 独立门控; 断网闸门"],
+      ["notes 摘要", m.notes === "软件更新; 看板 Tab 切换（两种密度）; 锁屏暂停订阅刷新; 品牌图形徽章; 看板顶部零输出; 诊断码不再直出; 订阅额度按 provider 独立门控; 断网闸门"],
     ]);
 
   // 4b. 保留接口: 成对传入 --win-setup / --win-sig 时追加 windows-x86_64。末段用反斜杠拼接,
