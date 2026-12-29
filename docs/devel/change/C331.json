@@ -5,15 +5,15 @@
   "version": "0.22.0",
   "created": "2026-12-29",
   "type": "BugFix",
-  "status": "in_progress",
+  "status": "closed",
   "branch": "fix/C331-subscription-footer-spacing",
   "is_hotfix": false,
   "handoff": {
     "tested": {
       "snapshot": "d662f9a6a78b920145bfee473971228abb4c684d6ec6935ced2ed3ca26b79504",
-      "run_id": "local-20261229-212543",
+      "run_id": "local-20261229-214511",
       "checks": "9c2e2e240c94fa0ce197bb76d5a044b22d503e7849ad97ea159d217173e14417",
-      "head": "4eb98c6a4bfb79f92fa69db4b2d86bbce3dc3a75"
+      "head": "b08bcd0178effa6271a83af108480354badb3f81"
     },
     "next_action": "已部署 Universal 2 测试包 /Applications/Bruce.app（PID 56525），请用户实测订阅卡末段底部留白；用户确认后再回写设计/CHANGELOG 并同步 verified→closed",
     "blockers": [],
@@ -28,9 +28,13 @@
     "pending_decisions": [],
     "checkpoint": {
       "branch": "fix/C331-subscription-footer-spacing",
-      "head": "4eb98c6a4bfb79f92fa69db4b2d86bbce3dc3a75",
+      "head": "b08bcd0178effa6271a83af108480354badb3f81",
       "snapshot": "d662f9a6a78b920145bfee473971228abb4c684d6ec6935ced2ed3ca26b79504"
-    }
+    },
+    "retired_run_ids": [
+      "local-20261229-212543"
+    ],
+    "accepted": "e829b9bbb1f78735fae9e15914a935f5c9f2f7719526369ba00a82e231c4bf9f"
   },
   "target": {
     "module": "macOS 仪表盘订阅用量卡（SubscriptionCard / SubscriptionFooterView）",
@@ -99,11 +103,11 @@
   },
   "regression_test": "tests/unit/u_subscription_footer_spacing.test.mjs 新增 UT-subscription_footer_spacing 锁定 SubscriptionFooterView 分隔线不含任何 padding、直接承接段底 10pt 内边距且图例行保持 10pt 顶距；VisualBaselineHarness 重录 dashboard-stack 与 dashboard-tab-subscription 四主题×浅深共 16 画面基线锁定末段与底栏间距",
   "verification": {
-    "result": null,
-    "run_id": "local-20261229-212543",
-    "user_quote": "",
-    "signoff": "",
-    "signoff_run_id": "",
+    "result": true,
+    "run_id": "local-20261229-214511",
+    "user_quote": "确认验收三卡",
+    "signoff": "user",
+    "signoff_run_id": "local-20261229-214511",
     "checks": [
       {
         "item": "全量测试",
@@ -130,18 +134,27 @@
     ]
   },
   "sync": {
-    "design_pinned": false,
-    "commit": "",
+    "design_pinned": true,
+    "commit": "b08bcd0178effa6271a83af108480354badb3f81",
     "tag": ""
   },
   "seal": {
-    "contract": 1
+    "contract": 1,
+    "status": "closed",
+    "at": "2026-12-29",
+    "rejections": 0,
+    "digest": "a8a03343eab48c8fa33f5aa356ce64a324b5a7343d2d1e625d81acd1a4133518"
   },
   "gate": {
     "tool": "adflow-verify",
     "version": "1.11.0",
-    "ran_at": "",
-    "exit_code": null
-  },
-  "owner": "agent"
+    "ran_at": "2026-12-29",
+    "exit_code": 0,
+    "from_status": "verified",
+    "target_status": "closed",
+    "signed_quote": "确认验收三卡",
+    "signed_rejection_count": 0,
+    "input_digest": "b05309e5f62494d85a1213d902537196e1c262755c86ea37511f8903f2717dd7",
+    "snapshot": "eb3b067f40489da210bf3f765e0459eaaea6edc57b47885f0199c7476f3592ff"
+  }
 }
