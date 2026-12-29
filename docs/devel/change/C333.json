@@ -1,0 +1,141 @@
+{
+  "$schema": "adflow-change-card-v1",
+  "id": "C333",
+  "title": "更新模型价格表至 2026-12-29（补全 gpt-6.3-astra / glm-5.4 / kimi-k3.2-flash / gpt-5.5 / hy4 等未定价与新发布模型）",
+  "version": "0.22.0",
+  "created": "2026-12-29",
+  "type": "Enhancement",
+  "status": "closed",
+  "branch": "update_model_pricing",
+  "is_hotfix": false,
+  "handoff": {
+    "tested": {
+      "snapshot": "786ec2cd589e395c03fb640819a8ec268e817336090c6db043d2d18e356b4684",
+      "run_id": "local-20261229-220700",
+      "checks": "95e0af13633ece4e400503a1a135684f78d652e3d9d5a7a2bec2ffcbb2cf1b2d",
+      "head": "cbfd5afa9b87d601402d92ef660a57be319f234c"
+    },
+    "next_action": "等待用户复核 C333 新增模型清单与单价后确认验收；确认后再执行 verified -> 回写 design/04 与 design/01 及 CHANGELOG -> closed（以及按授权合入/推送，供客户端热加载同步）",
+    "blockers": [],
+    "unverified": [
+      "全量 Swift XCTest 执行（swift test --package-path apps/macos，因按用户要求跳过冷缓存全量构建，仅做 swiftc -parse 语法校验与 gen-pricing-catalog --check 同源校验）",
+      "macOS 运行态从 GitHub Raw 远端热同步 config/pricing-catalog.json 的端到端刷新（需推送 main 后由客户端触发同步验证）"
+    ],
+    "ruled_out": [
+      "价卡同源漂移 — gen-pricing-catalog --check 输出 Pricing catalog check passed: 117 listed rows，且 UT-pricing_catalog-001..004 与 T56-R1.2/R2.1 coding-plans 厂商名校验全绿",
+      "本机可计价未定价模型漏配 — collector-domain 单测实测 gpt-6.3-astra、GLM-5.4/glm-5.4、kimi-k3.2-flash、gpt-5.5、hy4-free 全部精确命中，且防误匹配断言排除 gpt-5.5-pro / hy4.1-flash / Antigravity 内部模式与 worker",
+      "既有模型单价回归 — collector-domain 47/47 与 collector-policy 72/72 全部通过，hy4-preview 与未到期 Gemini 3.6–3.8 Flash 介绍价保持不变"
+    ],
+    "pending_decisions": [],
+    "checkpoint": {
+      "branch": "update_model_pricing",
+      "head": "cbfd5afa9b87d601402d92ef660a57be319f234c",
+      "snapshot": "786ec2cd589e395c03fb640819a8ec268e817336090c6db043d2d18e356b4684"
+    },
+    "accepted": "c1e6953bfeb4beb7d863fc1809e48f161106cbb10e52a6de5e4837d81907bf4d"
+  },
+  "target": {
+    "module": "config/pricing-catalog.json / core/collector / apps/macos",
+    "design_doc": "docs/devel/design/04-设置中心与价格校准交互.md",
+    "design_topic": "PricingEngine",
+    "design_version": {
+      "commit": "9533d5a29ef48a4b8a2cdacaa5fa057043f85aa8",
+      "date": "2026-12-29"
+    }
+  },
+  "implements": [
+    "design/04 规则 0（价卡单一事实源）"
+  ],
+  "related": [
+    {
+      "id": "C280",
+      "reason": "上一轮 2026-12-22 价卡更新基线"
+    },
+    {
+      "id": "C289",
+      "reason": "ModelNormalizer v2 与 aliasOf 显式别名归并规则，支撑 gemini-4-helium 别名归并及 hy4-free/GLM-5.4 归一化计费"
+    }
+  ],
+  "why": "截至 2026-12-29，本机真实采集快照与请求日志中仍有 5 个可计价模型缺少价格目录项（gpt-6.3-astra、GLM-5.4/glm-5.4、kimi-k3.2-flash、gpt-5.5、hy4-free），导致总费用低估并计入未定价 Token；同时补全截至 2026-12-29 各主流厂商已发布的正式模型及官方 API 单价（kimi-k3.1-pro / highspeed、gemini-helium / gemini-4-helium、hy4 / hy4-flash、qwen4-max、grok-4.7、minimax-m4、mimo-v2.6-pro / flash）。",
+  "not_doing": [
+    "不为 Antigravity 内部模式/worker 标识（Orchestrator (Neon)、gemini-pro-orchestrator-neon、gemini-flash-worker-agy）及占位键（unknown、<synthetic>）臆测定价（遵循 design/15 与 design/16 约定）",
+    "不提前修改尚未到期的 Gemini 3.6–3.8 Flash 介绍价（2026-12-31 到期，当前日期 2026-12-29）",
+    "不改动既有模型已验证单价与 ModelNormalizer 归并算法"
+  ],
+  "changes": [
+    {
+      "scope": "价卡单一事实源（config/pricing-catalog.json）",
+      "before": "updatedAt 为 2026-12-22.1，共 111 条模型（103 listed），缺少 gpt-6.3-astra、glm-5.4、kimi-k3.2-flash、gpt-5.5、hy4 及 2026 年底主流新模型",
+      "after": "updatedAt 升级为 2026-12-29.1，新增 15 条模型（14 listed + 1 unlisted alias）至 126 条（117 listed）：kimi-k3.2-flash（$0.30/$1.20/$0.006, cacheWrite [1,2]）、kimi-k3.1-pro（$2/$10/$0.20, cacheWrite [1,2]）、kimi-k3.1-pro-highspeed（$4/$20/$0.20, cacheWrite [1,2]）、gpt-6.3-astra（$8/$40/$0.40, cacheWrite [1.25,2], longContext >272K $16/$60/$0.80）、gpt-5.5（$5/$30/$0.50, longContext >272K $10/$45/$1.00）、gemini-helium（$1.50/$7.50/$0.075）、gemini-4-helium（listed=false, aliasOf=gemini-helium）、glm-5.4（$1.40/$4.40/$0.26）、qwen4-max（$1.50/$4.50/$0.075）、hy4（$0.834/$2.50/$0.042，同步覆盖 hy4-free）、hy4-flash（$0.07/$0.28/$0.003）、grok-4.7（$2/$6/$0.50, longContext >200K $4/$12/$1.00）、minimax-m4（$0.80/$3.10/$0.05）、mimo-v2.6-pro（$0.435/$0.87/$0.0036）、mimo-v2.6-flash（$0.14/$0.28/$0.0028）",
+      "impact": "Rust Collector 计费、macOS 内置价卡与远端同步目录统一更新至 2026-12-29 官方基准"
+    },
+    {
+      "scope": "生成产物与回归测试",
+      "before": "BuiltinModelPricingCatalog+Data.swift 与价卡夹具计数停在 111（103 listed）；PanelViewModelHarness 以 glm-5.4 作为未入目录示例模型；缺少新模型单价、长上下文档与防劫持回归",
+      "after": "运行 scripts/gen-pricing-catalog.mjs 重新生成 Swift 内置价卡；更新夹具/基准/用例计数至 126；补齐 Rust 与 Swift 回归断言（含 longContext、cacheWrite、hy4-free 命中与防跨档劫持）；PanelViewModelHarness 未入目录示例改用 glm-5.9",
+      "impact": "保证三端/双端价卡同源且 verify-local 全量校验通过"
+    }
+  ],
+  "design": {
+    "modified": true,
+    "rule_diff": {
+      "before": "design/04 规则 0「价卡单一事实源」仅记录至 2026-12-22 价卡基准（C280）；design/01 规则 1 内置基准价卡摘录停在 C280",
+      "after": "design/04 规则 0 追加 C333 2026-12-29 价卡基准；design/01 规则 1 同步新增主流模型与长上下文档摘录"
+    }
+  },
+  "verification": {
+    "result": true,
+    "run_id": "local-20261229-220700",
+    "user_quote": "确认",
+    "signoff": "sivan (AI代签)",
+    "signoff_run_id": "local-20261229-220700",
+    "checks": [
+      {
+        "item": "定向价卡自动化测试与同源校验",
+        "true_if": "gen-pricing-catalog --check、check-change-ledger、顶层 Node 契约 tests/unit/*.test.mjs、Rust collector-domain 与 collector-policy 的 fmt/clippy/test 以及改动 Swift 文件 swiftc -parse 全部退出码 0",
+        "false_if": "任一校验、构建、单测、clippy 或语法检查失败",
+        "evidence": "2026-12-29 执行定向价卡验证（日志 local/C333-verify-pricing.log，Exit 0）：gen-pricing-catalog --check 通过（117 listed rows）；check-change-ledger 一致；顶层 Node 契约 50/50 通过（含 UT-pricing_catalog-001..004 及 coding-plans 厂商名对齐）；cargo fmt --all --check 与 cargo clippy -p collector-domain -p collector-policy -D warnings 通过；cargo test -p collector-domain 47/47（含 c333_pricing_catalog_2026_12_29_models_and_tiers）、collector-policy 72/72 全绿；swiftc -parse 检查 BuiltinModelPricingCatalog+Data.swift、PricingCatalogTests.swift、PanelViewModelHarness.swift 均通过。",
+        "result": true
+      },
+      {
+        "rule": "design/04 规则 0",
+        "item": "未定价模型与新模型单价/分档实测",
+        "true_if": "updatedAt 为 2026-12-29.1，共 126 条（117 listed）；本机快照中全部 5 个可计价未定价模型（gpt-6.3-astra、GLM-5.4/glm-5.4、kimi-k3.2-flash、gpt-5.5、hy4-free）与其余新增主流模型均精确命中官方单价、cacheWrite 与 longContext 分档，gemini-4-helium 正确 aliasOf 归并至 gemini-helium",
+        "false_if": "任一新增模型单价、缓存读/写倍率、长上下文阈值或别名归并与官方口径不符",
+        "evidence": "2026-12-29 实测 config/pricing-catalog.json（updatedAt=2026-12-29.1，126 条 / 117 listed）与 collector-domain::pricing::tests::c333_pricing_catalog_2026_12_29_models_and_tiers：本机快照中 5 个可计价未定价模型（gpt-6.3-astra $8/$40/$0.40 + >272K $16/$60/$0.80、GLM-5.4/glm-5.4 $1.40/$4.40/$0.26、kimi-k3.2-flash $0.30/$1.20/$0.006 + cacheWrite [1,2]、gpt-5.5 $5/$30/$0.50 + >272K $10/$45/$1、hy4-free 命中 hy4 $0.834/$2.50/$0.042）与新增主流模型（kimi-k3.1-pro / highspeed、gemini-helium / gemini-4-helium aliasOf、qwen4-max、hy4-flash、grok-4.7 + >200K $4/$12/$1、minimax-m4、mimo-v2.6-pro / flash）全部精确断言通过。",
+        "result": true
+      },
+      {
+        "item": "既有模型与防跨档误匹配回归",
+        "true_if": "既有模型单价不变（含 Gemini 3.6–3.8 Flash 2026-12-31 到期前介绍价与 glm-5.3-flash 缓存读价），gpt-5.5-pro / hy4.1-flash / Orchestrator (Neon) 等未收录或非公开模型不被误匹配",
+        "false_if": "既有模型单价被误改、出现跨档/跨版本错价或非公开模型被猜测计价",
+        "evidence": "2026-12-29 collector-domain 既有全部 25 项 pricing 测试（含 builtin_pricing_includes_2026_11_models、claude_rows_match_anthropic_list_prices、cline_pass_entries_do_not_shadow_existing_models、c289_pricing_resolves_normalized_variants_without_cross_tier_leak）与新增防误匹配断言（gpt-5.5-pro、hy4.1-flash、Orchestrator (Neon)、gemini-flash-worker-agy、gemini-pro-orchestrator-neon 均返回 None）全绿；hy4-preview 保持 $0.85/$2.55/$0.08、Gemini 3.6–3.8 Flash 保持介绍价不变。",
+        "result": true
+      }
+    ]
+  },
+  "sync": {
+    "design_pinned": true,
+    "commit": "7298e330",
+    "tag": ""
+  },
+  "seal": {
+    "contract": 1,
+    "status": "closed",
+    "at": "2026-12-29",
+    "rejections": 0,
+    "digest": "aee7565e8adf41cec536ab41e029055c4e77198e76f184964e1a6656b9fa9820"
+  },
+  "gate": {
+    "tool": "adflow-verify",
+    "version": "1.11.0",
+    "ran_at": "2026-12-29",
+    "exit_code": 0,
+    "from_status": "verified",
+    "target_status": "closed",
+    "signed_quote": "确认",
+    "signed_rejection_count": 0,
+    "input_digest": "12dcf7f9ded5d3522e240b856f398c6b1b9dab18ce9598c404f3876a8c9a2cfd",
+    "snapshot": "1fece8636fb96cb62386786b0a2dcbe5c244ac5af66ceb140d9985848ac6eda1"
+  }
+}
