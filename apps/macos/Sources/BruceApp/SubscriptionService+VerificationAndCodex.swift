@@ -241,45 +241,25 @@ extension SubscriptionService {
         return saved
     }
 
-    /// 用已存凭证重跑验证状态迁移 (设置页"重新验证"统一入口).
-    /// 覆盖 kimi / deepseek / 火山引擎 / 智谱 (本地格式校验) 与
-    /// claude / grok / opencodeGo (Evaluator 判定); codex 不提供.
-    /// 多账号下取最近更新的账号记录 (见 ProviderAccountStore.index 顺序约定),
-    /// 旧账号残留问题不在本次范围 (见下方 `firstAccountRecord`).
-    func reverify(_ id: SubscriptionProviderID) async {
+    /// CodeBuddy 仅跟随本机，Claude/Grok 优先使用已保存的账号。
+    /// 索引读取失败或已存记录损坏时不能静默切换到另一个本机账号。
+    func reverify(_ id: SubscriptionProviderID, showToast: Bool = false) async {
         if id == .codebuddy {
-            model.setBusySubscription(true, for: .codebuddy)
-            defer { model.setBusySubscription(false, for: .codebuddy) }
-            let status = localProbe.codebuddyLocalCredentialStatus(now: Date())
-            model.setCodebuddyLocalStatus(status)
-            model.setSubscriptionCredentialConfigured(
-                status == .valid || status == .refreshPending,
-                for: .codebuddy
-            )
-            switch status {
-            case .valid, .refreshPending:
-                // T66: 零配置跟随无已存凭据, 校验即现读本机 CLI 登录态;
-                // 通过后按规则 7 触发定向刷新即时上仪表盘.
-                finishVerification(.codebuddy, status: .ok)
-            case .expired:
-                finishVerification(.codebuddy, status: .needsRelogin)
-                model.setSettingsError(
-                    "CodeBuddy 登录态已失效，请在 CodeBuddy CLI 重新登录",
-                    for: .codebuddy
-                )
-            case .missing, .malformed:
-                finishVerification(.codebuddy, status: .needsRelogin)
-                model.setSettingsError(
-                    "未检测到本机 CodeBuddy 登录态，请先在 CodeBuddy CLI 登录",
-                    for: .codebuddy
-                )
-            }
+            await verifyLocalCLI(id, showToast: showToast)
             return
         }
-        guard let record = firstAccountRecord(for: id) else {
-            model.setSettingsError(
-                "\(id.displayName) 未找到已保存凭证", for: id
-            )
+        let store = accountStore(for: id)
+        guard let index = try? store.loadIndex() else {
+            model.setSettingsError("\(id.displayName) 无法读取账号索引", for: id)
+            return
+        }
+        if index.accounts.isEmpty && (id == .claude || id == .grok) {
+            await verifyLocalCLI(id, showToast: showToast)
+            return
+        }
+        guard let last = index.accounts.last,
+              let record = try? store.loadRecord(for: last.accountID) else {
+            model.setSettingsError("\(id.displayName) 未找到已保存凭证", for: id)
             return
         }
         model.setBusySubscription(true, for: id)
@@ -435,6 +415,10 @@ extension SubscriptionService {
             // 前面已按零配置本地探测分支返回; 此处仅为枚举穷尽兜底.
             break
         }
+        if showToast, model.subscriptionProviders[id]?.verificationStatus == .ok,
+           model.subscriptionErrorMessages[id] == nil {
+            model.postSettingsToast("\(id.displayName) 凭据校验通过", tone: .ok)
+        }
     }
 
     /// Google One 多账号服务级校验：以当前官方 CLI 活跃身份 + 该账号的本机凭据快照为准.
@@ -468,18 +452,37 @@ extension SubscriptionService {
         finishVerification(.googleOne, status: .ok)
     }
 
-    /// 取 provider 最近更新的账号记录 (index 按更新时间升序, 末位最新).
-    /// 找不到返回 nil; 多账号选型语义详见 `reverify(_:)` 的说明.
-    func firstAccountRecord(
-        for id: SubscriptionProviderID
-    ) -> ProviderAccountRecord? {
-        let store = accountStore(for: id)
-        guard let index = try? store.loadIndex(),
-              let last = index.accounts.last,
-              let record = try? store.loadRecord(for: last.accountID) else {
-            return nil
+    /// 只读复探本机登录态。保存验证状态成功后才提示用户，避免沿用上一次的成功结果。
+    private func verifyLocalCLI(_ id: SubscriptionProviderID, showToast: Bool) async {
+        model.setBusySubscription(true, for: id)
+        defer { model.setBusySubscription(false, for: id) }
+        let login: SubscriptionCredentialStatus
+        switch id {
+        case .codebuddy:
+            login = localProbe.codebuddyLocalCredentialStatus()
+            model.setCodebuddyLocalStatus(login)
+        case .claude:
+            // 静默 Keychain 探测会等待子进程，不阻塞主线程。
+            let status = await Task.detached(priority: .userInitiated) { [localProbe] in
+                localProbe.claudeLocalCredentialStatus()
+            }.value
+            login = status ?? .missing
+            model.setClaudeLocalAvailable(status != nil)
+        case .grok:
+            let available = localProbe.grokLocalAuthAvailable()
+            login = available ? .valid : .missing
+            model.setGrokLocalAvailable(available)
+        default:
+            return
         }
-        return record
+        let result = LocalCLIVerification(provider: id, login: login)
+        guard finishVerification(id, status: result.status) else { return }
+        if result.status == .needsRelogin {
+            model.setSettingsError(result.message, for: id)
+        }
+        if showToast {
+            model.postSettingsToast(result.message, tone: result.tone)
+        }
     }
 
     /// Codex: 从 CLI `~/.codex/auth.json` 发现账号 (用户点击触发).
