@@ -8,7 +8,31 @@
   "status": "in_progress",
   "branch": "fix/C329-update-compact-banner",
   "is_hotfix": false,
-  "handoff": {},
+  "handoff": {
+    "tested": {
+      "snapshot": "88eb8d3942b57e57f0ffee8b4bc9efe14f00d0e907098bcdbe6311b501e7a002",
+      "run_id": "local-20261229-174939",
+      "checks": "29d24811aefd78b48f1961e47018b87da8c6d649249584777c2b87b524c6ec64",
+      "head": "3a03aa02da3f6916337dc309b2f2162c646243b7"
+    },
+    "next_action": "已部署 Universal 2 测试包 /Applications/Bruce.app（PID 56525），请用户实测发现新版本时卡片高度稳定与 V2 排版；用户确认后再回写设计/CHANGELOG 并同步 verified→closed",
+    "blockers": [],
+    "unverified": [
+      "macOS 安装态 /Applications/Bruce.app（Universal 2 测试包，含 C329/C330/C331 三卡修复，PID 56525）真机目视「发现新版本」紧凑横幅、更新说明 popover、失败态与右卡不再拉伸（待用户实测）"
+    ],
+    "ruled_out": [
+      "卡片高度仍随阶段变化 — FluentCardSlot 已固定 height: 64 且 clipped，状态区 48pt 内容由两行固定高度承载；源码与基线核对卡片 232pt 不随内容改变",
+      "V2 排列在 380pt 半宽卡内挤压 — 版本/尺寸成组、动作行三按钮 + 尾随「更新说明」计算宽度 267pt + 46pt < 352pt 内容宽；demo 深/浅色实测无换行",
+      "价格表失败态撑高同行 — 失败态已改两行紧凑（标题+重试 / 单行说明 tooltip），与更新卡共用固定 64pt 槽",
+      "更新/价格表业务回归 — SoftwareUpdateHarness 52（parity 43）、PricingCatalogSyncHarness 16（parity 51）及全量 verify-local Exit 0"
+    ],
+    "pending_decisions": [],
+    "checkpoint": {
+      "branch": "fix/C329-update-compact-banner",
+      "head": "3a03aa02da3f6916337dc309b2f2162c646243b7",
+      "snapshot": "88eb8d3942b57e57f0ffee8b4bc9efe14f00d0e907098bcdbe6311b501e7a002"
+    }
+  },
   "target": {
     "module": "macOS 设置中心系统维护页（FluentSettingsChrome / SoftwareUpdateCard / PricingCatalogSyncCard）",
     "design_doc": "docs/devel/design/04-设置中心与价格校准交互.md",
@@ -82,7 +106,7 @@
   "regression_test": "tests/unit/u_settings_update_layout.test.mjs 新增 UT-settings_update_layout 锁定 FluentCardSlot 固定 height 64 / 内容区 48pt 与裁切、SoftwareUpdateCard 两行紧凑 availableStage 与更新说明 popover、PricingCatalogSyncCard 失败态单行说明 + tooltip、移除内联 notesExpanded 与展开/收起文案；SoftwareUpdateHarness 新增 notesButton 文案对拍；VisualBaselineHarness 重录 settings-maintenance 浅/深基线锁定 232pt 槽位高度不抖动",
   "verification": {
     "result": null,
-    "run_id": "",
+    "run_id": "local-20261229-174939",
     "user_quote": "",
     "signoff": "",
     "signoff_run_id": "",
@@ -91,23 +115,23 @@
         "item": "全量测试",
         "true_if": "zsh scripts/verify-local.sh 返回 Exit 0（Rust fmt/test/clippy、Swift 构建与全部 XCTest、顶层 Node 契约测试全绿，含本卡新增回归）",
         "false_if": "任一构建、单测、clippy 或门禁失败，或缺少本卡回归",
-        "evidence": "",
-        "result": null
+        "evidence": "2026-12-29 在本卡分支实现提交 3a03aa02 的干净工作树上运行 zsh scripts/verify-local.sh 返回 Exit 0（日志 local/C329-verify.log，末行「Bruce 本地验证全部通过」）：Python 资产门禁、fixture 检查、Rust fmt/test/clippy 全绿，Swift 构建与全部 XCTest 通过（SoftwareUpdate tests passed: 52 (parity assertions: 43)、PricingCatalogSync tests passed: 16 (parity assertions: 51)、全部 19 个 Swift 测试目标 0 失败），顶层 Node 契约测试 48/48 通过（含新增 UT-settings_update_layout）。",
+        "result": true
       },
       {
         "rule": "design/04 规则 15 / design/07 R4",
         "item": "所有更新状态不改变上排卡片高度与下排位置",
         "true_if": "FluentCardSlot 为固定 height 64pt；软件更新与模型价格表在空闲/检查中/发现新版本/说明展开/下载中/待重启/失败/跳过/已是最新各态下卡片高度保持 232pt，发现新版本以两行紧凑横幅呈现且更新说明经 popover 展示，下排不位移",
         "false_if": "任一状态改变卡片高度、出现纵向裁切/溢出截断关键文案或按钮，或仍以内联展开撑高卡片",
-        "evidence": "",
-        "result": null
+        "evidence": "UT-settings_update_layout 断言 FluentCardSlot 固定 height: 64（无 minHeight）、上下内边距 8pt 并 clipped；SoftwareUpdateCard availableStage 为两行固定高度（16pt + 5pt 间距 + 25pt）、版本流与尺寸成组左对齐、动作行右端「更新说明」走 popover，失败态单行说明 + .help、待重启/跳过单行紧凑，移除 notesExpanded/notesToggleURL/bannerFill/bannerBorder；PricingCatalogSyncCard 失败态两行紧凑；UpdateCopy 新增 notesButton 并更新 update-copy-parity fixture 对拍 43 断言。VisualBaselineHarness 重录并核对 settings-maintenance 浅/深基线（1115717df5a0156f / 1ee4a60978452f6d），空闲卡片槽位仍 232pt；固定高度 frame 决定任何阶段内容都不能撑高卡片；本地 V2 排版 demo local/update-compact-banner-layouts.png 与 update-height-scheme-a.png 核对两行无挤压。",
+        "result": true
       },
       {
         "item": "相邻功能回归（软件更新、价格表同步、维护页其它功能）",
         "true_if": "更新 8 态文案、动作与状态机、跳过/恢复检查、下载进度、价格表同步/恢复内置及失败文案、清理缓存与诊断导出行为与改动前一致，共享文案 fixture 全绿",
         "false_if": "任一行为、文案映射、持久化或导出结果变化",
-        "evidence": "",
-        "result": null
+        "evidence": "SoftwareUpdateHarness 52 项（含 43 parity 断言，新增 notesButton 对拍）、PricingCatalogSyncHarness 16 项（含 51 parity 断言）、全部其它 Swift XCTest 与 Node 契约 48/48 通过；仅更新/价格表卡片紧凑排版与共享文案，不改状态机、下载/校验/安装、跳过/恢复检查、价格表同步/恢复内置与清理/导出逻辑。",
+        "result": true
       }
     ]
   },
