@@ -4368,42 +4368,6 @@
         "value": "07a45e8e35b0b631ed2c68cd1cb041f9721b1ceeb0bd0e34f1459b0304a741c7"
       }
     },
-    "docs/assets/screenshots/agent-usage.png": {
-      "kind": "config",
-      "available": true,
-      "last_read_in": "64d8315a-9e62-4ae2-80ca-e69790de8aee",
-      "content_hash": {
-        "algorithm": "sha256",
-        "value": "29c3586490310611cdc336cb9b42f8d88718d36715c01673a615e05baf690424"
-      }
-    },
-    "docs/assets/screenshots/dashboard-overview.png": {
-      "kind": "config",
-      "available": true,
-      "last_read_in": "64d8315a-9e62-4ae2-80ca-e69790de8aee",
-      "content_hash": {
-        "algorithm": "sha256",
-        "value": "115390003f166f6a742b63164d0e99a02a0ee6aa70cf3d8cf4507552f0f78d70"
-      }
-    },
-    "docs/assets/screenshots/subscription-usage.png": {
-      "kind": "config",
-      "available": true,
-      "last_read_in": "64d8315a-9e62-4ae2-80ca-e69790de8aee",
-      "content_hash": {
-        "algorithm": "sha256",
-        "value": "d3ea8f1935425410904c25904993dd76544c5f67019eabb2f0a30f8f9238516d"
-      }
-    },
-    "docs/assets/screenshots/token-usage.png": {
-      "kind": "config",
-      "available": true,
-      "last_read_in": "64d8315a-9e62-4ae2-80ca-e69790de8aee",
-      "content_hash": {
-        "algorithm": "sha256",
-        "value": "381365690d231d6953981bb78e5561353ae281b4d01faaedd6805ca21547d1ec"
-      }
-    },
     "docs/devel/README.md": {
       "kind": "document",
       "available": true,

@@ -1,0 +1,48 @@
+{
+  "$schema": "adflow-change-card-v1",
+  "id": "C327",
+  "title": "移除不再使用的看板截图",
+  "version": "0.21.0",
+  "created": "2026-12-29",
+  "type": "Refactor",
+  "status": "in_progress",
+  "branch": "fix/C326-update-note-links",
+  "handoff": {
+    "base": "14f4569b699e62cbdb9c341b02e58520fc4de596"
+  },
+  "target": {},
+  "why": "README 在 C325 换用新的界面渲染图后，四张 2026-08 的看板截图不再被任何文档使用，内容也与现有界面不符。用户 2026-12-29 要求清理。",
+  "changes": [
+    {
+      "before": "docs/assets/screenshots/ 保留 dashboard-overview、token-usage、agent-usage、subscription-usage 四张旧截图，docs/official 清单仍把它们列为来源",
+      "after": "删除这四张截图和清单中的四条来源记录；历史运行快照不改"
+    }
+  ],
+  "verification": {
+    "result": null,
+    "run_id": "",
+    "checks": [
+      {
+        "item": "全量验证与引用检查",
+        "true_if": "verify-local.sh 的全部步骤通过，且除历史运行快照外没有任何文件引用这四张截图",
+        "false_if": "任一步骤失败，或仍有现行文件引用它们",
+        "evidence": "",
+        "result": null
+      }
+    ]
+  },
+  "sync": {
+    "commit": ""
+  },
+  "seal": {
+    "contract": 1
+  },
+  "gate": {
+    "tool": "adflow-verify",
+    "version": "1.11.0",
+    "ran_at": "",
+    "exit_code": null
+  },
+  "lane": "light",
+  "owner": "Claude"
+}
