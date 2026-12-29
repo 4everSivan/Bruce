@@ -5,7 +5,7 @@
   "version": "0.21.0",
   "created": "2026-12-28",
   "milestone": "M34-官网整站重做",
-  "status": "in_progress",
+  "status": "completed",
   "branch": "feat/T67-website-rebuild",
   "depends_on": [],
   "handoff": {
@@ -15,7 +15,7 @@
       "checks": "a85758a73d10a99145e1e6eb386f10df62d89145dfee396dac9f5618eb0c4f47",
       "head": "e3267e772bdf0df7af97f12d6c3574e5ff2583c7"
     },
-    "next_action": "等待维护者逐页查看并确认验收；确认后记录原话与 signoff_run_id，再同步 completed。合入、推送与部署另行授权，上线随下一个应用版本。",
+    "next_action": "维护者已确认验收，同步 completed。合入、推送与部署另行授权，上线随下一个应用版本；版本号不是 0.21.0 或界面有变化时先重新渲染素材。以下事项不属本卡范围，维护者尚未决定：现行线上官网、README 与 v0.20.0 Release 中的 Windows 内容是否处理；Agent 卡片费用显示被截断是否登记；site-panel.png、site-install.png、site-mobile.png 三张无引用旧截图是否删除。",
     "blockers": [],
     "unverified": [
       "真实触控板手感未由人工操作，手势检查使用合成事件",
@@ -26,14 +26,10 @@
     "ruled_out": [
       "素材依赖 local 下的手工文件 — 全新克隆渲染结果与已提交文件逐字节一致"
     ],
-    "pending_decisions": [
-      "现行线上官网、README 与 v0.20.0 Release 仍提供 Windows 内容，是否另行处理",
-      "Agent 卡片费用显示被截断属应用缺陷，是否登记",
-      "site-panel.png、site-install.png、site-mobile.png 三张旧截图已无引用，是否删除"
-    ],
+    "pending_decisions": [],
     "checkpoint": {
       "branch": "feat/T67-website-rebuild",
-      "head": "e3267e772bdf0df7af97f12d6c3574e5ff2583c7",
+      "head": "a5213604594ca7b22a7830a5046962a67e633a71",
       "snapshot": "db7876d508442ee356afb3dd454aa8a09fa104e3f574db96378e19c039d91c3e"
     },
     "retired_run_ids": [
@@ -152,11 +148,11 @@
     }
   ],
   "acceptance": {
-    "result": null,
+    "result": true,
     "run_id": "local-20261229-002206",
-    "user_quote": "",
-    "signoff": "",
-    "signoff_run_id": "",
+    "user_quote": "Acceptance confirmed.",
+    "signoff": "sivan (AI代签)",
+    "signoff_run_id": "local-20261229-002206",
     "checks": [
       {
         "rule": "design/13 R1",
@@ -224,17 +220,24 @@
     ]
   },
   "sync": {
-    "commit": "",
+    "commit": "e3267e772bdf0df7af97f12d6c3574e5ff2583c7",
     "tag": ""
   },
   "seal": {
-    "contract": 1
+    "contract": 1,
+    "status": "completed",
+    "at": "2026-12-29",
+    "rejections": 0,
+    "digest": "e2fd32b43960f45772ea176a8b40ac05ec757eece34692ae5b8d1ffd0fbcae57"
   },
   "gate": {
     "tool": "adflow-verify",
     "version": "1.11.0",
-    "ran_at": "",
-    "exit_code": null
-  },
-  "owner": "claude"
+    "ran_at": "2026-12-29",
+    "exit_code": 0,
+    "from_status": "in_progress",
+    "target_status": "completed",
+    "input_digest": "d098eb7ca2c034c0cbb368de99537aac0724fe5d543aec46fbebee35e35e1af4",
+    "snapshot": "db7876d508442ee356afb3dd454aa8a09fa104e3f574db96378e19c039d91c3e"
+  }
 }
