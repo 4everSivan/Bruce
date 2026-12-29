@@ -10,10 +10,10 @@
   "is_hotfix": false,
   "handoff": {
     "tested": {
-      "snapshot": "88eb8d3942b57e57f0ffee8b4bc9efe14f00d0e907098bcdbe6311b501e7a002",
-      "run_id": "local-20261229-213114",
+      "snapshot": "61a9b09310f71470daeec3d84042f8561e638a2fb8b57aff1c7b5f0f858e499e",
+      "run_id": "local-20261229-213614",
       "checks": "884e8495d51e41b095ce27cd3cfdbb7f7734e044ceb09677a20f35b394152a25",
-      "head": "c733289e2662f28e75ba93eec3a2240b5c0fd26b"
+      "head": "9533d5a29ef48a4b8a2cdacaa5fa057043f85aa8"
     },
     "next_action": "已部署 Universal 2 测试包 /Applications/Bruce.app（PID 56525），请用户实测发现新版本时卡片高度稳定与 V2 排版；用户确认后再回写设计/CHANGELOG 并同步 verified→closed",
     "blockers": [],
@@ -29,13 +29,14 @@
     "pending_decisions": [],
     "checkpoint": {
       "branch": "fix/C329-update-compact-banner",
-      "head": "c733289e2662f28e75ba93eec3a2240b5c0fd26b",
-      "snapshot": "88eb8d3942b57e57f0ffee8b4bc9efe14f00d0e907098bcdbe6311b501e7a002"
+      "head": "9533d5a29ef48a4b8a2cdacaa5fa057043f85aa8",
+      "snapshot": "61a9b09310f71470daeec3d84042f8561e638a2fb8b57aff1c7b5f0f858e499e"
     },
     "retired_run_ids": [
-      "local-20261229-174939"
+      "local-20261229-174939",
+      "local-20261229-213114"
     ],
-    "accepted": "2cbf8cb18614c444febc629d9a2fe683d0b8abc64ee42366516d3aa0b3773d6b"
+    "accepted": "a8043fe5a9d55ad2cc8e0d5f5469052c43c5f86bc5244fcfa7c6508b0e615304"
   },
   "target": {
     "module": "macOS 设置中心系统维护页（FluentSettingsChrome / SoftwareUpdateCard / PricingCatalogSyncCard）",
@@ -110,10 +111,10 @@
   "regression_test": "tests/unit/u_settings_update_layout.test.mjs 新增 UT-settings_update_layout 锁定 FluentCardSlot 固定 height 64 / 内容区 48pt 与裁切、SoftwareUpdateCard 两行紧凑 availableStage 与更新说明 popover、PricingCatalogSyncCard 失败态单行说明 + tooltip、移除内联 notesExpanded 与展开/收起文案；SoftwareUpdateHarness 新增 notesButton 文案对拍；VisualBaselineHarness 重录 settings-maintenance 浅/深基线锁定 232pt 槽位高度不抖动",
   "verification": {
     "result": true,
-    "run_id": "local-20261229-213114",
+    "run_id": "local-20261229-213614",
     "user_quote": "确认验收三卡",
     "signoff": "user",
-    "signoff_run_id": "local-20261229-213114",
+    "signoff_run_id": "local-20261229-213614",
     "checks": [
       {
         "item": "全量测试",
@@ -140,8 +141,8 @@
     ]
   },
   "sync": {
-    "design_pinned": false,
-    "commit": "",
+    "design_pinned": true,
+    "commit": "9533d5a29ef48a4b8a2cdacaa5fa057043f85aa8",
     "tag": ""
   },
   "seal": {
@@ -149,19 +150,19 @@
     "status": "verified",
     "at": "2026-12-29",
     "rejections": 0,
-    "digest": "e768e34f00f99372885afbff87cb79c1886b0012b0488bfce613e9da7865eac5"
+    "digest": "28c802441df7ac3ea0d60121fdec860f878722ac042a77fa7d8bf170cf438111"
   },
   "gate": {
     "tool": "adflow-verify",
     "version": "1.11.0",
     "ran_at": "2026-12-29",
     "exit_code": 0,
-    "from_status": "in_progress",
+    "from_status": "verified",
     "target_status": "verified",
     "signed_quote": "确认验收三卡",
     "signed_rejection_count": 0,
-    "input_digest": "b3fbaada0d458b0890b4671adddb9ae78d6a1bb28e767308f06f89b263b2e1e6",
-    "snapshot": "88eb8d3942b57e57f0ffee8b4bc9efe14f00d0e907098bcdbe6311b501e7a002"
+    "input_digest": "45dd0064636e3ec46f9d3fc1b6e4612c59d9e4858797f3440e8a88407b6b2373",
+    "snapshot": "61a9b09310f71470daeec3d84042f8561e638a2fb8b57aff1c7b5f0f858e499e"
   },
   "owner": "agent"
 }
