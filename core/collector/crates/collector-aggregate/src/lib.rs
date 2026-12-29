@@ -128,7 +128,7 @@ impl UsageAccumulator {
                 input: bucket.display_input(),
                 output: bucket.output,
                 cost_usd,
-                speed_output_tokens: None,
+                speed_output: None,
                 speed_latency_ms: None,
             });
         }
@@ -502,7 +502,7 @@ mod tests {
     }
 
     /// C334: 仪表盘最多展示 10 种模型, today_models 截断上限同步至 10,
-    /// 且无速率样本时省略 speedOutputTokens / speedLatencyMs 保持向后兼容。
+    /// 且无速率样本时省略 speedOutput / speedLatencyMs 保持向后兼容。
     #[test]
     fn today_models_keeps_top_ten_and_omits_unset_speed_fields() {
         const NOW: i64 = 1_785_211_200_000;
@@ -539,7 +539,7 @@ mod tests {
         );
         let encoded = serde_json::to_value(&agent).unwrap();
         let first = encoded["todayModels"][0].as_object().unwrap();
-        assert!(!first.contains_key("speedOutputTokens"));
+        assert!(!first.contains_key("speedOutput"));
         assert!(!first.contains_key("speedLatencyMs"));
     }
 }

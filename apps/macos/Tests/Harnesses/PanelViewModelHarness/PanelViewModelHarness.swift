@@ -4104,13 +4104,13 @@ struct PanelViewModelHarness {
                 // 680 / 10s = 68/s
                 agentATodayModels.append(AgentModelUsageItem(
                     model: name, total: total, input: total - 1_000, output: 1_000,
-                    costUsd: 1.0, speedOutputTokens: 680, speedLatencyMs: 10_000
+                    costUsd: 1.0, speedOutput: 680, speedLatencyMs: 10_000
                 ))
             } else if idx == 11 {
                 // 8 / 10s = 0.8/s
                 agentATodayModels.append(AgentModelUsageItem(
                     model: name, total: total, input: total - 100, output: 100,
-                    costUsd: 0.5, speedOutputTokens: 8, speedLatencyMs: 10_000
+                    costUsd: 0.5, speedOutput: 8, speedLatencyMs: 10_000
                 ))
             }
         }
@@ -4130,7 +4130,7 @@ struct PanelViewModelHarness {
             todayModels: [
                 AgentModelUsageItem(
                     model: "MODEL-12", total: 60_000, input: 50_000, output: 10_000,
-                    costUsd: 0.5, speedOutputTokens: 1_320, speedLatencyMs: 10_000
+                    costUsd: 0.5, speedOutput: 1_320, speedLatencyMs: 10_000
                 ),
             ]
         )

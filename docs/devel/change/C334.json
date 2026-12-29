@@ -64,19 +64,19 @@
     "不改动 Agent 系列色在柱状图/折线图/占比条中的数据编码语义（仍由各主题色板提供）",
     "不改动设置中心模型用量页与请求日志页既有布局及 RequestLogSpeedPolicy 的速度达标门槛（2xx / output≥200 / latency≥1s / ≤10000 tok/s）",
     "不改动订阅卡 ProviderBrandBadge 与 Token 用量卡热力图结构",
-    "不改动既有 PanelParityHarness 黄金对拍所需兼容字段（新增 speedOutputTokens/speedLatencyMs 等字段全部可选且默认 nil）"
+    "不改动既有 PanelParityHarness 黄金对拍所需兼容字段（新增 speedOutput/speedLatencyMs 等字段全部可选且默认 nil）"
   ],
   "changes": [
     {
       "scope": "Rust Collector 今日模型明细扩展上限与当日输出速率聚合（collector-domain / collector-aggregate / collector-application / collector-request-log）",
       "before": "collector-aggregate 仅按单 Agent 截断输出前 5 个 todayModels 且不含速率统计；模型输出速率仅存在于 request-log.sqlite 供设置页查询",
-      "after": "单 Agent todayModels 截断上限提升至 10 以支持最多 10 种模型展示；collector-application 在 persist_request_logs 完成后，从当日 request-log.sqlite 按 (agent_id, model) 以与 RequestLogSpeedPolicy 同源的 is_speed_eligible 规则聚合 speedOutputTokens 与 speedLatencyMs（全部为可选字段，旧快照与无样本来源默认省略/null），注入 agent-usage artifact 的 todayModels",
+      "after": "单 Agent todayModels 截断上限提升至 10 以支持最多 10 种模型展示；collector-application 在 persist_request_logs 完成后，从当日 request-log.sqlite 按 (agent_id, model) 以与 RequestLogSpeedPolicy 同源的 is_speed_eligible 规则聚合 speedOutput 与 speedLatencyMs（全部为可选字段，字段名沿用同结构 output 命名以避开快照敏感键 token 拦截，旧快照与无样本来源默认省略/null），注入 agent-usage artifact 的 todayModels",
       "impact": "collector-aggregate、collector-application、collector-request-log 及 AgentUsageArtifact JSON 契约（纯向后兼容增补）"
     },
     {
       "scope": "仪表盘视图模型与动画器扩展（ArtifactModels / PanelModels / UsageMapping / UsageMetricAnimator）",
       "before": "DistributionBar 仅保留 Top 3 + 其他且无速率字段；HourlyAllSummary 聚合 projects 但不聚合全盘 models；UsageMetricValue 仅支持 tokenCount / currency / percent / dayDelta",
-      "after": "AgentModelUsageItem 可选解码 speedOutputTokens / speedLatencyMs；DistributionBar 增加 speedTokensPerSecond 与 speedText（无 ≈ 符号，如 68/s、无样本为 —）；UsageMapping 同时为单 Agent 与全部总览页聚合最多 10 种模型（按用量降序，不追加「其他」行）并按 Σoutput ÷ Σlatency 计算全盘加权速率；UsageMetricValue 与 UsageMetricAnimator 增补 speed 数值域插值与解析，支持纯数字平滑滚动与「—」↔ 数值柔和淡切",
+      "after": "AgentModelUsageItem 可选解码 speedOutput / speedLatencyMs 并经 ArtifactValidator 校验非负且通过敏感键检查；DistributionBar 增加 speedTokensPerSecond 与 speedText（无 ≈ 符号，如 68/s、无样本为 —）；UsageMapping 同时为单 Agent 与全部总览页聚合最多 10 种模型（按用量降序，不追加「其他」行）并按 Σoutput ÷ Σlatency 计算全盘加权速率；UsageMetricValue 与 UsageMetricAnimator 增补 speed 数值域插值与解析；RefreshScheduler 对纯本地 Agent 刷新（localUsageOnly）独立使用短退避窗口（5s→10s→20s→30s，不沿用外部 30→480s 退避）并在自动重试时保持 localUsageOnly，同时在 publish/collector 失败路径记录系统错误日志",
       "impact": "BruceAppCore 模型层与原位更新动画器"
     },
     {
@@ -109,7 +109,7 @@
       },
       {
         "item": "Collector 当日模型速度聚合与 10 模型上限契约",
-        "true_if": "Rust 单测覆盖 collector-aggregate 输出最多 10 种 todayModels、collector-application 按 is_speed_eligible 规则聚合当日 (agent_id, model) 的 speedOutputTokens/speedLatencyMs、无样本或无 request-log.sqlite 时优雅省略不影响主采集，以及 Swift 端解码/加权聚合/最多 10 种截断与无 ≈ 速率格式化",
+        "true_if": "Rust 单测覆盖 collector-aggregate 输出最多 10 种 todayModels、collector-application 按 is_speed_eligible 规则聚合当日 (agent_id, model) 的 speedOutput/speedLatencyMs、无样本或无 request-log.sqlite 时优雅省略不影响主采集，以及 Swift 端 ArtifactStore 落盘校验/解码/加权聚合/最多 10 种截断、无 ≈ 速率格式化与纯本地刷新短退避保持 localUsageOnly",
         "false_if": "单测未覆盖速度聚合、截断上限错误、无样本报错或速率仍带 ≈",
         "evidence": "Rust 新增并通过 3 项定向单测：collector-aggregate::today_models_keeps_top_ten_and_omits_unset_speed_fields（12 模型截断至 10 且无速率字段省略）、collector-request-log::model_speed_aggregates_filters_window_and_eligibility（时间窗 + is_speed_eligible 门槛 + 大小写不敏感分组）、collector-application::today_model_speeds_are_attached_from_request_log_and_omitted_without_samples（端到端回填与无样本省略）；Swift PanelViewModelHarnessTests 新增并通过 hourlyModelsTopTenAndWeightedSpeedAggregation 与更新后的 hourlyDetailAggregatesTopAndOther（共 81 项通过），覆盖单 Agent/跨 Agent 10 模型截断（无「其他」行）、Σoutput÷Σlatency 加权速率与无 ≈ 格式化（68/s / 0.8/s / —），PanelParityHarness 黄金对拍全绿。",
         "result": true

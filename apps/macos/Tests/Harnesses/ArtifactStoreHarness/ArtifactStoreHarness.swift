@@ -45,7 +45,8 @@ struct ArtifactStoreHarness {
         try await validatesCalendarDaysStrictlyAndQuickly(repository: repository)
         try await verifiedSnapshotCacheFollowsDiskBytes(repository: repository)
         try await clearWaitsForInFlightBackgroundPublish(repository: repository)
-        print("ArtifactStore tests passed: 8")
+        try await validatesAndPublishesTodayModelSpeeds(repository: repository)
+        print("ArtifactStore tests passed: 9")
     }
 
     /// C106: 逐日校验语义与旧「非宽松 DateFormatter + 回写比对」一致, 且 182 天 ×
@@ -276,6 +277,75 @@ struct ArtifactStoreHarness {
             _ = try validator.validate(sensitive, for: .agentUsage)
             throw StoreTestFailure.expectation("sensitive artifact accepted")
         } catch ArtifactValidationError.sensitiveField {
+        }
+    }
+
+    /// C334 回归: `todayModels` 携带 `speedOutput` + `speedLatencyMs` 不得被敏感字段校验误拦，
+    /// 能经 `ArtifactStore.publish` 落盘并完整解码；负值仍须被 `invalidValue` 拒绝。
+    private static func validatesAndPublishesTodayModelSpeeds(
+        repository: URL
+    ) async throws {
+        let root = try temporaryRoot("today-model-speed")
+        defer { try? FileManager.default.removeItem(at: root) }
+        let store = try ArtifactStore(rootURL: root)
+        let base = try fixture(repository: repository, module: .agentUsage)
+        guard case .object(var rootObject) = base,
+              case .array(var agents)? = rootObject["agents"],
+              case .object(var firstAgent)? = agents.first else {
+            throw StoreTestFailure.expectation("fixture has no agents")
+        }
+        firstAgent["todayModels"] = .array([
+            .object([
+                "model": .string("claude-opus-5-6"),
+                "total": .integer(100_000),
+                "input": .integer(80_000),
+                "output": .integer(20_000),
+                "costUsd": .double(1.25),
+                "speedOutput": .integer(1_482_427),
+                "speedLatencyMs": .integer(11_512_245),
+            ]),
+        ])
+        agents[0] = .object(firstAgent)
+        rootObject["agents"] = .array(agents)
+        let withSpeed = JSONValue.object(rootObject)
+
+        let decoded = try await store.publish(withSpeed, for: .agentUsage)
+        guard case .agentUsage(let artifact) = decoded,
+              let item = artifact.agents.first?.todayModels?.first else {
+            throw StoreTestFailure.expectation("published artifact missing todayModels")
+        }
+        try storeExpect(
+            item.speedOutput == 1_482_427 && item.speedLatencyMs == 11_512_245,
+            "published speed fields mismatch: \(item)"
+        )
+        let loaded = try store.load(.agentUsage)
+        guard case .agentUsage(let reloaded) = loaded.decoded,
+              let reloadedItem = reloaded.agents.first?.todayModels?.first else {
+            throw StoreTestFailure.expectation("reloaded artifact missing todayModels")
+        }
+        try storeExpect(
+            reloadedItem.speedOutput == 1_482_427 && reloadedItem.speedLatencyMs == 11_512_245,
+            "reloaded speed fields mismatch: \(reloadedItem)"
+        )
+
+        // 负值速率分子/分母须被拒绝。
+        firstAgent["todayModels"] = .array([
+            .object([
+                "model": .string("claude-opus-5-6"),
+                "total": .integer(100_000),
+                "input": .integer(80_000),
+                "output": .integer(20_000),
+                "costUsd": .double(1.25),
+                "speedOutput": .integer(-1),
+                "speedLatencyMs": .integer(10_000),
+            ]),
+        ])
+        agents[0] = .object(firstAgent)
+        rootObject["agents"] = .array(agents)
+        do {
+            _ = try ArtifactValidator().validate(.object(rootObject), for: .agentUsage)
+            throw StoreTestFailure.expectation("negative speedOutput accepted")
+        } catch ArtifactValidationError.invalidValue {
         }
     }
 

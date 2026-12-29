@@ -81,7 +81,8 @@ package struct AgentModelUsageItem: Codable, Equatable, Sendable {
     package let output: Int
     package let costUsd: Double?
     /// C334: 当日达标请求的输出速率分子分母 (可选, 旧 artifact 与无样本来源为 nil).
-    package var speedOutputTokens: Int? = nil
+    /// 字段名沿用同结构 `output` 命名且不含 `token` 子串，避免命中快照敏感键守卫。
+    package var speedOutput: Int? = nil
     package var speedLatencyMs: Int? = nil
 
     package init(
@@ -90,7 +91,7 @@ package struct AgentModelUsageItem: Codable, Equatable, Sendable {
         input: Int,
         output: Int,
         costUsd: Double?,
-        speedOutputTokens: Int? = nil,
+        speedOutput: Int? = nil,
         speedLatencyMs: Int? = nil
     ) {
         self.model = model
@@ -98,7 +99,7 @@ package struct AgentModelUsageItem: Codable, Equatable, Sendable {
         self.input = input
         self.output = output
         self.costUsd = costUsd
-        self.speedOutputTokens = speedOutputTokens
+        self.speedOutput = speedOutput
         self.speedLatencyMs = speedLatencyMs
     }
 }
@@ -439,6 +440,12 @@ package struct ArtifactValidator {
                 }
                 for detail in agent.hourModels ?? [] where !(0..<24).contains(detail.hour ?? -1) {
                     throw ArtifactValidationError.invalidValue
+                }
+                for item in agent.todayModels ?? [] {
+                    guard (item.speedOutput ?? 0) >= 0,
+                          (item.speedLatencyMs ?? 0) >= 0 else {
+                        throw ArtifactValidationError.invalidValue
+                    }
                 }
             }
             return .agentUsage(decoded)

@@ -1653,14 +1653,14 @@ fn today_model_speeds_are_attached_from_request_log_and_omitted_without_samples(
         .iter()
         .find(|item| item["model"] == "claude-opus-5-5")
         .expect("opus model present");
-    assert_eq!(opus["speedOutputTokens"], 350);
+    assert_eq!(opus["speedOutput"], 350);
     assert_eq!(opus["speedLatencyMs"], 5_000);
 
     let haiku = today_models
         .iter()
         .find(|item| item["model"] == "claude-haiku-5-5")
         .expect("haiku model present");
-    assert!(haiku.get("speedOutputTokens").is_none());
+    assert!(haiku.get("speedOutput").is_none());
     assert!(haiku.get("speedLatencyMs").is_none());
 
     std::fs::remove_dir_all(&home).ok();

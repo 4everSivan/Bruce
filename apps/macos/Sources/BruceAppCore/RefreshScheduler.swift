@@ -30,11 +30,40 @@ struct SchedulerConfiguration: Sendable {
     let baseBackoffSeconds: Double
     let maxBackoffSeconds: Double
     let rateLimitBackoffSeconds: Double
+    /// C334: 纯本地 Agent 采集失败退避起点/上限，不与外部订阅 30→480s 退避混用.
+    let localBaseBackoffSeconds: Double
+    let localMaxBackoffSeconds: Double
     let capacityLimit: Int
     /// 自动订阅额度查询周期; 与 refreshInterval 联动 (C065).
     var quotaRefreshInterval: TimeInterval
     /// wake/activation 在距上次尝试该秒数内不重复触发 (消除启动双跑).
     let wakeDedupSeconds: TimeInterval
+
+    init(
+        refreshInterval: TimeInterval,
+        staleAfter: TimeInterval,
+        maxBackoffRetries: Int,
+        baseBackoffSeconds: Double,
+        maxBackoffSeconds: Double,
+        rateLimitBackoffSeconds: Double,
+        localBaseBackoffSeconds: Double = 5,
+        localMaxBackoffSeconds: Double = 30,
+        capacityLimit: Int,
+        quotaRefreshInterval: TimeInterval,
+        wakeDedupSeconds: TimeInterval
+    ) {
+        self.refreshInterval = refreshInterval
+        self.staleAfter = staleAfter
+        self.maxBackoffRetries = maxBackoffRetries
+        self.baseBackoffSeconds = baseBackoffSeconds
+        self.maxBackoffSeconds = maxBackoffSeconds
+        self.rateLimitBackoffSeconds = rateLimitBackoffSeconds
+        self.localBaseBackoffSeconds = localBaseBackoffSeconds
+        self.localMaxBackoffSeconds = localMaxBackoffSeconds
+        self.capacityLimit = capacityLimit
+        self.quotaRefreshInterval = quotaRefreshInterval
+        self.wakeDedupSeconds = wakeDedupSeconds
+    }
 
     static let `default` = SchedulerConfiguration(
         refreshInterval: 1800,
@@ -43,6 +72,8 @@ struct SchedulerConfiguration: Sendable {
         baseBackoffSeconds: 30,
         maxBackoffSeconds: 1800,
         rateLimitBackoffSeconds: 300,
+        localBaseBackoffSeconds: 5,
+        localMaxBackoffSeconds: 30,
         capacityLimit: 2,
         quotaRefreshInterval: 1800,
         wakeDedupSeconds: 60
@@ -73,6 +104,8 @@ struct ModuleScheduleState: Equatable, Sendable {
     var lastTriggerWasManual: Bool = false
     /// 最近一轮刷新的作用域; 失败退避重试继承该作用域, 避免定向刷新失败后放大成全量 (C185).
     var lastScope: RefreshScope = .all
+    /// 最近一轮刷新是否仅限本机采集; 退避重试继承该标记并采用本地短退避 (C334).
+    var lastLocalUsageOnly: Bool = false
     /// 上次刷新后处于出口阻断的 serviceID 集合；只有新跳变至阻断才报警 (边沿跳变防打扰 T24).
     var egressBlockedServiceIDs: Set<String> = []
 }
@@ -689,6 +722,7 @@ package final class RefreshScheduler {
         state.lastAttemptAt = clock.now()
         state.lastTriggerWasManual = intent.includesManual
         state.lastScope = intent.scope
+        state.lastLocalUsageOnly = intent.localUsageOnly
         state.pendingIntent = nil
         states[module] = state
 
@@ -795,8 +829,8 @@ package final class RefreshScheduler {
         case .collectorFailed(let error):
             applyCollectorFailure(error, for: module)
 
-        case .publishFailed:
-            applyStorageFailure(for: module)
+        case .publishFailed(let error):
+            applyStorageFailure(error, for: module)
 
         case .completed(let run):
             await applyCompleted(run, for: module)
@@ -853,6 +887,9 @@ package final class RefreshScheduler {
         var shouldScheduleNext = false
 
         let (category, isAuth) = RefreshErrorClassifier().classifyRunnerError(error)
+        logger.error(
+            "collector run failed; module=\(module.rawValue, privacy: .public), category=\(category.rawValue, privacy: .public), error=\(String(describing: error), privacy: .public)"
+        )
         if isAuth {
             state.phase = .authRequired
             state.lastErrorCategory = .auth
@@ -874,12 +911,15 @@ package final class RefreshScheduler {
     }
 
     /// store.publish 失败 (凭证可能已在 Pipeline 写回).
-    private func applyStorageFailure(for module: CollectorModule) {
+    private func applyStorageFailure(_ error: Error, for module: CollectorModule) {
         guard !stopped else {
             handleCancellation(for: module)
             return
         }
         guard var state = states[module] else { return }
+        logger.error(
+            "artifact publish failed; module=\(module.rawValue, privacy: .public), error=\(String(describing: error), privacy: .public)"
+        )
         let now = clock.now()
         let (newState, scheduleNext) = handleBackoff(
             state: state, module: module, now: now, category: .storage
@@ -1267,7 +1307,8 @@ package final class RefreshScheduler {
             jitterProvider: jitterProvider
         ).computeBackoff(
             retryCount: newState.backoffRetryCount,
-            category: category
+            category: category,
+            localUsageOnly: newState.lastLocalUsageOnly
         )
         let hasCache = newState.lastSuccessAt != nil
         onStatusChange?(
@@ -1279,13 +1320,19 @@ package final class RefreshScheduler {
         timers[module]?.cancel()
         timers[module] = timerScheduler.schedule(after: backoff) { [weak self] in
             guard let self else { return }
-            // Preserve prior lastTriggerWasManual / lastScope across automatic backoff retries.
+            // Preserve prior lastTriggerWasManual / lastScope / lastLocalUsageOnly across automatic backoff retries.
             // C185: 定向刷新失败后的重试必须仍限定在目标 Provider, 不得放大成全量查询.
+            // C334: 纯本地 Agent 刷新失败后的重试保持 localUsageOnly，避免退避放大成外部查询.
             let includesManual = self.states[module]?.lastTriggerWasManual ?? false
             let lastScope = self.states[module]?.lastScope ?? .all
+            let lastLocalOnly = self.states[module]?.lastLocalUsageOnly ?? false
             self.triggerRefresh(
                 for: module,
-                intent: .backoff(includesManual: includesManual, scope: lastScope)
+                intent: .backoff(
+                    includesManual: includesManual,
+                    scope: lastScope,
+                    localUsageOnly: lastLocalOnly
+                )
             )
         }
         return (newState, false)
