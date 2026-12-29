@@ -3418,7 +3418,7 @@ struct PanelViewModelHarness {
         try expect(grid15Ticks.filter(\.isPeak).map(\.label) == ["15:00"], "15:00 标记为峰值")
 
         // C165: 费用维度峰值按费用口径, 底部摘要同步换成费用; 视口内刻度 / 缩放规则见
-        // timelineAxisAndViewportMatchSharedParityFixture (与 Windows 共享 fixture).
+        // timelineAxisAndViewportMatchSharedParityFixture (共享 fixture).
         let costPoints = (0..<24).map { hour in
             AnalyticsTimelinePoint(
                 label: String(format: "%02d:00", hour),
@@ -3709,7 +3709,7 @@ struct PanelViewModelHarness {
     }
 
     /// 轻量解包: 与 expect 同风格, 避免引入 XCTest.
-    /// C165: 时序图刻度与视口和 Windows 共享对拍 (tests/fixtures/timeline-axis-parity); drag / pinch
+    /// C165: 时序图刻度与视口的共享对拍 (tests/fixtures/timeline-axis-parity); drag / pinch
     /// 的多次回调都作用于手势起点视口, 叠乘或相对上一帧计算都会对不上 expected.
     private static func timelineAxisAndViewportMatchSharedParityFixture() throws {
         let url = resolveRepoRoot().appendingPathComponent("tests/fixtures/timeline-axis-parity/cases.json")

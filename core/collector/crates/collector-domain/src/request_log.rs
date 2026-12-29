@@ -28,8 +28,8 @@ pub fn request_log_cutoff_millis(now_millis: i64) -> i64 {
 
 /// Speed display eligibility thresholds (design/14 §4.2.11.4, design/17 §4.2.1).
 ///
-/// These constants are the single Rust fact source; the mac Swift policy and
-/// Windows tests consume the shared `request-log-speed-policy.json` fixture.
+/// These constants are the single Rust fact source; the mac Swift policy
+/// consumes the shared `request-log-speed-policy.json` fixture.
 pub const REQUEST_LOG_SPEED_MIN_OUTPUT_TOKENS: u64 = 200;
 pub const REQUEST_LOG_SPEED_MIN_LATENCY_MS: i64 = 1_000;
 pub const REQUEST_LOG_SPEED_MAX_TOKENS_PER_SECOND: u64 = 10_000;

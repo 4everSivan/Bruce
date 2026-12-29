@@ -10,7 +10,6 @@ import BruceOnboardingCore
 /// 4. 目录最长连字符边界前缀锚定: 兜底未知渠道自定义尾标 (如 `-cpass` / `-hk`), 以型号身份词与子版本防线严禁跨型号/跨版本误合并;
 /// 5. 未入目录新模型版本分隔符规范化: `claude-*` 保留 `-`, 其余系列统一收敛为 `.` (如 `glm-5-4` → `glm-5.4`).
 ///
-/// Windows 侧 `apps/win/viewmodel/src/analytics.rs` 逐条镜像本文件规则.
 package enum ModelNormalizer {
 
     // MARK: - 目录索引缓存 (随活动价卡热更新自动刷新)
@@ -214,7 +213,7 @@ package enum ModelNormalizer {
         return canonicalizeUncatalogedVersionSeparator(s)
     }
 
-    // MARK: - 归并辅助判定 (与 Windows analytics.rs 逐条同口径)
+    // MARK: - 归并辅助判定
 
     private static let cloudDotPrefixes: [String] = [
         "global.anthropic.",

@@ -360,8 +360,7 @@ final class MenuBarStatusItemController: NSObject, NSWindowDelegate, AppearanceT
     }
 
     private func startRefreshAnimationIfNeeded(on button: NSStatusBarButton) {
-        // C145: 抑制动效时刷新环停在固定相位 (与 Windows 侧停掉 foot-spin 同口径),
-        // 不启动逐帧定时器.
+        // C145: 抑制动效时刷新环停在固定相位, 不启动逐帧定时器.
         guard !coordinator.motionSuppressed else { return }
         guard refreshTimer == nil else { return }
         refreshTimer = Timer.scheduledTimer(withTimeInterval: 0.05, repeats: true) { [weak self] _ in

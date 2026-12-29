@@ -421,8 +421,7 @@ struct SubscriptionBrandGlyphHarness {
         print("Agent 品牌身份表: \(knownAgents.count) 个 Agent + \(modelCases.count) 个模型厂商通过")
     }
 
-    /// C166: Agent / 模型厂商身份表与 Windows agent-brand.js 共享对拍 (tests/fixtures/agent-brand-parity);
-    /// C161 两端手抄同一张表, Windows 漏了 cline, 由此 fixture 逐字段锁定.
+    /// C166: Agent / 模型厂商身份表由 tests/fixtures/agent-brand-parity 逐字段锁定.
     private static func agentBrandPaletteMatchesSharedParityFixture() throws {
         let url = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent()

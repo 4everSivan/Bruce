@@ -166,7 +166,7 @@ package enum AnalyticsTimelinePeakMetric: Sendable {
     case cost
 }
 
-/// 时序图视口 (C165, Windows `timelineViewport` 同口径): 缩放倍率与起点下标的纯值计算.
+/// 时序图视口 (C165): 缩放倍率与起点下标的纯值计算.
 ///
 /// 视图只持有 `zoom` / `start` 两个状态, 每次按当前点数重建视口; 构造时钳制倍率与起点,
 /// 所以数据变短或倍率变化后不会越界.
@@ -348,7 +348,7 @@ package struct AnalyticsKPISummary: Equatable, Sendable {
     }
 }
 
-/// 工作台文案格式 (C070): 双端逐字符一致的唯一实现, Windows Rust 侧镜像同一规则.
+/// 工作台文案格式 (C070): 唯一实现, 由 PanelParityHarness 的 golden 锁定.
 package enum AnalyticsFormat {
     /// "$12.34"
     package static func usd(_ value: Double) -> String {

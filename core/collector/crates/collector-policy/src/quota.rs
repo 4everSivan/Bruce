@@ -252,7 +252,7 @@ pub fn provider_id(service: &Value) -> &str {
 /// service ID (如 `zhipu_9be9…`), 多账号分组 section 的 ID 即 provider 本身 (如 `cline`),
 /// 两者经同一前缀规则归一; 无法识别时原样返回。
 pub fn provider_of_id(id: &str) -> &str {
-    // C268: 前缀表由 `config/brand-registry.json` 生成, mac/Windows/采集端共用同一份。
+    // C268: 前缀表由 `config/brand-registry.json` 生成, 各客户端与采集端共用同一份。
     // `grokBot` / `grokbot` / `grok-bot` 必须先于 `grok`: 前缀按序首个命中 (T39)。
     crate::provider_registry_generated::PROVIDER_PREFIXES
         .iter()
@@ -763,8 +763,9 @@ pub fn annotate_services(
 }
 
 /// 定向刷新: 给目标 provider 的全部 service 写尝试时间戳 (定向合并后目标 provider 只剩
-/// 本轮返回的 service)。仅 Windows 使用; Windows 运行上下文不含出口分组, service 不会
-/// 带瞬态出口阻断, 因此不需要上一份 artifact 继承退避计数 (C237 核对)。
+/// 本轮返回的 service)。为 Rust 客户端保留的接口 (design/05 §3), 当前仓库内只有测试调用。
+/// 仅适用于运行上下文不含出口分组的客户端: service 不带瞬态出口阻断, 不需要上一份
+/// artifact 继承退避计数 (C237 核对)。
 pub fn annotate_provider(artifact: &mut Value, provider: &str, now_ms: i64) {
     annotate_where(artifact, None, now_ms, |service| {
         provider_id(service) == provider

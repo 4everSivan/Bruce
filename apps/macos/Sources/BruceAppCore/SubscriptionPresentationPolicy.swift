@@ -31,8 +31,8 @@ package enum SubscriptionPresentationPolicy: Sendable {
     /// 供用户自定义顺序查找. Kimi 的 service ID 是 "kimi_coding" 而
     /// provider rawValue 是 "kimi"; 其他 service ID 与 provider rawValue 一致.
     package static func providerID(forServiceID serviceID: String) -> String {
-        // C268: 前缀表由 config/brand-registry.json 生成, 与共享策略 providerOfId /
-        // Windows viewmodel 同一份规则; 未命中时原样返回.
+        // C268: 前缀表由 config/brand-registry.json 生成, 与共享策略 providerOfId
+        // 同一份规则; 未命中时原样返回.
         for entry in BrandRegistryGenerated.providerPrefixes
         where matchesProviderPrefix(serviceID, prefix: entry.prefix) {
             return entry.provider
@@ -132,7 +132,7 @@ package enum SubscriptionPresentationPolicy: Sendable {
         return displayName
     }
 
-    /// 多账号分组的展示名 (C268: 与 Windows viewmodel 共用注册表).
+    /// 多账号分组的展示名 (C268: 取自品牌注册表).
     package static func groupDisplayName(providerID: String) -> String {
         let normalized = Self.providerID(forServiceID: providerID)
         return BrandRegistryGenerated.providerDisplayNames[normalized] ?? providerID

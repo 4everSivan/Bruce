@@ -4,17 +4,14 @@
 // 输入: docs/assets/provider-icons/*.svg (逐图标来源/许可证见 SOURCES.json)
 // 输出:
 //   - apps/macos/Sources/BruceAppCore/ProviderBrandGlyphData.swift
-//   - apps/win/src/provider-brand.js（window.BRUCE_PROVIDER_GLYPHS）
-//
-// C263 起不再在 app.js 内联第二份图形数据：看板与设置页都消费 provider-brand.js。
 //
 // 归一化口径: 所有几何统一为绝对 M/L/C/Z 命令 (圆弧与简写曲线在生成期展开为
-// 三次贝塞尔), 使 SwiftUI 端只需一个极小的解析器, 两端共享同一份路径数据。
+// 三次贝塞尔), 使 SwiftUI 端只需一个极小的解析器; 其他客户端可经 --dump-json 取同一份数据。
 //
 // 用法:
 //   node scripts/gen-provider-glyphs.mjs            # 生成/刷新产物
 //   node scripts/gen-provider-glyphs.mjs --check    # 校验产物与源文件一致 (CI)
-//   node scripts/gen-provider-glyphs.mjs --dump-json  # 输出归一化数据 (开发期比对)
+//   node scripts/gen-provider-glyphs.mjs --dump-json  # 输出归一化数据 (契约测试与其他客户端取数)
 //
 // 开发期像素级自检 (需 rsvg-convert + Pillow, 不进入标准验证):
 //   见变更卡 C026 证据记录 —— 归一化几何与原始 SVG 渲染差异 0.00%。
@@ -26,11 +23,6 @@ import { fileURLToPath } from "node:url";
 const repoRoot = join(dirname(fileURLToPath(import.meta.url)), "..");
 const assetsDir = join(repoRoot, "docs/assets/provider-icons");
 const swiftOut = join(repoRoot, "apps/macos/Sources/BruceAppCore/ProviderBrandGlyphData.swift");
-// 看板与设置窗口共用同一份品牌图形（window 挂载），由 --check 锁定 (C031/C263)。
-const winBrand = join(repoRoot, "apps/win/src/provider-brand.js");
-
-const BEGIN_MARK = "// BEGIN GENERATED provider-glyphs";
-const END_MARK = "// END GENERATED provider-glyphs";
 
 // provider id -> [源文件, 仅取该 class 的图形, viewBox 覆盖, preserveColors(可选, 默认 false)]
 const ICONS = {
@@ -66,8 +58,7 @@ const ICONS = {
 };
 
 // Agent 真彩 App 图标 (C161): 源文件在 docs/assets/provider-icons/agent-icons/,
-// 生成期原样投放到两端运行时目录 —— mac 走 .app Resources/AgentIcons,
-// win 走前端静态 assets/agent-icons; --check 逐字节比对。
+// 生成期原样投放到运行时目录 (.app Resources/AgentIcons); --check 逐字节比对。
 const AGENT_ICON_FILES = {
   antigravity: "agent-antigravity.png",
   codebuddy: "agent-codebuddy.png",
@@ -76,7 +67,6 @@ const AGENT_ICON_FILES = {
 };
 const agentIconSrcDir = join(assetsDir, "agent-icons");
 const macAgentIconDir = join(repoRoot, "apps/macos/Assets/AgentIcons");
-const winAgentIconDir = join(repoRoot, "apps/win/src/assets/agent-icons");
 
 const NUMBER_RE = /[-+]?(?:\d*\.\d+|\d+\.?)(?:[eE][-+]?\d+)?/g;
 const COMMAND_RE = /[MmLlHhVvCcSsQqTtAaZz]/;
@@ -489,26 +479,6 @@ function renderSwift(icons) {
   return lines.join("\n");
 }
 
-function renderBrandJs(icons) {
-  const lines = [
-    `${BEGIN_MARK} (scripts/gen-provider-glyphs.mjs, C026 — 请勿手改)`,
-    "// 源文件与许可证: docs/assets/provider-icons/SOURCES.json",
-    "// 几何口径: 绝对 M/L/C/Z, vb=viewBox, shapes=[[d, opacity]] 或多色 [[d, opacity, colorHex]]; 由 window 挂载,",
-    "// 须在 settings.js 之前加载 (设置窗口订阅额度行的品牌徽章, C031)。",
-    "window.BRUCE_PROVIDER_GLYPHS = {",
-  ];
-  for (const [pid, glyph] of Object.entries(icons).sort(([a], [b]) => a.localeCompare(b))) {
-    const shapes = glyph.shapes
-      .map((s) => (s.colorHex ? `["${s.d}", ${s.opacity}, "${s.colorHex}"]` : `["${s.d}", ${s.opacity}]`))
-      .join(", ");
-    lines.push(`  ${pid}: { vb: "${glyph.viewBox}", shapes: [${shapes}] },`);
-  }
-  lines.push("};");
-  lines.push(END_MARK);
-  lines.push("");
-  return lines.join("\n");
-}
-
 function main() {
   const args = process.argv.slice(2);
   const icons = buildIcons();
@@ -517,16 +487,14 @@ function main() {
     const drift = [];
     for (const [id, file] of Object.entries(AGENT_ICON_FILES)) {
       const src = readFileSync(join(agentIconSrcDir, file));
-      for (const dir of [macAgentIconDir, winAgentIconDir]) {
-        const target = join(dir, file);
-        let same = false;
-        try {
-          same = Buffer.compare(src, readFileSync(target)) === 0;
-        } catch {
-          same = false;
-        }
-        if (!same) drift.push(target);
+      const target = join(macAgentIconDir, file);
+      let same = false;
+      try {
+        same = Buffer.compare(src, readFileSync(target)) === 0;
+      } catch {
+        same = false;
       }
+      if (!same) drift.push(target);
     }
     if (drift.length > 0) {
       console.error(
@@ -541,21 +509,17 @@ function main() {
     return 0;
   }
 
-  // 位图投放 (幂等): 两端运行时目录与源文件保持字节一致
-  for (const dir of [macAgentIconDir, winAgentIconDir]) {
-    mkdirSync(dir, { recursive: true });
-    for (const file of Object.values(AGENT_ICON_FILES)) {
-      writeFileSync(join(dir, file), readFileSync(join(agentIconSrcDir, file)));
-    }
+  // 位图投放 (幂等): 运行时目录与源文件保持字节一致
+  mkdirSync(macAgentIconDir, { recursive: true });
+  for (const file of Object.values(AGENT_ICON_FILES)) {
+    writeFileSync(join(macAgentIconDir, file), readFileSync(join(agentIconSrcDir, file)));
   }
 
   const swift = renderSwift(icons);
-  const brand = renderBrandJs(icons);
 
   if (args.includes("--check")) {
     const drift = [];
     if (readFileSync(swiftOut, "utf8") !== swift) drift.push(swiftOut);
-    if (readFileSync(winBrand, "utf8") !== brand) drift.push(winBrand);
     if (drift.length > 0) {
       console.error(
         `生成产物与源文件不一致, 请运行 scripts/gen-provider-glyphs.mjs:\n  ${drift.join("\n  ")}`
@@ -567,13 +531,12 @@ function main() {
   }
 
   writeFileSync(swiftOut, swift);
-  writeFileSync(winBrand, brand);
   const total = Object.values(icons).reduce(
     (sum, glyph) => sum + glyph.shapes.reduce((s, shape) => s + shape.d.length, 0),
     0
   );
   console.log(
-    `已生成 ${Object.keys(icons).length} 个 provider 图形 -> Swift + provider-brand.js (路径数据 ${total} bytes)`
+    `已生成 ${Object.keys(icons).length} 个 provider 图形 -> Swift (路径数据 ${total} bytes)`
   );
   return 0;
 }

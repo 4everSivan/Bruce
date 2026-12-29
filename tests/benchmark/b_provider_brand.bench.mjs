@@ -2,20 +2,18 @@
 // @module: provider_brand
 // @type: benchmark
 // @cases_doc: tests/docs/cases/b_provider_brand_cases.md
+import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import vm from "node:vm";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const repoRoot = join(here, "..", "..");
-const context = { window: {} };
-vm.createContext(context);
-vm.runInContext(
-  readFileSync(join(repoRoot, "apps/win/src/provider-brand.js"), "utf8"),
-  context
+const glyphs = JSON.parse(
+  execFileSync(process.execPath, [join(repoRoot, "scripts/gen-provider-glyphs.mjs"), "--dump-json"], {
+    encoding: "utf8",
+  })
 );
-const glyphs = context.window.BRUCE_PROVIDER_GLYPHS;
 const brand = JSON.parse(
   readFileSync(join(repoRoot, "tests/fixtures/agent-brand-parity/cases.json"), "utf8")
 );

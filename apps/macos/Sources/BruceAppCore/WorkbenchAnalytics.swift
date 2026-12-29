@@ -3,7 +3,7 @@ import BruceOnboardingCore
 
 /// 设置页「模型用量排行」卡独立周期切片 (design/06 §4.4 · T55).
 ///
-/// 独立于 `AnalyticsTimeRange` 以守护 `PanelParityHarness` 与 Windows 双端黄金对拍;
+/// 独立于 `AnalyticsTimeRange` 以守护 `PanelParityHarness` 的 golden 对拍;
 /// 直接承接原 Token 卡迁入的本月 / 近 3 月 / 近 6 月三档排行。
 package enum WorkbenchModelRankingPeriod: String, CaseIterable, Identifiable, Sendable {
     case thisMonth
@@ -25,8 +25,8 @@ package enum WorkbenchModelRankingPeriod: String, CaseIterable, Identifiable, Se
 ///
 /// 纯函数: 只读 artifact, 不估算 —— 所有数值都可追溯到 artifact 字段或采集端计价结果;
 /// 缺数据 (旧 artifact 无明细桶) 时对应指标为 nil / 空, 由视图显示「—」.
-/// 排序全部带显式次序键, 结果与字典遍历顺序无关. Windows `apps/win/viewmodel/src/analytics.rs`
-/// 逐条镜像, 由 `AnalyticsParityHarness` 产出的 golden 对拍锁定.
+/// 排序全部带显式次序键, 结果与字典遍历顺序无关,
+/// 由 `PanelParityHarness` 的 golden 锁定.
 package enum WorkbenchAnalytics {
     /// 按独立排行周期归并模型排行 (design/06 §4.4 · T55):
     /// 优先读取 `monthModels` 真实明细 (含单价表费用),

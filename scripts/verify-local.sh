@@ -25,8 +25,12 @@ zsh "$BRUCE_SCRIPT_DIR/check-no-python-assets.zsh" "$BRUCE_REPO_ROOT"
 zsh -n "$BRUCE_SCRIPT_DIR/collector-release-smoke.sh"
 zsh -n "$BRUCE_SCRIPT_DIR/build-test-app.sh"
 zsh -n "$BRUCE_SCRIPT_DIR/build-release-app.sh"
+zsh -n "$BRUCE_SCRIPT_DIR/prepare-update-assets.sh"
+zsh -n "$BRUCE_SCRIPT_DIR/release-notes.sh"
 zsh "$BRUCE_SCRIPT_DIR/check-bundle-resources.zsh"
 node "$BRUCE_REPO_ROOT/scripts/check-ci-tool-deps.mjs"
+# release 作业只在 tag 场景执行, 签名与清单契约须在每次 push 时守住 (C324)。
+node "$BRUCE_REPO_ROOT/scripts/check-release-pipeline.mjs"
 zsh "$BRUCE_SCRIPT_DIR/verify-rust.sh"
 
 if [[ ! -x "$BRUCE_RUST_BIN" ]]; then
@@ -64,11 +68,8 @@ node "$BRUCE_REPO_ROOT/scripts/widget-performance-harness.mjs"
 echo "校验 Provider 品牌图形产物与源文件一致"
 node "$BRUCE_REPO_ROOT/scripts/gen-provider-glyphs.mjs" --check
 
-echo "校验跨端品牌注册表产物与 config/brand-registry.json 一致 (C263)"
+echo "校验品牌注册表产物与 config/brand-registry.json 一致 (C263)"
 node "$BRUCE_REPO_ROOT/scripts/gen-brand-registry.mjs" --check
-
-echo "校验三份 Cargo.lock 的共享依赖版本一致 (C269)"
-node "$BRUCE_REPO_ROOT/scripts/check-cargo-lock-parity.mjs"
 
 echo "校验 mac 内置价卡与采集端价卡同源 (C108)"
 node "$BRUCE_REPO_ROOT/scripts/gen-pricing-catalog.mjs" --check

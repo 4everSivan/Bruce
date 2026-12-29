@@ -185,7 +185,7 @@ package enum PanelFormat {
     }
 
     /// Credits 剩余余额文案: 千分位 + 两位小数纯数字 (如 "2,998.12"), 非货币不加符号;
-    /// 分隔符固定为半角逗号, 不随 locale 漂移, 保证与 Windows 端 golden 对拍逐字符一致。
+    /// 分隔符固定为半角逗号, 不随 locale 漂移, 保证与 golden 逐字符一致。
     package static func creditsText(_ amount: Double) -> String {
         let formatted = String(format: "%.2f", amount)
         let parts = formatted.components(separatedBy: ".")
@@ -232,8 +232,8 @@ package enum PanelFormat {
 
     /// 重置时间文案: 当天显示 "HH:mm", 之后显示 "N 天后", 已过期显示 "刷新中".
     ///
-    /// 已过期 = 窗口已重置但卡片数据仍属上一窗口 (刷新在途). C037 起与 Windows 端同文案:
-    /// 此前写作 "已到期", 与「窗口过期」混淆, 观感上像到点不刷新; 调度侧另有窗口边界
+    /// 已过期 = 窗口已重置但卡片数据仍属上一窗口 (刷新在途).
+    /// C037 前写作 "已到期", 与「窗口过期」混淆, 观感上像到点不刷新; 调度侧另有窗口边界
     /// 唤醒 (SubscriptionBoundaryWakePolicy) 保证该状态通常只持续数十秒.
     package static func resetText(
         resetsAt: Date?,

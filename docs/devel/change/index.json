@@ -38,7 +38,8 @@
     "WindowsCompat": {
       "design_doc": "docs/devel/design/05-Windows平台适配.md",
       "changes": [
-        "C306"
+        "C306",
+        "C324"
       ]
     },
     "SubscriptionQuota": {
@@ -503,6 +504,14 @@
       "branch": "fix/C323-codex-compressed-sessions",
       "file": "docs/devel/change/C323.json",
       "topic": "TokenUsage"
+    },
+    "C324": {
+      "status": "in_progress",
+      "title": "移除 Windows 端实现与 CI/CD，更新签名与清单迁入 macOS 发布作业，保留共享接口",
+      "version": "0.21.0",
+      "branch": "chore/C324-remove-windows",
+      "file": "docs/devel/change/C324.json",
+      "topic": "WindowsCompat"
     }
   }
 }

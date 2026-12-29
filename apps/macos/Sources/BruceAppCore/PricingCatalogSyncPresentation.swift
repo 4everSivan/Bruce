@@ -3,7 +3,7 @@ import BruceOnboardingCore
 
 // MARK: - 模型价格表同步表现层 (09-模型价格表远端同步 §4.2 R5, 双端对拍同源)
 
-/// 价格表卡固定文案. 字面量受 tests/fixtures/pricing-sync-parity/cases.json 约束, 与 Windows 对齐.
+/// 价格表卡固定文案. 字面量受 tests/fixtures/pricing-sync-parity/cases.json 约束.
 package enum PricingCopy {
     package static let caption = "模型价格表"
     package static let autoSyncTitle = "自动同步价格表"

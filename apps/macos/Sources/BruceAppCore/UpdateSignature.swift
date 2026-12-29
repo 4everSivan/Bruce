@@ -3,12 +3,12 @@ import Foundation
 
 // MARK: - 更新包来源签名 (07-软件更新 §4.2 R6.2, C174)
 
-/// 发布签名校验: CI 以 `cargo tauri signer sign` 用与 Windows updater 同一把 minisign 私钥签 `Bruce.zip`,
+/// 发布签名校验: CI 以 `cargo tauri signer sign` 用发布 minisign 私钥签 `Bruce.zip`,
 /// 签名随清单 `platforms.darwin-universal.signature` 下发 (base64 编码的 `.sig` 文件全文).
 /// 校验口径与 tauri-plugin-updater (minisign-verify) 一致: 文件签名 + trusted comment 的全局签名都必须通过.
 package enum UpdateSignature {
-    /// 内置公钥, 与 `apps/win/src-tauri/tauri.conf.json` 的 `plugins.updater.pubkey` 逐字相同
-    /// (base64 编码的 minisign 公钥文件); `scripts/check-release-pipeline.mjs` 断言两端一致.
+    /// 内置公钥 (base64 编码的 minisign 公钥文件), 与发布签名私钥成对. 换钥后已装用户会拒绝全部
+    /// 后续更新; `scripts/check-release-pipeline.mjs` 锁定 key id.
     package static let trustedPublicKey =
         "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDNDODk4ODBDNjcyRDdDMzMKUldRemZDMW5ESWlKUEFTeXdGbmdjVlFzZzZKbGh6R1NObEMxQjY0TG81cU5VOE5sNDVMbVVvb3gK"
 

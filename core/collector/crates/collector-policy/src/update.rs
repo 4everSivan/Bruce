@@ -1,9 +1,9 @@
 //! 软件更新的纯规则 (C263, design/08 SharedPolicyCore)。
 //!
-//! 两端共用一份判定: 宽松 SemVer 排序 (展示/跳过记录)、严格三段 SemVer
+//! 各客户端共用一份判定: 宽松 SemVer 排序 (展示/跳过记录)、严格三段 SemVer
 //! (清单合法性)、下载地址域名白名单与跳过恢复语义。不做网络 / 文件 I/O。
 //!
-//! 严格口径对齐 macOS `SemanticVersion` 与 Windows `software_update.rs`:
+//! 严格口径对齐 macOS `SemanticVersion`:
 //! 可带 `v`/`V` 前缀, 恰好 3 段且每段非空纯数字; 预发布/构建后缀/缺段一律无效;
 //! 下载地址仅允许 `https://github.com/...` (被污染的清单不得指向第三方主机)。
 

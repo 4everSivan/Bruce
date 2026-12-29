@@ -46,7 +46,7 @@ package struct DashboardStatusSubscription: Equatable, Sendable {
     }
 }
 
-/// 双端同构的顶部状态灯纯函数判定器 (macOS 与 Windows `app.js` 逐字对齐, 由共享 fixture 对拍锁死).
+/// 顶部状态灯纯函数判定器, 由共享 fixture tests/fixtures/status-tone-parity 锁定.
 package enum DashboardStatusToneResolver {
     /// 状态码 -> 中文态名 (双端统一词表, C268: 由品牌注册表生成).
     package static func statusLabel(for state: String) -> String {

@@ -7,7 +7,6 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { run as runPricingCatalog, meta as metaPricingCatalog } from "./b_pricing_catalog.bench.mjs";
-import { run as runPricingPresentation, meta as metaPricingPresentation } from "./b_pricing_presentation.bench.mjs";
 import { run as runArtifactContract, meta as metaArtifactContract } from "./b_artifact_contract.bench.mjs";
 import { run as runQuotaPolicyContract, meta as metaQuotaPolicyContract } from "./b_quota_policy_contract.bench.mjs";
 import { run as runProviderBrand, meta as metaProviderBrand } from "./b_provider_brand.bench.mjs";
@@ -20,7 +19,6 @@ const outDir = join(repoRoot, "local/bench");
 
 const suites = [
   { meta: metaPricingCatalog, run: runPricingCatalog },
-  { meta: metaPricingPresentation, run: runPricingPresentation },
   { meta: metaArtifactContract, run: runArtifactContract },
   { meta: metaQuotaPolicyContract, run: runQuotaPolicyContract },
   { meta: metaProviderBrand, run: runProviderBrand },

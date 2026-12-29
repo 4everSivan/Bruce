@@ -1,8 +1,7 @@
 import Foundation
 
 /// Single speed/eligibility policy for request-log rows (design/14 §4.2.11.4).
-/// Thresholds match the shared contract fixture consumed by mac tests; Windows
-/// will consume the same fixture when its UI is aligned (TD-014).
+/// Thresholds match the shared contract fixture (request-log-speed-policy.json).
 package enum RequestLogSpeedPolicy {
     package static let minOutputTokens: UInt64 = 200
     package static let minLatencyMs: Int64 = 1_000
