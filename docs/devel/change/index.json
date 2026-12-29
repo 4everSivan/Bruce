@@ -88,7 +88,7 @@
       "topic": "PricingEngine"
     },
     "C330": {
-      "status": "draft",
+      "status": "in_progress",
       "title": "macOS 设置页自定义模态遮罩改为明暗自适应，修复浅色模式下页面变黑",
       "version": "0.22.0",
       "branch": "fix/C330-modal-scrim-light-mode",

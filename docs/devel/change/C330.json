@@ -5,7 +5,7 @@
   "version": "0.22.0",
   "created": "2026-12-29",
   "type": "BugFix",
-  "status": "draft",
+  "status": "in_progress",
   "branch": "fix/C330-modal-scrim-light-mode",
   "is_hotfix": false,
   "handoff": {},
@@ -74,7 +74,7 @@
       "after": "design/02 规则 19 补充：设置页自定义模态确认层统一使用共享自适应纯色遮罩 SettingsModalScrim / SettingsDemoTokens.modalScrim（浅色 14% 黑、深色 38% 黑；浅色底约 #D7D7D7），禁止硬编码固定黑色遮罩；原生 .sheet / .confirmationDialog / .popover 保持系统外观不叠加自定义遮罩。"
     }
   },
-  "regression_test": "tests/unit/u_settings_copy.test.mjs 新增 UT-settings_copy-010 断言 SettingsDemoTokens.modalScrim 使用 light 0.14 / dark 0.38 adaptive，定义 SettingsModalScrim，且 ProviderConfigSheet.swift 不再包含写死 Color.black.opacity(0.38) 并改为调用 SettingsModalScrim；本地渲染/截图核对浅色与深色两个场景",
+  "regression_test": "tests/unit/u_settings_modal_scrim.test.mjs 新增 UT-settings_modal_scrim 锁定 SettingsDemoTokens.modalScrim 浅色 14% 黑 / 深色 38% 黑 adaptive、SettingsModalScrim 复用 token 并覆盖安全区、SubscriptionConfirmationOverlay 改用 SettingsModalScrim() 且 ProviderConfigSheet 不再写死 0.38 黑遮罩；两处确认层调用点保持复用",
   "verification": {
     "result": null,
     "run_id": "",
@@ -119,5 +119,6 @@
     "version": "1.11.0",
     "ran_at": "",
     "exit_code": null
-  }
+  },
+  "owner": "agent"
 }
