@@ -5,6 +5,9 @@
 
 ## [Unreleased]
 
+### Fixed
+- **仪表盘订阅卡末段 provider 底部多出留白（[C331](docs/devel/change/C331.json)）**：按 design/03 规则 32，移除 `SubscriptionFooterView` 分隔线上游额外 11pt 上边距，使末段（如 DeepSeek）正文底到分隔线为 10pt、与其它 provider 段一致；图例与最后更新时间行保持 10pt 顶距，订阅卡高度减少 11pt。
+
 ## [0.21.0] - 2026-12-29
 
 ### Added
