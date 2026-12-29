@@ -148,7 +148,7 @@ private struct CopyFixture: Decodable {
     struct Rows: Decodable {
         // C146: toggleOn / toggleOff 随行内状态字一并移除, 不再属于文案契约.
         let caption, autoCheckTitle, autoCheckSubtitle: String
-        let currentVersionTitle, checkTitle, checkButton, navigationBadge: String
+        let currentVersionTitle, checkTitle, checkButton, navigationBadge, notesButton: String
     }
 
     struct CurrentVersionCase: Decodable {
@@ -238,7 +238,8 @@ enum SoftwareUpdateParityTests {
         try expectEqual(UpdateCopy.checkTitle, rows.checkTitle, "检查更新标题")
         try expectEqual(UpdateCopy.checkButton, rows.checkButton, "检查更新按钮")
         try expectEqual(UpdateCopy.navigationBadge, rows.navigationBadge, "导航角标提示")
-        checked += 7
+        try expectEqual(UpdateCopy.notesButton, rows.notesButton, "更新说明按钮")
+        checked += 8
 
         for item in fixture.currentVersion {
             let resolved = UpdatePresentation.currentVersion(item.localVersion.flatMap(SemanticVersion.init))

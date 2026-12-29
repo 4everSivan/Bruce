@@ -136,7 +136,7 @@ struct FluentRow<Tail: View>: View {
 // MARK: - 维护页 Bento 状态槽 (C307)
 
 /// 维护页 Bento 卡底部状态槽/底注: surfaceSoft 底 + 1pt 顶分隔, 单行内容垂直居中,
-/// 常驻显式槽位避免状态出现时卡片跳动 (C307).
+/// 固定 64pt 高度（内容区 48pt，溢出裁切）确保任何阶段内容都不改变卡片高度 (C307 / C329).
 struct FluentCardSlot<Content: View>: View {
     private let content: Content
 
@@ -147,12 +147,14 @@ struct FluentCardSlot<Content: View>: View {
     var body: some View {
         content
             .padding(.horizontal, 14)
-            .padding(.vertical, 10)
-            .frame(maxWidth: .infinity, minHeight: 64, alignment: .leading)
+            .padding(.vertical, 8)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .frame(height: 64, alignment: .leading)
             .background(SettingsDemoTokens.surfaceSoft)
             .overlay(alignment: .top) {
                 SettingsDemoTokens.separator.frame(height: 1)
             }
+            .clipped()
     }
 }
 

@@ -189,17 +189,26 @@ struct PricingCatalogSyncCard: View {
                 Text(text)
             }
         case .failure(let title, let detail, _):
-            VStack(alignment: .leading, spacing: 6) {
-                Text(title)
-                    .foregroundStyle(SettingsDemoTokens.warn)
-                Text(detail)
-                    .fixedSize(horizontal: false, vertical: true)
-                Button(PricingCopy.retry) {
-                    pricingSync.syncNow()
+            // C329: 固定 64pt 状态槽内两行紧凑布局（标题 + 重试 / 单行说明 + tooltip）.
+            VStack(alignment: .leading, spacing: 4) {
+                HStack(spacing: 8) {
+                    Text(title)
+                        .foregroundStyle(SettingsDemoTokens.warn)
+                        .lineLimit(1)
+                    Spacer(minLength: 8)
+                    Button(PricingCopy.retry) {
+                        pricingSync.syncNow()
+                    }
+                    .buttonStyle(.plain)
+                    .foregroundStyle(SettingsDemoTokens.accent)
+                    .underline()
+                    .fixedSize(horizontal: true, vertical: false)
                 }
-                .buttonStyle(.plain)
-                .foregroundStyle(SettingsDemoTokens.accent)
-                .underline()
+                Text(detail)
+                    .font(.system(size: 11.5))
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+                    .help(detail)
             }
         }
     }
