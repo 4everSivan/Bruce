@@ -96,7 +96,7 @@
       "topic": "SubscriptionQuota"
     },
     "C331": {
-      "status": "draft",
+      "status": "in_progress",
       "title": "macOS 仪表盘订阅卡移除底栏分隔线上游 11pt 留白，统一末段与其它 provider 段间距",
       "version": "0.22.0",
       "branch": "fix/C331-subscription-footer-spacing",

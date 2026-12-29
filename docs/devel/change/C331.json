@@ -5,7 +5,7 @@
   "version": "0.22.0",
   "created": "2026-12-29",
   "type": "BugFix",
-  "status": "draft",
+  "status": "in_progress",
   "branch": "fix/C331-subscription-footer-spacing",
   "is_hotfix": false,
   "handoff": {},
@@ -74,7 +74,7 @@
       "after": "design/03 规则 32 补充：SubscriptionFooterView 分隔线直接承接末段 provider 的 10pt 底部内边距，不得再叠加上游外边距，使末段正文底到分隔线为 10pt 与其它 provider 段一致；分隔线到图例/最后更新保持 10pt。"
     }
   },
-  "regression_test": "NativeLifecycleHarness 新增源码守卫断言 SubscriptionFooterView 分隔线不含 .padding(.top, 11) 且保留图例行 .padding(.top, 10)；VisualBaselineHarness 重录并锁定 dashboard-tab-subscription 四主题×浅深基线以覆盖末段与底栏间距",
+  "regression_test": "tests/unit/u_subscription_footer_spacing.test.mjs 新增 UT-subscription_footer_spacing 锁定 SubscriptionFooterView 分隔线不含任何 padding、直接承接段底 10pt 内边距且图例行保持 10pt 顶距；VisualBaselineHarness 重录 dashboard-stack 与 dashboard-tab-subscription 四主题×浅深共 16 画面基线锁定末段与底栏间距",
   "verification": {
     "result": null,
     "run_id": "",
@@ -119,5 +119,6 @@
     "version": "1.11.0",
     "ran_at": "",
     "exit_code": null
-  }
+  },
+  "owner": "agent"
 }
