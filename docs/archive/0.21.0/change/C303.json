@@ -1,0 +1,148 @@
+{
+  "$schema": "adflow-change-card-v1",
+  "id": "C303",
+  "title": "修复 ChatGPT 已配置账号在冷启动及部分刷新后误显为空",
+  "version": "0.21.0",
+  "created": "2026-12-27",
+  "type": "BugFix",
+  "status": "closed",
+  "branch": "fix/chatgpt-indexed-accounts",
+  "is_hotfix": false,
+  "handoff": {
+    "tested": {
+      "snapshot": "f131aa8b82305840a591d077ac82630d4289e7fe33bbd8c3ac03ee66b389c801",
+      "run_id": "local-20261227-223615",
+      "checks": "dc2f74ab2defedb6b63f1b1d02037a025db7a03d8ad7fed047ba8bb871a0e71b",
+      "head": "63d30a309163b5778d3dfb32167f76c45989c296"
+    },
+    "next_action": "已取得用户确认，收口并合入本地 main",
+    "blockers": [],
+    "unverified": [
+      "未人工确认真实账号冷启动及后台刷新后的列表。"
+    ],
+    "ruled_out": [
+      "无需重新登录即可重现，缓存不包含所有索引账号。"
+    ],
+    "pending_decisions": [],
+    "checkpoint": {
+      "branch": "fix/subscription-add-account-sheet",
+      "head": "63d30a309163b5778d3dfb32167f76c45989c296",
+      "snapshot": "f131aa8b82305840a591d077ac82630d4289e7fe33bbd8c3ac03ee66b389c801"
+    },
+    "retired_run_ids": [
+      "local-20261227-215418"
+    ],
+    "accepted": "a3fed1200dd2b661e30d0cbba26964ff0f354ee88019c62e24b46bc08f8f71c0"
+  },
+  "target": {
+    "module": "macOS 订阅设置 ChatGPT 账号列表",
+    "design_doc": "docs/devel/design/02-订阅额度与凭据安全存储.md",
+    "design_topic": "SubscriptionQuota",
+    "design_version": {
+      "commit": "87721a7258bb1076b8debea154493382f7be6fa9",
+      "date": "2026-12-27"
+    }
+  },
+  "implements": [
+    "规则 14、21"
+  ],
+  "related": [
+    {
+      "id": "C288",
+      "reason": "服务详情以账号列表判断空态"
+    }
+  ],
+  "why": "冷启动与部分刷新时，已配置的 ChatGPT 可能被误判为尚未配置。",
+  "not_doing": [
+    "不修改授权、凭据格式、登录流程或查询调度"
+  ],
+  "symptom": {
+    "description": "账号一直存在，设置页偶尔为空。",
+    "source": "用户反馈"
+  },
+  "reproduce": {
+    "steps": [
+      "准备两条索引，只刷新一个账号或跳过刷新，打开订阅服务"
+    ],
+    "actual": "仅显示已加载的账号或空态",
+    "expected": "索引决定成员，运行态只更新同账号的状态，读取失败与空列表可区分"
+  },
+  "root_cause": {
+    "cause": "设置页只读取 token manager 的运行时缓存，索引摘要没有进入账号行。",
+    "confirmed_by": "核对 CodexTokenResolver.statusSnapshot、ApplicationBootstrap 和 accountItems"
+  },
+  "changes": [
+    {
+      "scope": "设置页账号发布",
+      "before": "运行时快照整体替换",
+      "after": "按脱敏索引发布账号，覆盖同 ID 的运行状态，区分读取失败与空态",
+      "impact": "仅 ChatGPT 设置展示"
+    }
+  ],
+  "design": {
+    "modified": false
+  },
+  "regression_test": "SubscriptionRefreshControlHarness 覆盖冷缓存、部分加载、失效授权、移除后迟到状态和索引错误",
+  "verification": {
+    "result": true,
+    "run_id": "local-20261227-223615",
+    "user_quote": "确认验收所有分支的任务，并按顺序安全的合并所有分支，最后清理所有分支以及打包产生的临时和缓存文件",
+    "signoff": "sivan (AI代签)",
+    "signoff_run_id": "local-20261227-223615",
+    "checks": [
+      {
+        "item": "全量测试",
+        "true_if": "全部通过，退出码为 0，含本卡的回归测试",
+        "false_if": "存在任何测试失败、报错或缺少本卡的回归测试",
+        "evidence": "隔离环境 zsh scripts/verify-local.sh 退出 0，含 21 个 Swift Harness 及 44 项顶层 Node 测试，见 local/C303-verify.log。；最终合并前全量复验 run_id local-20261227-223615（提交 63d30a309163b5778d3dfb32167f76c45989c296）退出码 0，见 local/final-acceptance-verify-local-20261227-223615.log。",
+        "result": true
+      },
+      {
+        "item": "索引与刷新",
+        "true_if": "无缓存和部分缓存均显示所有索引账号，保留名称和授权状态",
+        "false_if": "漏行或错误关联",
+        "evidence": "testChatGPTAccountListUsesIndexAcrossColdAndPartialRefreshes 用两个模拟账号核对空缓存、仅首个有状态、名称脱敏及待授权标识。；最终合并前全量复验 run_id local-20261227-223615（提交 63d30a309163b5778d3dfb32167f76c45989c296）退出码 0，见 local/final-acceptance-verify-local-20261227-223615.log。",
+        "result": true
+      },
+      {
+        "item": "删除和异常",
+        "true_if": "移除后旧快照不会复活，读取异常不当作空列表",
+        "false_if": "复活或误报未配置",
+        "evidence": "同一回归验证删除、迟到快照、索引不可读与空索引。；最终合并前全量复验 run_id local-20261227-223615（提交 63d30a309163b5778d3dfb32167f76c45989c296）退出码 0，见 local/final-acceptance-verify-local-20261227-223615.log。",
+        "result": true
+      },
+      {
+        "item": "实机复核",
+        "true_if": "真实多账号重启及刷新后稳定显示",
+        "false_if": "未复核或仍有问题",
+        "evidence": "未操作真实用户账号。；最终合并前全量回归 run_id local-20261227-223615（提交 63d30a309163b5778d3dfb32167f76c45989c296）通过，本项仍为已知缺口，用户确认验收时知情接受。",
+        "result": false,
+        "gap": "未人工确认真实账号冷启动及后台刷新后的列表。"
+      }
+    ]
+  },
+  "sync": {
+    "design_pinned": false,
+    "commit": "63d30a309163b5778d3dfb32167f76c45989c296",
+    "tag": "v0.21.0"
+  },
+  "seal": {
+    "contract": 1,
+    "status": "closed",
+    "at": "2026-12-27",
+    "rejections": 0,
+    "digest": "8612ff4c67778b1af1a3da25014ac9fc8211ba4081e56e3f6bc7fc4cd6fd3eb4"
+  },
+  "gate": {
+    "tool": "adflow-verify",
+    "version": "1.11.0",
+    "ran_at": "2026-12-27",
+    "exit_code": 0,
+    "from_status": "verified",
+    "target_status": "closed",
+    "signed_quote": "确认验收所有分支的任务，并按顺序安全的合并所有分支，最后清理所有分支以及打包产生的临时和缓存文件",
+    "signed_rejection_count": 0,
+    "input_digest": "129a24128fed51bf04c1bd8a859c8d62a7324dc2a02e439a75ddb823f31f181b",
+    "snapshot": "f131aa8b82305840a591d077ac82630d4289e7fe33bbd8c3ac03ee66b389c801"
+  }
+}

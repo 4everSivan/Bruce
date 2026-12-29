@@ -1,0 +1,159 @@
+{
+  "$schema": "adflow-change-card-v1",
+  "id": "C322",
+  "title": "用量台账时区重基不得删除来源已不可读的历史日期",
+  "version": "0.22.0",
+  "created": "2026-12-28",
+  "type": "Enhancement",
+  "status": "closed",
+  "branch": "fix/C322-ledger-rebase-history-loss",
+  "is_hotfix": false,
+  "handoff": {
+    "tested": {
+      "snapshot": "2e2159c76cd1480c37388e5e879658f9787860148ac44cf889e881b689f97eca",
+      "run_id": "local-20261229-095122",
+      "checks": "9765153a4e74fa4f7b2004d29f75a770592fc0e2593eb73e8414dd5079d7bdab",
+      "head": "d5918fd88e0d17162996cd170aa1f35c93e13230"
+    },
+    "next_action": "用户已确认验收；按流程同步 verified → closed。",
+    "unverified": [
+      "三日合计以内的小幅来源缺失无法识别，仍会按扫描结果重基"
+    ],
+    "blockers": [],
+    "pending_decisions": [],
+    "checkpoint": {
+      "branch": "main",
+      "head": "d5918fd88e0d17162996cd170aa1f35c93e13230",
+      "snapshot": "2e2159c76cd1480c37388e5e879658f9787860148ac44cf889e881b689f97eca"
+    },
+    "retired_run_ids": [
+      "local-20261228-100223",
+      "local-20261228-130234"
+    ],
+    "accepted": "411fb357c3bee5988fdf2e316da8e4b2f6438fb9840e9f508e8607c50be1dd89"
+  },
+  "target": {
+    "module": "collector-history merge.rs（时区窗口重基）与 collector-application 诊断文案",
+    "design_doc": "docs/devel/design/01-数据采集与多模型计费引擎.md",
+    "design_topic": "TokenUsage",
+    "design_version": {
+      "commit": "70b8f695177600a9023764ff54d1598b6b7b74e4",
+      "date": "2026-12-24"
+    }
+  },
+  "implements": [
+    "design/01 §7.3 合并语义 6"
+  ],
+  "related": [
+    {
+      "id": "T51",
+      "reason": "引入时区重基，并记录该限制"
+    },
+    {
+      "id": "C199",
+      "reason": "引入口径升版修正轮，使用同一替换路径"
+    },
+    {
+      "id": "C323",
+      "reason": "Codex 历史读不到的直接原因"
+    }
+  ],
+  "why": "T51 时区重基与 C199 口径升版都会用本轮扫描结果替换 182 天窗口，扫描不到的日期直接删除。设计已把它列为已知限制，但实际影响远超预期：2026-12-24 15:47 的一次重基后，Codex 台账只剩 12-18 起的 8 天共约 188M Token，而请求日志显示 12 月约有 809M。",
+  "not_doing": [
+    "Codex 压缩会话读取归 C323，本卡不处理来源解析",
+    "不改变 182 天以外与 found=false 来源的现行保护",
+    "不引入请求级永久台账；若 C317 采用该方案，再重议是否取消重基",
+    "不改 C199 口径升版修正轮：它的目的是向下修正多计，数值上无法与来源缺失区分，仍按整窗替换"
+  ],
+  "changes": [
+    {
+      "scope": "窗口替换",
+      "before": "时区重基时窗口内每一天以扫描值替换，扫描没有的日期删除",
+      "after": "旧日总量超过扫描在前后共三天的总和时，判定来源已缺失该日数据并保留原值；其余日期照常替换，今日始终替换",
+      "impact": "切换时区后的历史日用量"
+    },
+    {
+      "scope": "月合计",
+      "before": "整月以扫描月桶替换",
+      "after": "含保留日期的整月由日×模型行重新汇总",
+      "impact": "切换时区后的历史月用量"
+    },
+    {
+      "scope": "提示",
+      "before": "只说明执行了重基",
+      "after": "有日期被保留时写明天数",
+      "impact": "信息级诊断文案"
+    }
+  ],
+  "design": {
+    "modified": true,
+    "rule_diff": {
+      "before": "§7.3 规则 6：窗口内扫描没有的日期删除；已知限制写明历史会降到当前磁盘可见值",
+      "after": "规则 6 新增来源缺失保护：旧日总量超过扫描相邻三天总和时保留原值，整月由日行重新汇总；规则 5 不变，已知限制相应收窄"
+    }
+  },
+  "verification": {
+    "result": true,
+    "run_id": "local-20261229-095122",
+    "user_quote": "确认验收所有卡片，检查所有分支的合并情况，最后清理所有分支以及打包产生的缓存文件",
+    "signoff": "sivan (AI代签)",
+    "signoff_run_id": "local-20261229-095122",
+    "checks": [
+      {
+        "item": "全量测试",
+        "true_if": "zsh scripts/verify-local.sh 退出码为 0，含本卡新增或迁移的用例",
+        "false_if": "存在任何测试失败、报错，或缺少本卡约定的用例",
+        "evidence": "zsh scripts/verify-local.sh 在独立工作树对 b4b850e5 执行，退出码 0：Rust 876 项、顶层 Node 48 项通过，全部 Swift Harness 0 失败。本卡新增 collector-history tests/timezone.rs 2 项。后续各卡完成后在 4b180797 再次全量执行，退出码 0（local-20261228-130234），Rust 893 项通过。 最终验收复验：main 合入 T66 修复并补录 ProviderBehaviour 基线后，2026-12-29 在 d5918fd8 执行 zsh scripts/verify-local.sh 退出码 0（run_id=local-20261229-095122，日志 local/final-acceptance-verify-local-20261229-095122.log）；Rust/Swift 全量测试与顶层 Node 契约 48 项通过。",
+        "result": true
+      },
+      {
+        "rule": "design/01 §7.3 合并语义 6",
+        "item": "来源缺失的日期",
+        "true_if": "构造「台账有 60 天、来源只剩最近 7 天」后切换时区，较早日期的用量保留",
+        "false_if": "较早日期被删除或降低",
+        "evidence": "tests/timezone.rs 新用例覆盖来源只剩近期、切换时区后较早日期保留；另以真实台账副本由 Asia/Taipei 切到 America/New_York 复现：旧实现 95 天降为 8 天（121M Token），新实现保留 96 天（6,969M，约 99.7%），12 月月合计等于各日之和，说明中报告 92 天保留原值。",
+        "result": true
+      },
+      {
+        "rule": "design/01 §7.3 合并语义 6",
+        "item": "时区纠正仍有效",
+        "true_if": "来源完整时，切换时区后各日用量与全新扫描一致",
+        "false_if": "出现虚高、卡死或小时桶混写",
+        "evidence": "tests/timezone.rs 中来源完整时的重基用例通过，切换后各日用量与全新扫描一致；v2_multi_offset_history_db_self_heals_in_application_run 的自愈断言未改并通过（夹具数值由不可能出现的 5000 调整为 330）。",
+        "result": true
+      },
+      {
+        "rule": "design/01 §7.3 合并语义 5",
+        "item": "多计纠正仍有效",
+        "true_if": "Grok 640 → 340 的 C199 用例仍通过",
+        "false_if": "多计的历史未被纠正",
+        "evidence": "collector-history 的 C199 口径升版用例（Grok 640 → 340）未改并通过。",
+        "result": true
+      }
+    ]
+  },
+  "sync": {
+    "design_pinned": true,
+    "commit": "d5918fd88e0d17162996cd170aa1f35c93e13230",
+    "tag": "v0.21.0"
+  },
+  "seal": {
+    "contract": 1,
+    "status": "closed",
+    "at": "2026-12-29",
+    "rejections": 0,
+    "digest": "b7e391ccb6f5e29dd7f81774e6724f4af4b4bdb6d851f5708c20154ebdfd274d"
+  },
+  "gate": {
+    "tool": "adflow-verify",
+    "version": "1.11.0",
+    "ran_at": "2026-12-29",
+    "exit_code": 0,
+    "from_status": "verified",
+    "target_status": "closed",
+    "signed_quote": "确认验收所有卡片，检查所有分支的合并情况，最后清理所有分支以及打包产生的缓存文件",
+    "signed_rejection_count": 0,
+    "input_digest": "fac09c35fb84ea878f452807b936f62d45eb03bc2728bbe72080ab262f67912b",
+    "snapshot": "2e2159c76cd1480c37388e5e879658f9787860148ac44cf889e881b689f97eca"
+  }
+}

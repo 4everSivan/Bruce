@@ -5,7 +5,7 @@
   <p>一条帮你看住每个 token 的本地小狗 🐶</p>
   <p>
     <a href="https://github.com/4everSivan/Bruce/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/4everSivan/Bruce/ci.yml?branch=main&amp;style=flat-square&amp;label=CI%2FCD" alt="CI/CD" /></a>
-    <a href="https://github.com/4everSivan/Bruce/releases"><img src="https://img.shields.io/badge/version-v0.20.0-0A7EA4?style=flat-square" alt="Version v0.20.0" /></a>
+    <a href="https://github.com/4everSivan/Bruce/releases"><img src="https://img.shields.io/badge/version-v0.21.0-0A7EA4?style=flat-square" alt="Version v0.21.0" /></a>
     <a href="#环境要求"><img src="https://img.shields.io/badge/macOS-14%2B-000000?style=flat-square&amp;logo=apple&amp;logoColor=white" alt="macOS 14+" /></a>
     <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-4CBB17?style=flat-square" alt="MIT License" /></a>
     <a href="apps/macos/Package.swift"><img src="https://img.shields.io/badge/Swift-6.2-F05138?style=flat-square&amp;logo=swift&amp;logoColor=white" alt="Swift 6.2" /></a>
@@ -16,7 +16,7 @@
 
 Bruce 把本机 AI Agent 的 token 用量、成本估算和订阅额度集中到一个原生 macOS 菜单栏应用里。原生层负责依赖扫描、授权门控、凭证管理、定时刷新与故障恢复，Rust Collector 负责采集，弹出面板以原生 SwiftUI 渲染。**全程本地优先，没有自有服务端。**
 
-> **当前版本 v0.20.0**。最低支持 macOS 14。发布 Universal 2 通用二进制，Apple Silicon 与 Intel Mac 均原生运行。安装包在 [Releases](https://github.com/4everSivan/Bruce/releases) 下载，已安装的应用可在设置中心直接升级。发布包未经 Developer ID 签名与公证，首次打开需在「系统设置 → 隐私与安全性」中点「仍要打开」。
+> **当前版本 v0.21.0**。最低支持 macOS 14。发布 Universal 2 通用二进制，Apple Silicon 与 Intel Mac 均原生运行。安装包在 [Releases](https://github.com/4everSivan/Bruce/releases) 下载，已安装的应用可在设置中心直接升级。发布包未经 Developer ID 签名与公证，首次打开需在「系统设置 → 隐私与安全性」中点「仍要打开」。
 
 ## 核心特性
 
@@ -85,7 +85,7 @@ zsh scripts/build-test-app.sh --universal --install  # 构建 Universal 2 并安
 zsh scripts/build-test-app.sh                        # 仅产出 local/dist/Bruce.app 与 local/dist/Bruce.zip
 zsh scripts/build-test-app.sh --universal --dmg      # 另外产出 DMG，与 CI 发布包相同
 zsh scripts/release-notes.sh                         # 从 CHANGELOG 提取当前版本的发布说明
-zsh scripts/build-release-app.sh v0.20.0             # 手工正式版：Developer ID 签名、Hardened Runtime 与公证
+zsh scripts/build-release-app.sh v0.21.0             # 手工正式版：Developer ID 签名、Hardened Runtime 与公证
 ```
 
 在 macOS 27 配合菜单栏管理器使用时，请从 `/Applications/Bruce.app` 启动。直接运行 `local/dist/Bruce.app` 可能没有稳定的 LaunchServices 注册，菜单栏重排后会被系统隐藏。
@@ -120,7 +120,7 @@ Bruce/
 │   │   ├── Sources/BruceGlassSurfaceCore/# 主题色板与系统玻璃材质
 │   │   ├── Sources/BrucePolicyFFI/       # 共享策略 Rust 静态库的 C 接口
 │   │   ├── Assets/                       # 应用图标、字体与 Agent 图标
-│   │   └── Tests/                        # 21 个 XCTest 测试目标
+│   │   └── Tests/                        # 22 个 XCTest 测试目标
 │   └── widget/                  # Daimon / Kimi Blueprint 单文件 Widget
 ├── core/collector/              # Rust Collector workspace (15 个 crate + Bruce-collector 二进制 + schemas)
 ├── config/                      # 模型价格表、Coding Plan 目录与品牌注册表
