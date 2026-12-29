@@ -5,10 +5,25 @@
   "version": "0.21.0",
   "created": "2026-12-29",
   "type": "BugFix",
-  "status": "in_progress",
+  "status": "closed",
   "branch": "fix/C328-pricing-sync-test-race",
   "handoff": {
-    "base": "617bb965b17430802a7a856db276cfe5c6b06bd4"
+    "base": "617bb965b17430802a7a856db276cfe5c6b06bd4",
+    "tested": {
+      "snapshot": "7ad290ac4550a861e5da74efd8d7570544f8f5c7dfe5057ad10ff9a7edaa14f5",
+      "run_id": "local-20261229-023047",
+      "checks": "94931863d52f37efbd85db7a990abf634af3fcf83b6f056afe3d3b8a155178f2",
+      "head": "6228f52463eb6df1896744ef5b0469d8005872a0"
+    },
+    "blockers": [],
+    "pending_decisions": [],
+    "next_action": "轻量卡实测通过，直接关闭，随 0.21.0 批次合入",
+    "unverified": [],
+    "checkpoint": {
+      "branch": "fix/C328-pricing-sync-test-race",
+      "head": "6228f52463eb6df1896744ef5b0469d8005872a0",
+      "snapshot": "7ad290ac4550a861e5da74efd8d7570544f8f5c7dfe5057ad10ff9a7edaa14f5"
+    }
   },
   "target": {},
   "why": "PricingCatalogSyncHarness 的「自动同步在途时触发手动同步」用例偶发失败（修复前逐个重复 80 次，失败 15 次），报「expected 2, got 1」。服务先公布价格表已更新，再拉取 Coding Plan 目录；在途的一轮若由 start() 自带的调度循环发起，测试只等到「已更新」就核对次数，此时第二次拉取还没开始。应用行为没有问题，只是测试等待不足。发布作业依赖这项测试，偶发失败会随机中断发布。",
@@ -19,30 +34,37 @@
     }
   ],
   "verification": {
-    "result": null,
-    "run_id": "",
+    "result": true,
+    "run_id": "local-20261229-023047",
     "checks": [
       {
         "item": "全量验证与重复运行",
         "true_if": "该测试逐个重复 40 次全部通过，且 verify-local.sh 的全部步骤通过",
         "false_if": "重复运行仍有失败，或任一步骤失败",
-        "evidence": "",
-        "result": null
+        "evidence": "逐个重复运行该测试：修复前 80 次失败 15 次（均为 expected 2, got 1），修复后 40 次全部通过。对提交 6228f524 执行 verify-local.sh 的全部步骤（Rust、Swift、Node 并行，真实指针测试与 Widget 性能检查单独运行；日志 local/release-0.21.0/par/），全部退出码 0（local-20261229-023047）：Rust 538 项、顶层 Node 47 项、Swift 37 个用例通过。",
+        "result": true
       }
     ]
   },
   "sync": {
-    "commit": ""
+    "commit": "6228f52463eb6df1896744ef5b0469d8005872a0"
   },
   "seal": {
-    "contract": 1
+    "contract": 1,
+    "status": "closed",
+    "at": "2026-12-29",
+    "rejections": 0,
+    "digest": "46cea3b2a2abd7f36f79c099ab77913fc14bbe6c594e594c3e5f2f3e2e6bfaf2"
   },
   "gate": {
     "tool": "adflow-verify",
     "version": "1.11.0",
-    "ran_at": "",
-    "exit_code": null
+    "ran_at": "2026-12-29",
+    "exit_code": 0,
+    "from_status": "in_progress",
+    "target_status": "closed",
+    "input_digest": "4bffe51e7f9475709a2d0a96bf1b741c60d9ab6a30bd7bd785479933acaf8a9d",
+    "snapshot": "7ad290ac4550a861e5da74efd8d7570544f8f5c7dfe5057ad10ff9a7edaa14f5"
   },
-  "lane": "light",
-  "owner": "Claude"
+  "lane": "light"
 }
