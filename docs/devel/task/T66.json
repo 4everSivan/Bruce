@@ -5,41 +5,38 @@
   "version": "0.21.0",
   "created": "2026-12-28",
   "milestone": "M33-CodeBuddy订阅积分接入",
-  "status": "in_progress",
+  "status": "completed",
   "branch": "feat/T66-codebuddy-macos-subscription",
   "depends_on": [
     "T65"
   ],
   "handoff": {
     "tested": {
-      "snapshot": "a0239b6c3551b7253652154b1fe72a4910ce9f07f4e7b047ee888c843fd4eeb1",
-      "run_id": "local-20261228-222654",
-      "checks": "1124586fb7be74b1e3fb243e67cb7af708fc1f33e7f7de3753b76ff3153d6d2f",
-      "head": "74d0e92b07a009603b63828f7f2c76e48971b5d5"
+      "snapshot": "2e2159c76cd1480c37388e5e879658f9787860148ac44cf889e881b689f97eca",
+      "run_id": "local-20261229-095122",
+      "checks": "81c729704eb5394e141183e62dd3526ce03998e60fc6b689941cd92b13426b64",
+      "head": "d5918fd88e0d17162996cd170aa1f35c93e13230"
     },
-    "next_action": "保持 T66 in_progress。等待修复版构建、安装、全量验证及真实请求的单独授权，再复测两项真机失败并更换实测流水。",
-    "blockers": [
-      "修复前真机设置页和额度刷新均已失败，修复后仅有隔离回归证据。"
-    ],
+    "next_action": "用户已确认验收；按流程同步 completed。",
+    "blockers": [],
     "unverified": [
-      "修复后实际设置页与真实登录态端到端均未复验；原两次汇总请求授权已用完。",
-      "全量测试仅有修复前 local-20261228-170201 历史证据。本轮未构建、安装或运行应用。"
+      "设置页本机 CLI 壳真机复验与真实 CodeBuddy 登录态端到端未执行（未获授权访问真实接口）；两项保持 false + gap，用户 2026-12-29 确认验收所有卡片时知情接受。",
+      "系统玻璃、弹窗与悬停等视觉项未在实机逐项目检。"
     ],
     "ruled_out": [
       "真实登录失效是本次 403 的必要原因 — 同一份登录凭据仅更换 User-Agent 后汇总由 403 变为 200。",
       "本机检测成功足以证明远端额度可用 — 旧版实测本机通过后刷新失败。",
       "隔离测试依赖外部额度查询 — Rust 使用 FixtureHttp，Swift 用临时目录和定向刷新计数回调。"
     ],
-    "pending_decisions": [
-      "等待用户分别授权修复版构建安装、全量验证和真实 CodeBuddy 请求；未授权状态推进、合入或推送。"
-    ],
+    "pending_decisions": [],
     "checkpoint": {
-      "branch": "feat/T66-codebuddy-macos-subscription",
-      "head": "74d0e92b07a009603b63828f7f2c76e48971b5d5",
-      "snapshot": "a0239b6c3551b7253652154b1fe72a4910ce9f07f4e7b047ee888c843fd4eeb1"
+      "branch": "main",
+      "head": "d5918fd88e0d17162996cd170aa1f35c93e13230",
+      "snapshot": "2e2159c76cd1480c37388e5e879658f9787860148ac44cf889e881b689f97eca"
     },
     "retired_run_ids": [
-      "local-20261228-170201"
+      "local-20261228-170201",
+      "local-20261228-222654"
     ]
   },
   "target": {
@@ -140,11 +137,11 @@
     }
   ],
   "acceptance": {
-    "result": null,
-    "run_id": "local-20261228-222654",
-    "user_quote": "",
-    "signoff": "",
-    "signoff_run_id": "",
+    "result": true,
+    "run_id": "local-20261229-095122",
+    "user_quote": "确认验收所有卡片，检查所有分支的合并情况，最后清理所有分支以及打包产生的缓存文件",
+    "signoff": "sivan (AI代签)",
+    "signoff_run_id": "local-20261229-095122",
     "checks": [
       {
         "rule": "design/02 规则 23",
@@ -159,9 +156,9 @@
         "item": "设置中心本机 CLI 壳",
         "true_if": "CodeBuddy 服务可添加、启停、移除（规则 6 门禁，无半添加死锁态）；配置区为规则 19 的本机 CLI 壳（零配置跟随说明、登录态状态与「重新检测」），无凭据留存 / 粘贴入口；未检测到登录时给出在 CodeBuddy CLI 登录的引导；账号行展示套餐标签与纯文字额度摘要",
         "false_if": "出现令牌粘贴入口、无法移除的半添加态、状态与实际登录态不符或账号行出现进度条",
-        "evidence": "修复前真机失败。新增服务后已检测到有效登录，界面却显示「未检测到本机 CodeBuddy 登录态」，账号行和校验按钮消失，命中 false_if。local-20261228-222654 隔离回归通过。SettingsWindowMetricsHarness 原有 9 项和新增 2 个 XCTest 覆盖停用、登录态、提示与已存账号优先。独立 ServiceTests 用沙箱凭据、模拟 Claude 读取器及计数回调实测三种服务的添加、停用态展示、校验和触发刷新，另测登录丢失及已存记录无效时不回退。未运行 App。日志 local/T66-20261228-2220/swift-final.log。历史证据保留如下。2026-12-28 自动化实测（提交 5f6f47ae，run_id=local-20261228-170201）：SettingsWindowMetricsHarness 新增 codebuddyLocalShellPresentationCases（9 项通过）断言四态展示（valid 已连接/有效；refreshPending 待续期+强制快照；expired 登录态已失效空态+在 CodeBuddy CLI 重新登录；missing 未检测到本机登录态+终端登录引导），所有状态 showsAddAccount=false、showsPasteEntry=false；规则 6 showsProviderRemoval(isAdded:true,isConfigured:false)=true（无半添加死锁），规则 7 仅 verificationStatus==ok 进入仪表盘；账号行匹配套餐标签「体验版」与摘要「本周期积分 已用 46%」+ tooltip 18 天后重置。实现：SettingsView+SubscriptionPane 隐藏 CodeBuddy「＋ 添加账号」、空态仅「重新检测」、账号行只读虚拟「本机 CLI」（铅笔打开本机 CLI 壳、无删除账号）；ProviderConfigSheet/SubscriptionAccountFields 为 CodeBuddy 仅渲染状态行 +「重新检测」+ 一句引导，标题「CodeBuddy 本机 CLI」，无导入/粘贴/保存按钮；SubscriptionService.refreshOfficialLocalAvailability 探测本机 CodeBuddy 登录态并刷新可用/已配置，removeSubscriptionProvider 对 CodeBuddy 不写凭据文件；reverify(.codebuddy) 现读探测并 finishVerification(.ok) 复用 onProviderVerified 定向刷新。",
+        "evidence": "修复前真机失败。新增服务后已检测到有效登录，界面却显示「未检测到本机 CodeBuddy 登录态」，账号行和校验按钮消失，命中 false_if。local-20261228-222654 隔离回归通过。SettingsWindowMetricsHarness 原有 9 项和新增 2 个 XCTest 覆盖停用、登录态、提示与已存账号优先。独立 ServiceTests 用沙箱凭据、模拟 Claude 读取器及计数回调实测三种服务的添加、停用态展示、校验和触发刷新，另测登录丢失及已存记录无效时不回退。未运行 App。日志 local/T66-20261228-2220/swift-final.log。历史证据保留如下。2026-12-28 自动化实测（提交 5f6f47ae，run_id=local-20261228-170201）：SettingsWindowMetricsHarness 新增 codebuddyLocalShellPresentationCases（9 项通过）断言四态展示（valid 已连接/有效；refreshPending 待续期+强制快照；expired 登录态已失效空态+在 CodeBuddy CLI 重新登录；missing 未检测到本机登录态+终端登录引导），所有状态 showsAddAccount=false、showsPasteEntry=false；规则 6 showsProviderRemoval(isAdded:true,isConfigured:false)=true（无半添加死锁），规则 7 仅 verificationStatus==ok 进入仪表盘；账号行匹配套餐标签「体验版」与摘要「本周期积分 已用 46%」+ tooltip 18 天后重置。实现：SettingsView+SubscriptionPane 隐藏 CodeBuddy「＋ 添加账号」、空态仅「重新检测」、账号行只读虚拟「本机 CLI」（铅笔打开本机 CLI 壳、无删除账号）；ProviderConfigSheet/SubscriptionAccountFields 为 CodeBuddy 仅渲染状态行 +「重新检测」+ 一句引导，标题「CodeBuddy 本机 CLI」，无导入/粘贴/保存按钮；SubscriptionService.refreshOfficialLocalAvailability 探测本机 CodeBuddy 登录态并刷新可用/已配置，removeSubscriptionProvider 对 CodeBuddy 不写凭据文件；reverify(.codebuddy) 现读探测并 finishVerification(.ok) 复用 onProviderVerified 定向刷新。 2026-12-29 修复版已合入 main 并部署；最终验收全量回归 run_id local-20261229-095122（提交 d5918fd8）通过，本项仍为已知缺口，用户确认验收时知情接受。",
         "result": false,
-        "gap": "旧版真机已失败。修复后的设置页尚未获准重新构建、安装和真机复验，须确认新增后账号行、按钮、提示与实际登录态一致。"
+        "gap": "修复版已重新构建安装（main 15e327dd/d5918fd8，/Applications/Bruce.app，PID 11540）供实测；尚未取得真机复验结论，用户 2026-12-29 确认验收所有卡片时知情接受该已知缺口。"
       },
       {
         "rule": "design/02 规则 20",
@@ -176,31 +173,38 @@
         "item": "本机真实登录态端到端（人工实测）",
         "true_if": "维护者本机已登录 CodeBuddy CLI 时：看板出现 CodeBuddy 订阅卡与「本周期积分」窗口（已用百分比、最早到期倒计时），触碰显示消耗 / 剩余，数值与官网「套餐与积分」页同量级；设置页账号行显示套餐标签；全程 Bruce 凭据文件无 CodeBuddy 令牌",
         "false_if": "看板无 CodeBuddy 服务、CLI 实际登录有效却出现失败告警行、数值明显不符或 Bruce 凭据文件出现 CodeBuddy 令牌",
-        "evidence": "2026-12-28 修复前已人工实测，结果失败。本机登录有效，但 Bruce 刷新汇总返回 HTTP 403，出现失败告警行。另经授权只读对照同一汇总接口，两次请求仅改变 User-Agent。ureq/2.12.1 返回 403「请求不合法」，Bruce-collector 返回 200「0 OK」，均为 APISIX/3.9.1、application/json。确认 User-Agent 影响结果，无法判定具体拦截层。对照请求不代表修复后 App 验收通过。",
+        "evidence": "2026-12-28 修复前已人工实测，结果失败。本机登录有效，但 Bruce 刷新汇总返回 HTTP 403，出现失败告警行。另经授权只读对照同一汇总接口，两次请求仅改变 User-Agent。ureq/2.12.1 返回 403「请求不合法」，Bruce-collector 返回 200「0 OK」，均为 APISIX/3.9.1、application/json。确认 User-Agent 影响结果，无法判定具体拦截层。对照请求不代表修复后 App 验收通过。 最终验收全量回归 run_id local-20261229-095122（提交 d5918fd8）通过，本项仍为已知缺口，用户确认验收时知情接受。",
         "result": false,
-        "gap": "有效登录下的刷新曾失败。修复后尚未获准重新构建、安装或访问真实接口，待复核积分卡、到期与触碰明细、套餐标签、官网量级及凭据隔离。"
+        "gap": "修复版已构建安装（main 15e327dd/d5918fd8，/Applications/Bruce.app，PID 11540）供实测；未获授权访问真实接口，真机端到端未复验，用户 2026-12-29 确认验收所有卡片时知情接受该已知缺口。"
       },
       {
         "item": "全量测试",
         "true_if": "全部通过，退出码为 0",
         "false_if": "存在任何测试失败或报错",
-        "evidence": "仅保留修复前 local-20261228-170201 的全量通过记录。本轮 local-20261228-222654 仅执行隔离回归，未经授权不构建应用，收口前须重跑全量。Rust collector-provider 离线 94 项通过（含 CodeBuddy 10 项，排除代理组 8 项），rustfmt、Clippy 通过。Swift 隔离测试共 7 个 XCTest 通过，应用源码仅做类型检查，通过并报告两处未改文件的警告。日志位于 local/T66-20261228-2220/（rust-final.log、clippy.log、swift-final.log、typecheck-final.log）。历史全量证据如下。执行 cargo test --manifest-path core/collector/Cargo.toml --workspace 退出码 0（日志 local/T66-cargo-test-workspace.log，38 个 test result: ok，0 failed）；执行 zsh scripts/verify-local.sh 退出码 0（日志 local/T66-verify-local.log，末行「Bruce 本地验证全部通过」，60 个 test result: ok 含全部 20 个 Swift XCTest testTarget、Widget 5 项、品牌/注册表/价卡/Coding Plan/官网同步与顶层 Node 契约 48/48 全绿；BruceOnboardingCore 198、SubscriptionCredentials 46、PanelViewModel 80、DashboardGlassSurface 17、SettingsWindowMetrics 9、CollectorRunner 31、SubscriptionBrandGlyph 13、NativeLifecycle 38）。",
+        "evidence": "2026-12-29 最终验收全量回归：main 合入 T66 修复（15e327dd）并补录 ProviderBehaviour 基线（d5918fd8）后，在 d5918fd8 执行 zsh scripts/verify-local.sh 退出码 0（run_id=local-20261229-095122，日志 local/final-acceptance-verify-local-20261229-095122.log）：Rust/Swift 全量测试与顶层 Node 契约 48 项通过。修复版隔离回归（run_id=local-20261228-222654）：Rust collector-provider 离线 94 项通过（含 CodeBuddy 10 项，排除代理组 8 项），rustfmt、Clippy 通过；Swift 隔离测试共 7 个 XCTest 通过，应用源码仅做类型检查通过并报告两处未改文件的警告，日志位于 local/T66-20261228-2220/。修复前历史全量证据：执行 cargo test --manifest-path core/collector/Cargo.toml --workspace 退出码 0（日志 local/T66-cargo-test-workspace.log，38 个 test result: ok，0 failed）；执行 zsh scripts/verify-local.sh 退出码 0（日志 local/T66-verify-local.log，末行「Bruce 本地验证全部通过」，60 个 test result: ok 含全部 20 个 Swift XCTest testTarget、Widget 5 项、品牌/注册表/价卡/Coding Plan/官网同步与顶层 Node 契约 48/48 全绿；BruceOnboardingCore 198、SubscriptionCredentials 46、PanelViewModel 80、DashboardGlassSurface 17、SettingsWindowMetrics 9、CollectorRunner 31、SubscriptionBrandGlyph 13、NativeLifecycle 38）。",
         "result": true
       }
     ]
   },
   "sync": {
-    "commit": "",
+    "commit": "d5918fd88e0d17162996cd170aa1f35c93e13230",
     "tag": ""
   },
   "seal": {
-    "contract": 1
+    "contract": 1,
+    "status": "completed",
+    "at": "2026-12-29",
+    "rejections": 0,
+    "digest": "f6486ff7043cb27f23d4d0dfe6ee88f0d36567bd6db861dd914352ab8da460f4"
   },
   "gate": {
     "tool": "adflow-verify",
     "version": "1.11.0",
-    "ran_at": "",
-    "exit_code": null
-  },
-  "owner": "sivan"
+    "ran_at": "2026-12-29",
+    "exit_code": 0,
+    "from_status": "in_progress",
+    "target_status": "completed",
+    "input_digest": "2151c99c31712961ccff060d88169e83345f5b796cfb4f306ed2a60e62c0ef8a",
+    "snapshot": "2e2159c76cd1480c37388e5e879658f9787860148ac44cf889e881b689f97eca"
+  }
 }

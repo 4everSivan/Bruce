@@ -1,7 +1,7 @@
 {
   "$schema": "adflow-change-index-v1",
   "version": "1.0",
-  "updated_at": "2026-12-28",
+  "updated_at": "2026-12-29",
   "topics": {
     "SystemOverview": {
       "design_doc": "docs/devel/design/00-系统总体设计.md",
@@ -393,7 +393,7 @@
       "topic": "MenuBarIndicator"
     },
     "C310": {
-      "status": "in_progress",
+      "status": "closed",
       "title": "建立 macOS 看板与设置页四主题 × 深浅色渲染基线，锁定重构前后视觉一致",
       "version": "0.22.0",
       "branch": "test/C310-visual-baseline",
@@ -401,7 +401,7 @@
       "topic": "MenuBarIndicator"
     },
     "C311": {
-      "status": "in_progress",
+      "status": "closed",
       "title": "清理 macOS 端零引用与仅测试引用的生产代码",
       "version": "0.22.0",
       "branch": "chore/C311-macos-dead-code",
@@ -409,7 +409,7 @@
       "topic": "SystemOverview"
     },
     "C312": {
-      "status": "in_progress",
+      "status": "closed",
       "title": "采集测试迁移到带缓存的真实扫描入口并删除仅测试编译的旧扫描器",
       "version": "0.22.0",
       "branch": "refactor/C312-scanner-tests-on-shipped-path",
@@ -417,7 +417,7 @@
       "topic": "TokenUsage"
     },
     "C313": {
-      "status": "in_progress",
+      "status": "closed",
       "title": "移除 macOS 欢迎向导从未显示的文案常量及对其的无效断言",
       "version": "0.22.0",
       "branch": "chore/C313-welcome-copy-cleanup",
@@ -425,7 +425,7 @@
       "topic": "FirstLaunchWelcome"
     },
     "C314": {
-      "status": "in_progress",
+      "status": "closed",
       "title": "发布产物剥离本地符号并归档 dSYM，Collector 启用 LTO 发布配置",
       "version": "0.22.0",
       "branch": "chore/C314-release-binary-size",
@@ -433,7 +433,7 @@
       "topic": "SystemOverview"
     },
     "C315": {
-      "status": "in_progress",
+      "status": "closed",
       "title": "请求日志由全量重放改为只写变更行并保留定期全量校准",
       "version": "0.22.0",
       "branch": "perf/C315-request-log-delta",
@@ -441,7 +441,7 @@
       "topic": "RequestLog"
     },
     "C316": {
-      "status": "in_progress",
+      "status": "closed",
       "title": "ZCode 请求明细改为增量读取，退役 18.8 MB 整份 JSON 侧缓存",
       "version": "0.22.0",
       "branch": "perf/C316-zcode-request-delta",
@@ -449,7 +449,7 @@
       "topic": "RequestLog"
     },
     "C317": {
-      "status": "in_progress",
+      "status": "closed",
       "title": "收敛本机采集的六套派生缓存格式为单一存储",
       "version": "0.22.0",
       "branch": "refactor/C317-unified-scan-store",
@@ -457,7 +457,7 @@
       "topic": "TokenUsage"
     },
     "C318": {
-      "status": "in_progress",
+      "status": "closed",
       "title": "合并订阅卡与纵向级联两套长按拖拽排序宿主",
       "version": "0.22.0",
       "branch": "refactor/C318-reorder-host-merge",
@@ -465,7 +465,7 @@
       "topic": "MenuBarIndicator"
     },
     "C319": {
-      "status": "in_progress",
+      "status": "closed",
       "title": "收敛 macOS 两个额度快照合并器的重复辅助逻辑",
       "version": "0.22.0",
       "branch": "refactor/C319-quota-merger-helpers",
@@ -473,7 +473,7 @@
       "topic": "SharedPolicyCore"
     },
     "C320": {
-      "status": "in_progress",
+      "status": "closed",
       "title": "以 Provider 描述表收敛分散在 11 个文件的按服务商分支",
       "version": "0.22.0",
       "branch": "refactor/C320-provider-descriptor",
@@ -481,7 +481,7 @@
       "topic": "SubscriptionQuota"
     },
     "C321": {
-      "status": "in_progress",
+      "status": "closed",
       "title": "拆分超过 1,500 行规模边界的五个源文件",
       "version": "0.22.0",
       "branch": "refactor/C321-oversized-files",
@@ -489,7 +489,7 @@
       "topic": "SystemOverview"
     },
     "C322": {
-      "status": "in_progress",
+      "status": "closed",
       "title": "用量台账时区重基不得删除来源已不可读的历史日期",
       "version": "0.22.0",
       "branch": "fix/C322-ledger-rebase-history-loss",
@@ -497,7 +497,7 @@
       "topic": "TokenUsage"
     },
     "C323": {
-      "status": "in_progress",
+      "status": "closed",
       "title": "Codex 扫描支持 zstd 压缩会话与归档会话目录",
       "version": "0.22.0",
       "branch": "fix/C323-codex-compressed-sessions",

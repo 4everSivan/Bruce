@@ -5,17 +5,17 @@
   "version": "0.22.0",
   "created": "2026-12-28",
   "type": "Refactor",
-  "status": "in_progress",
+  "status": "closed",
   "branch": "refactor/C320-provider-descriptor",
   "is_hotfix": false,
   "handoff": {
     "tested": {
-      "snapshot": "282fbc8d48fc8202c8e71f7740a0ca7bd40cd5e383363bbf3f3ac084e718c88e",
-      "run_id": "local-20261228-130234",
-      "checks": "24c2ea86a2619291de62e9d75bec63406b9b45da84c405edf005744889d8e4cb",
-      "head": "4b180797506a5a5a92a5b272981cb7f0c3d698bc"
+      "snapshot": "2e2159c76cd1480c37388e5e879658f9787860148ac44cf889e881b689f97eca",
+      "run_id": "local-20261229-095122",
+      "checks": "bd25b44f8b0d390d3ab4de19898856955b2def8537e11786762f52616b006559",
+      "head": "d5918fd88e0d17162996cd170aa1f35c93e13230"
     },
-    "next_action": "全部卡片已完成，等待用户审阅",
+    "next_action": "用户已确认验收；按流程同步 verified → closed。",
     "unverified": [
       "添加、编辑账号未用真实账号在线试查",
       "CodeBuddy 会话的未提交改动与本卡在 SubscriptionService+VerificationAndCodex.swift 有一处合并冲突"
@@ -23,10 +23,14 @@
     "blockers": [],
     "pending_decisions": [],
     "checkpoint": {
-      "branch": "refactor/C321-oversized-files",
-      "head": "4b180797506a5a5a92a5b272981cb7f0c3d698bc",
-      "snapshot": "282fbc8d48fc8202c8e71f7740a0ca7bd40cd5e383363bbf3f3ac084e718c88e"
-    }
+      "branch": "main",
+      "head": "d5918fd88e0d17162996cd170aa1f35c93e13230",
+      "snapshot": "2e2159c76cd1480c37388e5e879658f9787860148ac44cf889e881b689f97eca"
+    },
+    "retired_run_ids": [
+      "local-20261228-130234"
+    ],
+    "accepted": "61f647c3ce5c100af50eb6a4355b8dd69d27bc95cd4fdfb69cdae649997f306b"
   },
   "target": {
     "module": "订阅服务接入（ProviderAccountStore、SubscriptionService+AccountEditing、ProviderConfigSheet 等）",
@@ -89,17 +93,17 @@
     "modified": false
   },
   "verification": {
-    "result": null,
-    "run_id": "local-20261228-130234",
-    "user_quote": "",
-    "signoff": "",
-    "signoff_run_id": "",
+    "result": true,
+    "run_id": "local-20261229-095122",
+    "user_quote": "确认验收所有卡片，检查所有分支的合并情况，最后清理所有分支以及打包产生的缓存文件",
+    "signoff": "sivan (AI代签)",
+    "signoff_run_id": "local-20261229-095122",
     "checks": [
       {
         "item": "全量测试",
         "true_if": "zsh scripts/verify-local.sh 退出码为 0，含本卡新增或迁移的用例",
         "false_if": "存在任何测试失败、报错，或缺少本卡约定的用例",
-        "evidence": "zsh scripts/verify-local.sh 在独立工作树对本批最后一个提交 4b180797 执行，退出码 0（local-20261228-130234）：Rust 893 项、顶层 Node 48 项通过，全部 Swift Harness 0 失败；本卡提交 64eb04ee 单独执行时为 local-20261228-125332，退出码 0。",
+        "evidence": "zsh scripts/verify-local.sh 在独立工作树对本批最后一个提交 4b180797 执行，退出码 0（local-20261228-130234）：Rust 893 项、顶层 Node 48 项通过，全部 Swift Harness 0 失败；本卡提交 64eb04ee 单独执行时为 local-20261228-125332，退出码 0。 最终验收复验：main 合入 T66 修复并补录 ProviderBehaviour 基线后，2026-12-29 在 d5918fd8 执行 zsh scripts/verify-local.sh 退出码 0（run_id=local-20261229-095122，日志 local/final-acceptance-verify-local-20261229-095122.log）；Rust/Swift 全量测试与顶层 Node 契约 48 项通过。",
         "result": true
       },
       {
@@ -113,7 +117,7 @@
         "item": "现有服务行为",
         "true_if": "所有服务的解析、迁移、注入、添加、编辑与校验和改动前的记录逐行一致；停用、删除与刷新用例全部通过；changes 所列两处差异除外",
         "false_if": "任一服务行为变化",
-        "evidence": "先用改动前的代码记录各服务的解析、迁移、注入、添加、编辑与校验，入库约 3,100 行，另有一份 4,397 行的更宽记录；改动后两份均逐行一致。在 10 家服务各引入一处错误，全部被发现，已还原。changes 所列两处差异除外。",
+        "evidence": "先用改动前的代码记录各服务的解析、迁移、注入、添加、编辑与校验，入库约 3,100 行，另有一份 4,397 行的更宽记录；改动后两份均逐行一致。在 10 家服务各引入一处错误，全部被发现，已还原。changes 所列两处差异除外。 2026-12-29 说明：T66 修复（6e331945）有意改变校验提示与本机 CLI 探测路径，合入 main 后按新行为重录 tests/fixtures/provider-behaviour/recorded.json（仅测试夹具，提交 d5918fd8）；本卡 Provider 描述表实现未变。",
         "result": true
       },
       {
@@ -127,7 +131,7 @@
         "item": "看板与设置页外观",
         "true_if": "C310 渲染基线全部比对一致，用户实机查看无差异",
         "false_if": "任一主题或深浅色出现基线以外的像素差异，或用户指出外观变化",
-        "evidence": "136 个基线画面（四套主题 × 深浅色的看板与设置页，屏幕外渲染）与 C310 入库图片逐像素一致。",
+        "evidence": "136 个基线画面（四套主题 × 深浅色的看板与设置页，屏幕外渲染）与 C310 入库图片逐像素一致。 最终验收全量回归 run_id local-20261229-095122（提交 d5918fd8）通过，本项仍为已知缺口，用户确认验收时知情接受。",
         "result": false,
         "gap": "用户尚未在实机查看；系统玻璃、弹出窗口与悬停状态不在基线覆盖范围内。"
       }
@@ -135,17 +139,26 @@
   },
   "sync": {
     "design_pinned": false,
-    "commit": "",
+    "commit": "d5918fd88e0d17162996cd170aa1f35c93e13230",
     "tag": ""
   },
   "seal": {
-    "contract": 1
+    "contract": 1,
+    "status": "closed",
+    "at": "2026-12-29",
+    "rejections": 0,
+    "digest": "6b239f05ef46b0158826a32a41e6436df60c23da38a43d791b02db471ba6754c"
   },
   "gate": {
     "tool": "adflow-verify",
     "version": "1.11.0",
-    "ran_at": "",
-    "exit_code": null
-  },
-  "owner": "claude-opus"
+    "ran_at": "2026-12-29",
+    "exit_code": 0,
+    "from_status": "verified",
+    "target_status": "closed",
+    "signed_quote": "确认验收所有卡片，检查所有分支的合并情况，最后清理所有分支以及打包产生的缓存文件",
+    "signed_rejection_count": 0,
+    "input_digest": "427778261ce8d2db2842b7fc670ac76a181788c99f0c15e6fb981031b7c35280",
+    "snapshot": "2e2159c76cd1480c37388e5e879658f9787860148ac44cf889e881b689f97eca"
+  }
 }

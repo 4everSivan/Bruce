@@ -1,7 +1,7 @@
 {
   "$schema": "adflow-task-index-v1",
   "phase": "Phase 4 - Agent 请求日志与 Antigravity 接入",
-  "updated_at": "2026-12-28",
+  "updated_at": "2026-12-29",
   "milestones": {
     "M1-Windows适配": {
       "title": "Windows 托盘常驻看板与采集链路全量对齐（Tauri 2 / 首版全量 / Rust 视图模型+fixture 对拍）",
@@ -701,7 +701,7 @@
       "depends_on": []
     },
     "T66": {
-      "status": "in_progress",
+      "status": "completed",
       "title": "macOS CodeBuddy 本机登录态零配置跟随与订阅卡积分展示",
       "version": "0.21.0",
       "branch": "feat/T66-codebuddy-macos-subscription",

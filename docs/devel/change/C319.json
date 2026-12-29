@@ -5,25 +5,29 @@
   "version": "0.22.0",
   "created": "2026-12-28",
   "type": "Refactor",
-  "status": "in_progress",
+  "status": "closed",
   "branch": "refactor/C319-quota-merger-helpers",
   "is_hotfix": false,
   "handoff": {
     "tested": {
-      "snapshot": "282fbc8d48fc8202c8e71f7740a0ca7bd40cd5e383363bbf3f3ac084e718c88e",
-      "run_id": "local-20261228-130234",
-      "checks": "e8f957bd8c564ce4ba42346ec2f8198448d568b545dc3a2af01f56c570645624",
-      "head": "4b180797506a5a5a92a5b272981cb7f0c3d698bc"
+      "snapshot": "2e2159c76cd1480c37388e5e879658f9787860148ac44cf889e881b689f97eca",
+      "run_id": "local-20261229-095122",
+      "checks": "51d9a46761b1a168a90ccd7ee8158924cb3efe9ffd76770fa3e5be39b72d6a89",
+      "head": "d5918fd88e0d17162996cd170aa1f35c93e13230"
     },
-    "next_action": "全部卡片已完成，等待用户审阅",
+    "next_action": "用户已确认验收；按流程同步 verified → closed。",
     "unverified": [],
     "blockers": [],
     "pending_decisions": [],
     "checkpoint": {
-      "branch": "refactor/C321-oversized-files",
-      "head": "4b180797506a5a5a92a5b272981cb7f0c3d698bc",
-      "snapshot": "282fbc8d48fc8202c8e71f7740a0ca7bd40cd5e383363bbf3f3ac084e718c88e"
-    }
+      "branch": "main",
+      "head": "d5918fd88e0d17162996cd170aa1f35c93e13230",
+      "snapshot": "2e2159c76cd1480c37388e5e879658f9787860148ac44cf889e881b689f97eca"
+    },
+    "retired_run_ids": [
+      "local-20261228-130234"
+    ],
+    "accepted": "c88b0c0975265c384949b376c1b3788cf67694e003b8c345ba96df0b1b62ac8a"
   },
   "target": {
     "module": "BruceAppCore 额度快照合并（CodexQuotaSnapshotMerger.swift、ScopedQuotaSnapshotMerger.swift）",
@@ -63,17 +67,17 @@
     "modified": false
   },
   "verification": {
-    "result": null,
-    "run_id": "local-20261228-130234",
-    "user_quote": "",
-    "signoff": "",
-    "signoff_run_id": "",
+    "result": true,
+    "run_id": "local-20261229-095122",
+    "user_quote": "确认验收所有卡片，检查所有分支的合并情况，最后清理所有分支以及打包产生的缓存文件",
+    "signoff": "sivan (AI代签)",
+    "signoff_run_id": "local-20261229-095122",
     "checks": [
       {
         "item": "全量测试",
         "true_if": "zsh scripts/verify-local.sh 退出码为 0，含本卡新增或迁移的用例",
         "false_if": "存在任何测试失败、报错，或缺少本卡约定的用例",
-        "evidence": "zsh scripts/verify-local.sh 在独立工作树对本批最后一个提交 4b180797 执行，退出码 0（local-20261228-130234）：Rust 893 项、顶层 Node 48 项通过，全部 Swift Harness 0 失败；本卡提交 398dca7d 单独执行时为 local-20261228-122429，退出码 0。",
+        "evidence": "zsh scripts/verify-local.sh 在独立工作树对本批最后一个提交 4b180797 执行，退出码 0（local-20261228-130234）：Rust 893 项、顶层 Node 48 项通过，全部 Swift Harness 0 失败；本卡提交 398dca7d 单独执行时为 local-20261228-122429，退出码 0。 最终验收复验：main 合入 T66 修复并补录 ProviderBehaviour 基线后，2026-12-29 在 d5918fd8 执行 zsh scripts/verify-local.sh 退出码 0（run_id=local-20261229-095122，日志 local/final-acceptance-verify-local-20261229-095122.log）；Rust/Swift 全量测试与顶层 Node 契约 48 项通过。",
         "result": true
       },
       {
@@ -94,17 +98,26 @@
   },
   "sync": {
     "design_pinned": false,
-    "commit": "",
+    "commit": "d5918fd88e0d17162996cd170aa1f35c93e13230",
     "tag": ""
   },
   "seal": {
-    "contract": 1
+    "contract": 1,
+    "status": "closed",
+    "at": "2026-12-29",
+    "rejections": 0,
+    "digest": "7f6e3783b99c78827a91eb90d54ab4a136c92f45e644441e502e71377e001dba"
   },
   "gate": {
     "tool": "adflow-verify",
     "version": "1.11.0",
-    "ran_at": "",
-    "exit_code": null
-  },
-  "owner": "claude-opus"
+    "ran_at": "2026-12-29",
+    "exit_code": 0,
+    "from_status": "verified",
+    "target_status": "closed",
+    "signed_quote": "确认验收所有卡片，检查所有分支的合并情况，最后清理所有分支以及打包产生的缓存文件",
+    "signed_rejection_count": 0,
+    "input_digest": "37d2177424ae400e7e921e0b277c94303a5e045f10bdc1eb049509cb0c8aed94",
+    "snapshot": "2e2159c76cd1480c37388e5e879658f9787860148ac44cf889e881b689f97eca"
+  }
 }

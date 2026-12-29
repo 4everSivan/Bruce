@@ -5,27 +5,31 @@
   "version": "0.22.0",
   "created": "2026-12-28",
   "type": "Refactor",
-  "status": "in_progress",
+  "status": "closed",
   "branch": "refactor/C321-oversized-files",
   "is_hotfix": false,
   "handoff": {
     "tested": {
-      "snapshot": "282fbc8d48fc8202c8e71f7740a0ca7bd40cd5e383363bbf3f3ac084e718c88e",
-      "run_id": "local-20261228-130234",
-      "checks": "abab2e87896c0cc9bb00523a3565107dd0d1be20d9ec9159af10cde34542de7f",
-      "head": "4b180797506a5a5a92a5b272981cb7f0c3d698bc"
+      "snapshot": "2e2159c76cd1480c37388e5e879658f9787860148ac44cf889e881b689f97eca",
+      "run_id": "local-20261229-095122",
+      "checks": "ad698e04ca5687e79f35a5b905d311e57eb5bff9f4b6c0b046f4aa37e0289497",
+      "head": "d5918fd88e0d17162996cd170aa1f35c93e13230"
     },
-    "next_action": "全部卡片已完成，等待用户审阅",
+    "next_action": "用户已确认验收；按流程同步 verified → closed。",
     "unverified": [
       "看板与设置页实机查看"
     ],
     "blockers": [],
     "pending_decisions": [],
     "checkpoint": {
-      "branch": "refactor/C321-oversized-files",
-      "head": "4b180797506a5a5a92a5b272981cb7f0c3d698bc",
-      "snapshot": "282fbc8d48fc8202c8e71f7740a0ca7bd40cd5e383363bbf3f3ac084e718c88e"
-    }
+      "branch": "main",
+      "head": "d5918fd88e0d17162996cd170aa1f35c93e13230",
+      "snapshot": "2e2159c76cd1480c37388e5e879658f9787860148ac44cf889e881b689f97eca"
+    },
+    "retired_run_ids": [
+      "local-20261228-130234"
+    ],
+    "accepted": "c4b251ec007320dea6709664943ccd1e40fc3b6aac771dba1aee549e06e3266b"
   },
   "target": {
     "module": "超过规模上限的源文件（Rust 与 Swift 各若干）",
@@ -99,17 +103,17 @@
     "modified": false
   },
   "verification": {
-    "result": null,
-    "run_id": "local-20261228-130234",
-    "user_quote": "",
-    "signoff": "",
-    "signoff_run_id": "",
+    "result": true,
+    "run_id": "local-20261229-095122",
+    "user_quote": "确认验收所有卡片，检查所有分支的合并情况，最后清理所有分支以及打包产生的缓存文件",
+    "signoff": "sivan (AI代签)",
+    "signoff_run_id": "local-20261229-095122",
     "checks": [
       {
         "item": "全量测试",
         "true_if": "zsh scripts/verify-local.sh 退出码为 0，含本卡新增或迁移的用例",
         "false_if": "存在任何测试失败、报错，或缺少本卡约定的用例",
-        "evidence": "zsh scripts/verify-local.sh 在独立工作树对 4b180797 执行，退出码 0（local-20261228-130234）：Rust 893 项（采集端拆分前后均为 537 项）、顶层 Node 48 项通过，全部 Swift Harness 0 失败。",
+        "evidence": "zsh scripts/verify-local.sh 在独立工作树对 4b180797 执行，退出码 0（local-20261228-130234）：Rust 893 项（采集端拆分前后均为 537 项）、顶层 Node 48 项通过，全部 Swift Harness 0 失败。 最终验收复验：main 合入 T66 修复并补录 ProviderBehaviour 基线后，2026-12-29 在 d5918fd8 执行 zsh scripts/verify-local.sh 退出码 0（run_id=local-20261229-095122，日志 local/final-acceptance-verify-local-20261229-095122.log）；Rust/Swift 全量测试与顶层 Node 契约 48 项通过。",
         "result": true
       },
       {
@@ -131,7 +135,7 @@
         "item": "看板与设置页外观",
         "true_if": "C310 渲染基线全部比对一致，用户实机查看无差异",
         "false_if": "任一主题或深浅色出现基线以外的像素差异，或用户指出外观变化",
-        "evidence": "136 个基线画面（四套主题 × 深浅色的看板与设置页，屏幕外渲染）与 C310 入库图片逐像素一致。",
+        "evidence": "136 个基线画面（四套主题 × 深浅色的看板与设置页，屏幕外渲染）与 C310 入库图片逐像素一致。 最终验收全量回归 run_id local-20261229-095122（提交 d5918fd8）通过，本项仍为已知缺口，用户确认验收时知情接受。",
         "result": false,
         "gap": "用户尚未在实机查看；系统玻璃、弹出窗口与悬停状态不在基线覆盖范围内。"
       }
@@ -139,17 +143,26 @@
   },
   "sync": {
     "design_pinned": false,
-    "commit": "",
+    "commit": "d5918fd88e0d17162996cd170aa1f35c93e13230",
     "tag": ""
   },
   "seal": {
-    "contract": 1
+    "contract": 1,
+    "status": "closed",
+    "at": "2026-12-29",
+    "rejections": 0,
+    "digest": "b09949c476b796e754c85b097b2b85d63e05864cb7ed26294271c1b59f5a1c17"
   },
   "gate": {
     "tool": "adflow-verify",
     "version": "1.11.0",
-    "ran_at": "",
-    "exit_code": null
-  },
-  "owner": "claude-opus"
+    "ran_at": "2026-12-29",
+    "exit_code": 0,
+    "from_status": "verified",
+    "target_status": "closed",
+    "signed_quote": "确认验收所有卡片，检查所有分支的合并情况，最后清理所有分支以及打包产生的缓存文件",
+    "signed_rejection_count": 0,
+    "input_digest": "7692809a4ea9b7f1403b05aec68a73f12cdf1ed7f9c1060d6537ff219b9b0597",
+    "snapshot": "2e2159c76cd1480c37388e5e879658f9787860148ac44cf889e881b689f97eca"
+  }
 }
