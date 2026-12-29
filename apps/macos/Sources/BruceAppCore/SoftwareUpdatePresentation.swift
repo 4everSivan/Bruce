@@ -17,8 +17,7 @@ package enum UpdateCopy {
 
     package static let checking = "正在检查更新…"
     package static let bannerTitle = "发现新版本"
-    package static let expandNotes = " 展开"
-    package static let collapseNotes = " 收起"
+    package static let notesButton = "更新说明"
     package static let failedTitle = "检查失败"
     package static let relaunching = "正在安装并重启…"
     /// 非用户可写位置降级引导 (07 §4.2 R6.4).

@@ -6,12 +6,8 @@ import SwiftUI
 
 /// demo PART U 新增 token; 其余取自 SettingsDemoTokens.
 private enum UpdateCardTokens {
-    /// --accent #0a84ff (进度条填充、横幅底与描边的基色).
+    /// --accent #0a84ff（版本流箭头、更新说明链接、进度条填充）.
     static let accent = Color(hex: "0A84FF")
-    /// --accent-soft rgba(10,132,255,.14).
-    static let bannerFill = accent.opacity(0.14)
-    /// 横幅描边 rgba(10,132,255,.45).
-    static let bannerBorder = accent.opacity(0.45)
     /// --meter-track rgba(255,255,255,.12).
     static let meterTrack = Color.adaptive(
         light: Color.black.opacity(0.10),
@@ -24,15 +20,14 @@ private enum UpdateCardTokens {
         light: Color.black.opacity(0.35),
         dark: Color.white.opacity(0.35)
     )
-    static let notesToggleURL = URL(string: "bruce-update:toggle-notes")!
 }
 
-/// 三行 (自动检查 / 当前版本 / 检查更新) + 底部状态区 (update-stage).
+/// 三行 (自动检查 / 当前版本 / 检查更新) + 底部固定 64pt 状态槽 (C329: 方案 A · V2 紧凑横幅).
 struct SoftwareUpdateCard: View {
     @EnvironmentObject var model: AppModel
     @EnvironmentObject var updates: SoftwareUpdateService
     @Environment(\.motionSuppressed) private var motionSuppressed
-    @State private var notesExpanded = false
+    @State private var showsNotesPopover = false
     /// C287: 检查更新 300ms 门槛 + 500ms 最短保持; 下载进度 0.5s 显露 + 1s 给出剩余时间.
     @StateObject private var checkLoadingGate = DelayedLoadingGateObserver()
     @State private var manualCheckPending = false
@@ -60,6 +55,12 @@ struct SoftwareUpdateCard: View {
 
     private func syncUpdatePhase(_ phase: UpdatePhase) {
         checkLoadingGate.update(isLoading: phase == .checking)
+
+        if case .available = phase {
+            // 更新说明 popover 仅在 available 态存在；离开发布态时收起.
+        } else if showsNotesPopover {
+            showsNotesPopover = false
+        }
 
         if manualCheckPending, phase != .checking {
             manualCheckPending = false
@@ -234,70 +235,90 @@ struct SoftwareUpdateCard: View {
                 Text(text)
             }
         case .banner(let banner):
-            bannerView(banner)
+            availableStage(banner)
         case .download(let fraction, let meta, let actions):
-            if downloadETASnapshot?.isVisible == true {
-                let displayMeta: String = if let remaining = downloadETASnapshot?.remainingText, !remaining.isEmpty {
-                    "\(meta) · \(remaining)"
-                } else {
-                    meta
-                }
-                VStack(alignment: .leading, spacing: 6) {
-                    GeometryReader { proxy in
-                        ZStack(alignment: .leading) {
-                            UpdateCardTokens.meterTrack
-                            UpdateCardTokens.accent
-                                .frame(width: proxy.size.width * fraction)
-                                .animation(
-                                    motionSuppressed ? nil : .easeOut(duration: 0.3),
-                                    value: fraction
-                                )
-                        }
-                        .clipShape(RoundedRectangle(cornerRadius: 2, style: .continuous))
-                    }
-                    .frame(height: 4)
-                    HStack(spacing: 10) {
-                        Text(displayMeta)
-                            .font(.system(size: 11.5, design: .monospaced))
-                            .monospacedDigit()
-                        Spacer(minLength: 0)
-                        actionButtons(actions)
-                    }
-                }
-            } else {
-                // C287: 0.5 秒门槛内先不显露进度条, 仅保留轻量取消入口避免极速任务闪跳.
-                HStack(spacing: 10) {
-                    Text("正在连接下载源…")
-                        .font(.system(size: 11.5))
-                        .foregroundStyle(SettingsDemoTokens.text2)
-                    Spacer(minLength: 0)
-                    actionButtons(actions)
-                }
-            }
+            downloadStage(fraction: fraction, meta: meta, actions: actions)
         case .ready(let text, let actions):
-            VStack(alignment: .leading, spacing: 6) {
-                HStack(spacing: 8) {
-                    okTick
-                    Text(text)
-                }
+            HStack(spacing: 8) {
+                okTick
+                Text(text)
+                    .lineLimit(1)
+                Spacer(minLength: 8)
                 HStack(spacing: 10) {
                     actionButtons(actions)
                 }
             }
         case .failure(let title, let detail, let actions):
-            VStack(alignment: .leading, spacing: 6) {
-                Text(title)
-                    .foregroundStyle(SettingsDemoTokens.warn)
-                Text(detail)
-                    .fixedSize(horizontal: false, vertical: true)
-                HStack(spacing: 10) {
-                    actionButtons(actions)
+            VStack(alignment: .leading, spacing: 4) {
+                HStack(spacing: 8) {
+                    Text(title)
+                        .foregroundStyle(SettingsDemoTokens.warn)
+                        .lineLimit(1)
+                    Spacer(minLength: 8)
+                    HStack(spacing: 10) {
+                        actionButtons(actions)
+                    }
                 }
+                Text(detail)
+                    .font(.system(size: 11.5))
+                    .foregroundStyle(SettingsDemoTokens.text2)
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+                    .help(detail)
             }
         case .skipped(let text, let actions):
             HStack(spacing: 8) {
                 Text(text)
-                    .fixedSize(horizontal: false, vertical: true)
+                    .lineLimit(1)
+                HStack(spacing: 10) {
+                    actionButtons(actions)
+                }
+                Spacer(minLength: 0)
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func downloadStage(
+        fraction: Double,
+        meta: String,
+        actions: [UpdateStageAction]
+    ) -> some View {
+        if downloadETASnapshot?.isVisible == true {
+            let displayMeta: String = if let remaining = downloadETASnapshot?.remainingText, !remaining.isEmpty {
+                "\(meta) · \(remaining)"
+            } else {
+                meta
+            }
+            VStack(alignment: .leading, spacing: 6) {
+                GeometryReader { proxy in
+                    ZStack(alignment: .leading) {
+                        UpdateCardTokens.meterTrack
+                        UpdateCardTokens.accent
+                            .frame(width: proxy.size.width * fraction)
+                            .animation(
+                                motionSuppressed ? nil : .easeOut(duration: 0.3),
+                                value: fraction
+                            )
+                    }
+                    .clipShape(RoundedRectangle(cornerRadius: 2, style: .continuous))
+                }
+                .frame(height: 4)
+                HStack(spacing: 10) {
+                    Text(displayMeta)
+                        .font(.system(size: 11.5, design: .monospaced))
+                        .monospacedDigit()
+                    Spacer(minLength: 0)
+                    actionButtons(actions)
+                }
+            }
+        } else {
+            // C287: 0.5 秒门槛内先不显露进度条, 仅保留轻量取消入口避免极速任务闪跳.
+            HStack(spacing: 10) {
+                Text("正在连接下载源…")
+                    .font(.system(size: 11.5))
+                    .foregroundStyle(SettingsDemoTokens.text2)
+                Spacer(minLength: 0)
                 actionButtons(actions)
             }
         }
@@ -309,81 +330,124 @@ struct SoftwareUpdateCard: View {
             .foregroundStyle(UpdateCardTokens.okTick)
     }
 
-    // MARK: 横幅
+    // MARK: 横幅 (C329 方案 A · V2: 固定 64pt 槽内两行紧凑布局)
 
-    private func bannerView(_ banner: UpdateBannerContent) -> some View {
-        VStack(alignment: .leading, spacing: 0) {
-            HStack(spacing: 8) {
-                Text(banner.title)
-                    .font(.system(size: 13, weight: .semibold))
-                    .foregroundStyle(SettingsDemoTokens.text)
-                HStack(spacing: 5) {
-                    Text(banner.fromVersion)
-                        .foregroundStyle(SettingsDemoTokens.text3)
-                        .strikethrough(color: UpdateCardTokens.strikethrough)
-                    Text("→")
-                        .fontWeight(.semibold)
-                        .foregroundStyle(SettingsDemoTokens.accent)
-                    Text(banner.toVersion)
-                        .fontWeight(.semibold)
-                        .foregroundStyle(SettingsDemoTokens.text)
+    @ViewBuilder
+    private func availableStage(_ banner: UpdateBannerContent) -> some View {
+        if let hint = banner.hint {
+            VStack(alignment: .leading, spacing: 4) {
+                HStack(spacing: 7) {
+                    bannerTitle(banner)
+                    versionFlow(banner)
+                    if let size = banner.sizeText {
+                        sizeText(size)
+                    }
+                    Spacer(minLength: 0)
+                    if !banner.fullNotes.isEmpty {
+                        notesButton(banner)
+                    }
                 }
-                .font(.system(size: 11.5, design: .monospaced))
-                Spacer(minLength: 0)
-                if let size = banner.sizeText {
-                    Text(size)
-                        .font(.system(size: 11.5, design: .monospaced))
-                        .foregroundStyle(SettingsDemoTokens.text3)
+                .frame(height: 16)
+                HStack(spacing: 10) {
+                    Text(hint)
+                        .font(.system(size: 11.5))
+                        .foregroundStyle(SettingsDemoTokens.text2)
+                        .lineLimit(1)
+                        .truncationMode(.tail)
+                        .help(hint)
+                    Spacer(minLength: 8)
+                    actionButtons(banner.actions)
                 }
+                .frame(height: 25)
             }
-            .padding(.bottom, 6)
-            if !banner.fullNotes.isEmpty {
-                notesText(banner)
-                    .padding(.bottom, 4)
+            .frame(maxWidth: .infinity, alignment: .leading)
+        } else {
+            VStack(alignment: .leading, spacing: 5) {
+                HStack(spacing: 7) {
+                    bannerTitle(banner)
+                    versionFlow(banner)
+                    if let size = banner.sizeText {
+                        sizeText(size)
+                    }
+                    Spacer(minLength: 0)
+                }
+                .frame(height: 16)
+                HStack(spacing: 10) {
+                    actionButtons(banner.actions)
+                    Spacer(minLength: 8)
+                    if !banner.fullNotes.isEmpty {
+                        notesButton(banner)
+                    }
+                }
+                .frame(height: 25)
             }
-            HStack(spacing: 10) {
-                actionButtons(banner.actions)
-            }
-            .padding(.top, 6)
-            if let hint = banner.hint {
-                Text(hint)
-                    .font(.system(size: 11.5))
-                    .padding(.top, 6)
-            }
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 10)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(
-            UpdateCardTokens.bannerFill,
-            in: RoundedRectangle(cornerRadius: 6, style: .continuous)
-        )
-        .overlay(
-            RoundedRectangle(cornerRadius: 6, style: .continuous)
-                .strokeBorder(UpdateCardTokens.bannerBorder, lineWidth: 1)
-        )
     }
 
-    /// 更新说明: 收起态前 2 条, 尾随行内 accent「展开 / 收起」(demo .update-notes .more).
-    private func notesText(_ banner: UpdateBannerContent) -> some View {
-        var text = AttributedString(notesExpanded ? banner.fullNotes : banner.collapsedNotes)
-        if banner.notesTruncated {
-            var toggle = AttributedString(
-                notesExpanded ? UpdateCopy.collapseNotes : UpdateCopy.expandNotes
-            )
-            toggle.link = UpdateCardTokens.notesToggleURL
-            text += toggle
+    private func bannerTitle(_ banner: UpdateBannerContent) -> some View {
+        Text(banner.title)
+            .font(.system(size: 13, weight: .semibold))
+            .foregroundStyle(SettingsDemoTokens.text)
+            .lineLimit(1)
+    }
+
+    private func versionFlow(_ banner: UpdateBannerContent) -> some View {
+        HStack(spacing: 5) {
+            Text(banner.fromVersion)
+                .foregroundStyle(SettingsDemoTokens.text3)
+                .strikethrough(color: UpdateCardTokens.strikethrough)
+            Text("→")
+                .fontWeight(.semibold)
+                .foregroundStyle(UpdateCardTokens.accent)
+            Text(banner.toVersion)
+                .fontWeight(.semibold)
+                .foregroundStyle(SettingsDemoTokens.text)
         }
-        return Text(text)
-            .font(.system(size: 11.5))
-            .lineSpacing(3)
-            .tint(SettingsDemoTokens.accent)
-            .fixedSize(horizontal: false, vertical: true)
-            .environment(\.openURL, OpenURLAction { url in
-                guard url == UpdateCardTokens.notesToggleURL else { return .systemAction }
-                notesExpanded.toggle()
-                return .handled
-            })
+        .font(.system(size: 11.5, design: .monospaced))
+        .fixedSize(horizontal: true, vertical: false)
+    }
+
+    private func sizeText(_ size: String) -> some View {
+        Text(size)
+            .font(.system(size: 11.5, design: .monospaced))
+            .foregroundStyle(SettingsDemoTokens.text3)
+            .lineLimit(1)
+            .padding(.leading, 3)
+    }
+
+    /// V2 排版: 「更新说明」位于动作行右端, 点击以 popover 展示全量更新说明 (不再内联撑高卡片).
+    private func notesButton(_ banner: UpdateBannerContent) -> some View {
+        Button {
+            showsNotesPopover.toggle()
+        } label: {
+            Text(UpdateCopy.notesButton)
+                .font(.system(size: 11.5))
+                .foregroundStyle(UpdateCardTokens.accent)
+                .lineLimit(1)
+        }
+        .buttonStyle(.plain)
+        .fixedSize(horizontal: true, vertical: false)
+        .popover(isPresented: $showsNotesPopover, arrowEdge: .bottom) {
+            notesPopover(banner)
+        }
+        .accessibilityLabel("\(UpdateCopy.notesButton) \(banner.toVersion)")
+    }
+
+    private func notesPopover(_ banner: UpdateBannerContent) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("\(UpdateCopy.notesButton) · \(banner.toVersion)")
+                .font(.system(size: 12, weight: .semibold))
+                .foregroundStyle(SettingsDemoTokens.text)
+            Text(banner.fullNotes)
+                .font(.system(size: 11.5))
+                .lineSpacing(3)
+                .foregroundStyle(SettingsDemoTokens.text2)
+                .fixedSize(horizontal: false, vertical: true)
+                .textSelection(.enabled)
+        }
+        .padding(14)
+        .frame(width: 300, alignment: .leading)
     }
 
     // MARK: 动作
@@ -394,6 +458,8 @@ struct SoftwareUpdateCard: View {
                 perform(action)
             }
             .fluentButton(buttonRole(action.role))
+            .lineLimit(1)
+            .fixedSize(horizontal: true, vertical: false)
         }
     }
 
@@ -410,7 +476,7 @@ struct SoftwareUpdateCard: View {
         case .downloadAndInstall:
             updates.startDownload()
         case .skipVersion:
-            notesExpanded = false
+            showsNotesPopover = false
             updates.skipCurrentVersion()
         case .openReleasePage:
             if case .available(let release) = updates.phase {

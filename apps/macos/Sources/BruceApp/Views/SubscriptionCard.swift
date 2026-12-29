@@ -768,6 +768,7 @@ struct SubscriptionLandedSlotFlash: View {
 
 /// 订阅卡底部栏: 1pt 边框分隔线, 左侧三档阈值图例 (<50/50–79/≥80),
 /// 右侧与图例平齐展示最后刷新时间 (updatedText).
+/// C331: 分隔线直接承接末段 provider 的 10pt 底部内边距，不叠加额外上边距.
 private struct SubscriptionFooterView: View {
     let updatedText: String?
 
@@ -778,7 +779,6 @@ private struct SubscriptionFooterView: View {
             Rectangle()
                 .fill(theme.border)
                 .frame(height: 1)
-                .padding(.top, 11)
 
             HStack(alignment: .center, spacing: 0) {
                 HStack(spacing: 12) {

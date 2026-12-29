@@ -55,6 +55,22 @@ enum SettingsDemoTokens {
     /// 1:1 仪表盘 IssueBadge 橙底深墨告警色 (C288 / C284).
     static let issueBadge = Color.adaptive(light: Color(hex: "EB7A0C"), dark: Color(hex: "FF9F0A"))
     static let issueInk = Color(hex: "2B1600")
+    /// 设置页自定义模态层统一遮罩 (C330): 浅色轻量中性遮罩 / 深色沿用 38% 黑.
+    static let modalScrim = Color.adaptive(
+        light: Color.black.opacity(0.14),
+        dark: Color.black.opacity(0.38)
+    )
+}
+
+// MARK: - 自定义模态遮罩 (C330)
+
+/// 设置页自定义模态层统一遮罩：浅色 14% 黑保持浅色观感，深色沿用 38% 黑；
+/// 自定义 ZStack 确认层统一复用，不得硬编码固定黑色遮罩.
+struct SettingsModalScrim: View {
+    var body: some View {
+        SettingsDemoTokens.modalScrim
+            .ignoresSafeArea()
+    }
 }
 
 // MARK: - 卡片 (demo .card)
@@ -136,7 +152,7 @@ struct FluentRow<Tail: View>: View {
 // MARK: - 维护页 Bento 状态槽 (C307)
 
 /// 维护页 Bento 卡底部状态槽/底注: surfaceSoft 底 + 1pt 顶分隔, 单行内容垂直居中,
-/// 常驻显式槽位避免状态出现时卡片跳动 (C307).
+/// 固定 64pt 高度（内容区 48pt，溢出裁切）确保任何阶段内容都不改变卡片高度 (C307 / C329).
 struct FluentCardSlot<Content: View>: View {
     private let content: Content
 
@@ -147,12 +163,14 @@ struct FluentCardSlot<Content: View>: View {
     var body: some View {
         content
             .padding(.horizontal, 14)
-            .padding(.vertical, 10)
-            .frame(maxWidth: .infinity, minHeight: 64, alignment: .leading)
+            .padding(.vertical, 8)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .frame(height: 64, alignment: .leading)
             .background(SettingsDemoTokens.surfaceSoft)
             .overlay(alignment: .top) {
                 SettingsDemoTokens.separator.frame(height: 1)
             }
+            .clipped()
     }
 }
 
