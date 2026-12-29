@@ -913,7 +913,7 @@ private struct RefreshIntervalControl: View {
         .onChange(of: minutes) { _, next in
             if !customFocused { customText = String(next) }
         }
-        // C167: 焦点离开输入框同样提交, 与 Windows `change` 同语义.
+        // C167: 焦点离开输入框同样提交.
         .onChange(of: customFocused) { _, focused in
             if !focused && customEditing {
                 commitCustom(leavingField: true)

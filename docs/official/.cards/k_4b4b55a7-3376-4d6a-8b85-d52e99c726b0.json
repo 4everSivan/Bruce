@@ -5,7 +5,7 @@
   "category": "project_term",
   "context": "Bruce macOS Agent 用量分析",
   "definition": "按规范模型键汇总用量、可选费用与原始渠道贡献的分析数据对象。",
-  "project_usage": "ModelNormalizer 从已缓存工件和所选范围生成此对象；sources 保留原模型名与 Agent 身份。历史回退可能按比例分配，不能据此视为逐笔精确计量。",
+  "project_usage": "`WorkbenchAnalytics` 按所选范围取出工件中的模型明细，用 `ModelNormalizer` 归一名称后累加得到此对象；`sources` 保留原模型名与 Agent 身份。没有明细的字段留空，不按比例估算。",
   "basis": {
     "definition": "code_supported",
     "project_usage": "code_supported"
@@ -32,10 +32,18 @@
     },
     {
       "kind": "code",
-      "path": "apps/macos/Sources/BruceAppCore/ModelNormalizer.swift",
-      "symbol": "aggregateCanonicalModels",
+      "path": "apps/macos/Sources/BruceAppCore/WorkbenchAnalytics.swift",
+      "symbol": "canonicalModels",
       "supports": [
         "definition",
+        "project_usage"
+      ]
+    },
+    {
+      "kind": "code",
+      "path": "apps/macos/Sources/BruceAppCore/ModelNormalizer.swift",
+      "symbol": "canonicalKey",
+      "supports": [
         "project_usage"
       ]
     }

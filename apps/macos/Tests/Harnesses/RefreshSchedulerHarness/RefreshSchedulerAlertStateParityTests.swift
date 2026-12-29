@@ -5,7 +5,7 @@ import BruceOnboardingCore
 // MARK: - 额度预警状态机共享 fixture (T29/T31)
 
 extension RefreshSchedulerHarness {
-    /// 与 collector-policy / Windows 消费同一份 cases.json, 锁定 mac 侧 state/events.
+    /// 与 collector-policy 消费同一份 cases.json, 锁定 mac 侧 state/events.
     static func quotaAlertStateMatchesSharedFixture(repository: URL) async throws {
         let url = repository
             .appendingPathComponent("tests")

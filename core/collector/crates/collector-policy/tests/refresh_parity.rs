@@ -1,7 +1,6 @@
 //! 窗口边界唤醒与刷新退避的共享裁判用例 (T17): tests/fixtures/refresh-policy-parity。
 //!
-//! mac RefreshSchedulerHarness 与 Windows scheduler_collector_coverage 消费同一份
-//! fixture; 本文件验证共享 crate 的纯函数与策略入口。
+//! mac RefreshSchedulerHarness 消费同一份 fixture; 本文件验证共享 crate 的纯函数与策略入口。
 
 use std::collections::BTreeSet;
 

@@ -4,8 +4,7 @@ import Foundation
 
 /// 订阅 Provider 品牌色板 (双端唯一事实源)。
 ///
-/// Windows 端 apps/win/src/app.js 的 `PROVIDER_COLORS` 镜像本表 (既有约定:
-/// 品牌色板以 mac 侧为唯一事实源)。Z.ai 自 C026 起改用官方锁版深色
+/// 品牌色板以本表为唯一事实源。Z.ai 自 C026 起改用官方锁版深色
 /// #2D2D2D (取代旧蓝 #3859ff), 与 z.ai 官方 logo 的深色瓷砖保持一致。
 package enum ProviderBrandPalette {
     /// 品牌色十六进制值; 未知 provider 返回中性灰 (与徽章兜底同一语义)。

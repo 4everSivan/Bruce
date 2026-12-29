@@ -19,7 +19,7 @@ struct TimelineChartCard: View {
     @State private var avgBadgeSize: CGSize = CGSize(width: 82, height: 21)
     @State private var hadVisibleHoverCard: Bool = false
 
-    // C163 / C165: 视口状态只存倍率与起点, 计算见 AnalyticsTimelineViewport (Windows timelineViewport 同口径)
+    // C163 / C165: 视口状态只存倍率与起点, 计算见 AnalyticsTimelineViewport
     @State private var zoomLevel: Double = 1.0
     @State private var startIndex: Int = 0
     /// 拖拽 / 捏合开始时的视口: 手势给的是累计位移 / 累计倍率, 必须相对起点计算 (C165).

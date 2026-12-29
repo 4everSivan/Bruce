@@ -9,14 +9,14 @@
       "UT-provider_brand-004",
       "UT-provider_brand-005",
       "UT-provider_brand-006",
-      "UT-provider_brand-007",
       "BM-provider_brand-001"
     ]
   },
   "brand_cases_path": "tests/fixtures/agent-brand-parity/cases.json",
-  "provider_glyph_source": "apps/win/src/provider-brand.js",
+  "glyph_generator_path": "scripts/gen-provider-glyphs.mjs",
   "brand_registry_path": "config/brand-registry.json",
-  "brand_registry_generated_path": "apps/win/src/brand-registry.generated.js",
+  "brand_registry_generated_path": "apps/macos/Sources/BruceAppCore/BrandRegistryGenerated.swift",
+  "brand_registry_policy_path": "core/collector/crates/collector-policy/src/provider_registry_generated.rs",
   "expected_glyph_keys": [
     "bailian",
     "claude",

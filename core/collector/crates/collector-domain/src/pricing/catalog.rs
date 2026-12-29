@@ -5,8 +5,7 @@ use serde::{Deserialize, Serialize};
 use std::sync::OnceLock;
 
 /// 内置价卡目录行 (C108, T19)。唯一事实源为仓库顶层 `config/pricing-catalog.json`:
-/// 采集端计费、Windows 设置页 / 工作台与 mac 设置页 (由 `scripts/gen-pricing-catalog.mjs`
-/// 生成) 均派生自同一份数据, 不再各自维护价卡副本。单位为美元 / 百万 token。
+/// 采集端计费与 mac 设置页 (由 `scripts/gen-pricing-catalog.mjs` 生成) 均派生自同一份数据, 不再各自维护价卡副本。单位为美元 / 百万 token。
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct CatalogModel {

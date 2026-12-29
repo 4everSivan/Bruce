@@ -55,7 +55,7 @@ const ALLOWED_CONTEXT_FIELDS: &[&str] = &[
 /// C123: `localPricing` 已移除 —— 计价恒随本机统计执行, 该能力从未被 collector 读取。
 const ALLOWED_CAPABILITIES: &[&str] = &["localSessions", "externalQuotas"];
 
-/// 凭证字段白名单; Windows/mac 壳注入 BridgeRequest.credentials 时共用,
+/// 凭证字段白名单; 各客户端注入 BridgeRequest.credentials 时共用,
 /// 暴露为公共常量避免各端复制漂移。
 pub const ALLOWED_CREDENTIAL_FIELDS: &[&str] = &[
     "kimiQuotaAccounts",
@@ -113,7 +113,7 @@ pub fn run_bytes_panic_safe(input: &[u8]) -> BridgeResponse {
     }
 }
 
-/// 进程内强类型入口 (C260): Windows 直接传 `BridgeRequest`，不再序列化后重复解析。
+/// 进程内强类型入口 (C260): Rust 客户端可直接传 `BridgeRequest`，不必序列化后重复解析。
 pub fn run_request_panic_safe(request: BridgeRequest) -> BridgeResponse {
     let fallback_run_id = request.run_id.clone();
     std::panic::catch_unwind(std::panic::AssertUnwindSafe(move || run_request(request)))

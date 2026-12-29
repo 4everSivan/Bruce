@@ -5,7 +5,7 @@
   "category": "project_term",
   "context": "Bruce macOS 刷新",
   "definition": "macOS 单次刷新的输入、恢复和发布编排。",
-  "project_usage": "run 先读取旧快照并形成额度策略，再解析输入与采集；按定向、本地专用或普通额度路径恢复和合并，应用凭据更新后发布 Artifact 并生成预警候选；不持有周期定时状态。",
+  "project_usage": "`run` 先读取旧快照并形成额度策略，再解析输入与采集；按定向、本地专用或普通额度路径恢复和合并，写回凭据更新后发布工件。它不持有周期定时状态，也不判断额度预警，预警由 `RefreshScheduler` 在发布后处理。",
   "basis": {
     "definition": "code_supported",
     "project_usage": "code_supported"

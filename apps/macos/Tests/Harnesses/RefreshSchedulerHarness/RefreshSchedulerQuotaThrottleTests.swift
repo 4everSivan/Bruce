@@ -558,7 +558,7 @@ extension RefreshSchedulerHarness {
         ) ?? false
     }
 
-    /// C120: 与 Windows `quota_policy::plan` 共享的门禁对拍用例; T15 起经 mac 路径 (策略子命令).
+    /// C120: 与共享 `collector_policy::plan` 同源的门禁对拍用例; T15 起经 mac 路径 (策略子命令).
     static func quotaPolicyMatchesSharedParityFixture(repository: URL) async throws {
         let url = repository.appendingPathComponent("tests/fixtures/quota-policy-parity/cases.json")
         let fixture = try JSONDecoder().decode(JSONValue.self, from: Data(contentsOf: url))
@@ -607,7 +607,7 @@ extension RefreshSchedulerHarness {
         }
     }
 
-    /// T13: 与 Windows / 共享 collector-policy 回填共用的对拍用例
+    /// T13: 与共享 collector-policy 回填共用的对拍用例
     /// (tests/fixtures/quota-carry-over-parity), 经 mac 路径 (策略子命令) 逐字段比较
     /// 合并后的有序 services (T15).
     static func quotaCarryOverMatchesSharedParityFixture(repository: URL) async throws {

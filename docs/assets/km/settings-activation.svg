@@ -1,69 +1,16 @@
-<svg xmlns="http://www.w3.org/2000/svg" id="d_7f1dffad-5e43-460b-9d30-c9c70bb943de" viewBox="0 0 1000 754" role="img" aria-labelledby="d_7f1dffad-5e43-460b-9d30-c9c70bb943de-title d_7f1dffad-5e43-460b-9d30-c9c70bb943de-desc">
-<title id="d_7f1dffad-5e43-460b-9d30-c9c70bb943de-title">价格与锁屏偏好生效</title>
-<desc id="d_7f1dffad-5e43-460b-9d30-c9c70bb943de-desc">两类设置保存失败的不同状态效果</desc>
-<defs><style>#d_7f1dffad-5e43-460b-9d30-c9c70bb943de{font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei","Noto Sans CJK SC",sans-serif} text{fill:#243247;font-size:16px} .node{fill:#fff;stroke:#768397;stroke-width:1.5} .connector{fill:none;stroke:#516176;stroke-width:1.5}</style><marker id="d_7f1dffad-5e43-460b-9d30-c9c70bb943de-arrow" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0 L8 4 L0 8 Z" fill="#516176"/></marker></defs>
-<rect width="1000" height="754" fill="#fff"/>
-<text x="24" y="30" style="font-size:20px;font-weight:600">价格与锁屏偏好生效</text>
-<g id="d_7f1dffad-5e43-460b-9d30-c9c70bb943de-r1" data-relation-id="r1"><polyline class="connector" points="250,162 250,248" marker-end="url(#d_7f1dffad-5e43-460b-9d30-c9c70bb943de-arrow)"/>
-<rect x="309" y="192.5" width="92" height="25" fill="#fff"/><text text-anchor="middle">
-<tspan x="355" y="209.5">覆盖项变更</tspan>
-</text>
-</g>
-<g id="d_7f1dffad-5e43-460b-9d30-c9c70bb943de-r2" data-relation-id="r2"><polyline class="connector" points="250,332 250,418" marker-end="url(#d_7f1dffad-5e43-460b-9d30-c9c70bb943de-arrow)"/>
-<rect x="301" y="362.5" width="108" height="25" fill="#fff"/><text text-anchor="middle">
-<tspan x="355" y="379.5">当前覆盖集合</tspan>
-</text>
-</g>
-<g id="d_7f1dffad-5e43-460b-9d30-c9c70bb943de-r3" data-relation-id="r3"><polyline class="connector" points="250,502 250,608" marker-end="url(#d_7f1dffad-5e43-460b-9d30-c9c70bb943de-arrow)"/>
-<rect x="277" y="542.5" width="156" height="25" fill="#fff"/><text text-anchor="middle">
-<tspan x="355" y="559.5">保存成功或错误结果</tspan>
-</text>
-</g>
-<g id="d_7f1dffad-5e43-460b-9d30-c9c70bb943de-r4" data-relation-id="r4"><polyline class="connector" points="750,162 750,338" marker-end="url(#d_7f1dffad-5e43-460b-9d30-c9c70bb943de-arrow)"/>
-<rect x="806.6" y="237.5" width="96.8" height="25" fill="#fff"/><text text-anchor="middle">
-<tspan x="855" y="254.5">新 Bool 值</tspan>
-</text>
-</g>
-<g id="d_7f1dffad-5e43-460b-9d30-c9c70bb943de-r5" data-relation-id="r5"><polyline class="connector" points="750,422 750,608" marker-end="url(#d_7f1dffad-5e43-460b-9d30-c9c70bb943de-arrow)"/>
-<rect x="817" y="502.5" width="76" height="25" fill="#fff"/><text text-anchor="middle">
-<tspan x="855" y="519.5">保存结果</tspan>
-</text>
-</g>
-<g id="d_7f1dffad-5e43-460b-9d30-c9c70bb943de-price" data-node-id="price">
-<rect class="node" x="70" y="78" width="360" height="84" rx="5"/>
-<text text-anchor="middle">
-<tspan x="250" y="125.5">价格编辑或重置动作</tspan>
-</text></g>
-<g id="d_7f1dffad-5e43-460b-9d30-c9c70bb943de-memory" data-node-id="memory">
-<rect class="node" x="70" y="248" width="360" height="84" rx="5"/>
-<text text-anchor="middle">
-<tspan x="250" y="295.5">先更新内存 pricingOverrides</tspan>
-</text></g>
-<g id="d_7f1dffad-5e43-460b-9d30-c9c70bb943de-saveprice" data-node-id="saveprice">
-<rect class="node" x="70" y="418" width="360" height="84" rx="5"/>
-<text text-anchor="middle">
-<tspan x="250" y="465.5">尝试保存配置</tspan>
-</text></g>
-<g id="d_7f1dffad-5e43-460b-9d30-c9c70bb943de-refresh" data-node-id="refresh">
-<rect class="node" x="50" y="608" width="400" height="84" rx="5"/>
-<text text-anchor="middle">
-<tspan x="250" y="644">成功触发 Collector 刷新</tspan>
-<tspan x="250" y="667">失败报告错误、内存值已改变</tspan>
-</text></g>
-<g id="d_7f1dffad-5e43-460b-9d30-c9c70bb943de-lock" data-node-id="lock">
-<rect class="node" x="570" y="78" width="360" height="84" rx="5"/>
-<text text-anchor="middle">
-<tspan x="750" y="125.5">锁屏暂停开关动作</tspan>
-</text></g>
-<g id="d_7f1dffad-5e43-460b-9d30-c9c70bb943de-savelock" data-node-id="savelock">
-<rect class="node" x="570" y="338" width="360" height="84" rx="5"/>
-<text text-anchor="middle">
-<tspan x="750" y="385.5">先尝试保存新偏好</tspan>
-</text></g>
-<g id="d_7f1dffad-5e43-460b-9d30-c9c70bb943de-activate" data-node-id="activate">
-<rect class="node" x="550" y="608" width="400" height="84" rx="5"/>
-<text text-anchor="middle">
-<tspan x="750" y="644">成功才发布 UI 与调度值</tspan>
-<tspan x="750" y="667">失败保持旧发布值</tspan>
-</text></g>
+<svg xmlns="http://www.w3.org/2000/svg" id="d_7f1dffad-5e43-460b-9d30-c9c70bb943de" width="678" height="584" viewBox="0 0 678 584" role="img" aria-labelledby="d_7f1dffad-5e43-460b-9d30-c9c70bb943de-title d_7f1dffad-5e43-460b-9d30-c9c70bb943de-desc">
+<title id="d_7f1dffad-5e43-460b-9d30-c9c70bb943de-title">设置的保存与生效</title>
+<desc id="d_7f1dffad-5e43-460b-9d30-c9c70bb943de-desc">修改先写入配置文件，成功后通知使用方，失败时恢复原值</desc>
+<defs><style>#d_7f1dffad-5e43-460b-9d30-c9c70bb943de{font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei","Noto Sans CJK SC",sans-serif} #d_7f1dffad-5e43-460b-9d30-c9c70bb943de text{fill:#243247;font-size:16px} #d_7f1dffad-5e43-460b-9d30-c9c70bb943de .node{fill:#fff;stroke:#768397;stroke-width:1.5} #d_7f1dffad-5e43-460b-9d30-c9c70bb943de .connector{fill:none;stroke:#516176;stroke-width:1.5}</style><marker id="d_7f1dffad-5e43-460b-9d30-c9c70bb943de-arrow" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0 L8 4 L0 8 Z" fill="#516176"/></marker><marker id="d_7f1dffad-5e43-460b-9d30-c9c70bb943de-mopen" markerWidth="9" markerHeight="8" refX="8" refY="4" orient="auto"><path d="M0 0 L8 4 L0 8" fill="none" stroke="#516176" stroke-width="1.3"/></marker></defs>
+<rect width="678" height="584" fill="#fff"/>
+<text x="24" y="32" style="font-size:20px;font-weight:600">设置的保存与生效</text>
+<g id="d_7f1dffad-5e43-460b-9d30-c9c70bb943de-r1" data-relation-id="r1"><polyline class="connector" points="339,117 339,183" marker-end="url(#d_7f1dffad-5e43-460b-9d30-c9c70bb943de-arrow)"/></g>
+<g id="d_7f1dffad-5e43-460b-9d30-c9c70bb943de-r2" data-relation-id="r2"><polyline class="connector" points="339,263 339,329" marker-end="url(#d_7f1dffad-5e43-460b-9d30-c9c70bb943de-arrow)"/></g>
+<g id="d_7f1dffad-5e43-460b-9d30-c9c70bb943de-r3" data-relation-id="r3"><polyline class="connector" points="219,371.5 164,371.5 164,480" marker-end="url(#d_7f1dffad-5e43-460b-9d30-c9c70bb943de-arrow)"/><rect x="151.0" y="414.3" width="26.0" height="23" fill="#fff"/><text text-anchor="middle" style="font-size:14px;fill:#516176"><tspan x="164.0" y="430.3">是</tspan></text></g>
+<g id="d_7f1dffad-5e43-460b-9d30-c9c70bb943de-r4" data-relation-id="r4"><polyline class="connector" points="459,371.5 514,371.5 514,480" marker-end="url(#d_7f1dffad-5e43-460b-9d30-c9c70bb943de-arrow)"/><rect x="501.0" y="414.3" width="26.0" height="23" fill="#fff"/><text text-anchor="middle" style="font-size:14px;fill:#516176"><tspan x="514.0" y="430.3">否</tspan></text></g>
+<g id="d_7f1dffad-5e43-460b-9d30-c9c70bb943de-edit" data-node-id="edit"><rect class="node" x="209" y="60" width="260" height="57" rx="28.5"/><text text-anchor="middle"><tspan x="339" y="94">用户修改设置</tspan></text></g>
+<g id="d_7f1dffad-5e43-460b-9d30-c9c70bb943de-save" data-node-id="save"><rect class="node" x="199" y="183" width="280" height="80" rx="5"/><text text-anchor="middle"><tspan x="339" y="217">写入配置文件</tspan><tspan x="339" y="240">重读校验后替换</tspan></text></g>
+<g id="d_7f1dffad-5e43-460b-9d30-c9c70bb943de-ok" data-node-id="ok"><polygon class="node" points="339,329 459,371.5 339,414 219,371.5"/><text text-anchor="middle"><tspan x="339" y="377">写入成功？</tspan></text></g>
+<g id="d_7f1dffad-5e43-460b-9d30-c9c70bb943de-apply" data-node-id="apply"><rect class="node" style="stroke:#a13b22;stroke-width:2" x="24" y="480" width="280" height="80" rx="5"/><text text-anchor="middle"><tspan x="164" y="514">更新运行中的配置</tspan><tspan x="164" y="537">通知主题、菜单栏或调度器</tspan></text></g>
+<g id="d_7f1dffad-5e43-460b-9d30-c9c70bb943de-rollback" data-node-id="rollback"><rect class="node" x="374" y="480" width="280" height="80" rx="5"/><text text-anchor="middle"><tspan x="514" y="514">恢复原值</tspan><tspan x="514" y="537">提示错误并可重试</tspan></text></g>
 </svg>

@@ -1,14 +1,13 @@
 #!/usr/bin/env node
-// 生成跨端品牌注册表产物 (C263)。
+// 生成品牌注册表产物 (C263)。
 //
 // 输入: config/brand-registry.json（Nothing 色阶 + 已知 Agent 固定档位）
 // 输出:
-//   - apps/win/src/brand-registry.generated.js（window.BRUCE_BRAND_REGISTRY）
-//   - apps/win/viewmodel/src/brand_registry.rs（Rust 常量与档位查询）
 //   - apps/macos/Sources/BruceAppCore/BrandRegistryGenerated.swift（Swift 常量）
+//   - core/collector/crates/collector-policy/src/provider_registry_generated.rs（provider 前缀归一）
 //
-// 三端产物由同一份 JSON 生成，修正此前 Windows 绿阶 vs macOS 杏色阶、以及
-// app.js UTF-16 32-bit FNV-1a 与 Swift/Rust UTF-8 64-bit 的漂移。
+// 新增客户端时在文末 outputs 追加「目标路径 + 生成函数」，色值与档位只维护这一份 JSON。
+// 未知 Agent 的落档散列为 UTF-8 字节上的 64-bit FNV-1a，各端须一致。
 //
 // 用法:
 //   node scripts/gen-brand-registry.mjs            # 生成/刷新产物
@@ -20,8 +19,6 @@ import { fileURLToPath } from "node:url";
 
 const repoRoot = join(dirname(fileURLToPath(import.meta.url)), "..");
 const sourcePath = join(repoRoot, "config/brand-registry.json");
-const jsOut = join(repoRoot, "apps/win/src/brand-registry.generated.js");
-const rustOut = join(repoRoot, "apps/win/viewmodel/src/brand_registry.rs");
 const swiftOut = join(repoRoot, "apps/macos/Sources/BruceAppCore/BrandRegistryGenerated.swift");
 // C268: provider 前缀归一由共享策略 crate 直接消费同一份注册表。
 const policyRustOut = join(
@@ -89,171 +86,6 @@ function sortedTiers() {
   );
 }
 
-function jsList(values) {
-  return `[${values.map((value) => JSON.stringify(value)).join(", ")}]`;
-}
-
-function jsMap(object) {
-  const entries = sortedMap(object)
-    .map(([key, value]) => `      ${JSON.stringify(key)}: ${JSON.stringify(value)},`)
-    .join("\n");
-  return `{\n${entries}\n    }`;
-}
-
-function generateJs() {
-  const tiers = sortedTiers()
-    .map(([agent, tier]) => `      ${JSON.stringify(agent)}: ${tier},`)
-    .join("\n");
-  const prefixes = REGISTRY.providerPrefixes
-    .map(
-      ({ prefix, provider }) =>
-        `      { prefix: ${JSON.stringify(prefix)}, provider: ${JSON.stringify(provider)} },`
-    )
-    .join("\n");
-  return `// 本文件由 scripts/gen-brand-registry.mjs 生成, 请勿手改 (C263/C268)。
-// 修改 config/brand-registry.json 后运行 node scripts/gen-brand-registry.mjs;
-// verify-local 以 --check 拦截漂移。
-(function () {
-  const data = {
-    schemaVersion: ${REGISTRY.schemaVersion},
-    updatedAt: ${JSON.stringify(REGISTRY.updatedAt)},
-    nothingRamp: {
-      dark: ${jsList(REGISTRY.nothingRamp.dark)},
-      light: ${jsList(REGISTRY.nothingRamp.light)},
-    },
-    agentTiers: {
-${tiers}
-    },
-    providerPrefixes: [
-${prefixes}
-    ],
-    providerDisplayNames: ${jsMap(REGISTRY.providerDisplayNames)},
-    statusLabels: ${jsMap(REGISTRY.statusLabels)},
-    statusTones: {
-      collection: ${jsMap(REGISTRY.statusTones.collection)},
-      collectionWithData: ${jsMap(REGISTRY.statusTones.collectionWithData)},
-      section: ${jsMap(REGISTRY.statusTones.section)},
-    },
-  };
-  // UTF-8 字节序列: 与 Rust as_bytes()/Swift utf8 逐字节一致。
-  data.utf8Bytes = function utf8Bytes(text) {
-    const bytes = [];
-    for (const char of String(text)) {
-      const code = char.codePointAt(0);
-      if (code < 0x80) {
-        bytes.push(code);
-      } else if (code < 0x800) {
-        bytes.push(0xc0 | (code >> 6), 0x80 | (code & 0x3f));
-      } else if (code < 0x10000) {
-        bytes.push(0xe0 | (code >> 12), 0x80 | ((code >> 6) & 0x3f), 0x80 | (code & 0x3f));
-      } else {
-        bytes.push(
-          0xf0 | (code >> 18),
-          0x80 | ((code >> 12) & 0x3f),
-          0x80 | ((code >> 6) & 0x3f),
-          0x80 | (code & 0x3f)
-        );
-      }
-    }
-    return bytes;
-  };
-  // FNV-1a 64 (offset 0xcbf29ce484222325, prime 0x100000001b3): 与 Rust/Swift 端同法。
-  // BigInt 保证 64 位不回绕到 32 位 (C263 修正旧 UTF-16 32-bit 实现)。
-  data.fnv1a64 = function fnv1a64(text) {
-    let hash = 0xcbf29ce484222325n;
-    for (const byte of data.utf8Bytes(text)) {
-      hash ^= BigInt(byte);
-      hash = (hash * 0x100000001b3n) & 0xffffffffffffffffn;
-    }
-    return hash;
-  };
-  window.BRUCE_BRAND_REGISTRY = data;
-})();
-`;
-}
-
-function generateRust() {
-  const tiers = sortedTiers()
-    .map(([agent, tier]) => `        ${JSON.stringify(agent)} => Some(${tier}),`)
-    .join("\n");
-  return `//! 本文件由 scripts/gen-brand-registry.mjs 生成, 请勿手改 (C263)。
-//!
-//! 唯一事实源: \`config/brand-registry.json\`。修改后运行
-//! \`node scripts/gen-brand-registry.mjs\`; verify-local 以 \`--check\` 拦截漂移。
-
-/// 注册表版本 (与 JSON \`schemaVersion\` 一致)。
-pub const SCHEMA_VERSION: u32 = ${REGISTRY.schemaVersion};
-
-/// Nothing 深色档 (亮→暗)。
-pub const NOTHING_RAMP_DARK: [&str; 5] = [${REGISTRY.nothingRamp.dark.map((color) => `"${color}"`).join(", ")}];
-
-/// Nothing 浅色档 (杏色, 深→浅)。
-pub const NOTHING_RAMP_LIGHT: [&str; 5] = [${REGISTRY.nothingRamp.light.map((color) => `"${color}"`).join(", ")}];
-
-/// 已知 agent 的固定档位; 未知 agent 由调用方用 FNV-1a 散列落档。
-pub fn nothing_agent_tier(agent_id: &str) -> Option<usize> {
-    match agent_id {
-${tiers}
-        _ => None,
-    }
-}
-
-/// 多账号分组展示名 (C268: 与 mac/Windows 前端同一份注册表)。
-pub fn provider_display_name(provider_id: &str) -> Option<&'static str> {
-    match provider_id {
-${sortedMap(REGISTRY.providerDisplayNames)
-  .map(([provider, name]) => `        ${JSON.stringify(provider)} => Some(${JSON.stringify(name)}),`)
-  .join("\n")}
-        _ => None,
-    }
-}
-
-/// 状态码 -> 中文态名 (双端统一词表, C268)。
-pub fn status_label(state: &str) -> Option<&'static str> {
-    match state {
-${sortedMap(REGISTRY.statusLabels)
-  .map(([state, label]) => `        ${JSON.stringify(state)} => Some(${JSON.stringify(label)}),`)
-  .join("\n")}
-        _ => None,
-    }
-}
-
-/// 采集态 -> 灯色 (C268); 调用方把字符串映射到 StatusTone。
-pub fn collection_tone(module_state: &str, has_data: bool) -> &'static str {
-    if has_data {
-        match module_state {
-${sortedMap(REGISTRY.statusTones.collectionWithData)
-  .map(([state, tone]) => `            ${JSON.stringify(state)} => ${JSON.stringify(tone)},`)
-  .join("\n")}
-            _ => collection_tone_base(module_state),
-        }
-    } else {
-        collection_tone_base(module_state)
-    }
-}
-
-/// 采集态基础灯色 (不含 hasData 覆盖)。
-pub fn collection_tone_base(module_state: &str) -> &'static str {
-    match module_state {
-${sortedMap(REGISTRY.statusTones.collection)
-  .map(([state, tone]) => `        ${JSON.stringify(state)} => ${JSON.stringify(tone)},`)
-  .join("\n")}
-        _ => "neutral",
-    }
-}
-
-/// 订阅 section 状态 -> 灯色。
-pub fn section_tone(status: &str) -> &'static str {
-    match status {
-${sortedMap(REGISTRY.statusTones.section)
-  .map(([state, tone]) => `        ${JSON.stringify(state)} => ${JSON.stringify(tone)},`)
-  .join("\n")}
-        _ => "neutral",
-    }
-}
-`;
-}
-
 function generatePolicyRust() {
   const prefixes = REGISTRY.providerPrefixes
     .map(({ prefix, provider }) => `    (${JSON.stringify(prefix)}, ${JSON.stringify(provider)}),`)
@@ -310,7 +142,7 @@ ${sortedMap(REGISTRY.providerDisplayNames)
   .join("\n")}
     ]
 
-    /// 状态码 -> 中文态名 (双端统一词表, C268)。
+    /// 状态码 -> 中文态名 (统一词表, C268)。
     package static let statusLabels: [String: String] = [
 ${sortedMap(REGISTRY.statusLabels)
   .map(([state, label]) => `        ${JSON.stringify(state)}: ${JSON.stringify(label)},`)
@@ -351,8 +183,6 @@ function readIfExists(path) {
 
 validate();
 const outputs = [
-  [jsOut, generateJs()],
-  [rustOut, generateRust()],
   [swiftOut, generateSwift()],
   [policyRustOut, generatePolicyRust()],
 ];
@@ -367,7 +197,7 @@ if (process.argv.includes("--check")) {
     );
     process.exit(1);
   }
-  console.log("ok: 品牌注册表三端产物与 config/brand-registry.json 一致");
+  console.log("ok: 品牌注册表产物与 config/brand-registry.json 一致");
 } else {
   for (const [path, content] of outputs) writeFileSync(path, content);
   console.log(`已生成品牌注册表产物: ${outputs.map(([path]) => path.replace(`${repoRoot}/`, "")).join(", ")}`);

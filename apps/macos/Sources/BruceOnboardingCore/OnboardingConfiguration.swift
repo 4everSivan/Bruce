@@ -101,7 +101,7 @@ public struct OnboardingConfiguration: Codable, Equatable, Sendable {
     public static let defaultRefreshIntervalMinutes = 30
     /// 设置页分段选择器预置的刷新间隔 (分钟); 其余合法值经「自定义」输入 (C160).
     public static let presetRefreshIntervalMinutes: [Int] = [3, 6]
-    /// 自定义刷新间隔的合法区间 (分钟), 与 Windows `refresh_interval_secs` 的 60–86400 秒钳制一致 (C160).
+    /// 自定义刷新间隔的合法区间 (分钟, C160).
     public static let refreshIntervalRange: ClosedRange<Int> = 1...1440
 
     /// 解析设置页「自定义」刷新间隔输入 (C167): 去首尾空白后须全为 ASCII 数字且落在

@@ -3,10 +3,10 @@
 // T56 (design/18 R1.2 / R1.4 / R1.6): config/coding-plans.json 契约与合规红线守卫
 import test from "node:test";
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import vm from "node:vm";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const repoRoot = join(here, "..", "..");
@@ -20,13 +20,11 @@ const iconSources = JSON.parse(
   readFileSync(join(repoRoot, "docs/assets/provider-icons/SOURCES.json"), "utf8")
 );
 
-const glyphContext = { window: {} };
-vm.createContext(glyphContext);
-vm.runInContext(
-  readFileSync(join(repoRoot, "apps/win/src/provider-brand.js"), "utf8"),
-  glyphContext
+const glyphs = JSON.parse(
+  execFileSync(process.execPath, [join(repoRoot, "scripts/gen-provider-glyphs.mjs"), "--dump-json"], {
+    encoding: "utf8",
+  })
 );
-const glyphs = glyphContext.window.BRUCE_PROVIDER_GLYPHS;
 
 test("T56-R1.2: 顶层契约与 16+1 供应商分类口径完整", () => {
   assert.equal(codingPlans.schemaVersion, 1);

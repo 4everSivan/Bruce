@@ -1,0 +1,49 @@
+{
+  "schema_version": "1.0",
+  "id": "k_d1256f7b-bdce-4f6c-932f-ece44deed093",
+  "term": "BillingLedger",
+  "aliases": [
+    "余额台账"
+  ],
+  "category": "project_term",
+  "context": "Bruce 月度账单",
+  "definition": "保存余额快照、消费与充值流水以及每月套餐快照的本机台账。",
+  "project_usage": "由 `collector-billing` 写入 `billing-ledger-v1.sqlite`；余额差额记为消费或充值，手动补录记为充值。清理用量缓存时保留。",
+  "basis": {
+    "definition": "code_supported",
+    "project_usage": "code_supported"
+  },
+  "status": "current",
+  "articles": [
+    {
+      "path": "术语表.md",
+      "anchor": "billing-ledger"
+    },
+    {
+      "path": "模型计费与月度账单设计.md"
+    }
+  ],
+  "sources": [
+    {
+      "kind": "code",
+      "path": "core/collector/crates/collector-billing/src/ledger.rs",
+      "symbol": "record_balance_observations; record_manual_topup; sync_month_snapshots",
+      "supports": [
+        "definition",
+        "project_usage"
+      ]
+    },
+    {
+      "kind": "code",
+      "path": "core/collector/crates/collector-billing/src/store.rs",
+      "symbol": "BillingStore",
+      "supports": [
+        "project_usage"
+      ]
+    }
+  ],
+  "tags": [
+    "月度账单",
+    "余额"
+  ]
+}

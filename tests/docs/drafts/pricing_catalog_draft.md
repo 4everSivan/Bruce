@@ -39,5 +39,5 @@
 
 | 差异编号 | 涉及功能点 | 差异类型 (`unimplemented`/`conflict`/`missing_data`) | 详细说明与处置方式 |
 |---|---|---|---|
-| `GAP-pricing_catalog-01` | `FP-pricing_catalog-04` | `missing_data` | Node 侧没有与 Rust `compare_updated_at` 完全同构的生产实现；本模块只校验格式与字典序语义，双端一致性由 `collector-domain` 单测与 mac/win 共享用例保证 |
+| `GAP-pricing_catalog-01` | `FP-pricing_catalog-04` | `missing_data` | Node 侧没有与 Rust `compare_updated_at` 完全同构的生产实现；本模块只校验格式与字典序语义，双端一致性由 `collector-domain` 单测与 `pricing-sync-parity` 共享用例保证 |
 | `GAP-pricing_catalog-02` | `FP-pricing_catalog-03` | `missing_data` | 分档计价（`rateSplits` / `rate_class`）与 C253 请求级价卡选择属于 Rust 计费内核，Node 侧不复制实现；本模块只锁定目录文件结构，算法由 `cargo test` 覆盖 |

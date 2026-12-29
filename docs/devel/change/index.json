@@ -10,7 +10,8 @@
         "C287",
         "C311",
         "C314",
-        "C321"
+        "C321",
+        "C325"
       ]
     },
     "MenuBarIndicator": {
@@ -38,7 +39,8 @@
     "WindowsCompat": {
       "design_doc": "docs/devel/design/05-Windows平台适配.md",
       "changes": [
-        "C306"
+        "C306",
+        "C324"
       ]
     },
     "SubscriptionQuota": {
@@ -503,6 +505,36 @@
       "branch": "fix/C323-codex-compressed-sessions",
       "file": "docs/devel/change/C323.json",
       "topic": "TokenUsage"
+    },
+    "C324": {
+      "status": "closed",
+      "title": "移除 Windows 端实现与 CI/CD，更新签名与清单迁入 macOS 发布作业，保留共享接口",
+      "version": "0.21.0",
+      "branch": "chore/C324-remove-windows",
+      "file": "docs/devel/change/C324.json",
+      "topic": "WindowsCompat"
+    },
+    "C325": {
+      "status": "closed",
+      "title": "文档与 v0.21.0 实现对齐，移除现行文档中的 Windows 内容",
+      "version": "0.21.0",
+      "branch": "docs/C325-sync-docs",
+      "file": "docs/devel/change/C325.json",
+      "topic": "SystemOverview"
+    },
+    "C326": {
+      "status": "closed",
+      "title": "应用内更新说明不再显示卡片链接",
+      "version": "0.21.0",
+      "branch": "fix/C326-update-note-links",
+      "file": "docs/devel/change/C326.json"
+    },
+    "C327": {
+      "status": "closed",
+      "title": "移除不再使用的看板截图",
+      "version": "0.21.0",
+      "branch": "fix/C326-update-note-links",
+      "file": "docs/devel/change/C327.json"
     }
   }
 }

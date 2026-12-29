@@ -1,56 +1,64 @@
 {
   "schema_version": "1.0",
   "id": "d_382e629e-29bd-42b3-acc8-7c33c123b340",
-  "title": "多账号额度执行数据流",
+  "title": "多账号额度查询",
   "type": "data_flow",
   "view": "implementation",
   "nodes": [
     {
       "id": "plan",
-      "label": "账号计划与稳定顺序",
+      "label": "账号计划\n每个账号一项",
       "role": "source",
       "evidence_refs": [
-        "execution"
+        "plan"
       ]
     },
     {
       "id": "workers",
-      "label": "最多 4 个账号工作线程",
+      "label": "账号工作线程\n最多 4 个",
       "role": "process",
       "evidence_refs": [
-        "execution"
+        "exec"
       ]
     },
     {
-      "id": "singleflight",
-      "label": "同账号重叠请求合并",
+      "id": "egress",
+      "label": "取出凭据并校验出口地区",
       "role": "process",
       "evidence_refs": [
-        "execution"
+        "exec"
       ]
     },
     {
-      "id": "provider",
-      "label": "注入凭据与网络许可后查询",
+      "id": "adapter",
+      "label": "取得网络许可\n调用 Provider 适配器",
       "role": "process",
       "evidence_refs": [
-        "execution"
+        "exec"
+      ]
+    },
+    {
+      "id": "api",
+      "label": "服务商接口",
+      "role": "external",
+      "evidence_refs": [
+        "exec"
       ]
     },
     {
       "id": "slots",
-      "label": "按计划索引保存结果槽位",
+      "label": "按计划位置保存结果",
       "role": "store",
       "evidence_refs": [
-        "execution"
+        "exec"
       ]
     },
     {
-      "id": "output",
-      "label": "有序服务与诊断",
+      "id": "merge",
+      "label": "按计划顺序汇总\n服务、诊断与凭据更新",
       "role": "sink",
       "evidence_refs": [
-        "execution"
+        "exec"
       ]
     }
   ],
@@ -59,87 +67,102 @@
       "id": "r1",
       "from": "plan",
       "to": "workers",
-      "kind": "derives",
+      "kind": "transfers",
       "evidence_refs": [
-        "execution"
+        "exec"
       ],
       "properties": {
-        "data": "AccountPlan"
-      },
-      "label": "AccountPlan"
+        "data": "账号任务"
+      }
     },
     {
       "id": "r2",
       "from": "workers",
-      "to": "singleflight",
-      "kind": "derives",
+      "to": "egress",
+      "kind": "transfers",
       "evidence_refs": [
-        "execution"
+        "exec"
       ],
       "properties": {
-        "data": "账号任务"
-      },
-      "label": "账号任务"
+        "data": "账号与凭据"
+      }
     },
     {
       "id": "r3",
-      "from": "singleflight",
-      "to": "provider",
-      "kind": "derives",
+      "from": "egress",
+      "to": "adapter",
+      "kind": "transfers",
       "evidence_refs": [
-        "execution"
+        "exec"
       ],
+      "label": "允许查询",
       "properties": {
-        "data": "未缓存账号请求"
-      },
-      "label": "未缓存账号请求"
+        "data": "允许查询的账号"
+      }
     },
     {
       "id": "r4",
-      "from": "provider",
-      "to": "slots",
-      "kind": "derives",
+      "from": "adapter",
+      "to": "api",
+      "kind": "transfers",
       "evidence_refs": [
-        "execution"
+        "exec"
       ],
+      "label": "HTTPS",
       "properties": {
-        "data": "成功、空态或服务错误"
-      },
-      "label": "成功、空态或服务错误"
+        "data": "额度请求与响应"
+      }
     },
     {
       "id": "r5",
-      "from": "slots",
-      "to": "output",
-      "kind": "derives",
+      "from": "adapter",
+      "to": "slots",
+      "kind": "persists",
       "evidence_refs": [
-        "execution"
+        "exec"
       ],
       "properties": {
-        "data": "按计划顺序汇总"
-      },
-      "label": "按计划顺序汇总"
+        "data": "归一后的额度"
+      }
     },
     {
       "id": "r6",
-      "from": "singleflight",
+      "from": "egress",
       "to": "slots",
-      "kind": "derives",
-      "label": "重叠账号共享结果",
-      "properties": {
-        "data": "重叠账号共享结果"
-      },
+      "kind": "persists",
       "evidence_refs": [
-        "execution"
-      ]
+        "exec"
+      ],
+      "label": "缺凭据或出口不符",
+      "properties": {
+        "data": "凭据缺失或出口不符的错误"
+      }
+    },
+    {
+      "id": "r7",
+      "from": "slots",
+      "to": "merge",
+      "kind": "transfers",
+      "evidence_refs": [
+        "exec"
+      ],
+      "properties": {
+        "data": "全部账号结果"
+      }
     }
   ],
   "evidence": {
-    "execution": {
+    "exec": {
       "path": "core/collector/crates/collector-application/src/execution.rs",
-      "locator": "execute_quota_accounts / execute_one / execute_one_uncached",
+      "locator": "execute_quota_accounts / execute_one",
       "kind": "static_implementation",
-      "supports": "任务数最多4；AccountSingleFlight合并重叠执行；结果按索引槽位回收；凭据和许可先于Provider调用。"
+      "supports": "工作线程、出口校验、网络许可、结果槽位与顺序汇总"
+    },
+    "plan": {
+      "path": "core/collector/crates/collector-application/src/account.rs",
+      "locator": "build_account_plan",
+      "kind": "static_implementation",
+      "supports": "由请求形成账号计划"
     }
   }
 }

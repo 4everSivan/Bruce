@@ -3,8 +3,8 @@ import BruceOnboardingCore
 
 // MARK: - 首次启动欢迎与三步引导向导表现层 (10-首次启动欢迎与引导向导 §4.2, 双端对拍同源)
 
-/// macOS 欢迎向导与双端样例 (tests/fixtures/welcome-onboarding-parity/cases.json) 共有的文案.
-/// 样例中其余字面量只有 Windows 仍在显示.
+/// 欢迎向导与共享样例 (tests/fixtures/welcome-onboarding-parity/cases.json) 共有的文案.
+/// 样例中其余字面量 macOS 不显示, 留给后续客户端.
 package enum WelcomeCopy {
     package static let windowTitle = "欢迎使用 Bruce"
     package static let step1Title = "欢迎使用 Bruce"

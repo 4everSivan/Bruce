@@ -29,7 +29,7 @@ Antigravity 是 Bruce 接入的第 11 个本机 Agent。它同时存在 CLI 与 
 - 模型切换到基础模型 ID 后参与模型用量与计价；没有公开模型 ID 的标签保留原始显示名，不猜测映射、不参与计价。
 - 请求日志为每个计入的完成响应产出一行，并在原生数据库可用时补充首字与总耗时。
 
-**非目标**：不读取加密会话内容，不保存 prompt、response 或工具调用，不修复 Antigravity 数据库，不接入订阅额度查询。Antigravity 的订阅额度方案仍处于未实施阶段，当前只做本机用量。
+**非目标**：不读取加密会话内容，不保存 prompt、response 或工具调用，不修复 Antigravity 数据库，也不负责订阅额度。Google One AI 的额度由订阅查询模块单独处理。
 
 <a id="chapter-2"></a>
 ## 2. 模型设计
@@ -46,14 +46,14 @@ Antigravity 是 Bruce 接入的第 11 个本机 Agent。它同时存在 CLI 与 
 
 ```text
 <root>/brain/<session-id>/.system_generated/logs/transcript_full.jsonl
-<root>/brain/conversation_summaries.db
-<root>/brain/conversations/<session-id>.db
+<root>/conversation_summaries.db
+<root>/conversations/<session-id>.db
 ```
 
 - `session-id` 必须非空且只含字母、数字与连字符。
 - transcript 必须真实存在，规范化后仍位于 `<root>/brain` 内，防止符号链接越界。
 - 不扫描 `antigravity-backup`、`antigravity-ide` 等其他目录。
-- Windows 使用相同的 `home/.gemini/...` 结构，路径解析集中在 Collector 的路径模块。
+- 路径解析集中在 Collector 的路径模块。
 
 ![CLI 与 IDE 两个 brain 根按 session 与 step 合并，完成响应分别产出用量样本与请求观测](../assets/km/antigravity-usage-flow.svg)
 
@@ -121,16 +121,16 @@ Model Selection` from None to Gemini 3.6 Flash (High).
 <a id="cache"></a>
 ### 4.1 缓存与重读
 
-Antigravity 使用按文件缓存，当前版本为 `3`，位于采集缓存目录的 `antigravity` 子目录。缓存条目记录：
+解析结果保存在 Collector 统一的 `scan-store-v1.sqlite` 中，每个会话文件一行，记录：
 
-- 文件 `mtime_ns`、`size`、设备号与 inode；
-- 生成缓存时的时区（时区影响 ISO 时间戳换算，时区变化时整体重建）；
+- 文件的大小、修改时间、设备号与 inode；
+- 解析时的时区（影响时间戳换算，时区变化时重新解析）；
 - 每个 step 的类型、状态、时间戳、模型、选择显示名与四类 Token；
 - 不保存 content、thinking 或工具调用内容。
 
-文件元数据未变化时直接复用缓存；变化时整文件重读并重建 step 表，不维护字节偏移。读取失败时不写空条目，保留旧缓存并在下一轮重试。缓存文件权限 `0600`，与现有采集缓存同级。超过 30 天未更新且不再被任何现存 transcript 引用的缓存文件会被清理。
+全部会话都没有变化时，直接使用上一轮的聚合结果。某个文件变化时，该文件整体重读并重建 step 表，其它文件复用已保存的内容。读取失败时保留旧内容，并在下一轮重试。会话文件消失后，对应的行随之删除。
 
-原生计时来自 `conversations/<session-id>.db`：只读打开，先按 `steps.idx` 的 metadata 找到 generation，再从 `gen_metadata` 读取首字与总耗时。只为本轮需要且位于请求日志 30 天窗口内的 step 打开原生库；缺失、锁定或解析失败时忽略，请求行仍保留 Token 与 `—` 速度。
+原生计时来自 `conversations/<session-id>.db`：只读打开，先按 `steps.idx` 的 metadata 找到 generation，再从 `gen_metadata` 读取首字与总耗时。只为本轮需要且位于请求日志 30 天窗口内的 step 打开原生库；已取得的计时与原生库的签名一起保存，签名没有变化时不再打开原生库。原生库缺失、锁定或解析失败时沿用已保存的计时；没有计时的请求行仍保留 Token，速度显示为“—”。
 
 <a id="request-log"></a>
 ### 4.2 请求日志联动
@@ -141,9 +141,10 @@ Antigravity 使用按文件缓存，当前版本为 `3`，位于采集缓存目�
 - `model` 为归一化基础 ID；无法归一化时回退原始显示名；
 - `raw_model` 为显示名，如 `Orchestrator (Neon)`；
 - Token 与聚合口径完全相同；
-- 原生库可用时写入 `latency_ms` 与 `first_token_ms`，不可用时为 `NULL`。
+- 原生库可用时写入 `latency_ms`、`first_token_ms` 与 `timing_source = native`，不可用时为 `NULL`；
+- transcript 没有供应商标识，`provider_id` 固定为空，汇总时归入“Antigravity · 会话日志”。
 
-请求日志只接收 `REQUEST_LOG_AGENT_IDS` 内的来源，Antigravity 已在首批范围内。
+请求日志只接收 `REQUEST_LOG_AGENT_IDS` 内的来源，Antigravity 在此范围内。
 
 <a id="chapter-5"></a>
 ## 5. 一致性与兼容
@@ -162,7 +163,7 @@ Antigravity 使用按文件缓存，当前版本为 `3`，位于采集缓存目�
 | 文件读取失败 | `ok` | N 个会话读取失败，已跳过 |
 | 解析故障 | `error` | `LOCAL_SOURCE_SCHEMA_INCOMPATIBLE` |
 
-**注册位置**：Collector 的 Agent 规格表新增第 11 项，扫描任务新增 Antigravity 作业；macOS 与 Windows 的品牌色阶、图标与欢迎向导探测根同步；请求日志 Agent 白名单包含 `antigravity`。价格表按基础模型 ID 匹配 Gemini 3.x/4.x 条目；没有对应条目时费用为 `NULL`，界面显示“未计价”，不估算。
+**注册位置**：Collector 的 Agent 规格表与扫描任务、macOS 的品牌色与图标、欢迎向导的会话探测以及请求日志 Agent 白名单都包含 `antigravity`。价格表按基础模型 ID 匹配 Gemini 3.x/4.x 条目；没有对应条目时费用为 `NULL`，界面显示“未计价”，不估算。
 
 **兼容性**：旧版 CLI 只写会话、不写 Token 时仍可能被发现，但不产生用量；Antigravity 升级改变 transcript 字段或路径时，解析失败按来源诊断保留，已在库中的请求行与聚合历史不回滚。
 
@@ -177,4 +178,4 @@ Antigravity 使用按文件缓存，当前版本为 `3`，位于采集缓存目�
 
 **Orchestrator 标签**：用户输入记录 `Orchestrator (Neon)`，后续响应没有可比价的公开模型 ID。模型键保留 `Orchestrator (Neon)`，参与模型用量与请求日志，但价卡不命中，费用为 `NULL`，详情显示“未计价”。
 
-最后更新：2026-12-14
+最后更新：2026-12-29

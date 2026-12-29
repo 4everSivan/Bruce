@@ -1,0 +1,65 @@
+{
+  "schema_version": "1.0",
+  "id": "k_f50a7187-e1ce-4992-b073-842b56dcf663",
+  "term": "CodingPlanCatalog",
+  "aliases": [
+    "套餐目录"
+  ],
+  "category": "project_term",
+  "context": "Bruce 月度账单",
+  "definition": "记录各供应商套餐档位、价格、计费方式与用量归属规则的目录。",
+  "project_usage": "对应 `config/coding-plans.json`，随应用内置并与价格表一起从 GitHub 同步；共享策略负责校验、档位识别与用量归属，月度账单据此形成当月套餐快照。",
+  "basis": {
+    "definition": "code_supported",
+    "project_usage": "code_supported"
+  },
+  "status": "current",
+  "articles": [
+    {
+      "path": "术语表.md",
+      "anchor": "coding-plan-catalog"
+    },
+    {
+      "path": "模型计费与月度账单设计.md"
+    }
+  ],
+  "sources": [
+    {
+      "kind": "code",
+      "path": "core/collector/crates/collector-domain/src/coding_plans.rs",
+      "symbol": "CodingPlanCatalogFile",
+      "supports": [
+        "definition",
+        "project_usage"
+      ]
+    },
+    {
+      "kind": "config",
+      "path": "config/coding-plans.json",
+      "topic": "vendors",
+      "supports": [
+        "definition"
+      ]
+    },
+    {
+      "kind": "code",
+      "path": "core/collector/crates/collector-policy/src/coding_plans.rs",
+      "symbol": "套餐目录校验、档位识别与用量归属",
+      "supports": [
+        "project_usage"
+      ]
+    },
+    {
+      "kind": "code",
+      "path": "apps/macos/Sources/BruceAppCore/MonthlyBillingStore.swift",
+      "symbol": "MonthlyBillingStore",
+      "supports": [
+        "project_usage"
+      ]
+    }
+  ],
+  "tags": [
+    "月度账单",
+    "套餐"
+  ]
+}

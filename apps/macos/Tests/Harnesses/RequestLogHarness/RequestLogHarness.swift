@@ -196,7 +196,7 @@ struct RequestLogHarness {
         print("BruceRequestLogHarness: all checks passed")
     }
 
-    /// 2026-12-22: 速度策略契约 fixture 与 mac 实现一致 (Windows TD-014 复用同一夹具)。
+    /// 2026-12-22: 速度策略契约 fixture 与 mac 实现一致。
     private static func speedPolicyAndTimingSourceMatchSharedFixture(repository: URL) throws {
         struct Thresholds: Decodable {
             let minOutputTokens: UInt64

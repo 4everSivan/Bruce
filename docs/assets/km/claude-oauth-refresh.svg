@@ -1,84 +1,24 @@
-<svg xmlns="http://www.w3.org/2000/svg" id="d_176bf773-8952-4814-b413-e5181bfe337b" viewBox="0 0 1000 924" role="img" aria-labelledby="d_176bf773-8952-4814-b413-e5181bfe337b-title d_176bf773-8952-4814-b413-e5181bfe337b-desc">
-<title id="d_176bf773-8952-4814-b413-e5181bfe337b-title">Claude OAuth 有限续期</title>
-<desc id="d_176bf773-8952-4814-b413-e5181bfe337b-desc">主动到期续期、401补救和更新返回条件</desc>
-<defs><style>#d_176bf773-8952-4814-b413-e5181bfe337b{font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei","Noto Sans CJK SC",sans-serif} text{fill:#243247;font-size:16px} .node{fill:#fff;stroke:#768397;stroke-width:1.5} .connector{fill:none;stroke:#516176;stroke-width:1.5}</style><marker id="d_176bf773-8952-4814-b413-e5181bfe337b-arrow" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0 L8 4 L0 8 Z" fill="#516176" /></marker></defs>
-<rect width="1000" height="924" fill="#fff" />
-<text x="24" y="30" style="font-size:20px;font-weight:600">Claude OAuth 有限续期</text>
-<g id="d_176bf773-8952-4814-b413-e5181bfe337b-r1" data-relation-id="r1"><polyline class="connector" points="270,132 270,174" marker-end="url(#d_176bf773-8952-4814-b413-e5181bfe337b-arrow)" />
-<rect x="337" y="140.5" width="76" height="25" fill="#fff" /><text text-anchor="middle">
-<tspan x="375" y="157.5">检查期限</tspan>
-</text>
-</g>
-<g id="d_176bf773-8952-4814-b413-e5181bfe337b-r2" data-relation-id="r2"><polyline class="connector" points="450,240 540,240" marker-end="url(#d_176bf773-8952-4814-b413-e5181bfe337b-arrow)" />
-<rect x="481" y="205.5" width="28" height="25" fill="#fff" /><text text-anchor="middle">
-<tspan x="495" y="222.5">是</tspan>
-</text>
-</g>
-<g id="d_176bf773-8952-4814-b413-e5181bfe337b-r3" data-relation-id="r3"><polyline class="connector" points="270,306 270,388" marker-end="url(#d_176bf773-8952-4814-b413-e5181bfe337b-arrow)" />
-<rect x="329.0" y="312.5" width="92" height="25" fill="#fff" /><text text-anchor="middle">
-<tspan x="375" y="329.5">否或无期限</tspan></text>
-</g>
-<g id="d_176bf773-8952-4814-b413-e5181bfe337b-r4" data-relation-id="r4"><polyline class="connector" points="740,282 740,350 270,350 270,388" marker-end="url(#d_176bf773-8952-4814-b413-e5181bfe337b-arrow)" />
-<rect x="504" y="313.5" width="172" height="25" fill="#fff" /><text text-anchor="middle">
-<tspan x="590" y="330.5">无论主动续期是否成功</tspan>
-</text>
-</g>
-<g id="d_176bf773-8952-4814-b413-e5181bfe337b-r5" data-relation-id="r5"><polyline class="connector" points="270,472 270,534" marker-end="url(#d_176bf773-8952-4814-b413-e5181bfe337b-arrow)" />
-<rect x="321" y="490.5" width="108" height="25" fill="#fff" /><text text-anchor="middle">
-<tspan x="375" y="507.5">检查查询结果</tspan>
-</text>
-</g>
-<g id="d_176bf773-8952-4814-b413-e5181bfe337b-r6" data-relation-id="r6"><polyline class="connector" points="450,600 540,600" marker-end="url(#d_176bf773-8952-4814-b413-e5181bfe337b-arrow)" />
-<rect x="481" y="565.5" width="28" height="25" fill="#fff" /><text text-anchor="middle">
-<tspan x="495" y="582.5">是</tspan>
-</text>
-</g>
-<g id="d_176bf773-8952-4814-b413-e5181bfe337b-r7" data-relation-id="r7"><polyline class="connector" points="270,666 270,778" marker-end="url(#d_176bf773-8952-4814-b413-e5181bfe337b-arrow)" />
-<rect x="361" y="709.5" width="28" height="25" fill="#fff" /><text text-anchor="middle">
-<tspan x="375" y="726.5">否</tspan>
-</text>
-</g>
-<g id="d_176bf773-8952-4814-b413-e5181bfe337b-r8" data-relation-id="r8"><polyline class="connector" points="740,642 740,735 270,735 270,778" marker-end="url(#d_176bf773-8952-4814-b413-e5181bfe337b-arrow)" />
-<rect x="574" y="697.5" width="92" height="25" fill="#fff" /><text text-anchor="middle">
-<tspan x="620" y="714.5">不继续循环</tspan>
-</text>
-</g>
-<g id="d_176bf773-8952-4814-b413-e5181bfe337b-start" data-node-id="start">
-<rect class="node" x="70" y="48" width="400" height="84" rx="22" />
-<text text-anchor="middle">
-<tspan x="270" y="95.5">解析嵌套 OAuth 凭据</tspan>
-</text></g>
-<g id="d_176bf773-8952-4814-b413-e5181bfe337b-due" data-node-id="due">
-<polygon class="node" points="270,174 450,240 270,306 90,240" />
-<text text-anchor="middle">
-<tspan x="270" y="245.5">有刷新 Token 且距到期≤60秒？</tspan>
-</text></g>
-<g id="d_176bf773-8952-4814-b413-e5181bfe337b-pre" data-node-id="pre">
-<rect class="node" x="540" y="198" width="400" height="84" rx="5" />
-<text text-anchor="middle">
-<tspan x="740" y="234">尝试主动续期</tspan>
-<tspan x="740" y="257">成功更新令牌与 refreshed 标记</tspan>
-</text></g>
-<g id="d_176bf773-8952-4814-b413-e5181bfe337b-query" data-node-id="query">
-<rect class="node" x="70" y="388" width="400" height="84" rx="5" />
-<text text-anchor="middle">
-<tspan x="270" y="435.5">使用当前访问 Token 查询 usage</tspan>
-</text></g>
-<g id="d_176bf773-8952-4814-b413-e5181bfe337b-retry" data-node-id="retry">
-<polygon class="node" points="270,534 450,600 270,666 90,600" />
-<text text-anchor="middle">
-<tspan x="270" y="605.5">尚未成功刷新且401且有刷新Token？</tspan>
-</text></g>
-<g id="d_176bf773-8952-4814-b413-e5181bfe337b-recover" data-node-id="recover">
-<rect class="node" x="540" y="558" width="400" height="84" rx="5" />
-<text text-anchor="middle">
-<tspan x="740" y="594">尝试续期；成功才重查一次</tspan>
-<tspan x="740" y="617">失败保留原查询错误</tspan>
-</text></g>
-<g id="d_176bf773-8952-4814-b413-e5181bfe337b-out" data-node-id="out">
-<rect class="node" x="70" y="778" width="400" height="84" rx="22" />
-<text text-anchor="middle">
-<tspan x="270" y="814">返回查询结果</tspan>
-<tspan x="270" y="837">成功刷新且结果为对象才附更新</tspan>
-</text></g>
+<svg xmlns="http://www.w3.org/2000/svg" id="d_176bf773-8952-4814-b413-e5181bfe337b" width="950" height="725" viewBox="0 0 950 725" role="img" aria-labelledby="d_176bf773-8952-4814-b413-e5181bfe337b-title d_176bf773-8952-4814-b413-e5181bfe337b-desc">
+<title id="d_176bf773-8952-4814-b413-e5181bfe337b-title">Claude 登录凭据的有限续期</title>
+<desc id="d_176bf773-8952-4814-b413-e5181bfe337b-desc">临近到期先续期，失败立即返回；查询返回 401 且本轮未续期时再续期并重查一次</desc>
+<defs><style>#d_176bf773-8952-4814-b413-e5181bfe337b{font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei","Noto Sans CJK SC",sans-serif} #d_176bf773-8952-4814-b413-e5181bfe337b text{fill:#243247;font-size:16px} #d_176bf773-8952-4814-b413-e5181bfe337b .node{fill:#fff;stroke:#768397;stroke-width:1.5} #d_176bf773-8952-4814-b413-e5181bfe337b .connector{fill:none;stroke:#516176;stroke-width:1.5}</style><marker id="d_176bf773-8952-4814-b413-e5181bfe337b-arrow" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0 L8 4 L0 8 Z" fill="#516176"/></marker><marker id="d_176bf773-8952-4814-b413-e5181bfe337b-mopen" markerWidth="9" markerHeight="8" refX="8" refY="4" orient="auto"><path d="M0 0 L8 4 L0 8" fill="none" stroke="#516176" stroke-width="1.3"/></marker></defs>
+<rect width="950" height="725" fill="#fff"/>
+<text x="24" y="32" style="font-size:20px;font-weight:600">Claude 登录凭据的有限续期</text>
+<g id="d_176bf773-8952-4814-b413-e5181bfe337b-r1" data-relation-id="r1"><polyline class="connector" points="149,117 149,169" marker-end="url(#d_176bf773-8952-4814-b413-e5181bfe337b-arrow)"/></g>
+<g id="d_176bf773-8952-4814-b413-e5181bfe337b-r2" data-relation-id="r2"><polyline class="connector" points="274,223 350,223" marker-end="url(#d_176bf773-8952-4814-b413-e5181bfe337b-arrow)"/><rect x="299.0" y="211.5" width="26.0" height="23" fill="#fff"/><text text-anchor="middle" style="font-size:14px;fill:#516176"><tspan x="312.0" y="227.5">是</tspan></text></g>
+<g id="d_176bf773-8952-4814-b413-e5181bfe337b-r3" data-relation-id="r3"><polyline class="connector" points="149,277 149,329" marker-end="url(#d_176bf773-8952-4814-b413-e5181bfe337b-arrow)"/><rect x="136.0" y="291.5" width="26.0" height="23" fill="#fff"/><text text-anchor="middle" style="font-size:14px;fill:#516176"><tspan x="149.0" y="307.5">否</tspan></text></g>
+<g id="d_176bf773-8952-4814-b413-e5181bfe337b-r4" data-relation-id="r4"><polyline class="connector" points="600,223 676,223" marker-end="url(#d_176bf773-8952-4814-b413-e5181bfe337b-arrow)"/><rect x="618.0" y="211.5" width="40.0" height="23" fill="#fff"/><text text-anchor="middle" style="font-size:14px;fill:#516176"><tspan x="638.0" y="227.5">失败</tspan></text></g>
+<g id="d_176bf773-8952-4814-b413-e5181bfe337b-r5" data-relation-id="r5"><polyline class="connector" points="475,251.5 475,357.5 274,357.5" marker-end="url(#d_176bf773-8952-4814-b413-e5181bfe337b-arrow)"/><rect x="354.5" y="346.0" width="40.0" height="23" fill="#fff"/><text text-anchor="middle" style="font-size:14px;fill:#516176"><tspan x="374.5" y="362.0">成功</tspan></text></g>
+<g id="d_176bf773-8952-4814-b413-e5181bfe337b-r6" data-relation-id="r6"><polyline class="connector" points="149,386 149,438" marker-end="url(#d_176bf773-8952-4814-b413-e5181bfe337b-arrow)"/></g>
+<g id="d_176bf773-8952-4814-b413-e5181bfe337b-r7" data-relation-id="r7"><polyline class="connector" points="274,503.5 350,503.5" marker-end="url(#d_176bf773-8952-4814-b413-e5181bfe337b-arrow)"/><rect x="299.0" y="492.0" width="26.0" height="23" fill="#fff"/><text text-anchor="middle" style="font-size:14px;fill:#516176"><tspan x="312.0" y="508.0">是</tspan></text></g>
+<g id="d_176bf773-8952-4814-b413-e5181bfe337b-r8" data-relation-id="r8"><polyline class="connector" points="149,569 149,621" marker-end="url(#d_176bf773-8952-4814-b413-e5181bfe337b-arrow)"/><rect x="136.0" y="583.5" width="26.0" height="23" fill="#fff"/><text text-anchor="middle" style="font-size:14px;fill:#516176"><tspan x="149.0" y="599.5">否</tspan></text></g>
+<g id="d_176bf773-8952-4814-b413-e5181bfe337b-r9" data-relation-id="r9"><polyline class="connector" points="475,543.5 475,661 274,661" marker-end="url(#d_176bf773-8952-4814-b413-e5181bfe337b-arrow)"/></g>
+<g id="d_176bf773-8952-4814-b413-e5181bfe337b-start" data-node-id="start"><rect class="node" x="24" y="60" width="250" height="57" rx="28.5"/><text text-anchor="middle"><tspan x="149" y="94">读取 Claude 登录凭据</tspan></text></g>
+<g id="d_176bf773-8952-4814-b413-e5181bfe337b-expiring" data-node-id="expiring"><polygon class="node" points="149,169 274,223 149,277 24,223"/><text text-anchor="middle"><tspan x="149" y="217">60 秒内到期</tspan><tspan x="149" y="240">且可以续期？</tspan></text></g>
+<g id="d_176bf773-8952-4814-b413-e5181bfe337b-renew" data-node-id="renew"><rect class="node" x="350" y="194.5" width="250" height="57" rx="5"/><text text-anchor="middle"><tspan x="475" y="228.5">先续期一次</tspan></text></g>
+<g id="d_176bf773-8952-4814-b413-e5181bfe337b-failed" data-node-id="failed"><rect class="node" x="676" y="194.5" width="250" height="57" rx="28.5"/><text text-anchor="middle"><tspan x="801" y="228.5">返回续期错误</tspan></text></g>
+<g id="d_176bf773-8952-4814-b413-e5181bfe337b-query" data-node-id="query"><rect class="node" style="stroke:#a13b22;stroke-width:2" x="24" y="329" width="250" height="57" rx="5"/><text text-anchor="middle"><tspan x="149" y="363">查询用量</tspan></text></g>
+<g id="d_176bf773-8952-4814-b413-e5181bfe337b-denied" data-node-id="denied"><polygon class="node" points="149,438 274,503.5 149,569 24,503.5"/><text text-anchor="middle"><tspan x="149" y="486">返回 401，</tspan><tspan x="149" y="509">可续期且</tspan><tspan x="149" y="532">本轮未续期？</tspan></text></g>
+<g id="d_176bf773-8952-4814-b413-e5181bfe337b-retry" data-node-id="retry"><rect class="node" x="350" y="463.5" width="250" height="80" rx="5"/><text text-anchor="middle"><tspan x="475" y="497.5">续期后重查一次</tspan><tspan x="475" y="520.5">续期失败保留 401</tspan></text></g>
+<g id="d_176bf773-8952-4814-b413-e5181bfe337b-result" data-node-id="result"><rect class="node" x="24" y="621" width="250" height="80" rx="40"/><text text-anchor="middle"><tspan x="149" y="655">返回查询结果</tspan><tspan x="149" y="678">续期成功时附带凭据更新</tspan></text></g>
 </svg>

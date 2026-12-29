@@ -1,72 +1,72 @@
 {
   "schema_version": "1.0",
   "id": "d_3c25534c-cebe-4094-a87e-2e0290e5ba21",
-  "title": "SQLite 缓存增量判定",
+  "title": "SQLite 来源的缓存判定",
   "type": "flowchart",
   "view": "implementation",
   "nodes": [
     {
       "id": "start",
-      "label": "只读连接与缓存元数据",
+      "label": "读取数据库签名\n不打开数据库",
       "role": "entry",
       "evidence_refs": [
-        "source"
+        "sqlite"
       ]
     },
     {
-      "id": "hit",
-      "label": "身份签名相同且贡献可解码？",
+      "id": "same",
+      "label": "签名与缓存\n身份一致？",
       "role": "decision",
       "evidence_refs": [
-        "source"
+        "sqlite"
       ]
     },
     {
       "id": "reuse",
-      "label": "复用缓存贡献",
+      "label": "复用上次的结果",
       "role": "exit",
       "evidence_refs": [
-        "source"
+        "sqlite"
       ]
     },
     {
-      "id": "append",
-      "label": "追加条件齐全且旧贡献可解码？",
-      "role": "decision",
-      "evidence_refs": [
-        "source"
-      ]
-    },
-    {
-      "id": "read",
-      "label": "按 rowid 游标读取增量\n运行时取消或超时直接上抛",
+      "id": "open",
+      "label": "只读打开并核对表结构",
       "role": "action",
       "evidence_refs": [
-        "source"
+        "sqlite"
       ]
     },
     {
       "id": "safe",
-      "label": "增量无诊断且可安全追加？",
+      "label": "可以安全追加？",
       "role": "decision",
       "evidence_refs": [
-        "source"
+        "sqlite"
       ]
     },
     {
-      "id": "merge",
-      "label": "合并贡献、推进游标并返回",
-      "role": "exit",
+      "id": "append",
+      "label": "从 rowid 游标读取新行",
+      "role": "action",
       "evidence_refs": [
-        "source"
+        "sqlite"
       ]
     },
     {
       "id": "full",
-      "label": "全量读取并重建缓存",
+      "label": "全量读取并重建",
+      "role": "action",
+      "evidence_refs": [
+        "sqlite"
+      ]
+    },
+    {
+      "id": "save",
+      "label": "保存结果与新游标",
       "role": "exit",
       "evidence_refs": [
-        "source"
+        "sqlite"
       ]
     }
   ],
@@ -74,90 +74,97 @@
     {
       "id": "r1",
       "from": "start",
-      "to": "hit",
+      "to": "same",
       "kind": "flow",
       "evidence_refs": [
-        "source"
-      ],
-      "label": "检查缓存"
+        "sqlite"
+      ]
     },
     {
       "id": "r2",
-      "from": "hit",
+      "from": "same",
       "to": "reuse",
       "kind": "flow",
       "evidence_refs": [
-        "source"
+        "sqlite"
       ],
       "condition": "是"
     },
     {
       "id": "r3",
-      "from": "hit",
-      "to": "append",
+      "from": "same",
+      "to": "open",
       "kind": "flow",
       "evidence_refs": [
-        "source"
+        "sqlite"
       ],
       "condition": "否"
     },
     {
       "id": "r4",
-      "from": "append",
-      "to": "read",
-      "kind": "flow",
-      "evidence_refs": [
-        "source"
-      ],
-      "condition": "是"
-    },
-    {
-      "id": "r5",
-      "from": "append",
-      "to": "full",
-      "kind": "flow",
-      "evidence_refs": [
-        "source"
-      ],
-      "condition": "否"
-    },
-    {
-      "id": "r6",
-      "from": "read",
+      "from": "open",
       "to": "safe",
       "kind": "flow",
       "evidence_refs": [
-        "source"
-      ],
-      "label": "I/O失败按不安全处理"
+        "sqlite"
+      ]
     },
     {
-      "id": "r7",
+      "id": "r5",
       "from": "safe",
-      "to": "merge",
+      "to": "append",
       "kind": "flow",
       "evidence_refs": [
-        "source"
+        "sqlite"
       ],
       "condition": "是"
     },
     {
-      "id": "r8",
+      "id": "r6",
       "from": "safe",
       "to": "full",
       "kind": "flow",
       "evidence_refs": [
-        "source"
+        "sqlite"
       ],
       "condition": "否"
+    },
+    {
+      "id": "r7",
+      "from": "append",
+      "to": "full",
+      "kind": "flow",
+      "evidence_refs": [
+        "sqlite"
+      ],
+      "condition": "失败或不可追加"
+    },
+    {
+      "id": "r8",
+      "from": "append",
+      "to": "save",
+      "kind": "flow",
+      "evidence_refs": [
+        "sqlite"
+      ],
+      "condition": "成功"
+    },
+    {
+      "id": "r9",
+      "from": "full",
+      "to": "save",
+      "kind": "flow",
+      "evidence_refs": [
+        "sqlite"
+      ]
     }
   ],
   "evidence": {
-    "source": {
+    "sqlite": {
       "path": "core/collector/crates/collector-local/src/sqlite_cache.rs",
-      "locator": "scan_sqlite_cached / cache_identity_matches / append_signature_is_safe",
+      "locator": "scan_sqlite_cached",
       "kind": "static_implementation",
-      "supports": "追加还要求窗口、schema、库/WAL身份和rowid；增量I/O失败回退全量，运行时错误不回退。"
+      "supports": "签名命中、只读打开、增量追加与全量重建的顺序"
     }
   }
 }

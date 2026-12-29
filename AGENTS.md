@@ -55,9 +55,10 @@
 - `Bruce` 运行在 macOS 菜单栏场景中，核心能力是统一监控与分析本机各类 AI Agent 的 Token 用量、费用估算和订阅额度。
 - **架构解耦分工**：
   - **Core Collector** (`core/collector/`)：高性能本地数据采集边界，负责扫描本机 Agent 会话目录、增量缓存计算、聚合 Token/费用，并对外出站查询服务额度。输出标准 JSON artifact；
-  - **macOS App** (`apps/macos/`)：原生 SwiftUI 菜单栏常驻应用，支持经典与液态玻璃主题，负责调度刷新、图表与状态指示呈现，具备 Universal 2（Apple Silicon + Intel Mac）通用兼容性；
+  - **macOS App** (`apps/macos/`)：原生 SwiftUI 菜单栏常驻应用，提供 Nothing、原生、石墨、松绿四套主题，负责调度刷新、图表与状态指示呈现，具备 Universal 2（Apple Silicon + Intel Mac）通用兼容性；
   - **Web Widget** (`apps/widget/`)：Daimon / Kimi Blueprint 桌面嵌入式单文件 Web 小组件；
-  - **本地优先运行**：项目无自有云端服务端，所有数据在用户本机闭环。
+  - **本地优先运行**：项目无自有云端服务端，所有数据在用户本机闭环；
+  - **只提供 macOS 版**：Windows 版已移除（C324），共享的采集、策略与 C 接口保留，重建依据见 `docs/devel/design/05-Windows平台适配.md`。
 
 ### 2. 目录与关键路径约定
 
@@ -67,8 +68,10 @@
 | `apps/macos/` | 原生 macOS SwiftPM 模块（`BruceApp`, `BruceAppCore`, `BruceOnboardingCore`, `BruceGlassSurfaceCore` 以及各测试 Harness） |
 | `apps/widget/` | 桌面嵌入式单文件 Web Widget 组件 |
 | `docs/` | `ad-flow` 标准文档中心（`docs/devel/` 现行设计与卡池、`docs/guide/` 部署指南、`docs/assets/` 静态图片与截图） |
-| `scripts/` | 验证与打包核心脚本（`verify-local.sh`, `build-test-app.sh`, `check-collector-fixtures.sh`, `release-notes.sh`） |
-| `dist/` | 仅作为本地 Release/Preview 打包构建产物目录，严格加入 `.gitignore` |
+| `scripts/` | 验证与打包核心脚本（`verify-local.sh`, `build-test-app.sh`, `check-collector-fixtures.sh`, `release-notes.sh`, `prepare-update-assets.sh`） |
+| `config/` | 模型价格表、Coding Plan 目录与品牌注册表的单一事实源 |
+| `website/` | 官网源码，由 `scripts/build-site.mjs` 构建、`site.yml` 部署 |
+| `local/dist/` | 本地打包产物目录，随 `local/` 忽略 |
 
 ### 3. 标准验证与打包命令
 
@@ -79,7 +82,7 @@
 | `zsh scripts/check-collector-fixtures.sh` | 测试 fixture 语法校验与敏感凭证扫描 |
 | `zsh scripts/check-no-python-assets.zsh` | 仓库内禁 Python 资产门禁（含自检，按路径放行 ad-flow 的 11 个 Python 文件） |
 | `swift test --package-path apps/macos` | 全部 macOS XCTest（C270：原 20 个 Harness executableTarget 已迁移为 testTarget） |
-| `swift test --package-path apps/macos --filter BruceOnboardingCoreHarnessTests` | Onboarding Core 核心凭证、存储与门控边界测试（当前 184 项） |
+| `swift test --package-path apps/macos --filter BruceOnboardingCoreHarnessTests` | Onboarding Core 核心凭证、存储与门控边界测试（当前 198 项） |
 | `BRUCE_RECORD_VISUAL_BASELINE=1 BRUCE_REPO_ROOT=$PWD swift test --package-path apps/macos --filter VisualBaseline` | 有意改变看板或设置页外观后重录渲染基线（C310）；先看 `local/visual-baseline/` 的对照图确认只有预期变化 |
 | `zsh scripts/build-test-app.sh --universal --install` | 构建 Universal 2 双架构 App 并安装至 `/Applications/Bruce.app` |
 

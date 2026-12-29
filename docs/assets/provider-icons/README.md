@@ -2,10 +2,8 @@
 
 本目录存放订阅用量卡片徽章使用的品牌图形**源文件**，由
 `scripts/gen-provider-glyphs.mjs` 归一化为绝对 `M/L/C/Z` 路径数据，
-生成双端消费的数据文件：
-
-- macOS: `apps/macos/Sources/BruceAppCore/ProviderBrandGlyphData.swift`
-- Windows: `apps/win/src/app.js`（`PROVIDER_GLYPHS` 生成块）与 `provider-brand.js`（设置窗口挂载副本）
+生成 `apps/macos/Sources/BruceAppCore/ProviderBrandGlyphData.swift`。
+`node scripts/gen-provider-glyphs.mjs --dump-json` 可输出同一份图形数据，供其他客户端使用。
 
 **请勿手改生成产物**：修改图形请替换本目录源文件后重新运行生成器；
 `scripts/verify-local.sh` 会以 `--check` 模式校验生成产物与源文件一致。
@@ -28,7 +26,7 @@ Agent 与模型厂商的品牌徽章复用同一套图形数据，另加四份�
 - 源文件：`agent-icons/agent-zcode.png`、`agent-icons/agent-codex.png`、`agent-icons/agent-codebuddy.png`、`agent-icons/agent-antigravity.png`
   （分别取自本机 ZCode.app、ChatGPT.app、@tencent-ai/codebuddy-code、Antigravity.app 的内置图标）；
 - 生成期由 `scripts/gen-provider-glyphs.mjs` 原样投放到
-  `apps/macos/Assets/AgentIcons/` 与 `apps/win/src/assets/agent-icons/`，
+  `apps/macos/Assets/AgentIcons/`，
   `--check` 逐字节比对，请勿直接改投放副本；
 - 品牌底色/图形色与尺寸分档规则见 [design/04 规则 11](../../devel/design/04-设置中心与价格校准交互.md)；
 - 无官方图形的 Agent（如 Pi）使用字标，**不**从图标库借用近似图形。

@@ -2,7 +2,7 @@
   "$schema": "adflow-guide-index-v1",
   "project": "Bruce",
   "created": "2026-09-23",
-  "last_change": "2026-09-23",
+  "last_change": "2026-12-29",
   "status": "active",
   "description": "系统使用与部署指南机器索引，记录施工标准与目标产物",
   "guides": [
@@ -11,9 +11,9 @@
       "title": "本地部署指南",
       "file": "01-本地部署指南.md",
       "category": "deployment",
-      "target_env": "local",
+      "target_env": "macOS 14+",
       "output_artifact": "local/deploy_report.md",
-      "description": "工程本地开发环境与依赖服务的搭建、运行与初始化指南"
+      "description": "macOS 应用的环境准备、构建、验证、打包安装与数据位置"
     }
   ]
 }

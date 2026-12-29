@@ -42,12 +42,12 @@
 <g id="d_ae615f73-9d9d-408e-8112-f8ec47afffbc-start" data-node-id="start">
 <rect class="node" x="70" y="58" width="400" height="84" rx="22"/>
 <text text-anchor="middle">
-<tspan x="270" y="105.5">清理模型名，查覆盖与内置表</tspan>
+<tspan x="270" y="105.5">清理模型名，查覆盖与价格表</tspan>
 </text></g>
 <g id="d_ae615f73-9d9d-408e-8112-f8ec47afffbc-builtin" data-node-id="builtin">
 <polygon class="node" points="270,184 450,250 270,316 90,250"/>
 <text text-anchor="middle">
-<tspan x="270" y="255.5">命中内置基准价？</tspan>
+<tspan x="270" y="255.5">价格表中有该模型？</tspan>
 </text></g>
 <g id="d_ae615f73-9d9d-408e-8112-f8ec47afffbc-merge" data-node-id="merge">
 <rect class="node" x="540" y="208" width="400" height="84" rx="5"/>

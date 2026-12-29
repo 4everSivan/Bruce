@@ -1,6 +1,6 @@
 # 使用与部署指南 (guide/)
 
-> **created**: 2026-09-23 ｜ **last-change**: 2026-12-15 ｜ **status**: active
+> **created**: 2026-09-23 ｜ **last-change**: 2026-12-29 ｜ **status**: active
 
 ## 1. 简介
 
@@ -12,7 +12,7 @@
 
 | 文档 | 文档 ID | 用途 | 适用环境 | 实际产物 |
 |---|---|---|---|---|
-| [01-本地部署指南.md](01-本地部署指南.md) | GUIDE-DEPLOY | 本地准备、使用或服务启停、健康检查 | 按项目实际平台与依赖填写 | 实际部署后生成 `local/deploy_report.md`；无服务项目按实际使用方式说明 |
+| [01-本地部署指南.md](01-本地部署指南.md) | GUIDE-DEPLOY | 环境准备、构建、验证、打包安装与数据位置 | macOS 14 及以上 | 安装后更新 `local/deploy_report.md` |
 
 机器入口为 [index.json](index.json)，`guides[].file` 相对于本目录解析。仅登记真实指南与适用环境；项目不涉及数据库、服务或部署时，不能为了套模板编造依赖。
 

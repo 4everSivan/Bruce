@@ -5,21 +5,12 @@
   "category": "project_term",
   "context": "Bruce Windows 应用",
   "definition": "Windows 壳内保存 Artifact、阶段、诊断和最后成功时间的快照状态。",
-  "project_usage": "begin_refresh 保留既有 Artifact；失败时有 Artifact 则为 stale，否则为 failed。有效响应根据 success 或 partial 更新阶段，磁盘恢复的数据标为陈旧。",
+  "project_usage": "Windows 客户端移除后不再使用。原实现中，刷新开始时保留既有 Artifact；失败时有 Artifact 则标为 stale，否则标为 failed；磁盘恢复的数据标为陈旧。",
   "basis": {
     "definition": "code_supported",
     "project_usage": "code_supported"
   },
-  "status": "current",
-  "articles": [
-    {
-      "path": "术语表.md",
-      "anchor": "snapshot-state"
-    },
-    {
-      "path": "Windows快照与刷新状态.md"
-    }
-  ],
+  "status": "retired",
   "sources": [
     {
       "kind": "code",

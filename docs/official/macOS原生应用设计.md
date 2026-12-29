@@ -42,6 +42,9 @@ macOS 应用消费 Collector 的标准工件，将其映射为菜单栏指标、
 | `OnboardingCoordinator` | 同意、配置、扫描、刷新等界面动作 | 通过就绪度与访问策略协调调度器；凭据操作委托 `SubscriptionService` |
 | `MenuBarStatusItemController` | 模型发布与鼠标、快捷键事件 | 管理 `NSStatusItem`、无边框 `NSPanel` 与焦点 |
 | `QuotaPolicyClient` / `QuotaAlertPolicyClient` / `SharedRefreshPolicy` | 共享策略请求与响应 | 通过 C ABI 进程内调用额度门禁、回填、预警与刷新策略 |
+| `QuotaSnapshotRules` | 旧快照与新结果 | 统一裁决旧数据是否可用、失败时保留哪些字段，供 Codex 合并与其他服务的定向合并共用 |
+| `MonthlyBillingStore` / `BillingBridgeClient` | 月度账单查询与缓存 | 以 `module=billing` 调用 Collector，不触发新一轮采集 |
+| `ThemeSpec` | 主题偏好与明暗外观 | 换算为颜色与字体，经 SwiftUI 环境下发 |
 | `RequestLogViewModel` / `RequestLogClient` | 请求日志筛选、分页与查询 | 以 `module=request-log` 调用 Collector；不触发新一轮采集 |
 | `AppearanceTransitionOverlay` | 旧外观快照与新外观首帧 | 在明暗极性翻转时播放一次遮罩过渡，覆层透传交互 |
 
@@ -59,7 +62,7 @@ macOS 应用消费 Collector 的标准工件，将其映射为菜单栏指标、
 
 **功能需求**：菜单栏、看板与设置窗口各自负责呈现与持久化，应用装配只划协作边界，不替各模块持有状态。
 
-**方案机制**：菜单栏状态项与看板消费共享模型，主题和可见性由原生控制器处理；设置窗口、配置保存与价格覆盖由设置控制器及协调器处理。应用装配只提供共享对象与回调，不替这些模块持有窗口、卡片或偏好状态。
+**方案机制**：菜单栏状态项与看板消费共享模型，主题和可见性由原生控制器处理；设置窗口与配置保存由设置控制器及协调器处理。应用装配只提供共享对象与回调，不替这些模块持有窗口、卡片或偏好状态。
 
 **边界与非目标**：这些设计与应用装配协作，各自维护其输入、状态和失败语义。
 
@@ -84,6 +87,7 @@ macOS 应用消费 Collector 的标准工件，将其映射为菜单栏指标、
 **功能需求**：应用启动后先展示本地已有快照，再异步完成配置与凭据准备；入口要先解析可用的 Collector 可执行文件，装配失败时给出不可用状态而不是崩溃。
 
 **设计目标**：
+- 时区以系统设置为准（满足：入口最早阶段由 `HostTimezoneGuard` 处理继承自外部的 `TZ` 环境变量）；
 - 快照展示不依赖外部登录（满足：`scheduler.start()` 在凭据迁移前读取本地缓存）；
 - 共享状态单一（满足：配置存储、凭据库及 token manager 在输入提供器与配置侧共享）；
 - 回调只绑定一次（满足：`startIfNeeded()` 只绑定一次回调）。
@@ -114,4 +118,4 @@ macOS 应用消费 Collector 的标准工件，将其映射为菜单栏指标、
 
 **边界与非目标**：`NativeLifecycleHarness` 定义了宽限期强制终止、空闲立即退出和取消退出恢复调度等期望。这些用例说明自动化覆盖目标，不代表特定 macOS 版本或实际焦点行为已验收。
 
-最后更新：2026-12-14
+最后更新：2026-12-29

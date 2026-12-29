@@ -1,0 +1,172 @@
+{
+  "$schema": "adflow-change-card-v1",
+  "id": "C324",
+  "title": "移除 Windows 端实现与 CI/CD，更新签名与清单迁入 macOS 发布作业，保留共享接口",
+  "version": "0.21.0",
+  "created": "2026-12-29",
+  "type": "Refactor",
+  "status": "closed",
+  "branch": "chore/C324-remove-windows",
+  "is_hotfix": false,
+  "handoff": {
+    "tested": {
+      "snapshot": "db09e23f7508eb38369e9d03b1f581aa16d82c315a6c412f69e69a5db24b7c56",
+      "run_id": "local-20261229-020528",
+      "checks": "e2c4bb9d35ee700665f9664b26fca5ee21bbf9a026a96754caa79c18161ec132",
+      "head": "706f880148d5c3e2e34f5f7aa2e69f0ae27fab75"
+    },
+    "blockers": [],
+    "pending_decisions": [],
+    "next_action": "已验收并关闭，随 0.21.0 批次归档",
+    "unverified": [
+      "GitHub 上的签名与发布作业（下一次推送标签时验证）"
+    ],
+    "checkpoint": {
+      "branch": "fix/C326-update-note-links",
+      "head": "706f880148d5c3e2e34f5f7aa2e69f0ae27fab75",
+      "snapshot": "db09e23f7508eb38369e9d03b1f581aa16d82c315a6c412f69e69a5db24b7c56"
+    },
+    "accepted": "87d8262b9bd52f355bdbbc2a067367fa986d178348e3ed4ecb8858da9beefce6"
+  },
+  "target": {
+    "module": "apps/win（移除）、.github/workflows/ci.yml、发布与签名脚本、品牌代码生成脚本、collector 注释",
+    "design_doc": "docs/devel/design/05-Windows平台适配.md",
+    "design_topic": "WindowsCompat",
+    "design_version": {
+      "commit": "9901a7c6a01e13aa8515d105e316587453558de8",
+      "date": "2026-12-28"
+    }
+  },
+  "implements": [
+    "design/05 R1–R4",
+    "design/07 R1.1、R1.3、R1.4、R7",
+    "design/00 §3.1、§3.3",
+    "design/08 §4.2"
+  ],
+  "why": "用户要求移除 Windows 版的全部内容与 CI/CD 步骤，同时保留代码接口供以后重建。更新包签名、latest.json 和正式发布原来都由 Windows 作业完成，必须先迁到 macOS 作业，否则 macOS 用户收不到更新。",
+  "not_doing": [
+    "不删除 cfg(windows) 分支、共享策略 crate、C ABI、对拍夹具等接口，清单见 design/05 §3",
+    "不改 macOS 的界面与行为；Swift 与 Rust 只改注释",
+    "其余设计文档、README、部署指南与 docs/official 的 Windows 内容由后续文档同步卡处理",
+    "不更换 minisign 密钥，不推送、不打 tag、不发布",
+    "不清理本机被忽略的 apps/win 构建缓存，等用户决定"
+  ],
+  "changes": [
+    {
+      "scope": "Windows 应用与脚本",
+      "before": "apps/win 含 Tauri 应用、前端与 viewmodel crate；另有 4 个 Windows 专用脚本与只供 Windows 使用的夹具、测试",
+      "after": "全部移除，共 203 个文件；最后一个含源码的提交为 46890a6e",
+      "impact": "不再发布 Windows 版；已安装的旧版可继续使用，但收不到更新"
+    },
+    {
+      "scope": "CI/CD",
+      "before": "verify-windows 与 release-windows 两个 Windows 作业；release 作业只建草稿，由 Windows 作业签名、生成清单并转为公开",
+      "after": "只剩 verify、build-release-app、release 三个 macOS 作业；release 作业自己签名、生成清单并一次发布",
+      "impact": "推送 v* tag 后直接公开发布，没有草稿环节"
+    },
+    {
+      "scope": "更新清单",
+      "before": "生成器必须同时传入 Windows 安装包与签名",
+      "after": "Windows 两个参数改为成对可选，默认只写 darwin-universal；新增 scripts/prepare-update-assets.sh 负责签名与生成",
+      "impact": "macOS 客户端读取的字段与公钥不变"
+    },
+    {
+      "scope": "发布契约测试",
+      "before": "check-release-pipeline.mjs 检查 Windows 作业与 PowerShell 脚本",
+      "after": "改为检查 macOS 发布步骤顺序、密钥只注入签名步骤、附件清单、公钥 key ID，并实跑生成器与签名脚本；纳入 verify-local.sh",
+      "impact": "每次 push 都会检查发布流程"
+    },
+    {
+      "scope": "品牌代码生成",
+      "before": "同时生成 Windows 前端与 viewmodel 产物",
+      "after": "只生成 Swift 与共享策略 crate 产物；保留 --dump-json 数据接口",
+      "impact": "Swift 产物只有注释变化"
+    },
+    {
+      "scope": "待办池",
+      "before": "TD-014 至 TD-023 逐项登记 Windows 差距",
+      "after": "合并为 F-001「Windows 版重建」，逐项差距写入 design/05 §5",
+      "impact": "仅文档"
+    }
+  ],
+  "design": {
+    "modified": true,
+    "rule_diff": {
+      "before": "design/05 规定 Windows 端的界面、运行时与打包规则；design/07 R1.3 规定由 release-windows 作业签名、生成清单并转为公开发布，R7 为 Windows 升级流；design/00 §3.1 保留三份 Cargo 锁并检查一致性",
+      "after": "design/05 改为「已移除，接口保留」，新增 R1 接口保留、R2 不新增 Windows 实现、R3 共享层平台中立、R4 未编译分支如实标注；design/07 R1.3 改为由 macOS release 作业单作业签名并发布，R7 改为签名密钥规则；design/00 只保留一个 Cargo workspace；design/08 改为 macOS 是唯一调用方"
+    }
+  },
+  "verification": {
+    "result": true,
+    "run_id": "local-20261229-020528",
+    "user_quote": "Accept C324 and C325, and go ahead and close both cards and merge the three branches into your local main.",
+    "signoff": "sivan (AI代签)",
+    "signoff_run_id": "local-20261229-020528",
+    "checks": [
+      {
+        "item": "全量测试",
+        "true_if": "zsh scripts/verify-local.sh 退出码为 0，collector 各测试程序的用例数与改动前一致",
+        "false_if": "存在任何失败，或 collector 用例减少",
+        "evidence": "zsh scripts/verify-local.sh 对本批最后一个提交 706f8801 执行，退出码 0（local-20261229-020528）：Rust 538 项、顶层 Node 47 项通过，全部 Swift 测试目标 0 失败。移除前后逐个比较测试程序：减少的 Rust 用例全部来自 apps/win，collector 各测试程序的用例数不变。",
+        "result": true
+      },
+      {
+        "rule": "design/07 R1.3",
+        "item": "发布流程契约",
+        "true_if": "check-release-pipeline.mjs 全部通过，ci.yml 不含任何 Windows 步骤，release 作业按 校验和→说明→签名与清单→发布 的顺序执行",
+        "false_if": "契约断言失败，或 ci.yml 仍出现 Windows 作业",
+        "evidence": "node scripts/check-release-pipeline.mjs 通过，并由 verify-local.sh 每次执行。ci.yml 只剩 verify、build-release-app、release 三个 macOS 作业；release 依次生成校验和、说明、签名与清单，最后公开发布，密钥只注入签名步骤。",
+        "result": true
+      },
+      {
+        "rule": "design/07 R1.3",
+        "item": "在 macOS 上用钉定版本实签更新包",
+        "true_if": "tauri-cli 2.12.2 产出的签名在文件签名与全局签名两处都校验通过，且生成的清单只含 darwin-universal",
+        "false_if": "签名无法校验，或清单缺字段",
+        "evidence": "在独立副本中把版本设为 0.21.0，按 CI 的顺序实际执行打包、校验和、发布说明、签名与清单（local/release-0.21.0/rehearse.log，基于提交 f4be6972）：产出 Universal 2 应用与 DMG；用 tauri-cli 2.12.2 与一次性测试密钥签名，另用 Node 独立校验，密钥 ID、文件签名与全局签名均通过，latest.json 只含 darwin-universal。正式私钥未参与本机测试。",
+        "result": true
+      },
+      {
+        "rule": "design/05 R1",
+        "item": "接口保留",
+        "true_if": "design/05 §3 列出的接口都能在代码中找到",
+        "false_if": "任何一项已被删除或改名",
+        "evidence": "design/05 §3 所列 cfg(windows) 分支、共享策略 crate、C ABI、对拍夹具、清单生成器的可选参数与品牌数据导出逐项检索，全部存在。cfg(windows) 分支不再有任何环境编译，design/05 R4 已注明。",
+        "result": true
+      },
+      {
+        "rule": "design/07 R1.3",
+        "item": "GitHub 上由 release 作业完成签名与发布",
+        "true_if": "下一次 tag 发布后，Release 含全部附件，macOS 旧版能检查到并装上新版本",
+        "false_if": "附件缺失、签名校验失败或更新不可用",
+        "evidence": "发布作业尚未在 GitHub 上运行过。两个签名密钥已在仓库中配置（2026-10-26），契约测试与本机实签已通过。",
+        "result": false,
+        "gap": "要到下一次推送 v* 标签时才能验证；签名失败时该作业会停止，不会公开缺少附件的版本。"
+      }
+    ]
+  },
+  "sync": {
+    "design_pinned": true,
+    "commit": "706f880148d5c3e2e34f5f7aa2e69f0ae27fab75",
+    "tag": ""
+  },
+  "seal": {
+    "contract": 1,
+    "status": "closed",
+    "at": "2026-12-29",
+    "rejections": 0,
+    "digest": "afad0a9628a3f4443ac933df752a79526e79b2131b9307e1062efc7e59b8c940"
+  },
+  "gate": {
+    "tool": "adflow-verify",
+    "version": "1.11.0",
+    "ran_at": "2026-12-29",
+    "exit_code": 0,
+    "from_status": "verified",
+    "target_status": "closed",
+    "signed_quote": "Accept C324 and C325, and go ahead and close both cards and merge the three branches into your local main.",
+    "signed_rejection_count": 0,
+    "input_digest": "8101d36a485270604d943e7c4d9cf7fd63b485429959f28eec0bfb50e8826a60",
+    "snapshot": "db09e23f7508eb38369e9d03b1f581aa16d82c315a6c412f69e69a5db24b7c56"
+  }
+}

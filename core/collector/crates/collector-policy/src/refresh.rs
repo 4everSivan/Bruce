@@ -16,7 +16,7 @@ use serde_json::Value;
 
 /// 边界唤醒的默认提前量 (秒)。
 pub const DEFAULT_BOUNDARY_SLACK_SECS: f64 = 20.0;
-/// 指数退避的最大移位 (与 Windows 原实现一致, 防止巨大 retry 溢出)。
+/// 指数退避的最大移位 (防止巨大 retry 溢出)。
 const MAX_BACKOFF_SHIFT: u32 = 10;
 
 /// 从 artifact 提取订阅窗口的重置时刻 (epoch 秒)。
@@ -92,7 +92,7 @@ pub fn boundary_delay(
 }
 
 /// 退避的指数部分 (未加抖动): `min(base * 2^(retry-1), max)`。
-/// `retry_count` 0 与 1 同为首个重试档 (与 Windows 原实现一致, 避免 0 下溢)。
+/// `retry_count` 0 与 1 同为首个重试档 (避免 0 下溢)。
 pub fn capped_backoff(retry_count: u32, base_seconds: f64, max_seconds: f64) -> f64 {
     let shift = retry_count.max(1).saturating_sub(1).min(MAX_BACKOFF_SHIFT);
     let exponential = base_seconds * 2f64.powi(shift as i32);

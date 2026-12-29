@@ -3,7 +3,7 @@ import Foundation
 import BruceOnboardingCore
 
 /// T17: 窗口边界唤醒与退避的共享 fixture (tests/fixtures/refresh-policy-parity)。
-/// 与 Windows scheduler_collector_coverage 消费同一份用例; mac 走真实 C ABI 路径。
+/// 与 collector-policy 消费同一份用例; mac 走真实 C ABI 路径。
 @MainActor
 func refreshPolicyMatchesSharedFixture(repository: URL) throws {
     let url = repository.appendingPathComponent(

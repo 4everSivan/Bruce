@@ -24,7 +24,7 @@ pub enum CatalogDecision {
 }
 
 /// 校验一份远端价卡: JSON/schema/模型约束必须合法, 且 `updatedAt` 不早于内置基线。
-/// `builtin_updated_at` 由调用方注入 (mac/Windows 均取 domain 内置基线), 便于测试。
+/// `builtin_updated_at` 由调用方注入 (取 domain 内置基线), 便于测试。
 pub fn validate_catalog(raw: &Value, builtin_updated_at: &str) -> CatalogDecision {
     if !is_valid_updated_at(builtin_updated_at) {
         return CatalogDecision::Reject {

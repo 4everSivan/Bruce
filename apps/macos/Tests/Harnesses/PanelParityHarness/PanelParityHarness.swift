@@ -2,19 +2,13 @@ import Foundation
 
 import BruceAppCore
 
-// Panel 视图模型双端对拍 Harness (mac 产出侧)。
+// Panel 视图模型 golden 对拍 Harness。
 //
 // 读取共享 artifact fixture, 用 BruceAppCore.PanelViewModelMapper 产出视图模型,
-// 序列化为与 Windows 侧 Rust viewmodel (bruce-win-viewmodel) 完全同构的
-// camelCase JSON。对拍锁: apps/win/viewmodel/tests/fixture_parity.rs 中
-// `mac_parity_golden_matches` 用本 Harness 产出的 golden 快照逐字段比对。
+// 序列化为与平台无关的 camelCase JSON, 与 tests/fixtures/viewmodel-parity 的 golden
+// 逐字段比对。golden 同时是其他客户端视图模型的契约 (design/05 §3)。
 //
-// 用法:
-//   swift run PanelParityHarness <repoRoot>              # 比对模式 (CI 用)
-//   swift run PanelParityHarness <repoRoot> --update     # 刷新 golden 快照
-//
-// C070 起同时产出工作台分析 golden (`*.analytics.json`), 对拍锁:
-// apps/win/viewmodel/tests/analytics_parity.rs。
+// C070 起同时产出工作台分析 golden (`*.analytics.json`)。
 //
 // 约定: DeepSeek 月度统计 (C020 已移除), 面板 JSON 不再输出 deepSeekMonthlyUsage 字段。
 
@@ -494,7 +488,7 @@ struct PanelParityHarness {
     /// 测试入口 (C270): 不读 CLI 参数、不退出进程。
     static func run(repoRoot root: URL, updateMode: Bool = false) async throws {
         // 工作台分析 golden (C070): 新版 artifact (workbench, 含明细桶) 与旧版 (valid, 无明细) 各一份,
-        // 每份含全部 5 个时间范围; Windows 侧 apps/win/viewmodel/tests/analytics_parity.rs 逐字段比对。
+        // 每份含全部 5 个时间范围。
         for name in ["workbench", "valid"] {
             let fixtureURL = root.appendingPathComponent("tests/fixtures/artifacts/agent-usage/\(name).json")
             let goldenURL = root.appendingPathComponent("tests/fixtures/viewmodel-parity/agent-usage-\(name).analytics.json")
@@ -570,12 +564,12 @@ struct PanelParityHarness {
         var errors: [String] = []
         compare(producedObject, goldenObject, path: "$", errors: &errors)
         if errors.isEmpty {
-            print("\(label) 双端对拍通过 (mac 产出 ≡ golden 快照)")
+            print("\(label) 对拍通过 (mac 产出 ≡ golden 快照)")
         } else {
-            print("\(label) 双端对拍失败, \(errors.count) 处差异:")
+            print("\(label) 对拍失败, \(errors.count) 处差异:")
             errors.prefix(20).forEach { print("  - \($0)") }
             throw ParityFailure(
-                message: "\(label) 双端对拍失败; 若为 mac 端预期行为变更, 运行 --update 刷新 golden 并同步审视 Windows 侧实现"
+                message: "\(label) 对拍失败; 若为预期行为变更, 以 --update 刷新 golden"
             )
         }
     }

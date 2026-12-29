@@ -1,149 +1,175 @@
 {
   "schema_version": "1.0",
   "id": "d_93c87502-3b6a-4a18-9342-15e5ea7679e6",
-  "title": "锁屏额度抑制与解锁补偿",
+  "title": "锁屏期间的额度门禁",
   "type": "flowchart",
   "view": "implementation",
   "nodes": [
     {
-      "id": "start",
-      "label": "新轮次进入执行",
+      "id": "run",
+      "label": "新一轮采集开始",
       "role": "entry",
       "evidence_refs": [
-        "scheduler"
+        "sched"
       ]
     },
     {
-      "id": "gate",
-      "label": "锁屏且开关开启且非手动？",
+      "id": "locked",
+      "label": "已锁屏\n且非手动？",
       "role": "decision",
       "evidence_refs": [
-        "scheduler"
+        "sched"
       ]
     },
     {
       "id": "local",
-      "label": "localOnly：本地采集与旧额度",
+      "label": "只采集本机用量\n保留上次额度",
       "role": "exit",
       "evidence_refs": [
-        "policy"
+        "pipe"
       ]
     },
     {
       "id": "normal",
-      "label": "常规额度策略\n手动可绕过新鲜度和冷却",
+      "label": "按额度策略采集",
       "role": "exit",
       "evidence_refs": [
-        "policy"
+        "pipe"
       ]
     },
     {
       "id": "unlock",
-      "label": "监视器报告解锁",
+      "label": "收到解锁事件",
       "role": "entry",
       "evidence_refs": [
-        "scheduler"
+        "sched"
       ]
     },
     {
-      "id": "eligible",
-      "label": "开关启用、自动可用且过去重？",
+      "id": "ready",
+      "label": "模块已启用、\n未采集且\n无需授权？",
       "role": "decision",
       "evidence_refs": [
-        "scheduler"
+        "sched"
       ]
     },
     {
-      "id": "wake",
-      "label": "wake(forceQuotaRefresh: true)\n仍经过网络与冷却规则",
-      "role": "exit",
+      "id": "recent",
+      "label": "上次尝试\n不足 60 秒？",
+      "role": "decision",
       "evidence_refs": [
-        "scheduler"
+        "sched"
       ]
     },
     {
       "id": "skip",
-      "label": "本次不补偿",
+      "label": "不补偿",
       "role": "exit",
       "evidence_refs": [
-        "scheduler"
+        "sched"
+      ]
+    },
+    {
+      "id": "force",
+      "label": "强制刷新一次额度",
+      "role": "exit",
+      "evidence_refs": [
+        "sched"
       ]
     }
   ],
   "relations": [
     {
       "id": "r1",
-      "from": "start",
-      "to": "gate",
+      "from": "run",
+      "to": "locked",
       "kind": "flow",
       "evidence_refs": [
-        "scheduler"
-      ],
-      "label": "执行时采样"
+        "sched"
+      ]
     },
     {
       "id": "r2",
-      "from": "gate",
+      "from": "locked",
       "to": "local",
       "kind": "flow",
       "evidence_refs": [
-        "policy"
+        "pipe"
       ],
       "condition": "是"
     },
     {
       "id": "r3",
-      "from": "gate",
+      "from": "locked",
       "to": "normal",
       "kind": "flow",
       "evidence_refs": [
-        "policy"
+        "pipe"
       ],
       "condition": "否"
     },
     {
       "id": "r4",
       "from": "unlock",
-      "to": "eligible",
+      "to": "ready",
       "kind": "flow",
       "evidence_refs": [
-        "scheduler"
-      ],
-      "label": "检查模块、相位和上次尝试"
+        "sched"
+      ]
     },
     {
       "id": "r5",
-      "from": "eligible",
-      "to": "wake",
+      "from": "ready",
+      "to": "skip",
       "kind": "flow",
       "evidence_refs": [
-        "scheduler"
+        "sched"
+      ],
+      "condition": "否"
+    },
+    {
+      "id": "r6",
+      "from": "ready",
+      "to": "recent",
+      "kind": "flow",
+      "evidence_refs": [
+        "sched"
       ],
       "condition": "是"
     },
     {
-      "id": "r6",
-      "from": "eligible",
+      "id": "r7",
+      "from": "recent",
       "to": "skip",
       "kind": "flow",
       "evidence_refs": [
-        "scheduler"
+        "sched"
+      ],
+      "condition": "是"
+    },
+    {
+      "id": "r8",
+      "from": "recent",
+      "to": "force",
+      "kind": "flow",
+      "evidence_refs": [
+        "sched"
       ],
       "condition": "否"
     }
   ],
   "evidence": {
-    "scheduler": {
+    "sched": {
       "path": "apps/macos/Sources/BruceAppCore/RefreshScheduler.swift",
-      "locator": "executeRefresh / handleScreenUnlocked / scheduleNextRefresh",
+      "locator": "suppressSubscriptionRefresh / handleScreenUnlocked",
       "kind": "static_implementation",
-      "supports": "非手动且锁屏和开关都成立时抑制；解锁要求启用、自动、非运行或授权相位及去重；不撤销在途查询。 Current lock getter combines cached flag with live system probe; existing branch guard is unchanged."
+      "supports": "锁屏抑制额度查询，解锁后按条件补偿"
     },
-    "policy": {
-      "path": "apps/macos/Sources/BruceAppCore/QuotaRefreshPolicy.swift",
-      "locator": "plan",
+    "pipe": {
+      "path": "apps/macos/Sources/BruceAppCore/RefreshExecutionPipeline.swift",
+      "locator": "quotaPolicy",
       "kind": "static_implementation",
-      "supports": "抑制时直接localOnly；手动绕过冷却，自动强制刷新对非Codex仍保留冷却规则。"
+      "supports": "按抑制标记和共享策略决定额度查询范围"
     }
   }
 }

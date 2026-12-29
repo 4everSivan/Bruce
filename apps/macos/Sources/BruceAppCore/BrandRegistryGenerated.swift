@@ -84,7 +84,7 @@ package enum BrandRegistryGenerated {
         "zhipu": "Z.ai",
     ]
 
-    /// 状态码 -> 中文态名 (双端统一词表, C268)。
+    /// 状态码 -> 中文态名 (统一词表, C268)。
     package static let statusLabels: [String: String] = [
         "authRequired": "需要授权",
         "empty": "暂无数据",

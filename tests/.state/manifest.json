@@ -4,7 +4,7 @@
   "create_status": "complete",
   "completed_stage": 4,
   "created_at": "2026-11-02T14:28:17+08:00",
-  "updated_at": "2026-12-14T10:52:20+08:00",
+  "updated_at": "2026-12-29T00:00:00-05:00",
   "stack": {
     "language": "javascript (Node.js 25, ESM)",
     "unit_runner": "TMPDIR=tests/tmp node --test tests/unit/*.test.mjs",
@@ -12,15 +12,6 @@
   },
   "backup_ref": "_test_anything_backup/original_tests/tests",
   "sources": {
-    "apps/win/src/brand-registry.generated.js": {
-      "sha256": "a87457796121eac519eeb3da93e4a1eadbbe194113b654bdb84c0da674535853"
-    },
-    "apps/win/src/pricing-presentation.js": {
-      "sha256": "7b89df7d30848a07e97c5814036abefdb153a504487520f9d87c0afbeac20f6c"
-    },
-    "apps/win/src/provider-brand.js": {
-      "sha256": "239eba9250d6323b13cf3b5a8d8fa7870c7e078a5dbacb344fb7f912bfa852ea"
-    },
     "config/brand-registry.json": {
       "sha256": "f1cd97a3fccf5ecddd6d857ab928f3ab02d4d9bdb353ec80dc51a7d91f455927"
     },
@@ -125,32 +116,6 @@
         "sha256": "a0268d639889e99ab29cfc6eb1e723637fce792da446889b773d068997c2823a"
       }
     },
-    "pricing_presentation": {
-      "draft": "tests/docs/drafts/pricing_presentation_draft.md",
-      "plan": "tests/docs/plans/pricing_presentation_plan.md",
-      "unit_cases_doc": "tests/docs/cases/u_pricing_presentation_cases.md",
-      "benchmark_cases_doc": "tests/docs/cases/b_pricing_presentation_cases.md",
-      "fixtures": "tests/fixtures/pricing_presentation_fixtures.json",
-      "unit_code": {
-        "path": "tests/unit/u_pricing_presentation.test.mjs",
-        "case_ids": [
-          "UT-pricing_presentation-001",
-          "UT-pricing_presentation-002",
-          "UT-pricing_presentation-003",
-          "UT-pricing_presentation-004",
-          "UT-pricing_presentation-005"
-        ],
-        "sha256": "b32f152bfe3e2e5e29d3e324c359f4e66d241c79d5c8d949a1025ceaf190179e"
-      },
-      "benchmark_code": {
-        "path": "tests/benchmark/b_pricing_presentation.bench.mjs",
-        "case_ids": [
-          "BM-pricing_presentation-001",
-          "BM-pricing_presentation-002"
-        ],
-        "sha256": "74033d85947115b8d8a2d0d52f97243e807ae0f9d12fab163bedfb57c86293a3"
-      }
-    },
     "artifact_contract": {
       "draft": "tests/docs/drafts/artifact_contract_draft.md",
       "plan": "tests/docs/plans/artifact_contract_plan.md",
@@ -215,17 +180,16 @@
           "UT-provider_brand-003",
           "UT-provider_brand-004",
           "UT-provider_brand-005",
-          "UT-provider_brand-006",
-          "UT-provider_brand-007"
+          "UT-provider_brand-006"
         ],
-        "sha256": "d469bf6e6446fb59dae35728d4928f2f307637b9d14d485e9a414aa7592371b4"
+        "sha256": "78135428a51ceba271e6350ce748f66f5cff65e5c4524932dced1687e68775c9"
       },
       "benchmark_code": {
         "path": "tests/benchmark/b_provider_brand.bench.mjs",
         "case_ids": [
           "BM-provider_brand-001"
         ],
-        "sha256": "28daf697d9b617d873dacb67bb88fb33679d7f33e571b823689a9ec27518a627"
+        "sha256": "a9f9f7a551ed16ca2f875715a304a75d0b034e1c906807d65c2b096d486c0095"
       }
     },
     "website_contract": {

@@ -219,7 +219,7 @@ extension BruceOnboardingCoreHarness {
         try coreExpect(oauth["expiresAt"] as? Int64 == 1700028800000, "expiresAt 应为毫秒")
     }
 
-    /// C172: Claude 轮换写回与 Windows lifecycle::merge_claude_tokens 共享对拍
+    /// C172: Claude 轮换写回的共享对拍用例
     /// (tests/fixtures/credential-rotation-parity), 只比 expectedKey 下的嵌套条目.
     static func rotationMergeClaudeMatchesSharedParityFixture() throws {
         let url = URL(fileURLWithPath: #filePath)
@@ -259,7 +259,7 @@ extension BruceOnboardingCoreHarness {
             }
             try coreExpect(
                 (nested as NSDictionary).isEqual(to: expected),
-                "\(name): 与 Windows 对拍不一致, got \(nested)"
+                "\(name): 与共享用例不一致, got \(nested)"
             )
         }
     }

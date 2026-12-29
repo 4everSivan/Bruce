@@ -161,7 +161,7 @@
     },
     "life": {
       "path": "apps/macos/Sources/BruceAppCore/ApplicationLifecycleCore.swift",
-      "locator": "beginTermination / cancelTermination",
+      "locator": "beginTermination",
       "kind": "static_implementation",
       "supports": "退出先停调度和取消任务，再按是否在途等待2秒与强制终止；取消退出另行恢复调度。"
     }

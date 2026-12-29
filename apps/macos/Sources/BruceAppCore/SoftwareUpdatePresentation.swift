@@ -2,9 +2,8 @@ import Foundation
 
 // MARK: - 软件更新卡呈现 (07-软件更新 §4.2 R3 / R4, 逐字对齐 demo)
 
-/// 卡内与状态区的固定文案. 字面量以
-/// apps/win/demo/win-settings-update-flow-demo.html 为准 (含半角 , ; 与全角 ：),
-/// 双端经 tests/fixtures/update-copy-parity/cases.json 对拍, 改动须同步 fixture 与 Windows.
+/// 卡内与状态区的固定文案 (含半角 , ; 与全角 ：). 字面量受
+/// tests/fixtures/update-copy-parity/cases.json 约束, 改动须同步 fixture.
 package enum UpdateCopy {
     package static let caption = "软件更新"
     package static let autoCheckTitle = "自动检查更新"

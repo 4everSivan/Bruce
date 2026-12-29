@@ -1,6 +1,6 @@
 //! 共享 fixture: `tests/fixtures/quota-alert-state-parity/cases.json` (T29)。
 //!
-//! mac RefreshSchedulerHarness 与 Windows 测试消费同一份 cases; 本测试锁定
+//! mac RefreshSchedulerHarness 消费同一份 cases; 本测试锁定
 //! collector-policy 的状态机输出, 作为双端对拍的裁判基线。
 
 use collector_policy::alerts::{decide, AlertState};
