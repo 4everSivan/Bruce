@@ -1,47 +1,36 @@
 # `website_contract` 模块功能点与测试草稿
 
-> **module**: website_contract ｜ **type**: draft ｜ **updated_at**: 2026-12-14 ｜ **status**: active
+> **module**: website_contract ｜ **type**: draft ｜ **updated_at**: 2026-12-29 ｜ **status**: active
 
 ## 1. 来源与模块边界
 
-- **源文档路径**：`docs/devel/design/13-官方网站.md`（§3.1 定位与边界、§3.4 构建管线与版本单一事实源、§3.5 品牌资产同步、§3.8 样张与交互边界、§4.2 门禁契约）、`website/spec/panel-spec.md`、`website/spec/system-spec.md`、`README.md`
-- **目标源码路径**：`website/index.html`、`website/js/{data,panel,analysis,egress,site}.js`、`website/css/{base,site,panel,settings}.css`、`website/VERSION`、`scripts/build-site.mjs`、`scripts/check-site-sync.mjs`
-- **存量测试备份**：无（本模块接管的是仓库内既有的手写契约测试 `tests/unit/u_website_contract.test.mjs`，原断言全部保留并归入受管用例）
-- **模块职责边界**：官网静态源码的门禁级契约：数据源名录与品牌资产存在、构建占位符与关键版式锚点、样张克制与原生还原、连续过渡/持久骨架、顶栏个人站点链接、380pt 收窄比例体系。不覆盖真实构建产物注入（`build-site.mjs --strict`）、Pages 部署流水线、像素级视觉截图比对与移动端断点（由 `scripts/build-site.mjs` / `check-site-sync.mjs` / `responsive-check.mjs` / 截图工具负责）。
+- **源文档路径**：`docs/devel/design/13-官方网站.md`（R1–R7 与 §4 契约）
+- **目标源码路径**：`website/`、`scripts/build-site.mjs`
+- **模块职责边界**：官网静态源码的门禁级契约。整站重做（T67）后，旧版手绘面板、分析工作台与响应式断点的功能点已随源码退役。不覆盖 Pages 部署、像素级截图比对与移动端。
 
 ## 2. 功能点拆解清单 (Functional Points)
 
 | 功能点 ID | 功能名称 | 触发与输入约束 | 预期行为与输出 | 边界与异常规则 | 来源定位 |
 |---|---|---|---|---|---|
-| `FP-website_contract-01` | 数据源名录与品牌资产完整 | `website/js/data.js` 的 `window.BRUCE_DATA.sources` | `agents` 与 `providers` 各 11 条；每行含非空 `name`/`tag`；`icon`/`image`/`logo` 引用的 SVG/PNG 必须存在于 `website/assets/` | 名录缺行或资产缺失即门禁失败 | design/13 §3.5；`website/js/data.js` |
-| `FP-website_contract-02` | 构建占位符与关键锚点 | `website/index.html` | 保留 `{{VERSION}}`/`{{DMG_SIZE}}`/`{{EXE_SIZE}}`；保留 `hero-menubar`、`anatomy-menubar`、双源名录与 `deck-switcher` 锚点；不得残留已退役套话与首屏材质切换按钮 | 占位符被写死或锚点丢失即构建契约破损 | design/13 §3.4、§6.5 |
-| `FP-website_contract-03` | 样张克制与原生还原 | `website/js/panel.js`、`analysis.js`、`egress.js` | 热力图图例走 CSS 主题变量（无行内 `levelColor(`）；提供 `orbitGaugeSvg` 22pt 配额环；分析/出口脚本不含装饰性 Emoji | 行内写死颜色或装饰 Emoji 视为偏离原生样张 | design/13 §3.8、§6.3、§6.6 |
-| `FP-website_contract-04` | 连续过渡与持久骨架 | `website/css/*.css` 与 `panel/site/egress/analysis`.js | `base.css` 声明 `--ease-silk`/`--ease-morph`；各样张脚本不得含 `prefers-reduced-motion`/`reduceMq` 降级；`panel.js` 使用 `slotOrder`+`anatomy__glider`；`egress.js`/`analysis.js` 使用 `ensure*Mounted` 持久骨架；十字准星原地更新 | 降级跳过动效或整块重建 DOM 视为回归 | design/13 §6.8；C244/C245 |
-| `FP-website_contract-05` | 顶栏个人站点图标链接 | `website/index.html` 的 `.masthead__meta` | 含 `.masthead__icon-link` 完整 `<a>`：`href="https://4eversivan.github.io/"`、`target="_blank"`、`rel="noopener"`、明确 `aria-label`、内联 GitHub SVG，且位于 `.masthead__meta` 内 | 缺链接、协议/属性缺失或不在顶栏右侧即失败 | design/13 §3.6；C247 |
-| `FP-website_contract-06` | 380pt 收窄比例体系 | `website/css/panel.css`、`site.css`、`website/js/panel.js`、`index.html` | 面板固定宽 380px、卡片内距 11/14、26 周热力图自适应、14 日点阵 5px/1.5px、Hero 44px/-0.88px；`DECK_W=716`、量条 20 段、缩放基准 380；HTML 文案写 380pt | 残留 440px/440pt/呼吸动画或旧比例即失败 | design/13 §3.8；C275/C276 |
+| `FP-website_contract-01` | 数据源名录与图标完整 | `website/js/data.js` 的 `AGENTS` 与 `PLANS` | 11 种本机工具、14 家订阅；引用的图标文件都存在；标题中的数量等于名录条数 | 名录缺行、重名或缺图标即失败 | design/13 R2、R6 |
+| `FP-website_contract-02` | 标题、关键元素与下载入口 | `website/index.html` | 九条标题与设计逐字一致；两个下载按钮都指向当前版本的 dmg；唯一占位符为 `{{VERSION}}` | 出现 Windows 入口或文案、其他占位符即失败 | design/13 R1、R2、R6 |
+| `FP-website_contract-03` | 标题数字与素材清单一致 | `website/assets/panel/manifest.json` 与渲染图 | 「下午三点」「96.8%」等于清单中的峰值小时与缓存命中率；四套主题 × 深浅色的画面齐全 | 素材总量超过 6 MB 即失败 | design/13 R2、R3 |
+| `FP-website_contract-04` | 动效强制播放与零外部依赖 | `website/` 的 HTML、CSS、JS | 不读取 `prefers-reduced-motion`；不载入外部脚本、样式、字体与图片 | 出现任一外部资源即失败 | design/13 R1、R5；C245 |
+| `FP-website_contract-05` | 个人站点链接 | 作者菜单与页脚 | 两处都链接 `https://4eversivan.github.io/` | 缺任一处即失败 | C247 |
+| `FP-website_contract-06` | 标题字体不缺字 | `website/assets/fonts/song.woff2` 的字符表 | 覆盖全部标题与主题名用字，并附带 OFL 许可文本 | 缺任一字即失败，不能只看字体是否加载成功 | design/13 R4、§6.2 |
+| `FP-website_contract-07` | 样式与脚本共用的尺寸 | `chapters.css`、`desktop.css`、`scroll.js`、`panel.js` 与清单坐标 | 滚动距离等于章数 × 每章高度；面板宽 380px；切口递增并覆盖整张面板 | 两侧数值不一致即失败 | design/13 R4、R5 |
+| `FP-website_contract-08` | 构建与发布校验 | `scripts/build-site.mjs` | 版本号注入下载地址，产物无占位符残留 | `--strict` 下 Release 缺少当前版本的 dmg 时退出码为 1 | design/13 R6、§4.1 |
+| `FP-website_contract-09` | 一次手势翻一章 | `website/js/gesture.js` 的 `createGesture` | 触控板一扫、滚轮快拨都只翻一章；惯性中再甩或反向各多翻一章 | 轻碰不翻章；慢速拖动累计到位后翻一章 | design/13 R5 |
 
-## 3. 候选测试点分流
-
-### 3.1 单元测试候选 (`u_`)
-
-| 候选编号 | 关联功能点 | 场景维度 (`normal`/`boundary`/`exception`) | 候选测试描述 | 来源类型 |
-|---|---|---|---|---|
-| `CAND-U-01` | `FP-website_contract-01` | `normal` | 11+11 数据源逐行校验名称/标签，所有引用图标文件存在 | `legacy_tests` |
-| `CAND-U-02` | `FP-website_contract-02` | `boundary` | 三个构建占位符与五个关键锚点存在；退役套话与首屏切换按钮不残留 | `legacy_tests` |
-| `CAND-U-03` | `FP-website_contract-03` | `normal` | 图例无行内绿色、`orbitGaugeSvg` 存在、分析/出口脚本无装饰 Emoji | `legacy_tests` |
-| `CAND-U-04` | `FP-website_contract-04` | `boundary` | 缓动变量存在、全站无 reduced-motion 降级、持久骨架与滑块锚点存在 | `legacy_tests` |
-| `CAND-U-05` | `FP-website_contract-05` | `normal` | 顶栏个人站点链接的 URL/属性/SVG/位置逐项校验 | `legacy_tests` |
-| `CAND-U-06` | `FP-website_contract-06` | `boundary` | 380pt 比例体系与 716px 牌堆、20 段量条、5px 点阵逐项校验，440 残留为失败 | `legacy_tests` |
-
-### 3.2 性能基准候选 (`b_`)
+## 3. 性能基准候选 (`b_`)
 
 | 候选编号 | 关联功能点 | 性能热点原因 | 计划负载规模 | 关注指标 |
 |---|---|---|---|---|
-| `CAND-B-01` | `FP-website_contract-02` | 每次门禁/构建前都要读取并校验 `index.html` 与 `data.js` 的契约标记 | `index.html` + `data.js` × 2,000 轮校验 | `ops/sec`, `us/op` |
+| `CAND-B-01` | `FP-website_contract-02` | 每次门禁与构建前都要读取并校验页面与名录 | `index.html` + `data.js` × 2,000 轮校验 | `ops/sec`, `us/op` |
 
 ## 4. 待确认与实现差异 (Gaps)
 
-| 差异编号 | 涉及功能点 | 差异类型 (`unimplemented`/`conflict`/`missing_data`) | 详细说明与处置方式 |
+| 差异编号 | 涉及功能点 | 差异类型 | 详细说明与处置方式 |
 |---|---|---|---|
-| `GAP-website_contract-01` | `FP-website_contract-02` | `missing_data` | 构建期占位符注入（`build-site.mjs --strict`）需要真实 Release 资产大小或本地缓存，Node 契约测试只校验源码保留占位符；注入结果由构建门禁与线上部署验证 |
-| `GAP-website_contract-02` | `FP-website_contract-06` | `missing_data` | 像素级视觉还原、字体渲染与移动端断点不在 Node 可执行范围；由 `website/tools/responsive-check.mjs` 与截图复核覆盖，本模块只锁定源码常数与类名 |
+| `GAP-website_contract-01` | `FP-website_contract-08` | `missing_data` | 真实 Release 是否含 dmg 只能在联网构建时确认，由 `site.yml` 的 `--strict` 构建负责 |
+| `GAP-website_contract-02` | `FP-website_contract-09` | `missing_data` | 手势用例使用合成事件，真实触控板的手感须人工确认 |
