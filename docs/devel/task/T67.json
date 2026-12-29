@@ -1,0 +1,209 @@
+{
+  "$schema": "adflow-task-card-v1",
+  "id": "T67",
+  "title": "官网整站重做：Mac 桌面八章原地更替、应用真实渲染素材与竹影壁纸",
+  "version": "0.21.0",
+  "created": "2026-12-28",
+  "milestone": "M34-官网整站重做",
+  "status": "in_progress",
+  "branch": "feat/T67-website-rebuild",
+  "depends_on": [],
+  "handoff": {},
+  "target": {
+    "module": "website（index.html、css、js、assets）；scripts/site-render；scripts/build-site、check-site-sync；tests/unit website 契约",
+    "design_doc": "docs/devel/design/13-官方网站.md",
+    "design_topic": "OfficialWebsite",
+    "design_version": {
+      "commit": "ea1a1a761587a7863b5c5be72a401216cb14dc52",
+      "date": "2026-12-28"
+    }
+  },
+  "implements": [
+    "design/13 R1 定位与边界",
+    "design/13 R2 章节与文案",
+    "design/13 R3 界面素材",
+    "design/13 R4 版式与视觉",
+    "design/13 R5 交互与动效",
+    "design/13 R6 构建与版本单一事实源",
+    "design/13 R7 部署"
+  ],
+  "related": [
+    {
+      "id": "C279",
+      "reason": "旧版 02 章数据源口径，由本卡的数据源一章取代"
+    },
+    {
+      "id": "C310",
+      "reason": "素材渲染复用其渲染基线代码，不改动基线本身"
+    }
+  ],
+  "goal": "按 2026-12-28 定稿的 demo 重做官网：整页一张 Mac 桌面，八章在同一舞台原地更替，界面使用应用真实渲染图，竹影壁纸与宋体标题，一次手势翻一章，结尾为页脚，只提供 macOS 下载；同时把素材渲染流程纳入仓库，并让构建、门禁与契约测试跟随新结构。",
+  "not_doing": [
+    "不推送、不合并、不部署：上线随下一个应用版本，另行授权",
+    "不改动应用源码与渲染基线",
+    "不修改现行线上官网、README 与 v0.20.0 Release 中的 Windows 内容，待维护者决定",
+    "不修复 Agent 卡片费用显示被截断的问题，属应用缺陷，另行登记",
+    "不更新 docs/official 知识库，由其独立流水线维护"
+  ],
+  "prototype": "local/website-rebuild/demo/index.html",
+  "decisions": [
+    {
+      "decision": "界面使用应用真实渲染图，取代手工重建的 DOM；随下一个应用版本上线",
+      "date": "2026-12-28"
+    },
+    {
+      "decision": "面板一律纵向级联，默认主题 Nothing；主题只在第 2 章出现一行",
+      "date": "2026-12-28"
+    },
+    {
+      "decision": "动效强制播放，不读取系统「减弱动态效果」",
+      "date": "2026-12-28"
+    },
+    {
+      "decision": "壁纸选定竹影，标题字体选定宋体",
+      "date": "2026-12-28"
+    },
+    {
+      "decision": "最后一章为页脚，不再重复首屏",
+      "date": "2026-12-28"
+    },
+    {
+      "decision": "文案全部重写，每条标题由旁边画面证明",
+      "date": "2026-12-28"
+    },
+    {
+      "decision": "Windows 尚未支持，官网不提供也不提及",
+      "date": "2026-12-28"
+    }
+  ],
+  "tasks": [
+    {
+      "id": "T67-1",
+      "title": "素材渲染流程入库",
+      "capability": "scripts/site-render 以固定种子样例渲染面板与设置窗口，切图、转 WebP、裁字体，并输出 manifest.json（版本、逐帧状态、峰值小时、缓存命中率）",
+      "rules": [
+        "design/13 R3",
+        "design/13 R4"
+      ],
+      "done": false
+    },
+    {
+      "id": "T67-2",
+      "title": "站点源码重写",
+      "capability": "website 按 ES 模块与分层样式重写八章、面板、壁纸、菜单、窗口、手势与页脚，移除旧版样式、脚本、规格摘录与工具",
+      "rules": [
+        "design/13 R1",
+        "design/13 R2",
+        "design/13 R4",
+        "design/13 R5"
+      ],
+      "done": false
+    },
+    {
+      "id": "T67-3",
+      "title": "构建与门禁更新",
+      "capability": "build-site 只保留 VERSION 占位符，--strict 校验 Release 含 dmg；check-site-sync 覆盖新源码；移除 Windows 产物依赖",
+      "rules": [
+        "design/13 R6",
+        "design/13 R7"
+      ],
+      "done": false
+    },
+    {
+      "id": "T67-4",
+      "title": "契约测试与文档",
+      "capability": "重写官网契约测试，新增手势单元测试，同步测试用例文档、站点截图与 CHANGELOG",
+      "rules": [
+        "design/13 R2",
+        "design/13 R5"
+      ],
+      "done": false
+    }
+  ],
+  "acceptance": {
+    "result": null,
+    "run_id": "",
+    "user_quote": "",
+    "signoff": "",
+    "signoff_run_id": "",
+    "checks": [
+      {
+        "rule": "design/13 R1",
+        "item": "只提供 macOS，且为零依赖静态单页",
+        "true_if": "站点源码与构建产物不含 Windows 下载或文案，无第三方脚本与外部请求",
+        "false_if": "出现 Windows 入口、外链脚本或字体",
+        "evidence": "",
+        "result": null
+      },
+      {
+        "rule": "design/13 R2",
+        "item": "八章文案与样例数据一致",
+        "true_if": "八章标题与设计一致；下午三点、96.8% 与素材清单相符；11 类工具与 14 家订阅图标齐全",
+        "false_if": "标题与画面数字不符，或名录缺项",
+        "evidence": "",
+        "result": null
+      },
+      {
+        "rule": "design/13 R3",
+        "item": "素材可由仓库脚本重现",
+        "true_if": "render.mjs 从干净目录跑通，产物与已提交素材一致，总量不超过 6 MB",
+        "false_if": "依赖 local 下的手工文件，或体积超限",
+        "evidence": "",
+        "result": null
+      },
+      {
+        "rule": "design/13 R4",
+        "item": "各窗口尺寸版式完整",
+        "true_if": "1280×680、1440×820、1728×857、1920×1000 下八章无裁切、无横向溢出，左右边距一致",
+        "false_if": "任一尺寸出现遮挡、裁切或溢出",
+        "evidence": "",
+        "result": null
+      },
+      {
+        "rule": "design/13 R5",
+        "item": "一次手势翻一章，动效强制播放",
+        "true_if": "轻扫、猛甩、惯性中再甩、反向、滚轮快拨与逐格均按预期翻章；模拟减弱动态效果时动效仍播放；面板第 1–5 章不收起",
+        "false_if": "一次手势翻过多章、停在半屏，或动效被静音",
+        "evidence": "",
+        "result": null
+      },
+      {
+        "rule": "design/13 R6",
+        "item": "构建与同步门禁",
+        "true_if": "build-site 与 check-site-sync 退出码 0，产物无占位符残留；Release 缺 dmg 时 --strict 失败",
+        "false_if": "残留占位符，或缺 dmg 仍构建成功",
+        "evidence": "",
+        "result": null
+      },
+      {
+        "rule": "design/13 R7",
+        "item": "上线时机受控",
+        "true_if": "分支未推送到远端，site.yml 触发条件与设计一致",
+        "false_if": "未经授权触发部署",
+        "evidence": "",
+        "result": null
+      },
+      {
+        "item": "全量测试",
+        "true_if": "zsh scripts/verify-local.sh 全部通过，退出码为 0",
+        "false_if": "存在任何测试失败或报错",
+        "evidence": "",
+        "result": null
+      }
+    ]
+  },
+  "sync": {
+    "commit": "",
+    "tag": ""
+  },
+  "seal": {
+    "contract": 1
+  },
+  "gate": {
+    "tool": "adflow-verify",
+    "version": "1.11.0",
+    "ran_at": "",
+    "exit_code": null
+  },
+  "owner": "claude"
+}
