@@ -1,105 +1,75 @@
-/* ============================================================
-   BRUCE — official site
-   base.css : design tokens, typography hierarchy, primitives
-   Editorial serif for headlines & leads; crisp system sans for
-   technical annotations, spec ledgers, and native UI chrome.
-   ============================================================ */
+/* 变量、字体与全页通用元素。 */
 
-:root {
-  /* ---- paper & ink ------------------------------------------------ */
-  --paper:        #f2efe8;
-  --paper-raise:  #f9f7f2;
-  --paper-deep:   #e6e1d6;
-  --paper-warm:   #ebe6db;
-
-  --ink:          #16150f;
-  --ink-90:       rgba(22, 21, 15, 0.90);
-  --ink-72:       rgba(22, 21, 15, 0.72);
-  --ink-70:       rgba(22, 21, 15, 0.70);
-  --ink-54:       rgba(22, 21, 15, 0.54);
-  --ink-52:       rgba(22, 21, 15, 0.52);
-  --ink-38:       rgba(22, 21, 15, 0.38);
-  --ink-24:       rgba(22, 21, 15, 0.24);
-
-  --rule:         rgba(22, 21, 15, 0.13);
-  --rule-strong:  rgba(22, 21, 15, 0.30);
-
-  /* ---- botanical forest accent ------------------------------------ */
-  --green:        #3f6a45;
-  --green-deep:   #26442d;
-  --green-wash:   rgba(63, 106, 69, 0.09);
-
-  /* ---- night plate (section 04 egress) ---------------------------- */
-  --night:        #141410;
-  --night-raise:  #1c1c17;
-  --night-ink:    #efece3;
-  --night-ink-70: rgba(239, 236, 227, 0.74);
-  --night-ink-45: rgba(239, 236, 227, 0.46);
-  --night-rule:   rgba(239, 236, 227, 0.14);
-  --night-green:  #8ec094;
-
-  /* ---- typography ------------------------------------------------- */
-  --serif: "Iowan Old Style", "Palatino", "Times New Roman", "Songti SC", "STSong",
-    "Noto Serif CJK SC", "Noto Serif SC", serif;
-  --sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC",
-    "Hiragino Sans GB", "Microsoft YaHei", "Segoe UI", sans-serif;
-  --mono: "SF Mono", ui-monospace, Menlo, Consolas, monospace;
-
-  --t-display: clamp(2.35rem, 5.1vw, 4.95rem);
-  --t-h2:      clamp(1.7rem, 3.55vw, 3.05rem);
-  --t-h3:      clamp(1.2rem, 1.85vw, 1.56rem);
-  --t-lede:    clamp(0.98rem, 1.12vw, 1.08rem);
-  --t-body:    clamp(0.92rem, 0.98vw, 0.99rem);
-  --t-small:   clamp(0.81rem, 0.86vw, 0.875rem);
-  --t-micro:   0.75rem;
-
-  /* ---- layout spacing --------------------------------------------- */
-  --gutter:   clamp(20px, 5vw, 88px);
-  --gap:      clamp(16px, 2vw, 28px);
-  --section:  clamp(76px, 10.5vh, 144px);
-  --hairline: 1px;
-  --max-w:    1360px;
-
-  /* ---- motion ----------------------------------------------------- */
-  --ease:       cubic-bezier(0.22, 0.61, 0.36, 1);
-  --ease-out:   cubic-bezier(0.16, 1, 0.3, 1);
-  --ease-silk:  cubic-bezier(0.16, 1, 0.3, 1);
-  --ease-morph: cubic-bezier(0.32, 0.72, 0, 1);
+@font-face {
+  font-family: "Bruce Song";
+  src: url("../assets/fonts/song.woff2") format("woff2");
+  font-weight: 400 900;
 }
 
-/* ---------------------------------------------------------------- reset */
+:root {
+  --paper: #f2efe8;
+  --paper-raise: #f9f7f2;
+  --ink: #16150f;
+  --ink-soft: rgba(22, 21, 15, 0.74);
+  --green: #3f6a45;
+  --green-deep: #26442d;
+  --night: #141410;
+  --night-ink: #efece3;
+  --night-ink-soft: rgba(239, 236, 227, 0.74);
+  --night-green: #8ec094;
+
+  --serif: "Bruce Song", "Songti SC", "Noto Serif CJK SC", serif;
+  --sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", sans-serif;
+  --mono: "SF Mono", ui-monospace, Menlo, monospace;
+  --rise: cubic-bezier(0.2, 0.8, 0.2, 1);
+
+  --bar: 30px;
+  /* 全页左右边距：由 panel.js 按面板右缘实测写入 */
+  --m: 176px;
+  /* 标题与面板之间至少留 40px，面板宽 380px */
+  --beside-panel: calc(100vw - 2 * var(--m) - 420px);
+  --h1: min(clamp(76px, calc(var(--beside-panel) / 5.9), 156px), calc((100vh - 370px) / 3.5));
+  --h2: clamp(46px, calc(var(--beside-panel) / 9.4), 112px);
+}
+
 *,
 *::before,
 *::after {
   box-sizing: border-box;
 }
 
-html {
-  overflow-x: clip;
-  -webkit-text-size-adjust: 100%;
-  scroll-behavior: smooth;
-}
-
 body {
   margin: 0;
+  min-width: 1180px;
   background: var(--paper);
   color: var(--ink);
-  font-family: var(--sans);
-  font-size: var(--t-body);
-  line-height: 1.76;
-  letter-spacing: 0.006em;
-  font-kerning: normal;
+  font: 400 17px/1.75 var(--sans);
   -webkit-font-smoothing: antialiased;
-  -moz-osx-font-smoothing: grayscale;
-  text-rendering: optimizeLegibility;
-  overflow-x: hidden;
+  transition: color 700ms;
+}
+
+/* 夜间：出口校验一章的整页，以及深绿底的页脚 */
+.is-dark {
+  color: var(--night-ink);
+}
+
+body.is-dark {
+  background: var(--night);
+}
+
+/* 滚动条常显时，轨道也随整页入夜 */
+:root:has(body.is-dark) {
+  color-scheme: dark;
 }
 
 img,
 svg,
 canvas {
   display: block;
-  max-width: 100%;
+}
+
+svg[hidden] {
+  display: none;
 }
 
 a {
@@ -108,12 +78,56 @@ a {
 }
 
 button {
-  font: inherit;
-  color: inherit;
-  background: none;
-  border: 0;
   padding: 0;
-  cursor: pointer;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: inherit;
+}
+
+h1,
+h2,
+p,
+ul {
+  margin: 0;
+  padding: 0;
+}
+
+ul {
+  list-style: none;
+}
+
+h1,
+h2 {
+  font-family: var(--serif);
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+h1 {
+  font-size: var(--h1);
+  line-height: 1.16;
+}
+
+h2 {
+  font-size: var(--h2);
+  line-height: 1.24;
+}
+
+h1 b,
+h2 b {
+  font-weight: 900;
+}
+
+:focus-visible {
+  outline: 2px solid var(--green);
+  outline-offset: 3px;
+  border-radius: 6px;
+}
+
+.is-dark :focus-visible {
+  outline-color: var(--night-green);
 }
 
 ::selection {
@@ -121,193 +135,40 @@ button {
   color: var(--paper-raise);
 }
 
-:focus-visible {
-  outline: 1.5px solid var(--green-deep);
-  outline-offset: 3px;
-}
-
-/* ---------------------------------------------------------------- shell */
-.shell {
-  width: 100%;
-  max-width: calc(var(--max-w) + var(--gutter) * 2);
-  margin-inline: auto;
-  padding-inline: var(--gutter);
-}
-
-/* ---------------------------------------------------------------- type */
-.display,
-.h2,
-.h3 {
-  font-family: var(--serif);
-  font-weight: 400;
-  margin: 0;
-  color: var(--ink);
-}
-
-.display {
-  font-size: var(--t-display);
-  line-height: 1.12;
-  letter-spacing: 0.008em;
-  text-wrap: balance;
-}
-
-.h2 {
-  font-size: var(--t-h2);
-  line-height: 1.2;
-  letter-spacing: 0.006em;
-  text-wrap: balance;
-}
-
-.h3 {
-  font-size: var(--t-h3);
-  line-height: 1.38;
-  letter-spacing: 0.004em;
-  text-wrap: pretty;
-}
-
-.hl {
-  font-weight: 700;
-  letter-spacing: 0.002em;
-}
-
-em {
-  font-style: italic;
-}
-
-.body-copy {
-  margin: 0;
-  max-width: 34em;
-  font-size: var(--t-body);
-  line-height: 1.8;
-  color: var(--ink-72);
-  text-wrap: pretty;
-}
-
-.body-copy + .body-copy {
-  margin-top: 0.85em;
-}
-
-.num {
-  font-variant-numeric: lining-nums tabular-nums;
-  font-feature-settings: "tnum" 1, "lnum" 1;
-}
-
-/* ---------------------------------------------------------------- links & buttons */
-.link {
-  position: relative;
+.download {
   display: inline-flex;
   align-items: center;
-  gap: 0.35em;
-  font-size: var(--t-small);
-  font-weight: 500;
-  color: var(--ink-90);
-  padding-bottom: 1px;
-  border-bottom: 1px solid var(--rule-strong);
-  transition: color 200ms var(--ease), border-color 200ms var(--ease);
-}
-
-.link:hover {
-  color: var(--green-deep);
-  border-bottom-color: var(--green);
-}
-
-.cta {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.65em;
-  font-family: var(--sans);
-  font-size: 0.94rem;
-  font-weight: 500;
-  letter-spacing: 0.005em;
-  padding: 0.68em 1.15em;
-  border-radius: 6px;
-  border: 1px solid var(--ink);
-  color: var(--ink);
-  background: var(--paper-raise);
-  transition: background-color 220ms var(--ease), border-color 220ms var(--ease),
-    color 220ms var(--ease), transform 180ms var(--ease);
-}
-
-.cta--primary {
+  gap: 10px;
+  height: 50px;
+  padding: 0 24px;
+  border-radius: 8px;
   background: var(--ink);
-  border-color: var(--ink);
   color: var(--paper-raise);
-  box-shadow: 0 8px 20px -10px rgba(22, 21, 15, 0.45),
-    inset 0 1px 0 rgba(255, 255, 255, 0.14);
-}
-
-.cta--primary:hover {
-  background: var(--green-deep);
-  border-color: var(--green-deep);
-  color: #ffffff;
-}
-
-.cta__size {
-  font-family: var(--mono);
-  font-size: 0.76rem;
-  padding: 0.14em 0.48em;
-  border-radius: 4px;
-  background: rgba(255, 255, 255, 0.14);
-  color: rgba(249, 247, 242, 0.88);
-}
-
-.cta__arrow {
-  display: inline-block;
-  transition: transform 280ms var(--ease-out);
-}
-
-.cta--primary:hover .cta__arrow {
-  transform: translateX(3px);
-}
-
-/* ---------------------------------------------------------------- reveal */
-[data-reveal] {
-  opacity: 0;
-  transform: translateY(14px);
-  transition: opacity 720ms var(--ease-out), transform 840ms var(--ease-out);
-  transition-delay: var(--reveal-delay, 0ms);
-}
-
-[data-reveal].is-in {
-  opacity: 1;
-  transform: none;
-}
-
-/* 维护者要求官网全站强制开启动效展示，不随系统「减弱动态效果」静音 */
-
-/* ---------------------------------------------------------------- a11y */
-.visually-hidden {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  margin: -1px;
-  padding: 0;
-  overflow: hidden;
-  clip: rect(0 0 0 0);
+  font-size: 16px;
+  font-weight: 500;
   white-space: nowrap;
-  border: 0;
+  transition: background-color 200ms, transform 200ms;
 }
 
-.skip-link {
-  position: fixed;
-  top: 10px;
-  left: 12px;
-  z-index: 200;
-  padding: 7px 14px;
-  border-radius: 5px;
-  background: var(--ink);
-  color: var(--paper-raise);
-  font-size: var(--t-small);
-  font-weight: 500;
-  opacity: 0;
-  pointer-events: none;
-  transform: translateY(-140%);
-  transition: opacity 160ms var(--ease), transform 160ms var(--ease);
+.download svg {
+  width: 18px;
+  height: 18px;
+  fill: currentColor;
 }
 
-.skip-link:focus,
-.skip-link:focus-visible {
-  opacity: 1;
-  pointer-events: auto;
-  transform: none;
+.download:hover {
+  background: var(--green-deep);
+}
+
+.download:active {
+  transform: scale(0.97);
+}
+
+.is-dark .download {
+  background: var(--night-ink);
+  color: var(--night);
+}
+
+.is-dark .download:hover {
+  background: var(--night-green);
 }

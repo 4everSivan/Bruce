@@ -1,0 +1,318 @@
+/* 桌面：壁纸、菜单栏、下拉菜单、面板与设置窗口。 */
+
+/* ---------- 壁纸 ---------- */
+.wallpaper {
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  width: 100%;
+  height: 100%;
+  background: var(--paper);
+}
+
+/* ---------- 菜单栏 ---------- */
+.bar {
+  position: fixed;
+  inset: 0 0 auto;
+  z-index: 50;
+  display: flex;
+  align-items: center;
+  min-width: 1180px;
+  height: var(--bar);
+  padding: 0 8px;
+  font: 400 13px/1 var(--sans);
+  cursor: default;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+/* 菜单栏本身透明，只在底下加一层向下淡出的模糊，与系统一致 */
+.bar::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 -16px;
+  z-index: -1;
+  pointer-events: none;
+  -webkit-backdrop-filter: blur(16px);
+  backdrop-filter: blur(16px);
+  -webkit-mask: linear-gradient(#000 50%, transparent);
+  mask: linear-gradient(#000 50%, transparent);
+}
+
+.bar__menus {
+  display: flex;
+  margin-right: auto;
+}
+
+.bar button,
+.sys {
+  display: flex;
+  align-items: center;
+  height: 24px;
+  border-radius: 12px;
+  cursor: default;
+  white-space: nowrap;
+}
+
+.bar [aria-expanded="true"] {
+  background: rgba(22, 21, 15, 0.12);
+}
+
+.is-dark .bar [aria-expanded="true"] {
+  background: rgba(255, 255, 255, 0.2);
+}
+
+.title {
+  padding: 0 11px;
+}
+
+.title--app {
+  font-weight: 700;
+}
+
+.title--logo {
+  padding: 0 10px 0 11px;
+}
+
+.title--logo img {
+  width: 17px;
+  height: 17px;
+}
+
+.sys {
+  padding: 0 9px;
+  font-variant-numeric: tabular-nums;
+}
+
+.sys svg {
+  height: 14px;
+  fill: currentColor;
+}
+
+.sys--line svg {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.7;
+  stroke-linecap: round;
+}
+
+.sys--clock {
+  padding: 0 8px 0 7px;
+  white-space: pre;
+}
+
+.ime {
+  display: grid;
+  place-items: center;
+  width: 16px;
+  height: 16px;
+  border-radius: 4px;
+  background: var(--ink);
+  color: var(--paper-raise);
+  font: 600 10.5px/1 var(--sans);
+}
+
+.is-dark .ime {
+  background: var(--night-ink);
+  color: var(--night);
+}
+
+.bar .status {
+  font: 600 12.5px/1 var(--mono);
+}
+
+.status svg {
+  flex: none;
+  width: 26px;
+  height: 22px;
+  margin-right: -1px;
+  overflow: visible;
+}
+
+.status em {
+  font-style: normal;
+  opacity: 0.38;
+}
+
+/* ---------- 下拉菜单 ---------- */
+.menu {
+  position: fixed;
+  top: calc(var(--bar) + 1px);
+  z-index: 60;
+  min-width: 200px;
+  padding: 5px;
+  border-radius: 13px;
+  background: rgba(250, 249, 245, 0.74);
+  box-shadow:
+    0 0 0 0.5px rgba(22, 21, 15, 0.2),
+    inset 0 0 0 0.5px rgba(255, 255, 255, 0.65),
+    0 12px 36px rgba(22, 21, 15, 0.22);
+  color: var(--ink);
+  font: 400 13px/1 var(--sans);
+  -webkit-backdrop-filter: blur(34px) saturate(1.9);
+  backdrop-filter: blur(34px) saturate(1.9);
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.menu a,
+.menu button {
+  position: relative;
+  display: flex;
+  align-items: center;
+  width: 100%;
+  height: 24px;
+  padding: 0 11px 0 26px;
+  border-radius: 8px;
+  cursor: default;
+  white-space: nowrap;
+}
+
+.menu [aria-checked="true"]::before {
+  content: "✓";
+  position: absolute;
+  left: 10px;
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.menu .is-hot {
+  outline: 0;
+  background: var(--green);
+  color: #fff;
+}
+
+.menu hr {
+  height: 1px;
+  margin: 5px 11px;
+  border: 0;
+  background: rgba(22, 21, 15, 0.12);
+}
+
+.is-dark .menu {
+  background: rgba(44, 46, 40, 0.74);
+  box-shadow:
+    0 0 0 0.5px #000,
+    inset 0 0 0 0.5px rgba(255, 255, 255, 0.2),
+    0 12px 36px rgba(0, 0, 0, 0.5);
+  color: var(--night-ink);
+}
+
+.is-dark .menu hr {
+  background: rgba(255, 255, 255, 0.14);
+}
+
+/* ---------- 面板：居中挂在状态项下方，高度恒定 ---------- */
+.panel {
+  position: fixed;
+  top: calc(var(--bar) + 6px);
+  z-index: 40;
+  width: 380px;
+  overflow: hidden;
+  visibility: hidden;
+  border-radius: 16px;
+  box-shadow:
+    0 0 0 0.5px rgba(22, 21, 15, 0.2),
+    0 30px 80px -16px rgba(22, 21, 15, 0.42),
+    0 8px 22px -8px rgba(22, 21, 15, 0.22);
+}
+
+.panel[data-theme="nothing"] {
+  border-radius: 12px;
+}
+
+.is-dark .panel {
+  box-shadow:
+    0 0 0 0.5px rgba(255, 255, 255, 0.2),
+    0 30px 80px -10px #000;
+}
+
+.panel canvas {
+  width: 380px;
+}
+
+/* 透明按钮盖在画面里的底栏图标上 */
+.panel button {
+  position: absolute;
+  bottom: 6px;
+  width: 34px;
+  height: 32px;
+}
+
+.panel [data-do="refresh"] {
+  left: 9px;
+}
+
+.panel [data-do="mode"] {
+  left: 48px;
+}
+
+.panel [data-do="settings"] {
+  right: 48px;
+}
+
+.panel [data-do="close"] {
+  right: 9px;
+}
+
+/* ---------- 设置窗口 ---------- */
+.window {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: var(--w);
+  overflow: hidden;
+  visibility: hidden;
+  border-radius: 1.35% / 1.9%;
+  background: #fafafa;
+  box-shadow:
+    0 0 0 0.5px rgba(22, 21, 15, 0.24),
+    0 18px 44px -14px rgba(22, 21, 15, 0.3);
+  transition: box-shadow 260ms;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.window.is-front {
+  box-shadow:
+    0 0 0 0.5px rgba(22, 21, 15, 0.28),
+    0 44px 96px -26px rgba(22, 21, 15, 0.56),
+    0 12px 30px -10px rgba(22, 21, 15, 0.24);
+}
+
+.window img {
+  width: 100%;
+  height: auto;
+  pointer-events: none;
+}
+
+/* 灰色圆点盖住画面里的红绿灯，置前时淡出；关闭按钮与第一个圆点重合 */
+.window i,
+.window button {
+  position: absolute;
+  top: 1.23%;
+  left: 0.85%;
+  width: 1.5%;
+  aspect-ratio: 1;
+  border-radius: 50%;
+}
+
+.window i {
+  background: #d5d5d3;
+  box-shadow: 0 0 0 1.5px #fff;
+  pointer-events: none;
+  transition: opacity 180ms;
+}
+
+.window i:nth-of-type(2) {
+  left: 3.15%;
+}
+
+.window i:nth-of-type(3) {
+  left: 5.45%;
+}
+
+.window.is-front i {
+  opacity: 0;
+}

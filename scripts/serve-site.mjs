@@ -22,6 +22,8 @@ const MIME = {
   ".svg": "image/svg+xml",
   ".png": "image/png",
   ".jpg": "image/jpeg",
+  ".webp": "image/webp",
+  ".txt": "text/plain; charset=utf-8",
   ".woff2": "font/woff2",
   ".ico": "image/x-icon",
 };

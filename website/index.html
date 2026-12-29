@@ -1,544 +1,96 @@
 <!DOCTYPE html>
 <html lang="zh-Hans">
 <head>
-<meta charset="utf-8" />
-<meta name="viewport" content="width=device-width, initial-scale=1" />
-<title>Bruce — 常驻菜单栏的本机 AI 用量与订阅账本</title>
-<meta name="description" content="Bruce 常驻 macOS 菜单栏与 Windows 托盘，本机只读扫描十一类 AI Agent 会话，拆分核算输入与缓存成本，实时跟进十一家云端订阅窗口额度。无账号、无服务端。" />
-<meta name="theme-color" content="#f1efe9" />
-<link rel="icon" href="assets/bruce-icon.png" />
-<link rel="stylesheet" href="css/base.css" />
-<link rel="stylesheet" href="css/site.css" />
-<link rel="stylesheet" href="css/panel.css" />
+<meta charset="utf-8">
+<meta name="viewport" content="width=1280">
+<title>Bruce：菜单栏里的 token 账本</title>
+<meta name="description" content="Bruce 常驻 macOS 菜单栏，读取 Claude Code、Codex 等 11 种工具的本机会话，算出每个模型用了多少 token、值多少钱，并联网查询 14 家订阅的剩余额度。没有服务器，数据留在本机。">
+<meta name="theme-color" content="#f2efe8">
+<link rel="icon" href="assets/bruce-icon.png">
+<link rel="preload" href="assets/fonts/song.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="css/base.css">
+<link rel="stylesheet" href="css/desktop.css">
+<link rel="stylesheet" href="css/chapters.css">
+<noscript><link rel="stylesheet" href="css/plain.css"></noscript>
+<script type="module" src="js/main.js"></script>
 </head>
 <body>
-<a class="skip-link" href="#panel">跳至正文</a>
+<svg hidden><symbol id="apple" viewBox="0 0 24 24"><path d="M12.152 6.896c-.948 0-2.415-1.078-3.96-1.04-2.04.027-3.91 1.183-4.961 3.014-2.117 3.675-.546 9.103 1.519 12.09 1.013 1.454 2.208 3.09 3.792 3.039 1.52-.065 2.09-.987 3.935-.987 1.831 0 2.35.987 3.96.948 1.637-.026 2.676-1.48 3.676-2.948 1.156-1.688 1.636-3.325 1.662-3.415-.039-.013-3.182-1.221-3.22-4.857-.026-3.04 2.48-4.494 2.597-4.559-1.429-2.09-3.623-2.324-4.39-2.376-2-.156-3.675 1.09-4.61 1.09zM15.53 3.83c.843-1.012 1.4-2.427 1.245-3.83-1.207.052-2.662.805-3.532 1.818-.78.896-1.454 2.338-1.273 3.714 1.338.104 2.715-.688 3.559-1.701"/></symbol></svg>
+<canvas class="wallpaper" id="wallpaper" aria-hidden="true"></canvas>
 
-<!-- ============================================================
-     顶栏
-     ============================================================ -->
-<header class="masthead" id="masthead">
-  <a class="masthead__mark" href="#top" aria-label="Bruce，回到顶部">
-    <img class="mark__icon" src="assets/bruce-icon.png" width="24" height="24" alt="" />
-    <span class="mark__word">Bruce</span>
-  </a>
-  <nav class="masthead__nav" aria-label="页面章节">
-    <a href="#panel"><span class="n">01</span>看板</a>
-    <a href="#sources"><span class="n">02</span>数据源</a>
-    <a href="#record"><span class="n">03</span>账目</a>
-    <a href="#egress"><span class="n">04</span>出口保护</a>
-    <a href="#analysis"><span class="n">05</span>用量分析</a>
-  </nav>
-  <div class="masthead__meta">
-    <span class="ver">v{{VERSION}}</span>
-    <a class="link" href="https://github.com/4everSivan/Bruce" target="_blank" rel="noopener">GitHub&nbsp;↗</a>
-    <a class="masthead__icon-link" href="https://4eversivan.github.io/" target="_blank" rel="noopener" aria-label="访问 sivan 的 GitHub Pages（新窗口）" title="GitHub Pages">
-      <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 .297c-6.63 0-12 5.373-12 12 0 5.303 3.438 9.8 8.205 11.385.6.113.82-.258.82-.577 0-.285-.01-1.04-.015-2.04-3.338.724-4.042-1.61-4.042-1.61C4.422 18.07 3.633 17.7 3.633 17.7c-1.087-.744.084-.729.084-.729 1.205.084 1.838 1.236 1.838 1.236 1.07 1.835 2.809 1.305 3.495.998.108-.776.417-1.305.76-1.605-2.665-.3-5.466-1.332-5.466-5.93 0-1.31.465-2.38 1.235-3.22-.135-.303-.54-1.523.105-3.176 0 0 1.005-.322 3.3 1.23.96-.267 1.98-.399 3-.405 1.02.006 2.04.138 3 .405 2.28-1.552 3.285-1.23 3.285-1.23.645 1.653.24 2.873.12 3.176.765.84 1.23 1.91 1.23 3.22 0 4.61-2.805 5.625-5.475 5.92.42.36.81 1.096.81 2.22 0 1.606-.015 2.896-.015 3.286 0 .315.21.69.825.57C20.565 22.092 24 17.592 24 12.297c0-6.627-5.373-12-12-12"/></svg>
-    </a>
-  </div>
+<header class="bar">
+  <nav class="bar__menus" id="menus" aria-label="主菜单"></nav>
+  <button class="status" id="status" aria-expanded="false" aria-controls="panel" aria-label="打开或收起 Bruce 面板">
+    <svg viewBox="0 0 26 22" fill="none"><circle cx="13" cy="11" r="6.4" stroke="currentColor" stroke-opacity=".2" stroke-width="1.4"/><circle id="arc" cx="13" cy="11" r="6.4" stroke-width="1.4" stroke-linecap="round" pathLength="100" transform="rotate(-90 13 11)"/><g id="satellite"><circle r="1.8"/><circle r=".75" fill="#f5f5f5"/></g></svg>
+    <span id="metric"></span>
+  </button>
+  <span class="sys" aria-hidden="true"><b class="ime">拼</b></span>
+  <span class="sys" aria-hidden="true"><svg viewBox="0 0 27 14"><path fill-rule="evenodd" d="M4 1h16a3.6 3.6 0 0 1 3.6 3.6v4.8A3.6 3.6 0 0 1 20 13H4A3.6 3.6 0 0 1 .4 9.4V4.6A3.6 3.6 0 0 1 4 1Zm0 1a2.6 2.6 0 0 0-2.6 2.6v4.8A2.6 2.6 0 0 0 4 12h16a2.6 2.6 0 0 0 2.6-2.6V4.6A2.6 2.6 0 0 0 20 2Z" opacity=".45"/><path d="M24.6 5v4c.9-.3 1.5-1.1 1.5-2s-.6-1.7-1.5-2Z" opacity=".5"/><rect x="2.4" y="3" width="15.2" height="8" rx="1.7"/></svg></span>
+  <span class="sys sys--line" aria-hidden="true"><svg viewBox="0 0 19 14"><path d="M1.3 5.2a11.6 11.6 0 0 1 16.4 0M4.1 8a7.6 7.6 0 0 1 10.8 0M6.9 10.8a3.7 3.7 0 0 1 5.2 0"/><circle cx="9.5" cy="12.4" r=".7"/></svg></span>
+  <span class="sys sys--line" aria-hidden="true"><svg viewBox="0 0 15 14"><circle cx="6.2" cy="5.9" r="4.7"/><path d="m9.7 9.5 3.6 3.7"/></svg></span>
+  <span class="sys" aria-hidden="true"><svg viewBox="0 0 17 14"><path fill-rule="evenodd" d="M3.5.8h10a2.8 2.8 0 0 1 0 5.6h-10a2.8 2.8 0 0 1 0-5.6Zm0 1.1a1.7 1.7 0 0 0 0 3.4h10a1.7 1.7 0 0 0 0-3.4Z"/><circle cx="3.9" cy="3.6" r="2.1"/><path fill-rule="evenodd" d="M3.5 7.6h10a2.8 2.8 0 0 1 0 5.6h-10a2.8 2.8 0 0 1 0-5.6Zm9.8.8a2 2 0 1 0 0 4 2 2 0 0 0 0-4Z"/></svg></span>
+  <span class="sys sys--clock" id="clock" aria-hidden="true"></span>
 </header>
 
-<main id="top">
+<aside class="panel" id="panel" data-theme="nothing" aria-label="Bruce 面板">
+  <canvas id="canvas"></canvas>
+  <button data-do="refresh" aria-label="刷新，重放这一天"></button>
+  <button data-do="mode" aria-label="切换深浅色"></button>
+  <button data-do="settings" aria-label="打开设置窗口"></button>
+  <button data-do="close" aria-label="收起面板"></button>
+</aside>
 
-  <!-- ============================================================
-       首屏
-       ============================================================ -->
-  <section class="hero shell" aria-labelledby="hero-title">
-    <div class="hero__grid">
-      <div class="hero__left">
-        <div class="hero__eyebrow">
-          <div class="menubar-specimen" id="hero-menubar" role="img" aria-label="macOS 菜单栏 22pt 状态项：剩余配额 62%，今日 586.6M token，折算 $46.41"></div>
-          <span class="hero__badge-note">macOS 14+ · 本地只读</span>
-        </div>
-
-        <h1 class="hero__title" id="hero-title">
-          <span>每一枚 token</span>
-          <span>每一个模型</span>
-          <span><b class="hl">都记在账上</b></span>
-        </h1>
-
-        <p class="hero__lede">常驻 Mac 菜单栏与 Windows 托盘的本地 AI 账本。只读扫描本机十一类编码 Agent 会话，按模型价卡拆算输入与缓存开销，顺带盯住十一家云端订阅的窗口余量。不设账号，数据留在硬盘上。</p>
-
-        <div class="hero__action">
-          <div class="hero__dl">
-            <a class="cta cta--primary" href="https://github.com/4everSivan/Bruce/releases/download/v{{VERSION}}/Bruce-{{VERSION}}.dmg" aria-label="下载 macOS 版 Bruce-{{VERSION}}.dmg（{{DMG_SIZE}}）" rel="noopener">
-              <svg class="cta__icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12.152 6.896c-.948 0-2.415-1.078-3.96-1.04-2.04.027-3.91 1.183-4.961 3.014-2.117 3.675-.546 9.103 1.519 12.09 1.013 1.454 2.208 3.09 3.792 3.039 1.52-.065 2.09-.987 3.935-.987 1.831 0 2.35.987 3.96.948 1.637-.026 2.676-1.48 3.676-2.948 1.156-1.688 1.636-3.325 1.662-3.415-.039-.013-3.182-1.221-3.22-4.857-.026-3.04 2.48-4.494 2.597-4.559-1.429-2.09-3.623-2.324-4.39-2.376-2-.156-3.675 1.09-4.61 1.09zM15.53 3.83c.843-1.012 1.4-2.427 1.245-3.83-1.207.052-2.662.805-3.532 1.818-.78.896-1.454 2.338-1.273 3.714 1.338.104 2.715-.688 3.559-1.701"/></svg>
-              <span>下载 macOS 版</span>
-              <span class="cta__size num">{{DMG_SIZE}}</span>
-              <span class="cta__arrow" aria-hidden="true">→</span>
-            </a>
-            <span class="cta-stack">
-              <a class="cta" href="https://github.com/4everSivan/Bruce/releases/download/v{{VERSION}}/Bruce_{{VERSION}}_x64-setup.exe" aria-label="下载 Windows x64 版 Bruce_{{VERSION}}_x64-setup.exe（{{EXE_SIZE}}）" rel="noopener">
-                <svg class="cta__icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M0 3.449 9.75 2.1v9.451H0m10.949-9.602L24 0v11.4H10.949M0 12.6h9.75v9.451L0 20.699M10.949 12.6H24V24l-12.9-1.801"/></svg>
-                <span>Windows 版</span>
-                <span class="cta__size num">{{EXE_SIZE}}</span>
-                <span class="cta__arrow" aria-hidden="true">→</span>
-              </a>
-            </span>
-          </div>
-          <p class="aside">MIT 开源 · Universal 2（Apple Silicon &amp; Intel）· 未签名预览版首次启动需在「系统设置 › 隐私与安全性」放行。</p>
-        </div>
-
-        <dl class="hero__spec">
-          <div><dt>当前版本</dt><dd>v{{VERSION}}</dd></div>
-          <div><dt>系统要求</dt><dd>macOS 14+</dd></div>
-          <div><dt>二进制</dt><dd>Universal 2 · x64</dd></div>
-          <div><dt>自有服务端</dt><dd>无（100% 本机）</dd></div>
-        </dl>
+<main class="story">
+  <div class="stage">
+    <section class="say">
+      <h1><span class="ln"><span>大模型按</span></span><span class="ln"><span>token 收费</span></span><span class="ln"><span><b>你得有本账</b></span></span></h1>
+      <p data-rise>Bruce 读取 Claude Code、Codex 等工具的本机会话，<br>算出每个模型用了多少 token、值多少钱。</p>
+      <a class="download" data-rise href="https://github.com/4everSivan/Bruce/releases/download/v{{VERSION}}/Bruce-{{VERSION}}.dmg"><svg aria-hidden="true"><use href="#apple"/></svg>下载 macOS 版</a>
+    </section>
+    <section class="say">
+      <h2><span class="ln"><span>菜单栏里</span></span><span class="ln"><span><b>养了只记账的狗</b></span></span></h2>
+      <div class="themes" id="themes" data-rise role="group" aria-label="界面主题"></div>
+    </section>
+    <section class="say">
+      <h2><span class="ln"><span>别等报错</span></span><span class="ln"><span><b>才知道额度用完</b></span></span></h2>
+    </section>
+    <section class="say">
+      <h2><span class="ln"><span>出口换了国家</span></span><span class="ln"><span><b>Bruce 先停手</b></span></span></h2>
+      <p data-rise>可以给每家订阅指定出口国家，查额度之前先核对。<br>不符就中止这次请求，面板保留上次的结果。</p>
+    </section>
+    <section class="say">
+      <h2><span class="ln"><span>原来下午三点</span></span><span class="ln"><span><b>最费 token</b></span></span></h2>
+    </section>
+    <section class="say say--wide books">
+      <h2><span class="ln"><span>缓存命中 96.8%，<b>不能按原价算</b></span></span></h2>
+      <div class="books__desk" id="desk">
+        <div class="window" data-window="log"><img src="assets/windows/log.webp" width="1000" height="712" alt="请求日志窗口" draggable="false"></div>
+        <div class="window" data-window="billing"><img src="assets/windows/billing.webp" width="1000" height="712" alt="月度账单窗口" draggable="false"></div>
+        <div class="window" data-window="usage"><img src="assets/windows/usage.webp" width="1000" height="712" alt="模型用量窗口" draggable="false"></div>
       </div>
-
-      <div class="hero__right">
-        <div class="deck-host" id="panel-stage">
-          <div class="deck" id="panel-deck" role="group" aria-label="Nothing 单色平面菜单栏面板样张">
-            <div class="deck__item" data-theme="quota" style="--i:0">
-              <button class="deck__peek" type="button" data-deck-theme="quota" aria-expanded="false" aria-controls="panel-quota-sheet">
-                <span class="deck__peek-k">订阅用量</span>
-                <span class="deck__peek-v">Nothing</span>
-              </button>
-              <div class="deck__sheet" id="panel-quota-sheet">
-                <div class="bruce-panel" id="panel-quota"></div>
-              </div>
-            </div>
-            <div class="deck__item" data-theme="hourly" style="--i:1">
-              <button class="deck__peek" type="button" data-deck-theme="hourly" aria-expanded="false" aria-controls="panel-hourly-sheet">
-                <span class="deck__peek-k">Agent 用量</span>
-                <span class="deck__peek-v">Nothing</span>
-              </button>
-              <div class="deck__sheet" id="panel-hourly-sheet">
-                <div class="bruce-panel" id="panel-hourly"></div>
-              </div>
-            </div>
-            <div class="deck__item" data-theme="token" style="--i:2">
-              <button class="deck__peek" type="button" data-deck-theme="token" aria-expanded="false" aria-controls="panel-token-sheet">
-                <span class="deck__peek-k">Token 用量</span>
-                <span class="deck__peek-v">Nothing</span>
-              </button>
-              <div class="deck__sheet" id="panel-token-sheet">
-                <div class="bruce-panel" id="panel-token"></div>
-              </div>
-            </div>
-          </div>
-        </div>
-
-        <div class="deck-switcher" id="deck-switcher">
-          <span class="deck-switcher__hint">点击任意卡片提至前景 · Nothing 单色平面 · 样例数据</span>
-        </div>
+    </section>
+    <section class="say say--wide sources" id="sources">
+      <div><h2><span class="ln"><span>本机读 <b>11 种工具</b></span></span></h2><ul class="tiles" data-tiles="agents"></ul></div>
+      <div><h2><span class="ln"><span>联网查 <b>14 家订阅</b></span></span></h2><ul class="tiles" data-tiles="plans"></ul></div>
+    </section>
+    <footer class="foot is-dark" id="foot">
+      <div class="foot__main">
+        <h2>Bruce 没有服务器，<b>想上传也没处传</b></h2>
+        <a class="download" href="https://github.com/4everSivan/Bruce/releases/download/v{{VERSION}}/Bruce-{{VERSION}}.dmg"><svg aria-hidden="true"><use href="#apple"/></svg>下载 macOS 版</a>
       </div>
-
-    </div>
-  </section>
-
-  <!-- ============================================================
-       01 — 看板
-       ============================================================ -->
-  <section class="section panel-section" id="panel" aria-labelledby="panel-title">
-    <div class="shell">
-      <div class="section__head">
-        <div class="section__folio">
-          <span class="section__eyebrow"><span class="idx">01</span><span class="sep">/</span><span class="name">菜单栏面板</span></span>
-          <span class="section__meta">380pt 定宽 · 无内部滚动条 · Nothing 单色平面</span>
-        </div>
-        <div class="section__title">
-          <h2 class="h2" id="panel-title">收在菜单栏里，点开就是<b class="hl">整本实况账</b></h2>
-        </div>
+      <p>支持 macOS 14 及以上。安装包尚未签名，首次打开请在「系统设置 › 隐私与安全性」中点「仍要打开」。画面中的数据为示例。</p>
+      <div class="foot__end">
+        <span>© 2026 Bruce · MIT</span>
+        <nav aria-label="链接">
+          <a href="https://github.com/4everSivan/Bruce/blob/main/CHANGELOG.md">更新日志</a>
+          <a href="https://github.com/4everSivan/Bruce/releases">历史版本</a>
+          <a href="https://github.com/4everSivan/Bruce">源码</a>
+          <a href="https://4eversivan.github.io/">sivan</a>
+          <a href="https://linux.do/">LINUX DO</a>
+        </nav>
       </div>
-
-      <div class="anatomy">
-        <div class="anatomy__copy">
-          <p class="body-copy">平时收在屏幕右上角，只占一枚 22pt 单环配额轨与最多三项实时读数；点开即落下 380pt 宽的无边框原生面板，窗口高度随卡片展开自动贴合，不藏二级深页。</p>
-          <p class="body-copy">三张卡片支持单独收起与拖拽排布。点击下方卡片条目或右侧面板顶栏图标，可切换查看各卡片的真实排版。</p>
-          <p class="panel-hint">注：右侧界面按 SwiftUI 源码尺寸与色值在网页中 1:1 绘制，数值为本机样例快照。</p>
-        </div>
-
-        <div class="anatomy__tabs" role="tablist" aria-orientation="vertical" aria-label="菜单栏面板卡片切换">
-          <button class="anatomy-tab is-current" type="button" role="tab" id="anatomy-tab-token"
-                  aria-selected="true" aria-controls="anatomy-stage" data-anatomy-card="token">
-            <span class="i">01</span>
-            <span class="anatomy-tab__body">
-              <span class="anatomy-tab__top">
-                <span class="n">Token 用量</span>
-                <span class="anatomy-tab__skin">Nothing 点阵</span>
-              </span>
-              <span class="d">当日累计吞吐与人民币折算费用，输入/输出/缓存四栏拆分，近 6 个月月度对比及 26 周热力图。</span>
-            </span>
-          </button>
-          <button class="anatomy-tab" type="button" role="tab" id="anatomy-tab-quota"
-                  aria-selected="false" aria-controls="anatomy-stage" data-anatomy-card="quota">
-            <span class="i">02</span>
-            <span class="anatomy-tab__body">
-              <span class="anatomy-tab__top">
-                <span class="n">订阅用量</span>
-                <span class="anatomy-tab__skin">Nothing 点阵</span>
-              </span>
-              <span class="d">各服务商 5 小时、周、月计费窗口进度与重置时刻；支持多账号折叠子卡与余额型双槽视图。</span>
-            </span>
-          </button>
-          <button class="anatomy-tab" type="button" role="tab" id="anatomy-tab-hourly"
-                  aria-selected="false" aria-controls="anatomy-stage" data-anatomy-card="hourly">
-            <span class="i">03</span>
-            <span class="anatomy-tab__body">
-              <span class="anatomy-tab__top">
-                <span class="n">Agent 用量</span>
-                <span class="anatomy-tab__skin">Nothing 点阵</span>
-              </span>
-              <span class="d">近 14 日多 Agent 堆叠柱状分布与今日 0–23 时活跃曲线，展开可核对模型占比。</span>
-            </span>
-          </button>
-        </div>
-
-        <div class="anatomy__stage" id="anatomy-stage" role="tabpanel" aria-labelledby="anatomy-tab-token">
-          <div class="anatomy__chrome">
-            <div class="menubar-bar" id="anatomy-menubar" aria-label="macOS 菜单栏状态项实时联动预览"></div>
-            <div class="anatomy__panelbox" id="anatomy-panelbox">
-              <div class="bruce-panel" id="anatomy-panel"></div>
-            </div>
-          </div>
-        </div>
-      </div>
-    </div>
-  </section>
-
-  <!-- ============================================================
-       02 — 数据源
-       ============================================================ -->
-  <section class="section" id="sources" aria-labelledby="sources-title">
-    <div class="shell">
-      <div class="section__head">
-        <div class="section__folio">
-          <span class="section__eyebrow"><span class="idx">02</span><span class="sep">/</span><span class="name">数据源与隐私边界</span></span>
-          <span class="section__meta">SQLite mode=ro · POSIX 0600 · 无自有云端</span>
-        </div>
-        <div class="section__title">
-          <h2 class="h2" id="sources-title"><b class="hl">十一类本地会话</b>与十四家云端订阅</h2>
-        </div>
-      </div>
-
-      <div class="marquee-group">
-        <div class="source-lane">
-          <div class="marquee" id="source-marquee" role="img" aria-label="支持的本机 Agent 与订阅服务商">
-            <div class="marquee__track" id="source-track"></div>
-          </div>
-        </div>
-      </div>
-
-      <div class="source-directory" aria-label="支持的数据源完整名录">
-        <div class="source-col">
-          <div class="source-col__head">
-            <h3>本机会话只读扫描</h3>
-            <span class="source-col__count num">11 类客户端</span>
-          </div>
-          <p class="source-col__desc">Rust 采集器直接扫描本地会话日志或只读挂载数据库，无需安装插件或配置 API 反代。</p>
-          <ul class="source-list" id="source-agents-list"></ul>
-        </div>
-
-        <div class="source-col">
-          <div class="source-col__head">
-            <h3>云端订阅窗口查询</h3>
-            <span class="source-col__count num">14 家服务商</span>
-          </div>
-          <p class="source-col__desc">按需启用；仅在统一授权生效后直连各厂商官方配额端点，读取滑动窗口百分比或账户余额；Ollama 还会同时查询每月额度与充值余额。</p>
-          <ul class="source-list" id="source-providers-list"></ul>
-        </div>
-      </div>
-
-      <div class="local-notes">
-        <ol class="local-notes__list">
-          <li>
-            <span class="i">01 · ARTIFACT</span>
-            <h3>双份快照容错</h3>
-            <p>每次刷新向 <em>~/Library/Application Support/Bruce</em> 原子写入标准 JSON 快照，同目录保留上一份有效副本，异常时自动回退。</p>
-          </li>
-          <li>
-            <span class="i">02 · CHMOD 0600</span>
-            <h3>告别钥匙串弹窗</h3>
-            <p>订阅凭据落盘于仅当前系统用户可读写的 <em>0600</em> 权限文件，采集时走子进程 stdin 管道注入，不进命令行参数与日志。</p>
-          </li>
-          <li>
-            <span class="i">03 · MODE=RO</span>
-            <h3>外部数据库只读锁死</h3>
-            <p>读取 OpenCode、CC Switch 等外部 SQLite 库时强制附加 <em>mode=ro</em> 只读参数，在驱动层阻断任何写入或表结构变更。</p>
-          </li>
-          <li>
-            <span class="i">04 · ZERO TELEMETRY</span>
-            <h3>明确的三类出站请求</h3>
-            <p>无账号体系、无行为埋点。应用仅在你开启对应能力后发起三类联网：订阅查额、GitHub 价格表同步与版本更新检查。</p>
-          </li>
-        </ol>
-      </div>
-    </div>
-  </section>
-
-  <!-- ============================================================
-       03 — 账目
-       ============================================================ -->
-  <section class="section section--plate" id="record" aria-labelledby="record-title">
-    <div class="shell">
-      <div class="section__head">
-        <div class="section__folio">
-          <span class="section__eyebrow"><span class="idx">03</span><span class="sep">/</span><span class="name">计费与历史台账</span></span>
-          <span class="section__meta">内置 86 款模型价卡 · 增量游标 · 卸载不丢账</span>
-        </div>
-        <div class="section__title">
-          <h2 class="h2" id="record-title">把缓存复用拆开计价，<b class="hl">历史按天落盘</b></h2>
-        </div>
-      </div>
-
-      <div class="record-grid">
-        <div class="record-heat">
-          <div class="heatmap-card">
-            <div class="heatmap-card__head">
-              <span class="heatmap-card__title">近 26 周每日吞吐台账</span>
-              <span class="heatmap-card__readout num" id="heatmap-readout">11 月 4 日 · 400M 以上（当日峰值 586.6M）</span>
-            </div>
-            <div class="heatmap" id="heatmap">
-              <div class="heatmap__months" id="heatmap-months" aria-hidden="true"></div>
-              <div class="heatmap__grid" id="heatmap-grid" role="img"
-                   aria-label="26 周每日 token 用量热力图"></div>
-              <div class="heatmap__foot">
-                <span id="heatmap-range">5 月 11 日 — 11 月 4 日 · 178 天 · 峰值 586.6M</span>
-                <span class="heatmap__legend">
-                  少
-                  <i style="background:rgba(23,22,15,.07)"></i>
-                  <i style="background:rgba(63,106,69,.22)"></i>
-                  <i style="background:rgba(63,106,69,.42)"></i>
-                  <i style="background:rgba(63,106,69,.62)"></i>
-                  <i style="background:rgba(47,81,56,.82)"></i>
-                  <i style="background:#26442d"></i>
-                  多
-                </span>
-              </div>
-            </div>
-            <p class="heatmap__note">采集端将每日聚合结果写入本机独立 SQLite 台账：即便外部 Agent 自动清理早期日志或被卸载，过往每日记录依然保留。悬停或点按方格可查看单日档位。</p>
-          </div>
-        </div>
-
-        <div class="record-copy">
-          <h3 class="h3">把占九成流量的缓存复用单独记清</h3>
-          <p class="body-copy">在长会话编码场景下，Prompt Cache 命中往往占总吞吐的 90% 以上。如果笼统按输入单价相乘，账面金额会虚高数倍。Bruce 按输入、输出、按 TTL 分档的缓存写入与缓存读取四项分别计价。</p>
-          <p class="body-copy">内置 86 款主流模型单价并支持从 GitHub 静默同步，你也可以在「设置 › 模型计费」对任意模型手工校准覆盖单价。</p>
-          <ul class="stat-list" aria-label="单日样例拆分明细">
-            <li>
-              <div class="stat-list__meta"><span class="k">输入（Prompt Input）</span><span class="s">标准输入上下文</span></div>
-              <span class="v num">18.4M</span>
-            </li>
-            <li>
-              <div class="stat-list__meta"><span class="k">输出（Model Output）</span><span class="s">代码与推理生成</span></div>
-              <span class="v num">1.7M</span>
-            </li>
-            <li>
-              <div class="stat-list__meta"><span class="k">缓存读取（Cache Read）</span><span class="s">低单价上下文复用</span></div>
-              <span class="v num">566.5M</span>
-            </li>
-            <li>
-              <div class="stat-list__meta"><span class="k">缓存命中率</span><span class="s">当日折算 ≈ ¥334.15</span></div>
-              <span class="v stat-list__hl num">97%</span>
-            </li>
-          </ul>
-        </div>
-      </div>
-    </div>
-  </section>
-
-  <!-- ============================================================
-       04 — 网络出口保护
-       ============================================================ -->
-  <section class="section night" id="egress" aria-labelledby="egress-title">
-    <div class="shell">
-      <div class="section__head">
-        <div class="section__folio section__folio--night">
-          <span class="section__eyebrow section__eyebrow--night"><span class="idx">04</span><span class="sep">/</span><span class="name">网络出口国家校验</span></span>
-          <span class="section__meta section__meta--night">Cloudflare Trace · 端口级隔离 · 拦截保快照</span>
-        </div>
-        <div class="section__title">
-          <h2 class="h2" id="egress-title">先过出口国家校验，再发<b class="hl">订阅查额请求</b></h2>
-        </div>
-      </div>
-
-      <!-- 01 · 运行时拦截 -->
-      <div class="eg-band" id="egress-effect">
-        <div class="eg-band__grid eg-band__grid--effect">
-          <div class="eg-copy">
-            <div>
-              <span class="eg-kicker">01 · 运行时熔断</span>
-              <h3 class="eg-h3">出口国家不符时中止请求，<em>原样保留上次快照</em></h3>
-              <p class="eg-prose">
-                跨区或多账号订阅最怕代理规则漂移、意外直连导致异地请求风控。一旦实测出口国家与绑定通道不一致，Bruce 在发出查额请求前直接熔断。
-              </p>
-            </div>
-
-            <ul class="eg-notes">
-              <li>
-                <span class="eg-notes__idx">01</span>
-                <div><strong>保留上一轮有效读数</strong>仅跳过本轮云端查询，已有百分比量条、重置时刻与预警色阶保持不变。</div>
-              </li>
-              <li>
-                <span class="eg-notes__idx">02</span>
-                <div><strong>面板内嵌告警与就地重测</strong>在受影响服务下方展示出口异常提示，修复节点后可直接在卡片上点「重测」恢复。</div>
-              </li>
-            </ul>
-          </div>
-
-          <div>
-            <div class="eg-spec" id="eg-specimen" role="group" aria-label="ChatGPT 与 Claude 订阅卡片出口保护交互样张"></div>
-          </div>
-        </div>
-      </div>
-
-      <!-- 02 · 检测方法 -->
-      <div class="eg-band eg-band--divided" id="egress-config">
-        <div class="eg-band__grid eg-band__grid--config">
-          <div>
-            <div id="eg-settings" role="group" aria-label="Bruce 设置 出口IP检查交互样张"></div>
-          </div>
-
-          <div class="eg-copy">
-            <div>
-              <span class="eg-kicker">02 · 通道校验机制</span>
-              <h3 class="eg-h3">绑定本地固定端口探测 Trace，<br /><em>不接管日常对话流量</em></h3>
-              <p class="eg-prose">
-                仅在后台刷新订阅额度前对受保护通道做一次轻量国家码核验，不改写系统代理，未分配通道的服务保持原路径放行。
-              </p>
-            </div>
-
-            <ul class="eg-notes">
-              <li>
-                <span class="eg-notes__idx">01</span>
-                <div><strong>指定端口直探信标</strong>强制经通道绑定的本地端口（如 <code>127.0.0.1:18081</code>）访问 <code>cdn-cgi/trace</code>，校验证书、禁止重定向、超时控制在 <code>2.5–3s</code>，失败绝不回退直连。</div>
-              </li>
-              <li>
-                <span class="eg-notes__idx">02</span>
-                <div><strong>国内出口熔断与同轮合并</strong>优先拦截 <code>CN</code> 直连泄漏，再精确核对目标国家码；同一端口挂载多个服务时，单轮刷新仅探测 <code>1</code> 次。</div>
-              </li>
-              <li>
-                <span class="eg-notes__idx">03</span>
-                <div><strong>需配合静态节点端口</strong>请在 Clash / Mihomo 等客户端为该端口绑定固定国家 Listener，避免按域名分流导致探测与实际查额走不同线路。</div>
-              </li>
-            </ul>
-
-            <div class="eg-sync-note" id="eg-sync-note" hidden>
-              <span>✓ <b>JP 通道校验已通过</b>（203.104.***.***），上方订阅卡片拦截已同步解除。</span>
-              <a href="#egress-effect" class="eg-link-up">↑ 查看卡片恢复状态</a>
-            </div>
-          </div>
-        </div>
-      </div>
-    </div>
-  </section>
-
-  <!-- ============================================================
-       05 — 用量分析
-       ============================================================ -->
-  <section class="section" id="analysis" aria-labelledby="analysis-title">
-    <div class="shell">
-      <div class="section__head wb-head">
-        <div class="section__folio">
-          <span class="section__eyebrow"><span class="idx">05</span><span class="sep">/</span><span class="name">用量分析工作台</span></span>
-          <span class="section__meta">跨渠道型号归并 · 五档跨度 · CSV / JSON 账单导出</span>
-        </div>
-        <div class="section__title">
-          <h2 class="h2" id="analysis-title">跨渠道同名模型自动归并，直探<b class="hl">工程级消耗</b></h2>
-        </div>
-        <p class="wb-intro">「设置 › 模型用量」把不同 Agent 与接入渠道下的同一模型自动归并核算（例如官方 CLI、OpenCode 与 Bedrock 下的 Claude Sonnet），支持五档时间跨度切换、趋势图缩放拖拽、工程级构成透视及本地账单导出。下方为可交互工作台样张。</p>
-      </div>
-
-      <div class="wb-stage" id="analysis-workbench" role="region" aria-label="Bruce 设置 模型用量工作台交互还原"></div>
-    </div>
-  </section>
-
+    </footer>
+  </div>
 </main>
-
-<!-- ============================================================
-     页脚
-     ============================================================ -->
-<footer class="colophon shell">
-  <div class="colophon__download">
-    <div class="colophon__download-copy">
-      <p class="colophon__kicker">安装与完整性校验</p>
-      <h2 class="colophon__heading">获取 Bruce v{{VERSION}}</h2>
-      <p class="colophon__download-note">macOS 预览版暂未附带 Apple Developer ID 公证签名，首次打开请在系统设置中确认放行。应用内升级会在覆盖前自动核验安装包 SHA-256 与版本号，异常即回滚。</p>
-    </div>
-    <div class="colophon__download-lines">
-      <a class="dl-line" href="https://github.com/4everSivan/Bruce/releases/download/v{{VERSION}}/Bruce-{{VERSION}}.dmg" aria-label="下载 macOS 安装包 Bruce-{{VERSION}}.dmg，大小 {{DMG_SIZE}}" rel="noopener">
-        <span class="dl-line__os">macOS 14+</span>
-        <span class="dl-line__file">Bruce-{{VERSION}}.dmg</span>
-        <span class="dl-line__meta">Universal 2 · {{DMG_SIZE}}</span>
-        <span class="dl-line__go" aria-hidden="true">→</span>
-      </a>
-      <a class="dl-line" href="https://github.com/4everSivan/Bruce/releases/download/v{{VERSION}}/Bruce_{{VERSION}}_x64-setup.exe" aria-label="下载 Windows x64 安装包 Bruce_{{VERSION}}_x64-setup.exe，大小 {{EXE_SIZE}}" rel="noopener">
-        <span class="dl-line__os">Windows 10+</span>
-        <span class="dl-line__file">Bruce_{{VERSION}}_x64-setup.exe</span>
-        <span class="dl-line__meta">x64 · {{EXE_SIZE}}</span>
-        <span class="dl-line__go" aria-hidden="true">→</span>
-      </a>
-      <div class="colophon__download-foot">
-        <span>Nothing 单色平面 · MIT 许可证</span>
-        <span>
-          <a class="foot-link" href="https://github.com/4everSivan/Bruce/releases" target="_blank" rel="noopener">历史版本与 SHA-256 清单 ↗</a>
-          &nbsp;·&nbsp;
-          <a class="foot-link" href="https://github.com/4everSivan/Bruce" target="_blank" rel="noopener">浏览源码 ↗</a>
-        </span>
-      </div>
-    </div>
-  </div>
-
-  <div class="colophon__top">
-    <div class="colophon__note">
-      <div class="colophon__brand">
-        <img class="colophon__icon" src="assets/bruce-icon.png" width="28" height="28" alt="" />
-        <span class="colophon__word">Bruce</span>
-      </div>
-      <p>常驻 macOS 菜单栏与 Windows 托盘的本地 AI 用量与订阅额度看板。不设服务端，所有会话统计与凭据均留在你的机器上。</p>
-      <p>
-        由 <a class="foot-link" href="https://github.com/4everSivan" target="_blank" rel="noopener">sivan</a>
-        开发维护，致谢 <a class="foot-link" href="https://linux.do/" target="_blank" rel="noopener">LINUX DO</a> 社区。
-      </p>
-    </div>
-
-    <nav class="foot-nav foot-nav--site" aria-label="页面章节导航">
-      <h4>章节</h4>
-      <ul>
-        <li><a href="#panel">01 · 菜单栏面板</a></li>
-        <li><a href="#sources">02 · 数据源与隐私</a></li>
-        <li><a href="#record">03 · 计费与历史台账</a></li>
-        <li><a href="#egress">04 · 网络出口保护</a></li>
-        <li><a href="#analysis">05 · 用量分析工作台</a></li>
-      </ul>
-    </nav>
-
-    <nav class="foot-nav foot-nav--project" aria-label="仓库链接">
-      <h4>项目</h4>
-      <ul>
-        <li><a href="https://github.com/4everSivan/Bruce" target="_blank" rel="noopener">GitHub 仓库 ↗</a></li>
-        <li><a href="https://github.com/4everSivan/Bruce/releases" target="_blank" rel="noopener">版本发布 ↗</a></li>
-        <li><a href="https://github.com/4everSivan/Bruce/blob/main/CHANGELOG.md" target="_blank" rel="noopener">更新日志 ↗</a></li>
-        <li><a href="https://github.com/4everSivan/Bruce/blob/main/LICENSE" target="_blank" rel="noopener">MIT 许可证 ↗</a></li>
-      </ul>
-    </nav>
-
-    <nav class="foot-nav foot-nav--elsewhere" aria-label="文档与反馈">
-      <h4>文档与反馈</h4>
-      <ul>
-        <li><a href="https://github.com/4everSivan/Bruce/tree/main/docs" target="_blank" rel="noopener">架构与部署文档 ↗</a></li>
-        <li><a href="https://github.com/4everSivan/Bruce/issues" target="_blank" rel="noopener">提交 Issue ↗</a></li>
-        <li><a href="https://linux.do/" target="_blank" rel="noopener">LINUX DO ↗</a></li>
-      </ul>
-    </nav>
-  </div>
-
-  <div class="colophon__bottom">
-    <span>© 2026 Bruce · MIT License</span>
-    <span>本地优先 · 无遥测 · 数据存于本机</span>
-    <span class="num">v{{VERSION}}</span>
-  </div>
-</footer>
-
-<div class="heatmap__tip" id="heatmap-tip" role="status" aria-live="polite"></div>
-
-<script src="js/data.js"></script>
-<script src="js/panel.js"></script>
-<script src="js/egress.js"></script>
-<script src="js/analysis.js"></script>
-<script src="js/site.js"></script>
-<script src="js/preview-fallback.js"></script>
 </body>
 </html>

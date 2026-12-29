@@ -10,50 +10,33 @@
       "UT-website_contract-005",
       "UT-website_contract-006",
       "UT-website_contract-007",
+      "UT-website_contract-008",
       "BM-website_contract-001"
     ]
   },
   "site_root": "website",
   "expected_agent_sources": 11,
   "expected_provider_sources": 14,
-  "required_placeholders": ["{{VERSION}}", "{{DMG_SIZE}}", "{{EXE_SIZE}}"],
-  "required_anchor_ids": [
-    "hero-menubar",
-    "anatomy-menubar",
-    "source-agents-list",
-    "source-providers-list",
-    "deck-switcher"
+  "headlines": [
+    "大模型按token 收费你得有本账",
+    "菜单栏里养了只记账的狗",
+    "别等报错才知道额度用完",
+    "出口换了国家Bruce 先停手",
+    "原来下午三点最费 token",
+    "缓存命中 96.8%，不能按原价算",
+    "本机读 11 种工具",
+    "联网查 14 家订阅",
+    "Bruce 没有服务器，想上传也没处传"
   ],
-  "forbidden_phrases": ["纸色 #f1efe9", "还没有发生的日子", "桌面上标题在左"],
-  "forbidden_emojis": ["🔥", "📍", "📁", "💡", "🗑"],
-  "required_file_tokens": {
-    "css/base.css": ["--ease-silk", "--ease-morph"],
-    "css/site.css": [
-      ".wb-seg__glider",
-      ".anatomy__glider",
-      ".eg-issue-wrap.is-open",
-      ".eg-sheet-backdrop.is-open",
-      ".wb-drawer.is-open"
-    ],
-    "css/panel.css": [".anatomy__panel-layer"],
-    "js/panel.js": ["slotOrder", "anatomy__glider"],
-    "js/egress.js": ["ensureSpecimenMounted", "ensureSettingsMounted"],
-    "js/analysis.js": ["ensureWorkbenchMounted", "syncTimelineHover"]
-  },
-  "masthead_pages_url": "https://4eversivan.github.io/",
+  "download_url": "https://github.com/4everSivan/Bruce/releases/download/v{{VERSION}}/Bruce-{{VERSION}}.dmg",
+  "download_label": "下载 macOS 版",
+  "unsupported_platform_pattern": "Windows|\\.exe|\\.msi|托盘",
+  "author_site_url": "https://4eversivan.github.io/",
+  "required_ids": ["wallpaper", "menus", "status", "panel", "canvas", "themes", "desk", "sources", "foot"],
+  "asset_budget_bytes": 6000000,
+  "day_frames": 25,
+  "plan_frames": 14,
   "panel_width_px": 380,
-  "deck_width_px": 716,
-  "heatmap_weeks": 26,
-  "dot_grid_px": 5,
-  "page_count_tokens": ["十一类本地会话", "十四家云端订阅", "11 类客户端", "14 家服务商"],
-  "stale_page_counts": ["十类本地会话", "十一家云端订阅", "十二家云端订阅", "十三家云端订阅", "10 类客户端", "10 家服务商", "12 家服务商", "13 家服务商"],
-  "section_02_ollama_description": "Ollama 还会同时查询每月额度与充值余额",
-  "ollama_provider_source": {
-    "icon": "ollama",
-    "tag": "每月额度 · 充值余额"
-  },
-  "codebuddy_provider_source": {
-    "icon": "codebuddy",
-    "tag": "本周期积分"
-  }
+  "chapter_pitch_vh": 80,
+  "chapter_count": 8
 }
