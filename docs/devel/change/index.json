@@ -80,7 +80,7 @@
   },
   "cards": {
     "C329": {
-      "status": "in_progress",
+      "status": "verified",
       "title": "macOS 设置页软件更新卡固定 64pt 状态槽与紧凑横幅，消除发现新版本时高度抖动",
       "version": "0.22.0",
       "branch": "fix/C329-update-compact-banner",
