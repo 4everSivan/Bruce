@@ -10,26 +10,30 @@
   "is_hotfix": false,
   "handoff": {
     "tested": {
-      "snapshot": "3f14c5fef9e8cfe87edd46fabc76de1e711077c7ba814721c4f193e5e71967ec",
-      "run_id": "local-20261229-215211",
-      "checks": "87fc8da059e82d8fa73c730ebeba1fc3ae90228cf078e2b3067f0715722904d6",
-      "head": "ea40df37cef41ba86e62a8ade26f7d4437015f4b"
+      "snapshot": "ea62edfbfeec0e5890fbff54ad045434dfbe18b291e1aa8712d038a892afa156",
+      "run_id": "local-20261229-215833",
+      "checks": "f0236dea77ef05a0c2f8b2baa6340dc32241d748aa1a594c7a7dff79ad5968e3",
+      "head": "284ae7db9c993b3e49d1c78ad85eb34662bc878b"
     },
-    "next_action": "请用户复核 C332 改动、视觉对照图与实测回执，确认后记录人工原话并推进 verified -> 回写 design/06 与 CHANGELOG -> 提交与 closed",
+    "next_action": "已按用户指示合入本地 main（不签收、不打包），后续人工确认后再推进 C332 verified -> 回写 design/06 与 CHANGELOG -> closed",
     "blockers": [],
     "unverified": [
       "macOS Bruce.app 实机交互验收（在安装态 App 内手动切换顶部 5 档时间切片、点击多来源「N ▾」展开及悬停滚动条）尚未人工目视确认"
     ],
     "ruled_out": [
       "修改排行卡引发 L1 双栏错位或牵连其他画面 — VisualBaselineHarness 差异图确认仅 settings-agentUsage 排行卡片区域 (661, 194, 301, 310) 像素变动，其余 16 个画面零改动",
-      "接入顶部时间切片破坏 PanelParityHarness 对拍基线 — 未改动 AnalyticsTimeRange.allCases 与 WorkbenchAnalytics.make，PanelParityHarnessTests 全绿"
+      "接入顶部时间切片破坏 PanelParityHarness 对拍基线 — 未改动 AnalyticsTimeRange.allCases 与 WorkbenchAnalytics.make，PanelParityHarnessTests 全绿",
+      "与 C329–C331 并行合入冲突 — 合并最新 main 后视觉基线清单与总账无冲突，合并结果 verify-local.sh (51/51 Node + 22 Swift testTargets) 全绿"
     ],
     "pending_decisions": [],
     "checkpoint": {
       "branch": "model_usage_ranking_card",
-      "head": "ea40df37cef41ba86e62a8ade26f7d4437015f4b",
-      "snapshot": "3f14c5fef9e8cfe87edd46fabc76de1e711077c7ba814721c4f193e5e71967ec"
-    }
+      "head": "284ae7db9c993b3e49d1c78ad85eb34662bc878b",
+      "snapshot": "ea62edfbfeec0e5890fbff54ad045434dfbe18b291e1aa8712d038a892afa156"
+    },
+    "retired_run_ids": [
+      "local-20261229-215211"
+    ]
   },
   "target": {
     "module": "macOS 设置中心模型用量页（AgentUsageWorkbenchView / CanonicalModelAnalyticsCard / WorkbenchAnalytics / AppModel）",
@@ -80,7 +84,7 @@
   },
   "verification": {
     "result": null,
-    "run_id": "local-20261229-215211",
+    "run_id": "local-20261229-215833",
     "user_quote": "",
     "signoff": "",
     "signoff_run_id": "",
@@ -89,7 +93,7 @@
         "item": "全量自动化验证与视觉基线回归",
         "true_if": "zsh scripts/verify-local.sh 返回 Exit 0（Rust fmt/test/clippy、JSON fixture 扫描、Swift build 与全部 22 个 XCTest testTarget、顶层 Node 契约测试全绿），且 settings-agentUsage 视觉基线对照图仅体现标题改为「用量排行」、去除独立周期选择器与排行数据跟随「近 7 天」变化并已重录通过",
         "false_if": "任一构建、单测、视觉基线、clippy 或门禁失败，或存在非预期外观变动",
-        "evidence": "2026-12-29 21:52 在工作树 model_usage_ranking_card 注入本机 rg 15.2.0 至 PATH 后执行 zsh scripts/verify-local.sh 退出码 0（日志 local/C332-verify-local.log，末行「Bruce 本地验证全部通过」）：Rust fmt/test/clippy、53 份 fixture 扫描、Swift build 与全部 22 个 testTarget（含 VisualBaselineHarness 四主题深浅色重录后比对全绿）、顶层 Node 契约 48/48 通过；重录前 local/visual-baseline/ 对照图核验仅 settings-agentUsage 排行卡区域 (661, 194, 301, 310) 变化，其余 16 个画面零像素变动。",
+        "evidence": "2026-12-29 21:58 在合并最新 main（含 C329–C331，提交 284ae7db）后的工作树注入本机 rg 15.2.0 至 PATH 执行 zsh scripts/verify-local.sh 退出码 0（日志 local/C332-merge-verify-local.log，末行「Bruce 本地验证全部通过」）：Rust fmt/test/clippy、53 份 fixture 扫描、Swift build 与全部 22 个 testTarget（含 VisualBaselineHarness 四主题深浅色重录后比对全绿）、顶层 Node 契约 51/51 通过；重录前 local/visual-baseline/ 对照图核验仅 settings-agentUsage 排行卡区域 (661, 194, 301, 310) 变化，其余 16 个画面零像素变动。",
         "result": true
       },
       {
