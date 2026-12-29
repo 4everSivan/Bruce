@@ -5,9 +5,9 @@
 //! 后端 (请求头对齐 CodeBuddy CLI)。不请求企业接口、不续期令牌、不写回凭据。
 
 use crate::{
-    captured_epoch, clamp_percent, invalid_credential, invalid_payload, provider_headers,
-    reset_epoch, send_json, service_result, window, HttpClient, ProviderError, ProviderRequest,
-    QuotaProvider,
+    captured_epoch, clamp_percent, invalid_credential, invalid_payload, parse_json_response,
+    provider_headers, reset_epoch, send_response, service_result, window, HttpClient, HttpResponse,
+    ProviderError, ProviderRequest, QuotaProvider,
 };
 use chrono::{DateTime, FixedOffset, NaiveDate, NaiveDateTime, TimeZone};
 use collector_runtime::CancellationToken;
@@ -210,6 +210,41 @@ fn credit_count(value: Option<&Value>) -> f64 {
     parsed
         .filter(|number| number.is_finite() && *number > 0.0)
         .unwrap_or(0.0)
+}
+
+/// 仅映射已知的短原因，防止服务端回显凭据、账号或网关 HTML 到诊断和看板。
+fn permission_message(body: &[u8]) -> &'static str {
+    const GENERIC: &str = "CodeBuddy 请求被拒绝 (HTTP 403)";
+    if body.len() > 4096 {
+        return GENERIC;
+    }
+    let Ok(payload) = serde_json::from_slice::<Value>(body) else {
+        return GENERIC;
+    };
+    match payload
+        .get("msg")
+        .or_else(|| payload.get("message"))
+        .and_then(Value::as_str)
+    {
+        Some("请求不合法") => "CodeBuddy 请求被拒绝 (HTTP 403)，请求不合法",
+        Some("权限不足") => "CodeBuddy 请求被拒绝 (HTTP 403)，权限不足",
+        _ => GENERIC,
+    }
+}
+
+fn billing_response(response: HttpResponse, max_bytes: usize) -> Result<Value, ProviderError> {
+    let (code, message) = match response.status {
+        401 => (
+            "PROVIDER_AUTH_REJECTED",
+            "CodeBuddy 登录态已失效, 请在 CodeBuddy CLI 重新登录 (HTTP 401)",
+        ),
+        403 => (
+            "PROVIDER_PERMISSION_DENIED",
+            permission_message(&response.body),
+        ),
+        _ => return parse_json_response(response, max_bytes),
+    };
+    Err(ProviderError::new(code, "response", message, false))
 }
 
 fn codebuddy_data(payload: &Value) -> Result<&serde_json::Map<String, Value>, ProviderError> {
@@ -522,22 +557,27 @@ impl QuotaProvider for CodeBuddyProvider {
             ),
             ("X-User-Id", credentials.uid.clone()),
             ("X-Product", "SaaS".to_owned()),
+            ("User-Agent", "Bruce-collector".to_owned()),
             ("X-Domain", domain),
             ("Accept", "application/json".to_owned()),
             ("Content-Type", "application/json".to_owned()),
             ("Accept-Language", credentials.accept_language.clone()),
         ]);
-        let auth_error = "CodeBuddy 登录态已失效, 请在 CodeBuddy CLI 重新登录";
-        let summary_payload = send_json(
-            request,
-            http,
-            cancellation,
-            "POST",
-            format!("{base}{CODEBUDDY_SUMMARY_PATH}"),
-            headers.clone(),
-            Some(b"{}".to_vec()),
-            Some(auth_error),
-        )?;
+        // 通用 auth_error 会合并 401/403 文案。此处保留响应，按计费接口语义分类。
+        let post = |path: &str, body| {
+            let response = send_response(
+                request,
+                http,
+                cancellation,
+                "POST",
+                format!("{base}{path}"),
+                headers.clone(),
+                Some(body),
+                None,
+            )?;
+            billing_response(response, request.max_response_body_bytes)
+        };
+        let summary_payload = post(CODEBUDDY_SUMMARY_PATH, b"{}".to_vec())?;
         let summary = parse_codebuddy_summary(&summary_payload)?;
         if summary.total <= 0.0 {
             return Ok(None);
@@ -548,16 +588,7 @@ impl QuotaProvider for CodeBuddyProvider {
         let mut details_available = true;
         for (path, body) in detail_requests {
             let body = serde_json::to_vec(&body).map_err(|_| invalid_payload())?;
-            match send_json(
-                request,
-                http,
-                cancellation,
-                "POST",
-                format!("{base}{path}"),
-                headers.clone(),
-                Some(body),
-                Some(auth_error),
-            ) {
+            match post(path, body) {
                 Ok(payload) => detail_payloads.push(payload),
                 Err(error) if error.diagnostic.code == "PROVIDER_CANCELLED" => return Err(error),
                 Err(_) => {

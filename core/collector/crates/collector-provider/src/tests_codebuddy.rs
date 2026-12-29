@@ -141,6 +141,9 @@ fn codebuddy_summary_then_detail_requests_and_credits_window() {
 
     let requests = http.requests();
     assert_eq!(requests.len(), 3);
+    for request in &requests {
+        assert_eq!(request.headers["User-Agent"], "Bruce-collector");
+    }
     assert_eq!(
         requests[0].url,
         format!("https://www.codebuddy.cn{CODEBUDDY_SUMMARY_PATH}")
@@ -240,6 +243,7 @@ fn codebuddy_accept_language_and_domain_whitelist() {
         "https://api.codebuddy.ai/billing/meter/get-user-resource-summary"
     );
     assert_eq!(requests[0].headers["Accept-Language"], "en");
+    assert_eq!(requests[0].headers["User-Agent"], "Bruce-collector");
     assert_eq!(requests[0].headers["X-Domain"], "api.codebuddy.ai");
 
     for allowed in [
@@ -408,6 +412,50 @@ fn codebuddy_expired_tokens_enterprise_and_invalid_credentials_never_send_reques
             .unwrap_err();
         assert_eq!(error.diagnostic.code, "PROVIDER_INVALID_CREDENTIAL");
         assert!(http.requests().is_empty());
+    }
+}
+
+#[test]
+fn codebuddy_rejection_notes_are_bounded_and_never_echo_untrusted_text() {
+    let denied = "CodeBuddy 请求被拒绝 (HTTP 403)";
+    let reason = "CodeBuddy 请求被拒绝 (HTTP 403)，请求不合法";
+    let oversized = json!({"msg":"请求不合法","extra":"x".repeat(4096)}).to_string();
+    let secret = json!({"msg": format!("请求不合法 Bearer {TOKEN} uid=fixture-uid")}).to_string();
+    for (status, body, expected) in [
+        (
+            401,
+            r#"{"msg":"请求不合法"}"#,
+            "CodeBuddy 登录态已失效, 请在 CodeBuddy CLI 重新登录 (HTTP 401)",
+        ),
+        (403, r#"{"msg":"请求不合法"}"#, reason),
+        (403, r#"{"message":"请求不合法"}"#, reason),
+        (
+            403,
+            r#"{"msg":"权限不足"}"#,
+            "CodeBuddy 请求被拒绝 (HTTP 403)，权限不足",
+        ),
+        (403, "", denied),
+        (403, "{", denied),
+        (403, "<html>请求不合法</html>", denied),
+        (403, r#"{"msg":"请求不合法\n"}"#, denied),
+        (403, r#"{"msg":"fixture-uid"}"#, denied),
+        (403, secret.as_str(), denied),
+        (403, oversized.as_str(), denied),
+    ] {
+        let http = FixtureHttp::new(vec![status_response(status, body)]);
+        let request = codebuddy_request(json!({
+            "display_name":"CodeBuddy", "access_token":TOKEN,
+            "uid":"fixture-uid", "domain":"www.codebuddy.cn"
+        }));
+        let result = CodeBuddyProvider.query(&request, &http, &super::CancellationToken::new());
+        assert_eq!(result.as_ref().unwrap_err().diagnostic.message, expected);
+        let service = finalized_service(result);
+        assert_eq!(service["note"], format!("查询失败: {expected}"));
+        assert_eq!(
+            service["failureKind"],
+            if status == 401 { "auth" } else { "permission" }
+        );
+        assert_eq!(http.requests().len(), 1);
     }
 }
 

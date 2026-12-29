@@ -1113,8 +1113,12 @@ pub(crate) fn send_json(
         body,
         auth_error,
     )?;
+    parse_json_response(response, request.max_response_body_bytes)
+}
+
+fn parse_json_response(response: HttpResponse, max_bytes: usize) -> Result<Value, ProviderError> {
     let status = response.status;
-    let response_body = bounded_http_body(response, request.max_response_body_bytes)?;
+    let response_body = bounded_http_body(response, max_bytes)?;
     serde_json::from_slice(&response_body).map_err(|_| {
         ProviderError::new(
             "PROVIDER_INVALID_JSON",

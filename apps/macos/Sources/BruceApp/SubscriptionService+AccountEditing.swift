@@ -253,10 +253,7 @@ extension SubscriptionService {
             model.postSettingsToast("已刷新 Codex 账号状态", tone: .ok)
             return
         }
-        await reverify(id)
-        if model.subscriptionProviders[id]?.verificationStatus == .ok {
-            model.postSettingsToast("\(id.displayName) 凭据校验通过", tone: .ok)
-        }
+        await reverify(id, showToast: true)
     }
 
     // MARK: - Private Helpers

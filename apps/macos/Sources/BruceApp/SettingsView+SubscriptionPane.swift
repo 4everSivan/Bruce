@@ -513,8 +513,10 @@ extension SettingsView {
                             FluentGhostIconButton(
                                 systemName: "checkmark.seal",
                                 iconSize: 13,
-                                helpText: "校验凭据",
-                                accessibilityLabelText: "校验 \(id.displayName) 凭据"
+                                helpText: accounts.first?.isVirtualLocalCLI == true ? "检测本机登录态并刷新额度" : "校验凭据",
+                                accessibilityLabelText: accounts.first?.isVirtualLocalCLI == true
+                                    ? "检测本机 \(id.displayName) 登录态并刷新额度"
+                                    : "校验 \(id.displayName) 凭据"
                             ) {
                                 coordinator.verifyProviderCredentials(id)
                             }
@@ -1255,26 +1257,18 @@ extension SettingsView {
     // MARK: - 账号与出口数据汇总 Helper
 
     func accountItems(for id: SubscriptionProviderID) -> [ProviderConfigAccountItem] {
-        if id == .codebuddy {
-            let presentation = SubscriptionSettingsPolicy.codebuddyLocalPresentation(
-                for: model.codebuddyLocalStatus
-            )
-            guard presentation.hasAccountRow,
-                  model.subscriptionCredentialConfigured[id] ?? false else {
-                return []
-            }
+        if let local = model.localCLIAccount(for: id) {
             return [
                 ProviderConfigAccountItem(
-                    accountID: "codebuddy-local-cli",
-                    displayName: "本机 CLI",
-                    authorizationState: presentation.accountIsConnected
-                        ? .connected
-                        : .needsReauthorization,
+                    accountID: local.accountID,
+                    displayName: local.displayName,
+                    authorizationState: local.authorizationState,
                     storageBlocked: false,
                     isVirtualLocalCLI: true
                 )
             ]
         }
+        if id == .codebuddy { return [] }
         if id == .codex {
             return model.codexAccountStatuses.map { status in
                 let state: ProviderAccountAuthorizationState
@@ -1307,21 +1301,6 @@ extension SettingsView {
                 return active + inactive
             }
             return stored
-        }
-        // Claude / Grok 零配置本机 CLI 自动跟随时, 在主视图呈现一条只读跟随账号行而非误导性空态.
-        let localReady = (id == .claude && model.claudeLocalAvailable)
-            || (id == .grok && model.grokLocalAvailable)
-        if localReady && (model.subscriptionCredentialConfigured[id] ?? false) {
-            let needsRelogin = model.subscriptionProviders[id]?.verificationStatus == .needsRelogin
-            return [
-                ProviderConfigAccountItem(
-                    accountID: "local-cli-auto",
-                    displayName: "本机 CLI",
-                    authorizationState: needsRelogin ? .needsReauthorization : .connected,
-                    storageBlocked: false,
-                    isVirtualLocalCLI: true
-                )
-            ]
         }
         return []
     }

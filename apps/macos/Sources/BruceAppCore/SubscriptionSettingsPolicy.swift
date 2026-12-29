@@ -233,6 +233,60 @@ package extension SubscriptionSettingsPolicy {
     }
 }
 
+extension AppModel {
+    /// 新增或停用服务时会清空采集用的 configured 标记，设置页仍应显示本机登录态。
+    package func localCLIAccount(for id: SubscriptionProviderID) -> ProviderAccountSummary? {
+        let connected: Bool
+        switch id {
+        case .codebuddy:
+            let presentation = SubscriptionSettingsPolicy.codebuddyLocalPresentation(for: codebuddyLocalStatus)
+            guard presentation.hasAccountRow else { return nil }
+            connected = presentation.accountIsConnected
+        case .claude, .grok:
+            guard providerAccountSummaries[id]?.isEmpty != false,
+                  id == .claude ? claudeLocalAvailable : grokLocalAvailable else { return nil }
+            connected = subscriptionProviders[id]?.verificationStatus != .needsRelogin
+        default:
+            return nil
+        }
+        return ProviderAccountSummary(
+            accountID: id == .codebuddy ? "codebuddy-local-cli" : "local-cli-auto",
+            displayName: "本机 CLI",
+            authorizationState: connected ? .connected : .needsReauthorization
+        )
+    }
+}
+
+/// 本机探测只决定能否发起定向刷新，额度请求的成功与失败由采集结果呈现。
+package struct LocalCLIVerification {
+    package let status: SubscriptionVerificationStatus
+    package let message: String
+    package let tone: FeedbackToastTone
+
+    package init(provider: SubscriptionProviderID, login: SubscriptionCredentialStatus) {
+        let name = provider.displayName
+        switch login {
+        case .refreshPending where provider == .codebuddy:
+            status = .ok
+            message = "CodeBuddy 登录态待续期，请运行一次 CodeBuddy CLI"
+            tone = .warn
+        case .expired where provider != .claude:
+            status = .needsRelogin
+            message = "\(name) 登录态已失效，请在 \(name) CLI 重新登录"
+            tone = .warn
+        case .missing, .malformed:
+            status = .needsRelogin
+            message = "未检测到本机 \(name) 登录态，请先在 \(name) CLI 登录"
+            tone = .warn
+        case .valid, .refreshPending, .expired:
+            // C059: Claude 本机凭据即使已过期也尝试查额，由实查 401 判定需重登。
+            status = .ok
+            message = "已检测到本机 \(name) 登录态，正在刷新额度"
+            tone = .info
+        }
+    }
+}
+
 // MARK: - 纯策略集合 (BruceAppCore)
 
 package enum SubscriptionSettingsPolicy {
