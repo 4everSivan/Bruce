@@ -523,7 +523,7 @@
       "topic": "SystemOverview"
     },
     "C326": {
-      "status": "in_progress",
+      "status": "closed",
       "title": "应用内更新说明不再显示卡片链接",
       "version": "0.21.0",
       "branch": "fix/C326-update-note-links",

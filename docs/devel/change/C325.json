@@ -8,7 +8,23 @@
   "status": "in_progress",
   "branch": "docs/C325-sync-docs",
   "is_hotfix": false,
-  "handoff": {},
+  "handoff": {
+    "tested": {
+      "snapshot": "db09e23f7508eb38369e9d03b1f581aa16d82c315a6c412f69e69a5db24b7c56",
+      "run_id": "local-20261229-020528",
+      "checks": "ff9cdf23ed288c3021234af70b8bcf149c7698a53cca38b079d19df90bef0070",
+      "head": "706f880148d5c3e2e34f5f7aa2e69f0ae27fab75"
+    },
+    "blockers": [],
+    "pending_decisions": [],
+    "next_action": "等待用户确认验收，确认后同步 verified、关闭并准备 0.21.0 发布",
+    "unverified": [],
+    "checkpoint": {
+      "branch": "fix/C326-update-note-links",
+      "head": "706f880148d5c3e2e34f5f7aa2e69f0ae27fab75",
+      "snapshot": "db09e23f7508eb38369e9d03b1f581aa16d82c315a6c412f69e69a5db24b7c56"
+    }
+  },
   "target": {
     "module": "README、AGENTS.md、docs/devel/design、docs/guide、docs/official、docs/assets、tests/docs、CHANGELOG",
     "design_doc": "docs/devel/design/00-系统总体设计.md",
@@ -78,7 +94,7 @@
   },
   "verification": {
     "result": null,
-    "run_id": "",
+    "run_id": "local-20261229-020528",
     "user_quote": "",
     "signoff": "",
     "signoff_run_id": "",
@@ -87,29 +103,29 @@
         "item": "全量验证",
         "true_if": "zsh scripts/verify-local.sh 退出码为 0",
         "false_if": "存在任何失败",
-        "evidence": "",
-        "result": null
+        "evidence": "zsh scripts/verify-local.sh 对本批最后一个提交 706f8801 执行，退出码 0（local-20261229-020528）：Rust 538 项、顶层 Node 47 项通过，全部 Swift 测试目标 0 失败。",
+        "result": true
       },
       {
         "item": "现行文档不再描述 Windows 版",
         "true_if": "README、AGENTS.md、部署指南、tests/docs、docs/official 与 design/01–04、06–18 的现行内容中，Windows 只出现在「已移除」说明、保留接口和历史记录里",
         "false_if": "仍有把 Windows 当作现有能力或待办的说明",
-        "evidence": "",
-        "result": null
+        "evidence": "逐处检索 Windows、双端、两端、Tauri、托盘、DPAPI、NSIS：README、部署指南、tests/docs、docs/official 与设计文档的现行内容中，只剩已移除说明、保留接口、历史记录和更新清单的可选参数。",
+        "result": true
       },
       {
         "item": "文档引用有效",
         "true_if": "上述文档中的相对链接、图片与仓库路径都存在；指向已删除文件的只有历史与移除清单",
         "false_if": "存在失效链接或路径",
-        "evidence": "",
-        "result": null
+        "evidence": "脚本检查相对链接、图片与仓库路径：docs/official 24 篇、32 张图问题为 0；其余文档剩余项均为应用运行时文件或移除清单，已逐条查看。check-site-sync.mjs 与 gen-provider-glyphs.mjs --check 通过。",
+        "result": true
       },
       {
         "item": "说明与代码一致",
         "true_if": "主题、本机来源、订阅服务、crate、测试目标、数据文件与打包产物的数量和名称可在代码中核对到",
         "false_if": "任一数量或名称与代码不符",
-        "evidence": "",
-        "result": null
+        "evidence": "主题 4 套、本机来源 11 种、订阅服务 14 家、共享策略操作 14 个、套餐厂商 17 家、价格表模型 111 个等数量均从代码或配置取得并核对。docs/official 的 17 张图按代码重绘，另有 8 张过期图移除；修订中改正了 Claude 续期失败、凭据写回顺序、预警归属等旧描述。",
+        "result": true
       }
     ]
   },

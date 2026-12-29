@@ -8,7 +8,25 @@
   "status": "in_progress",
   "branch": "chore/C324-remove-windows",
   "is_hotfix": false,
-  "handoff": {},
+  "handoff": {
+    "tested": {
+      "snapshot": "db09e23f7508eb38369e9d03b1f581aa16d82c315a6c412f69e69a5db24b7c56",
+      "run_id": "local-20261229-020528",
+      "checks": "e2c4bb9d35ee700665f9664b26fca5ee21bbf9a026a96754caa79c18161ec132",
+      "head": "706f880148d5c3e2e34f5f7aa2e69f0ae27fab75"
+    },
+    "blockers": [],
+    "pending_decisions": [],
+    "next_action": "等待用户确认验收，确认后同步 verified、关闭并准备 0.21.0 发布",
+    "unverified": [
+      "GitHub 上的签名与发布作业（下一次推送标签时验证）"
+    ],
+    "checkpoint": {
+      "branch": "fix/C326-update-note-links",
+      "head": "706f880148d5c3e2e34f5f7aa2e69f0ae27fab75",
+      "snapshot": "db09e23f7508eb38369e9d03b1f581aa16d82c315a6c412f69e69a5db24b7c56"
+    }
+  },
   "target": {
     "module": "apps/win（移除）、.github/workflows/ci.yml、发布与签名脚本、品牌代码生成脚本、collector 注释",
     "design_doc": "docs/devel/design/05-Windows平台适配.md",
@@ -79,7 +97,7 @@
   },
   "verification": {
     "result": null,
-    "run_id": "",
+    "run_id": "local-20261229-020528",
     "user_quote": "",
     "signoff": "",
     "signoff_run_id": "",
@@ -88,40 +106,41 @@
         "item": "全量测试",
         "true_if": "zsh scripts/verify-local.sh 退出码为 0，collector 各测试程序的用例数与改动前一致",
         "false_if": "存在任何失败，或 collector 用例减少",
-        "evidence": "",
-        "result": null
+        "evidence": "zsh scripts/verify-local.sh 对本批最后一个提交 706f8801 执行，退出码 0（local-20261229-020528）：Rust 538 项、顶层 Node 47 项通过，全部 Swift 测试目标 0 失败。移除前后逐个比较测试程序：减少的 Rust 用例全部来自 apps/win，collector 各测试程序的用例数不变。",
+        "result": true
       },
       {
         "rule": "design/07 R1.3",
         "item": "发布流程契约",
         "true_if": "check-release-pipeline.mjs 全部通过，ci.yml 不含任何 Windows 步骤，release 作业按 校验和→说明→签名与清单→发布 的顺序执行",
         "false_if": "契约断言失败，或 ci.yml 仍出现 Windows 作业",
-        "evidence": "",
-        "result": null
+        "evidence": "node scripts/check-release-pipeline.mjs 通过，并由 verify-local.sh 每次执行。ci.yml 只剩 verify、build-release-app、release 三个 macOS 作业；release 依次生成校验和、说明、签名与清单，最后公开发布，密钥只注入签名步骤。",
+        "result": true
       },
       {
         "rule": "design/07 R1.3",
         "item": "在 macOS 上用钉定版本实签更新包",
         "true_if": "tauri-cli 2.12.2 产出的签名在文件签名与全局签名两处都校验通过，且生成的清单只含 darwin-universal",
         "false_if": "签名无法校验，或清单缺字段",
-        "evidence": "",
-        "result": null
+        "evidence": "在独立副本中把版本设为 0.21.0，按 CI 的顺序实际执行打包、校验和、发布说明、签名与清单（local/release-0.21.0/rehearse.log，基于提交 f4be6972）：产出 Universal 2 应用与 DMG；用 tauri-cli 2.12.2 与一次性测试密钥签名，另用 Node 独立校验，密钥 ID、文件签名与全局签名均通过，latest.json 只含 darwin-universal。正式私钥未参与本机测试。",
+        "result": true
       },
       {
         "rule": "design/05 R1",
         "item": "接口保留",
         "true_if": "design/05 §3 列出的接口都能在代码中找到",
         "false_if": "任何一项已被删除或改名",
-        "evidence": "",
-        "result": null
+        "evidence": "design/05 §3 所列 cfg(windows) 分支、共享策略 crate、C ABI、对拍夹具、清单生成器的可选参数与品牌数据导出逐项检索，全部存在。cfg(windows) 分支不再有任何环境编译，design/05 R4 已注明。",
+        "result": true
       },
       {
         "rule": "design/07 R1.3",
         "item": "GitHub 上由 release 作业完成签名与发布",
         "true_if": "下一次 tag 发布后，Release 含全部附件，macOS 旧版能检查到并装上新版本",
         "false_if": "附件缺失、签名校验失败或更新不可用",
-        "evidence": "",
-        "result": null
+        "evidence": "发布作业尚未在 GitHub 上运行过。两个签名密钥已在仓库中配置（2026-10-26），契约测试与本机实签已通过。",
+        "result": false,
+        "gap": "要到下一次推送 v* 标签时才能验证；签名失败时该作业会停止，不会公开缺少附件的版本。"
       }
     ]
   },
