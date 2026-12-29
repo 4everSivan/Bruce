@@ -5,7 +5,7 @@
   "category": "project_term",
   "context": "Bruce 采集引擎",
   "definition": "Collector 与桌面宿主之间的受控请求和响应契约。",
-  "project_usage": "macOS 通过 stdin/stdout 传输；Windows 将相同请求序列化后在进程内调用 run_bytes_panic_safe。校验由 Rust 类型、字段白名单与专门校验逻辑完成。",
+  "project_usage": "macOS 应用以一次性子进程调用 Collector，通过 stdin/stdout 传输一次请求与响应。校验由 Rust 类型、字段白名单与专门校验逻辑完成；`run_bytes_panic_safe` 同时可供其他宿主在进程内调用。",
   "basis": {
     "definition": "code_supported",
     "project_usage": "code_supported"
@@ -18,9 +18,6 @@
     },
     {
       "path": "采集引擎与本地用量设计.md"
-    },
-    {
-      "path": "Windows应用设计.md"
     }
   ],
   "sources": [
@@ -30,14 +27,6 @@
       "symbol": "run_bytes_panic_safe",
       "supports": [
         "definition",
-        "project_usage"
-      ]
-    },
-    {
-      "kind": "code",
-      "path": "apps/win/src-tauri/src/collector.rs",
-      "symbol": "run_configured_collection",
-      "supports": [
         "project_usage"
       ]
     },

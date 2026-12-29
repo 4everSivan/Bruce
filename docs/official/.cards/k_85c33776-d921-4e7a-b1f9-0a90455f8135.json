@@ -5,7 +5,7 @@
   "category": "project_term",
   "context": "Bruce 采集引擎",
   "definition": "将模型名称解析到可用参考单价的价格规则集合。",
-  "project_usage": "resolve 结合用户覆盖与内置基准价格；未知且无完整覆盖的模型没有价格。calculate_cost 计算本地参考费用，不做汇率换算。",
+  "project_usage": "`resolve` 按请求携带或内置的价格表匹配模型，请求协议另支持用户覆盖，当前 macOS 应用不发送。没有完整单价的模型没有价格。`calculate_cost` 计算本地参考费用，不做汇率换算。",
   "basis": {
     "definition": "code_supported",
     "project_usage": "code_supported"

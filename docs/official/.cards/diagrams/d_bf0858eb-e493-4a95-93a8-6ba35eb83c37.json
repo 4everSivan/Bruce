@@ -82,8 +82,8 @@
       "supports": "模型的id来自canonicalKey，sources为数组；来源id由原模型名和AgentID组成；类型允许空数组。"
     },
     "aggregation": {
-      "path": "apps/macos/Sources/BruceAppCore/ModelNormalizer.swift",
-      "locator": "aggregateCanonicalModels",
+      "path": "apps/macos/Sources/BruceAppCore/WorkbenchAnalytics.swift",
+      "locator": "canonicalModels",
       "kind": "static_implementation",
       "supports": "在每个规范模型分组内按来源身份合并，份额分别以模型或全部模型总量计算。"
     }

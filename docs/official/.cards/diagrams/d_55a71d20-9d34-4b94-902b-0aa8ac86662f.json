@@ -1,0 +1,181 @@
+{
+  "schema_version": "1.0",
+  "id": "d_55a71d20-9d34-4b94-902b-0aa8ac86662f",
+  "title": "月度账单的数据来源",
+  "type": "data_flow",
+  "view": "implementation",
+  "nodes": [
+    {
+      "id": "quota",
+      "label": "额度查询得到的余额",
+      "role": "source",
+      "evidence_refs": [
+        "ledger"
+      ]
+    },
+    {
+      "id": "topup",
+      "label": "手动补录充值",
+      "role": "source",
+      "evidence_refs": [
+        "ledger"
+      ]
+    },
+    {
+      "id": "plans",
+      "label": "套餐目录与计费选择",
+      "role": "source",
+      "evidence_refs": [
+        "store"
+      ]
+    },
+    {
+      "id": "ledger",
+      "label": "余额台账\n余额、流水与套餐快照",
+      "role": "store",
+      "evidence_refs": [
+        "ledger"
+      ]
+    },
+    {
+      "id": "history",
+      "label": "用量历史库",
+      "role": "store",
+      "evidence_refs": [
+        "app"
+      ]
+    },
+    {
+      "id": "query",
+      "label": "账单汇总\n归属用量并计算指标",
+      "role": "process",
+      "evidence_refs": [
+        "app"
+      ]
+    },
+    {
+      "id": "pricing",
+      "label": "价格表与套餐目录",
+      "role": "source",
+      "evidence_refs": [
+        "app"
+      ]
+    },
+    {
+      "id": "page",
+      "label": "模型计费页面",
+      "role": "sink",
+      "evidence_refs": [
+        "store"
+      ]
+    }
+  ],
+  "relations": [
+    {
+      "id": "r1",
+      "from": "quota",
+      "to": "ledger",
+      "kind": "persists",
+      "evidence_refs": [
+        "ledger"
+      ],
+      "label": "差额记为消费或充值",
+      "properties": {
+        "data": "余额差额"
+      }
+    },
+    {
+      "id": "r2",
+      "from": "topup",
+      "to": "ledger",
+      "kind": "persists",
+      "evidence_refs": [
+        "ledger"
+      ],
+      "properties": {
+        "data": "充值记录"
+      }
+    },
+    {
+      "id": "r3",
+      "from": "plans",
+      "to": "ledger",
+      "kind": "persists",
+      "evidence_refs": [
+        "store"
+      ],
+      "label": "当月套餐快照",
+      "properties": {
+        "data": "当月套餐快照"
+      }
+    },
+    {
+      "id": "r4",
+      "from": "ledger",
+      "to": "query",
+      "kind": "transfers",
+      "evidence_refs": [
+        "app"
+      ],
+      "properties": {
+        "data": "流水与套餐快照"
+      }
+    },
+    {
+      "id": "r5",
+      "from": "history",
+      "to": "query",
+      "kind": "transfers",
+      "evidence_refs": [
+        "app"
+      ],
+      "properties": {
+        "data": "按月模型用量"
+      }
+    },
+    {
+      "id": "r6",
+      "from": "pricing",
+      "to": "query",
+      "kind": "transfers",
+      "evidence_refs": [
+        "app"
+      ],
+      "properties": {
+        "data": "单价与归属规则"
+      }
+    },
+    {
+      "id": "r7",
+      "from": "query",
+      "to": "page",
+      "kind": "transfers",
+      "evidence_refs": [
+        "store"
+      ],
+      "properties": {
+        "data": "近几个月账单"
+      }
+    }
+  ],
+  "evidence": {
+    "app": {
+      "path": "core/collector/crates/collector-application/src/billing.rs",
+      "locator": "账单查询与余额记录",
+      "kind": "static_implementation",
+      "supports": "读取台账、用量历史与目录并汇总"
+    },
+    "ledger": {
+      "path": "core/collector/crates/collector-billing/src/ledger.rs",
+      "locator": "余额差分与补录",
+      "kind": "static_implementation",
+      "supports": "由余额快照得到消费与充值流水"
+    },
+    "store": {
+      "path": "apps/macos/Sources/BruceAppCore/MonthlyBillingStore.swift",
+      "locator": "MonthlyBillingStore",
+      "kind": "static_implementation",
+      "supports": "同步当月套餐快照并查询账单"
+    }
+  }
+}

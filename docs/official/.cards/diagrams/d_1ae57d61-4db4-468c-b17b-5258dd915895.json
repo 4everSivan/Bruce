@@ -1,235 +1,179 @@
 {
   "schema_version": "1.0",
   "id": "d_1ae57d61-4db4-468c-b17b-5258dd915895",
-  "title": "Collector CLI 普通采集与响应关系",
-  "type": "architecture",
+  "title": "Collector 采集与响应关系",
+  "type": "data_flow",
   "view": "implementation",
   "nodes": [
     {
       "id": "stdin",
-      "label": "宿主 stdin",
-      "role": "actor",
-      "evidence_refs": [
-        "cli"
-      ]
-    },
-    {
-      "id": "validate",
-      "label": "Bridge 请求校验",
-      "role": "component",
+      "label": "宿主从 stdin 发送请求",
+      "role": "source",
       "evidence_refs": [
         "bridge"
       ]
     },
     {
-      "id": "dispatch",
-      "label": "应用层并发编排",
-      "role": "component",
+      "id": "validate",
+      "label": "Bridge 解析与校验",
+      "role": "process",
       "evidence_refs": [
-        "parallel"
+        "bridge"
       ]
     },
     {
       "id": "local",
-      "label": "本地采集线程",
-      "role": "component",
+      "label": "本机采集线程\n有界工作池与多源采集",
+      "role": "process",
       "evidence_refs": [
-        "local"
+        "gather"
       ]
     },
     {
       "id": "quota",
-      "label": "额度查询线程",
-      "role": "component",
+      "label": "额度查询线程\n允许外部额度时启动",
+      "role": "process",
       "evidence_refs": [
-        "parallel",
-        "quotas",
-        "limits"
+        "gather"
       ]
     },
     {
       "id": "assemble",
-      "label": "结果装配与发布前检查",
-      "role": "component",
+      "label": "装配工件\n计价、诊断与取消检查",
+      "role": "process",
       "evidence_refs": [
-        "assemble",
-        "local"
+        "gather"
       ]
     },
     {
-      "id": "response",
-      "label": "Bridge 响应封套",
-      "role": "component",
+      "id": "envelope",
+      "label": "生成响应封套\n成功、部分成功或错误",
+      "role": "process",
       "evidence_refs": [
-        "bridge",
-        "status"
+        "bridge"
       ]
     },
     {
       "id": "stdout",
-      "label": "宿主 stdout",
-      "role": "actor",
+      "label": "写入 stdout",
+      "role": "sink",
       "evidence_refs": [
-        "cli"
+        "bridge"
       ]
     }
   ],
   "relations": [
     {
-      "id": "input",
+      "id": "r1",
       "from": "stdin",
       "to": "validate",
-      "kind": "publishes",
-      "label": "BridgeRequest",
-      "evidence_refs": [
-        "cli"
-      ]
-    },
-    {
-      "id": "accepted",
-      "from": "validate",
-      "to": "dispatch",
-      "kind": "calls",
-      "label": "校验通过",
-      "evidence_refs": [
-        "bridge"
-      ]
-    },
-    {
-      "id": "invalid",
-      "from": "validate",
-      "to": "response",
-      "kind": "publishes",
-      "label": "协议错误：artifact=null",
+      "kind": "transfers",
       "evidence_refs": [
         "bridge"
       ],
-      "condition": "请求解析或校验失败"
+      "properties": {
+        "data": "JSON 请求"
+      }
     },
     {
-      "id": "start-local",
-      "from": "dispatch",
+      "id": "r2",
+      "from": "validate",
       "to": "local",
-      "kind": "calls",
-      "label": "始终创建本地线程",
+      "kind": "transfers",
       "evidence_refs": [
-        "parallel"
-      ]
-    },
-    {
-      "id": "start-quota",
-      "from": "dispatch",
-      "to": "quota",
-      "kind": "calls",
-      "label": "允许外部额度且非本地专用才创建",
-      "evidence_refs": [
-        "parallel"
+        "gather"
       ],
-      "condition": "普通请求允许 externalQuotas 且 localUsageOnly 不为 true"
+      "properties": {
+        "data": "窗口与来源设置"
+      }
     },
     {
-      "id": "local-result",
+      "id": "r3",
+      "from": "validate",
+      "to": "quota",
+      "kind": "transfers",
+      "evidence_refs": [
+        "gather"
+      ],
+      "properties": {
+        "data": "账号与凭据"
+      }
+    },
+    {
+      "id": "r4",
       "from": "local",
       "to": "assemble",
-      "kind": "publishes",
-      "label": "允许：贡献；未授权：占位；取消：错误",
+      "kind": "derives",
       "evidence_refs": [
-        "local",
-        "assemble"
-      ]
+        "gather"
+      ],
+      "properties": {
+        "data": "Agent 用量与请求行"
+      }
     },
     {
-      "id": "quota-result",
+      "id": "r5",
       "from": "quota",
       "to": "assemble",
-      "kind": "publishes",
-      "label": "services + 诊断 + 凭据输出",
+      "kind": "derives",
       "evidence_refs": [
-        "quotas"
-      ]
-    },
-    {
-      "id": "quota-denied",
-      "from": "dispatch",
-      "to": "assemble",
-      "kind": "publishes",
-      "label": "本地专用：空 services；否则未授权：服务占位",
-      "evidence_refs": [
-        "assemble"
+        "gather"
       ],
-      "condition": "localUsageOnly=true，或非本地专用且未允许 externalQuotas"
+      "properties": {
+        "data": "服务额度与凭据更新"
+      }
     },
     {
-      "id": "assembled",
+      "id": "r6",
       "from": "assemble",
-      "to": "response",
-      "kind": "publishes",
-      "label": "正常：artifact；本地失败：无 artifact",
+      "to": "envelope",
+      "kind": "transfers",
       "evidence_refs": [
-        "assemble",
         "bridge"
-      ]
+      ],
+      "label": "工件或失败诊断",
+      "properties": {
+        "data": "工件或失败诊断"
+      }
     },
     {
-      "id": "output",
-      "from": "response",
-      "to": "stdout",
-      "kind": "publishes",
-      "label": "success / partial / error",
+      "id": "r7",
+      "from": "validate",
+      "to": "envelope",
+      "kind": "transfers",
       "evidence_refs": [
-        "cli",
-        "status"
-      ]
+        "bridge"
+      ],
+      "label": "协议错误",
+      "properties": {
+        "data": "协议错误诊断"
+      }
+    },
+    {
+      "id": "r8",
+      "from": "envelope",
+      "to": "stdout",
+      "kind": "transfers",
+      "evidence_refs": [
+        "bridge"
+      ],
+      "properties": {
+        "data": "JSON 响应"
+      }
     }
   ],
   "evidence": {
-    "cli": {
-      "path": "core/collector/bin/Bruce-collector/src/main.rs",
-      "locator": "main",
-      "kind": "static_implementation",
-      "supports": "main 读取 stdin，调用 Bridge，将一份响应写 stdout 并退出。"
-    },
     "bridge": {
       "path": "core/collector/crates/collector-bridge/src/lib.rs",
-      "locator": "run_bytes; validate_request; validate_response_credentials",
+      "locator": "run_request / failure_response",
       "kind": "static_implementation",
-      "supports": "Bridge 校验请求；无效请求不调用应用；应用结果形成 BridgeResponse，凭据输出经校验。"
+      "supports": "校验请求并把结果或失败包装为响应"
     },
-    "parallel": {
+    "gather": {
       "path": "core/collector/crates/collector-application/src/lib.rs",
-      "locator": "collect_agent_usage_with_dependencies_inner",
+      "locator": "gather / assemble / publish",
       "kind": "static_implementation",
-      "supports": "普通分支创建本地线程，仅在 localUsageOnly 不为 true 且 externalQuotas 允许时创建额度线程；该图不覆盖更早返回的 Codex 定向重试分支。"
-    },
-    "local": {
-      "path": "core/collector/crates/collector-application/src/lib.rs",
-      "locator": "collect_local_usage; finalize_local_agent; local_source_runtime_diagnostic",
-      "kind": "static_implementation",
-      "supports": "localSessions 控制扫描；未授权形成不可用占位；本地取消或超时返回错误并在发布前检查，普通源故障可保留结果。"
-    },
-    "quotas": {
-      "path": "core/collector/crates/collector-application/src/execution.rs",
-      "locator": "execute_quota_accounts; execute_one_uncached",
-      "kind": "static_implementation",
-      "supports": "额度按账号执行并汇总服务、诊断、凭据更新、凭据挑战，单账号错误成为服务错误。"
-    },
-    "assemble": {
-      "path": "core/collector/crates/collector-application/src/lib.rs",
-      "locator": "collect_agent_usage_with_dependencies_inner",
-      "kind": "static_implementation",
-      "supports": "localUsageOnly=true 时 services 和额度凭据输出为空；否则额度未授权时生成 denied_service 占位。正常本地数据应用定价并与服务合成工件，本地取消或错误不发布工件。"
-    },
-    "status": {
-      "path": "core/collector/crates/collector-domain/src/lib.rs",
-      "locator": "response_status; BridgeResponse::error",
-      "kind": "static_implementation",
-      "supports": "无 artifact 为 error；存在非行数截断诊断为 partial；无诊断或仅截断为 success。"
-    },
-    "limits": {
-      "path": "core/collector/crates/collector-runtime/src/lib.rs",
-      "locator": "RuntimeLimits::default",
-      "kind": "static_implementation",
-      "supports": "账号工作线程上限为 account_tasks=4。"
+      "supports": "本机与额度线程的启动条件、汇合与发布检查"
     }
   }
 }

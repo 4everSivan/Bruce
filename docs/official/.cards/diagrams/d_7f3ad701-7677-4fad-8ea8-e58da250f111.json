@@ -1,56 +1,80 @@
 {
   "schema_version": "1.0",
   "id": "d_7f3ad701-7677-4fad-8ea8-e58da250f111",
-  "title": "JSONL 文件缓存判定",
+  "title": "JSONL 来源的缓存判定",
   "type": "flowchart",
   "view": "implementation",
   "nodes": [
     {
       "id": "start",
-      "label": "读取文件签名与缓存条目",
+      "label": "列出来源文件",
       "role": "entry",
       "evidence_refs": [
-        "cache"
+        "jsonl"
+      ]
+    },
+    {
+      "id": "same",
+      "label": "全部输入\n与上轮一致？",
+      "role": "decision",
+      "evidence_refs": [
+        "store"
+      ]
+    },
+    {
+      "id": "snapshot",
+      "label": "返回上轮快照",
+      "role": "exit",
+      "evidence_refs": [
+        "store"
+      ]
+    },
+    {
+      "id": "file",
+      "label": "单个文件\n没有变化？",
+      "role": "decision",
+      "evidence_refs": [
+        "jsonl"
       ]
     },
     {
       "id": "reuse",
-      "label": "身份、签名与载荷均有效？",
-      "role": "decision",
+      "label": "复用该文件的观测",
+      "role": "action",
       "evidence_refs": [
-        "cache"
+        "jsonl"
       ]
     },
     {
-      "id": "hit",
-      "label": "复用旧派生载荷",
-      "role": "exit",
+      "id": "safe",
+      "label": "可以安全追加？",
+      "role": "decision",
       "evidence_refs": [
-        "cache"
+        "jsonl"
       ]
     },
     {
       "id": "append",
-      "label": "身份与载荷有效且安全追加？",
-      "role": "decision",
+      "label": "从续读位置解析新增内容",
+      "role": "action",
       "evidence_refs": [
-        "cache"
+        "jsonl"
       ]
     },
     {
-      "id": "tail",
-      "label": "从 safe_offset 解析并合并",
-      "role": "exit",
+      "id": "full",
+      "label": "从头解析该文件",
+      "role": "action",
       "evidence_refs": [
-        "cache"
+        "jsonl"
       ]
     },
     {
-      "id": "rebuild",
-      "label": "从偏移 0 重新解析",
+      "id": "merge",
+      "label": "重新聚合并保存快照",
       "role": "exit",
       "evidence_refs": [
-        "cache"
+        "store"
       ]
     }
   ],
@@ -58,60 +82,112 @@
     {
       "id": "r1",
       "from": "start",
-      "to": "reuse",
+      "to": "same",
       "kind": "flow",
       "evidence_refs": [
-        "cache"
-      ],
-      "label": "检查"
+        "store"
+      ]
     },
     {
       "id": "r2",
-      "from": "reuse",
-      "to": "hit",
+      "from": "same",
+      "to": "snapshot",
       "kind": "flow",
       "evidence_refs": [
-        "cache"
+        "store"
       ],
       "condition": "是"
     },
     {
       "id": "r3",
-      "from": "reuse",
-      "to": "append",
+      "from": "same",
+      "to": "file",
       "kind": "flow",
       "evidence_refs": [
-        "cache"
+        "jsonl"
       ],
       "condition": "否"
     },
     {
       "id": "r4",
-      "from": "append",
-      "to": "tail",
+      "from": "file",
+      "to": "reuse",
       "kind": "flow",
       "evidence_refs": [
-        "cache"
+        "jsonl"
       ],
       "condition": "是"
     },
     {
       "id": "r5",
-      "from": "append",
-      "to": "rebuild",
+      "from": "file",
+      "to": "safe",
       "kind": "flow",
       "evidence_refs": [
-        "cache"
+        "jsonl"
       ],
       "condition": "否"
+    },
+    {
+      "id": "r6",
+      "from": "safe",
+      "to": "append",
+      "kind": "flow",
+      "evidence_refs": [
+        "jsonl"
+      ],
+      "condition": "是"
+    },
+    {
+      "id": "r7",
+      "from": "safe",
+      "to": "full",
+      "kind": "flow",
+      "evidence_refs": [
+        "jsonl"
+      ],
+      "condition": "否"
+    },
+    {
+      "id": "r8",
+      "from": "append",
+      "to": "merge",
+      "kind": "flow",
+      "evidence_refs": [
+        "jsonl"
+      ]
+    },
+    {
+      "id": "r9",
+      "from": "full",
+      "to": "merge",
+      "kind": "flow",
+      "evidence_refs": [
+        "jsonl"
+      ]
+    },
+    {
+      "id": "r10",
+      "from": "reuse",
+      "to": "merge",
+      "kind": "flow",
+      "evidence_refs": [
+        "jsonl"
+      ]
     }
   ],
   "evidence": {
-    "cache": {
-      "path": "core/collector/crates/collector-local/src/jsonl_cache.rs",
-      "locator": "process_file / append_is_safe / make_entry",
+    "store": {
+      "path": "core/collector/crates/collector-local/src/scan_store.rs",
+      "locator": "reuse_snapshot / save_snapshot",
       "kind": "static_implementation",
-      "supports": "身份、文件签名、载荷有效性和安全偏移共同决定复用、追加、重建；取消与I/O错误沿原调用返回。"
+      "supports": "输入身份一致时取回聚合结果，成功后保存"
+    },
+    "jsonl": {
+      "path": "core/collector/crates/collector-local/src/jsonl_cache.rs",
+      "locator": "append_file / append_is_safe",
+      "kind": "static_implementation",
+      "supports": "逐文件复用、安全追加与重新解析"
     }
   }
 }

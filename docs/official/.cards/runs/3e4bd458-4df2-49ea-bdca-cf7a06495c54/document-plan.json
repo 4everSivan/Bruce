@@ -1,0 +1,3653 @@
+{
+  "overall_article": "Bruce设计文档.md",
+  "design_topics": [
+    {
+      "name": "本地采集与计费",
+      "source_paths": [
+        "core/collector/crates/collector-application/src/lib.rs",
+        "core/collector/crates/collector-bridge/src/lib.rs",
+        "core/collector/crates/collector-history/src/lib.rs",
+        "core/collector/crates/collector-policy/src/request.rs",
+        "core/collector/crates/collector-request-log/src/lib.rs"
+      ],
+      "overall_anchor": "local-usage",
+      "detail_article": "采集引擎与本地用量设计.md",
+      "pending": []
+    },
+    {
+      "name": "订阅额度查询",
+      "source_paths": [
+        "core/collector/crates/collector-application/src/account.rs",
+        "core/collector/crates/collector-application/src/execution.rs",
+        "core/collector/crates/collector-policy/src/quota.rs",
+        "core/collector/crates/collector-provider/src/grok_bot.rs",
+        "core/collector/crates/collector-provider/src/providers.rs"
+      ],
+      "overall_anchor": "provider-quota",
+      "detail_article": "订阅额度查询设计.md",
+      "pending": []
+    },
+    {
+      "name": "订阅配置与凭据",
+      "source_paths": [
+        "apps/macos/Sources/BruceAppCore/CollectorRunInput.swift",
+        "apps/macos/Sources/BruceAppCore/CredentialUpdateCoordinator.swift",
+        "apps/macos/Sources/BruceAppCore/RefreshExecutionPipeline.swift",
+        "apps/macos/Sources/BruceOnboardingCore/ProtectedFileCredentialStore.swift",
+        "apps/macos/Sources/BruceOnboardingCore/ProviderAccountStore.swift",
+        "apps/macos/Sources/BruceOnboardingCore/SubscriptionCredentialImport.swift"
+      ],
+      "overall_anchor": "credentials",
+      "detail_article": "订阅配置与凭据管理设计.md",
+      "pending": []
+    },
+    {
+      "name": "macOS 应用装配",
+      "source_paths": [
+        "apps/macos/Sources/BruceApp/ApplicationBootstrap.swift",
+        "apps/macos/Sources/BruceApp/BruceApp.swift",
+        "apps/macos/Sources/BruceAppCore/AppModel.swift",
+        "apps/macos/Sources/BruceAppCore/ApplicationLifecycleCore.swift",
+        "apps/macos/Sources/BruceOnboardingCore/WelcomeGate.swift"
+      ],
+      "overall_anchor": "macos-app",
+      "detail_article": "macOS原生应用设计.md",
+      "pending": []
+    },
+    {
+      "name": "菜单栏与看板",
+      "source_paths": [
+        "apps/macos/Sources/BruceApp/MenuBarStatusItemController.swift",
+        "apps/macos/Sources/BruceApp/MenuBarViews.swift",
+        "apps/macos/Sources/BruceAppCore/DashboardPanelSizing.swift",
+        "apps/macos/Sources/BruceAppCore/DashboardPanelVisibility.swift",
+        "apps/macos/Sources/BruceOnboardingCore/ThemeResolution.swift"
+      ],
+      "overall_anchor": "dashboard",
+      "detail_article": "菜单栏与看板设计.md",
+      "pending": []
+    },
+    {
+      "name": "设置中心",
+      "source_paths": [
+        "apps/macos/Sources/BruceApp/OnboardingCoordinator.swift",
+        "apps/macos/Sources/BruceApp/SettingsView+GeneralPane.swift",
+        "apps/macos/Sources/BruceApp/SettingsView+MaintenancePane.swift",
+        "apps/macos/Sources/BruceApp/SettingsView.swift",
+        "apps/macos/Sources/BruceOnboardingCore/OnboardingConfigurationStore.swift"
+      ],
+      "overall_anchor": "settings-pricing",
+      "detail_article": "设置中心与价格校准设计.md",
+      "pending": []
+    },
+    {
+      "name": "刷新、快照与恢复",
+      "source_paths": [
+        "apps/macos/Sources/BruceAppCore/ArtifactStore.swift",
+        "apps/macos/Sources/BruceAppCore/NetworkReachability.swift",
+        "apps/macos/Sources/BruceAppCore/RefreshBackoffPolicy.swift",
+        "apps/macos/Sources/BruceAppCore/RefreshExecutionPipeline.swift",
+        "apps/macos/Sources/BruceAppCore/RefreshScheduler.swift",
+        "apps/macos/Sources/BruceAppCore/RequestLogRefreshCoordinator.swift",
+        "apps/macos/Sources/BruceAppCore/ScreenLockMonitor.swift",
+        "apps/macos/Sources/BruceAppCore/SharedRefreshPolicy.swift"
+      ],
+      "overall_anchor": "refresh-snapshot",
+      "detail_article": "刷新生命周期设计.md",
+      "pending": []
+    },
+    {
+      "name": "独立 Widget",
+      "source_paths": [
+        "apps/widget/index.html"
+      ],
+      "overall_anchor": "widget",
+      "detail_article": "Widget设计.md",
+      "pending": []
+    },
+    {
+      "name": "工程验证与交付",
+      "source_paths": [
+        ".github/workflows/ci.yml",
+        ".github/workflows/site.yml",
+        "apps/macos/Sources/BruceAppCore/CollectorRunner.swift",
+        "apps/macos/Sources/BruceOnboardingCore/PolicyFFITransport.swift",
+        "scripts/build-release-app.sh",
+        "scripts/build-test-app.sh",
+        "scripts/check-release-pipeline.mjs",
+        "scripts/prepare-update-assets.sh",
+        "scripts/release-notes.sh",
+        "scripts/verify-local.sh"
+      ],
+      "overall_anchor": "delivery",
+      "detail_article": "构建验证与发布.md",
+      "pending": []
+    },
+    {
+      "name": "Agent 用量分析与跨源归并",
+      "source_paths": [
+        "apps/macos/Sources/BruceAppCore/AnalyticsModels.swift",
+        "apps/macos/Sources/BruceAppCore/ModelNormalizer.swift",
+        "apps/macos/Sources/BruceAppCore/WorkbenchAnalytics.swift"
+      ],
+      "overall_anchor": "agent-analytics",
+      "detail_article": "Agent用量分析设计.md",
+      "pending": []
+    },
+    {
+      "name": "模型计费与月度账单",
+      "source_paths": [
+        "apps/macos/Sources/BruceAppCore/BillingBridgeClient.swift",
+        "apps/macos/Sources/BruceAppCore/MonthlyBillingStore.swift",
+        "apps/macos/Sources/BruceOnboardingCore/BillingUserPreferences.swift",
+        "config/coding-plans.json",
+        "core/collector/crates/collector-application/src/billing.rs",
+        "core/collector/crates/collector-billing/src/aggregate.rs",
+        "core/collector/crates/collector-billing/src/ledger.rs",
+        "core/collector/crates/collector-policy/src/coding_plans.rs",
+        "docs/devel/design/18-模型计费与CodingPlan月度账单.md"
+      ],
+      "overall_anchor": "monthly-billing",
+      "detail_article": "模型计费与月度账单设计.md",
+      "pending": []
+    },
+    {
+      "name": "Agent 请求日志",
+      "source_paths": [
+        "apps/macos/Sources/BruceAppCore/RequestLogClient.swift",
+        "apps/macos/Sources/BruceAppCore/RequestLogViewModel.swift",
+        "core/collector/crates/collector-application/src/lib.rs",
+        "core/collector/crates/collector-application/src/request_log.rs",
+        "core/collector/crates/collector-domain/src/lib.rs",
+        "core/collector/crates/collector-domain/src/request_log.rs",
+        "core/collector/crates/collector-local/src/sources.rs",
+        "core/collector/crates/collector-request-log/src/lib.rs"
+      ],
+      "overall_anchor": "request-log",
+      "detail_article": "Agent请求日志设计.md",
+      "pending": []
+    },
+    {
+      "name": "共享策略",
+      "source_paths": [
+        "apps/macos/Sources/BruceAppCore/CollectorRunner.swift",
+        "apps/macos/Sources/BruceAppCore/QuotaPolicyClient.swift",
+        "apps/macos/Sources/BruceAppCore/RefreshExecutionPipeline.swift",
+        "apps/macos/Sources/BruceOnboardingCore/PolicyFFITransport.swift",
+        "core/collector/crates/collector-policy-ffi/src/lib.rs",
+        "core/collector/crates/collector-policy/src/alerts.rs",
+        "core/collector/crates/collector-policy/src/coding_plans.rs",
+        "core/collector/crates/collector-policy/src/quota.rs",
+        "core/collector/crates/collector-policy/src/request.rs"
+      ],
+      "overall_anchor": "shared-policy",
+      "detail_article": "跨端共享策略设计.md",
+      "pending": []
+    },
+    {
+      "name": "软件更新",
+      "source_paths": [
+        ".github/workflows/ci.yml",
+        "apps/macos/Sources/BruceAppCore/SoftwareUpdateInstaller.swift",
+        "apps/macos/Sources/BruceAppCore/SoftwareUpdateModels.swift",
+        "apps/macos/Sources/BruceAppCore/SoftwareUpdateService.swift",
+        "scripts/check-release-pipeline.mjs",
+        "scripts/generate-update-manifest.mjs",
+        "scripts/prepare-update-assets.sh"
+      ],
+      "overall_anchor": "software-update",
+      "detail_article": "软件更新设计.md",
+      "pending": []
+    },
+    {
+      "name": "网络出口国家校验",
+      "source_paths": [
+        "apps/macos/Sources/BruceAppCore/EgressAlertEvaluator.swift",
+        "core/collector/crates/collector-application/src/egress.rs",
+        "core/collector/crates/collector-application/src/execution.rs",
+        "core/collector/crates/collector-policy/src/quota.rs"
+      ],
+      "overall_anchor": "network-egress",
+      "detail_article": "网络出口国家校验设计.md",
+      "pending": []
+    },
+    {
+      "name": "首次启动与引导",
+      "source_paths": [
+        "apps/macos/Sources/BruceApp/WelcomeOnboardingView.swift",
+        "apps/macos/Sources/BruceAppCore/WelcomeOnboardingPresentation.swift",
+        "apps/macos/Sources/BruceOnboardingCore/WelcomeGate.swift"
+      ],
+      "overall_anchor": "onboarding",
+      "detail_article": "首次启动与引导设计.md",
+      "pending": []
+    },
+    {
+      "name": "开机自启动",
+      "source_paths": [
+        "apps/macos/Sources/BruceApp/OnboardingCoordinator.swift",
+        "apps/macos/Sources/BruceAppCore/LaunchAtLoginService.swift",
+        "apps/macos/Sources/BruceOnboardingCore/OnboardingConfiguration.swift"
+      ],
+      "overall_anchor": "launch-at-login",
+      "detail_article": "开机自启动设计.md",
+      "pending": []
+    },
+    {
+      "name": "模型价格表远端同步",
+      "source_paths": [
+        "apps/macos/Sources/BruceAppCore/CollectorRunInput.swift",
+        "apps/macos/Sources/BruceAppCore/PricingCatalogSyncPresentation.swift",
+        "apps/macos/Sources/BruceAppCore/PricingCatalogSyncService.swift",
+        "apps/macos/Sources/BruceOnboardingCore/BuiltinModelPricingCatalog.swift",
+        "config/coding-plans.json",
+        "config/pricing-catalog.json",
+        "core/collector/crates/collector-policy/src/coding_plans.rs",
+        "core/collector/crates/collector-policy/src/pricing.rs"
+      ],
+      "overall_anchor": "pricing-sync",
+      "detail_article": "模型价格表远端同步设计.md",
+      "pending": []
+    },
+    {
+      "name": "官方网站",
+      "source_paths": [
+        ".github/workflows/site.yml",
+        "docs/devel/design/13-官方网站.md",
+        "scripts/build-site.mjs",
+        "scripts/check-site-sync.mjs",
+        "website/index.html",
+        "website/js/panel.js"
+      ],
+      "overall_anchor": "website",
+      "detail_article": "官方网站设计.md",
+      "pending": []
+    },
+    {
+      "name": "Antigravity 接入",
+      "source_paths": [
+        "core/collector/crates/collector-application/src/lib.rs",
+        "core/collector/crates/collector-application/src/paths.rs",
+        "core/collector/crates/collector-application/src/request_log.rs",
+        "core/collector/crates/collector-history/src/merge.rs",
+        "core/collector/crates/collector-local/src/sources/antigravity.rs"
+      ],
+      "overall_anchor": "antigravity",
+      "detail_article": "Antigravity接入设计.md",
+      "pending": []
+    }
+  ],
+  "modules": [
+    {
+      "name": "本地采集与计费",
+      "source_paths": [
+        "core/collector/crates/collector-application/src/lib.rs",
+        "core/collector/crates/collector-bridge/src/lib.rs",
+        "core/collector/crates/collector-history/src/lib.rs",
+        "core/collector/crates/collector-policy/src/request.rs",
+        "core/collector/crates/collector-request-log/src/lib.rs"
+      ],
+      "main_article": "采集引擎与本地用量设计.md",
+      "topic_articles": [
+        "本地会话解析与计费.md",
+        "Agent请求日志设计.md",
+        "Antigravity接入设计.md"
+      ],
+      "pending": []
+    },
+    {
+      "name": "订阅额度查询",
+      "source_paths": [
+        "core/collector/crates/collector-application/src/account.rs",
+        "core/collector/crates/collector-application/src/execution.rs",
+        "core/collector/crates/collector-policy/src/quota.rs",
+        "core/collector/crates/collector-provider/src/grok_bot.rs",
+        "core/collector/crates/collector-provider/src/providers.rs"
+      ],
+      "main_article": "订阅额度查询设计.md",
+      "topic_articles": [
+        "网络出口国家校验设计.md"
+      ],
+      "pending": []
+    },
+    {
+      "name": "订阅配置与凭据",
+      "source_paths": [
+        "apps/macos/Sources/BruceAppCore/CollectorRunInput.swift",
+        "apps/macos/Sources/BruceAppCore/CredentialUpdateCoordinator.swift",
+        "apps/macos/Sources/BruceAppCore/RefreshExecutionPipeline.swift",
+        "apps/macos/Sources/BruceOnboardingCore/ProtectedFileCredentialStore.swift",
+        "apps/macos/Sources/BruceOnboardingCore/ProviderAccountStore.swift",
+        "apps/macos/Sources/BruceOnboardingCore/SubscriptionCredentialImport.swift"
+      ],
+      "main_article": "订阅配置与凭据管理设计.md",
+      "topic_articles": [],
+      "pending": []
+    },
+    {
+      "name": "macOS 应用装配",
+      "source_paths": [
+        "apps/macos/Sources/BruceApp/ApplicationBootstrap.swift",
+        "apps/macos/Sources/BruceApp/BruceApp.swift",
+        "apps/macos/Sources/BruceAppCore/AppModel.swift",
+        "apps/macos/Sources/BruceAppCore/ApplicationLifecycleCore.swift",
+        "apps/macos/Sources/BruceOnboardingCore/WelcomeGate.swift"
+      ],
+      "main_article": "macOS原生应用设计.md",
+      "topic_articles": [
+        "软件更新设计.md",
+        "开机自启动设计.md",
+        "首次启动与引导设计.md"
+      ],
+      "pending": []
+    },
+    {
+      "name": "菜单栏与看板",
+      "source_paths": [
+        "apps/macos/Sources/BruceApp/MenuBarStatusItemController.swift",
+        "apps/macos/Sources/BruceApp/MenuBarViews.swift",
+        "apps/macos/Sources/BruceAppCore/DashboardPanelSizing.swift",
+        "apps/macos/Sources/BruceAppCore/DashboardPanelVisibility.swift",
+        "apps/macos/Sources/BruceOnboardingCore/ThemeResolution.swift"
+      ],
+      "main_article": "菜单栏与看板设计.md",
+      "topic_articles": [],
+      "pending": []
+    },
+    {
+      "name": "设置中心",
+      "source_paths": [
+        "apps/macos/Sources/BruceApp/OnboardingCoordinator.swift",
+        "apps/macos/Sources/BruceApp/SettingsView+GeneralPane.swift",
+        "apps/macos/Sources/BruceApp/SettingsView+MaintenancePane.swift",
+        "apps/macos/Sources/BruceApp/SettingsView.swift",
+        "apps/macos/Sources/BruceOnboardingCore/OnboardingConfigurationStore.swift"
+      ],
+      "main_article": "设置中心与价格校准设计.md",
+      "topic_articles": [],
+      "pending": []
+    },
+    {
+      "name": "模型计费与账单",
+      "source_paths": [
+        "apps/macos/Sources/BruceAppCore/BillingBridgeClient.swift",
+        "apps/macos/Sources/BruceAppCore/MonthlyBillingStore.swift",
+        "apps/macos/Sources/BruceOnboardingCore/BillingUserPreferences.swift",
+        "config/coding-plans.json",
+        "core/collector/crates/collector-application/src/billing.rs",
+        "core/collector/crates/collector-billing/src/aggregate.rs",
+        "core/collector/crates/collector-billing/src/ledger.rs",
+        "core/collector/crates/collector-policy/src/coding_plans.rs",
+        "docs/devel/design/18-模型计费与CodingPlan月度账单.md"
+      ],
+      "main_article": "模型计费与月度账单设计.md",
+      "topic_articles": [
+        "模型价格表远端同步设计.md"
+      ],
+      "pending": []
+    },
+    {
+      "name": "用量分析",
+      "source_paths": [
+        "apps/macos/Sources/BruceAppCore/AnalyticsModels.swift",
+        "apps/macos/Sources/BruceAppCore/ModelNormalizer.swift",
+        "apps/macos/Sources/BruceAppCore/WorkbenchAnalytics.swift"
+      ],
+      "main_article": "Agent用量分析设计.md",
+      "topic_articles": [],
+      "pending": []
+    },
+    {
+      "name": "共享策略",
+      "source_paths": [
+        "apps/macos/Sources/BruceAppCore/CollectorRunner.swift",
+        "apps/macos/Sources/BruceAppCore/QuotaPolicyClient.swift",
+        "apps/macos/Sources/BruceAppCore/RefreshExecutionPipeline.swift",
+        "apps/macos/Sources/BruceOnboardingCore/PolicyFFITransport.swift",
+        "core/collector/crates/collector-policy-ffi/src/lib.rs",
+        "core/collector/crates/collector-policy/src/alerts.rs",
+        "core/collector/crates/collector-policy/src/coding_plans.rs",
+        "core/collector/crates/collector-policy/src/quota.rs",
+        "core/collector/crates/collector-policy/src/request.rs"
+      ],
+      "main_article": "跨端共享策略设计.md",
+      "topic_articles": [],
+      "pending": []
+    },
+    {
+      "name": "独立 Widget",
+      "source_paths": [
+        "apps/widget/index.html"
+      ],
+      "main_article": "Widget设计.md",
+      "topic_articles": [],
+      "pending": []
+    },
+    {
+      "name": "工程验证与交付",
+      "source_paths": [
+        ".github/workflows/ci.yml",
+        ".github/workflows/site.yml",
+        "apps/macos/Sources/BruceAppCore/CollectorRunner.swift",
+        "apps/macos/Sources/BruceOnboardingCore/PolicyFFITransport.swift",
+        "scripts/build-release-app.sh",
+        "scripts/build-test-app.sh",
+        "scripts/check-release-pipeline.mjs",
+        "scripts/prepare-update-assets.sh",
+        "scripts/release-notes.sh",
+        "scripts/verify-local.sh"
+      ],
+      "main_article": "构建验证与发布.md",
+      "topic_articles": [
+        "官方网站设计.md"
+      ],
+      "pending": []
+    }
+  ],
+  "cross_module_articles": [
+    {
+      "path": "刷新生命周期设计.md",
+      "modules": [
+        "macOS 应用装配",
+        "订阅配置与凭据",
+        "本地采集与计费",
+        "订阅额度查询",
+        "共享策略"
+      ],
+      "source_paths": [
+        "apps/macos/Sources/BruceAppCore/ArtifactStore.swift",
+        "apps/macos/Sources/BruceAppCore/NetworkReachability.swift",
+        "apps/macos/Sources/BruceAppCore/RefreshBackoffPolicy.swift",
+        "apps/macos/Sources/BruceAppCore/RefreshExecutionPipeline.swift",
+        "apps/macos/Sources/BruceAppCore/RefreshScheduler.swift",
+        "apps/macos/Sources/BruceAppCore/RequestLogRefreshCoordinator.swift",
+        "apps/macos/Sources/BruceAppCore/ScreenLockMonitor.swift",
+        "apps/macos/Sources/BruceAppCore/SharedRefreshPolicy.swift"
+      ]
+    }
+  ],
+  "recognition_pending": [],
+  "articles": [
+    {
+      "path": "Agent用量分析设计.md",
+      "document_type": "feature_design",
+      "outline": [
+        "chapter-1",
+        "chapter-2",
+        "chapter-3",
+        "chapter-4",
+        "chapter-5",
+        "chapter-6"
+      ],
+      "reader_questions": [
+        {
+          "question": "各时间范围的模型、趋势与费用分别取自哪些明细？",
+          "source_paths": [
+            "apps/macos/Sources/BruceAppCore/AnalyticsModels.swift",
+            "apps/macos/Sources/BruceAppCore/ModelNormalizer.swift",
+            "apps/macos/Sources/BruceAppCore/WorkbenchAnalytics.swift"
+          ],
+          "answer_sections": [
+            "model-flow",
+            "timeline-flow"
+          ]
+        }
+      ],
+      "figure_assessment": {
+        "needed": true,
+        "reason": "文中的「macOS 主模型与来源身份」、「趋势点的生成」、「模型用量的归并」涉及多方协作、分支或数据来源，需要图示。",
+        "figure_ids": [
+          "d_bf0858eb-e493-4a95-93a8-6ba35eb83c37",
+          "d_ca8a0cf0-77b5-4b01-805f-1b73b95c6ce3",
+          "d_cbbda8c9-188a-4f71-9dc7-152a77890a10"
+        ]
+      },
+      "functional_points": [
+        {
+          "key": "time-kpi",
+          "name": "时间范围与 KPI",
+          "overall_sections": [
+            "agent-analytics"
+          ],
+          "detail_article": "Agent用量分析设计.md",
+          "answer_sections": [
+            "time-kpi"
+          ]
+        },
+        {
+          "key": "model-normalization",
+          "name": "模型归一化与渠道贡献",
+          "overall_sections": [
+            "agent-analytics"
+          ],
+          "detail_article": "Agent用量分析设计.md",
+          "answer_sections": [
+            "model-normalization"
+          ]
+        },
+        {
+          "key": "analytics-display",
+          "name": "趋势、排行与 Agent 对比",
+          "overall_sections": [
+            "agent-analytics"
+          ],
+          "detail_article": "Agent用量分析设计.md",
+          "answer_sections": [
+            "analytics-display"
+          ]
+        },
+        {
+          "key": "export",
+          "name": "会话来源检查与导出",
+          "overall_sections": [
+            "agent-analytics"
+          ],
+          "detail_article": "Agent用量分析设计.md",
+          "answer_sections": [
+            "export"
+          ]
+        },
+        {
+          "key": "model-flow",
+          "name": "模型数据归并",
+          "overall_sections": [
+            "agent-analytics"
+          ],
+          "detail_article": "Agent用量分析设计.md",
+          "answer_sections": [
+            "model-flow"
+          ]
+        },
+        {
+          "key": "timeline-flow",
+          "name": "时间桶与趋势系列",
+          "overall_sections": [
+            "agent-analytics"
+          ],
+          "detail_article": "Agent用量分析设计.md",
+          "answer_sections": [
+            "timeline-flow"
+          ]
+        }
+      ],
+      "pending": []
+    },
+    {
+      "path": "Agent请求日志设计.md",
+      "document_type": "module_detailed_design",
+      "outline": [
+        "chapter-1",
+        "chapter-2",
+        "chapter-3",
+        "chapter-4",
+        "chapter-5",
+        "chapter-6"
+      ],
+      "reader_questions": [
+        {
+          "question": "请求行如何产生、计价、保留并供页面查询？",
+          "source_paths": [
+            "apps/macos/Sources/BruceAppCore/RequestLogClient.swift",
+            "apps/macos/Sources/BruceAppCore/RequestLogViewModel.swift",
+            "core/collector/crates/collector-application/src/lib.rs",
+            "core/collector/crates/collector-application/src/request_log.rs",
+            "core/collector/crates/collector-domain/src/lib.rs",
+            "core/collector/crates/collector-domain/src/request_log.rs",
+            "core/collector/crates/collector-local/src/sources.rs",
+            "core/collector/crates/collector-request-log/src/lib.rs"
+          ],
+          "answer_sections": [
+            "collection-flow",
+            "pricing-retention",
+            "query-semantics"
+          ]
+        },
+        {
+          "question": "请求日志与聚合链路是什么关系，为什么不会产生第二套口径？",
+          "source_paths": [
+            "core/collector/crates/collector-application/src/lib.rs",
+            "core/collector/crates/collector-local/src/lib.rs"
+          ],
+          "answer_sections": [
+            "chapter-1",
+            "collection-flow"
+          ]
+        },
+        {
+          "question": "查询协议接受哪些字段与范围，非法参数如何处理？",
+          "source_paths": [
+            "core/collector/crates/collector-application/src/lib.rs",
+            "core/collector/crates/collector-domain/src/lib.rs"
+          ],
+          "answer_sections": [
+            "bridge-request",
+            "bridge-response",
+            "query-semantics"
+          ]
+        },
+        {
+          "question": "重复扫描、流式重写与删除重建时，请求行如何保持幂等？",
+          "source_paths": [
+            "core/collector/crates/collector-request-log/src/lib.rs",
+            "core/collector/crates/collector-application/src/lib.rs"
+          ],
+          "answer_sections": [
+            "data-model",
+            "merge-rules"
+          ]
+        },
+        {
+          "question": "请求库故障会不会影响菜单栏刷新与聚合工件？",
+          "source_paths": [
+            "core/collector/crates/collector-application/src/lib.rs"
+          ],
+          "answer_sections": [
+            "chapter-6"
+          ]
+        }
+      ],
+      "figure_assessment": {
+        "needed": true,
+        "reason": "文中的「请求日志的数据来源」涉及多方协作、分支或数据来源，需要图示。",
+        "figure_ids": [
+          "d_a80b53b7-3de9-4171-8858-7174aa64b2d9"
+        ]
+      },
+      "functional_points": [
+        {
+          "key": "bridge-request",
+          "name": "Bridge 查询请求",
+          "overall_sections": [
+            "request-log"
+          ],
+          "detail_article": "Agent请求日志设计.md",
+          "answer_sections": [
+            "bridge-request"
+          ]
+        },
+        {
+          "key": "bridge-response",
+          "name": "查询响应",
+          "overall_sections": [
+            "request-log"
+          ],
+          "detail_article": "Agent请求日志设计.md",
+          "answer_sections": [
+            "bridge-response"
+          ]
+        },
+        {
+          "key": "data-model",
+          "name": "数据模型",
+          "overall_sections": [
+            "request-log"
+          ],
+          "detail_article": "Agent请求日志设计.md",
+          "answer_sections": [
+            "data-model"
+          ]
+        },
+        {
+          "key": "request-keys",
+          "name": "请求键与来源范围",
+          "overall_sections": [
+            "request-log"
+          ],
+          "detail_article": "Agent请求日志设计.md",
+          "answer_sections": [
+            "request-keys"
+          ]
+        },
+        {
+          "key": "merge-rules",
+          "name": "采集写入与幂等",
+          "overall_sections": [
+            "request-log"
+          ],
+          "detail_article": "Agent请求日志设计.md",
+          "answer_sections": [
+            "merge-rules"
+          ]
+        },
+        {
+          "key": "pricing-retention",
+          "name": "计价与保留",
+          "overall_sections": [
+            "request-log"
+          ],
+          "detail_article": "Agent请求日志设计.md",
+          "answer_sections": [
+            "pricing-retention"
+          ]
+        },
+        {
+          "key": "query-semantics",
+          "name": "查询语义",
+          "overall_sections": [
+            "request-log"
+          ],
+          "detail_article": "Agent请求日志设计.md",
+          "answer_sections": [
+            "query-semantics"
+          ]
+        },
+        {
+          "key": "stats",
+          "name": "供应商与模型汇总",
+          "overall_sections": [
+            "request-log"
+          ],
+          "detail_article": "Agent请求日志设计.md",
+          "answer_sections": [
+            "stats"
+          ]
+        },
+        {
+          "key": "frontend",
+          "name": "前端呈现与刷新",
+          "overall_sections": [
+            "request-log"
+          ],
+          "detail_article": "Agent请求日志设计.md",
+          "answer_sections": [
+            "frontend"
+          ]
+        },
+        {
+          "key": "collection-flow",
+          "name": "一轮采集的旁路写入",
+          "overall_sections": [
+            "request-log"
+          ],
+          "detail_article": "Agent请求日志设计.md",
+          "answer_sections": [
+            "collection-flow"
+          ]
+        },
+        {
+          "key": "query-flow",
+          "name": "查询与刷新状态",
+          "overall_sections": [
+            "request-log"
+          ],
+          "detail_article": "Agent请求日志设计.md",
+          "answer_sections": [
+            "query-flow"
+          ]
+        }
+      ],
+      "pending": []
+    },
+    {
+      "path": "Antigravity接入设计.md",
+      "document_type": "data_design",
+      "outline": [
+        "chapter-1",
+        "chapter-2",
+        "chapter-3",
+        "chapter-4",
+        "chapter-5",
+        "chapter-6"
+      ],
+      "reader_questions": [
+        {
+          "question": "两个根目录的会话如何合并并计量？",
+          "source_paths": [
+            "core/collector/crates/collector-application/src/lib.rs",
+            "core/collector/crates/collector-application/src/paths.rs",
+            "core/collector/crates/collector-application/src/request_log.rs",
+            "core/collector/crates/collector-history/src/merge.rs",
+            "core/collector/crates/collector-local/src/sources/antigravity.rs"
+          ],
+          "answer_sections": [
+            "data-sources",
+            "session-step",
+            "token-semantics"
+          ]
+        },
+        {
+          "question": "CLI 与 IDE 两个根如何发现和合并会话？",
+          "source_paths": [
+            "core/collector/crates/collector-local/src/sources/antigravity.rs"
+          ],
+          "answer_sections": [
+            "data-sources",
+            "session-step"
+          ]
+        },
+        {
+          "question": "哪些响应被计量，四类 Token 如何归一？",
+          "source_paths": [
+            "core/collector/crates/collector-local/src/sources/antigravity.rs"
+          ],
+          "answer_sections": [
+            "token-semantics"
+          ]
+        },
+        {
+          "question": "模型如何从 Model Selection 继承并归一？Orchestrator 如何处理？",
+          "source_paths": [
+            "core/collector/crates/collector-local/src/sources/antigravity.rs"
+          ],
+          "answer_sections": [
+            "model-attribution"
+          ]
+        },
+        {
+          "question": "缓存身份包含什么，原生计时从哪里来？",
+          "source_paths": [
+            "core/collector/crates/collector-local/src/sources/antigravity.rs"
+          ],
+          "answer_sections": [
+            "cache"
+          ]
+        },
+        {
+          "question": "请求日志与聚合口径如何保持一致？",
+          "source_paths": [
+            "core/collector/crates/collector-local/src/sources/antigravity.rs",
+            "core/collector/crates/collector-domain/src/lib.rs"
+          ],
+          "answer_sections": [
+            "request-log",
+            "chapter-5"
+          ]
+        }
+      ],
+      "figure_assessment": {
+        "needed": true,
+        "reason": "文中的「Antigravity 双根会话到用量与请求行」涉及多方协作、分支或数据来源，需要图示。",
+        "figure_ids": [
+          "d_63934c07-164c-4c67-b6ce-776e72950c5e"
+        ]
+      },
+      "functional_points": [
+        {
+          "key": "data-sources",
+          "name": "数据源",
+          "overall_sections": [
+            "antigravity"
+          ],
+          "detail_article": "Antigravity接入设计.md",
+          "answer_sections": [
+            "data-sources"
+          ]
+        },
+        {
+          "key": "session-step",
+          "name": "会话与步骤",
+          "overall_sections": [
+            "antigravity"
+          ],
+          "detail_article": "Antigravity接入设计.md",
+          "answer_sections": [
+            "session-step"
+          ]
+        },
+        {
+          "key": "token-semantics",
+          "name": "Token 口径",
+          "overall_sections": [
+            "antigravity"
+          ],
+          "detail_article": "Antigravity接入设计.md",
+          "answer_sections": [
+            "token-semantics"
+          ]
+        },
+        {
+          "key": "model-attribution",
+          "name": "模型归属",
+          "overall_sections": [
+            "antigravity"
+          ],
+          "detail_article": "Antigravity接入设计.md",
+          "answer_sections": [
+            "model-attribution"
+          ]
+        },
+        {
+          "key": "project-attribution",
+          "name": "工程归属",
+          "overall_sections": [
+            "antigravity"
+          ],
+          "detail_article": "Antigravity接入设计.md",
+          "answer_sections": [
+            "project-attribution"
+          ]
+        },
+        {
+          "key": "cache",
+          "name": "缓存与重读",
+          "overall_sections": [
+            "antigravity"
+          ],
+          "detail_article": "Antigravity接入设计.md",
+          "answer_sections": [
+            "cache"
+          ]
+        },
+        {
+          "key": "request-log",
+          "name": "请求日志联动",
+          "overall_sections": [
+            "antigravity"
+          ],
+          "detail_article": "Antigravity接入设计.md",
+          "answer_sections": [
+            "request-log"
+          ]
+        }
+      ],
+      "pending": []
+    },
+    {
+      "path": "Bruce设计文档.md",
+      "document_type": "overall_design",
+      "outline": [
+        "chapter-1",
+        "chapter-2",
+        "chapter-3",
+        "chapter-4",
+        "chapter-5",
+        "chapter-6"
+      ],
+      "reader_questions": [
+        {
+          "question": "系统由哪些部分组成，各自负责什么？",
+          "source_paths": [
+            "apps/macos/Sources/BruceApp/BruceApp.swift",
+            "apps/macos/Sources/BruceAppCore/CollectorRunner.swift",
+            "apps/macos/Sources/BruceAppCore/RefreshExecutionPipeline.swift",
+            "apps/macos/Sources/BruceAppCore/RefreshScheduler.swift",
+            "apps/macos/Sources/BruceOnboardingCore/PolicyFFITransport.swift",
+            "apps/widget/index.html",
+            "core/collector/crates/collector-application/src/lib.rs",
+            "docs/devel/design/00-系统总体设计.md",
+            "docs/devel/design/01-数据采集与多模型计费引擎.md",
+            "docs/devel/design/02-订阅额度与凭据安全存储.md",
+            "docs/devel/design/03-菜单栏状态与多风格原生渲染.md",
+            "docs/devel/design/04-设置中心与价格校准交互.md",
+            "docs/devel/design/05-Windows平台适配.md",
+            "docs/devel/design/06-Agent用量分析与Token统计工作台.md",
+            "docs/devel/design/07-软件更新.md",
+            "docs/devel/design/08-跨端共享策略核心.md",
+            "docs/devel/design/09-模型价格表远端同步.md",
+            "docs/devel/design/10-首次启动欢迎与引导向导.md",
+            "docs/devel/design/11-网络出口国家校验.md",
+            "docs/devel/design/12-开机自启动.md",
+            "docs/devel/design/13-官方网站.md",
+            "docs/devel/design/14-Agent请求日志.md",
+            "docs/devel/design/15-Antigravity接入.md",
+            "docs/devel/design/16-Antigravity-Manager调研.md",
+            "docs/devel/design/17-请求日志供应商与模型汇总.md",
+            "docs/devel/design/18-模型计费与CodingPlan月度账单.md",
+            "docs/devel/design/README.md"
+          ],
+          "answer_sections": [
+            "chapter-5",
+            "shared-state",
+            "backbone-flow"
+          ]
+        }
+      ],
+      "figure_assessment": {
+        "needed": true,
+        "reason": "文中的「单次刷新的交互顺序」、「Bruce 模块关系」涉及多方协作、分支或数据来源，需要图示。",
+        "figure_ids": [
+          "d_856cccba-17f1-402f-b8d2-d03c0c7de2e6",
+          "d_a20b6df3-7589-475f-8573-b4269438f480"
+        ]
+      },
+      "functional_points": [
+        {
+          "key": "capability-1",
+          "name": "采集与本地计费",
+          "overall_sections": [],
+          "detail_article": "Bruce设计文档.md",
+          "answer_sections": [
+            "capability-1"
+          ]
+        },
+        {
+          "key": "capability-2",
+          "name": "订阅与账号",
+          "overall_sections": [],
+          "detail_article": "Bruce设计文档.md",
+          "answer_sections": [
+            "capability-2"
+          ]
+        },
+        {
+          "key": "capability-3",
+          "name": "原生交互与设置",
+          "overall_sections": [],
+          "detail_article": "Bruce设计文档.md",
+          "answer_sections": [
+            "capability-3"
+          ]
+        },
+        {
+          "key": "capability-4",
+          "name": "刷新与恢复",
+          "overall_sections": [],
+          "detail_article": "Bruce设计文档.md",
+          "answer_sections": [
+            "capability-4"
+          ]
+        },
+        {
+          "key": "capability-5",
+          "name": "分析工作台",
+          "overall_sections": [],
+          "detail_article": "Bruce设计文档.md",
+          "answer_sections": [
+            "capability-5"
+          ]
+        },
+        {
+          "key": "capability-6",
+          "name": "桌面小组件",
+          "overall_sections": [],
+          "detail_article": "Bruce设计文档.md",
+          "answer_sections": [
+            "capability-6"
+          ]
+        },
+        {
+          "key": "capability-7",
+          "name": "请求日志、更新与平台引导",
+          "overall_sections": [],
+          "detail_article": "Bruce设计文档.md",
+          "answer_sections": [
+            "capability-7"
+          ]
+        },
+        {
+          "key": "shared-state",
+          "name": "数据与状态归属",
+          "overall_sections": [],
+          "detail_article": "Bruce设计文档.md",
+          "answer_sections": [
+            "shared-state"
+          ]
+        },
+        {
+          "key": "backbone-flow",
+          "name": "刷新主干协作",
+          "overall_sections": [],
+          "detail_article": "Bruce设计文档.md",
+          "answer_sections": [
+            "backbone-flow"
+          ]
+        },
+        {
+          "key": "local-usage",
+          "name": "本地采集与计费设计",
+          "overall_sections": [],
+          "detail_article": "Bruce设计文档.md",
+          "answer_sections": [
+            "local-usage"
+          ]
+        },
+        {
+          "key": "provider-quota",
+          "name": "订阅额度查询设计",
+          "overall_sections": [],
+          "detail_article": "Bruce设计文档.md",
+          "answer_sections": [
+            "provider-quota"
+          ]
+        },
+        {
+          "key": "credentials",
+          "name": "订阅配置与凭据设计",
+          "overall_sections": [],
+          "detail_article": "Bruce设计文档.md",
+          "answer_sections": [
+            "credentials"
+          ]
+        },
+        {
+          "key": "macos-app",
+          "name": "macOS 应用装配设计",
+          "overall_sections": [],
+          "detail_article": "Bruce设计文档.md",
+          "answer_sections": [
+            "macos-app"
+          ]
+        },
+        {
+          "key": "dashboard",
+          "name": "菜单栏与看板设计",
+          "overall_sections": [],
+          "detail_article": "Bruce设计文档.md",
+          "answer_sections": [
+            "dashboard"
+          ]
+        },
+        {
+          "key": "settings-pricing",
+          "name": "设置中心设计",
+          "overall_sections": [],
+          "detail_article": "Bruce设计文档.md",
+          "answer_sections": [
+            "settings-pricing"
+          ]
+        },
+        {
+          "key": "refresh-snapshot",
+          "name": "刷新、快照与恢复设计",
+          "overall_sections": [],
+          "detail_article": "Bruce设计文档.md",
+          "answer_sections": [
+            "refresh-snapshot"
+          ]
+        },
+        {
+          "key": "widget",
+          "name": "独立 Widget 设计",
+          "overall_sections": [],
+          "detail_article": "Bruce设计文档.md",
+          "answer_sections": [
+            "widget"
+          ]
+        },
+        {
+          "key": "delivery",
+          "name": "工程验证与交付设计",
+          "overall_sections": [],
+          "detail_article": "Bruce设计文档.md",
+          "answer_sections": [
+            "delivery"
+          ]
+        },
+        {
+          "key": "agent-analytics",
+          "name": "Agent 用量分析与跨源归并设计",
+          "overall_sections": [],
+          "detail_article": "Bruce设计文档.md",
+          "answer_sections": [
+            "agent-analytics"
+          ]
+        },
+        {
+          "key": "monthly-billing",
+          "name": "模型计费与月度账单设计",
+          "overall_sections": [],
+          "detail_article": "Bruce设计文档.md",
+          "answer_sections": [
+            "monthly-billing"
+          ]
+        },
+        {
+          "key": "request-log",
+          "name": "Agent 请求日志设计",
+          "overall_sections": [],
+          "detail_article": "Bruce设计文档.md",
+          "answer_sections": [
+            "request-log"
+          ]
+        },
+        {
+          "key": "shared-policy",
+          "name": "共享策略设计",
+          "overall_sections": [],
+          "detail_article": "Bruce设计文档.md",
+          "answer_sections": [
+            "shared-policy"
+          ]
+        },
+        {
+          "key": "software-update",
+          "name": "软件更新设计",
+          "overall_sections": [],
+          "detail_article": "Bruce设计文档.md",
+          "answer_sections": [
+            "software-update"
+          ]
+        },
+        {
+          "key": "network-egress",
+          "name": "网络出口国家校验设计",
+          "overall_sections": [],
+          "detail_article": "Bruce设计文档.md",
+          "answer_sections": [
+            "network-egress"
+          ]
+        },
+        {
+          "key": "onboarding",
+          "name": "首次启动与引导设计",
+          "overall_sections": [],
+          "detail_article": "Bruce设计文档.md",
+          "answer_sections": [
+            "onboarding"
+          ]
+        },
+        {
+          "key": "launch-at-login",
+          "name": "开机自启动设计",
+          "overall_sections": [],
+          "detail_article": "Bruce设计文档.md",
+          "answer_sections": [
+            "launch-at-login"
+          ]
+        },
+        {
+          "key": "pricing-sync",
+          "name": "模型价格表远端同步设计",
+          "overall_sections": [],
+          "detail_article": "Bruce设计文档.md",
+          "answer_sections": [
+            "pricing-sync"
+          ]
+        },
+        {
+          "key": "website",
+          "name": "官方网站设计",
+          "overall_sections": [],
+          "detail_article": "Bruce设计文档.md",
+          "answer_sections": [
+            "website"
+          ]
+        },
+        {
+          "key": "antigravity",
+          "name": "Antigravity 接入设计",
+          "overall_sections": [],
+          "detail_article": "Bruce设计文档.md",
+          "answer_sections": [
+            "antigravity"
+          ]
+        }
+      ],
+      "pending": []
+    },
+    {
+      "path": "Widget设计.md",
+      "document_type": "module_detailed_design",
+      "outline": [
+        "chapter-1",
+        "chapter-2",
+        "chapter-3",
+        "chapter-4",
+        "chapter-5",
+        "chapter-6"
+      ],
+      "reader_questions": [
+        {
+          "question": "宿主如何供数，动画何时停止？",
+          "source_paths": [
+            "apps/widget/index.html"
+          ],
+          "answer_sections": [
+            "host-contract",
+            "animation"
+          ]
+        }
+      ],
+      "figure_assessment": {
+        "needed": true,
+        "reason": "文中的「Widget 像素场调度」涉及多方协作、分支或数据来源，需要图示。",
+        "figure_ids": [
+          "d_77bfab74-6bf8-40a9-9e21-ee14a4f36e36"
+        ]
+      },
+      "functional_points": [
+        {
+          "key": "host-contract",
+          "name": "宿主接口与数据边界",
+          "overall_sections": [
+            "widget"
+          ],
+          "detail_article": "Widget设计.md",
+          "answer_sections": [
+            "host-contract"
+          ]
+        },
+        {
+          "key": "display",
+          "name": "用量与额度的展示口径",
+          "overall_sections": [
+            "widget"
+          ],
+          "detail_article": "Widget设计.md",
+          "answer_sections": [
+            "display"
+          ]
+        },
+        {
+          "key": "animation",
+          "name": "动画的可见性与释放",
+          "overall_sections": [
+            "widget"
+          ],
+          "detail_article": "Widget设计.md",
+          "answer_sections": [
+            "animation"
+          ]
+        }
+      ],
+      "pending": []
+    },
+    {
+      "path": "macOS原生应用设计.md",
+      "document_type": "module_detailed_design",
+      "outline": [
+        "chapter-1",
+        "chapter-2",
+        "chapter-3",
+        "chapter-4",
+        "chapter-5",
+        "chapter-6"
+      ],
+      "reader_questions": [
+        {
+          "question": "应用如何装配共享对象并退出？",
+          "source_paths": [
+            "apps/macos/Sources/BruceApp/ApplicationBootstrap.swift",
+            "apps/macos/Sources/BruceApp/BruceApp.swift",
+            "apps/macos/Sources/BruceAppCore/AppModel.swift",
+            "apps/macos/Sources/BruceAppCore/ApplicationLifecycleCore.swift",
+            "apps/macos/Sources/BruceOnboardingCore/WelcomeGate.swift"
+          ],
+          "answer_sections": [
+            "bootstrap",
+            "termination"
+          ]
+        }
+      ],
+      "figure_assessment": {
+        "needed": true,
+        "reason": "文中的「macOS 应用生命周期」涉及多方协作、分支或数据来源，需要图示。",
+        "figure_ids": [
+          "d_62f7970a-5036-440c-bd91-5fbcac4a7fbb"
+        ]
+      },
+      "functional_points": [
+        {
+          "key": "app-contract",
+          "name": "对外契约与内部职责",
+          "overall_sections": [
+            "macos-app"
+          ],
+          "detail_article": "macOS原生应用设计.md",
+          "answer_sections": [
+            "app-contract"
+          ]
+        },
+        {
+          "key": "collaboration",
+          "name": "呈现与设置的协作边界",
+          "overall_sections": [
+            "macos-app"
+          ],
+          "detail_article": "macOS原生应用设计.md",
+          "answer_sections": [
+            "collaboration"
+          ]
+        },
+        {
+          "key": "model-consumers",
+          "name": "解码缓存与分析消费者",
+          "overall_sections": [
+            "macos-app"
+          ],
+          "detail_article": "macOS原生应用设计.md",
+          "answer_sections": [
+            "model-consumers"
+          ]
+        },
+        {
+          "key": "bootstrap",
+          "name": "应用入口与对象装配",
+          "overall_sections": [
+            "macos-app"
+          ],
+          "detail_article": "macOS原生应用设计.md",
+          "answer_sections": [
+            "bootstrap"
+          ]
+        },
+        {
+          "key": "termination",
+          "name": "退出与恢复",
+          "overall_sections": [
+            "macos-app"
+          ],
+          "detail_article": "macOS原生应用设计.md",
+          "answer_sections": [
+            "termination"
+          ]
+        }
+      ],
+      "pending": []
+    },
+    {
+      "path": "刷新生命周期设计.md",
+      "document_type": "flow_state_topic",
+      "outline": [
+        "chapter-1",
+        "chapter-2",
+        "chapter-3",
+        "chapter-4",
+        "chapter-5",
+        "chapter-6"
+      ],
+      "reader_questions": [
+        {
+          "question": "一轮刷新按什么顺序执行，离线、锁屏与失败时如何处理？",
+          "source_paths": [
+            "apps/macos/Sources/BruceAppCore/ArtifactStore.swift",
+            "apps/macos/Sources/BruceAppCore/NetworkReachability.swift",
+            "apps/macos/Sources/BruceAppCore/RefreshBackoffPolicy.swift",
+            "apps/macos/Sources/BruceAppCore/RefreshExecutionPipeline.swift",
+            "apps/macos/Sources/BruceAppCore/RefreshScheduler.swift",
+            "apps/macos/Sources/BruceAppCore/RequestLogRefreshCoordinator.swift",
+            "apps/macos/Sources/BruceAppCore/ScreenLockMonitor.swift",
+            "apps/macos/Sources/BruceAppCore/SharedRefreshPolicy.swift"
+          ],
+          "answer_sections": [
+            "refresh-sequence",
+            "offline-quota",
+            "screen-lock",
+            "chapter-5"
+          ]
+        }
+      ],
+      "figure_assessment": {
+        "needed": true,
+        "reason": "文中的「模块调度状态（常规调度路径）」、「单次刷新的交互顺序」、「锁屏期间的额度门禁」、「自动刷新网络门禁」、「macOS 快照读取恢复」涉及多方协作、分支或数据来源，需要图示。",
+        "figure_ids": [
+          "d_04caaf2e-14be-4711-904e-1faa0b4a797b",
+          "d_856cccba-17f1-402f-b8d2-d03c0c7de2e6",
+          "d_93c87502-3b6a-4a18-9342-15e5ea7679e6",
+          "d_a41b7373-2867-4803-820c-c1bba0c5fe64",
+          "d_ac13d2c9-06bf-466a-8e98-523657c2adbf"
+        ]
+      },
+      "functional_points": [
+        {
+          "key": "triggers",
+          "name": "启动与触发",
+          "overall_sections": [
+            "refresh-snapshot"
+          ],
+          "detail_article": "刷新生命周期设计.md",
+          "answer_sections": [
+            "triggers"
+          ]
+        },
+        {
+          "key": "runner-contract",
+          "name": "Bridge 子进程边界",
+          "overall_sections": [
+            "refresh-snapshot"
+          ],
+          "detail_article": "刷新生命周期设计.md",
+          "answer_sections": [
+            "runner-contract"
+          ]
+        },
+        {
+          "key": "offline-quota",
+          "name": "离线暂停与额度查询门禁",
+          "overall_sections": [
+            "refresh-snapshot"
+          ],
+          "detail_article": "刷新生命周期设计.md",
+          "answer_sections": [
+            "offline-quota"
+          ]
+        },
+        {
+          "key": "refresh-sequence",
+          "name": "一次执行的交接顺序",
+          "overall_sections": [
+            "refresh-snapshot"
+          ],
+          "detail_article": "刷新生命周期设计.md",
+          "answer_sections": [
+            "refresh-sequence"
+          ]
+        },
+        {
+          "key": "screen-lock",
+          "name": "锁屏暂停与解锁补偿",
+          "overall_sections": [
+            "refresh-snapshot"
+          ],
+          "detail_article": "刷新生命周期设计.md",
+          "answer_sections": [
+            "screen-lock"
+          ]
+        },
+        {
+          "key": "observe",
+          "name": "请求日志页的本机扫描",
+          "overall_sections": [
+            "refresh-snapshot"
+          ],
+          "detail_article": "刷新生命周期设计.md",
+          "answer_sections": [
+            "observe"
+          ]
+        },
+        {
+          "key": "scheduler-state",
+          "name": "调度状态与意图合并",
+          "overall_sections": [
+            "refresh-snapshot"
+          ],
+          "detail_article": "刷新生命周期设计.md",
+          "answer_sections": [
+            "scheduler-state"
+          ]
+        },
+        {
+          "key": "snapshot",
+          "name": "快照与界面更新",
+          "overall_sections": [
+            "refresh-snapshot"
+          ],
+          "detail_article": "刷新生命周期设计.md",
+          "answer_sections": [
+            "snapshot"
+          ]
+        },
+        {
+          "key": "alert-shutdown",
+          "name": "预警、后台与退出",
+          "overall_sections": [
+            "refresh-snapshot"
+          ],
+          "detail_article": "刷新生命周期设计.md",
+          "answer_sections": [
+            "alert-shutdown"
+          ]
+        }
+      ],
+      "pending": []
+    },
+    {
+      "path": "官方网站设计.md",
+      "document_type": "deployment_design",
+      "outline": [
+        "chapter-1",
+        "chapter-2",
+        "chapter-3",
+        "chapter-4",
+        "chapter-5",
+        "chapter-6"
+      ],
+      "reader_questions": [
+        {
+          "question": "官网如何取得版本号并发布？",
+          "source_paths": [
+            ".github/workflows/site.yml",
+            "docs/devel/design/13-官方网站.md",
+            "scripts/build-site.mjs",
+            "scripts/check-site-sync.mjs",
+            "website/index.html",
+            "website/js/panel.js"
+          ],
+          "answer_sections": [
+            "version-injection",
+            "pages-deploy"
+          ]
+        },
+        {
+          "question": "站点源码、构建产物与部署产物的边界是什么？",
+          "source_paths": [
+            "scripts/build-site.mjs",
+            ".github/workflows/site.yml"
+          ],
+          "answer_sections": [
+            "chapter-3",
+            "site-layout"
+          ]
+        },
+        {
+          "question": "版本号与下载资产大小从哪里来，失败怎么办？",
+          "source_paths": [
+            "scripts/build-site.mjs",
+            "VERSION"
+          ],
+          "answer_sections": [
+            "version-injection",
+            "chapter-6"
+          ]
+        },
+        {
+          "question": "品牌图形如何与仓库事实源保持一致？",
+          "source_paths": [
+            "scripts/check-site-sync.mjs",
+            "docs/assets/provider-icons/SOURCES.json"
+          ],
+          "answer_sections": [
+            "brand-sync"
+          ]
+        },
+        {
+          "question": "Pages 发布的触发条件与作业步骤是什么？",
+          "source_paths": [
+            ".github/workflows/site.yml"
+          ],
+          "answer_sections": [
+            "pages-deploy"
+          ]
+        }
+      ],
+      "figure_assessment": {
+        "needed": false,
+        "reason": "只有构建与发布两步顺序关系，编号步骤已完整说明。",
+        "figure_ids": []
+      },
+      "functional_points": [
+        {
+          "key": "page",
+          "name": "页面章节与交互",
+          "overall_sections": [
+            "website"
+          ],
+          "detail_article": "官方网站设计.md",
+          "answer_sections": [
+            "page"
+          ]
+        },
+        {
+          "key": "site-layout",
+          "name": "源码目录",
+          "overall_sections": [
+            "website"
+          ],
+          "detail_article": "官方网站设计.md",
+          "answer_sections": [
+            "site-layout"
+          ]
+        },
+        {
+          "key": "assets",
+          "name": "界面素材",
+          "overall_sections": [
+            "website"
+          ],
+          "detail_article": "官方网站设计.md",
+          "answer_sections": [
+            "assets"
+          ]
+        },
+        {
+          "key": "version-injection",
+          "name": "版本与下载地址",
+          "overall_sections": [
+            "website"
+          ],
+          "detail_article": "官方网站设计.md",
+          "answer_sections": [
+            "version-injection"
+          ]
+        },
+        {
+          "key": "brand-sync",
+          "name": "品牌图标同步",
+          "overall_sections": [
+            "website"
+          ],
+          "detail_article": "官方网站设计.md",
+          "answer_sections": [
+            "brand-sync"
+          ]
+        },
+        {
+          "key": "local-build",
+          "name": "本地构建与预览",
+          "overall_sections": [
+            "website"
+          ],
+          "detail_article": "官方网站设计.md",
+          "answer_sections": [
+            "local-build"
+          ]
+        },
+        {
+          "key": "pages-deploy",
+          "name": "Pages 发布",
+          "overall_sections": [
+            "website"
+          ],
+          "detail_article": "官方网站设计.md",
+          "answer_sections": [
+            "pages-deploy"
+          ]
+        }
+      ],
+      "pending": []
+    },
+    {
+      "path": "开机自启动设计.md",
+      "document_type": "module_detailed_design",
+      "outline": [
+        "chapter-1",
+        "chapter-2",
+        "chapter-3",
+        "chapter-4",
+        "chapter-5",
+        "chapter-6"
+      ],
+      "reader_questions": [
+        {
+          "question": "系统登录项状态如何映射并保存？",
+          "source_paths": [
+            "apps/macos/Sources/BruceApp/OnboardingCoordinator.swift",
+            "apps/macos/Sources/BruceAppCore/LaunchAtLoginService.swift",
+            "apps/macos/Sources/BruceOnboardingCore/OnboardingConfiguration.swift"
+          ],
+          "answer_sections": [
+            "status-mapping",
+            "config-persistence"
+          ]
+        },
+        {
+          "question": "系统状态如何映射为界面状态？",
+          "source_paths": [
+            "apps/macos/Sources/BruceAppCore/LaunchAtLoginService.swift"
+          ],
+          "answer_sections": [
+            "status-mapping"
+          ]
+        },
+        {
+          "question": "配置字段与系统真实状态谁优先？",
+          "source_paths": [
+            "apps/macos/Sources/BruceOnboardingCore/OnboardingConfiguration.swift",
+            "apps/macos/Sources/BruceAppCore/LaunchAtLoginService.swift"
+          ],
+          "answer_sections": [
+            "config-persistence",
+            "chapter-5"
+          ]
+        },
+        {
+          "question": "两个入口如何保持同步，需要批准时如何引导？",
+          "source_paths": [
+            "apps/macos/Sources/BruceApp/OnboardingCoordinator.swift",
+            "apps/macos/Sources/BruceApp/WelcomeOnboardingView.swift"
+          ],
+          "answer_sections": [
+            "ui-entries",
+            "chapter-5"
+          ]
+        },
+        {
+          "question": "Windows 端目前做到哪一步？",
+          "source_paths": [
+            "docs/devel/design/12-开机自启动.md"
+          ],
+          "answer_sections": [
+            "chapter-6"
+          ]
+        }
+      ],
+      "figure_assessment": {
+        "needed": false,
+        "reason": "四种状态的映射由表格完整说明，没有多方交互。",
+        "figure_ids": []
+      },
+      "functional_points": [
+        {
+          "key": "status-mapping",
+          "name": "状态映射",
+          "overall_sections": [
+            "launch-at-login"
+          ],
+          "detail_article": "开机自启动设计.md",
+          "answer_sections": [
+            "status-mapping"
+          ]
+        },
+        {
+          "key": "config-persistence",
+          "name": "配置持久化",
+          "overall_sections": [
+            "launch-at-login"
+          ],
+          "detail_article": "开机自启动设计.md",
+          "answer_sections": [
+            "config-persistence"
+          ]
+        },
+        {
+          "key": "ui-entries",
+          "name": "两个交互入口",
+          "overall_sections": [
+            "launch-at-login"
+          ],
+          "detail_article": "开机自启动设计.md",
+          "answer_sections": [
+            "ui-entries"
+          ]
+        }
+      ],
+      "pending": []
+    },
+    {
+      "path": "本地会话解析与计费.md",
+      "document_type": "module_detailed_design",
+      "outline": [
+        "chapter-1",
+        "chapter-2",
+        "chapter-3",
+        "chapter-4",
+        "chapter-5",
+        "chapter-6"
+      ],
+      "reader_questions": [
+        {
+          "question": "来源没有变化、部分变化与读取失败时如何得到用量？",
+          "source_paths": [
+            "core/collector/crates/collector-aggregate/src/lib.rs",
+            "core/collector/crates/collector-domain/src/pricing.rs",
+            "core/collector/crates/collector-history/src/merge.rs",
+            "core/collector/crates/collector-local/src/jsonl_cache.rs",
+            "core/collector/crates/collector-local/src/lib.rs",
+            "core/collector/crates/collector-local/src/scan_store.rs",
+            "core/collector/crates/collector-local/src/sources/antigravity.rs",
+            "core/collector/crates/collector-local/src/sqlite_cache.rs"
+          ],
+          "answer_sections": [
+            "cache",
+            "cache-cases",
+            "read-failure"
+          ]
+        }
+      ],
+      "figure_assessment": {
+        "needed": true,
+        "reason": "文中的「SQLite 来源的缓存判定」、「JSONL 来源的缓存判定」、「Rust 模型价格决议」涉及多方协作、分支或数据来源，需要图示。",
+        "figure_ids": [
+          "d_3c25534c-cebe-4094-a87e-2e0290e5ba21",
+          "d_7f3ad701-7677-4fad-8ea8-e58da250f111",
+          "d_ae615f73-9d9d-408e-8112-f8ec47afffbc"
+        ]
+      },
+      "functional_points": [
+        {
+          "key": "source-window",
+          "name": "时间窗口与来源路径",
+          "overall_sections": [],
+          "detail_article": "本地会话解析与计费.md",
+          "answer_sections": [
+            "source-window"
+          ]
+        },
+        {
+          "key": "contributions",
+          "name": "派生贡献与聚合维度",
+          "overall_sections": [],
+          "detail_article": "本地会话解析与计费.md",
+          "answer_sections": [
+            "contributions"
+          ]
+        },
+        {
+          "key": "normalization",
+          "name": "记录归一化与去重",
+          "overall_sections": [],
+          "detail_article": "本地会话解析与计费.md",
+          "answer_sections": [
+            "normalization"
+          ]
+        },
+        {
+          "key": "pricing",
+          "name": "模型匹配与参考费用",
+          "overall_sections": [],
+          "detail_article": "本地会话解析与计费.md",
+          "answer_sections": [
+            "pricing"
+          ]
+        },
+        {
+          "key": "cache",
+          "name": "统一派生存储",
+          "overall_sections": [],
+          "detail_article": "本地会话解析与计费.md",
+          "answer_sections": [
+            "cache"
+          ]
+        },
+        {
+          "key": "cache-cases",
+          "name": "缓存判定与费用场景",
+          "overall_sections": [],
+          "detail_article": "本地会话解析与计费.md",
+          "answer_sections": [
+            "cache-cases"
+          ]
+        },
+        {
+          "key": "read-failure",
+          "name": "读取失败与终止",
+          "overall_sections": [],
+          "detail_article": "本地会话解析与计费.md",
+          "answer_sections": [
+            "read-failure"
+          ]
+        }
+      ],
+      "pending": []
+    },
+    {
+      "path": "构建验证与发布.md",
+      "document_type": "deployment_design",
+      "outline": [
+        "chapter-1",
+        "chapter-2",
+        "chapter-3",
+        "chapter-4",
+        "chapter-5",
+        "chapter-6"
+      ],
+      "reader_questions": [
+        {
+          "question": "推送版本标签后会发生什么，签名失败时怎么办？",
+          "source_paths": [
+            ".github/workflows/ci.yml",
+            ".github/workflows/site.yml",
+            "apps/macos/Sources/BruceAppCore/CollectorRunner.swift",
+            "apps/macos/Sources/BruceOnboardingCore/PolicyFFITransport.swift",
+            "scripts/build-release-app.sh",
+            "scripts/build-test-app.sh",
+            "scripts/check-release-pipeline.mjs",
+            "scripts/prepare-update-assets.sh",
+            "scripts/release-notes.sh",
+            "scripts/verify-local.sh"
+          ],
+          "answer_sections": [
+            "tag-release",
+            "chapter-6"
+          ]
+        }
+      ],
+      "figure_assessment": {
+        "needed": true,
+        "reason": "文中的「标签触发的发布流程」、「应用与 Collector 的进程位置」涉及多方协作、分支或数据来源，需要图示。",
+        "figure_ids": [
+          "d_257519d2-e4c9-4ce5-b3ad-93159b88adf5",
+          "d_b8c03e41-f102-4ff4-a34f-026c09168989"
+        ]
+      },
+      "functional_points": [
+        {
+          "key": "version-artifacts",
+          "name": "版本与产物",
+          "overall_sections": [
+            "delivery"
+          ],
+          "detail_article": "构建验证与发布.md",
+          "answer_sections": [
+            "version-artifacts"
+          ]
+        },
+        {
+          "key": "bundle",
+          "name": "macOS 应用包组成",
+          "overall_sections": [
+            "delivery"
+          ],
+          "detail_article": "构建验证与发布.md",
+          "answer_sections": [
+            "bundle"
+          ]
+        },
+        {
+          "key": "verify-local",
+          "name": "本地全量验证",
+          "overall_sections": [
+            "delivery"
+          ],
+          "detail_article": "构建验证与发布.md",
+          "answer_sections": [
+            "verify-local"
+          ]
+        },
+        {
+          "key": "preview-package",
+          "name": "Preview 打包与安装",
+          "overall_sections": [
+            "delivery"
+          ],
+          "detail_article": "构建验证与发布.md",
+          "answer_sections": [
+            "preview-package"
+          ]
+        },
+        {
+          "key": "tag-release",
+          "name": "tag CI 与 Release",
+          "overall_sections": [
+            "delivery"
+          ],
+          "detail_article": "构建验证与发布.md",
+          "answer_sections": [
+            "tag-release"
+          ]
+        },
+        {
+          "key": "site-release",
+          "name": "官网发布线",
+          "overall_sections": [
+            "delivery"
+          ],
+          "detail_article": "构建验证与发布.md",
+          "answer_sections": [
+            "site-release"
+          ]
+        },
+        {
+          "key": "manual-package",
+          "name": "手工正式包",
+          "overall_sections": [
+            "delivery"
+          ],
+          "detail_article": "构建验证与发布.md",
+          "answer_sections": [
+            "manual-package"
+          ]
+        }
+      ],
+      "pending": []
+    },
+    {
+      "path": "模型价格表远端同步设计.md",
+      "document_type": "feature_design",
+      "outline": [
+        "chapter-1",
+        "chapter-2",
+        "chapter-3",
+        "chapter-4",
+        "chapter-5",
+        "chapter-6"
+      ],
+      "reader_questions": [
+        {
+          "question": "内置价格表与同步副本如何取舍，失败时用哪一份？",
+          "source_paths": [
+            "apps/macos/Sources/BruceAppCore/CollectorRunInput.swift",
+            "apps/macos/Sources/BruceAppCore/PricingCatalogSyncPresentation.swift",
+            "apps/macos/Sources/BruceAppCore/PricingCatalogSyncService.swift",
+            "apps/macos/Sources/BruceOnboardingCore/BuiltinModelPricingCatalog.swift",
+            "config/coding-plans.json",
+            "config/pricing-catalog.json",
+            "core/collector/crates/collector-policy/src/coding_plans.rs",
+            "core/collector/crates/collector-policy/src/pricing.rs"
+          ],
+          "answer_sections": [
+            "three-tier-priority",
+            "fetch-validate",
+            "chapter-5"
+          ]
+        },
+        {
+          "question": "价卡文件结构、字段范围与版本规则是什么？",
+          "source_paths": [
+            "config/pricing-catalog.json",
+            "core/collector/crates/collector-policy/src/pricing.rs"
+          ],
+          "answer_sections": [
+            "catalog-schema"
+          ]
+        }
+      ],
+      "figure_assessment": {
+        "needed": true,
+        "reason": "文中的「价格表同步与生效」涉及多方协作、分支或数据来源，需要图示。",
+        "figure_ids": [
+          "d_d67c41e1-0ed4-4f94-8cef-15940230a0e7"
+        ]
+      },
+      "functional_points": [
+        {
+          "key": "catalog-schema",
+          "name": "价卡文件与结构",
+          "overall_sections": [
+            "pricing-sync"
+          ],
+          "detail_article": "模型价格表远端同步设计.md",
+          "answer_sections": [
+            "catalog-schema"
+          ]
+        },
+        {
+          "key": "three-tier-priority",
+          "name": "两层优先级与防倒退",
+          "overall_sections": [
+            "pricing-sync"
+          ],
+          "detail_article": "模型价格表远端同步设计.md",
+          "answer_sections": [
+            "three-tier-priority"
+          ]
+        },
+        {
+          "key": "fetch-validate",
+          "name": "远端拉取与校验",
+          "overall_sections": [
+            "pricing-sync"
+          ],
+          "detail_article": "模型价格表远端同步设计.md",
+          "answer_sections": [
+            "fetch-validate"
+          ]
+        },
+        {
+          "key": "hot-reload",
+          "name": "热生效",
+          "overall_sections": [
+            "pricing-sync"
+          ],
+          "detail_article": "模型价格表远端同步设计.md",
+          "answer_sections": [
+            "hot-reload"
+          ]
+        },
+        {
+          "key": "maintenance-card",
+          "name": "维护页卡片",
+          "overall_sections": [
+            "pricing-sync"
+          ],
+          "detail_article": "模型价格表远端同步设计.md",
+          "answer_sections": [
+            "maintenance-card"
+          ]
+        },
+        {
+          "key": "coding-plans",
+          "name": "套餐目录协同同步",
+          "overall_sections": [
+            "pricing-sync"
+          ],
+          "detail_article": "模型价格表远端同步设计.md",
+          "answer_sections": [
+            "coding-plans"
+          ]
+        },
+        {
+          "key": "auto-sync",
+          "name": "自动同步",
+          "overall_sections": [
+            "pricing-sync"
+          ],
+          "detail_article": "模型价格表远端同步设计.md",
+          "answer_sections": [
+            "auto-sync"
+          ]
+        },
+        {
+          "key": "manual-sync",
+          "name": "手动同步与恢复内置",
+          "overall_sections": [
+            "pricing-sync"
+          ],
+          "detail_article": "模型价格表远端同步设计.md",
+          "answer_sections": [
+            "manual-sync"
+          ]
+        }
+      ],
+      "pending": []
+    },
+    {
+      "path": "模型计费与月度账单设计.md",
+      "document_type": "feature_design",
+      "outline": [
+        "chapter-1",
+        "chapter-2",
+        "chapter-3",
+        "chapter-4",
+        "chapter-5",
+        "chapter-6"
+      ],
+      "reader_questions": [
+        {
+          "question": "当月实付、等价费用与回本如何得出？",
+          "source_paths": [
+            "apps/macos/Sources/BruceAppCore/BillingBridgeClient.swift",
+            "apps/macos/Sources/BruceAppCore/MonthlyBillingStore.swift",
+            "apps/macos/Sources/BruceOnboardingCore/BillingUserPreferences.swift",
+            "config/coding-plans.json",
+            "core/collector/crates/collector-application/src/billing.rs",
+            "core/collector/crates/collector-billing/src/aggregate.rs",
+            "core/collector/crates/collector-billing/src/ledger.rs",
+            "core/collector/crates/collector-policy/src/coding_plans.rs",
+            "docs/devel/design/18-模型计费与CodingPlan月度账单.md"
+          ],
+          "answer_sections": [
+            "balance-ledger",
+            "attribution",
+            "bill-metrics",
+            "billing-flow"
+          ]
+        }
+      ],
+      "figure_assessment": {
+        "needed": true,
+        "reason": "文中的「月度账单的数据来源」涉及多方协作、分支或数据来源，需要图示。",
+        "figure_ids": [
+          "d_55a71d20-9d34-4b94-902b-0aa8ac86662f"
+        ]
+      },
+      "functional_points": [
+        {
+          "key": "plan-catalog",
+          "name": "套餐目录",
+          "overall_sections": [
+            "monthly-billing"
+          ],
+          "detail_article": "模型计费与月度账单设计.md",
+          "answer_sections": [
+            "plan-catalog"
+          ]
+        },
+        {
+          "key": "balance-ledger",
+          "name": "余额台账",
+          "overall_sections": [
+            "monthly-billing"
+          ],
+          "detail_article": "模型计费与月度账单设计.md",
+          "answer_sections": [
+            "balance-ledger"
+          ]
+        },
+        {
+          "key": "billing-preferences",
+          "name": "计费选择",
+          "overall_sections": [
+            "monthly-billing"
+          ],
+          "detail_article": "模型计费与月度账单设计.md",
+          "answer_sections": [
+            "billing-preferences"
+          ]
+        },
+        {
+          "key": "attribution",
+          "name": "用量归属",
+          "overall_sections": [
+            "monthly-billing"
+          ],
+          "detail_article": "模型计费与月度账单设计.md",
+          "answer_sections": [
+            "attribution"
+          ]
+        },
+        {
+          "key": "tier-matching",
+          "name": "套餐识别",
+          "overall_sections": [
+            "monthly-billing"
+          ],
+          "detail_article": "模型计费与月度账单设计.md",
+          "answer_sections": [
+            "tier-matching"
+          ]
+        },
+        {
+          "key": "balance-diff",
+          "name": "余额差分",
+          "overall_sections": [
+            "monthly-billing"
+          ],
+          "detail_article": "模型计费与月度账单设计.md",
+          "answer_sections": [
+            "balance-diff"
+          ]
+        },
+        {
+          "key": "bill-metrics",
+          "name": "账单指标",
+          "overall_sections": [
+            "monthly-billing"
+          ],
+          "detail_article": "模型计费与月度账单设计.md",
+          "answer_sections": [
+            "bill-metrics"
+          ]
+        },
+        {
+          "key": "billing-bridge",
+          "name": "账单请求",
+          "overall_sections": [
+            "monthly-billing"
+          ],
+          "detail_article": "模型计费与月度账单设计.md",
+          "answer_sections": [
+            "billing-bridge"
+          ]
+        },
+        {
+          "key": "billing-flow",
+          "name": "数据更新流程",
+          "overall_sections": [
+            "monthly-billing"
+          ],
+          "detail_article": "模型计费与月度账单设计.md",
+          "answer_sections": [
+            "billing-flow"
+          ]
+        }
+      ],
+      "pending": []
+    },
+    {
+      "path": "网络出口国家校验设计.md",
+      "document_type": "flow_state_topic",
+      "outline": [
+        "chapter-1",
+        "chapter-2",
+        "chapter-3",
+        "chapter-4",
+        "chapter-5",
+        "chapter-6"
+      ],
+      "reader_questions": [
+        {
+          "question": "出口不符或探测失败时额度如何处理？",
+          "source_paths": [
+            "apps/macos/Sources/BruceAppCore/EgressAlertEvaluator.swift",
+            "core/collector/crates/collector-application/src/egress.rs",
+            "core/collector/crates/collector-application/src/execution.rs",
+            "core/collector/crates/collector-policy/src/quota.rs"
+          ],
+          "answer_sections": [
+            "two-level-decision",
+            "blocked-state",
+            "transient-backoff"
+          ]
+        },
+        {
+          "question": "哪些 Provider 受保护，配置字段与端口约束是什么？",
+          "source_paths": [
+            "core/collector/crates/collector-application/src/egress.rs"
+          ],
+          "answer_sections": [
+            "egress-config"
+          ]
+        },
+        {
+          "question": "探测端点、超时、重试与同轮合并如何工作？",
+          "source_paths": [
+            "core/collector/crates/collector-application/src/egress.rs"
+          ],
+          "answer_sections": [
+            "probe-protocol",
+            "probe-dedup"
+          ]
+        },
+        {
+          "question": "查到国内或国家不匹配时，为什么必须阻断且不回退直连？",
+          "source_paths": [
+            "core/collector/crates/collector-application/src/egress.rs",
+            "core/collector/crates/collector-application/src/execution.rs"
+          ],
+          "answer_sections": [
+            "interception-flow",
+            "two-level-decision"
+          ]
+        },
+        {
+          "question": "阻断后额度快照、倒计时与界面如何变化？",
+          "source_paths": [
+            "core/collector/crates/collector-policy/src/quota.rs",
+            "apps/macos/Sources/BruceAppCore/EgressAlertEvaluator.swift"
+          ],
+          "answer_sections": [
+            "blocked-state",
+            "egress-ui"
+          ]
+        },
+        {
+          "question": "瞬态失败如何退避，为何不消耗正常尝试配额？",
+          "source_paths": [
+            "core/collector/crates/collector-policy/src/quota.rs"
+          ],
+          "answer_sections": [
+            "transient-backoff",
+            "chapter-5"
+          ]
+        }
+      ],
+      "figure_assessment": {
+        "needed": true,
+        "reason": "文中的「查额前的出口国家决策」涉及多方协作、分支或数据来源，需要图示。",
+        "figure_ids": [
+          "d_826ba7ea-4f90-4bef-91b6-11e56df597ad"
+        ]
+      },
+      "functional_points": [
+        {
+          "key": "egress-config",
+          "name": "国家组与专用端口",
+          "overall_sections": [
+            "network-egress"
+          ],
+          "detail_article": "网络出口国家校验设计.md",
+          "answer_sections": [
+            "egress-config"
+          ]
+        },
+        {
+          "key": "probe-protocol",
+          "name": "探测协议",
+          "overall_sections": [
+            "network-egress"
+          ],
+          "detail_article": "网络出口国家校验设计.md",
+          "answer_sections": [
+            "probe-protocol"
+          ]
+        },
+        {
+          "key": "egress-state",
+          "name": "结果字段",
+          "overall_sections": [
+            "network-egress"
+          ],
+          "detail_article": "网络出口国家校验设计.md",
+          "answer_sections": [
+            "egress-state"
+          ]
+        },
+        {
+          "key": "interception-flow",
+          "name": "查额前拦截",
+          "overall_sections": [
+            "network-egress"
+          ],
+          "detail_article": "网络出口国家校验设计.md",
+          "answer_sections": [
+            "interception-flow"
+          ]
+        },
+        {
+          "key": "two-level-decision",
+          "name": "两级决策",
+          "overall_sections": [
+            "network-egress"
+          ],
+          "detail_article": "网络出口国家校验设计.md",
+          "answer_sections": [
+            "two-level-decision"
+          ]
+        },
+        {
+          "key": "probe-dedup",
+          "name": "同轮次合并探测",
+          "overall_sections": [
+            "network-egress"
+          ],
+          "detail_article": "网络出口国家校验设计.md",
+          "answer_sections": [
+            "probe-dedup"
+          ]
+        },
+        {
+          "key": "blocked-state",
+          "name": "阻断状态与快照保护",
+          "overall_sections": [
+            "network-egress"
+          ],
+          "detail_article": "网络出口国家校验设计.md",
+          "answer_sections": [
+            "blocked-state"
+          ]
+        },
+        {
+          "key": "transient-backoff",
+          "name": "瞬态失败退避",
+          "overall_sections": [
+            "network-egress"
+          ],
+          "detail_article": "网络出口国家校验设计.md",
+          "answer_sections": [
+            "transient-backoff"
+          ]
+        },
+        {
+          "key": "egress-ui",
+          "name": "界面状态",
+          "overall_sections": [
+            "network-egress"
+          ],
+          "detail_article": "网络出口国家校验设计.md",
+          "answer_sections": [
+            "egress-ui"
+          ]
+        }
+      ],
+      "pending": []
+    },
+    {
+      "path": "菜单栏与看板设计.md",
+      "document_type": "feature_design",
+      "outline": [
+        "chapter-1",
+        "chapter-2",
+        "chapter-3",
+        "chapter-4",
+        "chapter-5",
+        "chapter-6"
+      ],
+      "reader_questions": [
+        {
+          "question": "状态项、卡片与额度预警如何呈现？",
+          "source_paths": [
+            "apps/macos/Sources/BruceApp/MenuBarStatusItemController.swift",
+            "apps/macos/Sources/BruceApp/MenuBarViews.swift",
+            "apps/macos/Sources/BruceAppCore/DashboardPanelSizing.swift",
+            "apps/macos/Sources/BruceAppCore/DashboardPanelVisibility.swift",
+            "apps/macos/Sources/BruceOnboardingCore/ThemeResolution.swift"
+          ],
+          "answer_sections": [
+            "metrics",
+            "cards",
+            "alert-bubble"
+          ]
+        }
+      ],
+      "figure_assessment": {
+        "needed": true,
+        "reason": "文中的「看板逻辑开关」涉及多方协作、分支或数据来源，需要图示。",
+        "figure_ids": [
+          "d_76549499-2760-425c-8c1f-f23edea8f412"
+        ]
+      },
+      "functional_points": [
+        {
+          "key": "metrics",
+          "name": "指标、额度环规与刷新呈现",
+          "overall_sections": [
+            "dashboard"
+          ],
+          "detail_article": "菜单栏与看板设计.md",
+          "answer_sections": [
+            "metrics"
+          ]
+        },
+        {
+          "key": "theme",
+          "name": "主题与面板几何",
+          "overall_sections": [
+            "dashboard"
+          ],
+          "detail_article": "菜单栏与看板设计.md",
+          "answer_sections": [
+            "theme"
+          ]
+        },
+        {
+          "key": "cards",
+          "name": "卡片内容",
+          "overall_sections": [
+            "dashboard"
+          ],
+          "detail_article": "菜单栏与看板设计.md",
+          "answer_sections": [
+            "cards"
+          ]
+        },
+        {
+          "key": "collapse",
+          "name": "卡片布局、折叠与顶栏",
+          "overall_sections": [
+            "dashboard"
+          ],
+          "detail_article": "菜单栏与看板设计.md",
+          "answer_sections": [
+            "collapse"
+          ]
+        },
+        {
+          "key": "reorder",
+          "name": "长按拖动排序",
+          "overall_sections": [
+            "dashboard"
+          ],
+          "detail_article": "菜单栏与看板设计.md",
+          "answer_sections": [
+            "reorder"
+          ]
+        },
+        {
+          "key": "alert-bubble",
+          "name": "额度预警气泡",
+          "overall_sections": [
+            "dashboard"
+          ],
+          "detail_article": "菜单栏与看板设计.md",
+          "answer_sections": [
+            "alert-bubble"
+          ]
+        },
+        {
+          "key": "appearance-transition",
+          "name": "明暗切换过渡",
+          "overall_sections": [
+            "dashboard"
+          ],
+          "detail_article": "菜单栏与看板设计.md",
+          "answer_sections": [
+            "appearance-transition"
+          ]
+        },
+        {
+          "key": "panel-toggle",
+          "name": "面板开关与可见性",
+          "overall_sections": [
+            "dashboard"
+          ],
+          "detail_article": "菜单栏与看板设计.md",
+          "answer_sections": [
+            "panel-toggle"
+          ]
+        },
+        {
+          "key": "status-item",
+          "name": "状态项与输入契约",
+          "overall_sections": [
+            "dashboard"
+          ],
+          "detail_article": "菜单栏与看板设计.md",
+          "answer_sections": [
+            "status-item"
+          ]
+        },
+        {
+          "key": "visibility",
+          "name": "隐藏、释放与异常边界",
+          "overall_sections": [
+            "dashboard"
+          ],
+          "detail_article": "菜单栏与看板设计.md",
+          "answer_sections": [
+            "visibility"
+          ]
+        }
+      ],
+      "pending": []
+    },
+    {
+      "path": "订阅配置与凭据管理设计.md",
+      "document_type": "module_detailed_design",
+      "outline": [
+        "chapter-1",
+        "chapter-2",
+        "chapter-3",
+        "chapter-4",
+        "chapter-5",
+        "chapter-6"
+      ],
+      "reader_questions": [
+        {
+          "question": "凭据从哪里来、怎样保存与写回？",
+          "source_paths": [
+            "apps/macos/Sources/BruceAppCore/CollectorRunInput.swift",
+            "apps/macos/Sources/BruceAppCore/CredentialUpdateCoordinator.swift",
+            "apps/macos/Sources/BruceAppCore/RefreshExecutionPipeline.swift",
+            "apps/macos/Sources/BruceOnboardingCore/ProtectedFileCredentialStore.swift",
+            "apps/macos/Sources/BruceOnboardingCore/ProviderAccountStore.swift",
+            "apps/macos/Sources/BruceOnboardingCore/SubscriptionCredentialImport.swift"
+          ],
+          "answer_sections": [
+            "external-oauth",
+            "storage",
+            "rotation-writeback"
+          ]
+        }
+      ],
+      "figure_assessment": {
+        "needed": true,
+        "reason": "文中的「Bruce 凭据文件原子写入」、「凭据输入与轮换边界」涉及多方协作、分支或数据来源，需要图示。",
+        "figure_ids": [
+          "d_5a4da270-e951-4cb2-bfcf-0c2797da2120",
+          "d_8e45187e-0751-4651-b9f2-160f2771bbb2"
+        ]
+      },
+      "functional_points": [
+        {
+          "key": "credential-contract",
+          "name": "配置、凭据与账号的边界",
+          "overall_sections": [
+            "credentials"
+          ],
+          "detail_article": "订阅配置与凭据管理设计.md",
+          "answer_sections": [
+            "credential-contract"
+          ]
+        },
+        {
+          "key": "storage",
+          "name": "文件存储与兼容读取",
+          "overall_sections": [
+            "credentials"
+          ],
+          "detail_article": "订阅配置与凭据管理设计.md",
+          "answer_sections": [
+            "storage"
+          ]
+        },
+        {
+          "key": "external-oauth",
+          "name": "外部登录态的读取",
+          "overall_sections": [
+            "credentials"
+          ],
+          "detail_article": "订阅配置与凭据管理设计.md",
+          "answer_sections": [
+            "external-oauth"
+          ]
+        },
+        {
+          "key": "codex-accounts",
+          "name": "Codex 账号发现、登录与 token 决议",
+          "overall_sections": [
+            "credentials"
+          ],
+          "detail_article": "订阅配置与凭据管理设计.md",
+          "answer_sections": [
+            "codex-accounts"
+          ]
+        },
+        {
+          "key": "local-only-input",
+          "name": "本地专用输入的凭据边界",
+          "overall_sections": [
+            "credentials"
+          ],
+          "detail_article": "订阅配置与凭据管理设计.md",
+          "answer_sections": [
+            "local-only-input"
+          ]
+        },
+        {
+          "key": "rotation-writeback",
+          "name": "轮换合并与账号写回",
+          "overall_sections": [
+            "credentials"
+          ],
+          "detail_article": "订阅配置与凭据管理设计.md",
+          "answer_sections": [
+            "rotation-writeback"
+          ]
+        },
+        {
+          "key": "activation-gate",
+          "name": "统一同意与调度门控",
+          "overall_sections": [
+            "credentials"
+          ],
+          "detail_article": "订阅配置与凭据管理设计.md",
+          "answer_sections": [
+            "activation-gate"
+          ]
+        },
+        {
+          "key": "credential-failure",
+          "name": "失败与安全边界",
+          "overall_sections": [
+            "credentials"
+          ],
+          "detail_article": "订阅配置与凭据管理设计.md",
+          "answer_sections": [
+            "credential-failure"
+          ]
+        }
+      ],
+      "pending": []
+    },
+    {
+      "path": "订阅额度查询设计.md",
+      "document_type": "module_detailed_design",
+      "outline": [
+        "chapter-1",
+        "chapter-2",
+        "chapter-3",
+        "chapter-4",
+        "chapter-5",
+        "chapter-6"
+      ],
+      "reader_questions": [
+        {
+          "question": "多账号如何并行查询，续期与失败如何处理？",
+          "source_paths": [
+            "core/collector/crates/collector-application/src/account.rs",
+            "core/collector/crates/collector-application/src/execution.rs",
+            "core/collector/crates/collector-policy/src/quota.rs",
+            "core/collector/crates/collector-provider/src/grok_bot.rs",
+            "core/collector/crates/collector-provider/src/providers.rs"
+          ],
+          "answer_sections": [
+            "account-execution",
+            "claude-refresh",
+            "credential-updates"
+          ]
+        }
+      ],
+      "figure_assessment": {
+        "needed": true,
+        "reason": "文中的「Claude 登录凭据的有限续期」、「多账号额度查询」涉及多方协作、分支或数据来源，需要图示。",
+        "figure_ids": [
+          "d_176bf773-8952-4814-b413-e5181bfe337b",
+          "d_382e629e-29bd-42b3-acc8-7c33c123b340"
+        ]
+      },
+      "functional_points": [
+        {
+          "key": "quota-contract",
+          "name": "责任与外部契约",
+          "overall_sections": [
+            "provider-quota"
+          ],
+          "detail_article": "订阅额度查询设计.md",
+          "answer_sections": [
+            "quota-contract"
+          ]
+        },
+        {
+          "key": "account-plan",
+          "name": "账号目录与顺序",
+          "overall_sections": [
+            "provider-quota"
+          ],
+          "detail_article": "订阅额度查询设计.md",
+          "answer_sections": [
+            "account-plan"
+          ]
+        },
+        {
+          "key": "provider-adapters",
+          "name": "服务商适配口径",
+          "overall_sections": [
+            "provider-quota"
+          ],
+          "detail_article": "订阅额度查询设计.md",
+          "answer_sections": [
+            "provider-adapters"
+          ]
+        },
+        {
+          "key": "claude-windows",
+          "name": "Claude 模型窗口",
+          "overall_sections": [
+            "provider-quota"
+          ],
+          "detail_article": "订阅额度查询设计.md",
+          "answer_sections": [
+            "claude-windows"
+          ]
+        },
+        {
+          "key": "cline-windows",
+          "name": "Cline 服务端窗口",
+          "overall_sections": [
+            "provider-quota"
+          ],
+          "detail_article": "订阅额度查询设计.md",
+          "answer_sections": [
+            "cline-windows"
+          ]
+        },
+        {
+          "key": "host-quota-policy",
+          "name": "宿主额度策略与跳过行为",
+          "overall_sections": [
+            "provider-quota"
+          ],
+          "detail_article": "订阅额度查询设计.md",
+          "answer_sections": [
+            "host-quota-policy"
+          ]
+        },
+        {
+          "key": "claude-refresh",
+          "name": "Claude OAuth 续期与重试",
+          "overall_sections": [
+            "provider-quota"
+          ],
+          "detail_article": "订阅额度查询设计.md",
+          "answer_sections": [
+            "claude-refresh"
+          ]
+        },
+        {
+          "key": "local-login",
+          "name": "依赖本机登录态的服务",
+          "overall_sections": [
+            "provider-quota"
+          ],
+          "detail_article": "订阅额度查询设计.md",
+          "answer_sections": [
+            "local-login"
+          ]
+        },
+        {
+          "key": "account-execution",
+          "name": "请求执行与故障隔离",
+          "overall_sections": [
+            "provider-quota"
+          ],
+          "detail_article": "订阅额度查询设计.md",
+          "answer_sections": [
+            "account-execution"
+          ]
+        },
+        {
+          "key": "credential-updates",
+          "name": "凭据更新、挑战与安全边界",
+          "overall_sections": [
+            "provider-quota"
+          ],
+          "detail_article": "订阅额度查询设计.md",
+          "answer_sections": [
+            "credential-updates"
+          ]
+        }
+      ],
+      "pending": []
+    },
+    {
+      "path": "设置中心与价格校准设计.md",
+      "document_type": "configuration_design",
+      "outline": [
+        "chapter-1",
+        "chapter-2",
+        "chapter-3",
+        "chapter-4",
+        "chapter-5",
+        "chapter-6"
+      ],
+      "reader_questions": [
+        {
+          "question": "设置修改后何时生效，配置损坏时如何处理？",
+          "source_paths": [
+            "apps/macos/Sources/BruceApp/OnboardingCoordinator.swift",
+            "apps/macos/Sources/BruceApp/SettingsView+GeneralPane.swift",
+            "apps/macos/Sources/BruceApp/SettingsView+MaintenancePane.swift",
+            "apps/macos/Sources/BruceApp/SettingsView.swift",
+            "apps/macos/Sources/BruceOnboardingCore/OnboardingConfigurationStore.swift"
+          ],
+          "answer_sections": [
+            "settings-activation",
+            "chapter-5"
+          ]
+        }
+      ],
+      "figure_assessment": {
+        "needed": true,
+        "reason": "文中的「设置的保存与生效」涉及多方协作、分支或数据来源，需要图示。",
+        "figure_ids": [
+          "d_7f1dffad-5e43-460b-9d30-c9c70bb943de"
+        ]
+      },
+      "functional_points": [
+        {
+          "key": "settings-window",
+          "name": "窗口入口与职责",
+          "overall_sections": [
+            "settings-pricing"
+          ],
+          "detail_article": "设置中心与价格校准设计.md",
+          "answer_sections": [
+            "settings-window"
+          ]
+        },
+        {
+          "key": "refresh-preferences",
+          "name": "刷新间隔的作用范围",
+          "overall_sections": [
+            "settings-pricing"
+          ],
+          "detail_article": "设置中心与价格校准设计.md",
+          "answer_sections": [
+            "refresh-preferences"
+          ]
+        },
+        {
+          "key": "settings-navigation",
+          "name": "分类与侧栏",
+          "overall_sections": [
+            "settings-pricing"
+          ],
+          "detail_article": "设置中心与价格校准设计.md",
+          "answer_sections": [
+            "settings-navigation"
+          ]
+        },
+        {
+          "key": "general-pane",
+          "name": "基础配置",
+          "overall_sections": [
+            "settings-pricing"
+          ],
+          "detail_article": "设置中心与价格校准设计.md",
+          "answer_sections": [
+            "general-pane"
+          ]
+        },
+        {
+          "key": "maintenance-cards",
+          "name": "系统维护",
+          "overall_sections": [
+            "settings-pricing"
+          ],
+          "detail_article": "设置中心与价格校准设计.md",
+          "answer_sections": [
+            "maintenance-cards"
+          ]
+        },
+        {
+          "key": "lock-preference",
+          "name": "不提供开关的行为",
+          "overall_sections": [
+            "settings-pricing"
+          ],
+          "detail_article": "设置中心与价格校准设计.md",
+          "answer_sections": [
+            "lock-preference"
+          ]
+        },
+        {
+          "key": "settings-activation",
+          "name": "保存与回滚",
+          "overall_sections": [
+            "settings-pricing"
+          ],
+          "detail_article": "设置中心与价格校准设计.md",
+          "answer_sections": [
+            "settings-activation"
+          ]
+        },
+        {
+          "key": "pricing-editor",
+          "name": "已停用的手动改价",
+          "overall_sections": [
+            "settings-pricing"
+          ],
+          "detail_article": "设置中心与价格校准设计.md",
+          "answer_sections": [
+            "pricing-editor"
+          ]
+        }
+      ],
+      "pending": []
+    },
+    {
+      "path": "跨端共享策略设计.md",
+      "document_type": "architecture_design",
+      "outline": [
+        "chapter-1",
+        "chapter-2",
+        "chapter-3",
+        "chapter-4",
+        "chapter-5",
+        "chapter-6"
+      ],
+      "reader_questions": [
+        {
+          "question": "哪些规则由共享策略计算，应用如何调用？",
+          "source_paths": [
+            "apps/macos/Sources/BruceAppCore/CollectorRunner.swift",
+            "apps/macos/Sources/BruceAppCore/QuotaPolicyClient.swift",
+            "apps/macos/Sources/BruceAppCore/RefreshExecutionPipeline.swift",
+            "apps/macos/Sources/BruceOnboardingCore/PolicyFFITransport.swift",
+            "core/collector/crates/collector-policy-ffi/src/lib.rs",
+            "core/collector/crates/collector-policy/src/alerts.rs",
+            "core/collector/crates/collector-policy/src/coding_plans.rs",
+            "core/collector/crates/collector-policy/src/quota.rs",
+            "core/collector/crates/collector-policy/src/request.rs"
+          ],
+          "answer_sections": [
+            "policy-operations",
+            "policy-transport",
+            "refresh-scenario"
+          ]
+        },
+        {
+          "question": "为什么要把策略收敛到 Rust，两端各自负责什么？",
+          "source_paths": [
+            "core/collector/crates/collector-policy/src/request.rs",
+            "apps/macos/Sources/BruceOnboardingCore/PolicyFFITransport.swift"
+          ],
+          "answer_sections": [
+            "chapter-1",
+            "chapter-4"
+          ]
+        },
+        {
+          "question": "策略请求的校验顺序、错误码与凭据边界是什么？",
+          "source_paths": [
+            "core/collector/crates/collector-policy/src/request.rs"
+          ],
+          "answer_sections": [
+            "policy-envelope"
+          ]
+        },
+        {
+          "question": "macOS 如何在进程内调用共享库，ABI 不匹配怎么办？",
+          "source_paths": [
+            "core/collector/crates/collector-policy-ffi/src/lib.rs",
+            "apps/macos/Sources/BruceOnboardingCore/PolicyFFITransport.swift"
+          ],
+          "answer_sections": [
+            "policy-transport"
+          ]
+        },
+        {
+          "question": "全量刷新与定向刷新分别调用哪些操作，失败时如何降级？",
+          "source_paths": [
+            "apps/macos/Sources/BruceAppCore/QuotaPolicyClient.swift",
+            "apps/macos/Sources/BruceAppCore/RefreshExecutionPipeline.swift"
+          ],
+          "answer_sections": [
+            "mac-clients",
+            "refresh-scenario"
+          ]
+        },
+        {
+          "question": "预警、价卡与更新决策如何保持双端一致？",
+          "source_paths": [
+            "core/collector/crates/collector-policy/src/alerts.rs",
+            "core/collector/crates/collector-policy/src/pricing.rs",
+            "core/collector/crates/collector-policy/src/update.rs"
+          ],
+          "answer_sections": [
+            "alert-scenario",
+            "pricing-update-scenario",
+            "chapter-6"
+          ]
+        }
+      ],
+      "figure_assessment": {
+        "needed": true,
+        "reason": "文中的「全量刷新中的共享策略调用」、「共享策略的调用边界」涉及多方协作、分支或数据来源，需要图示。",
+        "figure_ids": [
+          "d_240cfbee-96b1-404a-9b1d-68667343e421",
+          "d_d99008b2-2d3c-46ff-93de-7dcccfbf784b"
+        ]
+      },
+      "functional_points": [
+        {
+          "key": "policy-envelope",
+          "name": "策略入口与信封",
+          "overall_sections": [
+            "shared-policy"
+          ],
+          "detail_article": "跨端共享策略设计.md",
+          "answer_sections": [
+            "policy-envelope"
+          ]
+        },
+        {
+          "key": "policy-operations",
+          "name": "操作清单",
+          "overall_sections": [
+            "shared-policy"
+          ],
+          "detail_article": "跨端共享策略设计.md",
+          "answer_sections": [
+            "policy-operations"
+          ]
+        },
+        {
+          "key": "policy-transport",
+          "name": "传输与 ABI",
+          "overall_sections": [
+            "shared-policy"
+          ],
+          "detail_article": "跨端共享策略设计.md",
+          "answer_sections": [
+            "policy-transport"
+          ]
+        },
+        {
+          "key": "policy-crate",
+          "name": "共享 crate",
+          "overall_sections": [
+            "shared-policy"
+          ],
+          "detail_article": "跨端共享策略设计.md",
+          "answer_sections": [
+            "policy-crate"
+          ]
+        },
+        {
+          "key": "mac-clients",
+          "name": "macOS 调用方",
+          "overall_sections": [
+            "shared-policy"
+          ],
+          "detail_article": "跨端共享策略设计.md",
+          "answer_sections": [
+            "mac-clients"
+          ]
+        },
+        {
+          "key": "other-clients",
+          "name": "接入其他客户端",
+          "overall_sections": [
+            "shared-policy"
+          ],
+          "detail_article": "跨端共享策略设计.md",
+          "answer_sections": [
+            "other-clients"
+          ]
+        },
+        {
+          "key": "refresh-scenario",
+          "name": "全量刷新与定向刷新",
+          "overall_sections": [
+            "shared-policy"
+          ],
+          "detail_article": "跨端共享策略设计.md",
+          "answer_sections": [
+            "refresh-scenario"
+          ]
+        },
+        {
+          "key": "alert-scenario",
+          "name": "预警决策",
+          "overall_sections": [
+            "shared-policy"
+          ],
+          "detail_article": "跨端共享策略设计.md",
+          "answer_sections": [
+            "alert-scenario"
+          ]
+        },
+        {
+          "key": "pricing-update-scenario",
+          "name": "价卡与更新决策",
+          "overall_sections": [
+            "shared-policy"
+          ],
+          "detail_article": "跨端共享策略设计.md",
+          "answer_sections": [
+            "pricing-update-scenario"
+          ]
+        }
+      ],
+      "pending": []
+    },
+    {
+      "path": "软件更新设计.md",
+      "document_type": "flow_state_topic",
+      "outline": [
+        "chapter-1",
+        "chapter-2",
+        "chapter-3",
+        "chapter-4",
+        "chapter-5",
+        "chapter-6"
+      ],
+      "reader_questions": [
+        {
+          "question": "更新包如何校验、替换和回退？",
+          "source_paths": [
+            ".github/workflows/ci.yml",
+            "apps/macos/Sources/BruceAppCore/SoftwareUpdateInstaller.swift",
+            "apps/macos/Sources/BruceAppCore/SoftwareUpdateModels.swift",
+            "apps/macos/Sources/BruceAppCore/SoftwareUpdateService.swift",
+            "scripts/check-release-pipeline.mjs",
+            "scripts/generate-update-manifest.mjs",
+            "scripts/prepare-update-assets.sh"
+          ],
+          "answer_sections": [
+            "manifest-contract",
+            "mac-install-flow",
+            "chapter-5"
+          ]
+        },
+        {
+          "question": "macOS 下载后如何校验并原子替换应用？",
+          "source_paths": [
+            "apps/macos/Sources/BruceAppCore/SoftwareUpdateInstaller.swift",
+            "apps/macos/Sources/BruceAppCore/UpdateSignature.swift"
+          ],
+          "answer_sections": [
+            "mac-install-flow"
+          ]
+        },
+        {
+          "question": "校验或替换失败时保留什么状态，如何恢复？",
+          "source_paths": [
+            "apps/macos/Sources/BruceAppCore/SoftwareUpdateInstaller.swift"
+          ],
+          "answer_sections": [
+            "chapter-5",
+            "chapter-6"
+          ]
+        }
+      ],
+      "figure_assessment": {
+        "needed": true,
+        "reason": "文中的「软件更新下载与安装状态」涉及多方协作、分支或数据来源，需要图示。",
+        "figure_ids": [
+          "d_6b2b1d94-935e-4e5f-8edb-6dd10826e14f"
+        ]
+      },
+      "functional_points": [
+        {
+          "key": "manifest-contract",
+          "name": "更新清单",
+          "overall_sections": [
+            "software-update"
+          ],
+          "detail_article": "软件更新设计.md",
+          "answer_sections": [
+            "manifest-contract"
+          ]
+        },
+        {
+          "key": "release-pipeline",
+          "name": "发版管线",
+          "overall_sections": [
+            "software-update"
+          ],
+          "detail_article": "软件更新设计.md",
+          "answer_sections": [
+            "release-pipeline"
+          ]
+        },
+        {
+          "key": "check-flow",
+          "name": "检查与自动检查",
+          "overall_sections": [
+            "software-update"
+          ],
+          "detail_article": "软件更新设计.md",
+          "answer_sections": [
+            "check-flow"
+          ]
+        },
+        {
+          "key": "mac-install-flow",
+          "name": "下载、校验与替换",
+          "overall_sections": [
+            "software-update"
+          ],
+          "detail_article": "软件更新设计.md",
+          "answer_sections": [
+            "mac-install-flow"
+          ]
+        },
+        {
+          "key": "state-machine",
+          "name": "状态机",
+          "overall_sections": [
+            "software-update"
+          ],
+          "detail_article": "软件更新设计.md",
+          "answer_sections": [
+            "state-machine"
+          ]
+        },
+        {
+          "key": "persistence",
+          "name": "持久化与残留",
+          "overall_sections": [
+            "software-update"
+          ],
+          "detail_article": "软件更新设计.md",
+          "answer_sections": [
+            "persistence"
+          ]
+        }
+      ],
+      "pending": []
+    },
+    {
+      "path": "采集引擎与本地用量设计.md",
+      "document_type": "module_detailed_design",
+      "outline": [
+        "chapter-1",
+        "chapter-2",
+        "chapter-3",
+        "chapter-4",
+        "chapter-5",
+        "chapter-6"
+      ],
+      "reader_questions": [
+        {
+          "question": "一次请求如何变成响应，取消与协议错误如何返回？",
+          "source_paths": [
+            "core/collector/crates/collector-application/src/lib.rs",
+            "core/collector/crates/collector-bridge/src/lib.rs",
+            "core/collector/crates/collector-history/src/lib.rs",
+            "core/collector/crates/collector-policy/src/request.rs",
+            "core/collector/crates/collector-request-log/src/lib.rs"
+          ],
+          "answer_sections": [
+            "bridge-contract",
+            "collection-flow",
+            "cancellation"
+          ]
+        }
+      ],
+      "figure_assessment": {
+        "needed": true,
+        "reason": "文中的「Collector 采集与响应关系」涉及多方协作、分支或数据来源，需要图示。",
+        "figure_ids": [
+          "d_1ae57d61-4db4-468c-b17b-5258dd915895"
+        ]
+      },
+      "functional_points": [
+        {
+          "key": "bridge-contract",
+          "name": "Bridge 输入与输出",
+          "overall_sections": [
+            "local-usage"
+          ],
+          "detail_article": "采集引擎与本地用量设计.md",
+          "answer_sections": [
+            "bridge-contract"
+          ]
+        },
+        {
+          "key": "structure",
+          "name": "职责与技术边界",
+          "overall_sections": [
+            "local-usage"
+          ],
+          "detail_article": "采集引擎与本地用量设计.md",
+          "answer_sections": [
+            "structure"
+          ]
+        },
+        {
+          "key": "local-output",
+          "name": "本地模块的输入、输出与状态",
+          "overall_sections": [
+            "local-usage"
+          ],
+          "detail_article": "采集引擎与本地用量设计.md",
+          "answer_sections": [
+            "local-output"
+          ]
+        },
+        {
+          "key": "metrics",
+          "name": "度量边界",
+          "overall_sections": [
+            "local-usage"
+          ],
+          "detail_article": "采集引擎与本地用量设计.md",
+          "answer_sections": [
+            "metrics"
+          ]
+        },
+        {
+          "key": "collection-flow",
+          "name": "一次采集的处理路径",
+          "overall_sections": [
+            "local-usage"
+          ],
+          "detail_article": "采集引擎与本地用量设计.md",
+          "answer_sections": [
+            "collection-flow"
+          ]
+        },
+        {
+          "key": "cancellation",
+          "name": "取消、故障与资源限制",
+          "overall_sections": [
+            "local-usage"
+          ],
+          "detail_article": "采集引擎与本地用量设计.md",
+          "answer_sections": [
+            "cancellation"
+          ]
+        }
+      ],
+      "pending": []
+    },
+    {
+      "path": "首次启动与引导设计.md",
+      "document_type": "flow_state_topic",
+      "outline": [
+        "chapter-1",
+        "chapter-2",
+        "chapter-3",
+        "chapter-4",
+        "chapter-5",
+        "chapter-6"
+      ],
+      "reader_questions": [
+        {
+          "question": "何时展示向导，跳过与中断后会怎样？",
+          "source_paths": [
+            "apps/macos/Sources/BruceApp/WelcomeOnboardingView.swift",
+            "apps/macos/Sources/BruceAppCore/WelcomeOnboardingPresentation.swift",
+            "apps/macos/Sources/BruceOnboardingCore/WelcomeGate.swift"
+          ],
+          "answer_sections": [
+            "welcome-gate",
+            "finish-flow",
+            "chapter-5"
+          ]
+        },
+        {
+          "question": "第一步如何合并授权与凭据存储，并立即开始采集？",
+          "source_paths": [
+            "apps/macos/Sources/BruceApp/WelcomeOnboardingView.swift",
+            "apps/macos/Sources/BruceApp/OnboardingCoordinator.swift"
+          ],
+          "answer_sections": [
+            "step-1"
+          ]
+        },
+        {
+          "question": "完成向导时写了哪些字段，为什么自动打开看板？",
+          "source_paths": [
+            "apps/macos/Sources/BruceApp/WelcomeOnboardingView.swift"
+          ],
+          "answer_sections": [
+            "finish-flow",
+            "chapter-4"
+          ]
+        },
+        {
+          "question": "非应用包、上级批准或导入失败时如何降级？",
+          "source_paths": [
+            "apps/macos/Sources/BruceAppCore/LaunchAtLoginService.swift",
+            "apps/macos/Sources/BruceApp/WelcomeOnboardingView.swift"
+          ],
+          "answer_sections": [
+            "chapter-5"
+          ]
+        }
+      ],
+      "figure_assessment": {
+        "needed": true,
+        "reason": "文中的「首次启动与三步引导流程」涉及多方协作、分支或数据来源，需要图示。",
+        "figure_ids": [
+          "d_300a60c7-da32-4274-a9c3-77cdac926593"
+        ]
+      },
+      "functional_points": [
+        {
+          "key": "welcome-gate",
+          "name": "首次启动判定",
+          "overall_sections": [
+            "onboarding"
+          ],
+          "detail_article": "首次启动与引导设计.md",
+          "answer_sections": [
+            "welcome-gate"
+          ]
+        },
+        {
+          "key": "wizard-layout",
+          "name": "窗口与步骤",
+          "overall_sections": [
+            "onboarding"
+          ],
+          "detail_article": "首次启动与引导设计.md",
+          "answer_sections": [
+            "wizard-layout"
+          ]
+        },
+        {
+          "key": "step-1",
+          "name": "第一步：扫描与启用",
+          "overall_sections": [
+            "onboarding"
+          ],
+          "detail_article": "首次启动与引导设计.md",
+          "answer_sections": [
+            "step-1"
+          ]
+        },
+        {
+          "key": "step-2",
+          "name": "第二步：连接订阅",
+          "overall_sections": [
+            "onboarding"
+          ],
+          "detail_article": "首次启动与引导设计.md",
+          "answer_sections": [
+            "step-2"
+          ]
+        },
+        {
+          "key": "step-3",
+          "name": "第三步：外观与快捷方式",
+          "overall_sections": [
+            "onboarding"
+          ],
+          "detail_article": "首次启动与引导设计.md",
+          "answer_sections": [
+            "step-3"
+          ]
+        },
+        {
+          "key": "finish-flow",
+          "name": "完成与看板展开",
+          "overall_sections": [
+            "onboarding"
+          ],
+          "detail_article": "首次启动与引导设计.md",
+          "answer_sections": [
+            "finish-flow"
+          ]
+        }
+      ],
+      "pending": []
+    }
+  ],
+  "note": "本计划对应 v0.21.0：移除 Windows 客户端的三篇文章，新增模型计费与月度账单，其余文章按当前代码与设计文档修订。"
+}

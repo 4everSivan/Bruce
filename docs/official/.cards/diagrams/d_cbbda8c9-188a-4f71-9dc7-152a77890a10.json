@@ -1,64 +1,56 @@
 {
   "schema_version": "1.0",
   "id": "d_cbbda8c9-188a-4f71-9dc7-152a77890a10",
-  "title": "分析模型归并数据流",
+  "title": "模型用量的归并",
   "type": "data_flow",
   "view": "implementation",
   "nodes": [
     {
       "id": "artifact",
-      "label": "已解码 AgentUsageArtifact",
+      "label": "用量工件\ndailyModels、monthModels",
       "role": "source",
       "evidence_refs": [
-        "normalizer"
+        "make"
       ]
     },
     {
-      "id": "range",
-      "label": "范围选择与缺失数据回退",
+      "id": "select",
+      "label": "按时间范围选出模型明细",
       "role": "process",
       "evidence_refs": [
-        "normalizer"
+        "make"
       ]
     },
     {
-      "id": "key",
-      "label": "名称清理和别名归一",
+      "id": "normalize",
+      "label": "归一模型名称",
       "role": "process",
       "evidence_refs": [
-        "normalizer"
+        "norm"
       ]
     },
     {
-      "id": "pricing",
-      "label": "内置价格与用户覆盖",
-      "role": "source",
-      "evidence_refs": [
-        "normalizer"
-      ]
-    },
-    {
-      "id": "aggregate",
-      "label": "累加主键与原渠道贡献\n费用沿用或按比例估算",
+      "id": "cost",
+      "label": "累加已有费用\n统计未定价用量",
       "role": "process",
       "evidence_refs": [
-        "normalizer"
+        "make"
       ]
     },
     {
-      "id": "output",
-      "label": "主模型汇总与来源树",
+      "id": "models",
+      "label": "模型汇总与来源明细",
       "role": "sink",
       "evidence_refs": [
-        "normalizer"
+        "make"
       ]
     },
     {
       "id": "kpi",
-      "label": "KPI 与模型/Agent 视图",
+      "label": "费用与节省金额指标",
       "role": "sink",
       "evidence_refs": [
-        "appmodel"
+        "make"
       ]
     }
   ],
@@ -66,94 +58,77 @@
     {
       "id": "r1",
       "from": "artifact",
-      "to": "range",
-      "kind": "derives",
+      "to": "select",
+      "kind": "transfers",
       "evidence_refs": [
-        "normalizer"
+        "make"
       ],
       "properties": {
-        "data": "todayModels、models、modelMonths、daily"
-      },
-      "label": "todayModels、models、modelMonths、daily"
+        "data": "模型明细"
+      }
     },
     {
       "id": "r2",
-      "from": "range",
-      "to": "key",
-      "kind": "derives",
+      "from": "select",
+      "to": "normalize",
+      "kind": "transfers",
       "evidence_refs": [
-        "normalizer"
+        "make"
       ],
       "properties": {
-        "data": "所选原模型与Token"
-      },
-      "label": "所选原模型与Token"
+        "data": "范围内明细"
+      }
     },
     {
       "id": "r3",
-      "from": "key",
-      "to": "aggregate",
-      "kind": "derives",
+      "from": "select",
+      "to": "cost",
+      "kind": "transfers",
       "evidence_refs": [
-        "normalizer"
+        "make"
       ],
       "properties": {
-        "data": "canonicalKey 与来源身份"
-      },
-      "label": "canonicalKey 与来源身份"
+        "data": "范围内明细"
+      }
     },
     {
       "id": "r4",
-      "from": "pricing",
-      "to": "aggregate",
+      "from": "normalize",
+      "to": "models",
       "kind": "derives",
       "evidence_refs": [
-        "normalizer"
+        "make"
       ],
+      "label": "累加",
       "properties": {
-        "data": "有效输入输出价格"
-      },
-      "label": "有效输入输出价格"
+        "data": "按模型累加的 Token 与费用"
+      }
     },
     {
       "id": "r5",
-      "from": "aggregate",
-      "to": "output",
-      "kind": "derives",
-      "evidence_refs": [
-        "normalizer"
-      ],
-      "properties": {
-        "data": "总量、可选费用与份额"
-      },
-      "label": "总量、可选费用与份额"
-    },
-    {
-      "id": "r6",
-      "from": "output",
+      "from": "cost",
       "to": "kpi",
       "kind": "derives",
       "evidence_refs": [
-        "appmodel"
+        "make"
       ],
       "properties": {
-        "data": "派生模型及来源列表"
-      },
-      "label": "派生模型及来源列表"
+        "data": "费用、节省与未定价用量"
+      }
     }
   ],
   "evidence": {
-    "normalizer": {
-      "path": "apps/macos/Sources/BruceAppCore/ModelNormalizer.swift",
-      "locator": "canonicalKey / aggregateCanonicalModels",
+    "make": {
+      "path": "apps/macos/Sources/BruceAppCore/WorkbenchAnalytics.swift",
+      "locator": "make / canonicalModels / makeKPI",
       "kind": "static_implementation",
-      "supports": "窗口数据按优先级选取或比例回退，合并规范模型并保留渠道，独立取整和费用估算。"
+      "supports": "按范围选取明细、按规范键归并、累加费用"
     },
-    "appmodel": {
-      "path": "apps/macos/Sources/BruceAppCore/AppModel.swift",
-      "locator": "canonicalModels / analyticsKPISummary / analyticsAgents",
+    "norm": {
+      "path": "apps/macos/Sources/BruceAppCore/ModelNormalizer.swift",
+      "locator": "canonicalKey",
       "kind": "static_implementation",
-      "supports": "消费规范模型结果用于KPI费用和Agent模型下钻。"
+      "supports": "模型名称归一"
     }
   }
 }

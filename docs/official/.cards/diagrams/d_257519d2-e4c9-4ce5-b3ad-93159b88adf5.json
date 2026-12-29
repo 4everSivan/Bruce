@@ -1,13 +1,13 @@
 {
   "schema_version": "1.0",
   "id": "d_257519d2-e4c9-4ce5-b3ad-93159b88adf5",
-  "title": "tag 发布作业依赖",
+  "title": "标签触发的发布流程",
   "type": "flowchart",
   "view": "implementation",
   "nodes": [
     {
       "id": "tag",
-      "label": "v* tag 触发",
+      "label": "推送 v* 标签",
       "role": "entry",
       "evidence_refs": [
         "ci"
@@ -15,7 +15,7 @@
     },
     {
       "id": "verify",
-      "label": "macOS verify",
+      "label": "验证\n测试与静态检查",
       "role": "action",
       "evidence_refs": [
         "ci"
@@ -23,31 +23,23 @@
     },
     {
       "id": "build",
-      "label": "Universal 2 组包与架构断言",
+      "label": "打包\nUniversal 2 应用与安装包",
       "role": "action",
       "evidence_refs": [
         "ci"
       ]
     },
     {
-      "id": "draft",
-      "label": "release：重建并创建 macOS 草稿",
+      "id": "notes",
+      "label": "生成校验和与更新说明",
       "role": "action",
       "evidence_refs": [
         "ci"
       ]
     },
     {
-      "id": "win",
-      "label": "Windows verify-windows",
-      "role": "action",
-      "evidence_refs": [
-        "ci"
-      ]
-    },
-    {
-      "id": "upload",
-      "label": "release-windows：NSIS 构建与上传",
+      "id": "sign",
+      "label": "签名更新包并生成清单",
       "role": "action",
       "evidence_refs": [
         "ci"
@@ -55,7 +47,7 @@
     },
     {
       "id": "public",
-      "label": "转为公开并标记 latest",
+      "label": "上传资产并公开发布",
       "role": "exit",
       "evidence_refs": [
         "ci"
@@ -68,7 +60,6 @@
       "from": "tag",
       "to": "verify",
       "kind": "flow",
-      "label": "并行",
       "evidence_refs": [
         "ci"
       ]
@@ -78,85 +69,56 @@
       "from": "tag",
       "to": "build",
       "kind": "flow",
-      "label": "并行",
       "evidence_refs": [
         "ci"
       ]
     },
     {
       "id": "r3",
-      "from": "tag",
-      "to": "win",
+      "from": "verify",
+      "to": "notes",
       "kind": "flow",
-      "label": "并行",
       "evidence_refs": [
         "ci"
-      ]
+      ],
+      "label": "成功"
     },
     {
       "id": "r4",
-      "from": "verify",
-      "to": "draft",
+      "from": "build",
+      "to": "notes",
       "kind": "flow",
-      "label": "needs",
       "evidence_refs": [
         "ci"
-      ]
+      ],
+      "label": "成功"
     },
     {
       "id": "r5",
-      "from": "build",
-      "to": "draft",
+      "from": "notes",
+      "to": "sign",
       "kind": "flow",
-      "label": "needs",
       "evidence_refs": [
         "ci"
       ]
     },
     {
       "id": "r6",
-      "from": "draft",
-      "to": "upload",
-      "kind": "flow",
-      "label": "needs",
-      "evidence_refs": [
-        "ci"
-      ]
-    },
-    {
-      "id": "r7",
-      "from": "win",
-      "to": "upload",
-      "kind": "flow",
-      "label": "needs",
-      "evidence_refs": [
-        "ci"
-      ]
-    },
-    {
-      "id": "r8",
-      "from": "upload",
+      "from": "sign",
       "to": "public",
       "kind": "flow",
-      "label": "上传脚本",
       "evidence_refs": [
-        "ci",
-        "upload"
-      ]
+        "ci"
+      ],
+      "label": "签名成功"
     }
   ],
   "evidence": {
     "ci": {
       "path": ".github/workflows/ci.yml",
-      "locator": "verify / verify-windows / build-release-app / release / release-windows",
-      "kind": "original_declaration",
-      "supports": "Job needs and tag guards declare this dependency graph; upload script publishes existing release, not an observed deployment."
-    },
-    "upload": {
-      "path": "scripts/upload-win-release.ps1",
-      "locator": "release update",
+      "locator": "jobs verify / build-release-app / release",
       "kind": "static_implementation",
-      "supports": "Uploads assets then clears draft and marks latest."
+      "supports": "作业依赖、步骤顺序与发布条件"
     }
   }
 }

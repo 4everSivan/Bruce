@@ -1,0 +1,870 @@
+{
+  "schema_version": "2.0",
+  "run_id": "3e4bd458-4df2-49ea-bdca-cf7a06495c54",
+  "figures": [
+    {
+      "id": "d_04caaf2e-14be-4711-904e-1faa0b4a797b",
+      "type": "state",
+      "view": "implementation",
+      "svg_path": "docs/assets/km/macos-scheduler-state.svg",
+      "semantic_path": "docs/official/.cards/diagrams/d_04caaf2e-14be-4711-904e-1faa0b4a797b.json",
+      "owner_article": "刷新生命周期设计.md",
+      "uses": [
+        {
+          "article": "刷新生命周期设计.md",
+          "required": true,
+          "reason": "说明「模块调度状态（常规调度路径）」。本轮对照当前代码复核后保留。",
+          "trigger": "business_states",
+          "evidence_refs": [
+            "phases",
+            "enable",
+            "trigger",
+            "completed",
+            "failure",
+            "cancel",
+            "retry",
+            "policy"
+          ]
+        }
+      ],
+      "pending": []
+    },
+    {
+      "id": "d_176bf773-8952-4814-b413-e5181bfe337b",
+      "type": "flowchart",
+      "view": "implementation",
+      "svg_path": "docs/assets/km/claude-oauth-refresh.svg",
+      "semantic_path": "docs/official/.cards/diagrams/d_176bf773-8952-4814-b413-e5181bfe337b.json",
+      "owner_article": "订阅额度查询设计.md",
+      "uses": [
+        {
+          "article": "订阅额度查询设计.md",
+          "required": true,
+          "reason": "说明「Claude 登录凭据的有限续期」。本轮按当前代码重绘或新增。",
+          "trigger": "complex_interactions",
+          "evidence_refs": [
+            "claude"
+          ]
+        }
+      ],
+      "pending": []
+    },
+    {
+      "id": "d_1ae57d61-4db4-468c-b17b-5258dd915895",
+      "type": "data_flow",
+      "view": "implementation",
+      "svg_path": "docs/assets/km/collector-flow.svg",
+      "semantic_path": "docs/official/.cards/diagrams/d_1ae57d61-4db4-468c-b17b-5258dd915895.json",
+      "owner_article": "采集引擎与本地用量设计.md",
+      "uses": [
+        {
+          "article": "采集引擎与本地用量设计.md",
+          "required": true,
+          "reason": "说明「Collector 采集与响应关系」。本轮按当前代码重绘或新增。",
+          "trigger": "reader_need",
+          "evidence_refs": [
+            "bridge",
+            "gather"
+          ]
+        }
+      ],
+      "pending": []
+    },
+    {
+      "id": "d_240cfbee-96b1-404a-9b1d-68667343e421",
+      "type": "sequence",
+      "view": "implementation",
+      "svg_path": "docs/assets/km/shared-policy-refresh-sequence.svg",
+      "semantic_path": "docs/official/.cards/diagrams/d_240cfbee-96b1-404a-9b1d-68667343e421.json",
+      "owner_article": "跨端共享策略设计.md",
+      "uses": [
+        {
+          "article": "跨端共享策略设计.md",
+          "required": true,
+          "reason": "说明「全量刷新中的共享策略调用」。本轮按当前代码重绘或新增。",
+          "trigger": "complex_interactions",
+          "evidence_refs": [
+            "pipe",
+            "policy"
+          ]
+        }
+      ],
+      "pending": []
+    },
+    {
+      "id": "d_257519d2-e4c9-4ce5-b3ad-93159b88adf5",
+      "type": "flowchart",
+      "view": "implementation",
+      "svg_path": "docs/assets/km/release-job-flow.svg",
+      "semantic_path": "docs/official/.cards/diagrams/d_257519d2-e4c9-4ce5-b3ad-93159b88adf5.json",
+      "owner_article": "构建验证与发布.md",
+      "uses": [
+        {
+          "article": "构建验证与发布.md",
+          "required": true,
+          "reason": "说明「标签触发的发布流程」。本轮按当前代码重绘或新增。",
+          "trigger": "complex_interactions",
+          "evidence_refs": [
+            "ci"
+          ]
+        }
+      ],
+      "pending": []
+    },
+    {
+      "id": "d_300a60c7-da32-4274-a9c3-77cdac926593",
+      "type": "flowchart",
+      "view": "implementation",
+      "svg_path": "docs/assets/km/onboarding-welcome-flow.svg",
+      "semantic_path": "docs/official/.cards/diagrams/d_300a60c7-da32-4274-a9c3-77cdac926593.json",
+      "owner_article": "首次启动与引导设计.md",
+      "uses": [
+        {
+          "article": "首次启动与引导设计.md",
+          "required": true,
+          "reason": "说明「首次启动与三步引导流程」。本轮对照当前代码复核后保留。",
+          "trigger": "complex_interactions",
+          "evidence_refs": [
+            "gate",
+            "view"
+          ]
+        }
+      ],
+      "pending": []
+    },
+    {
+      "id": "d_382e629e-29bd-42b3-acc8-7c33c123b340",
+      "type": "data_flow",
+      "view": "implementation",
+      "svg_path": "docs/assets/km/quota-account-flow.svg",
+      "semantic_path": "docs/official/.cards/diagrams/d_382e629e-29bd-42b3-acc8-7c33c123b340.json",
+      "owner_article": "订阅额度查询设计.md",
+      "uses": [
+        {
+          "article": "订阅额度查询设计.md",
+          "required": true,
+          "reason": "说明「多账号额度查询」。本轮按当前代码重绘或新增。",
+          "trigger": "reader_need",
+          "evidence_refs": [
+            "exec",
+            "plan"
+          ]
+        }
+      ],
+      "pending": []
+    },
+    {
+      "id": "d_3c25534c-cebe-4094-a87e-2e0290e5ba21",
+      "type": "flowchart",
+      "view": "implementation",
+      "svg_path": "docs/assets/km/sqlite-cache-decision.svg",
+      "semantic_path": "docs/official/.cards/diagrams/d_3c25534c-cebe-4094-a87e-2e0290e5ba21.json",
+      "owner_article": "本地会话解析与计费.md",
+      "uses": [
+        {
+          "article": "本地会话解析与计费.md",
+          "required": true,
+          "reason": "说明「SQLite 来源的缓存判定」。本轮按当前代码重绘或新增。",
+          "trigger": "complex_interactions",
+          "evidence_refs": [
+            "sqlite"
+          ]
+        }
+      ],
+      "pending": []
+    },
+    {
+      "id": "d_55a71d20-9d34-4b94-902b-0aa8ac86662f",
+      "type": "data_flow",
+      "view": "implementation",
+      "svg_path": "docs/assets/km/monthly-billing-flow.svg",
+      "semantic_path": "docs/official/.cards/diagrams/d_55a71d20-9d34-4b94-902b-0aa8ac86662f.json",
+      "owner_article": "模型计费与月度账单设计.md",
+      "uses": [
+        {
+          "article": "模型计费与月度账单设计.md",
+          "required": true,
+          "reason": "说明「月度账单的数据来源」。本轮按当前代码重绘或新增。",
+          "trigger": "reader_need",
+          "evidence_refs": [
+            "app",
+            "ledger",
+            "store"
+          ]
+        }
+      ],
+      "pending": []
+    },
+    {
+      "id": "d_5a4da270-e951-4cb2-bfcf-0c2797da2120",
+      "type": "flowchart",
+      "view": "implementation",
+      "svg_path": "docs/assets/km/protected-credential-write.svg",
+      "semantic_path": "docs/official/.cards/diagrams/d_5a4da270-e951-4cb2-bfcf-0c2797da2120.json",
+      "owner_article": "订阅配置与凭据管理设计.md",
+      "uses": [
+        {
+          "article": "订阅配置与凭据管理设计.md",
+          "required": true,
+          "reason": "说明「Bruce 凭据文件原子写入」。本轮对照当前代码复核后保留。",
+          "trigger": "complex_interactions",
+          "evidence_refs": [
+            "source"
+          ]
+        }
+      ],
+      "pending": []
+    },
+    {
+      "id": "d_62f7970a-5036-440c-bd91-5fbcac4a7fbb",
+      "type": "flowchart",
+      "view": "implementation",
+      "svg_path": "docs/assets/km/macos-app-lifecycle.svg",
+      "semantic_path": "docs/official/.cards/diagrams/d_62f7970a-5036-440c-bd91-5fbcac4a7fbb.json",
+      "owner_article": "macOS原生应用设计.md",
+      "uses": [
+        {
+          "article": "macOS原生应用设计.md",
+          "required": true,
+          "reason": "说明「macOS 应用生命周期」。本轮对照当前代码复核后保留。",
+          "trigger": "complex_interactions",
+          "evidence_refs": [
+            "boot",
+            "life"
+          ]
+        }
+      ],
+      "pending": []
+    },
+    {
+      "id": "d_63934c07-164c-4c67-b6ce-776e72950c5e",
+      "type": "data_flow",
+      "view": "implementation",
+      "svg_path": "docs/assets/km/antigravity-usage-flow.svg",
+      "semantic_path": "docs/official/.cards/diagrams/d_63934c07-164c-4c67-b6ce-776e72950c5e.json",
+      "owner_article": "Antigravity接入设计.md",
+      "uses": [
+        {
+          "article": "Antigravity接入设计.md",
+          "required": true,
+          "reason": "说明「Antigravity 双根会话到用量与请求行」。本轮对照当前代码复核后保留。",
+          "trigger": "reader_need",
+          "evidence_refs": [
+            "scan",
+            "merge",
+            "parse",
+            "record",
+            "aggregate",
+            "log"
+          ]
+        }
+      ],
+      "pending": []
+    },
+    {
+      "id": "d_6b2b1d94-935e-4e5f-8edb-6dd10826e14f",
+      "type": "state",
+      "view": "implementation",
+      "svg_path": "docs/assets/km/software-update-state.svg",
+      "semantic_path": "docs/official/.cards/diagrams/d_6b2b1d94-935e-4e5f-8edb-6dd10826e14f.json",
+      "owner_article": "软件更新设计.md",
+      "uses": [
+        {
+          "article": "软件更新设计.md",
+          "required": true,
+          "reason": "说明「软件更新下载与安装状态」。本轮对照当前代码复核后保留。",
+          "trigger": "business_states",
+          "evidence_refs": [
+            "phase",
+            "download",
+            "install"
+          ]
+        }
+      ],
+      "pending": []
+    },
+    {
+      "id": "d_76549499-2760-425c-8c1f-f23edea8f412",
+      "type": "state",
+      "view": "implementation",
+      "svg_path": "docs/assets/km/dashboard-toggle-state.svg",
+      "semantic_path": "docs/official/.cards/diagrams/d_76549499-2760-425c-8c1f-f23edea8f412.json",
+      "owner_article": "菜单栏与看板设计.md",
+      "uses": [
+        {
+          "article": "菜单栏与看板设计.md",
+          "required": true,
+          "reason": "说明「看板逻辑开关」。本轮对照当前代码复核后保留。",
+          "trigger": "business_states",
+          "evidence_refs": [
+            "controller",
+            "visibility"
+          ]
+        }
+      ],
+      "pending": []
+    },
+    {
+      "id": "d_77bfab74-6bf8-40a9-9e21-ee14a4f36e36",
+      "type": "flowchart",
+      "view": "implementation",
+      "svg_path": "docs/assets/km/widget-lifecycle.svg",
+      "semantic_path": "docs/official/.cards/diagrams/d_77bfab74-6bf8-40a9-9e21-ee14a4f36e36.json",
+      "owner_article": "Widget设计.md",
+      "uses": [
+        {
+          "article": "Widget设计.md",
+          "required": true,
+          "reason": "说明「Widget 像素场调度」。本轮对照当前代码复核后保留。",
+          "trigger": "complex_interactions",
+          "evidence_refs": [
+            "widget"
+          ]
+        }
+      ],
+      "pending": []
+    },
+    {
+      "id": "d_7f1dffad-5e43-460b-9d30-c9c70bb943de",
+      "type": "flowchart",
+      "view": "implementation",
+      "svg_path": "docs/assets/km/settings-activation.svg",
+      "semantic_path": "docs/official/.cards/diagrams/d_7f1dffad-5e43-460b-9d30-c9c70bb943de.json",
+      "owner_article": "设置中心与价格校准设计.md",
+      "uses": [
+        {
+          "article": "设置中心与价格校准设计.md",
+          "required": true,
+          "reason": "说明「设置的保存与生效」。本轮按当前代码重绘或新增。",
+          "trigger": "complex_interactions",
+          "evidence_refs": [
+            "coord",
+            "store"
+          ]
+        }
+      ],
+      "pending": []
+    },
+    {
+      "id": "d_7f3ad701-7677-4fad-8ea8-e58da250f111",
+      "type": "flowchart",
+      "view": "implementation",
+      "svg_path": "docs/assets/km/local-cache-decision.svg",
+      "semantic_path": "docs/official/.cards/diagrams/d_7f3ad701-7677-4fad-8ea8-e58da250f111.json",
+      "owner_article": "本地会话解析与计费.md",
+      "uses": [
+        {
+          "article": "本地会话解析与计费.md",
+          "required": true,
+          "reason": "说明「JSONL 来源的缓存判定」。本轮按当前代码重绘或新增。",
+          "trigger": "complex_interactions",
+          "evidence_refs": [
+            "store",
+            "jsonl"
+          ]
+        }
+      ],
+      "pending": []
+    },
+    {
+      "id": "d_826ba7ea-4f90-4bef-91b6-11e56df597ad",
+      "type": "flowchart",
+      "view": "implementation",
+      "svg_path": "docs/assets/km/egress-country-decision.svg",
+      "semantic_path": "docs/official/.cards/diagrams/d_826ba7ea-4f90-4bef-91b6-11e56df597ad.json",
+      "owner_article": "网络出口国家校验设计.md",
+      "uses": [
+        {
+          "article": "网络出口国家校验设计.md",
+          "required": true,
+          "reason": "说明「查额前的出口国家决策」。本轮对照当前代码复核后保留。",
+          "trigger": "complex_interactions",
+          "evidence_refs": [
+            "execution",
+            "rule",
+            "probe",
+            "decide",
+            "quota"
+          ]
+        }
+      ],
+      "pending": []
+    },
+    {
+      "id": "d_856cccba-17f1-402f-b8d2-d03c0c7de2e6",
+      "type": "sequence",
+      "view": "implementation",
+      "svg_path": "docs/assets/km/refresh-sequence.svg",
+      "semantic_path": "docs/official/.cards/diagrams/d_856cccba-17f1-402f-b8d2-d03c0c7de2e6.json",
+      "owner_article": "刷新生命周期设计.md",
+      "uses": [
+        {
+          "article": "Bruce设计文档.md",
+          "required": true,
+          "reason": "说明「单次刷新的交互顺序」。本轮按当前代码重绘或新增。",
+          "trigger": "complex_interactions",
+          "evidence_refs": [
+            "pipe",
+            "sched"
+          ]
+        },
+        {
+          "article": "刷新生命周期设计.md",
+          "required": true,
+          "reason": "说明「单次刷新的交互顺序」。本轮按当前代码重绘或新增。",
+          "trigger": "complex_interactions",
+          "evidence_refs": [
+            "pipe",
+            "sched"
+          ]
+        }
+      ],
+      "pending": []
+    },
+    {
+      "id": "d_8e45187e-0751-4651-b9f2-160f2771bbb2",
+      "type": "data_flow",
+      "view": "implementation",
+      "svg_path": "docs/assets/km/credential-input-flow.svg",
+      "semantic_path": "docs/official/.cards/diagrams/d_8e45187e-0751-4651-b9f2-160f2771bbb2.json",
+      "owner_article": "订阅配置与凭据管理设计.md",
+      "uses": [
+        {
+          "article": "订阅配置与凭据管理设计.md",
+          "required": true,
+          "reason": "说明「凭据输入与轮换边界」。本轮对照当前代码复核后保留。",
+          "trigger": "reader_need",
+          "evidence_refs": [
+            "input",
+            "pipeline",
+            "rotation"
+          ]
+        }
+      ],
+      "pending": []
+    },
+    {
+      "id": "d_93c87502-3b6a-4a18-9342-15e5ea7679e6",
+      "type": "flowchart",
+      "view": "implementation",
+      "svg_path": "docs/assets/km/screen-lock-gate.svg",
+      "semantic_path": "docs/official/.cards/diagrams/d_93c87502-3b6a-4a18-9342-15e5ea7679e6.json",
+      "owner_article": "刷新生命周期设计.md",
+      "uses": [
+        {
+          "article": "刷新生命周期设计.md",
+          "required": true,
+          "reason": "说明「锁屏期间的额度门禁」。本轮按当前代码重绘或新增。",
+          "trigger": "complex_interactions",
+          "evidence_refs": [
+            "sched",
+            "pipe"
+          ]
+        }
+      ],
+      "pending": []
+    },
+    {
+      "id": "d_a20b6df3-7589-475f-8573-b4269438f480",
+      "type": "architecture",
+      "view": "implementation",
+      "svg_path": "docs/assets/km/system-architecture.svg",
+      "semantic_path": "docs/official/.cards/diagrams/d_a20b6df3-7589-475f-8573-b4269438f480.json",
+      "owner_article": "Bruce设计文档.md",
+      "uses": [
+        {
+          "article": "Bruce设计文档.md",
+          "required": true,
+          "reason": "说明「Bruce 模块关系」。本轮按当前代码重绘或新增。",
+          "trigger": "module_relationships",
+          "evidence_refs": [
+            "app",
+            "runner",
+            "ffi",
+            "core",
+            "widget"
+          ]
+        }
+      ],
+      "pending": []
+    },
+    {
+      "id": "d_a41b7373-2867-4803-820c-c1bba0c5fe64",
+      "type": "state",
+      "view": "implementation",
+      "svg_path": "docs/assets/km/offline-refresh-gate.svg",
+      "semantic_path": "docs/official/.cards/diagrams/d_a41b7373-2867-4803-820c-c1bba0c5fe64.json",
+      "owner_article": "刷新生命周期设计.md",
+      "uses": [
+        {
+          "article": "刷新生命周期设计.md",
+          "required": true,
+          "reason": "说明「自动刷新网络门禁」。本轮对照当前代码复核后保留。",
+          "trigger": "business_states",
+          "evidence_refs": [
+            "monitor",
+            "scheduler"
+          ]
+        }
+      ],
+      "pending": []
+    },
+    {
+      "id": "d_a80b53b7-3de9-4171-8858-7174aa64b2d9",
+      "type": "data_flow",
+      "view": "implementation",
+      "svg_path": "docs/assets/km/request-log-data-flow.svg",
+      "semantic_path": "docs/official/.cards/diagrams/d_a80b53b7-3de9-4171-8858-7174aa64b2d9.json",
+      "owner_article": "Agent请求日志设计.md",
+      "uses": [
+        {
+          "article": "Agent请求日志设计.md",
+          "required": true,
+          "reason": "说明「请求日志的数据来源」。本轮按当前代码重绘或新增。",
+          "trigger": "reader_need",
+          "evidence_refs": [
+            "local",
+            "app",
+            "ui"
+          ]
+        }
+      ],
+      "pending": []
+    },
+    {
+      "id": "d_ac13d2c9-06bf-466a-8e98-523657c2adbf",
+      "type": "flowchart",
+      "view": "implementation",
+      "svg_path": "docs/assets/km/snapshot-recovery.svg",
+      "semantic_path": "docs/official/.cards/diagrams/d_ac13d2c9-06bf-466a-8e98-523657c2adbf.json",
+      "owner_article": "刷新生命周期设计.md",
+      "uses": [
+        {
+          "article": "刷新生命周期设计.md",
+          "required": true,
+          "reason": "说明「macOS 快照读取恢复」。本轮对照当前代码复核后保留。",
+          "trigger": "complex_interactions",
+          "evidence_refs": [
+            "store"
+          ]
+        }
+      ],
+      "pending": []
+    },
+    {
+      "id": "d_ae615f73-9d9d-408e-8112-f8ec47afffbc",
+      "type": "flowchart",
+      "view": "implementation",
+      "svg_path": "docs/assets/km/local-pricing-decision.svg",
+      "semantic_path": "docs/official/.cards/diagrams/d_ae615f73-9d9d-408e-8112-f8ec47afffbc.json",
+      "owner_article": "本地会话解析与计费.md",
+      "uses": [
+        {
+          "article": "本地会话解析与计费.md",
+          "required": true,
+          "reason": "说明「Rust 模型价格决议」。本轮对照当前代码复核后保留。",
+          "trigger": "complex_interactions",
+          "evidence_refs": [
+            "pricing"
+          ]
+        }
+      ],
+      "pending": []
+    },
+    {
+      "id": "d_b8c03e41-f102-4ff4-a34f-026c09168989",
+      "type": "deployment",
+      "view": "implementation",
+      "svg_path": "docs/assets/km/desktop-process-placement.svg",
+      "semantic_path": "docs/official/.cards/diagrams/d_b8c03e41-f102-4ff4-a34f-026c09168989.json",
+      "owner_article": "构建验证与发布.md",
+      "uses": [
+        {
+          "article": "构建验证与发布.md",
+          "required": true,
+          "reason": "说明「应用与 Collector 的进程位置」。本轮按当前代码重绘或新增。",
+          "trigger": "module_relationships",
+          "evidence_refs": [
+            "runner",
+            "ffi"
+          ]
+        }
+      ],
+      "pending": []
+    },
+    {
+      "id": "d_bf0858eb-e493-4a95-93a8-6ba35eb83c37",
+      "type": "er",
+      "view": "implementation",
+      "svg_path": "docs/assets/km/analytics-entities.svg",
+      "semantic_path": "docs/official/.cards/diagrams/d_bf0858eb-e493-4a95-93a8-6ba35eb83c37.json",
+      "owner_article": "Agent用量分析设计.md",
+      "uses": [
+        {
+          "article": "Agent用量分析设计.md",
+          "required": true,
+          "reason": "说明「macOS 主模型与来源身份」。本轮对照当前代码复核后保留。",
+          "trigger": "reader_need",
+          "evidence_refs": [
+            "models",
+            "aggregation"
+          ]
+        }
+      ],
+      "pending": []
+    },
+    {
+      "id": "d_ca8a0cf0-77b5-4b01-805f-1b73b95c6ce3",
+      "type": "data_flow",
+      "view": "implementation",
+      "svg_path": "docs/assets/km/analytics-timeline-flow.svg",
+      "semantic_path": "docs/official/.cards/diagrams/d_ca8a0cf0-77b5-4b01-805f-1b73b95c6ce3.json",
+      "owner_article": "Agent用量分析设计.md",
+      "uses": [
+        {
+          "article": "Agent用量分析设计.md",
+          "required": true,
+          "reason": "说明「趋势点的生成」。本轮按当前代码重绘或新增。",
+          "trigger": "reader_need",
+          "evidence_refs": [
+            "timeline"
+          ]
+        }
+      ],
+      "pending": []
+    },
+    {
+      "id": "d_cbbda8c9-188a-4f71-9dc7-152a77890a10",
+      "type": "data_flow",
+      "view": "implementation",
+      "svg_path": "docs/assets/km/analytics-model-flow.svg",
+      "semantic_path": "docs/official/.cards/diagrams/d_cbbda8c9-188a-4f71-9dc7-152a77890a10.json",
+      "owner_article": "Agent用量分析设计.md",
+      "uses": [
+        {
+          "article": "Agent用量分析设计.md",
+          "required": true,
+          "reason": "说明「模型用量的归并」。本轮按当前代码重绘或新增。",
+          "trigger": "reader_need",
+          "evidence_refs": [
+            "make",
+            "norm"
+          ]
+        }
+      ],
+      "pending": []
+    },
+    {
+      "id": "d_d67c41e1-0ed4-4f94-8cef-15940230a0e7",
+      "type": "data_flow",
+      "view": "implementation",
+      "svg_path": "docs/assets/km/pricing-catalog-sync-flow.svg",
+      "semantic_path": "docs/official/.cards/diagrams/d_d67c41e1-0ed4-4f94-8cef-15940230a0e7.json",
+      "owner_article": "模型价格表远端同步设计.md",
+      "uses": [
+        {
+          "article": "模型价格表远端同步设计.md",
+          "required": true,
+          "reason": "说明「价格表同步与生效」。本轮按当前代码重绘或新增。",
+          "trigger": "reader_need",
+          "evidence_refs": [
+            "sync",
+            "catalog",
+            "bridge"
+          ]
+        }
+      ],
+      "pending": []
+    },
+    {
+      "id": "d_d99008b2-2d3c-46ff-93de-7dcccfbf784b",
+      "type": "architecture",
+      "view": "implementation",
+      "svg_path": "docs/assets/km/shared-policy-architecture.svg",
+      "semantic_path": "docs/official/.cards/diagrams/d_d99008b2-2d3c-46ff-93de-7dcccfbf784b.json",
+      "owner_article": "跨端共享策略设计.md",
+      "uses": [
+        {
+          "article": "跨端共享策略设计.md",
+          "required": true,
+          "reason": "说明「共享策略的调用边界」。本轮按当前代码重绘或新增。",
+          "trigger": "module_relationships",
+          "evidence_refs": [
+            "swift",
+            "transport",
+            "ffi",
+            "policy",
+            "runner"
+          ]
+        }
+      ],
+      "pending": []
+    }
+  ],
+  "view_assessments": [
+    {
+      "type": "architecture",
+      "scope": "collection",
+      "question": "应用、共享策略与 Collector 的边界和调用方向是什么？",
+      "source_paths": [
+        "apps/macos/Sources/BruceAppCore/CollectorRunner.swift",
+        "apps/macos/Sources/BruceAppCore/QuotaPolicyClient.swift",
+        "apps/macos/Sources/BruceOnboardingCore/PolicyFFITransport.swift",
+        "core/collector/crates/collector-policy-ffi/src/lib.rs",
+        "core/collector/crates/collector-policy/src/request.rs",
+        "apps/macos/Sources/BruceApp/BruceApp.swift",
+        "apps/widget/index.html",
+        "core/collector/crates/collector-application/src/lib.rs"
+      ],
+      "decision": "required",
+      "reason": "策略在应用进程内，采集在子进程内，需要整体视图。",
+      "figure_ids": [
+        "d_d99008b2-2d3c-46ff-93de-7dcccfbf784b",
+        "d_a20b6df3-7589-475f-8573-b4269438f480"
+      ]
+    },
+    {
+      "type": "flowchart",
+      "scope": "collection",
+      "question": "缓存、续期、出口校验与发布的分支如何选择？",
+      "source_paths": [
+        "core/collector/crates/collector-provider/src/providers.rs",
+        "core/collector/crates/collector-application/src/egress.rs",
+        "core/collector/crates/collector-application/src/execution.rs",
+        "core/collector/crates/collector-policy/src/quota.rs",
+        "core/collector/crates/collector-local/src/jsonl_cache.rs",
+        "core/collector/crates/collector-local/src/scan_store.rs",
+        "core/collector/crates/collector-domain/src/pricing.rs",
+        "apps/macos/Sources/BruceApp/ApplicationBootstrap.swift",
+        "apps/macos/Sources/BruceAppCore/ApplicationLifecycleCore.swift",
+        "apps/macos/Sources/BruceApp/WelcomeOnboardingView.swift",
+        "apps/macos/Sources/BruceOnboardingCore/WelcomeGate.swift",
+        "apps/macos/Sources/BruceOnboardingCore/ProtectedFileCredentialStore.swift"
+      ],
+      "decision": "required",
+      "reason": "这些流程含多个条件与失败出口。",
+      "figure_ids": [
+        "d_176bf773-8952-4814-b413-e5181bfe337b",
+        "d_826ba7ea-4f90-4bef-91b6-11e56df597ad",
+        "d_7f3ad701-7677-4fad-8ea8-e58da250f111",
+        "d_ae615f73-9d9d-408e-8112-f8ec47afffbc",
+        "d_62f7970a-5036-440c-bd91-5fbcac4a7fbb",
+        "d_300a60c7-da32-4274-a9c3-77cdac926593",
+        "d_5a4da270-e951-4cb2-bfcf-0c2797da2120",
+        "d_257519d2-e4c9-4ce5-b3ad-93159b88adf5",
+        "d_93c87502-3b6a-4a18-9342-15e5ea7679e6",
+        "d_7f1dffad-5e43-460b-9d30-c9c70bb943de",
+        "d_ac13d2c9-06bf-466a-8e98-523657c2adbf",
+        "d_3c25534c-cebe-4094-a87e-2e0290e5ba21",
+        "d_77bfab74-6bf8-40a9-9e21-ee14a4f36e36"
+      ]
+    },
+    {
+      "type": "sequence",
+      "scope": "collection",
+      "question": "单轮刷新跨组件的先后顺序是什么？",
+      "source_paths": [
+        "apps/macos/Sources/BruceAppCore/RefreshExecutionPipeline.swift",
+        "apps/macos/Sources/BruceAppCore/RefreshScheduler.swift",
+        "apps/macos/Sources/BruceAppCore/QuotaPolicyClient.swift"
+      ],
+      "decision": "required",
+      "reason": "凭据写回、回填与发布的顺序影响失败后果。",
+      "figure_ids": [
+        "d_856cccba-17f1-402f-b8d2-d03c0c7de2e6",
+        "d_240cfbee-96b1-404a-9b1d-68667343e421"
+      ]
+    },
+    {
+      "type": "state",
+      "scope": "collection",
+      "question": "调度、更新与看板有哪些状态和转换？",
+      "source_paths": [
+        "apps/macos/Sources/BruceApp/MenuBarStatusItemController.swift",
+        "apps/macos/Sources/BruceAppCore/DashboardPanelVisibility.swift",
+        "apps/macos/Sources/BruceAppCore/RefreshBackoffPolicy.swift",
+        "apps/macos/Sources/BruceAppCore/RefreshScheduler.swift",
+        "apps/macos/Sources/BruceAppCore/NetworkReachability.swift",
+        "apps/macos/Sources/BruceAppCore/SoftwareUpdateModels.swift",
+        "apps/macos/Sources/BruceAppCore/SoftwareUpdateService.swift"
+      ],
+      "decision": "required",
+      "reason": "状态转换带条件且影响重试与界面。",
+      "figure_ids": [
+        "d_76549499-2760-425c-8c1f-f23edea8f412",
+        "d_04caaf2e-14be-4711-904e-1faa0b4a797b",
+        "d_a41b7373-2867-4803-820c-c1bba0c5fe64",
+        "d_6b2b1d94-935e-4e5f-8edb-6dd10826e14f"
+      ]
+    },
+    {
+      "type": "data_flow",
+      "scope": "collection",
+      "question": "用量、请求行、价格与账单数据从哪里来？",
+      "source_paths": [
+        "apps/macos/Sources/BruceAppCore/ModelNormalizer.swift",
+        "apps/macos/Sources/BruceAppCore/WorkbenchAnalytics.swift",
+        "core/collector/crates/collector-application/src/request_log.rs",
+        "core/collector/crates/collector-history/src/merge.rs",
+        "core/collector/crates/collector-local/src/sources/antigravity.rs",
+        "core/collector/crates/collector-application/src/lib.rs",
+        "core/collector/crates/collector-bridge/src/lib.rs",
+        "apps/macos/Sources/BruceAppCore/CollectorRunInput.swift",
+        "apps/macos/Sources/BruceAppCore/CredentialUpdateCoordinator.swift",
+        "apps/macos/Sources/BruceAppCore/RefreshExecutionPipeline.swift",
+        "apps/macos/Sources/BruceAppCore/MonthlyBillingStore.swift",
+        "core/collector/crates/collector-application/src/billing.rs"
+      ],
+      "decision": "required",
+      "reason": "多个来源汇合，需要说明数据来源与归属。",
+      "figure_ids": [
+        "d_cbbda8c9-188a-4f71-9dc7-152a77890a10",
+        "d_ca8a0cf0-77b5-4b01-805f-1b73b95c6ce3",
+        "d_63934c07-164c-4c67-b6ce-776e72950c5e",
+        "d_1ae57d61-4db4-468c-b17b-5258dd915895",
+        "d_8e45187e-0751-4651-b9f2-160f2771bbb2",
+        "d_55a71d20-9d34-4b94-902b-0aa8ac86662f",
+        "d_d67c41e1-0ed4-4f94-8cef-15940230a0e7",
+        "d_382e629e-29bd-42b3-acc8-7c33c123b340",
+        "d_a80b53b7-3de9-4171-8858-7174aa64b2d9"
+      ]
+    },
+    {
+      "type": "er",
+      "scope": "collection",
+      "question": "模型汇总与来源贡献是什么关系？",
+      "source_paths": [
+        "apps/macos/Sources/BruceAppCore/AnalyticsModels.swift",
+        "apps/macos/Sources/BruceAppCore/WorkbenchAnalytics.swift"
+      ],
+      "decision": "required",
+      "reason": "一个规范模型对应多个来源贡献。",
+      "figure_ids": [
+        "d_bf0858eb-e493-4a95-93a8-6ba35eb83c37"
+      ]
+    },
+    {
+      "type": "deployment",
+      "scope": "collection",
+      "question": "应用包内有哪些进程与静态库？",
+      "source_paths": [
+        "apps/macos/Sources/BruceAppCore/CollectorRunner.swift",
+        "apps/macos/Sources/BruceOnboardingCore/PolicyFFITransport.swift"
+      ],
+      "decision": "required",
+      "reason": "主进程、子进程与静态库位置不同。",
+      "figure_ids": [
+        "d_b8c03e41-f102-4ff4-a34f-026c09168989"
+      ]
+    },
+    {
+      "type": "dependency",
+      "scope": "collection",
+      "question": "Rust crate 与 Swift 模块如何依赖？",
+      "source_paths": [],
+      "decision": "not_needed",
+      "reason": "职责与依赖由架构图和模块表说明，单独的依赖图不增加信息。",
+      "figure_ids": []
+    }
+  ]
+}

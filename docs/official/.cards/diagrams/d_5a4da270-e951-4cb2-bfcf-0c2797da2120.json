@@ -156,7 +156,7 @@
   ],
   "evidence": {
     "source": {
-      "path": "apps/macos/Sources/BruceOnboardingCore/OnboardingConfiguration.swift",
+      "path": "apps/macos/Sources/BruceOnboardingCore/ProtectedFileCredentialStore.swift",
       "locator": "ProtectedFileCredentialStore.writePayloadLocked",
       "kind": "static_implementation",
       "supports": "父目录已有时权限校正尽力执行；没有跨账号元数据和快照的统一回滚事务。"

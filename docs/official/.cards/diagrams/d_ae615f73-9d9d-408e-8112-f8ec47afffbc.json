@@ -7,7 +7,7 @@
   "nodes": [
     {
       "id": "start",
-      "label": "清理模型名，查覆盖与内置表",
+      "label": "清理模型名，查覆盖与价格表",
       "role": "entry",
       "evidence_refs": [
         "pricing"
@@ -15,7 +15,7 @@
     },
     {
       "id": "builtin",
-      "label": "命中内置基准价？",
+      "label": "价格表中有该模型？",
       "role": "decision",
       "evidence_refs": [
         "pricing"
