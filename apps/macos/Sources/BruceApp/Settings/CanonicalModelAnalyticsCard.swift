@@ -2,15 +2,14 @@ import AppKit
 import SwiftUI
 import BruceAppCore
 
-/// 全域模型用量排行与跨源归并卡片 (design/06 §4.4 · T55 / C290 单行周期顶栏).
+/// 全域模型用量排行与跨源归并卡片 (design/06 §4.4 · T55 / C290 / C332 单行顶栏 + 统一跟随顶部时间切片).
 ///
 /// 承接从菜单栏 Token 用量卡移出的模型用量排行:
 /// - 与左侧「时序趋势」卡片严格等高、单行 24pt 顶栏齐平, 列表区内置垂直滚动浏览全部模型与多渠道下钻;
-/// - 顶栏右侧直接承接「本月 / 近 3 月 / 近 6 月」独立周期切换, 始终展示归并视图并保留多来源「N ▾」下钻;
+/// - 标题精简为「用量排行」, 时间切片统一由工作台顶部选择器驱动, 始终展示归并视图并保留多来源「N ▾」下钻;
 /// - 压制 macOS 原生粗滚动条并改为悬停显隐的极细悬浮滚动条, 显隐零布局占位、卡片零抖动伸缩.
 struct CanonicalModelAnalyticsCard: View {
     let canonicalModels: [CanonicalModelSummary]
-    @Binding var rankingPeriod: WorkbenchModelRankingPeriod
 
     @Environment(\.motionSuppressed) private var motionSuppressed
 
@@ -21,22 +20,15 @@ struct CanonicalModelAnalyticsCard: View {
     var body: some View {
         FluentCard {
             VStack(alignment: .leading, spacing: 10) {
-                // C290: 单行顶栏与左侧「时序趋势」基准线齐平 — 标题 + 本月/近 3 月/近 6 月切换
+                // C290 / C332: 单行 24pt 顶栏与左侧「时序趋势」基准线齐平, 周期统一由工作台顶部时间切片控制
                 HStack(alignment: .center, spacing: 8) {
-                    Text("模型用量排行")
+                    Text("用量排行")
                         .font(.system(size: 13.5, weight: .semibold))
                         .foregroundStyle(SettingsDemoTokens.text)
                         .lineLimit(1)
                         .fixedSize(horizontal: true, vertical: false)
 
                     Spacer(minLength: 4)
-
-                    FluentSegmentedPicker(
-                        options: WorkbenchModelRankingPeriod.allCases.map { ($0.displayName, $0) },
-                        selection: $rankingPeriod,
-                        horizontalPadding: 7.5,
-                        verticalPadding: 2.5
-                    )
                 }
                 .frame(height: 24)
                 .padding(.horizontal, 14)
@@ -90,11 +82,14 @@ struct CanonicalModelAnalyticsCard: View {
 
     private var scrollContentVersion: Int {
         var hasher = Hasher()
-        hasher.combine(rankingPeriod)
         hasher.combine(canonicalModels.count)
-        hasher.combine(expandedKeys.count)
-        for key in expandedKeys.sorted() {
-            hasher.combine(key)
+        for model in canonicalModels {
+            hasher.combine(model.id)
+            let isExpanded = expandedKeys.contains(model.canonicalKey)
+            hasher.combine(isExpanded)
+            if isExpanded {
+                hasher.combine(model.sources.count)
+            }
         }
         return hasher.finalize()
     }
