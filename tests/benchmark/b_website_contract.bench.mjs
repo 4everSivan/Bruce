@@ -5,7 +5,6 @@
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import vm from "node:vm";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const repoRoot = join(here, "..", "..");
@@ -27,26 +26,15 @@ export const meta = {
 };
 
 function scanContracts() {
-  let hits = 0;
-  for (const token of local.required_placeholders) {
-    if (!html.includes(token)) throw new Error(`missing placeholder ${token}`);
-    hits += 1;
+  if (!html.includes(local.download_url)) throw new Error("missing download url");
+  for (const id of local.required_ids) {
+    if (!html.includes(`id="${id}"`)) throw new Error(`missing element ${id}`);
   }
-  for (const id of local.required_anchor_ids) {
-    if (!html.includes(`id="${id}"`)) throw new Error(`missing anchor ${id}`);
-    hits += 1;
-  }
-  for (const phrase of local.forbidden_phrases) {
-    if (html.includes(phrase)) throw new Error(`forbidden phrase ${phrase}`);
-  }
-  const context = { window: {} };
-  vm.createContext(context);
-  vm.runInContext(dataSource, context);
-  const data = context.window.BRUCE_DATA;
-  if (!data || !data.sources) throw new Error("BRUCE_DATA missing");
-  if (data.sources.agents.length !== local.expected_agent_sources) throw new Error("agent sources");
-  if (data.sources.providers.length !== local.expected_provider_sources) throw new Error("provider sources");
-  return hits + data.sources.agents.length + data.sources.providers.length;
+  const headlines = [...html.matchAll(/<h([12])>([\s\S]*?)<\/h\1>/g)].map((match) => match[2].replace(/<[^>]+>/g, "").trim());
+  if (headlines.length !== local.headlines.length) throw new Error("headlines");
+  const icons = [...dataSource.matchAll(/\b(?:icon|image|glyph): "([^"]+)"/g)];
+  if (icons.length !== local.expected_agent_sources + local.expected_provider_sources) throw new Error("sources");
+  return headlines.length + icons.length;
 }
 
 // @case: BM-website_contract-001
@@ -61,7 +49,7 @@ bench("BM-website_contract-001: 官网源码契约扫描", () => {
   return {
     id: "BM-website_contract-001",
     module: "website_contract",
-    workload: "index.html placeholders/anchors + data.js sources",
+    workload: "index.html download/elements/headlines + data.js sources",
     iterations,
     total_ms: Number(totalMs.toFixed(3)),
     avg_us: Number(((totalMs * 1000) / iterations).toFixed(3)),

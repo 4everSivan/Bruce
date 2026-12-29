@@ -27,7 +27,7 @@
 | `artifact_contract` | [artifact_contract_draft.md](drafts/artifact_contract_draft.md) | [artifact_contract_plan.md](plans/artifact_contract_plan.md) | [u_artifact_contract_cases.md](cases/u_artifact_contract_cases.md) | [b_artifact_contract_cases.md](cases/b_artifact_contract_cases.md) | 5 / 1 | passed / completed |
 | `quota_policy_contract` | [quota_policy_contract_draft.md](drafts/quota_policy_contract_draft.md) | [quota_policy_contract_plan.md](plans/quota_policy_contract_plan.md) | [u_quota_policy_contract_cases.md](cases/u_quota_policy_contract_cases.md) | [b_quota_policy_contract_cases.md](cases/b_quota_policy_contract_cases.md) | 5 / 1 | passed / completed |
 | `provider_brand` | [provider_brand_draft.md](drafts/provider_brand_draft.md) | [provider_brand_plan.md](plans/provider_brand_plan.md) | [u_provider_brand_cases.md](cases/u_provider_brand_cases.md) | [b_provider_brand_cases.md](cases/b_provider_brand_cases.md) | 7 / 1 | passed / completed |
-| `website_contract` | [website_contract_draft.md](drafts/website_contract_draft.md) | [website_contract_plan.md](plans/website_contract_plan.md) | [u_website_contract_cases.md](cases/u_website_contract_cases.md) | [b_website_contract_cases.md](cases/b_website_contract_cases.md) | 6 / 1 | passed / completed |
+| `website_contract` | [website_contract_draft.md](drafts/website_contract_draft.md) | [website_contract_plan.md](plans/website_contract_plan.md) | [u_website_contract_cases.md](cases/u_website_contract_cases.md) | [b_website_contract_cases.md](cases/b_website_contract_cases.md) | 12 / 1 | passed / completed |
 
 ## 3. 全局计划与最新报告导航
 

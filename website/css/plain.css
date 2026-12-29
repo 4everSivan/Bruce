@@ -1,0 +1,30 @@
+/* 停用脚本或启动失败时：各章依次排开，文案与下载仍可读可用。 */
+.bar,
+.panel,
+.tiles,
+.themes {
+  display: none;
+}
+
+.story,
+.stage,
+.books__desk {
+  height: auto;
+}
+
+.stage,
+.say,
+.foot,
+.window {
+  position: static;
+  visibility: visible;
+  transform: none;
+}
+
+.say {
+  padding: 80px var(--m);
+}
+
+.window {
+  margin-bottom: 36px;
+}

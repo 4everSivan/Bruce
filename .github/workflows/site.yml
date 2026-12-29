@@ -2,7 +2,7 @@ name: Deploy Site
 
 # 官网发布线（T27）：与 App 的 CI/Release 完全解耦。
 # 只在站点相关路径变化时触发；构建前先跑同步门禁，产物落在 local/dist/site 后交给 Pages。
-# 设计见 docs/devel/design/13-官方网站.md §3.10。
+# 设计见 docs/devel/design/13-官方网站.md §3.9。
 
 on:
   push:
@@ -35,10 +35,10 @@ jobs:
           node-version: "22"
       - name: 校验站点与仓库事实源同步
         run: node scripts/check-site-sync.mjs
-      - name: 注入版本与资产大小并构建
+      - name: 注入版本并构建
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        # --strict: 发布场景不接受「资产大小未解析」的降级产物
+        # --strict: 该版本的 Release 必须已含 dmg，避免发布指向 404 的下载按钮
         run: node scripts/build-site.mjs --strict
       - uses: actions/upload-pages-artifact@v3
         with:

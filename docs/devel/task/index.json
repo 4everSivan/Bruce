@@ -262,6 +262,12 @@
         "T65",
         "T66"
       ]
+    },
+    "M34-官网整站重做": {
+      "status": "pending",
+      "tasks": [
+        "T67"
+      ]
     }
   },
   "topics": {
@@ -317,7 +323,9 @@
     },
     "OfficialWebsite": {
       "design_doc": "docs/devel/design/13-官方网站.md",
-      "tasks": []
+      "tasks": [
+        "T67"
+      ]
     },
     "AntigravityUsage": {
       "design_doc": "docs/devel/design/15-Antigravity接入.md",
@@ -711,6 +719,16 @@
       "depends_on": [
         "T65"
       ]
+    },
+    "T67": {
+      "status": "completed",
+      "title": "官网整站重做：Mac 桌面八章原地更替、应用真实渲染素材与竹影壁纸",
+      "version": "0.21.0",
+      "branch": "feat/T67-website-rebuild",
+      "file": "docs/devel/task/T67.json",
+      "topic": "OfficialWebsite",
+      "milestone": "M34-官网整站重做",
+      "depends_on": []
     }
   }
 }
