@@ -5,11 +5,20 @@ use crate::bucket::{encode_bucket, ordered_models, saturating_i64};
 use crate::error::HistoryError;
 use crate::merge::MergeStats;
 use collector_domain::{
-    date_of_millis_in_tz, parse_rfc3339_utc, CollectionWindow, TokenBucket, TokenTally,
-    UsageContribution,
+    date_of_millis_in_tz, CollectionWindow, TokenBucket, TokenTally, UsageContribution,
 };
 use rusqlite::{params, Transaction};
-use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
+
+/// C340 (P0-04): 本轮 `request_log` 更新之前读取的请求级既有入账证据，
+/// 用于严格判定旧版跨日/跨月重复入账，替代基于聚合数量的启发式猜测。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PriorRequestEvidence {
+    pub request_key: String,
+    pub occurred_at: i64,
+    pub model: Option<String>,
+    pub bucket: TokenBucket,
+}
 
 pub(crate) struct UnitProjection {
     pub(crate) today_models: BTreeMap<String, TokenBucket>,
@@ -20,12 +29,12 @@ pub(crate) struct UnitProjection {
 }
 
 struct ReconcilableDelta {
+    unit_key: String,
     legacy_date: String,
     timestamp_millis: i64,
     model: String,
     delta: TokenBucket,
-    shadow_dates: Vec<String>,
-    shadow_timestamp_millis: Option<i64>,
+    observation_points: Vec<(i64, TokenBucket)>,
 }
 
 pub(crate) fn agent_has_units(
@@ -53,6 +62,7 @@ pub(crate) fn merge_units_and_project(
     version_correcting: bool,
     timezone_rebasing: bool,
     scan_complete: bool,
+    prior_requests: &[PriorRequestEvidence],
     stats: &mut MergeStats,
 ) -> Result<UnitProjection, HistoryError> {
     let legacy_tz = stored_legacy_timezone.or(stored_timezone);
@@ -154,12 +164,12 @@ pub(crate) fn merge_units_and_project(
                         legacy_date_for(unit.timestamp_millis, legacy_tz, window)
                     {
                         newly_reconcilable.push(ReconcilableDelta {
+                            unit_key: unit.key.clone(),
                             legacy_date,
                             timestamp_millis: unit.timestamp_millis,
                             model: unit.model.clone(),
                             delta: unit.bucket.clone(),
-                            shadow_dates: unit.shadow_dates.clone(),
-                            shadow_timestamp_millis: unit.shadow_timestamp_millis,
+                            observation_points: unit.observation_points.clone(),
                         });
                     }
                 }
@@ -207,12 +217,12 @@ pub(crate) fn merge_units_and_project(
                         legacy_date_for(unit.timestamp_millis, legacy_tz, window)
                     {
                         newly_reconcilable.push(ReconcilableDelta {
+                            unit_key: unit.key.clone(),
                             legacy_date,
                             timestamp_millis: unit.timestamp_millis,
                             model: unit.model.clone(),
                             delta: growth_delta,
-                            shadow_dates: Vec::new(),
-                            shadow_timestamp_millis: None,
+                            observation_points: Vec::new(),
                         });
                     }
                 }
@@ -289,6 +299,11 @@ pub(crate) fn merge_units_and_project(
                 legacy_hours_changed = true;
             }
         } else {
+            let prior_by_key: HashMap<&str, &PriorRequestEvidence> = prior_requests
+                .iter()
+                .map(|row| (row.request_key.as_str(), row))
+                .collect();
+            let mut deducted_shadow_keys: HashSet<&str> = HashSet::new();
             for item in &newly_reconcilable {
                 if subtract_legacy_entry(
                     &mut legacy_days,
@@ -313,33 +328,29 @@ pub(crate) fn merge_units_and_project(
                         }
                     }
                 }
-                for shadow_date in &item.shadow_dates {
-                    if shadow_date == &item.legacy_date {
-                        continue;
-                    }
-                    // C340 (P0-04): 仅当旧版台账在 shadow_date 的日/月桶完整覆盖该增量且
-                    // updated_at 不早于跨月追加时间时，才确认旧库确实记入过同键重复贡献；
-                    // 否则严禁误扣该日独立的无源历史贡献。
-                    if !can_deduct_shadow_date(
+                if !item.observation_points.is_empty() && !prior_requests.is_empty() {
+                    if let Some((shadow_date, exact_deduct, req_key)) = resolve_shadow_deduction(
+                        item,
+                        legacy_tz,
+                        window,
+                        prior_requests,
+                        &prior_by_key,
+                        &deducted_shadow_keys,
                         &legacy_days,
                         &legacy_day_models,
                         &legacy_month_models,
-                        shadow_date,
-                        &item.model,
-                        &item.delta,
-                        item.shadow_timestamp_millis,
                     ) {
-                        continue;
-                    }
-                    if subtract_legacy_entry(
-                        &mut legacy_days,
-                        &mut legacy_day_models,
-                        &mut legacy_month_models,
-                        shadow_date,
-                        &item.model,
-                        &item.delta,
-                    ) {
-                        legacy_changed = true;
+                        if subtract_legacy_entry(
+                            &mut legacy_days,
+                            &mut legacy_day_models,
+                            &mut legacy_month_models,
+                            &shadow_date,
+                            &item.model,
+                            &exact_deduct,
+                        ) {
+                            legacy_changed = true;
+                            deducted_shadow_keys.insert(req_key);
+                        }
                     }
                 }
             }
@@ -546,47 +557,134 @@ fn bucket_covers(candidate: &TokenBucket, existing: &TokenBucket) -> bool {
         && candidate.cache_creation_1h >= existing.cache_creation_1h
 }
 
-/// C340 (P0-04): 仅当旧版遗留桶在 `shadow_date` 及其所在月完整覆盖 `delta` 且其 `updated_at`
-/// 不早于跨月追加时间时，才确认旧库确实记入过同键重复贡献；防止误扣独立无源历史。
-fn can_deduct_shadow_date(
+/// C340 (P0-04): 基于更新前 `request_log` 的请求级身份证据精确核验旧版跨日/跨月重复入账。
+///
+/// 两条充分必要请求级证明（二选一）：
+/// 1. `prev.occurred_at` 在旧时区直接落在 `shadow_date`（旧版单次扫描即见跨日行，直接归属该日）；
+/// 2. `prev.occurred_at` 落在 `legacy_date` 且 `prev.bucket` 严格超出该请求在 `legacy_date` 当日
+///    的全部观测上界 `legacy_date_max`（数学上证明旧版必然已扫描并合并过 `shadow_date` 的增长行）。
+///
+/// 辅助校验：扣除 `shadow_date` 上其他独立请求在 `request_log` 中已确认的贡献后，剩余未解释
+/// 遗留桶与旧月桶仍须完整覆盖 `prev.bucket`；且冲减额严格取 `prev.bucket`（旧版实际写入额），
+/// 防止后续再次增长时超额扣减独立历史。证据不足时返回 `None`，严禁破坏可信历史。
+#[allow(clippy::too_many_arguments)]
+fn resolve_shadow_deduction<'a>(
+    item: &ReconcilableDelta,
+    legacy_tz: Option<&str>,
+    window: &CollectionWindow,
+    prior_requests: &[PriorRequestEvidence],
+    prior_by_key: &HashMap<&'a str, &'a PriorRequestEvidence>,
+    deducted_shadow_keys: &HashSet<&str>,
     legacy_days: &BTreeMap<String, (TokenBucket, String)>,
     legacy_day_models: &BTreeMap<String, BTreeMap<String, TokenBucket>>,
     legacy_month_models: &BTreeMap<String, BTreeMap<String, TokenBucket>>,
-    shadow_date: &str,
-    model: &str,
-    delta: &TokenBucket,
-    shadow_timestamp_millis: Option<i64>,
-) -> bool {
-    let Some((legacy_day, updated_at)) = legacy_days.get(shadow_date) else {
-        return false;
-    };
-    if !bucket_covers(legacy_day, delta) {
-        return false;
+) -> Option<(String, TokenBucket, &'a str)> {
+    let req_key = item.unit_key.strip_prefix("k:")?;
+    let prev = *prior_by_key.get(req_key)?;
+    if prev.model.as_deref().unwrap_or("unknown") != item.model {
+        return None;
     }
-    if let Some(day_map) = legacy_day_models.get(shadow_date) {
-        if !day_map
-            .get(model)
-            .is_some_and(|bucket| bucket_covers(bucket, delta))
+    if prev.bucket.total == 0 {
+        return None;
+    }
+    let prev_date = legacy_date_for(prev.occurred_at, legacy_tz, window)?;
+
+    // 在旧时区下将多时刻观测点归组，计算 `legacy_date` 当日字段上界与最晚跨日 `shadow_date`。
+    let mut legacy_date_max = TokenBucket::default();
+    let mut latest_shadow: Option<(i64, String)> = None;
+    for (obs_ts, obs_bucket) in &item.observation_points {
+        let Some(obs_date) = legacy_date_for(*obs_ts, legacy_tz, window) else {
+            continue;
+        };
+        if obs_date == item.legacy_date {
+            field_max_bucket(&mut legacy_date_max, obs_bucket);
+        } else if latest_shadow.as_ref().is_none_or(|(ts, _)| *obs_ts >= *ts) {
+            latest_shadow = Some((*obs_ts, obs_date));
+        }
+    }
+    let (_, shadow_date) = latest_shadow?;
+    if shadow_date == item.legacy_date {
+        return None;
+    }
+
+    // 请求级正例证明：直接归属 shadow_date，或在 legacy_date 之后确已合并过跨日增长。
+    let proven_by_direct_date = prev_date == shadow_date;
+    let proven_by_cross_day_growth =
+        prev_date == item.legacy_date && !bucket_covers(&legacy_date_max, &prev.bucket);
+    if !proven_by_direct_date && !proven_by_cross_day_growth {
+        return None;
+    }
+
+    // 构造精确冲减桶（取旧版 request_log 实际记录额，并同步保留对应单一分档标记）。
+    let mut deduct_bucket = prev.bucket.clone();
+    if item.delta.rate_splits.len() == 1 && deduct_bucket.input >= item.delta.input {
+        if let Some(class) = item.delta.rate_splits.keys().next() {
+            deduct_bucket.rate_splits.insert(
+                class.clone(),
+                TokenTally {
+                    input: deduct_bucket.input,
+                    output: deduct_bucket.output,
+                    cache_read: deduct_bucket.cache_read,
+                    cache_creation: deduct_bucket.cache_creation,
+                    cache_creation_1h: deduct_bucket.cache_creation_1h,
+                },
+            );
+        }
+    }
+
+    // 辅助校验：排除 shadow_date 上其他已知独立请求在 request_log 中的贡献，确保绝不误扣独立历史。
+    let (legacy_day, _) = legacy_days.get(&shadow_date)?;
+    let legacy_day_model = legacy_day_models
+        .get(&shadow_date)
+        .and_then(|map| map.get(&item.model))?;
+    let shadow_month = &shadow_date[..7];
+    let legacy_month_model = legacy_month_models
+        .get(shadow_month)
+        .and_then(|map| map.get(&item.model))?;
+
+    let mut other_day_all = TokenBucket::default();
+    let mut other_day_model = TokenBucket::default();
+    for row in prior_requests {
+        if row.request_key == prev.request_key
+            || deducted_shadow_keys.contains(row.request_key.as_str())
         {
-            return false;
+            continue;
+        }
+        if legacy_date_for(row.occurred_at, legacy_tz, window).as_deref()
+            == Some(shadow_date.as_str())
+        {
+            other_day_all.merge(&row.bucket);
+            if row.model.as_deref().unwrap_or("unknown") == item.model {
+                other_day_model.merge(&row.bucket);
+            }
         }
     }
-    let month = &shadow_date[..7];
-    if !legacy_month_models
-        .get(month)
-        .and_then(|month_map| month_map.get(model))
-        .is_some_and(|bucket| bucket_covers(bucket, delta))
+    let unexplained_day = sub_bucket(legacy_day, &other_day_all);
+    let unexplained_day_model = sub_bucket(legacy_day_model, &other_day_model);
+    if !bucket_covers(&unexplained_day, &deduct_bucket)
+        || !bucket_covers(&unexplained_day_model, &deduct_bucket)
+        || !bucket_covers(legacy_month_model, &deduct_bucket)
     {
-        return false;
+        return None;
     }
-    if let (Some(shadow_ts), Some(updated_dt)) =
-        (shadow_timestamp_millis, parse_rfc3339_utc(updated_at))
-    {
-        if updated_dt.timestamp_millis() < shadow_ts {
-            return false;
-        }
-    }
-    true
+
+    Some((shadow_date, deduct_bucket, prev.request_key.as_str()))
+}
+
+fn field_max_bucket(target: &mut TokenBucket, other: &TokenBucket) {
+    target.input = target.input.max(other.input);
+    target.output = target.output.max(other.output);
+    target.cache_read = target.cache_read.max(other.cache_read);
+    target.cache_creation = target.cache_creation.max(other.cache_creation);
+    target.cache_creation_1h = target
+        .cache_creation_1h
+        .max(other.cache_creation_1h)
+        .min(target.cache_creation);
+    target.total = target
+        .input
+        .saturating_add(target.output)
+        .saturating_add(target.cache_read)
+        .saturating_add(target.cache_creation);
 }
 
 fn subtract_legacy_hour(

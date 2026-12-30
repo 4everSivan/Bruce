@@ -36,6 +36,17 @@ impl HistoryStore {
         Ok(store)
     }
 
+    /// C340 (P0-04): 判断该来源是否仍存在待核销的旧版遗留历史行，仅在为真时才需从
+    /// `request_log` 读取更新前的请求级证据，稳态热刷新零额外 I/O。
+    pub fn agent_has_legacy(&self, agent_id: &str) -> Result<bool, HistoryError> {
+        let found: i64 = self.connection.query_row(
+            "SELECT EXISTS(SELECT 1 FROM agent_legacy_day WHERE agent_id = ?1)",
+            params![agent_id],
+            |row| row.get(0),
+        )?;
+        Ok(found != 0)
+    }
+
     /// 在单一 `BEGIN IMMEDIATE` RAII 事务内重读 `user_version` 并完成建表或 v1/v2→v3 迁移，
     /// 杜绝并发首开时的 TOCTOU 重复 `ALTER TABLE`（C286）。
     pub(crate) fn ensure_schema(&self) -> Result<(), HistoryError> {

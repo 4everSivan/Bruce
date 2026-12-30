@@ -5,7 +5,7 @@ use crate::bucket::{encode_bucket, ordered_models, saturating_i64};
 use crate::error::HistoryError;
 use crate::schema::{BASELINE_DERIVATION_VERSION, HOURS_PER_DAY, TEMP_CLEANUP_SQL};
 use crate::store::HistoryStore;
-use crate::unit_ledger;
+use crate::unit_ledger::{self, PriorRequestEvidence};
 use collector_domain::{
     parse_rfc3339_offset_seconds, CollectionWindow, TokenBucket, UsageContribution,
 };
@@ -64,6 +64,7 @@ impl HistoryStore {
             None,
             None,
             true,
+            &[],
         )
     }
 
@@ -91,10 +92,11 @@ impl HistoryStore {
             None,
             None,
             true,
+            &[],
         )
     }
 
-    /// 按当前采集窗口与扫描完整性标记合并一轮扫描贡献 (C199 + T51 + C340)。
+    /// 按当前采集窗口、扫描完整性标记与更新前请求级证据合并一轮扫描贡献 (C199 + T51 + C340)。
     #[allow(clippy::too_many_arguments)]
     pub fn merge_window(
         &mut self,
@@ -105,6 +107,7 @@ impl HistoryStore {
         now: &str,
         derivation_version: u32,
         scan_complete: bool,
+        prior_requests: &[PriorRequestEvidence],
     ) -> Result<MergeStats, HistoryError> {
         self.merge_internal(
             agent_id,
@@ -117,6 +120,7 @@ impl HistoryStore {
             Some(&window.timezone_name),
             Some(window),
             scan_complete,
+            prior_requests,
         )
     }
 
@@ -133,6 +137,7 @@ impl HistoryStore {
         timezone_name: Option<&str>,
         window_opt: Option<&CollectionWindow>,
         scan_complete: bool,
+        prior_requests: &[PriorRequestEvidence],
     ) -> Result<MergeStats, HistoryError> {
         let transaction = self
             .connection
@@ -226,6 +231,7 @@ impl HistoryStore {
                         version_correcting,
                         timezone_rebasing,
                         scan_complete,
+                        prior_requests,
                         &mut stats,
                     )?;
                     for table in [

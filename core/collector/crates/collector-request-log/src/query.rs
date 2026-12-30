@@ -19,6 +19,19 @@ pub struct ModelSpeedAggregate {
     pub latency_ms: u64,
 }
 
+/// C340 (P0-04): 供历史台账升级期核验跨日/跨月重复入账的只读请求级证据（在本轮 request_log 更新前读取）。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PriorRequestSnapshot {
+    pub request_key: String,
+    pub occurred_at: i64,
+    pub model: Option<String>,
+    pub input: u64,
+    pub output: u64,
+    pub cache_read: u64,
+    pub cache_creation: u64,
+    pub cache_creation_1h: u64,
+}
+
 #[derive(Debug, Clone, Default)]
 pub struct RequestLogFilter {
     pub start: i64,
@@ -200,6 +213,52 @@ impl RequestLogStore {
             entry.latency_ms = entry.latency_ms.saturating_add(latency);
         }
         Ok(aggregates)
+    }
+
+    /// C340 (P0-04): 在本轮 `request_log` 更新之前，只读提取指定来源在 `[min_occurred_at, max_occurred_at]`
+    /// 时间窗内以及给定 `request_keys` 集合对应的既有请求行，用于精确核验旧版跨日/跨月重复入账。
+    pub fn prior_requests_for_reconcile(
+        &self,
+        agent_id: &str,
+        request_keys: &[String],
+        min_occurred_at: i64,
+        max_occurred_at: i64,
+    ) -> Result<Vec<PriorRequestSnapshot>, RequestLogError> {
+        let mut values = vec![
+            Value::Text(agent_id.to_owned()),
+            Value::Integer(min_occurred_at),
+            Value::Integer(max_occurred_at),
+        ];
+        let sql = if request_keys.is_empty() {
+            "SELECT request_key, occurred_at, model, input, output, cache_read, cache_creation, cache_creation_1h
+             FROM request_log
+             WHERE agent_id = ?1 AND occurred_at >= ?2 AND occurred_at <= ?3"
+                .to_owned()
+        } else {
+            let placeholders = vec!["?"; request_keys.len()].join(", ");
+            values.extend(request_keys.iter().cloned().map(Value::Text));
+            format!(
+                "SELECT request_key, occurred_at, model, input, output, cache_read, cache_creation, cache_creation_1h
+                 FROM request_log
+                 WHERE agent_id = ?1 AND ((occurred_at >= ?2 AND occurred_at <= ?3) OR request_key IN ({placeholders}))"
+            )
+        };
+        let mut statement = self.connection.prepare(&sql)?;
+        let mut rows = statement.query(params_from_iter(values.iter()))?;
+        let mut out = Vec::new();
+        while let Some(row) = rows.next()? {
+            out.push(PriorRequestSnapshot {
+                request_key: row.get(0)?,
+                occurred_at: row.get(1)?,
+                model: row.get(2)?,
+                input: row.get::<_, i64>(3)?.max(0) as u64,
+                output: row.get::<_, i64>(4)?.max(0) as u64,
+                cache_read: row.get::<_, i64>(5)?.max(0) as u64,
+                cache_creation: row.get::<_, i64>(6)?.max(0) as u64,
+                cache_creation_1h: row.get::<_, i64>(7)?.max(0) as u64,
+            });
+        }
+        Ok(out)
     }
 }
 

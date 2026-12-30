@@ -173,6 +173,9 @@ pub(super) struct DedupedAggregator {
     /// C340 (P0-05): 无稳定去重键的观测按 `(file_key_hash, 文件内序号)` 稳定标识，
     /// 避免移除排序靠前的文件导致剩余记录全局下标漂移而重复入账。
     direct: Vec<(u64, u32, CompactUsage)>,
+    /// C340 (P0-04): 仅对存在跨时刻多行流式观测的去重键记录观测点 `(ts, bucket)`，
+    /// 供历史台账在旧时区下结合请求级证据精确核验旧版跨日/跨月重复入账。
+    multi_ts_obs: HashMap<DedupeKey, Vec<(i64, collector_domain::TokenBucket)>>,
     names: NameTable,
     absorbed: bool,
 }
@@ -184,6 +187,7 @@ impl DedupedAggregator {
             rule,
             best: BTreeMap::new(),
             direct: Vec::new(),
+            multi_ts_obs: HashMap::new(),
             names: NameTable::default(),
             absorbed: false,
         }
@@ -240,6 +244,14 @@ impl JsonlAggregator for DedupedAggregator {
                         }
                         Entry::Occupied(mut slot) => {
                             let entry = slot.get_mut();
+                            if usage.timestamp_millis != entry.timestamp_millis
+                                || self.multi_ts_obs.contains_key(&key)
+                            {
+                                let points = self.multi_ts_obs.entry(key).or_insert_with(|| {
+                                    vec![(entry.timestamp_millis, compact_usage_bucket(entry))]
+                                });
+                                points.push((usage.timestamp_millis, compact_usage_bucket(&usage)));
+                            }
                             entry.input = entry.input.max(usage.input);
                             entry.output = entry.output.max(usage.output);
                             entry.cache_read = entry.cache_read.max(usage.cache_read);
@@ -322,6 +334,7 @@ impl JsonlAggregator for DedupedAggregator {
         pricing: &collector_domain::PricingTable,
     ) -> Result<(UsageContribution, RequestRows, bool, Option<String>), SourceScanError> {
         let mut builder = UsageContributionBuilder::with_pricing(self.window.clone(), pricing);
+        let mut multi_ts_obs = self.multi_ts_obs;
         for (key, usage) in self.best {
             let model = self.names.name(usage.model);
             let project = self.names.name(usage.project);
@@ -336,25 +349,12 @@ impl JsonlAggregator for DedupedAggregator {
                 cache_creation_1h: usage.cache_creation_1h,
                 project,
             };
-            let mut shadow_dates = Vec::new();
-            let mut shadow_timestamp_millis = None;
-            if usage.max_timestamp_millis != usage.timestamp_millis {
-                if let (Some(min_date), Some(max_date)) = (
-                    self.window.date_of_millis(usage.timestamp_millis),
-                    self.window.date_of_millis(usage.max_timestamp_millis),
-                ) {
-                    if max_date != min_date {
-                        shadow_dates.push(max_date);
-                        shadow_timestamp_millis = Some(usage.max_timestamp_millis);
-                    }
-                }
-            }
-            let _ = builder.record_unit(
-                format!("k:{key:032x}"),
-                sample,
-                shadow_dates,
-                shadow_timestamp_millis,
-            );
+            let observation_points = if usage.max_timestamp_millis != usage.timestamp_millis {
+                multi_ts_obs.remove(&key).unwrap_or_default()
+            } else {
+                Vec::new()
+            };
+            let _ = builder.record_unit(format!("k:{key:032x}"), sample, observation_points);
             if !builder.keeps_request(usage.timestamp_millis) {
                 continue;
             }
@@ -389,13 +389,24 @@ impl JsonlAggregator for DedupedAggregator {
                     project: self.names.name(usage.project),
                 },
                 Vec::new(),
-                None,
             );
         }
         let contribution = builder.contribution();
         let requests = builder.take_requests();
         Ok((contribution, requests, self.absorbed, None))
     }
+}
+
+fn compact_usage_bucket(usage: &CompactUsage) -> collector_domain::TokenBucket {
+    let mut bucket = collector_domain::TokenBucket::default();
+    bucket.add(
+        usage.input,
+        usage.output,
+        usage.cache_read,
+        usage.cache_creation,
+    );
+    bucket.cache_creation_1h = usage.cache_creation_1h.min(usage.cache_creation);
+    bucket
 }
 
 /// 稳定的 64 位 FNV-1a 文件键摘要，用于无去重键观测的跨次稳定单元标识 (C340 P0-05)。

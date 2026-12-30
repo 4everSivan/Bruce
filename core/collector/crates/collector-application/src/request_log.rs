@@ -7,10 +7,12 @@ use super::paths;
 use super::{source_path, LocalAgentResult, RunContext};
 use collector_domain::pricing::{LongContextPricing, PeakPricing};
 use collector_domain::{
-    request_log_cutoff_millis, AgentUsage, Diagnostic, ModelPricing, PricingTable, RequestRecord,
-    TimingSource, TokenBucket, TokenTally, UsageSample, LOCAL_REQUEST_LOG_UNAVAILABLE,
-    LOCAL_SOURCE_NOTICE, REQUEST_LOG_AGENT_IDS, REQUEST_LOG_MAX_PER_SOURCE,
+    request_log_cutoff_millis, AgentUsage, ContributionUnit, Diagnostic, ModelPricing,
+    PricingTable, RequestRecord, TimingSource, TokenBucket, TokenTally, UsageSample,
+    LOCAL_REQUEST_LOG_UNAVAILABLE, LOCAL_SOURCE_NOTICE, REQUEST_LOG_AGENT_IDS,
+    REQUEST_LOG_MAX_PER_SOURCE,
 };
+use collector_history::PriorRequestEvidence;
 use collector_local::RequestDemand;
 use collector_request_log::{
     RequestLogEntry, RequestLogFilter, RequestLogPage, RequestLogStore, RowDigest, SyncStamp,
@@ -63,6 +65,62 @@ fn request_log_path(context: &RunContext<'_>) -> Option<PathBuf> {
         "request_log_db",
         paths::resolve_request_log_path(Path::new(home)),
     ))
+}
+
+/// C340 (P0-04): 在本轮 `persist_request_logs()` 写入前，只读加载跨时刻流式观测单元的
+/// 既有请求级证据（含对应影子自然日附近 48 小时窗内的其他请求），供历史台账精确核销旧版重复入账。
+pub(crate) fn load_prior_request_evidence(
+    context: &RunContext<'_>,
+    agent_id: &str,
+    units: &[ContributionUnit],
+) -> Vec<PriorRequestEvidence> {
+    let mut keys = Vec::new();
+    let mut min_ts = i64::MAX;
+    let mut max_ts = i64::MIN;
+    for unit in units {
+        if unit.observation_points.is_empty() {
+            continue;
+        }
+        if let Some(req_key) = unit.key.strip_prefix("k:") {
+            keys.push(req_key.to_owned());
+        }
+        for &(ts, _) in &unit.observation_points {
+            min_ts = min_ts.min(ts);
+            max_ts = max_ts.max(ts);
+        }
+    }
+    if keys.is_empty() || min_ts > max_ts {
+        return Vec::new();
+    }
+    let Some(path) = request_log_path(context).filter(|path| path.is_file()) else {
+        return Vec::new();
+    };
+    let Ok(store) = RequestLogStore::open_read_only(&path) else {
+        return Vec::new();
+    };
+    // 前后各扩展 48 小时覆盖任意旧时区偏移下的同日全部请求行。
+    const MARGIN_MS: i64 = 48 * 3600 * 1000;
+    let Ok(rows) = store.prior_requests_for_reconcile(
+        agent_id,
+        &keys,
+        min_ts.saturating_sub(MARGIN_MS),
+        max_ts.saturating_add(MARGIN_MS),
+    ) else {
+        return Vec::new();
+    };
+    rows.into_iter()
+        .map(|row| {
+            let mut bucket = TokenBucket::default();
+            bucket.add(row.input, row.output, row.cache_read, row.cache_creation);
+            bucket.cache_creation_1h = row.cache_creation_1h.min(row.cache_creation);
+            PriorRequestEvidence {
+                request_key: row.request_key,
+                occurred_at: row.occurred_at,
+                model: row.model,
+                bucket,
+            }
+        })
+        .collect()
 }
 
 fn sync_stamp(context: &RunContext<'_>, pricing: &PricingTable) -> SyncStamp {
