@@ -30,36 +30,36 @@ struct BaselineScene {
             kind: .dashboard(.tabbed, card: .hourly, collapsed: false),
             clicks: [CGPoint(x: 65, y: 66)]
         ),
-        .init(name: "settings-general", kind: .settings(.general, height: 680)),
-        .init(name: "settings-subscription", kind: .settings(.subscription, height: 680)),
+        .init(name: "settings-general", kind: .settings(.general, height: 696)),
+        .init(name: "settings-subscription", kind: .settings(.subscription, height: 696)),
         .init(
-            name: "settings-addService", kind: .settings(.subscription, height: 680),
-            clicks: [CGPoint(x: 270, y: 591)]
+            name: "settings-addService", kind: .settings(.subscription, height: 696),
+            clicks: [CGPoint(x: 80, y: 29)]
         ),
         .init(
-            name: "settings-egress", kind: .settings(.subscription, height: 680),
-            clicks: [CGPoint(x: 270, y: 638)]
+            name: "settings-egress", kind: .settings(.subscription, height: 696),
+            clicks: [CGPoint(x: 173, y: 29)]
         ),
         .init(name: "settings-agentUsage", kind: .settings(.agentUsage, height: 1_200)),
-        .init(name: "settings-billing", kind: .settings(.modelPricing, height: 680)),
+        .init(name: "settings-billing", kind: .settings(.modelPricing, height: 696)),
         .init(
-            name: "settings-codingPlans", kind: .settings(.modelPricing, height: 680),
-            clicks: [CGPoint(x: 798, y: 31)]
+            name: "settings-codingPlans", kind: .settings(.modelPricing, height: 696),
+            clicks: [CGPoint(x: 798, y: 33)]
         ),
         .init(
-            name: "settings-modelRates", kind: .settings(.modelPricing, height: 680),
-            clicks: [CGPoint(x: 878, y: 31)]
+            name: "settings-modelRates", kind: .settings(.modelPricing, height: 696),
+            clicks: [CGPoint(x: 878, y: 33)]
         ),
-        .init(name: "settings-requestLog", kind: .settings(.requestLog, height: 680)),
+        .init(name: "settings-requestLog", kind: .settings(.requestLog, height: 696)),
         .init(
-            name: "settings-requestLog-providers", kind: .settings(.requestLog, height: 680),
-            clicks: [CGPoint(x: 308, y: 211)]
+            name: "settings-requestLog-providers", kind: .settings(.requestLog, height: 696),
+            clicks: [CGPoint(x: 338, y: 219)]
         ),
         .init(
-            name: "settings-requestLog-models", kind: .settings(.requestLog, height: 680),
-            clicks: [CGPoint(x: 372, y: 211)]
+            name: "settings-requestLog-models", kind: .settings(.requestLog, height: 696),
+            clicks: [CGPoint(x: 402, y: 219)]
         ),
-        .init(name: "settings-maintenance", kind: .settings(.maintenance, height: 680)),
+        .init(name: "settings-maintenance", kind: .settings(.maintenance, height: 696)),
     ]
 }
 

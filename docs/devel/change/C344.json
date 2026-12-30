@@ -1,0 +1,119 @@
+{
+  "workflow": 2,
+  "$schema": "adflow-change-card-v1",
+  "id": "C344",
+  "title": "macOS 设置中心 Apple 原生克制视觉升级、左侧导航扁平化与工作台细节打磨",
+  "version": "0.22.0",
+  "created": "2026-12-30",
+  "type": "Enhancement",
+  "status": "in_progress",
+  "branch": "redesign_settings_page_demo",
+  "is_hotfix": false,
+  "handoff": {},
+  "target": {
+    "module": "macOS 设置中心（FluentSettingsChrome / SettingsView / SettingsWindowMetrics / GeneralPane / SubscriptionPane / AgentUsageWorkbench / RequestLog / EgressSettingsCard）",
+    "design_doc": "docs/devel/design/04-设置中心与价格校准交互.md",
+    "design_topic": "PricingEngine",
+    "design_version": {
+      "commit": "94b1861c915083bfd1de77ed4ca468281a6684f4",
+      "date": "2026-12-30"
+    }
+  },
+  "related": [
+    {
+      "id": "C307",
+      "reason": "建立设置中心 6 项侧栏与基础配置/系统维护 2×2 Bento；本卡将订阅服务列表上移扁平化并升级 Apple 原生克制视觉"
+    },
+    {
+      "id": "C329",
+      "reason": "维护页固定 64pt 状态槽；本卡保留该防抖结构并统一更新卡/价格表卡语义令牌"
+    }
+  ],
+  "why": "经设计系统审计与高保真交互 Demo（local/settings-redesign-demo.html）多轮方案收敛，用户选定方案 C（Apple 原生克制风）+ 左侧扁平导航（顶置添加服务与出口校验、中间订阅服务独立滚动、底部 5 项系统导航）+ 2/3A/3B/3C/4A/4B 六项细节优化，需在不改动业务逻辑的前提下精准落地到 macOS 设置中心。",
+  "not_doing": [
+    "不改动任何业务逻辑与数据采集层（Rust Collector、凭据 0600 存储、外部 CLI 静默探测、Google One/Codex/Grok/CodeBuddy 鉴权与切号流程）",
+    "不改动菜单栏仪表盘弹窗的任何样式与 4 套主题交互",
+    "不删减基础配置已有控件与能力（4 套主题预览、线框布局、菜单栏拖拽排序、自定义刷新间隔与 3 分钟提示、快捷键录制、凭据与授权弹层、乐观更新重试）",
+    "不改动模型计费 3 页签与系统维护固定 64pt 状态槽/导出进度条的内部结构",
+    "不引入 Demo 中的 ⌘K 命令面板与左侧多服务搜索框"
+  ],
+  "changes": [
+    {
+      "scope": "Apple 原生克制设计令牌 + Emil 动效 + 4B 呼吸脉冲（FluentSettingsChrome / SoftwareUpdateCard / PricingCatalogSyncCard）",
+      "before": "设置中心各卡片存在硬编码强调色/绿勾分裂、7 档随意圆角与静态瞬切分段器",
+      "after": "统一为 Apple 原生克制色板（深/浅双套色差分层 + 极弱描边 + WCAG AA 三级文字）、3 级柔圆角（8/12/16pt）、matchedGeometryEffect 弹簧滑动浮岛分段器、按钮按压 0.96 物理微缩与可选呼吸脉冲状态点（全部严守 motionSuppressed）",
+      "impact": "设置中心所有共享基础组件与更新/价格表卡片"
+    },
+    {
+      "scope": "左侧导航扁平化、多服务独立滚动与窗口比例调整（SettingsView / SettingsView+Sidebar / SettingsView+SubscriptionPane / SettingsWindowMetrics）",
+      "before": "侧栏为 6 项分类（含「订阅服务」），进入订阅服务后存在 214pt 二级内层左栏形成双重侧栏嵌套；侧栏默认宽度 176pt（17.6%）",
+      "after": "主侧栏改为顶部固定 [＋ 添加服务] + [🛡 出口校验]（带通道异常小点）、中间独立滚动的已添加订阅服务列表（SlimOverlayScrollbar + 上下边缘渐隐遮罩，无搜索框）、底部 5 项系统导航与无多余底线的极简版本号；移除订阅页内层左栏，右侧满宽渲染服务详情/添加服务/出口校验；侧栏默认比例调整为 20%（1000pt 下 200pt），默认窗口高 696pt 使基础配置一屏完整显示；保留 SettingsCategory.subscription 与 requestedEgressSettings 深链兼容",
+      "impact": "SettingsView 导航结构、SettingsWindowMetrics 及对应单测 Harness"
+    },
+    {
+      "scope": "3A 消除订阅账号卡中套卡（SettingsView+SubscriptionPane）",
+      "before": "订阅页整体套一层外描边大框，右侧每个账号行再各自套一层描边小框",
+      "after": "去除外层分栏大框，将账号列表收进单一 FluentCard 并以细线分隔各行，保留 Google One 多池与切号、CodeBuddy 空态、Codex 索引、套餐标签、编辑/移除与确认遮罩",
+      "impact": "订阅服务详情页账号列表视图"
+    },
+    {
+      "scope": "3B 非对称主次 KPI + 3C 表格降噪与快捷复制 + 4A Token 三色微条 + 4B 实时脉冲（AgentUsageWorkbenchView / RequestLogView / EgressSettingsCard / GeneralPane）",
+      "before": "模型用量 4 格 KPI 均分平铺；请求日志 9 列同对比度展示且缺少模型名快捷复制与 Token 构成视觉提示；基础配置授权说明按钮使用衬线 Text(\"i\")",
+      "after": "总 Token 主 KPI 采用 1.45× 非对称主卡权重；请求日志保留全部 9 列，弱化时间/次要数字对比度、加粗费用列，在模型列增加紧凑 3 色 Token 构成条与悬停复制按钮；会话探针就绪点与出口连通点启用 4B 呼吸脉冲；基础配置授权说明图标统一为标准 info.circle",
+      "impact": "模型用量页、请求日志页、出口校验页与基础配置页视觉细节"
+    }
+  ],
+  "design": {
+    "modified": true,
+    "rule_diff": {
+      "before": "design/04 §5.1：侧栏 17.6% 比例（1000pt 下 176pt）、6 项固定分类且「订阅服务」内部嵌套二级左栏，默认窗口 1000×680，卡片圆角 8pt",
+      "after": "design/04 §5.1：侧栏 20% 比例（1000pt 下 200pt）、默认窗口 1000×696，顶部固定添加服务+出口校验、中间订阅服务独立滚动（边缘渐隐+悬浮细条）、底部 5 项系统导航；升级 Apple 原生克制色板与 8/12/16pt 圆角及 2/3A/3B/3C/4A/4B 视觉细节"
+    }
+  },
+  "verification": {
+    "result": null,
+    "run_id": "local-20261230-230856",
+    "user_quote": "",
+    "signoff": "",
+    "signoff_run_id": "",
+    "checks": [
+      {
+        "item": "全量 macOS 构建与 XCTest 套件",
+        "true_if": "swift test --package-path apps/macos 全部测试目标通过，退出码为 0，含更新后的 SettingsWindowMetricsHarnessTests",
+        "false_if": "存在任意编译报错或 XCTest 断言失败",
+        "evidence": "2026-12-30 run_id=local-20261230-230856: cargo build Bruce-collector + BRUCE_REPO_ROOT=$PWD swift test --package-path apps/macos --parallel Exit 0（22 个 testTarget / 37 项 XCTest 全过，含 SettingsWindowMetricsHarness 与重录后 VisualBaselineHarness 4 主题×深浅色）；node --test tests/unit/*.test.mjs 52/52 通过（含新增 UT-settings_copy-012）；Python 资产门禁与 8 项仓库契约脚本全过",
+        "result": true
+      },
+      {
+        "item": "设置中心侧栏扁平化与深链兼容",
+        "true_if": "顶部显示添加服务与出口校验按钮、中间为独立滚动订阅列表、底部 5 项系统导航，且请求 .subscription 与 requestedEgressSettings 深链仍可正确落到对应工作区",
+        "false_if": "仍存在双层嵌套侧栏，或深链跳转失效",
+        "evidence": "VisualBaselineHarness 实机离屏渲染并验证点击 settings-addService (80,29) 与 settings-egress (173,29) 均精准切换，settings-subscription 满宽渲染无二级左栏；SettingsWindowMetricsHarnessTests 与 UT-settings_copy-012 全部通过；目视确认 tests/fixtures/visual-baseline/ 下 addService/egress/subscription 渲染图无错位",
+        "result": true
+      },
+      {
+        "item": "Apple 原生克制视觉与 6 项细节优化落地且不破坏既有功能",
+        "true_if": "12pt 卡片圆角、Emil 滑动浮岛与按钮微缩、3A 无套卡账户列表、3B 非对称 KPI、3C 日志降噪与悬停复制、4A Token 三色微条、4B 脉冲态均生效，且基础配置一屏完整显示、动效关闭时零动效、请求日志 9 列与维护页 64pt 状态槽行为与改动前一致",
+        "false_if": "出现既有功能缺失、视觉重叠截断或动效未尊重 motionSuppressed",
+        "evidence": "目视核对 settings-general 深/浅色、settings-subscription、settings-agentUsage、settings-requestLog、settings-billing、settings-maintenance 实机离屏渲染图（696pt 下基础配置一屏完整展示、3A 单卡细线账户行、3B 1.45× 主 KPI、3C+4A 9 列请求日志三色微条与费用高亮、菜单栏仪表盘全主题零像素回归）；UT-settings_copy-012 锁定全部源码契约",
+        "result": true
+      }
+    ]
+  },
+  "sync": {
+    "design_pinned": false,
+    "commit": "",
+    "tag": ""
+  },
+  "seal": {
+    "contract": 1
+  },
+  "gate": {
+    "tool": "adflow-verify",
+    "version": "1.13.0",
+    "ran_at": "",
+    "exit_code": null
+  },
+  "discussion": "e4c91474c4e24fe9526f6a44cd2bf640dafd91c03aa29be89b84765516207331",
+  "owner": "agent"
+}
