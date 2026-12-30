@@ -548,6 +548,7 @@ fn unchanged_sessions_reuse_the_snapshot() {
             ScanCache {
                 root: &cache,
                 requests,
+                pricing: crate::scan_store::default_pricing(),
             },
             &CancellationToken::new(),
         )

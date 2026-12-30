@@ -259,7 +259,8 @@ pub fn scan_antigravity_cached<'a>(
         "antigravity/{ANTIGRAVITY_CACHE_VERSION}/{}",
         window.timezone_name
     );
-    let mut inputs = SnapshotInputs::new(&scope, &identity, window);
+    let mut inputs =
+        SnapshotInputs::new(&scope, &identity, window, cache.pricing.tier_fingerprint());
     let mut discovered = Vec::new();
     for (root_index, root) in roots.iter().enumerate() {
         cancellation.check()?;
@@ -484,7 +485,7 @@ pub fn scan_antigravity_cached<'a>(
                         cache_creation_1h: 0,
                         project: session.project.as_deref(),
                     };
-                    if builder.record(sample) {
+                    if builder.record(sample, cache.pricing) {
                         stats.usage_records = stats.usage_records.saturating_add(1);
                     }
                     let timing =

@@ -171,7 +171,7 @@
       "file": "docs/devel/change/C338.json"
     },
     "C339": {
-      "status": "draft",
+      "status": "in_progress",
       "title": "修复动态价卡分档一致性与 peak_long 组合费率缺陷（含分档子指纹缓存重建）",
       "version": "0.22.0",
       "branch": "fix/C339-dynamic-pricing-tier-and-peak-long",

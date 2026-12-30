@@ -553,16 +553,19 @@ fn finalize_local_agent_with_dynamic_catalog_and_overrides() {
     .unwrap();
     let window = CollectionWindow::from_context(&context).unwrap();
     let mut builder = UsageContributionBuilder::new(window.clone());
-    assert!(builder.record(UsageSample {
-        timestamp_millis: 1_785_211_200_000,
-        model: Some("dynamic-test-model"),
-        project: None,
-        input: 1_000_000,
-        output: 1_000_000,
-        cache_read: 0,
-        cache_creation: 0,
-        cache_creation_1h: 0,
-    }));
+    assert!(builder.record(
+        UsageSample {
+            timestamp_millis: 1_785_211_200_000,
+            model: Some("dynamic-test-model"),
+            project: None,
+            input: 1_000_000,
+            output: 1_000_000,
+            cache_read: 0,
+            cache_creation: 0,
+            cache_creation_1h: 0,
+        },
+        &PricingTable::default(),
+    ));
     let contribution = builder.contribution();
     let local_result = LocalAgentResult {
         found: true,
@@ -1662,6 +1665,464 @@ fn today_model_speeds_are_attached_from_request_log_and_omitted_without_samples(
         .expect("haiku model present");
     assert!(haiku.get("speedOutput").is_none());
     assert!(haiku.get("speedLatencyMs").is_none());
+
+    std::fs::remove_dir_all(&home).ok();
+}
+
+fn c339_qwen_catalog(long_context: Option<serde_json::Value>) -> serde_json::Value {
+    let mut model = json!({
+        "model": "qwen3.7-plus",
+        "displayName": "Qwen3.7 Plus",
+        "vendor": "Alibaba",
+        "input": 0.40,
+        "output": 1.60,
+        "cacheRead": 0.04,
+        "note": "C339 test",
+        "listed": true
+    });
+    if let Some(long) = long_context {
+        model
+            .as_object_mut()
+            .unwrap()
+            .insert("longContext".to_owned(), long);
+    }
+    json!({
+        "schemaVersion": 1,
+        "updatedAt": "2099-01-01",
+        "models": [model]
+    })
+}
+
+fn c339_claude_line(id: &str, timestamp: &str, input: u64, output: u64, cache_read: u64) -> String {
+    json!({
+        "type": "assistant",
+        "parentUuid": format!("p-{id}"),
+        "timestamp": timestamp,
+        "message": {
+            "id": id,
+            "model": "qwen3.7-plus",
+            "content": [{ "type": "text" }],
+            "stop_reason": "end_turn",
+            "usage": {
+                "input_tokens": input,
+                "output_tokens": output,
+                "cache_read_input_tokens": cache_read
+            }
+        }
+    })
+    .to_string()
+}
+
+fn c339_query_monthly(
+    home: &std::path::Path,
+    history_db: &std::path::Path,
+    catalog: serde_json::Value,
+    now: &str,
+) -> (f64, f64) {
+    let mut req = request(&[]);
+    req.module = "billing".to_owned();
+    req.context
+        .insert("operation".to_owned(), json!("queryMonthly"));
+    req.context
+        .insert("home".to_owned(), json!(home.to_string_lossy()));
+    req.context.insert("now".to_owned(), json!(now));
+    req.context.insert("timezone".to_owned(), json!("UTC"));
+    req.context.insert("months".to_owned(), json!(1));
+    req.context.insert("pricingCatalog".to_owned(), catalog);
+    req.context.insert(
+        "paths".to_owned(),
+        json!({
+            "usage_history_db": history_db.to_string_lossy(),
+            "billing_db": home.join("billing.sqlite").to_string_lossy(),
+        }),
+    );
+    let report = crate::execute_billing_module(&req, now).unwrap();
+    let fx = report["fxUsdCny"].as_f64().unwrap();
+    let equiv_cny = report["months"][0]["equivApiCny"].as_f64().unwrap();
+    (fx, equiv_cny)
+}
+
+/// C339: 端到端动态价卡双向分档（256k→128k 含增量追加与缓存节省、256k→320k 快照重建、
+/// tierGone 撤档/失源冻结份额/重加/恢复重分类），聚合、月报与请求明细均匹配独立手算值。
+#[test]
+fn c339_dynamic_pricing_bidirectional_tiers_append_tier_gone_and_recovery() {
+    use collector_request_log::{RequestLogFilter, RequestLogStore};
+
+    let now = "2026-12-30T12:00:00Z";
+    let ts = "2026-12-30T03:00:00.000Z";
+    let make_req =
+        |home: &std::path::Path, history_db: &std::path::Path, catalog: serde_json::Value| {
+            let mut req = history_request(home, history_db);
+            req.context.insert("now".to_owned(), json!(now));
+            req.context.insert("timezone".to_owned(), json!("UTC"));
+            req.context.insert("days".to_owned(), json!(30));
+            req.context.insert("pricingCatalog".to_owned(), catalog);
+            req
+        };
+    let request_log_sum = |home: &std::path::Path| -> f64 {
+        let store = RequestLogStore::open_read_only(&home.join("request-log.sqlite")).unwrap();
+        let page = store
+            .query(&RequestLogFilter {
+                start: 0,
+                end: i64::MAX,
+                agent_ids: vec!["claude-code".to_owned()],
+                page: 0,
+                page_size: 50,
+                ..Default::default()
+            })
+            .unwrap();
+        page.entries.iter().filter_map(|row| row.cost_usd).sum()
+    };
+
+    // --- 1. 阈降 (256k -> 128k) + 缓存节省 + 增量追加 ---
+    let home_down = history_test_home("c339-down");
+    let claude_down = home_down.join("claude").join("proj");
+    std::fs::create_dir_all(&claude_down).unwrap();
+    let session_down = claude_down.join("s1.jsonl");
+    let line1 = c339_claude_line("m-1", ts, 200_000, 0, 100_000);
+    std::fs::write(&session_down, format!("{line1}\n")).unwrap();
+    let hist_down = home_down.join("usage-history.sqlite");
+    let cat_128k = c339_qwen_catalog(Some(json!({
+        "threshold": 128_000, "input": 1.20, "output": 4.80, "cacheRead": 0.12
+    })));
+    let out1 = collect_agent_usage_with_dependencies(
+        &make_req(&home_down, &hist_down, cat_128k.clone()),
+        &empty_http(),
+    )
+    .unwrap();
+    let claude1 = claude_agent(&out1.artifact);
+    // 手算: 0.2*1.20 + 0.1*0.12 = $0.252; cache savings = 0.1*(1.20 - 0.12) = $0.108
+    assert!((claude1["todayCostUsd"].as_f64().unwrap() - 0.252).abs() < 1e-9);
+    let savings1 = claude1["dailyModels"][0]["cacheSavingsUsd"]
+        .as_f64()
+        .unwrap();
+    assert!((savings1 - 0.108).abs() < 1e-9, "savings1 = {savings1}");
+    assert!((request_log_sum(&home_down) - 0.252).abs() < 1e-9);
+    let (fx, equiv_cny) = c339_query_monthly(&home_down, &hist_down, cat_128k.clone(), now);
+    let expected_cny = 0.252 * fx;
+    assert!(
+        (equiv_cny - expected_cny).abs() < 1e-4,
+        "equiv_cny = {equiv_cny} vs {expected_cny}"
+    );
+
+    // 增量追加第二行 200k input -> 新增 0.2*1.20 = $0.240, 合计 $0.492
+    let line2 = c339_claude_line("m-2", "2026-12-30T03:05:00.000Z", 200_000, 0, 0);
+    std::fs::write(&session_down, format!("{line1}\n{line2}\n")).unwrap();
+    let out2 = collect_agent_usage_with_dependencies(
+        &make_req(&home_down, &hist_down, cat_128k),
+        &empty_http(),
+    )
+    .unwrap();
+    let claude2 = claude_agent(&out2.artifact);
+    assert!((claude2["todayCostUsd"].as_f64().unwrap() - 0.492).abs() < 1e-9);
+    assert!((request_log_sum(&home_down) - 0.492).abs() < 1e-9);
+
+    // --- 2. 阈升 (256k -> 320k) + tierGone 撤档/失源/重加/恢复重分类 ---
+    let home_up = history_test_home("c339-up");
+    let claude_up = home_up.join("claude").join("proj");
+    std::fs::create_dir_all(&claude_up).unwrap();
+    let session_up = claude_up.join("s1.jsonl");
+    let line_300k = c339_claude_line("m-300k", ts, 300_000, 0, 0);
+    std::fs::write(&session_up, format!("{line_300k}\n")).unwrap();
+    let hist_up = home_up.join("usage-history.sqlite");
+    let cat_256k = c339_qwen_catalog(Some(json!({
+        "threshold": 256_000, "input": 1.20, "output": 4.80, "cacheRead": 0.12
+    })));
+    let cat_320k = c339_qwen_catalog(Some(json!({
+        "threshold": 320_000, "input": 1.20, "output": 4.80, "cacheRead": 0.12
+    })));
+    let cat_none = c339_qwen_catalog(None);
+
+    // 初始 256k 阈值 -> long 档 $0.360
+    let out_init = collect_agent_usage_with_dependencies(
+        &make_req(&home_up, &hist_up, cat_256k),
+        &empty_http(),
+    )
+    .unwrap();
+    assert!(
+        (claude_agent(&out_init.artifact)["todayCostUsd"]
+            .as_f64()
+            .unwrap()
+            - 0.360)
+            .abs()
+            < 1e-9
+    );
+    assert!((request_log_sum(&home_up) - 0.360).abs() < 1e-9);
+
+    // 阈升至 320k -> 快照因 tier_fingerprint 变化重建，300k 回到基础档 $0.120
+    let out_raised = collect_agent_usage_with_dependencies(
+        &make_req(&home_up, &hist_up, cat_320k.clone()),
+        &empty_http(),
+    )
+    .unwrap();
+    assert!(
+        (claude_agent(&out_raised.artifact)["todayCostUsd"]
+            .as_f64()
+            .unwrap()
+            - 0.120)
+            .abs()
+            < 1e-9
+    );
+    assert!((request_log_sum(&home_up) - 0.120).abs() < 1e-9);
+    let (fx_up, equiv_up) = c339_query_monthly(&home_up, &hist_up, cat_320k.clone(), now);
+    assert!((equiv_up - 0.120 * fx_up).abs() < 1e-4);
+
+    // 回到 256k 让历史冻结 long 份额，然后移走来源模拟失源 + 撤档 (tierGone)
+    let _ = collect_agent_usage_with_dependencies(
+        &make_req(
+            &home_up,
+            &hist_up,
+            c339_qwen_catalog(Some(json!({
+                "threshold": 256_000, "input": 1.20, "output": 4.80, "cacheRead": 0.12
+            }))),
+        ),
+        &empty_http(),
+    )
+    .unwrap();
+    std::fs::remove_file(&session_up).unwrap();
+    let out_gone = collect_agent_usage_with_dependencies(
+        &make_req(&home_up, &hist_up, cat_none),
+        &empty_http(),
+    )
+    .unwrap();
+    // 失源且撤档: 历史保留冻结的 long 份额，但按基础价估值回退 $0.120; 明细失源保持 $0.360
+    assert!(
+        (claude_agent(&out_gone.artifact)["todayCostUsd"]
+            .as_f64()
+            .unwrap()
+            - 0.120)
+            .abs()
+            < 1e-9
+    );
+    assert!((request_log_sum(&home_up) - 0.360).abs() < 1e-9);
+
+    // 失源状态下重加 320k 档: 不可恢复历史严禁由总量反推分布，冻结的 long 份额仍估 $0.360
+    let out_readded_lost = collect_agent_usage_with_dependencies(
+        &make_req(&home_up, &hist_up, cat_320k.clone()),
+        &empty_http(),
+    )
+    .unwrap();
+    assert!(
+        (claude_agent(&out_readded_lost.artifact)["todayCostUsd"]
+            .as_f64()
+            .unwrap()
+            - 0.360)
+            .abs()
+            < 1e-9
+    );
+
+    // 恢复原始会话并按 320k 重扫: 可恢复会话按新规则重分类，三端收敛到 $0.120
+    std::fs::write(&session_up, format!("{line_300k}\n")).unwrap();
+    let out_recovered = collect_agent_usage_with_dependencies(
+        &make_req(&home_up, &hist_up, cat_320k.clone()),
+        &empty_http(),
+    )
+    .unwrap();
+    assert!(
+        (claude_agent(&out_recovered.artifact)["todayCostUsd"]
+            .as_f64()
+            .unwrap()
+            - 0.120)
+            .abs()
+            < 1e-9
+    );
+    assert!((request_log_sum(&home_up) - 0.120).abs() < 1e-9);
+    let (fx_rec, equiv_rec) = c339_query_monthly(&home_up, &hist_up, cat_320k, now);
+    assert!((equiv_rec - 0.120 * fx_rec).abs() < 1e-4);
+
+    std::fs::remove_dir_all(&home_down).ok();
+    std::fs::remove_dir_all(&home_up).ok();
+}
+
+/// C339: 旧库同价卡同日升级纠价与零冗余写 —— 含旧错误 peak_long 费用 ($0.294) 的 request_log
+/// 升级后首次刷新自动纠价至 $0.302，二次刷新写入 0 行，且失源行不被破坏。
+#[test]
+fn c339_old_request_log_upgrades_peak_long_same_catalog_same_day_with_zero_redundant_writes() {
+    use collector_domain::PricingTable;
+    use collector_request_log::{RequestLogFilter, RequestLogStore};
+
+    let home = history_test_home("c339-upgrade-peak-long");
+    let claude_dir = home.join("claude").join("proj");
+    std::fs::create_dir_all(&claude_dir).unwrap();
+    let session = claude_dir.join("s1.jsonl");
+    let line = c339_claude_line(
+        "m-live",
+        "2026-12-30T03:00:00.000Z",
+        200_000,
+        10_000,
+        100_000,
+    );
+    std::fs::write(&session, format!("{line}\n")).unwrap();
+
+    // 构造 peak(1.20, 3.00, None) + long(128k, 0.40, 5.00, 0.04) 价卡
+    // 独立手算: 0.2*1.20 + 0.01*5.00 + 0.1*0.12 = $0.302 (旧缺陷算成 $0.294)
+    let catalog_json = json!({
+        "schemaVersion": 1,
+        "updatedAt": "2099-01-01",
+        "models": [{
+            "model": "qwen3.7-plus",
+            "displayName": "Qwen3.7 Plus",
+            "vendor": "Alibaba",
+            "input": 0.40,
+            "output": 1.60,
+            "cacheRead": 0.04,
+            "note": "C339 peak_long upgrade test",
+            "listed": true,
+            "peak": {
+                "input": 1.20,
+                "output": 3.00,
+                "startMinuteUtc": 0,
+                "endMinuteUtc": 720
+            },
+            "longContext": {
+                "threshold": 128_000,
+                "input": 0.40,
+                "output": 5.00,
+                "cacheRead": 0.04
+            }
+        }]
+    });
+    let catalog_file: collector_domain::pricing::CatalogFile =
+        serde_json::from_value(catalog_json.clone()).unwrap();
+    let pricing_table =
+        PricingTable::with_catalog(&catalog_file.models, std::collections::HashMap::new());
+
+    let hist_db = home.join("usage-history.sqlite");
+    let mut req = history_request(&home, &hist_db);
+    req.context
+        .insert("now".to_owned(), json!("2026-12-30T12:00:00Z"));
+    req.context.insert("timezone".to_owned(), json!("UTC"));
+    req.context.insert("days".to_owned(), json!(30));
+    req.context
+        .insert("pricingCatalog".to_owned(), catalog_json);
+
+    // 先跑一次拿到真实 request_key，然后把库手工倒退成「升级前旧库状态」
+    let initial = collect_agent_usage_with_dependencies(&req, &empty_http()).unwrap();
+    assert!(
+        (claude_agent(&initial.artifact)["todayCostUsd"]
+            .as_f64()
+            .unwrap()
+            - 0.302)
+            .abs()
+            < 1e-9
+    );
+
+    let rl_path = home.join("request-log.sqlite");
+    let live_key = {
+        let store = RequestLogStore::open_read_only(&rl_path).unwrap();
+        let page = store
+            .query(&RequestLogFilter {
+                start: 0,
+                end: i64::MAX,
+                agent_ids: vec!["claude-code".to_owned()],
+                page: 0,
+                page_size: 50,
+                ..Default::default()
+            })
+            .unwrap();
+        assert_eq!(page.entries.len(), 1);
+        page.entries[0].request_key.clone()
+    };
+
+    // 先跑一轮真实采集拿到真实的 revision / digest，再精准还原升级前的旧状态：
+    // 保留完全相同的 revision、digest、mapping 与 calibrated_on，仅将 pricing 指纹改写为
+    // 不含 peak_long 探针的旧版指纹并把线上行费用改回旧错价 0.294 + 植入一条失源历史行 0.555。
+    {
+        let conn = rusqlite::Connection::open(&rl_path).unwrap();
+        let real_rev: String = conn
+            .query_row(
+                "SELECT revision FROM request_log_sync WHERE agent_id = 'claude-code'",
+                [],
+                |row| row.get(0),
+            )
+            .unwrap();
+        assert!(!real_rev.is_empty(), "必须拿到真实 revision");
+        // 仅改回旧版无 peak_long 探针的指纹、旧错价 0.294 及其对应旧行摘要，保持真实 revision / mapping / calibrated_on 不变
+        let mut digest_bytes: Vec<u8> = conn
+            .query_row(
+                "SELECT rows FROM request_log_digest WHERE agent_id = 'claude-code'",
+                [],
+                |row| row.get(0),
+            )
+            .unwrap();
+        assert!(!digest_bytes.is_empty(), "必须拿到真实 digest");
+        digest_bytes[0] ^= 0xff;
+        conn.execute(
+            "UPDATE request_log SET cost_usd = 0.294 WHERE request_key = ?1",
+            rusqlite::params![live_key],
+        )
+        .unwrap();
+        conn.execute(
+            "UPDATE request_log_digest SET rows = ?1 WHERE agent_id = 'claude-code'",
+            rusqlite::params![digest_bytes],
+        )
+        .unwrap();
+        conn.execute(
+            "UPDATE request_log_sync SET pricing = ?1 WHERE agent_id = 'claude-code'",
+            rusqlite::params![pricing_table.fingerprint() as i64],
+        )
+        .unwrap();
+        conn.execute(
+            "INSERT INTO request_log (
+                 agent_id, request_key, occurred_at, model, raw_model, provider_id, project,
+                 input, output, cache_read, cache_creation, cache_creation_1h,
+                 cost_usd, pricing_model, status_code, fidelity,
+                 latency_ms, first_token_ms, timing_source
+             ) VALUES (
+                 'claude-code', 'deadbeef000000000000000000000001', 1798600000000,
+                 'qwen3.7-plus', 'qwen3.7-plus', NULL, NULL,
+                 100000, 5000, 0, 0, 0,
+                 0.555, 'qwen3.7-plus', 200, 'exact',
+                 NULL, NULL, NULL
+             )",
+            [],
+        )
+        .unwrap();
+    }
+
+    // 升级后同价卡同日首次刷新 -> 必须触发纠价落盘，且失源行不被破坏
+    let upgraded = collect_agent_usage_with_dependencies(&req, &empty_http()).unwrap();
+    assert_eq!(upgraded.metrics.request_log_rows_written, 1);
+    assert_eq!(upgraded.metrics.request_log_replay_skipped, 0);
+    {
+        let store = RequestLogStore::open_read_only(&rl_path).unwrap();
+        let page = store
+            .query(&RequestLogFilter {
+                start: 0,
+                end: i64::MAX,
+                agent_ids: vec!["claude-code".to_owned()],
+                page: 0,
+                page_size: 50,
+                ..Default::default()
+            })
+            .unwrap();
+        assert_eq!(page.entries.len(), 2);
+        let live = page
+            .entries
+            .iter()
+            .find(|r| r.request_key == live_key)
+            .unwrap();
+        let lost = page
+            .entries
+            .iter()
+            .find(|r| r.request_key == "deadbeef000000000000000000000001")
+            .unwrap();
+        assert!(
+            (live.cost_usd.unwrap() - 0.302).abs() < 1e-9,
+            "live = {:?}",
+            live.cost_usd
+        );
+        assert!(
+            (lost.cost_usd.unwrap() - 0.555).abs() < 1e-9,
+            "lost = {:?}",
+            lost.cost_usd
+        );
+    }
+
+    // 同价卡同日再次刷新 -> 零冗余写
+    let steady = collect_agent_usage_with_dependencies(&req, &empty_http()).unwrap();
+    assert_eq!(steady.metrics.request_log_rows_written, 0);
+    assert_eq!(steady.metrics.request_log_replay_skipped, 1);
 
     std::fs::remove_dir_all(&home).ok();
 }

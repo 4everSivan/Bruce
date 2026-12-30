@@ -639,8 +639,8 @@ fn deepseek_peak_and_off_peak_are_priced_separately() {
         Some((1.32, 3.96))
     );
 
-    let peak = rate_class_for("deepseek-v4-pro", utc_millis("2026-08-21T08:00:00Z"), 1_000);
-    let off_peak = rate_class_for("deepseek-v4-pro", utc_millis("2026-08-21T20:00:00Z"), 1_000);
+    let peak = table.rate_class("deepseek-v4-pro", utc_millis("2026-08-21T08:00:00Z"), 1_000);
+    let off_peak = table.rate_class("deepseek-v4-pro", utc_millis("2026-08-21T20:00:00Z"), 1_000);
     assert_eq!(peak, Some("peak"));
     assert_eq!(off_peak, None);
 
@@ -676,9 +676,9 @@ fn qwen_long_context_tier_uses_per_request_input() {
         Some((256_000, 1.20, 4.80))
     );
     let ts = utc_millis("2026-08-21T08:00:00Z");
-    assert_eq!(rate_class_for("qwen3.7-plus", ts, 256_000), None);
+    assert_eq!(table.rate_class("qwen3.7-plus", ts, 256_000), None);
     assert_eq!(
-        rate_class_for("cline-pass/qwen3.7-plus", ts, 256_001),
+        table.rate_class("cline-pass/qwen3.7-plus", ts, 256_001),
         Some("long")
     );
 
@@ -758,13 +758,17 @@ fn tiered_rate_class_follows_the_active_catalog() {
         Some("long")
     );
     assert_eq!(table.rate_class("dynamic-tiered", off_peak, 1_000), None);
-    // 内置价卡没有该模型：无上下文的自由函数不会凭空给出分档。
-    assert_eq!(rate_class_for("dynamic-tiered", peak, 1_000), None);
+    // 内置价卡没有该模型：默认价卡不会凭空给出分档。
+    assert_eq!(
+        PricingTable::default().rate_class("dynamic-tiered", peak, 1_000),
+        None
+    );
 }
 
 /// TD-002: 峰值窗口按 UTC `[00:30, 16:30)` 判定, 边界分钟不越界。
 #[test]
 fn rate_class_windows_cover_utc_boundaries() {
+    let table = PricingTable::default();
     let cases = [
         ("2026-08-21T00:00:00Z", None),
         ("2026-08-21T00:29:00Z", None),
@@ -775,7 +779,7 @@ fn rate_class_windows_cover_utc_boundaries() {
     ];
     for (timestamp, expected) in cases {
         assert_eq!(
-            rate_class_for("deepseek-v4-pro", utc_millis(timestamp), 1),
+            table.rate_class("deepseek-v4-pro", utc_millis(timestamp), 1),
             expected,
             "{timestamp}"
         );
@@ -988,4 +992,303 @@ fn c333_pricing_catalog_2026_12_29_models_and_tiers() {
             "{unpriced} 不得误套内置价卡"
         );
     }
+}
+
+/// C339: peak_long 组合档费率按浮点精度 1e-9 严格匹配独立手算值:
+/// - 同输入异输出/cache_read ($0.142 / 省 $0.028)
+/// - 同输入输出异 cache_read ($0.100 / 省 $0.020)
+/// - 缺省 10% cache_read (0.12) 胜过显式 0.04 ($0.302，无 $0.008 偏差)
+/// - 显式配置 0.0 价格保留不被 10% 缺省覆盖
+/// - 撤档、重加与组合档只剩一档
+#[test]
+fn peak_long_rate_card_matches_hand_calculated_matrix() {
+    let table = PricingTable::default();
+    let split_bucket = |input: u64, output: u64, cache_read: u64| TokenBucket {
+        input,
+        output,
+        cache_read,
+        total: input + output + cache_read,
+        rate_splits: BTreeMap::from([(
+            "peak_long".to_owned(),
+            crate::TokenTally {
+                input,
+                output,
+                cache_read,
+                ..Default::default()
+            },
+        )]),
+        ..Default::default()
+    };
+
+    // 1. 同输入异输出/cache_read: base (0.40, 1.60, 0.04), peak (0.40, 3.00, 0.08), long (0.40, 5.00, 0.12)
+    // 请求 200k input / 10k output / 100k cache_read:
+    // cost = 0.2*0.40 + 0.01*5.00 + 0.1*0.12 = 0.080 + 0.050 + 0.012 = 0.142
+    // savings = 0.1*(0.40 - 0.12) = 0.028
+    let same_input_rule = ModelPricing {
+        input_price_per_million: 0.40,
+        output_price_per_million: 1.60,
+        cache_read_price_per_million: Some(0.04),
+        currency: "USD".to_owned(),
+        note: None,
+        cache_write_multiplier: None,
+        cache_write_1h_multiplier: None,
+        peak: Some(PeakPricing {
+            input: 0.40,
+            output: 3.00,
+            cache_read: Some(0.08),
+            start_minute_utc: 0,
+            end_minute_utc: 720,
+        }),
+        long_context: Some(LongContextPricing {
+            threshold: 128_000,
+            input: 0.40,
+            output: 5.00,
+            cache_read: Some(0.12),
+        }),
+    };
+    let b1 = split_bucket(200_000, 10_000, 100_000);
+    let cost1 = table.calculate_cost(&b1, &same_input_rule);
+    let save1 = table.calculate_cache_savings(&b1, &same_input_rule);
+    assert!((cost1 - 0.142).abs() < 1e-9, "cost1 = {cost1}");
+    assert!((save1 - 0.028).abs() < 1e-9, "save1 = {save1}");
+
+    // 2. 同输入输出异 cache_read: base 0.04, peak 0.10, long 0.20; 200k / 0 / 100k
+    // cost = 0.2*0.40 + 0.1*0.20 = 0.100; savings = 0.1*(0.40 - 0.20) = 0.020
+    let same_io_rule = ModelPricing {
+        peak: Some(PeakPricing {
+            input: 0.40,
+            output: 1.60,
+            cache_read: Some(0.10),
+            start_minute_utc: 0,
+            end_minute_utc: 720,
+        }),
+        long_context: Some(LongContextPricing {
+            threshold: 128_000,
+            input: 0.40,
+            output: 1.60,
+            cache_read: Some(0.20),
+        }),
+        ..same_input_rule.clone()
+    };
+    let b2 = split_bucket(200_000, 0, 100_000);
+    let cost2 = table.calculate_cost(&b2, &same_io_rule);
+    let save2 = table.calculate_cache_savings(&b2, &same_io_rule);
+    assert!((cost2 - 0.100).abs() < 1e-9, "cost2 = {cost2}");
+    assert!((save2 - 0.020).abs() < 1e-9, "save2 = {save2}");
+
+    // 3. 缺省 cache_read (peak input=1.20 -> 0.12) 胜过显式 0.04; 200k / 10k / 100k
+    // cost = 0.2*1.20 + 0.01*5.00 + 0.1*0.12 = 0.240 + 0.050 + 0.012 = 0.302
+    let default_beats_explicit = ModelPricing {
+        peak: Some(PeakPricing {
+            input: 1.20,
+            output: 3.00,
+            cache_read: None,
+            start_minute_utc: 0,
+            end_minute_utc: 720,
+        }),
+        long_context: Some(LongContextPricing {
+            threshold: 128_000,
+            input: 0.40,
+            output: 5.00,
+            cache_read: Some(0.04),
+        }),
+        ..same_input_rule.clone()
+    };
+    let cost3 = table.calculate_cost(&b1, &default_beats_explicit);
+    assert!((cost3 - 0.302).abs() < 1e-9, "cost3 = {cost3}");
+
+    // 4. 显式配置 0.0 cache_read 必须保留，不得被 10% 缺省覆盖
+    let explicit_zero_rule = ModelPricing {
+        cache_read_price_per_million: Some(0.0),
+        peak: Some(PeakPricing {
+            input: 1.20,
+            output: 3.00,
+            cache_read: Some(0.0),
+            start_minute_utc: 0,
+            end_minute_utc: 720,
+        }),
+        long_context: Some(LongContextPricing {
+            threshold: 128_000,
+            input: 0.80,
+            output: 5.00,
+            cache_read: Some(0.0),
+        }),
+        ..same_input_rule.clone()
+    };
+    // cost = 0.2*1.20 + 0.01*5.00 + 0.1*0.0 = 0.290; savings = 0.1*(1.20 - 0.0) = 0.120
+    let cost4 = table.calculate_cost(&b1, &explicit_zero_rule);
+    let save4 = table.calculate_cache_savings(&b1, &explicit_zero_rule);
+    assert!((cost4 - 0.290).abs() < 1e-9, "cost4 = {cost4}");
+    assert!((save4 - 0.120).abs() < 1e-9, "save4 = {save4}");
+
+    // 5. 组合档只剩一档（仅 peak 或仅 long）与全部撤档回退 base
+    let only_peak = ModelPricing {
+        long_context: None,
+        ..same_input_rule.clone()
+    };
+    // peak (0.40, 3.00, 0.08): 0.2*0.40 + 0.01*3.00 + 0.1*0.08 = 0.118
+    assert!((table.calculate_cost(&b1, &only_peak) - 0.118).abs() < 1e-9);
+
+    let only_long = ModelPricing {
+        peak: None,
+        ..same_input_rule.clone()
+    };
+    // long (0.40, 5.00, 0.12): 0.2*0.40 + 0.01*5.00 + 0.1*0.12 = 0.142
+    assert!((table.calculate_cost(&b1, &only_long) - 0.142).abs() < 1e-9);
+
+    let both_removed = ModelPricing {
+        peak: None,
+        long_context: None,
+        ..same_input_rule
+    };
+    // base (0.40, 1.60, 0.04): 0.2*0.40 + 0.01*1.60 + 0.1*0.04 = 0.100
+    assert!((table.calculate_cost(&b1, &both_removed) - 0.100).abs() < 1e-9);
+}
+
+/// C339: 跨 UTC 午夜窗口、阈值 ±1 与分档子指纹对普通调价免疫、对分档变更敏感。
+#[test]
+fn cross_midnight_threshold_boundaries_and_tier_fingerprint() {
+    let base_model =
+        |input: f64, peak: Option<PeakPricing>, long_context: Option<LongContextPricing>| {
+            CatalogModel {
+                model: "custom-tier-model".to_owned(),
+                display_name: "Custom Tier Model".to_owned(),
+                vendor: "Test".to_owned(),
+                input,
+                output: 2.0,
+                cache_read: Some(0.05),
+                cache_write: None,
+                note: "test".to_owned(),
+                listed: true,
+                alias_of: None,
+                peak,
+                long_context,
+            }
+        };
+    let midnight_peak = PeakPricing {
+        input: 1.0,
+        output: 3.0,
+        cache_read: None,
+        start_minute_utc: 22 * 60, // 22:00 UTC
+        end_minute_utc: 2 * 60,    // 02:00 UTC (跨午夜)
+    };
+    let long_128k = LongContextPricing {
+        threshold: 128_000,
+        input: 1.5,
+        output: 4.0,
+        cache_read: Some(0.10),
+    };
+
+    let t1 = PricingTable::with_catalog(
+        &[base_model(
+            0.4,
+            Some(midnight_peak.clone()),
+            Some(long_128k.clone()),
+        )],
+        HashMap::new(),
+    );
+    // 跨 UTC 午夜边界与阈值 ±1
+    assert_eq!(
+        t1.rate_class(
+            "custom-tier-model",
+            utc_millis("2026-12-30T21:59:00Z"),
+            128_000
+        ),
+        None
+    );
+    assert_eq!(
+        t1.rate_class(
+            "custom-tier-model",
+            utc_millis("2026-12-30T22:00:00Z"),
+            128_000
+        ),
+        Some("peak")
+    );
+    assert_eq!(
+        t1.rate_class(
+            "custom-tier-model",
+            utc_millis("2026-12-30T01:59:00Z"),
+            128_001
+        ),
+        Some("peak_long")
+    );
+    assert_eq!(
+        t1.rate_class(
+            "custom-tier-model",
+            utc_millis("2026-12-30T02:00:00Z"),
+            128_001
+        ),
+        Some("long")
+    );
+    assert_eq!(
+        t1.rate_class(
+            "custom-tier-model",
+            utc_millis("2026-12-30T02:00:00Z"),
+            128_000
+        ),
+        None
+    );
+
+    // 仅修改单价和 overrides 不改变 tier_fingerprint
+    let mut peak_higher_price = midnight_peak.clone();
+    peak_higher_price.input = 9.9;
+    let mut long_higher_price = long_128k.clone();
+    long_higher_price.output = 99.0;
+    let mut overrides = HashMap::new();
+    overrides.insert(
+        "custom-tier-model".to_owned(),
+        ModelPricingOverride {
+            input_price_per_million: Some(5.0),
+            ..Default::default()
+        },
+    );
+    let t_price_only = PricingTable::with_catalog(
+        &[base_model(
+            2.5,
+            Some(peak_higher_price),
+            Some(long_higher_price),
+        )],
+        overrides,
+    );
+    assert_eq!(t1.tier_fingerprint(), t_price_only.tier_fingerprint());
+    assert_ne!(t1.fingerprint(), t_price_only.fingerprint());
+
+    // 修改阈值、窗口或撤档/重加必然改变 tier_fingerprint
+    let mut long_256k = long_128k.clone();
+    long_256k.threshold = 256_000;
+    let t_threshold = PricingTable::with_catalog(
+        &[base_model(
+            0.4,
+            Some(midnight_peak.clone()),
+            Some(long_256k),
+        )],
+        HashMap::new(),
+    );
+    assert_ne!(t1.tier_fingerprint(), t_threshold.tier_fingerprint());
+
+    let mut peak_shifted = midnight_peak.clone();
+    peak_shifted.end_minute_utc = 3 * 60;
+    let t_window = PricingTable::with_catalog(
+        &[base_model(0.4, Some(peak_shifted), Some(long_128k.clone()))],
+        HashMap::new(),
+    );
+    assert_ne!(t1.tier_fingerprint(), t_window.tier_fingerprint());
+
+    let t_removed = PricingTable::with_catalog(&[base_model(0.4, None, None)], HashMap::new());
+    assert_ne!(t1.tier_fingerprint(), t_removed.tier_fingerprint());
+    assert_eq!(
+        t_removed.rate_class(
+            "custom-tier-model",
+            utc_millis("2026-12-30T23:00:00Z"),
+            300_000
+        ),
+        None
+    );
+
+    // 撤档后重加恢复原分档，指纹也恢复一致
+    let t_readded = PricingTable::with_catalog(
+        &[base_model(0.4, Some(midnight_peak), Some(long_128k))],
+        HashMap::new(),
+    );
+    assert_eq!(t1.tier_fingerprint(), t_readded.tier_fingerprint());
 }

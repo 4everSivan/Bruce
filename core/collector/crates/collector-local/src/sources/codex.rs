@@ -1137,7 +1137,7 @@ fn scan_selected_codex(
             stats.conflict_session_groups = stats.conflict_session_groups.saturating_add(1);
         }
         for (observation, provider_id) in merged {
-            let _ = builder.record(observation.sample());
+            let _ = builder.record(observation.sample(), crate::scan_store::default_pricing());
             if !builder.keeps_request(observation.timestamp_millis) {
                 continue;
             }
@@ -1205,7 +1205,8 @@ pub(super) fn scan_codex_cached_with_budget<'a>(
 
     let scope = codex_scope(roots);
     let identity = format!("codex/{CODEX_FILE_CACHE_SCHEMA}/{}", window.timezone_name);
-    let mut inputs = SnapshotInputs::new(&scope, &identity, window);
+    let mut inputs =
+        SnapshotInputs::new(&scope, &identity, window, cache.pricing.tier_fingerprint());
     for group in &groups {
         inputs.number(group.len() as u64);
         for candidate in group {
@@ -1351,7 +1352,7 @@ pub(super) fn scan_codex_cached_with_budget<'a>(
             stats.conflict_session_groups = stats.conflict_session_groups.saturating_add(1);
         }
         for (observation, provider_id) in merged {
-            let _ = builder.record(observation.sample());
+            let _ = builder.record(observation.sample(), cache.pricing);
             if !builder.keeps_request(observation.timestamp_millis) {
                 continue;
             }

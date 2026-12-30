@@ -505,7 +505,7 @@ fn collect_local_usage(context: &RunContext<'_>) -> Result<LocalCollection, Diag
         }
     };
     let plan = RequestLogPlan::new(context, &collection.pricing);
-    let jobs = local_source_jobs(context, &home, &cache_root, &plan);
+    let jobs = local_source_jobs(context, &home, &cache_root, &plan, &collection.pricing);
     let mut timezone_rebased_agents = 0usize;
     let mut preserved_history_days = 0usize;
     // C110 / C116: 9 个本机源交给 local_workers 大小的工作池并行扫描, 结果按源序合并,
@@ -651,10 +651,12 @@ fn local_source_jobs<'a>(
     home: &Path,
     cache_root: &'a Path,
     plan: &'a RequestLogPlan,
+    pricing: &'a PricingTable,
 ) -> Vec<LocalSourceJob<'a>> {
     let cache = |source_id: &str| ScanCache {
         root: cache_root,
         requests: plan.demand(source_id),
+        pricing,
     };
     let window = &context.window;
     let cancellation = &context.cancellation;

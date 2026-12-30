@@ -549,7 +549,7 @@ impl UsageContributionBuilder {
         std::mem::replace(&mut self.requests, empty).finish()
     }
 
-    pub fn record(&mut self, sample: UsageSample<'_>) -> bool {
+    pub fn record(&mut self, sample: UsageSample<'_>, pricing: &PricingTable) -> bool {
         let Some(day_index) = self.window.day_index_of_millis(sample.timestamp_millis) else {
             return false;
         };
@@ -557,8 +557,7 @@ impl UsageContributionBuilder {
             .model
             .filter(|value| !value.is_empty())
             .unwrap_or("unknown");
-        let rate_class =
-            crate::pricing::rate_class_for(model, sample.timestamp_millis, sample.input);
+        let rate_class = pricing.rate_class(model, sample.timestamp_millis, sample.input);
         self.by_day
             .entry(day_index)
             .or_default()
@@ -1235,26 +1234,33 @@ mod tests {
             .unwrap()
             .timestamp_millis();
         let mut builder = UsageContributionBuilder::new(window.clone());
-        assert!(builder.record(UsageSample {
-            timestamp_millis: today,
-            model: Some("gpt-5"),
-            input: 10,
-            output: 3,
-            cache_read: 2,
-            cache_creation: 1,
-            cache_creation_1h: 0,
-            project: Some("Bruce"),
-        }));
-        assert!(!builder.record(UsageSample {
-            timestamp_millis: outside,
-            model: Some("ignored"),
-            input: 100,
-            output: 100,
-            cache_read: 100,
-            cache_creation: 100,
-            cache_creation_1h: 0,
-            project: Some("ignored"),
-        }));
+        let pricing = crate::PricingTable::default();
+        assert!(builder.record(
+            UsageSample {
+                timestamp_millis: today,
+                model: Some("gpt-5"),
+                input: 10,
+                output: 3,
+                cache_read: 2,
+                cache_creation: 1,
+                cache_creation_1h: 0,
+                project: Some("Bruce"),
+            },
+            &pricing,
+        ));
+        assert!(!builder.record(
+            UsageSample {
+                timestamp_millis: outside,
+                model: Some("ignored"),
+                input: 100,
+                output: 100,
+                cache_read: 100,
+                cache_creation: 100,
+                cache_creation_1h: 0,
+                project: Some("ignored"),
+            },
+            &pricing,
+        ));
         let contribution = builder.contribution();
         assert_eq!(contribution.by_day[&window.today].total, 16);
         assert_eq!(contribution.models_today[0].model, "gpt-5");
@@ -1284,6 +1290,7 @@ mod tests {
         .unwrap();
         let window = CollectionWindow::from_context(&context).unwrap();
         let mut builder = UsageContributionBuilder::new(window);
+        let pricing = crate::PricingTable::default();
         for (timestamp, model, input) in [
             ("2026-08-21T08:00:00Z", "deepseek-v4-pro", 1_000),
             ("2026-08-21T20:00:00Z", "deepseek-v4-pro", 2_000),
@@ -1292,16 +1299,19 @@ mod tests {
             let millis = chrono::DateTime::parse_from_rfc3339(timestamp)
                 .unwrap()
                 .timestamp_millis();
-            assert!(builder.record(UsageSample {
-                timestamp_millis: millis,
-                model: Some(model),
-                input,
-                output: 10,
-                cache_read: 0,
-                cache_creation: 0,
-                cache_creation_1h: 0,
-                project: None,
-            }));
+            assert!(builder.record(
+                UsageSample {
+                    timestamp_millis: millis,
+                    model: Some(model),
+                    input,
+                    output: 10,
+                    cache_read: 0,
+                    cache_creation: 0,
+                    cache_creation_1h: 0,
+                    project: None,
+                },
+                &pricing,
+            ));
         }
         let contribution = builder.contribution();
         let deepseek = contribution

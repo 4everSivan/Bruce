@@ -38,10 +38,11 @@ fn merged_provider(
     rule: DedupeRule,
 ) -> Option<String> {
     let mut aggregator = DedupedAggregator::new(&window(), rule);
+    let pricing = crate::scan_store::default_pricing();
     for index in order {
-        aggregator.absorb(&payloads[index]);
+        aggregator.absorb(&payloads[index], pricing);
     }
-    let (_, requests, _, _) = aggregator.finish().unwrap();
+    let (_, requests, _, _) = aggregator.finish(pricing).unwrap();
     assert_eq!(requests.rows.len(), 1);
     requests.rows[0].provider_id.clone()
 }

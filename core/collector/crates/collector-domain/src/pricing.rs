@@ -17,7 +17,6 @@ use model_name::{
 };
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
-use std::sync::OnceLock;
 
 /// 峰谷价中的峰值档 (TD-002): 窗口按 UTC 分钟表示, `[start, end)` 且允许跨零点。
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -164,6 +163,39 @@ impl PricingTable {
             *hash ^= u64::from(*byte);
             *hash = hash.wrapping_mul(0x0000_0100_0000_01b3);
         }
+    }
+
+    /// C339: 仅覆盖分档分类决定因素（模型键、阈值、UTC 分钟窗、档位存在性，不含单价与覆盖项）的
+    /// 独立子指纹。供本机扫描快照与 SQLite 聚合缓存感知远程动态分档变化并在变化时自然重建。
+    pub fn tier_fingerprint(&self) -> u64 {
+        let mut hash = 0xcbf2_9ce4_8422_2325_u64;
+        Self::fnv1a(&mut hash, b"tier-v1");
+        let mut tiered: Vec<_> = self
+            .builtin
+            .iter()
+            .filter(|(_, pricing)| pricing.peak.is_some() || pricing.long_context.is_some())
+            .collect();
+        tiered.sort_by_key(|(key, _)| key.as_str());
+        for (key, pricing) in tiered {
+            Self::fnv1a(&mut hash, &(key.len() as u64).to_le_bytes());
+            Self::fnv1a(&mut hash, key.as_bytes());
+            match &pricing.peak {
+                Some(peak) => {
+                    Self::fnv1a(&mut hash, &[1]);
+                    Self::fnv1a(&mut hash, &peak.start_minute_utc.to_le_bytes());
+                    Self::fnv1a(&mut hash, &peak.end_minute_utc.to_le_bytes());
+                }
+                None => Self::fnv1a(&mut hash, &[0]),
+            }
+            match &pricing.long_context {
+                Some(long) => {
+                    Self::fnv1a(&mut hash, &[1]);
+                    Self::fnv1a(&mut hash, &long.threshold.to_le_bytes());
+                }
+                None => Self::fnv1a(&mut hash, &[0]),
+            }
+        }
+        hash
     }
 
     /// Resolves model pricing by checking overrides first, then built-in baselines.
@@ -465,25 +497,29 @@ fn rate_card(pricing: &ModelPricing, class: Option<&str>) -> RateCard {
                 cache_read: tier.cache_read,
             })
             .unwrap_or(base),
-        Some("peak_long") => {
-            let peak = rate_card(pricing, Some("peak"));
-            let long = rate_card(pricing, Some("long"));
-            if peak.input == base.input && long.input == base.input {
-                base
-            } else {
-                // 同时命中峰时与长上下文时取两者较高费率, 避免低估。
+        Some("peak_long") => match (pricing.peak.as_ref(), pricing.long_context.as_ref()) {
+            (Some(peak), Some(long)) => {
+                // C339: 先按各档 10% 缺省展开 cache_read（显式 0.0 保留），再逐项取高。
+                let peak_cache = peak.cache_read.unwrap_or(peak.input * 0.1);
+                let long_cache = long.cache_read.unwrap_or(long.input * 0.1);
                 RateCard {
                     input: peak.input.max(long.input),
                     output: peak.output.max(long.output),
-                    cache_read: match (peak.cache_read, long.cache_read) {
-                        (Some(a), Some(b)) => Some(a.max(b)),
-                        (Some(a), None) => Some(a),
-                        (None, Some(b)) => Some(b),
-                        (None, None) => None,
-                    },
+                    cache_read: Some(peak_cache.max(long_cache)),
                 }
             }
-        }
+            (Some(peak), None) => RateCard {
+                input: peak.input,
+                output: peak.output,
+                cache_read: peak.cache_read,
+            },
+            (None, Some(long)) => RateCard {
+                input: long.input,
+                output: long.output,
+                cache_read: long.cache_read,
+            },
+            (None, None) => base,
+        },
         _ => base,
     }
 }
@@ -553,25 +589,6 @@ fn savings_for_counts(counts: &Counts, rates: RateCard) -> f64 {
     let cache_rate = rates.cache_read.unwrap_or(rates.input * 0.1);
     let saved_rate = (rates.input - cache_rate).max(0.0);
     (counts.cache_read as f64) * saved_rate / 1_000_000.0
-}
-
-/// TD-002: 按模型价卡的时间窗与单请求长度对样本分类。
-/// 返回 `None` 表示样本落在基础档 (非峰值 / ≤ 阈值), 也是无分档价卡模型的唯一结果。
-///
-/// C253: 此入口固定使用内置价卡（本机会话聚合在拿到请求级价卡前分类）；持有
-/// `PricingTable` 的调用方应改用 [`PricingTable::rate_class`] 以让热更新价卡生效。
-pub fn rate_class_for(
-    model: &str,
-    timestamp_millis: i64,
-    input_tokens: u64,
-) -> Option<&'static str> {
-    builtin_rate_table().rate_class(model, timestamp_millis, input_tokens)
-}
-
-/// 内置价卡只构建一次，供无请求上下文的聚合路径复用。
-fn builtin_rate_table() -> &'static PricingTable {
-    static TABLE: OnceLock<PricingTable> = OnceLock::new();
-    TABLE.get_or_init(PricingTable::default)
 }
 
 fn rate_class_from(
