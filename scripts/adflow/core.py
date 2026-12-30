@@ -460,7 +460,7 @@ def handoff_of(card):
 
 def is_light(card):
     """轻量 C 卡：不挂设计、不单独签收，实测后直接关闭。"""
-    return card.get("lane") == "light"
+    return card.get("lane") in ("light", "micro")
 
 
 def light_gap(card):
@@ -488,9 +488,13 @@ def seal_of(card):
 
 def seal_digest(card, track):
     """封记覆盖终态所依据的内容；归档时才填的 sync.tag、协作字段与 gate 不在其中。"""
-    return digest([card.get("id"), card.get("status"), card.get("lane"), proof_of(card, track),
+    parts = [card.get("id"), card.get("status"), card.get("lane"), proof_of(card, track),
                    card.get("tasks"), card.get("depends_on"), card.get("cancellation"),
-                   (card.get("sync") or {}).get("commit")])
+                   (card.get("sync") or {}).get("commit")]
+    if card.get("workflow") == 2 or card.get("requires") or handoff_of(card).get("integration"):
+        parts.extend([card.get("requires"), card.get("implements"), card.get("discussion"),
+                      handoff_of(card).get("integration")])
+    return digest(parts)
 
 
 def seal(card, track, today):
@@ -518,7 +522,7 @@ def seal_issue(card, track):
 
 
 def contract(card, track):
-    return [{k: c.get(k) for k in ("item", "true_if", "false_if")}
+    return [{k: c.get(k) for k in ("item", "true_if", "false_if", "rule") if k != "rule" or k in c}
             for c in proof_of(card, track).get("checks") or []]
 
 
@@ -531,3 +535,103 @@ def check_duplicate_keys(ctx, idx_rel):
                          "先修正卡号及引用" % (key, n))
 
 
+
+
+# 编号只取设计正文，跳过代码围栏内的示例。
+def design_lines(text):
+    fence = None
+    for line in (text or "").splitlines():
+        match = re.match(r"^\s*(`{3,}|~{3,})", line)
+        if match:
+            if fence is None:
+                fence = match[1]
+            elif match[1].startswith(fence):
+                fence = None
+        elif fence is None:
+            yield line
+
+
+def design_rules(text):
+    rules = {}
+    for line in design_lines(text):
+        match = re.match(r"^\s*(?:[-*+] |#+ )?\**(R\d+(?:\.\d+)+)\**(?:[：: ]+)(.+)", line)
+        if match:
+            rules[match[1]] = match[2].strip() if match[1] not in rules else None
+    return rules
+
+
+def rule_checks(card, rules):
+    """只约束声明编号的卡，兼容以章节名为依据的旧设计。"""
+    assigned = card.get("implements") or []
+    if not isinstance(assigned, list) or not all(isinstance(k, str) for k in assigned):
+        return ["implements 须为编号数组"]
+    if len(assigned) != len(set(assigned)):
+        return ["implements 存在重复编号"]
+    checked = set()
+    for item in checks_of(card):
+        keys = item.get("rule") or []
+        if isinstance(keys, str):
+            keys = [keys]
+        if not isinstance(keys, list) or not all(isinstance(k, str) for k in keys):
+            return ["检查的 rule 须为编号或编号数组"]
+        checked.update(keys)
+    skipped = card.get("unchecked", {})
+    if not isinstance(skipped, dict) or any(not isinstance(v, str) or not v.strip() for v in skipped.values()):
+        return ["unchecked 须按编号写明免查理由"]
+    absent = [k for k in assigned if not rules.get(k)]
+    extra = (checked | set(skipped)) - set(assigned)
+    missing = set(assigned) - checked - set(skipped)
+    return [label + "、".join(sorted(keys)) for label, keys in (
+        ("设计规则不存在或重号：", absent), ("检查超出引用：", extra), ("缺少检查或理由：", missing)) if keys]
+
+
+def discussion(text, topic):
+    matches = []
+    for line in design_lines(text):
+        match = re.fullmatch(r"\s*<!--\s*@grill:\s*(\{.*\})\s*-->\s*", line)
+        if match:
+            try:
+                record = json.loads(match[1])
+            except ValueError:
+                continue
+            if isinstance(record, dict) and record.get("topic") == topic:
+                matches.append(record)
+    return matches[0] if len(matches) == 1 else {}
+
+
+def discussion_gap(record, rules):
+    level = record.get("level")
+    if level not in ("L1", "L2", "L3"):
+        return "设计须有唯一匹配主题的 @grill 讨论记录（L1–L3）"
+    required = ["question", "decision", "approval"]
+    if level == "L3":
+        required.extend(["architecture", "interfaces", "failure", "acceptance"])
+    for field in required:
+        if not isinstance(record.get(field), str) or not record[field].strip():
+            return "@grill 缺少 " + field
+    scope = record.get("rules", [])
+    if not isinstance(scope, list) or not all(isinstance(k, str) for k in scope):
+        return "@grill rules 须为编号数组"
+    if set(rules) - set(scope):
+        return "引用规则超出 @grill 批准范围"
+    return None
+
+
+def dependency_error(edges):
+    if not isinstance(edges, list):
+        return "requires 须为数组"
+    for edge in edges:
+        if (not isinstance(edge, dict) or set(edge) - {"id", "kind", "step", "rule", "version"}
+                or not all(isinstance(v, str) and v.strip() for v in edge.values())
+                or not CARD_ID_RE.fullmatch(edge.get("id", ""))
+                or edge.get("kind") not in ("contract", "implementation", "completion", "integration")):
+            return "依赖须指定上游 id 和 kind，可选 step、rule、version"
+        if edge["kind"] == "contract" and not (edge.get("rule") and edge.get("version")):
+            return "契约依赖须指定上游 rule 和设计提交 version"
+    return None
+
+
+def dependencies(card):
+    edges = card.get("requires", [])
+    return ([{"id": dep, "kind": "completion"} for dep in card.get("depends_on") or []]
+            + ([] if dependency_error(edges) else edges))

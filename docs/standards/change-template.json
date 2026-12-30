@@ -1,4 +1,5 @@
 {
+  "workflow": 2,
   "$schema": "adflow-change-card-v1",
   "id": "C[001~999]",
   "title": "简述变更核心要义",
@@ -87,7 +88,7 @@
         "rule": "对应的规则编号；没有时删去本字段",
         "item": "具体情形，如筛选出 12 条后导出",
         "true_if": "期望结果，如文件中有 12 行",
-        "false_if": "怎样算失败，如行数与筛选结果不同",
+        "false_if": "可选，怎样算失败，如行数与筛选结果不同",
         "evidence": "",
         "result": null
       },
@@ -111,7 +112,7 @@
   },
   "gate": {
     "tool": "adflow-verify",
-    "version": "1.11.0",
+    "version": "1.12.0",
     "ran_at": "",
     "exit_code": null
   }

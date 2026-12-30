@@ -69,8 +69,8 @@ CHECKS = {
         "WARN", "无 Git 环境，跳过 commit 祖先校验",
         "在目标项目的 Git 仓库内复核 sync.commit 与交付的关联；本项表示环境跳过，不是通过证据。"),
     "CONTRACT_INCOMPLETE": (
-        "ERROR", "验收项缺少 true_if/false_if",
-        "为每个验收项补齐 true_if（通过条件）与 false_if（失败条件），两者描述同一行为的两侧边界。"),
+        "ERROR", "讨论、规则或验收契约不完整",
+        "核对设计讨论依据、规则与检查，补齐 true_if 期望结果。false_if 可选。"),
     "CONTRACT_SYMMETRIC": (
         "ERROR", "true_if 与 false_if 相同",
         "分别写出通过条件与失败条件，不能复用同一段判据。"),
@@ -79,13 +79,13 @@ CHECKS = {
         "卡片只声明 module/component/capability，具体文件变动通过 sync.commit 追溯。"),
     "DEP_CYCLE": (
         "ADVISORY", "依赖出现环路",
-        "调整 depends_on 消除环路；本版仅提示，不新增阻断，但环路会让开工顺序无法成立。"),
+        "核对 depends_on 与 requires，解除互等条件；仅在汇合时需要对方的工作使用 integration。"),
     "DEP_DANGLING": (
         "ERROR", "depends_on 引用不存在的卡",
         "修正卡号；若依赖任务尚未建立，先建卡并登记总账，再重跑。"),
     "DEP_NOT_COMPLETED": (
         "ERROR", "前置任务尚未 completed",
-        "先完成并收口前置任务，或把 depends_on 调整为真实依赖；不要把未完成前置当作已完成。"),
+        "按 dependency_plan 核对上游完成、可用实现与契约。不可用模拟结果代替联调。"),
     "DEP_NOT_READY": (
         "ADVISORY", "任务已开工但前置任务未完成",
         "先完成前置任务再推进本卡，或调整依赖与开工顺序并在卡内说明。"),
@@ -338,6 +338,8 @@ def report(ctx, mode, as_json, warn_only, release=None, payload=None):
             out["release"] = release
             out["members"] = ctx.release_members
             out["version_conflicts"] = ctx.release_conflicts
+            if getattr(ctx, "release_uncarded", None):
+                out["uncarded_commits"] = ctx.release_uncarded
         if payload:
             out.update(payload[0])
         if getattr(ctx, "compact", False):

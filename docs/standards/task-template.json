@@ -1,4 +1,5 @@
 {
+  "workflow": 2,
   "$schema": "adflow-task-card-v1",
   "id": "T[01~99]",
   "title": "简述任务目标",
@@ -78,7 +79,7 @@
         "rule": "对应的规则编号，implements 中每个编号至少一项",
         "item": "具体情形，如筛选出 0 条",
         "true_if": "期望结果，如导出按钮置灰",
-        "false_if": "怎样算失败，如按钮仍可点击",
+        "false_if": "可选，怎样算失败，如按钮仍可点击",
         "evidence": "",
         "result": null
       },
@@ -100,7 +101,7 @@
   },
   "gate": {
     "tool": "adflow-verify",
-    "version": "1.11.0",
+    "version": "1.12.0",
     "ran_at": "",
     "exit_code": null
   }

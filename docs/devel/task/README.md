@@ -24,7 +24,7 @@ T 卡把已批准设计拆成可执行、可验收的能力单元，用 `depends
 
 ### Grill-me
 
-用户提出按 T 卡推进后，围绕提案与用户完成至少一轮对抗性讨论。结合现行设计、代码和已有任务，主动找出可能遗漏且足以改变方案的假设、边界或失败场景。提出你的判断和理由，请用户修正或确认方案。提问方式随提案和讨论进展调整。同一提案的多张卡共用讨论结论。按独立验收、交付与回退边界拆分，必须等待上游交付的事项才设硬依赖。把讨论结论用于设计、任务拆解、依赖和验收定义。被否决且可能被重提的方案，连同约束与重议条件写入设计的决策记录。
+先查设计、代码和已有任务，主动说明级别及理由。L0 仅限预期明确且无新决定的修复或微调。新能力、改规则、重构有取舍时明示 Grill-me，提出会改变方案的问题、推荐和理由，等待用户回应。L1 至少一轮，L2 深入澄清行为与失败边界，L3 分阶段讨论需求、架构、接口、异常与验收。按[设计中心](../design/README.md)记录决定、否决原因和重议条件。同一提案多卡复用，范围变化只暂停相关项并升级讨论。
 
 ### 只读建卡计划（A6）
 
@@ -39,7 +39,7 @@ T 卡把已批准设计拆成可执行、可验收的能力单元，用 `depends
 | `tasks[]` / `depends_on` | 能力单元、初始 `done: false` 及前置任务 | 如实记录各项完成情况 |
 | `implements` / `not_doing` | 实现的规则编号，以及不做什么、归哪张卡 | 按实际交付校正 |
 | `shared` / `prototype` / `decisions` / `related` | 共用接口、原型、用户决定、相关卡，没有则删去 | — |
-| `acceptance` | 预定义各项 `true_if` / `false_if`，结果先留 `null` | 真实 `evidence`、`run_id`、结果（接受的缺口写 `gap`）、人工原话、`signoff` 与 `signoff_run_id` |
+| `acceptance` | 预定义各项 `true_if`，可选 `false_if`，结果先留 `null` | 真实 `evidence`、`run_id`、结果（接受的缺口写 `gap`）、人工原话、`signoff` 与 `signoff_run_id` |
 | `sync` / `gate` | 保留模板默认值 | 真实 `sync.commit` 及工具记录的门禁结果 |
 
 `target.design_doc` 使用项目根目录相对路径，指向含匹配 `<!-- @topic: TopicName -->` 的具体设计正文，不能指向 README。`tasks[].capability` 描述能力、数据契约或接口，不用源码文件清单代替交付目标。
@@ -58,16 +58,16 @@ T 卡把已批准设计拆成可执行、可验收的能力单元，用 `depends
 绑定实测、人工确认、已知缺口与收口条件的规则见[写入与交接](../../README.md#5-写入与交接)，此处只列顺序。
 
 1. **讨论、设计与建卡**：按 [Grill-me](#grill-me) 讨论提案，再确认对应设计，按阶段或里程碑拆解 T 卡并登记，不因仅完成设计就丢失执行事项。
-2. **选择就绪任务**：从 `pending` 卡中筛选所有依赖均已 `completed` 的任务并领取，不跨过未完成依赖。
+2. **选择就绪任务**：按 `--ready` 领取，执行范围限于 dependency_plan 的 ready_steps。旧 depends_on 仍等待 completed。分步条件及调度见[研发目录](../README.md)。
 3. **核对与实现**：先核对能力是否已存在。已实现时记录证据并跳过重复编码，仍做验收；否则完成能力实现与对应测试。旧卡的 `precheck` 照旧执行。
 4. **逐项验收与确认**：核对 `tasks[].done` 与 `acceptance.checks`，保存真实命令、输出和 `run_id`，随即绑定实测。取回执呈报并请求确认，人工明确确认后摘录真实 `acceptance.user_quote`、`signoff` 与 `signoff_run_id`，填写总结果 `result`，不得用测试输出代替确认。
-5. **完成并合入**：提交已实测的实现，回填该提交号到 `sync.commit`，在本卡分支预检并同步 `completed`，再取回执。合入在完成之后按授权进行。
+5. **完成并合入**：核对已实测的实现提交 `sync.commit`，在本卡分支预检并同步 `completed`，再取回执。验收通过即授权将该范围合入本地主干。
 
 以 `T01` 为例，命令均在项目根目录运行：
 
 ```bash
-scripts/adflow-verify --card T01 --to completed --record  # 预检；Exit 0 且核对后，同参数换成 --sync
-scripts/adflow-verify --card T01 --receipt                # 同步后取回执，按 AGENTS.md 二.3 转交
+scripts/adflow-verify --card T01 --to completed --sync    # 内置预检、同步状态并直接返回回执（也可先 --record 仅写 gate）
+scripts/adflow-verify --card T01 --receipt                # 可选：随时只读重取回执（多卡用逗号分隔），按 AGENTS.md 二.3 转交
 ```
 
 预检通过不证明能力已交付，`ADVISORY`（如 `TASK_SIGNOFF_MISSING`、`TASKS_NOT_ALL_DONE`）也不代替业务判断。失败时按 [共同校验规则](../../README.md#4-校验与收口) 补证或修复，不手改 gate、验收条件或依赖来绕过失败。

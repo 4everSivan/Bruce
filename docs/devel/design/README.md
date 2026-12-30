@@ -125,6 +125,24 @@
 列出实际使用的需求、源码位置、协议或设计材料及其适用范围。
 ```
 
+## 讨论与建卡输入
+
+先查现有规则再向用户提出取舍。按共同目的、独立验收和回退边界拆合，所有实施改动归卡。新增或修改的规则逐条写成 `- **R1.1** 只导出筛选结果`，避免一条多个要求。明确并发、半途失败、接口数据、范围、原型与验收样例。用户批准后提交设计，再建卡。
+
+T 卡、重大 C 和改变规则或有讨论的 C 卡复用设计正文中按主题唯一的一行记录。下例仅示格式，必须按真实问答填写，工具无法证明对话真实性。L3 另填字符串 architecture、interfaces、failure、acceptance。无编号的老设计可省略 rules。范围变化重新讨论并更新记录。
+
+```markdown
+<!-- @grill: {"topic":"Export","level":"L2","question":"导出哪些行？","decision":"当前筛选","approval":"按当前筛选导出","rules":["R1.1"]} -->
+```
+
+更多字段用 `--batch FILE`，单张也传数组。C 的 lane 选 micro（微型）、light（轻量）、standard（默认）、major（重大），T 选 single（单点）、standard（默认）、stage（阶段）。微型与轻量同样核对改动、实测和累计行数。单卡 `--light` 仍有效。L0 由标题或 why 说明原因；改变规则在 fields 填 rule_change=true，其他已讨论的 C 填 discussed=true。
+
+```json
+[{"track":"task","lane":"single","title":"导出筛选结果","design_topic":"Export","milestone":"M1","card_version":"1.0.0","fields":{"implements":["R1.1"],"checks":[{"rule":"R1.1","item":"筛选后剩 12 条","true_if":"导出 12 行"}]}}]
+```
+
+有编号的 T 设计按同一正文汇总分配，暂不实施的编号列入 fields.deferred。检查 rule 可为单个编号或数组，免查理由用 fields.unchecked 按编号登记。计划读取真实分支，需隔离时指定 branch。实施前核对实际分支、适用规范和完整验收条件。
+
 ---
 
 ## 附：项目既有约定（升级保留）

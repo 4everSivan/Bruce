@@ -21,7 +21,7 @@ _SCRIPT_DIR = str(Path(__file__).resolve().parent)
 if _SCRIPT_DIR not in sys.path:
     sys.path.insert(0, _SCRIPT_DIR)
 
-VERSION = "1.11.0"
+VERSION = "1.12.0"
 
 from adflow.catalog import CHECKS, check_catalog, report, summarize  # noqa: E402
 from adflow.core import (  # noqa: E402
@@ -303,13 +303,6 @@ def execute(ctx, args):
                     lines.append("| " + " | ".join(cell(v) for v in values) + " |")
                 text = "\n".join(lines + [data["scope"]])
             payload = ({key: data}, text + "\n" + issue_summary(ctx, ctx.focus), [])
-        if args.edit:
-            from adflow.ops import after_write, require_card_clean, update_card, write_notes
-            require_card_clean(ctx, args)
-            update_card(ctx, args)
-            notes = write_notes(ctx, args)
-            return after_write(ctx, args, dict({"updated": args.card}, **({"notes": notes} if notes else {})),
-                               "\n".join(["已更新 " + args.card] + notes))
         preflight_git = None
         if args.to == "closed" and ctx.proposed_id:
             from adflow.views import CLOSURE_RECHECK, closure_matches, workspace
@@ -319,6 +312,13 @@ def execute(ctx, args):
                 preflight_git = workspace(ctx, closure_card=actual)
                 if not closure_matches(actual, preflight_git):
                     ctx.advisory("CLOSURE_GAP", args.card, rel, CLOSURE_RECHECK)
+        if args.edit:
+            from adflow.ops import after_write, require_card_clean, update_card, write_notes
+            require_card_clean(ctx, args)
+            update_card(ctx, args)
+            notes = write_notes(ctx, args)
+            return after_write(ctx, args, dict({"updated": args.card}, **({"notes": notes} if notes else {})),
+                               "\n".join(["已更新 " + args.card] + notes))
         if args.record and not any(f["code"] in {"TRANSITION_CARD", "TRANSITION_STATE", "ID_DUPLICATE"}
                                    for f in ctx.findings):
             from adflow.ops import record_gates
@@ -328,11 +328,16 @@ def execute(ctx, args):
             record_gates(ctx, cards, args.card, preflight_git)
         if args.receipt:
             from adflow.ops import render_receipt
-            matches = [(rel, card) for rel, card, cid in cards if cid == args.card]
-            if len(matches) == 1:
-                rel, card = matches[0]
-                track = "change" if "/devel/change/" in rel else "task"
-                receipt = render_receipt(ctx, card, args.card, rel, track, summarize(ctx)[2])
+            ids = args.card.split(",")
+            receipts = []
+            for key in ids:
+                matches = [(rel, card) for rel, card, cid in cards if cid == key]
+                if len(matches) == 1:
+                    rel, card = matches[0]
+                    track = "change" if "/devel/change/" in rel else "task"
+                    receipts.append(render_receipt(ctx, card, key, rel, track, summarize(ctx)[2]))
+            if len(receipts) == len(ids) == len(set(ids)):
+                receipt = "\n\n".join(receipts)
                 payload = ({"receipt": receipt}, receipt, [])
         if args.next_id:
             from adflow.query import next_id

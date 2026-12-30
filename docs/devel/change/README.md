@@ -31,7 +31,7 @@ C 卡承载缺陷修复、功能回调、参数或契约调整及重构，记录
 | `why` / `changes` / `not_doing` | 原因、前后差异和影响，以及不做什么 | 以实际修复校正描述 |
 | `symptom` / `reproduce` / `root_cause` | 仅缺陷：现象与来源、复现、根因 | 补 `regression_test` |
 | `implements` / `related` | 规则编号、相关卡，没有则删去 | — |
-| `verification` | 预定义各项 `true_if` / `false_if`，结果先留 `null` | 真实 `evidence`、`run_id`、结果（接受的缺口写 `gap`）、人工原话、`signoff` 与 `signoff_run_id` |
+| `verification` | 预定义各项 `true_if`，可选 `false_if`，结果先留 `null` | 真实 `evidence`、`run_id`、结果（接受的缺口写 `gap`）、人工原话、`signoff` 与 `signoff_run_id` |
 | `sync` / `gate` | 保留模板默认值 | 真实提交、回写情况及工具记录的门禁结果 |
 
 `target.design_doc` 使用项目根目录相对路径，指向具体设计正文，不能指向 README；主题与正文的 `<!-- @topic: TopicName -->` 一致。命令使用必要路径不违反源码影响范围脱钩规则。
@@ -42,14 +42,14 @@ C 卡承载缺陷修复、功能回调、参数或契约调整及重构，记录
 | `in_progress` | 正在修复与取证 |
 | `rejected` | 人工明确驳回，保留审计并同卡返工 |
 | `verified` | 业务核验与人工确认完成，目标状态预检通过 |
-| `closed` | 实现已提交，必要设计回写及 CHANGELOG 记账完成，关闭预检通过；合入另需授权 |
+| `closed` | 实现已提交，必要设计回写及 CHANGELOG 记账完成，关闭预检通过；按确认范围合入 |
 | `cancelled` | 用户决定不再推进，保留卡号、理由与原话 |
 
 ### 轻量卡
 
-不改变设计规则、不是故障抢修、一项实测即可说明结果的小改动可用 `--light` 建卡，例如文案、注释或依赖的补丁版本，省去设计挂接与单独签收。拿不准时用标准 C 卡。
+微型和轻量 C 不改设计、非抢修，一项实测即可验证。轻量用 `--light` 建卡，例如文案、注释或依赖的补丁版本，省去设计挂接与单独签收。拿不准时用标准 C 卡。
 
-轻量卡只记 `why`、`changes`（改动前后）、一项 `verification.checks`、`run_id` 与 `sync.commit`。流程为建卡、领取、实现并提交、实测后用 `--checkpoint` 绑定、`--to closed --record`、`--to closed --sync`、回执，不经过 `verified`。用户要求先看结果时，绑定后停下来呈报回执，确认后再关闭。CHANGELOG 如需登记，在实测前写好。合入仍须授权。
+轻量卡只记 `why`、`changes`（改动前后）、一项 `verification.checks`、`run_id` 与 `sync.commit`。流程为建卡、领取、实现并提交、实测后用 `--checkpoint` 绑定、`--to closed --sync`（内置预检并返回回执），不经过 `verified`。用户要求先看结果时，绑定后停下来呈报回执，确认后再关闭。CHANGELOG 如需登记，在实测前写好。分支上自动关闭不额外授予合入权限，主干直写推送另须授权。
 
 关闭时工具按领取以来本卡的提交核对范围，越界报 `LIGHT_SCOPE`：改动了设计正文就取消本卡另建标准 C 卡；超过 100 行（不计 CHANGELOG 与锁文件，同分支未签收的轻量卡合并计算）须请用户看过回执后确认。凡有确认，都记录 `user_quote`、`signoff` 与 `signoff_run_id`。
 
@@ -57,20 +57,20 @@ C 卡承载缺陷修复、功能回调、参数或契约调整及重构，记录
 
 绑定实测、人工确认、已知缺口与收口条件的规则见[写入与交接](../../README.md#5-写入与交接)，此处只列顺序。
 
-1. **建卡登记**：按计划生成卡片，动手前写好目标和各项 `true_if` / `false_if`。
+1. **建卡登记**：按计划生成卡片，动手前写好目标和各项 `true_if`，可选 `false_if`。
 2. **重现与修复**：按 `reproduce` 重现问题。若已修复，保存证据并跳过重复编码，仍执行后续核验；否则修复并补针对性回归。旧卡的 `precheck` 照旧执行。
 3. **实测与确认**：逐项比对验收条件，记录命令、实际输出及 `local-YYYYMMDD-HHMMSS` 或纯数字 `run_id`，随即绑定实测。取回执呈报并请求确认，人工明确确认后摘录真实 `user_quote`、`signoff` 与 `signoff_run_id`，填写总结果 `result`，不得用测试输出代替确认。
 4. **同步 `verified`**：预检 Exit 0 且核对验收后同步，再取回执。
-5. **回写与提交**：仍在本卡分支上，设计规则变化时回写正文，更新根目录 CHANGELOG 的 `[Unreleased]` 条目及总账主题关联，如实更新 `sync.design_pinned`。提交后把包含实测实现的提交号填入 `sync.commit`。
+5. **回写与提交**：仍在本卡分支上，设计规则变化时回写正文，更新根目录 CHANGELOG 的 `[Unreleased]` 条目及总账主题关联，如实更新 `sync.design_pinned`。`sync.commit` 保留实测实现提交。
 6. **同步 `closed`**：用 `--resume` 核对 `closure_matches=true` 后预检并同步，再取回执。`sync.tag` 收口时留空，发版归档时填写（见 [归档库](../../archive/README.md)）。
-7. **合入**：提交已关闭的卡片与总账，取得合入授权后，在合并结果上运行完整校验再合入（见 [AGENTS.md](../../../AGENTS.md) 五.1）。
+7. **合入**：提交已关闭的卡片与总账，验收通过范围在合并结果上全量验证后合入（见 [AGENTS.md](../../../AGENTS.md) 五.1）。
 
 以 `C001` 为例，命令均在项目根目录运行：
 
 ```bash
-scripts/adflow-verify --card C001 --to verified --record  # 预检；Exit 0 且核对后，同参数换成 --sync
-scripts/adflow-verify --card C001 --to closed --record    # 回填 sync.commit 后预检；同样换成 --sync
-scripts/adflow-verify --card C001 --receipt               # 每次同步后取回执，按 AGENTS.md 二.3 转交
+scripts/adflow-verify --card C001 --to verified --sync    # 内置预检、同步并返回回执（可先 --record）
+scripts/adflow-verify --card C001 --to closed --sync      # 核对 sync.commit 与 closure_matches 后收口
+scripts/adflow-verify --card C001 --receipt               # 可选：只读重取回执
 ```
 
 结构通过仍需人工核对业务证据。失败处理沿用 [共同校验规则](../../README.md#4-校验与收口)，不手改 gate 消除失败。

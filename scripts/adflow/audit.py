@@ -15,6 +15,7 @@ from .core import (
     PLACEHOLDER_FIELDS, PLACEHOLDER_VALUES, SETTLED, SRC_PATH_RE, STANDARD_FILES,
     STATUSES, TAG_COMMENT_RE, TAG_RE, TERMINAL, TOOL_FILES, TOOL_VERSION_RE,
     TOPIC_KEYS, TOPIC_RE, TRACK_TERMINAL, TRANSITIONS,
+    dependencies, dependency_error, design_rules, digest, discussion, discussion_gap, rule_checks,
     batch_manifests, check_duplicate_keys, checks_accepted, checks_of, digest, disk_rel, hotfix_days, is_light,
     is_readme, known_gap,
     ledger_cards, ledger_rel, legacy_schema_target, mentions, norm_version, runid_ok, seal_issue, seal_of, version_key,
@@ -55,6 +56,12 @@ def check_card_shape(ctx, card, cid, rel, full=True):
     deps = card.get("depends_on")
     require(deps is None or (isinstance(deps, list) and all(isinstance(d, str) for d in deps)),
             "depends_on", "字符串数组或 null")
+    if card.get("workflow") == 2 and "areas" in card:
+        require(isinstance(card["areas"], list) and all(isinstance(a, str) for a in card["areas"]),
+                "areas", "模块名数组")
+    if card.get("workflow") == 2 or "requires" in card:
+        error = dependency_error(card.get("requires", []))
+        require(not error, "requires", error)
     for field in ("rejections", "changes", "tasks"):
         value = card.get(field)
         require(value is None or (isinstance(value, list) and
@@ -74,9 +81,10 @@ def check_structural(ctx, card, cid, rel, track):
     doc = t.get("design_doc")
     topic = t.get("design_topic")
 
-    if card.get("lane") is not None:
+    if card.get("lane") is not None and card.get("lane") not in (
+            ("standard", "major") if track == "change" else ("single", "standard", "stage")):
         issues = [text for bad, text in (
-            (not is_light(card), "lane 仅支持 light"), (track != "change", "仅变更卡可用轻量流程"),
+            (not is_light(card), "未知的卡片子类型"), (track != "change", "仅变更卡可用轻量流程"),
             (card.get("is_hotfix"), "Hotfix 须走标准 C 卡"),
             ((card.get("design") or {}).get("modified") is True, "改动设计规则须走标准 C 卡")) if bad]
         if issues:
@@ -97,14 +105,35 @@ def check_structural(ctx, card, cid, rel, track):
     if design_doc and is_readme(design_doc):
         ctx.hard("NO_README_AS_DESIGN_DOC", cid, rel, "design.doc 指向 README: %s" % design_doc)
 
-    # P5 二值契约对称
+    if card.get("workflow") == 2 and doc and ctx.exists(doc) and card["status"] not in SETTLED:
+        text = ctx.read_text(doc)
+        assigned = card.get("implements") or []
+        issues = rule_checks(card, design_rules(text))
+        if track == "task" or card.get("discussion") or (card.get("design") or {}).get("modified") is True:
+            record = discussion(text, topic)
+            error = discussion_gap(record, assigned if not issues else [])
+            if error or card.get("discussion") != digest(record):
+                issues.append(error or "讨论依据已变化，请重新核对批准范围")
+        for issue in issues:
+            ctx.hard("CONTRACT_INCOMPLETE", cid, rel, issue)
+
+    # P5 期望必填，失败条件可选
     for c in checks_of(card):
-        ti = str(c.get("true_if", "")).strip()
+        ti = c["true_if"].strip() if isinstance(c.get("true_if"), str) else ""
         fi = str(c.get("false_if", "")).strip()
-        if not ti or not fi:
-            ctx.hard("CONTRACT_INCOMPLETE", cid, rel, "checks[].true_if/false_if 不完整: %r" % c.get("item"))
+        if not ti:
+            ctx.hard("CONTRACT_INCOMPLETE", cid, rel, "checks[].true_if 缺失: %r" % c.get("item"))
         elif ti == fi:
             ctx.hard("CONTRACT_SYMMETRIC", cid, rel, "true_if 与 false_if 相同: %r" % c.get("item"))
+
+    if card.get("requires"):
+        from .views import dependency_plan
+        plan = dependency_plan(ctx, card)
+        for edge in plan["edges"]:
+            if edge["id"] not in ctx.all_ids or edge["id"] == cid or edge.get("invalid_step"):
+                ctx.hard("DEP_DANGLING", cid, rel, "缺少有效上游或步骤：" + edge["id"])
+        if cid == ctx.proposed_id and card["status"] in TERMINAL and plan["delivery"]:
+            ctx.hard("DEP_NOT_COMPLETED", cid, rel, "、".join(plan["delivery"]))
 
     # P12 悬空依赖（任务卡，任何状态都查存在性）
     for dep in card.get("depends_on", []) or []:
@@ -217,7 +246,7 @@ def check_commit_evidence(ctx, card, cid, rel, track):
 
     只检查本次拟转入 completed/closed 的卡；历史终态卡不追溯。无法解析的对象由祖先检查报告。
     """
-    from .views import acceptance_digest, closure_tree, implementation_file
+    from .views import acceptance_digest, closure_tree, commit_tree, implementation_file
     commit = str((card.get("sync") or {}).get("commit") or "").strip()
     if not commit or not ctx.git_ok():
         return
@@ -233,16 +262,10 @@ def check_commit_evidence(ctx, card, cid, rel, track):
         ctx.advisory("COMMIT_EVIDENCE_GAP", cid, rel,
                      "sync.commit %s 解析为同名分支或标签（指向 %s），不是提交号；请填写提交 SHA" % (commit, full[:12]))
         return
-    out = ctx.git_out("ls-tree", "-r", "-z", full)
-    if out is None:
+    tree = commit_tree(ctx, full)
+    if tree is None:
+        ctx.advisory("COMMIT_EVIDENCE_GAP", cid, rel, "无法读取交付提交树")
         return
-    tree = {}
-    for entry in out.split("\0"):
-        if entry:
-            meta, name = entry.split("\t", 1)
-            mode, _, obj = meta.split(" ")
-            if implementation_file(name):
-                tree[name] = "%s %s 0" % (mode, obj)
     note = card.get("handoff") if isinstance(card.get("handoff"), dict) else {}
     tested = note.get("tested") if isinstance(note.get("tested"), dict) else {}
     if track == "task" or is_light(card):
@@ -251,6 +274,9 @@ def check_commit_evidence(ctx, card, cid, rel, track):
             ctx.advisory("COMMIT_EVIDENCE_GAP", cid, rel,
                          "交付提交 %s 的实现与实测快照不一致（缺少已实测的改动，或含未经实测的改动）%s"
                          % (commit, differing_paths(ctx, full, implementation_file)))
+    elif note.get("integration") and tested.get("snapshot"):
+        if digest(tree) != tested["snapshot"]:
+            ctx.advisory("COMMIT_EVIDENCE_GAP", cid, rel, "交付提交与集成前的单卡实测不一致")
     elif note.get("accepted") and acceptance_digest(
             card, {"closure_snapshot": digest(closure_tree(ctx, tree, card))}) != note["accepted"]:
         ctx.advisory("COMMIT_EVIDENCE_GAP", cid, rel,
@@ -518,7 +544,9 @@ TOOL_ENTRYPOINTS = {
     "adflow.audit": ["audit", "check_release", "run_init"],
     "adflow.query": ["next_id", "scoped_topic_query", "topic_history"],
     "adflow.views": ["CLOSURE_RECHECK", "acceptance_digest", "closure_matches", "closure_tree",
-                     "implementation_file", "LIGHT_LINES", "light_delivery", "light_siblings", "signoff_matches", "work_view", "workspace"],
+                     "commit_tree", "dependency_plan", "needs_integration", "integration_matches",
+                     "implementation_file", "LIGHT_LINES", "light_delivery", "light_siblings",
+                     "signoff_matches", "uncarded_commits", "work_view", "workspace"],
     "adflow.ops": ["after_write", "put_file", "record_gates", "recover", "render_receipt",
                    "require_card_clean", "update_card", "write_notes", "writer"],
     "adflow.scaffold": ["prepare_scaffolds"],
@@ -904,6 +932,11 @@ def check_advisories(ctx, cards):
                              (topic, topic, key, cid))
         if (card.get("gate") or {}).get("last_failure"):
             ctx.advisory("GATE_RECHECK_FAILED", cid, rel, "上次完整复核失败，已保留成功依据")
+        if cid == ctx.proposed_id and card.get("status") in TERMINAL:
+            from .views import integration_matches, needs_integration, workspace
+            if (needs_integration(card) and ctx.load_json(rel).get("status") != "verified"
+                    and not integration_matches(ctx, card, workspace(ctx))):
+                ctx.hard("CONTRACT_INCOMPLETE", cid, rel, "缺少当前组合的真实联调与全量测试证据")
         if cid == ctx.proposed_id and card.get("status") in CLOSED:
             check_commit_evidence(ctx, card, cid, rel, track)
             if is_light(card):
@@ -965,8 +998,9 @@ def check_advisories(ctx, cards):
             return
         active.add(cid)
         path.append(cid)
-        for dep in task_cards[cid][1].get("depends_on", []) or []:
-            if dep in task_cards:
+        for edge in dependencies(task_cards[cid][1]):
+            dep = edge["id"]
+            if edge["kind"] in ("implementation", "completion") and dep in task_cards:
                 visit(dep)
         path.pop()
         active.remove(cid)
@@ -1049,6 +1083,12 @@ def check_release(ctx, cards, release):
     if not in_batch:
         ctx.advisory("RELEASE_BATCH_EMPTY", None, "-",
                      "未找到 version 为 %s 的卡片；核对版本拼写或确认本次发布确无卡片" % release)
+    prev_tag = (ctx.git_out("describe", "--tags", "--abbrev=0", "HEAD") or "").strip() if ctx.git_ok() else ""
+    if prev_tag and norm_version(prev_tag) != target:
+        from .views import uncarded_commits
+        ctx.release_uncarded = uncarded_commits(ctx, prev_tag)
+    else:
+        ctx.release_uncarded = []
 
 
 # ---- 初始化 DoD ----
@@ -1101,7 +1141,16 @@ def run_init(ctx):
 
 def audit(ctx, args=None):
     if ctx.exists(JOURNAL):
-        ctx.hard("WRITE_REFUSED", None, JOURNAL, "存在未完成的受管写入，核对清单后恢复")
+        raw_journal = ctx.read_text(JOURNAL)
+        try:
+            jdoc = json.loads(raw_journal or "")
+            jdig = digest(jdoc)
+            ctx.hard("WRITE_REFUSED", None, JOURNAL,
+                     "存在未完成的受管写入（digest: %s），核对清单后恢复" % jdig,
+                     hint="核对 %s 后运行 --recover %s 续写，或加 --rollback 撤回。" % (JOURNAL, jdig))
+        except (ValueError, TypeError):
+            ctx.hard("WRITE_REFUSED", None, JOURNAL,
+                     "存在损坏的未完成写入清单 %s，请按版本库人工核对" % JOURNAL)
     cards = collect_cards(ctx)
     # 逐张补票只针对 C 卡 Hotfix（与本卡告警豁免同一范围）；带 is_hotfix 的 T 卡不获焦点。
     if args and args.card and any(cid == args.card and card.get("is_hotfix")
@@ -1112,8 +1161,10 @@ def audit(ctx, args=None):
         ctx.card_focus = args.card
     if args and args.record:
         ctx.record_ids = {cid for _, _, cid in cards if args.card is None or cid == args.card}
-    if args and args.card and not any(cid == args.card for _, _, cid in cards):
-        ctx.hard("TRANSITION_CARD", args.card, "-", "目标卡不存在于活跃卡池")
+    if args and args.card:
+        ids = args.card.split(",") if getattr(args, "receipt", False) else [args.card]
+        if len(set(ids)) != len(ids) or any(not any(cid == key for _, _, cid in cards) for key in ids):
+            ctx.hard("TRANSITION_CARD", args.card, "-", "目标卡不存在于活跃卡池或重复")
     if args and args.to:
         propose_state(ctx, cards, args.card, args.to)
     for rel, card, cid in cards:
