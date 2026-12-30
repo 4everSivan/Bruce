@@ -1419,8 +1419,13 @@ pub(super) fn scan_codex_cached_with_budget<'a>(
     if !notes.is_empty() {
         result.notice = Some(notes.join("; "));
     }
-    // 说明里含本轮特有状态 (读取失败、待续、损坏重建) 时不保存结果, 下一轮重新判断。
-    if stats.io_errors == 0 && stats.cache_corruptions == 0 && deferred_files == 0 {
+    // 说明里含本轮特有状态 (读取失败、待续、损坏重建、损坏/截断行) 时不保存结果, 下一轮重新判断 (C340)。
+    if stats.io_errors == 0
+        && stats.cache_corruptions == 0
+        && deferred_files == 0
+        && stats.malformed_lines == 0
+        && stats.truncated_lines == 0
+    {
         store.save_snapshot(&snapshot, &mut result);
     }
     store.finish(cancellation, &mut result.stats)?;

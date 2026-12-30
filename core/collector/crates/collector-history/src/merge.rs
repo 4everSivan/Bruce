@@ -5,6 +5,7 @@ use crate::bucket::{encode_bucket, ordered_models, saturating_i64};
 use crate::error::HistoryError;
 use crate::schema::{BASELINE_DERIVATION_VERSION, HOURS_PER_DAY, TEMP_CLEANUP_SQL};
 use crate::store::HistoryStore;
+use crate::unit_ledger;
 use collector_domain::{
     parse_rfc3339_offset_seconds, CollectionWindow, TokenBucket, UsageContribution,
 };
@@ -27,6 +28,8 @@ pub struct MergeStats {
     pub timezone_rebased: bool,
     /// C322: 时区重基中能证明来源已丢失该日数据、因而保留原值的日期数。
     pub preserved_days: usize,
+    /// C340: 本轮因扫描不完整（存在 I/O 或解析损坏）而保留了已有可信历史。
+    pub incomplete_scan_kept: bool,
 }
 
 struct StoredAgentState {
@@ -58,6 +61,8 @@ impl HistoryStore {
             BASELINE_DERIVATION_VERSION,
             &[],
             None,
+            None,
+            true,
         )
     }
 
@@ -82,21 +87,13 @@ impl HistoryStore {
             derivation_version,
             window_days,
             None,
+            None,
+            true,
         )
     }
 
-    /// 按当前采集窗口合并一轮扫描贡献 (C199 + T51)。
-    ///
-    /// 默认同区单调合并。来源可见 (`found`) 时，若触发以下任一条件则进入窗口替换轮：
-    /// 1. C199：来源声明的 `derivation_version` 高于台账记录的版本；
-    /// 2. T51：`agent_state.needs_timezone_rebase == 1`、已记录 IANA `timezone` 与
-    ///    `window.timezone_name` 不同（且台账已有历史数据），或 v2→v3 迁入后
-    ///    `timezone IS NULL` 但既有 `agent_day` 偏移与 `now` 偏移不一致。
-    ///
-    /// 时区重基只替换来源仍读得到的日期: 旧日总量超过扫描在相邻三天的总和时保留原值 (C322)。
-    /// 窗口替换重写 `window.day_list`（182 天）内的日桶、日×模型、窗口内整月模型与今日
-    /// 临时表；时区重基同时清除因西移残留在 `date > today` / `month > today[..7]` 及其他
-    /// 日期上的陈旧临时表行，窗口外（>182 天）与 `found = false` 来源的历史保持不动。
+    /// 按当前采集窗口与扫描完整性标记合并一轮扫描贡献 (C199 + T51 + C340)。
+    #[allow(clippy::too_many_arguments)]
     pub fn merge_window(
         &mut self,
         agent_id: &str,
@@ -105,6 +102,7 @@ impl HistoryStore {
         window: &CollectionWindow,
         now: &str,
         derivation_version: u32,
+        scan_complete: bool,
     ) -> Result<MergeStats, HistoryError> {
         self.merge_internal(
             agent_id,
@@ -115,6 +113,8 @@ impl HistoryStore {
             derivation_version,
             &window.day_list,
             Some(&window.timezone_name),
+            Some(window),
+            scan_complete,
         )
     }
 
@@ -129,6 +129,8 @@ impl HistoryStore {
         derivation_version: u32,
         window_days: &[String],
         timezone_name: Option<&str>,
+        window_opt: Option<&CollectionWindow>,
+        scan_complete: bool,
     ) -> Result<MergeStats, HistoryError> {
         let transaction = self
             .connection
@@ -193,32 +195,180 @@ impl HistoryStore {
             false
         };
 
+        // C340: 存在原子贡献单元（或库内已建该 agent 的单元台账）时走按身份守恒投影路径：
+        // 彻底杜绝同日部分失源覆盖、同键跨月倒序/升级双计与跨时区重基失源/双计。
+        if found {
+            if let Some(window) = window_opt {
+                if !contribution.units.is_empty()
+                    || unit_ledger::agent_has_units(&transaction, agent_id)?
+                {
+                    let today_models = unit_ledger::merge_units_and_project(
+                        &transaction,
+                        agent_id,
+                        contribution,
+                        window,
+                        now,
+                        version_correcting,
+                        timezone_rebasing,
+                        scan_complete,
+                        &mut stats,
+                    )?;
+                    for table in [
+                        "agent_today_model",
+                        "agent_hour",
+                        "agent_hour_model",
+                        "agent_project",
+                    ] {
+                        if timezone_rebasing {
+                            transaction.execute(
+                                &format!("DELETE FROM {table} WHERE agent_id = ?1"),
+                                params![agent_id],
+                            )?;
+                        } else {
+                            transaction.execute(
+                                &format!("DELETE FROM {table} WHERE agent_id = ?1 AND date = ?2"),
+                                params![agent_id, today],
+                            )?;
+                        }
+                    }
+                    write_today_tables(&transaction, agent_id, contribution, today)?;
+                    // 用台账投影后的今日模型覆盖 agent_today_model，保证同日部分失源不丢失旧模型。
+                    if !today_models.is_empty() {
+                        transaction.execute(
+                            "DELETE FROM agent_today_model WHERE agent_id = ?1 AND date = ?2",
+                            params![agent_id, today],
+                        )?;
+                        let ordered = ordered_models(&today_models);
+                        for (ordinal, (model, bucket)) in ordered.into_iter().enumerate() {
+                            transaction.execute(
+                                "INSERT INTO agent_today_model
+                                     (agent_id, date, model, ordinal, total, bucket_json)
+                                 VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+                                params![
+                                    agent_id,
+                                    today,
+                                    model,
+                                    ordinal as i64,
+                                    saturating_i64(bucket.total),
+                                    encode_bucket(bucket)?,
+                                ],
+                            )?;
+                        }
+                    }
+                    let version = i64::from(derivation_version);
+                    transaction.execute(
+                        "INSERT INTO agent_state (
+                             agent_id, last_scan_at, last_found_at,
+                             derivation_version, timezone, needs_timezone_rebase
+                         )
+                         VALUES (?1, ?2, ?2, ?3, ?4, 0)
+                         ON CONFLICT (agent_id) DO UPDATE SET
+                             last_scan_at = excluded.last_scan_at,
+                             last_found_at = excluded.last_found_at,
+                             derivation_version = MAX(
+                                 agent_state.derivation_version,
+                                 excluded.derivation_version
+                             ),
+                             timezone = excluded.timezone,
+                             needs_timezone_rebase = 0",
+                        params![agent_id, now, version, window.timezone_name],
+                    )?;
+                    for sql in TEMP_CLEANUP_SQL {
+                        transaction.execute(sql, params![today])?;
+                    }
+                    transaction.commit()?;
+                    collector_sqlite::restrict_sidecar_files(&self.connection);
+                    return Ok(stats);
+                }
+            }
+        }
+
         let replacing_window = version_correcting || timezone_rebasing;
         stats.timezone_rebased = timezone_rebasing;
 
-        // C322: 仅时区重基可以判断「来源丢了数据」; 口径升版 (C199) 的目的就是向下修正多计,
+        // C322 / C340: 仅时区重基可以判断「来源丢了数据」; 口径升版 (C199) 的目的就是向下修正多计,
         // 与来源缺失无法区分, 维持整窗替换。
         let detect_loss = timezone_rebasing && !version_correcting;
         let mut preserved_months = BTreeSet::<String>::new();
+        let mut defer_rebase_completion = false;
         if replacing_window {
+            // C340: 按旧日记录的 UTC 偏移与新时区偏移差计算实际跨日位移区间 [min_shift, max_shift]，
+            // 覆盖 >24h（跨两个自然日，如 UTC-11 -> UTC+14）时差，同时识别与保留日相邻的移入冲突。
+            let (min_shift, max_shift) = if detect_loss {
+                timezone_shift_bounds(&transaction, agent_id, now)?
+            } else {
+                (-1, 1)
+            };
+            let mut stored_by_index: Vec<Option<i64>> = Vec::with_capacity(window_days.len());
+            let mut preserved_indices = BTreeSet::<usize>::new();
             for (index, date) in window_days.iter().enumerate() {
-                let date = date.as_str();
                 let stored: Option<i64> = transaction
                     .query_row(
                         "SELECT total FROM agent_day WHERE agent_id = ?1 AND date = ?2",
-                        params![agent_id, date],
+                        params![agent_id, date.as_str()],
                         |row| row.get(0),
                     )
                     .optional()?;
                 if detect_loss
-                    && date != today
+                    && date.as_str() != today
                     && stored.is_some_and(|total| {
-                        total > saturating_i64(scanned_around(contribution, window_days, index))
+                        !scan_complete
+                            || total
+                                > saturating_i64(scanned_around(
+                                    contribution,
+                                    window_days,
+                                    index,
+                                    min_shift,
+                                    max_shift,
+                                ))
                     })
                 {
-                    // 换时区只会把用量移到相邻日期: 旧日总量超过扫描在前后共三天的总和,
-                    // 说明来源已读不到其中一部分 (清理 / 归档), 替换会永久丢失历史。
+                    preserved_indices.insert(index);
+                }
+                stored_by_index.push(stored);
+            }
+            // C340: 与保留日沿实际时区位移方向相邻且扫描值高于存量的日期，可能包含来自保留日的
+            // 迁移事件（未证明互斥），严禁与保留日混加导致双计；保留旧值并保持 needs_timezone_rebase=1
+            // 待来源完整恢复后自动重基收敛。
+            let mut conflict_indices = BTreeSet::<usize>::new();
+            if detect_loss && !preserved_indices.is_empty() {
+                for &preserved in &preserved_indices {
+                    for shift in min_shift..=max_shift {
+                        if shift == 0 {
+                            continue;
+                        }
+                        let Ok(target) = usize::try_from(preserved as i64 + shift) else {
+                            continue;
+                        };
+                        if target >= window_days.len()
+                            || preserved_indices.contains(&target)
+                            || window_days[target].as_str() == today
+                        {
+                            continue;
+                        }
+                        let scanned = contribution
+                            .by_day
+                            .get(&window_days[target])
+                            .map_or(0, |b| b.total);
+                        let stored = stored_by_index[target].unwrap_or(0);
+                        if saturating_i64(scanned) > stored {
+                            conflict_indices.insert(target);
+                        }
+                    }
+                }
+            }
+            if !conflict_indices.is_empty() || (detect_loss && !scan_complete) {
+                defer_rebase_completion = true;
+            }
+            for (index, date) in window_days.iter().enumerate() {
+                let date = date.as_str();
+                let stored = stored_by_index[index];
+                if preserved_indices.contains(&index) {
                     stats.preserved_days += 1;
+                    preserved_months.extend(date.get(..7).map(str::to_owned));
+                    continue;
+                }
+                if conflict_indices.contains(&index) {
                     preserved_months.extend(date.get(..7).map(str::to_owned));
                     continue;
                 }
@@ -252,14 +402,17 @@ impl HistoryStore {
                         )?;
                     }
                 }
-                if stored != bucket.map(|bucket| saturating_i64(bucket.total)) {
+                let total_changed = stored != bucket.map(|bucket| saturating_i64(bucket.total));
+                if total_changed {
                     stats.corrected_days += 1;
                 }
-                transaction.execute(
-                    "DELETE FROM agent_day_model WHERE agent_id = ?1 AND date = ?2",
-                    params![agent_id, date],
-                )?;
+                // C340: 仅当扫描带该日模型明细、或该日被清空、或该日总量已变化时才更新 agent_day_model；
+                // 超 31 天且总量未变的仍可读旧日保留早年已落库的日模型明细（防止 priorAndLive 丢失）。
                 if let Some(models) = contribution.models_by_day.get(date) {
+                    transaction.execute(
+                        "DELETE FROM agent_day_model WHERE agent_id = ?1 AND date = ?2",
+                        params![agent_id, date],
+                    )?;
                     for (ordinal, (model, model_bucket)) in
                         ordered_models(models).iter().enumerate()
                     {
@@ -277,6 +430,11 @@ impl HistoryStore {
                             ],
                         )?;
                     }
+                } else if bucket.is_none() || total_changed {
+                    transaction.execute(
+                        "DELETE FROM agent_day_model WHERE agent_id = ?1 AND date = ?2",
+                        params![agent_id, date],
+                    )?;
                 }
             }
             if timezone_rebasing {
@@ -311,6 +469,12 @@ impl HistoryStore {
                 )
                 .optional()?;
             let new_total = saturating_i64(bucket.total);
+            // C340: 无法核实扫描完整性（存在 I/O 或损坏行）时，保留已有可信历史，不以残缺子集覆盖。
+            if !scan_complete && stored.is_some() {
+                stats.kept_days += 1;
+                stats.incomplete_scan_kept = true;
+                continue;
+            }
             if matches!(stored.as_ref(), Some((value, _)) if new_total < *value) {
                 // 来源回退 / 修剪 / 部分失败: 保留历史, 只计数。
                 stats.kept_days += 1;
@@ -409,9 +573,13 @@ impl HistoryStore {
         };
         for month in &covered_months {
             if preserved_months.contains(*month) {
-                // C322: 本月有保留的日期, 扫描的月桶不完整 —— 由落库后的日×模型行重新汇总。
-                rebuild_month_from_days(&transaction, agent_id, month)?;
-                stats.written_months += 1;
+                // C322 / C340: 仅当日模型完整覆盖整月日账时才由日行重建整月；
+                // 禁止以空表或残缺日模型覆盖可信整月（超 31 天旧月保持可信整月）。
+                if rebuild_month_from_days_if_complete(&transaction, agent_id, month)? {
+                    stats.written_months += 1;
+                } else {
+                    stats.kept_months += 1;
+                }
             } else if !contribution.models_by_month.contains_key(*month) {
                 transaction.execute(
                     "DELETE FROM agent_month_model WHERE agent_id = ?1 AND month = ?2",
@@ -460,9 +628,37 @@ impl HistoryStore {
                 }
                 continue;
             }
-            if !replace && saturating_i64(new_total) < stored {
-                stats.kept_months += 1;
-                continue;
+            if !replace {
+                if !scan_complete && stored > 0 {
+                    stats.kept_months += 1;
+                    stats.incomplete_scan_kept = true;
+                    continue;
+                }
+                let day_total_in_month: i64 = transaction.query_row(
+                    "SELECT COALESCE(SUM(total), 0) FROM agent_day
+                     WHERE agent_id = ?1 AND date >= ?2 || '-01' AND date <= ?2 || '-31'",
+                    params![agent_id, month],
+                    |row| row.get(0),
+                )?;
+                // C340: 当月已有保留历史日（含窗口首月窗口外历史）导致日账合计高于本轮扫描月账时，
+                // 先尝试由完整日模型重建整月，禁止用残缺月账覆盖或提前跳过重建。
+                if stored > 0
+                    && stats.written_days > 0
+                    && day_total_in_month > stored
+                    && saturating_i64(new_total) < day_total_in_month
+                    && month_has_preserved_day(&transaction, agent_id, month, contribution)?
+                {
+                    if rebuild_month_from_days_if_complete(&transaction, agent_id, month)? {
+                        stats.written_months += 1;
+                    } else {
+                        stats.kept_months += 1;
+                    }
+                    continue;
+                }
+                if !replacing_window && saturating_i64(new_total) < stored {
+                    stats.kept_months += 1;
+                    continue;
+                }
             }
             write_month_models(&transaction, agent_id, month, &ordered)?;
             stats.written_months += 1;
@@ -473,6 +669,7 @@ impl HistoryStore {
         // T51: IANA 时区与重基标记同样只在来源可见且带有效窗口时更新; 来源不可见时
         // 不重基、不改写 timezone / needs_timezone_rebase, 等来源重新出现后再重基。
         let version = i64::from(derivation_version);
+        let needs_rebase_flag = i64::from(defer_rebase_completion);
         if found {
             if let Some(requested_tz) = timezone_name.filter(|_| !window_days.is_empty()) {
                 transaction.execute(
@@ -480,7 +677,7 @@ impl HistoryStore {
                          agent_id, last_scan_at, last_found_at,
                          derivation_version, timezone, needs_timezone_rebase
                      )
-                     VALUES (?1, ?2, ?2, ?3, ?4, 0)
+                     VALUES (?1, ?2, ?2, ?3, ?4, ?5)
                      ON CONFLICT (agent_id) DO UPDATE SET
                          last_scan_at = excluded.last_scan_at,
                          last_found_at = excluded.last_found_at,
@@ -489,8 +686,8 @@ impl HistoryStore {
                              excluded.derivation_version
                          ),
                          timezone = excluded.timezone,
-                         needs_timezone_rebase = 0",
-                    params![agent_id, now, version, requested_tz],
+                         needs_timezone_rebase = excluded.needs_timezone_rebase",
+                    params![agent_id, now, version, requested_tz, needs_rebase_flag],
                 )?;
             } else {
                 transaction.execute(
@@ -534,36 +731,113 @@ impl HistoryStore {
     }
 }
 
-/// 扫描在窗口第 `index` 天及其前后各一天的总量之和 (C322)。
-fn scanned_around(contribution: &UsageContribution, window_days: &[String], index: usize) -> u64 {
-    window_days[index.saturating_sub(1)..window_days.len().min(index + 2)]
+/// 计算已有日账 UTC 偏移到本轮 `now` UTC 偏移的自然日位移区间 `[min_shift, max_shift]` (C340)。
+/// 覆盖 >24h（如 `UTC-11` 到 `UTC+14` 跨两个自然日）的极端时区切换。
+fn timezone_shift_bounds(
+    transaction: &rusqlite::Transaction<'_>,
+    agent_id: &str,
+    now: &str,
+) -> Result<(i64, i64), HistoryError> {
+    let Some(new_offset) = parse_rfc3339_offset_seconds(now) else {
+        return Ok((-2, 2));
+    };
+    let offsets = agent_day_utc_offsets(transaction, agent_id)?;
+    if offsets.is_empty() {
+        return Ok((-1, 1));
+    }
+    let mut min_shift = i64::MAX;
+    let mut max_shift = i64::MIN;
+    for old_offset in offsets {
+        let delta = i64::from(new_offset) - i64::from(old_offset);
+        min_shift = min_shift.min(delta.div_euclid(86_400));
+        max_shift = max_shift.max((delta + 86_399).div_euclid(86_400));
+    }
+    Ok((min_shift, max_shift))
+}
+
+/// 扫描在窗口第 `index` 天及按时区位移范围 `[min_shift, max_shift]` 覆盖的相邻日期总量之和 (C322 / C340)。
+fn scanned_around(
+    contribution: &UsageContribution,
+    window_days: &[String],
+    index: usize,
+    min_shift: i64,
+    max_shift: i64,
+) -> u64 {
+    let low = min_shift.min(-1);
+    let high = max_shift.max(1);
+    let start = usize::try_from((index as i64 + low).max(0)).unwrap_or(0);
+    let end = usize::try_from((index as i64 + high + 1).max(0))
+        .unwrap_or(0)
+        .min(window_days.len());
+    window_days[start..end]
         .iter()
         .filter_map(|date| contribution.by_day.get(date))
         .fold(0, |sum, bucket| sum.saturating_add(bucket.total))
 }
 
-/// 用已落库的日×模型行重写某个整月的月×模型行 (C322)。
-fn rebuild_month_from_days(
+/// 判断 `month` 内是否存在本轮未完整覆盖的已存历史日（缺失日或扫描值小于存量日）(C340)。
+fn month_has_preserved_day(
     transaction: &rusqlite::Transaction<'_>,
     agent_id: &str,
     month: &str,
-) -> Result<(), HistoryError> {
-    let mut models = BTreeMap::<String, TokenBucket>::new();
+    contribution: &UsageContribution,
+) -> Result<bool, HistoryError> {
     let mut statement = transaction.prepare(
-        "SELECT model, bucket_json FROM agent_day_model
+        "SELECT date, total FROM agent_day
          WHERE agent_id = ?1 AND date >= ?2 || '-01' AND date <= ?2 || '-31'",
     )?;
     let rows = statement.query_map(params![agent_id, month], |row| {
-        Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?))
+        Ok((row.get::<_, String>(0)?, row.get::<_, i64>(1)?))
     })?;
     for row in rows {
-        let (model, bucket_json) = row?;
-        models
-            .entry(model)
-            .or_default()
-            .merge(&serde_json::from_str(&bucket_json)?);
+        let (date, stored_total) = row?;
+        let scanned_total = contribution
+            .by_day
+            .get(&date)
+            .map_or(0, |bucket| saturating_i64(bucket.total));
+        if scanned_total < stored_total {
+            return Ok(true);
+        }
     }
-    write_month_models(transaction, agent_id, month, &ordered_models(&models))
+    Ok(false)
+}
+
+/// 仅当日×模型行完整覆盖当月日账总量时，才由已落库的日×模型行重写整月月×模型行 (C322 / C340)。
+/// 返回 `true` 表示已重写，`false` 表示日模型残缺/缺失而保留了既有可信月账。
+fn rebuild_month_from_days_if_complete(
+    transaction: &rusqlite::Transaction<'_>,
+    agent_id: &str,
+    month: &str,
+) -> Result<bool, HistoryError> {
+    let day_total: i64 = transaction.query_row(
+        "SELECT COALESCE(SUM(total), 0) FROM agent_day
+         WHERE agent_id = ?1 AND date >= ?2 || '-01' AND date <= ?2 || '-31'",
+        params![agent_id, month],
+        |row| row.get(0),
+    )?;
+    let mut models = BTreeMap::<String, TokenBucket>::new();
+    let mut day_model_total: u64 = 0;
+    {
+        let mut statement = transaction.prepare(
+            "SELECT model, bucket_json FROM agent_day_model
+             WHERE agent_id = ?1 AND date >= ?2 || '-01' AND date <= ?2 || '-31'",
+        )?;
+        let rows = statement.query_map(params![agent_id, month], |row| {
+            Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?))
+        })?;
+        for row in rows {
+            let (model, bucket_json) = row?;
+            let bucket: TokenBucket = serde_json::from_str(&bucket_json)?;
+            day_model_total = day_model_total.saturating_add(bucket.total);
+            models.entry(model).or_default().merge(&bucket);
+        }
+    }
+    if day_total > 0 && saturating_i64(day_model_total) < day_total {
+        // C340: 禁止以缺失或残缺的日模型行替换可信整月。
+        return Ok(false);
+    }
+    write_month_models(transaction, agent_id, month, &ordered_models(&models))?;
+    Ok(true)
 }
 
 /// 整体替换某月的月×模型行。

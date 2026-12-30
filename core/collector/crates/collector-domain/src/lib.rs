@@ -254,6 +254,17 @@ impl CollectionWindow {
         Some(value.with_timezone(&self.timezone).hour() as usize)
     }
 
+    /// 将任意 UTC 毫秒时间戳投影到当前窗口 IANA 时区的 `YYYY-MM-DD` 自然日 (C340)。
+    pub fn date_of_millis(&self, timestamp_millis: i64) -> Option<String> {
+        let value = Utc.timestamp_millis_opt(timestamp_millis).single()?;
+        Some(
+            value
+                .with_timezone(&self.timezone)
+                .format("%Y-%m-%d")
+                .to_string(),
+        )
+    }
+
     pub fn epoch_from_iso(&self, value: &str) -> Option<i64> {
         parse_timestamp(value, self.timezone).map(|timestamp| timestamp.timestamp())
     }
@@ -472,6 +483,20 @@ pub struct ProjectDelta {
     pub total: u64,
 }
 
+/// C340: 单个带稳定身份的原子贡献单元（按请求去重键或来源内稳定键标识），
+/// 供历史台账按身份精确守恒、同键跨月去重与跨时区无损重投影。
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct ContributionUnit {
+    pub key: String,
+    pub timestamp_millis: i64,
+    pub model: String,
+    pub bucket: TokenBucket,
+    /// 多行流式追加时同一去重键在旧版规则下曾落入的其他自然日（供 v3→v4 升级纠偏，不碰无源历史）。
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub shadow_dates: Vec<String>,
+}
+
 /// Derived, source-local aggregate persisted by the incremental cache. It
 /// contains no raw lines, message text, credentials, or provider responses.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -491,6 +516,9 @@ pub struct UsageContribution {
     /// 今日 小时 × 模型 token 桶 (C070): 支撑今日逐小时的构成 / 模型 / 费用走势。
     #[serde(default)]
     pub hour_models_today: BTreeMap<u8, BTreeMap<String, TokenBucket>>,
+    /// C340: 可选的原子贡献单元列表，供历史台账按身份精确守恒与跨时区重投影。
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub units: Vec<ContributionUnit>,
 }
 
 /// 逐日 × 模型明细保留的天数 (截至今日, 含今日; C070)。覆盖近 30 天与任意整月;
@@ -512,6 +540,7 @@ pub struct UsageContributionBuilder {
     models_by_day: BTreeMap<String, BTreeMap<String, TokenBucket>>,
     hour_models_today: BTreeMap<u8, BTreeMap<String, TokenBucket>>,
     requests: RequestRowCollector,
+    units: Vec<ContributionUnit>,
 }
 
 impl UsageContributionBuilder {
@@ -529,6 +558,7 @@ impl UsageContributionBuilder {
             models_by_day: BTreeMap::new(),
             hour_models_today: BTreeMap::new(),
             requests,
+            units: Vec::new(),
         }
     }
 
@@ -547,6 +577,34 @@ impl UsageContributionBuilder {
     pub fn take_requests(&mut self) -> RequestRows {
         let empty = RequestRowCollector::new(self.window.now.timestamp_millis());
         std::mem::replace(&mut self.requests, empty).finish()
+    }
+
+    /// C340: 记录一条带稳定身份的原子贡献样本，供历史台账按身份精确守恒与跨时区重投影。
+    pub fn record_unit(
+        &mut self,
+        key: String,
+        sample: UsageSample<'_>,
+        shadow_dates: Vec<String>,
+        pricing: &PricingTable,
+    ) -> bool {
+        if !self.record(sample, pricing) {
+            return false;
+        }
+        let model = sample
+            .model
+            .filter(|value| !value.is_empty())
+            .unwrap_or("unknown");
+        let rate_class = pricing.rate_class(model, sample.timestamp_millis, sample.input);
+        let mut bucket = TokenBucket::default();
+        bucket.add_sample_classified(&sample, rate_class);
+        self.units.push(ContributionUnit {
+            key,
+            timestamp_millis: sample.timestamp_millis,
+            model: model.to_owned(),
+            bucket,
+            shadow_dates,
+        });
+        true
     }
 
     pub fn record(&mut self, sample: UsageSample<'_>, pricing: &PricingTable) -> bool {
@@ -689,6 +747,7 @@ impl UsageContributionBuilder {
                 hour_entry.entry(model.clone()).or_default().merge(bucket);
             }
         }
+        self.units.extend(contribution.units.iter().cloned());
         true
     }
 
@@ -735,6 +794,7 @@ impl UsageContributionBuilder {
             hours: self.hours.to_vec(),
             models_by_day: self.models_by_day.clone(),
             hour_models_today: self.hour_models_today.clone(),
+            units: self.units.clone(),
         }
     }
 }

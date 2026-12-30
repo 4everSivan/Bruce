@@ -134,6 +134,8 @@ struct CompactUsage {
     cache_creation: u64,
     cache_creation_1h: u64,
     timestamp_millis: i64,
+    /// C340: FieldMaxLastSeen 同键合并时记录最大观测时间，用于派生旧版 v3 曾写入的影子自然日。
+    max_timestamp_millis: i64,
     model: Option<u32>,
     project: Option<u32>,
     provider: Option<u32>,
@@ -206,6 +208,7 @@ impl JsonlAggregator for DedupedAggregator {
                 cache_creation: observation.cache_creation,
                 cache_creation_1h: observation.cache_creation_1h,
                 timestamp_millis: observation.timestamp_millis,
+                max_timestamp_millis: observation.timestamp_millis,
                 model: observation
                     .model
                     .as_deref()
@@ -225,23 +228,38 @@ impl JsonlAggregator for DedupedAggregator {
             };
             match self.rule {
                 DedupeRule::FieldMaxLastSeen => {
-                    let entry = self.best.entry(key).or_default();
-                    entry.input = entry.input.max(usage.input);
-                    entry.output = entry.output.max(usage.output);
-                    entry.cache_read = entry.cache_read.max(usage.cache_read);
-                    entry.cache_creation = entry.cache_creation.max(usage.cache_creation);
-                    entry.cache_creation_1h = entry.cache_creation_1h.max(usage.cache_creation_1h);
-                    entry.timestamp_millis = usage.timestamp_millis;
-                    entry.model = usage.model;
-                    entry.project = usage.project;
-                    entry.timing = super::timing::merge_optional_timing(entry.timing, usage.timing);
-                    merge_provider_candidate(
-                        entry,
-                        usage.provider,
-                        usage.provider_timestamp_millis,
-                        usage.provider_total_tokens,
-                        &self.names,
-                    );
+                    use std::collections::btree_map::Entry;
+                    match self.best.entry(key) {
+                        Entry::Vacant(slot) => {
+                            slot.insert(usage);
+                        }
+                        Entry::Occupied(mut slot) => {
+                            let entry = slot.get_mut();
+                            entry.input = entry.input.max(usage.input);
+                            entry.output = entry.output.max(usage.output);
+                            entry.cache_read = entry.cache_read.max(usage.cache_read);
+                            entry.cache_creation = entry.cache_creation.max(usage.cache_creation);
+                            entry.cache_creation_1h =
+                                entry.cache_creation_1h.max(usage.cache_creation_1h);
+                            // C340: 同键流式追加保持最早观测时间，确保跨午夜/跨月追加与
+                            // 一次完整冷扫归属同一自然日与自然月，不会在两月重复计账。
+                            entry.timestamp_millis =
+                                entry.timestamp_millis.min(usage.timestamp_millis);
+                            entry.max_timestamp_millis =
+                                entry.max_timestamp_millis.max(usage.max_timestamp_millis);
+                            entry.model = usage.model;
+                            entry.project = usage.project;
+                            entry.timing =
+                                super::timing::merge_optional_timing(entry.timing, usage.timing);
+                            merge_provider_candidate(
+                                entry,
+                                usage.provider,
+                                usage.provider_timestamp_millis,
+                                usage.provider_total_tokens,
+                                &self.names,
+                            );
+                        }
+                    }
                 }
                 DedupeRule::LargestTotal => {
                     let replace = match self.best.get(&key) {
@@ -298,7 +316,7 @@ impl JsonlAggregator for DedupedAggregator {
         self,
         pricing: &collector_domain::PricingTable,
     ) -> Result<(UsageContribution, RequestRows, bool, Option<String>), SourceScanError> {
-        let mut builder = UsageContributionBuilder::new(self.window);
+        let mut builder = UsageContributionBuilder::new(self.window.clone());
         for (key, usage) in self.best {
             let model = self.names.name(usage.model);
             let project = self.names.name(usage.project);
@@ -313,7 +331,18 @@ impl JsonlAggregator for DedupedAggregator {
                 cache_creation_1h: usage.cache_creation_1h,
                 project,
             };
-            let _ = builder.record(sample, pricing);
+            let mut shadow_dates = Vec::new();
+            if usage.max_timestamp_millis != usage.timestamp_millis {
+                if let (Some(min_date), Some(max_date)) = (
+                    self.window.date_of_millis(usage.timestamp_millis),
+                    self.window.date_of_millis(usage.max_timestamp_millis),
+                ) {
+                    if max_date != min_date {
+                        shadow_dates.push(max_date);
+                    }
+                }
+            }
+            let _ = builder.record_unit(format!("k:{key:032x}"), sample, shadow_dates, pricing);
             if !builder.keeps_request(usage.timestamp_millis) {
                 continue;
             }
@@ -333,11 +362,17 @@ impl JsonlAggregator for DedupedAggregator {
                 timing: usage.timing,
             });
         }
-        for usage in self.direct {
-            let _ = builder.record(
+        for (idx, usage) in self.direct.into_iter().enumerate() {
+            let model = self.names.name(usage.model);
+            let _ = builder.record_unit(
+                format!(
+                    "d:{}:{}:{idx}",
+                    usage.timestamp_millis,
+                    model.unwrap_or("unknown")
+                ),
                 UsageSample {
                     timestamp_millis: usage.timestamp_millis,
-                    model: self.names.name(usage.model),
+                    model,
                     input: usage.input,
                     output: usage.output,
                     cache_read: usage.cache_read,
@@ -345,6 +380,7 @@ impl JsonlAggregator for DedupedAggregator {
                     cache_creation_1h: usage.cache_creation_1h,
                     project: self.names.name(usage.project),
                 },
+                Vec::new(),
                 pricing,
             );
         }
@@ -469,6 +505,7 @@ where
         observations,
         probe,
         adapter_state: None,
+        ..CachedFilePayload::default()
     })
 }
 
@@ -1033,6 +1070,7 @@ impl JsonlCacheAdapter for ClaudeJsonlAdapter {
             observations,
             probe,
             adapter_state,
+            ..CachedFilePayload::default()
         })
     }
 

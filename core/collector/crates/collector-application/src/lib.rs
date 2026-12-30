@@ -539,8 +539,15 @@ fn collect_local_usage(context: &RunContext<'_>) -> Result<LocalCollection, Diag
             ));
         }
         if let Some(store) = history.as_mut() {
-            // C199 / T51: 声明来源派生口径版本与当前请求窗口 (含 IANA 时区名),
-            // 口径升版、跨时区切换或 v2→v3 多偏移自愈时按扫描窗口重基台账。
+            // C199 / T51 / C340: 声明来源派生口径版本、当前请求窗口 (含 IANA 时区名) 与
+            // 扫描完整性标记，无法核实完整覆盖时保留最后可信历史并显式标出缺口。
+            let scan_complete = source.stats.io_errors == 0
+                && source.stats.malformed_lines == 0
+                && source.diagnostic.is_none()
+                && !source
+                    .notice
+                    .as_deref()
+                    .is_some_and(|note| note.contains("单行上限"));
             let merged = store.merge_window(
                 &id,
                 &source.contribution,
@@ -548,12 +555,22 @@ fn collect_local_usage(context: &RunContext<'_>) -> Result<LocalCollection, Diag
                 &context.window,
                 &context.captured_at,
                 collector_local::source_derivation_version(&id),
+                scan_complete,
             );
             match merged {
                 Ok(stats) => {
                     if stats.timezone_rebased {
                         timezone_rebased_agents += 1;
                         preserved_history_days += stats.preserved_days;
+                    }
+                    if stats.incomplete_scan_kept {
+                        collection.diagnostics.push(Diagnostic::new(
+                            LOCAL_SOURCE_NOTICE,
+                            "local",
+                            &id,
+                            "本轮扫描存在读取或解析异常，已保留最后可信历史台账，恢复后自动同步",
+                            false,
+                        ));
                     }
                 }
                 Err(error) => {

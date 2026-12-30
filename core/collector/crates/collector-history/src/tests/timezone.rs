@@ -246,6 +246,7 @@ fn v2_multi_offset_migration_self_heals_once_on_first_found_run() {
             &taipei,
             &taipei.generated_at(),
             BASELINE_DERIVATION_VERSION,
+            true,
         )
         .unwrap();
     assert!(stats.timezone_rebased, "多偏移老库首轮必须触发自愈重基");
@@ -272,6 +273,7 @@ fn v2_multi_offset_migration_self_heals_once_on_first_found_run() {
             &taipei,
             &taipei.generated_at(),
             BASELINE_DERIVATION_VERSION,
+            true,
         )
         .unwrap();
     assert!(!second.timezone_rebased);
@@ -334,6 +336,7 @@ fn v2_single_offset_backfills_on_match_and_rebases_on_mismatch() {
             &taipei,
             &taipei.generated_at(),
             BASELINE_DERIVATION_VERSION,
+            true,
         )
         .unwrap();
     assert!(!same_stats.timezone_rebased, "同偏移单区老库不得触发重基");
@@ -361,6 +364,7 @@ fn v2_single_offset_backfills_on_match_and_rebases_on_mismatch() {
             &ny,
             &ny.generated_at(),
             BASELINE_DERIVATION_VERSION,
+            true,
         )
         .unwrap();
     assert!(diff_stats.timezone_rebased, "异偏移老库必须触发重基");
@@ -401,6 +405,7 @@ fn westward_and_eastward_round_trip_rebases_without_stuck_high_water_or_inflatio
             &taipei_morning,
             &taipei_morning.generated_at(),
             BASELINE_DERIVATION_VERSION,
+            true,
         )
         .unwrap();
     assert!(!first.timezone_rebased);
@@ -421,6 +426,7 @@ fn westward_and_eastward_round_trip_rebases_without_stuck_high_water_or_inflatio
             &ny_evening,
             &ny_evening.generated_at(),
             BASELINE_DERIVATION_VERSION,
+            true,
         )
         .unwrap();
     assert!(rebased_west.timezone_rebased);
@@ -457,6 +463,7 @@ fn westward_and_eastward_round_trip_rebases_without_stuck_high_water_or_inflatio
             &ny_next_day,
             &ny_next_day.generated_at(),
             BASELINE_DERIVATION_VERSION,
+            true,
         )
         .unwrap();
     assert!(!same_ny.timezone_rebased);
@@ -485,6 +492,7 @@ fn westward_and_eastward_round_trip_rebases_without_stuck_high_water_or_inflatio
             &taipei_afternoon,
             &taipei_afternoon.generated_at(),
             BASELINE_DERIVATION_VERSION,
+            true,
         )
         .unwrap();
     assert!(rebased_east.timezone_rebased);
@@ -512,6 +520,7 @@ fn westward_and_eastward_round_trip_rebases_without_stuck_high_water_or_inflatio
             &taipei_afternoon,
             &taipei_afternoon.generated_at(),
             BASELINE_DERIVATION_VERSION,
+            true,
         )
         .unwrap();
     assert!(!mono.timezone_rebased);
@@ -534,6 +543,7 @@ fn same_iana_timezone_dst_transition_does_not_trigger_rebase() {
             &winter,
             &winter.generated_at(),
             BASELINE_DERIVATION_VERSION,
+            true,
         )
         .unwrap();
     assert!(!first.timezone_rebased);
@@ -550,6 +560,7 @@ fn same_iana_timezone_dst_transition_does_not_trigger_rebase() {
             &summer,
             &summer.generated_at(),
             BASELINE_DERIVATION_VERSION,
+            true,
         )
         .unwrap();
     assert!(!second.timezone_rebased, "同 IANA 时区夏令时不得误触发重基");
@@ -568,6 +579,7 @@ fn same_iana_timezone_dst_transition_does_not_trigger_rebase() {
             &fall_back,
             &fall_back.generated_at(),
             BASELINE_DERIVATION_VERSION,
+            true,
         )
         .unwrap();
     assert!(!third.timezone_rebased, "回拨冬令时同样不得触发重基");
@@ -596,6 +608,7 @@ fn unfound_source_in_other_timezone_keeps_calendar_history_and_isolates_today_ta
             &taipei,
             &taipei.generated_at(),
             BASELINE_DERIVATION_VERSION,
+            true,
         )
         .unwrap();
 
@@ -609,6 +622,7 @@ fn unfound_source_in_other_timezone_keeps_calendar_history_and_isolates_today_ta
             &ny,
             &ny.generated_at(),
             BASELINE_DERIVATION_VERSION,
+            true,
         )
         .unwrap();
     assert!(!stats.timezone_rebased);
@@ -700,6 +714,7 @@ fn pending_migration_rebase_isolates_today_tables_while_source_is_unfound() {
             &taipei,
             &taipei.generated_at(),
             BASELINE_DERIVATION_VERSION,
+            true,
         )
         .unwrap();
     assert!(!stats.timezone_rebased);
@@ -733,6 +748,7 @@ fn westward_month_boundary_rebase_purges_future_month_rows() {
             &taipei_dec1,
             &taipei_dec1.generated_at(),
             BASELINE_DERIVATION_VERSION,
+            true,
         )
         .unwrap();
     assert_eq!(agent_month_total(&store, AGENT, "2026-12"), 500);
@@ -748,6 +764,7 @@ fn westward_month_boundary_rebase_purges_future_month_rows() {
             &ny_nov30,
             &ny_nov30.generated_at(),
             BASELINE_DERIVATION_VERSION,
+            true,
         )
         .unwrap();
     assert!(stats.timezone_rebased);
@@ -841,6 +858,7 @@ fn rebase_keeps_days_the_source_can_no_longer_read() {
                 window,
                 &window.generated_at(),
                 BASELINE_DERIVATION_VERSION,
+                true,
             )
             .unwrap()
     };
@@ -916,6 +934,7 @@ fn rebase_distinguishes_partial_loss_from_shifted_usage() {
                 window,
                 &window.generated_at(),
                 BASELINE_DERIVATION_VERSION,
+                true,
             )
             .unwrap();
     }
@@ -927,4 +946,276 @@ fn rebase_distinguishes_partial_loss_from_shifted_usage() {
         ])
     );
     assert_eq!(agent_month_total(&store, AGENT, "2026-12"), 560);
+}
+
+/// C340: 跨时区重基全矩阵 —— 30/31 天边界、超 31 天无日模型旧月不归零、priorAndLive 保留可读旧日、
+/// 25h 跨两日（Pago_Pago -> Kiritimati）零双计、跨日部分失源东/西移零双计与恢复收敛、今日例外。
+#[test]
+fn c340_timezone_rebase_matrix_over_31d_prior_detail_25h_cross_day_and_today_exception() {
+    use collector_domain::{UsageContributionBuilder, UsageSample};
+
+    let build = |window: &CollectionWindow, samples: &[(&str, &str, u64)]| {
+        let mut builder = UsageContributionBuilder::new(window.clone());
+        for (ts, model, input) in samples {
+            let millis = window_in_tz("UTC", ts, 1).now.timestamp_millis();
+            builder.record(UsageSample {
+                timestamp_millis: millis,
+                model: Some(model),
+                input: *input,
+                output: 0,
+                cache_read: 0,
+                cache_creation: 0,
+                cache_creation_1h: 0,
+                project: None,
+            });
+        }
+        builder.contribution()
+    };
+
+    // 1. 超 31 天旧月（octMissing）与 31 天边界（d31）：生产 builder 不填 >31 天 models_by_day，
+    // 切时区且缺 1 天时旧月绝不归零，二次刷新仍保持 150k / 100k。
+    {
+        let mut store = HistoryStore::open_in_memory().unwrap();
+        let utc = window_in_tz("UTC", "2026-12-30T12:00:00Z", 182);
+        let taipei = window_in_tz("Asia/Taipei", "2026-12-30T20:00:00+08:00", 182);
+        let full = build(
+            &utc,
+            &[
+                ("2026-10-04T03:00:00Z", "qwen3.7-plus", 100_000),
+                ("2026-10-17T03:00:00Z", "qwen3.7-plus", 50_000),
+                ("2026-11-29T03:00:00Z", "qwen3.7-plus", 100_000), // d31
+                ("2026-12-15T03:00:00Z", "qwen3.7-plus", 50_000),
+            ],
+        );
+        store
+            .merge_window(AGENT, &full, true, &utc, &utc.generated_at(), 1, true)
+            .unwrap();
+        let partial = build(
+            &taipei,
+            &[
+                ("2026-10-17T03:00:00Z", "qwen3.7-plus", 50_000),
+                ("2026-12-15T03:00:00Z", "qwen3.7-plus", 50_000),
+            ],
+        );
+        store
+            .merge_window(
+                AGENT,
+                &partial,
+                true,
+                &taipei,
+                &taipei.generated_at(),
+                1,
+                true,
+            )
+            .unwrap();
+        assert_eq!(agent_month_total(&store, AGENT, "2026-10"), 150_000);
+        assert_eq!(agent_month_total(&store, AGENT, "2026-11"), 100_000);
+        // 二次同区刷新仍保持 150k / 100k
+        store
+            .merge_window(
+                AGENT,
+                &partial,
+                true,
+                &taipei,
+                &taipei.generated_at(),
+                1,
+                true,
+            )
+            .unwrap();
+        assert_eq!(agent_month_total(&store, AGENT, "2026-10"), 150_000);
+        assert_eq!(agent_month_total(&store, AGENT, "2026-11"), 100_000);
+    }
+
+    // 2. priorAndLive：早年（10 月在 31 天内时）已落库完整日模型明细，12-30 切时区仅 10-04 失源，
+    // 仍可读的 10-17 日模型明细不被清空，10 月月账保持 150k。
+    {
+        let mut store = HistoryStore::open_in_memory().unwrap();
+        let oct_utc = window_in_tz("UTC", "2026-10-20T12:00:00Z", 182);
+        let oct_full = build(
+            &oct_utc,
+            &[
+                ("2026-10-04T03:00:00Z", "qwen3.7-plus", 100_000),
+                ("2026-10-17T03:00:00Z", "qwen3.7-plus", 50_000),
+            ],
+        );
+        store
+            .merge_window(
+                AGENT,
+                &oct_full,
+                true,
+                &oct_utc,
+                &oct_utc.generated_at(),
+                1,
+                true,
+            )
+            .unwrap();
+        let dec_taipei = window_in_tz("Asia/Taipei", "2026-12-30T20:00:00+08:00", 182);
+        let dec_partial = build(
+            &dec_taipei,
+            &[("2026-10-17T03:00:00Z", "qwen3.7-plus", 50_000)],
+        );
+        store
+            .merge_window(
+                AGENT,
+                &dec_partial,
+                true,
+                &dec_taipei,
+                &dec_taipei.generated_at(),
+                1,
+                true,
+            )
+            .unwrap();
+        assert_eq!(agent_month_total(&store, AGENT, "2026-10"), 150_000);
+    }
+
+    // 3. 完整来源跨 25 小时时差（Pacific/Pago_Pago UTC-11 -> Pacific/Kiritimati UTC+14）：
+    // 单笔 100k 从 Dec 11 跨两天移至 Dec 13，零双计且与新库冷扫完全一致。
+    {
+        let mut store = HistoryStore::open_in_memory().unwrap();
+        let pago = window_in_tz("Pacific/Pago_Pago", "2026-12-30T01:00:00-11:00", 182);
+        let kiritimati = window_in_tz("Pacific/Kiritimati", "2026-12-31T02:00:00+14:00", 182);
+        let event = [("2026-12-12T10:30:00Z", "qwen3.7-plus", 100_000)];
+        let c_pago = build(&pago, &event);
+        let c_kiri = build(&kiritimati, &event);
+        store
+            .merge_window(AGENT, &c_pago, true, &pago, &pago.generated_at(), 1, true)
+            .unwrap();
+        assert_eq!(agent_days(&store, AGENT)["2026-12-11"], 100_000);
+
+        store
+            .merge_window(
+                AGENT,
+                &c_kiri,
+                true,
+                &kiritimati,
+                &kiritimati.generated_at(),
+                1,
+                true,
+            )
+            .unwrap();
+
+        let mut cold = HistoryStore::open_in_memory().unwrap();
+        cold.merge_window(
+            AGENT,
+            &c_kiri,
+            true,
+            &kiritimati,
+            &kiritimati.generated_at(),
+            1,
+            true,
+        )
+        .unwrap();
+        assert_eq!(agent_days(&store, AGENT), agent_days(&cold, AGENT));
+        assert_eq!(agent_month_total(&store, AGENT, "2026-12"), 100_000);
+    }
+
+    // 4. 跨日部分失源（UTC Dec 12 13:00 100k + 20:00 50k，首笔失源并切 Asia/Taipei 致次笔迁至 Dec 13）：
+    // 失源期间绝不双计为 200k（保持 150k），恢复首笔后自动重基收敛并与新库冷扫严格一致。
+    {
+        let mut store = HistoryStore::open_in_memory().unwrap();
+        let utc = window_in_tz("UTC", "2026-12-30T12:00:00Z", 182);
+        let taipei = window_in_tz("Asia/Taipei", "2026-12-30T20:00:00+08:00", 182);
+        let full_events = [
+            ("2026-12-12T13:00:00Z", "qwen3.7-plus", 100_000),
+            ("2026-12-12T20:00:00Z", "qwen3.7-plus", 50_000),
+        ];
+        let c_utc = build(&utc, &full_events);
+        store
+            .merge_window(AGENT, &c_utc, true, &utc, &utc.generated_at(), 1, true)
+            .unwrap();
+        assert_eq!(agent_month_total(&store, AGENT, "2026-12"), 150_000);
+
+        let partial_taipei = build(&taipei, &[full_events[1]]);
+        store
+            .merge_window(
+                AGENT,
+                &partial_taipei,
+                true,
+                &taipei,
+                &taipei.generated_at(),
+                1,
+                true,
+            )
+            .unwrap();
+        let days_during_loss = agent_days(&store, AGENT);
+        let sum_during_loss: i64 = days_during_loss.values().sum();
+        assert_eq!(sum_during_loss, 150_000, "跨日部分失源不得双计为 200k");
+        assert_eq!(agent_month_total(&store, AGENT, "2026-12"), 150_000);
+
+        // 恢复首笔并继续正常刷新 -> 自动重基收敛，与新库冷扫严格一致
+        let recovered_taipei = build(&taipei, &full_events);
+        store
+            .merge_window(
+                AGENT,
+                &recovered_taipei,
+                true,
+                &taipei,
+                &taipei.generated_at(),
+                1,
+                true,
+            )
+            .unwrap();
+        let mut cold = HistoryStore::open_in_memory().unwrap();
+        cold.merge_window(
+            AGENT,
+            &recovered_taipei,
+            true,
+            &taipei,
+            &taipei.generated_at(),
+            1,
+            true,
+        )
+        .unwrap();
+        assert_eq!(agent_days(&store, AGENT), agent_days(&cold, AGENT));
+        assert_eq!(
+            agent_month_total(&store, AGENT, "2026-12"),
+            agent_month_total(&cold, AGENT, "2026-12")
+        );
+    }
+
+    // 5. 今日例外（todayDenied）：今日失源在时区重基时按设计 01:346 照常替换，恢复后收敛。
+    {
+        let mut store = HistoryStore::open_in_memory().unwrap();
+        let utc = window_in_tz("UTC", "2026-12-30T12:00:00Z", 182);
+        let taipei = window_in_tz("Asia/Taipei", "2026-12-30T20:00:00+08:00", 182);
+        let full_events = [
+            ("2026-12-17T03:00:00Z", "qwen3.7-plus", 50_000),
+            ("2026-12-30T03:00:00Z", "qwen3.7-plus", 100_000),
+        ];
+        store
+            .merge_window(
+                AGENT,
+                &build(&utc, &full_events),
+                true,
+                &utc,
+                &utc.generated_at(),
+                1,
+                true,
+            )
+            .unwrap();
+        store
+            .merge_window(
+                AGENT,
+                &build(&taipei, &[full_events[0]]),
+                true,
+                &taipei,
+                &taipei.generated_at(),
+                1,
+                true,
+            )
+            .unwrap();
+        assert_eq!(agent_month_total(&store, AGENT, "2026-12"), 50_000);
+        store
+            .merge_window(
+                AGENT,
+                &build(&taipei, &full_events),
+                true,
+                &taipei,
+                &taipei.generated_at(),
+                1,
+                true,
+            )
+            .unwrap();
+        assert_eq!(agent_month_total(&store, AGENT, "2026-12"), 150_000);
+    }
 }

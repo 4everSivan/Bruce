@@ -33,6 +33,7 @@ fn local_agent_merge_failure_is_visible_not_silent() {
         hours: Vec::new(),
         models_by_day: std::collections::BTreeMap::new(),
         hour_models_today: std::collections::BTreeMap::new(),
+        units: Vec::new(),
     };
     invalid.by_day.insert(
         "1999-01-01".to_owned(),

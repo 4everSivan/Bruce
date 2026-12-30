@@ -57,6 +57,7 @@ impl HistoryStore {
             hours: vec![0u64; HOURS_PER_DAY],
             models_by_day: BTreeMap::new(),
             hour_models_today: BTreeMap::new(),
+            units: Vec::new(),
         };
         let mut has_data = false;
         let mut months_seen = BTreeSet::new();
