@@ -211,10 +211,17 @@ fn execute_one(
             credential_challenges: Vec::new(),
         };
     };
+    let provider_timeout = if plan.service.app == "google-one" {
+        context
+            .external_timeout
+            .max(std::time::Duration::from_secs(30))
+    } else {
+        context.external_timeout
+    };
     let request = ProviderRequest {
         account_id: plan.account_id.clone(),
         captured_at: context.captured_at.clone(),
-        timeout: context.external_timeout,
+        timeout: provider_timeout,
         max_response_body_bytes: context.limits.response_body_bytes,
         credential,
     };

@@ -193,6 +193,40 @@ pub(crate) trait AgyCliRunner: Send + Sync {
     ) -> Result<String, ProviderError>;
 }
 
+const PROXY_ENV_KEYS: [&str; 8] = [
+    "HTTP_PROXY",
+    "HTTPS_PROXY",
+    "ALL_PROXY",
+    "NO_PROXY",
+    "http_proxy",
+    "https_proxy",
+    "all_proxy",
+    "no_proxy",
+];
+
+pub(crate) fn resolved_proxy_env(
+    port: Option<u16>,
+    env_lookup: impl Fn(&str) -> Option<String>,
+) -> Vec<(String, String)> {
+    if let Some(port) = port {
+        let proxy = format!("http://127.0.0.1:{port}");
+        return vec![
+            ("HTTP_PROXY".to_owned(), proxy.clone()),
+            ("HTTPS_PROXY".to_owned(), proxy.clone()),
+            ("http_proxy".to_owned(), proxy.clone()),
+            ("https_proxy".to_owned(), proxy),
+        ];
+    }
+    PROXY_ENV_KEYS
+        .into_iter()
+        .filter_map(|key| {
+            let value = env_lookup(key)?;
+            let trimmed = value.trim();
+            (!trimmed.is_empty()).then(|| (key.to_owned(), trimmed.to_owned()))
+        })
+        .collect()
+}
+
 struct SystemAgyCliRunner;
 
 impl AgyCliRunner for SystemAgyCliRunner {
@@ -216,9 +250,8 @@ impl AgyCliRunner for SystemAgyCliRunner {
             .stdin(Stdio::null())
             .stdout(Stdio::piped())
             .stderr(Stdio::piped());
-        if let Some(port) = port {
-            let proxy = format!("http://127.0.0.1:{port}");
-            cmd.env("HTTP_PROXY", &proxy).env("HTTPS_PROXY", &proxy);
+        for (key, value) in resolved_proxy_env(port, |key| std::env::var(key).ok()) {
+            cmd.env(key, value);
         }
         cancel.check().map_err(ProviderError::from_runtime)?;
         if Instant::now() >= deadline {

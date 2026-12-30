@@ -80,6 +80,32 @@ private struct MockAgy: GoogleOneCommandRunning {
     let old = GoogleOneIdentity.parseStoredJSON(#"{"email":"user@example.org","access_token":"obsolete"}"#)
     try coreExpect(old == active, "身份解析忽略快照字段")
     try coreExpect(old?.accountID == ProviderAccountIDGenerator.googleOneAccountID(email: "USER@example.org"), "账号去重")
+
+    // C338: 真实磁盘二进制按 (path, size, mtime) 缓存 --help 能力探测，避免每次 status() 重复冷启动
+    let tempBin = FileManager.default.temporaryDirectory.appendingPathComponent("agy-cache-test-\(UUID().uuidString)")
+    defer { try? FileManager.default.removeItem(at: tempBin) }
+    try Data("v1".utf8).write(to: tempBin)
+    final class CountingRunner: GoogleOneCommandRunning, @unchecked Sendable {
+        let lock = NSLock()
+        var invocations: [[String]] = []
+        func run(executable: String, arguments: [String], timeout: TimeInterval) -> GoogleOneCommandOutput? {
+            lock.lock()
+            invocations.append(arguments)
+            lock.unlock()
+            if arguments == ["login", "--help"] { return .init(exitCode: 0, stdout: Data("--status".utf8)) }
+            if arguments == ["usage", "--help"] { return .init(exitCode: 0, stdout: Data("--json".utf8)) }
+            return .init(exitCode: 0, stdout: Data("Signed in as User@Example.org (Google OAuth).".utf8))
+        }
+    }
+    let counter = CountingRunner()
+    let cli = GoogleOneCLI(executable: tempBin.path, runner: counter)
+    try coreExpect(cli.status().identity?.email == "user@example.org", "首次探测须成功")
+    try coreExpect(counter.invocations.count == 3, "首次应执行两次 --help 和一次 --status")
+    try coreExpect(cli.status().identity?.email == "user@example.org", "缓存命中时须成功")
+    try coreExpect(counter.invocations.count == 4, "第二次应命中能力缓存，仅执行一次 --status")
+    try Data("v2-upgraded".utf8).write(to: tempBin)
+    try coreExpect(cli.status().identity?.email == "user@example.org", "二进制变更后须重新探测并成功")
+    try coreExpect(counter.invocations.count == 7, "二进制大小变化后缓存应失效并重跑两次 --help")
 }
 
 @MainActor func googleOneUnsupportedOrSignedOut() throws {

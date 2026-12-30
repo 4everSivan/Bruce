@@ -135,3 +135,31 @@ fn cli_errors_stop_immediately_without_leaking_output() {
         assert_eq!(super::failure_kind_for_code(&error.diagnostic.code), kind);
     }
 }
+
+#[test]
+fn proxy_env_respects_egress_port_and_passthrough_fallback() {
+    let with_port = resolved_proxy_env(Some(7897), |_| Some("socks5://127.0.0.1:9999".into()));
+    assert_eq!(
+        with_port,
+        vec![
+            ("HTTP_PROXY".into(), "http://127.0.0.1:7897".into()),
+            ("HTTPS_PROXY".into(), "http://127.0.0.1:7897".into()),
+            ("http_proxy".into(), "http://127.0.0.1:7897".into()),
+            ("https_proxy".into(), "http://127.0.0.1:7897".into()),
+        ]
+    );
+
+    let passthrough = resolved_proxy_env(None, |key| match key {
+        "HTTPS_PROXY" => Some(" http://127.0.0.1:7890 ".into()),
+        "all_proxy" => Some("socks5://127.0.0.1:7891".into()),
+        "HTTP_PROXY" => Some("   ".into()),
+        _ => None,
+    });
+    assert_eq!(
+        passthrough,
+        vec![
+            ("HTTPS_PROXY".into(), "http://127.0.0.1:7890".into()),
+            ("all_proxy".into(), "socks5://127.0.0.1:7891".into()),
+        ]
+    );
+}
