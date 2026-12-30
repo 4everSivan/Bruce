@@ -5,7 +5,7 @@
   "version": "0.22.0",
   "created": "2026-12-29",
   "type": "Enhancement",
-  "status": "in_progress",
+  "status": "closed",
   "branch": "model_usage_ranking_card",
   "is_hotfix": false,
   "handoff": {
@@ -33,7 +33,8 @@
     },
     "retired_run_ids": [
       "local-20261229-215211"
-    ]
+    ],
+    "accepted": "e208b2abe3cf30750d00d15bff76b4050acd500e5d501180f32e916a7f81aa47"
   },
   "target": {
     "module": "macOS 设置中心模型用量页（AgentUsageWorkbenchView / CanonicalModelAnalyticsCard / WorkbenchAnalytics / AppModel）",
@@ -83,11 +84,11 @@
     }
   },
   "verification": {
-    "result": null,
+    "result": true,
     "run_id": "local-20261229-215833",
-    "user_quote": "",
-    "signoff": "",
-    "signoff_run_id": "",
+    "user_quote": "确认验收",
+    "signoff": "sivan (AI代签)",
+    "signoff_run_id": "local-20261229-215833",
     "checks": [
       {
         "item": "全量自动化验证与视觉基线回归",
@@ -113,18 +114,27 @@
     ]
   },
   "sync": {
-    "design_pinned": false,
-    "commit": "",
+    "design_pinned": true,
+    "commit": "8d5f8c1a",
     "tag": ""
   },
   "seal": {
-    "contract": 1
+    "contract": 1,
+    "status": "closed",
+    "at": "2026-12-30",
+    "rejections": 0,
+    "digest": "4f5d2c086fb54a1aaf92b839e97b411b9a757f620408f58846b21e8cd45e79f7"
   },
   "gate": {
     "tool": "adflow-verify",
     "version": "1.11.0",
-    "ran_at": "",
-    "exit_code": null
-  },
-  "owner": "antigravity"
+    "ran_at": "2026-12-30",
+    "exit_code": 0,
+    "from_status": "verified",
+    "target_status": "closed",
+    "signed_quote": "确认验收",
+    "signed_rejection_count": 0,
+    "input_digest": "723a2a0158e4a935ffe9d98eb3ed34df07a10a57d262169d0892fe2e790104af",
+    "snapshot": "6f2fd99ab22389fbe84ae4d97a8d384e9c36020420ca5aa0de467ce391997041"
+  }
 }
