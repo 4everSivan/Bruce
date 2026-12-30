@@ -59,6 +59,7 @@ pub struct ScanCache<'a> {
     pub pricing: &'a PricingTable,
 }
 
+#[cfg(test)]
 impl<'a> ScanCache<'a> {
     pub fn with_pricing(mut self, pricing: &'a PricingTable) -> Self {
         self.pricing = pricing;
@@ -66,6 +67,7 @@ impl<'a> ScanCache<'a> {
     }
 }
 
+#[cfg(test)]
 impl<'a> From<&'a Path> for ScanCache<'a> {
     fn from(root: &'a Path) -> Self {
         Self {
@@ -76,6 +78,7 @@ impl<'a> From<&'a Path> for ScanCache<'a> {
     }
 }
 
+#[cfg(test)]
 impl<'a> From<&'a PathBuf> for ScanCache<'a> {
     fn from(root: &'a PathBuf) -> Self {
         root.as_path().into()

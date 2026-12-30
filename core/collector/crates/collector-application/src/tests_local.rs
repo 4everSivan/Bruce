@@ -1939,9 +1939,7 @@ fn c339_dynamic_pricing_bidirectional_tiers_append_tier_gone_and_recovery() {
 #[test]
 fn c339_old_request_log_upgrades_peak_long_same_catalog_same_day_with_zero_redundant_writes() {
     use collector_domain::PricingTable;
-    use collector_request_log::{
-        RequestLogEntry, RequestLogFilter, RequestLogStore, SyncStamp, SyncUpdate,
-    };
+    use collector_request_log::{RequestLogFilter, RequestLogStore};
 
     let home = history_test_home("c339-upgrade-peak-long");
     let claude_dir = home.join("claude").join("proj");
@@ -2026,69 +2024,60 @@ fn c339_old_request_log_upgrades_peak_long_same_catalog_same_day_with_zero_redun
         page.entries[0].request_key.clone()
     };
 
-    // 模拟升级前旧库: m-live 带旧错误费用 $0.294, m-lost 为失源行 $0.555,
-    // sync_state 记着同日 "2026-12-30"、mapping=5、以及旧版本不含 peak_long 探针的指纹。
-    let _ = std::fs::remove_file(&rl_path);
+    // 先跑一轮真实采集拿到真实的 revision / digest，再精准还原升级前的旧状态：
+    // 保留完全相同的 revision、digest、mapping 与 calibrated_on，仅将 pricing 指纹改写为
+    // 不含 peak_long 探针的旧版指纹并把线上行费用改回旧错价 0.294 + 植入一条失源历史行 0.555。
     {
-        let mut store = RequestLogStore::open(&rl_path).unwrap();
-        let old_entries = vec![
-            RequestLogEntry {
-                agent_id: "claude-code".to_owned(),
-                request_key: live_key.clone(),
-                occurred_at: 1_798_600_000_000,
-                model: Some("qwen3.7-plus".to_owned()),
-                raw_model: Some("qwen3.7-plus".to_owned()),
-                provider_id: None,
-                project: None,
-                input: 200_000,
-                output: 10_000,
-                cache_read: 100_000,
-                cache_creation: 0,
-                cache_creation_1h: 0,
-                cost_usd: Some(0.294),
-                pricing_model: Some("qwen3.7-plus".to_owned()),
-                status_code: 200,
-                fidelity: "exact".to_owned(),
-                latency_ms: None,
-                first_token_ms: None,
-                timing_source: None,
-            },
-            RequestLogEntry {
-                agent_id: "claude-code".to_owned(),
-                request_key: "deadbeef000000000000000000000001".to_owned(),
-                occurred_at: 1_798_600_000_000,
-                model: Some("qwen3.7-plus".to_owned()),
-                raw_model: Some("qwen3.7-plus".to_owned()),
-                provider_id: None,
-                project: None,
-                input: 100_000,
-                output: 5_000,
-                cache_read: 0,
-                cache_creation: 0,
-                cache_creation_1h: 0,
-                cost_usd: Some(0.555),
-                pricing_model: Some("qwen3.7-plus".to_owned()),
-                status_code: 200,
-                fidelity: "exact".to_owned(),
-                latency_ms: None,
-                first_token_ms: None,
-                timing_source: None,
-            },
-        ];
-        let old_stamp = SyncStamp {
-            pricing: pricing_table.fingerprint(),
-            mapping: 5,
-            calibrated_on: "2026-12-30".to_owned(),
-        };
-        let updates = vec![SyncUpdate {
-            agent_id: "claude-code".to_owned(),
-            base: None,
-            revision: Some("old-rev".to_owned()),
-            digest: None,
-        }];
-        store
-            .merge_synced(&old_entries, 0, Some((&old_stamp, &updates)))
+        let conn = rusqlite::Connection::open(&rl_path).unwrap();
+        let real_rev: String = conn
+            .query_row(
+                "SELECT revision FROM request_log_sync WHERE agent_id = 'claude-code'",
+                [],
+                |row| row.get(0),
+            )
             .unwrap();
+        assert!(!real_rev.is_empty(), "必须拿到真实 revision");
+        // 仅改回旧版无 peak_long 探针的指纹、旧错价 0.294 及其对应旧行摘要，保持真实 revision / mapping / calibrated_on 不变
+        let mut digest_bytes: Vec<u8> = conn
+            .query_row(
+                "SELECT rows FROM request_log_digest WHERE agent_id = 'claude-code'",
+                [],
+                |row| row.get(0),
+            )
+            .unwrap();
+        assert!(!digest_bytes.is_empty(), "必须拿到真实 digest");
+        digest_bytes[0] ^= 0xff;
+        conn.execute(
+            "UPDATE request_log SET cost_usd = 0.294 WHERE request_key = ?1",
+            rusqlite::params![live_key],
+        )
+        .unwrap();
+        conn.execute(
+            "UPDATE request_log_digest SET rows = ?1 WHERE agent_id = 'claude-code'",
+            rusqlite::params![digest_bytes],
+        )
+        .unwrap();
+        conn.execute(
+            "UPDATE request_log_sync SET pricing = ?1 WHERE agent_id = 'claude-code'",
+            rusqlite::params![pricing_table.fingerprint() as i64],
+        )
+        .unwrap();
+        conn.execute(
+            "INSERT INTO request_log (
+                 agent_id, request_key, occurred_at, model, raw_model, provider_id, project,
+                 input, output, cache_read, cache_creation, cache_creation_1h,
+                 cost_usd, pricing_model, status_code, fidelity,
+                 latency_ms, first_token_ms, timing_source
+             ) VALUES (
+                 'claude-code', 'deadbeef000000000000000000000001', 1798600000000,
+                 'qwen3.7-plus', 'qwen3.7-plus', NULL, NULL,
+                 100000, 5000, 0, 0, 0,
+                 0.555, 'qwen3.7-plus', 200, 'exact',
+                 NULL, NULL, NULL
+             )",
+            [],
+        )
+        .unwrap();
     }
 
     // 升级后同价卡同日首次刷新 -> 必须触发纠价落盘，且失源行不被破坏
