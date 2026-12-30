@@ -203,7 +203,7 @@
       "topic": "TokenUsage"
     },
     "C343": {
-      "status": "draft",
+      "status": "in_progress",
       "title": "清理 Collector 过时死代码与冗余依赖，修正内存峰值指标语义与 Policy 报错文案",
       "version": "0.22.0",
       "branch": "chore/C343-collector-cleanup-and-observability",
