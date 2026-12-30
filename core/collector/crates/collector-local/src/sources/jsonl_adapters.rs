@@ -337,6 +337,7 @@ impl JsonlAggregator for DedupedAggregator {
                 project,
             };
             let mut shadow_dates = Vec::new();
+            let mut shadow_timestamp_millis = None;
             if usage.max_timestamp_millis != usage.timestamp_millis {
                 if let (Some(min_date), Some(max_date)) = (
                     self.window.date_of_millis(usage.timestamp_millis),
@@ -344,10 +345,16 @@ impl JsonlAggregator for DedupedAggregator {
                 ) {
                     if max_date != min_date {
                         shadow_dates.push(max_date);
+                        shadow_timestamp_millis = Some(usage.max_timestamp_millis);
                     }
                 }
             }
-            let _ = builder.record_unit(format!("k:{key:032x}"), sample, shadow_dates);
+            let _ = builder.record_unit(
+                format!("k:{key:032x}"),
+                sample,
+                shadow_dates,
+                shadow_timestamp_millis,
+            );
             if !builder.keeps_request(usage.timestamp_millis) {
                 continue;
             }
@@ -382,6 +389,7 @@ impl JsonlAggregator for DedupedAggregator {
                     project: self.names.name(usage.project),
                 },
                 Vec::new(),
+                None,
             );
         }
         let contribution = builder.contribution();

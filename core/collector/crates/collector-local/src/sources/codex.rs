@@ -1146,7 +1146,7 @@ fn scan_selected_codex(
                 Some(key) => format!("cx:{key}"),
                 None => format!("cx:{group_key}:{seq}"),
             };
-            let _ = builder.record_unit(unit_key, observation.sample(), Vec::new());
+            let _ = builder.record_unit(unit_key, observation.sample(), Vec::new(), None);
             if !builder.keeps_request(observation.timestamp_millis) {
                 continue;
             }
@@ -1387,7 +1387,7 @@ pub(super) fn scan_codex_cached_with_budget<'a>(
                 Some(key) => format!("cx:{key}"),
                 None => format!("cx:{group_key}:{seq}"),
             };
-            let _ = builder.record_unit(unit_key, observation.sample(), Vec::new());
+            let _ = builder.record_unit(unit_key, observation.sample(), Vec::new(), None);
             if !builder.keeps_request(observation.timestamp_millis) {
                 continue;
             }

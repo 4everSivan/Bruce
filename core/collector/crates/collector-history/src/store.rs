@@ -2,7 +2,8 @@
 
 use crate::error::HistoryError;
 use crate::schema::{
-    BASELINE_DERIVATION_VERSION, SCHEMA_SQL, SCHEMA_V4_TABLES_SQL, SCHEMA_VERSION,
+    BASELINE_DERIVATION_VERSION, SCHEMA_SQL, SCHEMA_V4_TABLES_SQL, SCHEMA_V5_TABLES_SQL,
+    SCHEMA_VERSION,
 };
 use collector_domain::parse_rfc3339_offset_seconds;
 use collector_sqlite::{
@@ -49,10 +50,16 @@ impl HistoryStore {
                 1 | 2 => {
                     migrate_to_v3(tx, version)?;
                     migrate_to_v4(tx)?;
+                    migrate_to_v5(tx)?;
                     Ok((SCHEMA_VERSION, ()))
                 }
                 3 => {
                     migrate_to_v4(tx)?;
+                    migrate_to_v5(tx)?;
+                    Ok((SCHEMA_VERSION, ()))
+                }
+                4 => {
+                    migrate_to_v5(tx)?;
                     Ok((SCHEMA_VERSION, ()))
                 }
                 SCHEMA_VERSION => Ok((SCHEMA_VERSION, ())),
@@ -113,6 +120,23 @@ fn migrate_to_v3(tx: &Transaction<'_>, from_version: i64) -> Result<(), HistoryE
 /// C340: v3 → v4 严格无损升级：仅新增 `agent_unit` 与 `agent_legacy_*` 表，并将既有 v3
 /// 历史表原样镜像至 `agent_legacy_*` 作为无源历史保底，绝不清空、重置或丢弃已有历史。
 fn migrate_to_v4(tx: &Transaction<'_>) -> Result<(), HistoryError> {
+    tx.execute_batch(SCHEMA_V4_TABLES_SQL)?;
+    tx.execute_batch(
+        "INSERT OR IGNORE INTO agent_legacy_day (agent_id, date, total, bucket_json, updated_at)
+         SELECT agent_id, date, total, bucket_json, updated_at FROM agent_day;
+         INSERT OR IGNORE INTO agent_legacy_day_model (agent_id, date, model, ordinal, total, bucket_json)
+         SELECT agent_id, date, model, ordinal, total, bucket_json FROM agent_day_model;
+         INSERT OR IGNORE INTO agent_legacy_month_model (agent_id, month, model, ordinal, total, bucket_json)
+         SELECT agent_id, month, model, ordinal, total, bucket_json FROM agent_month_model;",
+    )?;
+    Ok(())
+}
+
+/// C340 (P0-01 / P1-02): v4 → v5 严格无损增量升级：
+/// 1. 为已有 v4 台账幂等补齐 `agent_state.legacy_timezone` 列并从 `timezone` 回填；
+/// 2. 新增 `agent_legacy_hour` / `agent_legacy_hour_model`，并仅对尚未生成 `agent_unit` 的
+///    agent 镜像既有 `agent_hour*` 记录（避免对已由 `agent_unit` 投影生成的 v4 小时重复计账）。
+fn migrate_to_v5(tx: &Transaction<'_>) -> Result<(), HistoryError> {
     let has_legacy_tz = {
         let mut stmt = tx.prepare("PRAGMA table_info(agent_state)")?;
         let mut rows = stmt.query([])?;
@@ -136,14 +160,16 @@ fn migrate_to_v4(tx: &Transaction<'_>) -> Result<(), HistoryError> {
         "UPDATE agent_state SET legacy_timezone = timezone WHERE timezone IS NOT NULL AND legacy_timezone IS NULL",
         [],
     )?;
-    tx.execute_batch(SCHEMA_V4_TABLES_SQL)?;
+    tx.execute_batch(SCHEMA_V5_TABLES_SQL)?;
     tx.execute_batch(
-        "INSERT OR IGNORE INTO agent_legacy_day (agent_id, date, total, bucket_json, updated_at)
-         SELECT agent_id, date, total, bucket_json, updated_at FROM agent_day;
-         INSERT OR IGNORE INTO agent_legacy_day_model (agent_id, date, model, ordinal, total, bucket_json)
-         SELECT agent_id, date, model, ordinal, total, bucket_json FROM agent_day_model;
-         INSERT OR IGNORE INTO agent_legacy_month_model (agent_id, month, model, ordinal, total, bucket_json)
-         SELECT agent_id, month, model, ordinal, total, bucket_json FROM agent_month_model;",
+        "INSERT OR IGNORE INTO agent_legacy_hour (agent_id, date, hour, total)
+         SELECT h.agent_id, h.date, h.hour, h.total
+         FROM agent_hour h
+         WHERE NOT EXISTS (SELECT 1 FROM agent_unit u WHERE u.agent_id = h.agent_id);
+         INSERT OR IGNORE INTO agent_legacy_hour_model (agent_id, date, hour, model, ordinal, total, bucket_json)
+         SELECT hm.agent_id, hm.date, hm.hour, hm.model, hm.ordinal, hm.total, hm.bucket_json
+         FROM agent_hour_model hm
+         WHERE NOT EXISTS (SELECT 1 FROM agent_unit u WHERE u.agent_id = hm.agent_id);",
     )?;
     Ok(())
 }

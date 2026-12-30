@@ -3,8 +3,10 @@
 /// 台账 schema 版本, 写入 SQLite 的 `PRAGMA user_version`。
 /// v1 (T26); v2 (C199): `agent_state.derivation_version` 记录各 agent 写入时的派生口径版本;
 /// v3 (T51): `agent_state.timezone` 与 `needs_timezone_rebase` 记录 IANA 时区与重基标记;
-/// v4 (C340): 增量增加 `agent_unit` 与 `agent_legacy_*` 表以按贡献身份守恒、去重与跨时区无损重投影。
-pub(crate) const SCHEMA_VERSION: i64 = 4;
+/// v4 (C340): 增量增加 `agent_unit` 与 `agent_legacy_*` 表以按贡献身份守恒、去重与跨时区无损重投影;
+/// v5 (C340): 补齐已有 v4 台账的 `agent_state.legacy_timezone` 增量升级，并新增 `agent_legacy_hour*`
+/// 以在 v3 同区升级时无损保留已有的可信今日逐小时归属。
+pub(crate) const SCHEMA_VERSION: i64 = 5;
 /// C199 之前的口径视为版本 1: v1 → v2 迁移把既有 agent 记为 1, 升级本身不触发修正。
 pub const BASELINE_DERIVATION_VERSION: u32 = 1;
 pub(crate) const HOURS_PER_DAY: usize = 24;
@@ -121,6 +123,23 @@ CREATE TABLE IF NOT EXISTS agent_legacy_month_model (
     bucket_json TEXT NOT NULL,
     PRIMARY KEY (agent_id, month, model)
 );
+CREATE TABLE IF NOT EXISTS agent_legacy_hour (
+    agent_id TEXT NOT NULL,
+    date TEXT NOT NULL,
+    hour INTEGER NOT NULL,
+    total INTEGER NOT NULL,
+    PRIMARY KEY (agent_id, date, hour)
+);
+CREATE TABLE IF NOT EXISTS agent_legacy_hour_model (
+    agent_id TEXT NOT NULL,
+    date TEXT NOT NULL,
+    hour INTEGER NOT NULL,
+    model TEXT NOT NULL,
+    ordinal INTEGER NOT NULL,
+    total INTEGER NOT NULL,
+    bucket_json TEXT NOT NULL,
+    PRIMARY KEY (agent_id, date, hour, model)
+);
 CREATE INDEX IF NOT EXISTS idx_agent_unit_agent ON agent_unit (agent_id);
 "#;
 
@@ -164,10 +183,33 @@ CREATE TABLE IF NOT EXISTS agent_legacy_month_model (
 CREATE INDEX IF NOT EXISTS idx_agent_unit_agent ON agent_unit (agent_id);
 "#;
 
+/// C340 (P0-01 / P1-02): v4 → v5 增量建表，保存 v3 迁入的可信今日小时残量。
+pub(crate) const SCHEMA_V5_TABLES_SQL: &str = r#"
+CREATE TABLE IF NOT EXISTS agent_legacy_hour (
+    agent_id TEXT NOT NULL,
+    date TEXT NOT NULL,
+    hour INTEGER NOT NULL,
+    total INTEGER NOT NULL,
+    PRIMARY KEY (agent_id, date, hour)
+);
+CREATE TABLE IF NOT EXISTS agent_legacy_hour_model (
+    agent_id TEXT NOT NULL,
+    date TEXT NOT NULL,
+    hour INTEGER NOT NULL,
+    model TEXT NOT NULL,
+    ordinal INTEGER NOT NULL,
+    total INTEGER NOT NULL,
+    bucket_json TEXT NOT NULL,
+    PRIMARY KEY (agent_id, date, hour, model)
+);
+"#;
+
 /// 每轮 merge 末尾清理的临时表 (昨日及更早的行只保留当日)。
 pub(crate) const TEMP_CLEANUP_SQL: &[&str] = &[
     "DELETE FROM agent_today_model WHERE date < ?1",
     "DELETE FROM agent_hour WHERE date < ?1",
     "DELETE FROM agent_hour_model WHERE date < ?1",
     "DELETE FROM agent_project WHERE date < ?1",
+    "DELETE FROM agent_legacy_hour WHERE date < ?1",
+    "DELETE FROM agent_legacy_hour_model WHERE date < ?1",
 ];

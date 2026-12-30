@@ -5,7 +5,8 @@ use crate::bucket::{encode_bucket, ordered_models, saturating_i64};
 use crate::error::HistoryError;
 use crate::merge::MergeStats;
 use collector_domain::{
-    date_of_millis_in_tz, CollectionWindow, TokenBucket, TokenTally, UsageContribution,
+    date_of_millis_in_tz, parse_rfc3339_utc, CollectionWindow, TokenBucket, TokenTally,
+    UsageContribution,
 };
 use rusqlite::{params, Transaction};
 use std::collections::{BTreeMap, BTreeSet, HashMap};
@@ -16,6 +17,15 @@ pub(crate) struct UnitProjection {
     pub(crate) today_hour_models: BTreeMap<u8, BTreeMap<String, TokenBucket>>,
     pub(crate) has_unrebased_legacy: bool,
     pub(crate) clear_legacy_timezone: bool,
+}
+
+struct ReconcilableDelta {
+    legacy_date: String,
+    timestamp_millis: i64,
+    model: String,
+    delta: TokenBucket,
+    shadow_dates: Vec<String>,
+    shadow_timestamp_millis: Option<i64>,
 }
 
 pub(crate) fn agent_has_units(
@@ -46,17 +56,22 @@ pub(crate) fn merge_units_and_project(
     stats: &mut MergeStats,
 ) -> Result<UnitProjection, HistoryError> {
     let legacy_tz = stored_legacy_timezone.or(stored_timezone);
+    let same_tz_for_legacy =
+        !timezone_rebasing && legacy_tz.is_none_or(|tz| tz == window.timezone_name);
     let v2_multi_offset_self_heal =
         stored_needs_rebase && stored_timezone.is_none() && scan_complete;
 
-    // 1. 读取当前库内该 agent 已有全部贡献单元与无源遗留保底。
+    // 1. 读取当前库内该 agent 已有全部贡献单元与无源遗留保底（含今日可信小时残量, P1-02）。
     let mut existing_units = load_existing_units(transaction, agent_id)?;
     let (mut legacy_days, mut legacy_day_models, mut legacy_month_models) =
         load_legacy(transaction, agent_id)?;
+    let (mut legacy_hours, mut legacy_hour_models) =
+        load_legacy_hours(transaction, agent_id, &window.today)?;
 
     // 2. C199 口径升版一次性修正：仅在来源完整可见时清掉窗口内旧单元与旧遗留保底。
     let mut units_changed = false;
     let mut legacy_changed = false;
+    let mut legacy_hours_changed = false;
     if version_correcting && scan_complete {
         if let (Some(first), Some(last)) = (window.day_list.first(), window.day_list.last()) {
             let mut to_delete = Vec::new();
@@ -86,6 +101,11 @@ pub(crate) fn merge_units_and_project(
                 .collect();
             legacy_month_models.retain(|m, _| !covered_months.contains(m.as_str()));
             legacy_changed = true;
+            if !legacy_hours.is_empty() || !legacy_hour_models.is_empty() {
+                legacy_hours.clear();
+                legacy_hour_models.clear();
+                legacy_hours_changed = true;
+            }
         }
     }
 
@@ -96,8 +116,11 @@ pub(crate) fn merge_units_and_project(
     if !scan_complete {
         stats.incomplete_scan_kept = true;
     }
-    let has_legacy = !legacy_days.is_empty() || !legacy_month_models.is_empty();
-    let mut newly_reconcilable: Vec<(String, String, TokenBucket, Vec<String>)> = Vec::new();
+    let has_legacy = !legacy_days.is_empty()
+        || !legacy_month_models.is_empty()
+        || !legacy_hours.is_empty()
+        || !legacy_hour_models.is_empty();
+    let mut newly_reconcilable: Vec<ReconcilableDelta> = Vec::new();
 
     for unit in &contribution.units {
         match existing_units.get(&unit.key) {
@@ -130,12 +153,14 @@ pub(crate) fn merge_units_and_project(
                     if let Some(legacy_date) =
                         legacy_date_for(unit.timestamp_millis, legacy_tz, window)
                     {
-                        newly_reconcilable.push((
+                        newly_reconcilable.push(ReconcilableDelta {
                             legacy_date,
-                            unit.model.clone(),
-                            unit.bucket.clone(),
-                            unit.shadow_dates.clone(),
-                        ));
+                            timestamp_millis: unit.timestamp_millis,
+                            model: unit.model.clone(),
+                            delta: unit.bucket.clone(),
+                            shadow_dates: unit.shadow_dates.clone(),
+                            shadow_timestamp_millis: unit.shadow_timestamp_millis,
+                        });
                     }
                 }
             }
@@ -181,12 +206,14 @@ pub(crate) fn merge_units_and_project(
                     if let Some(legacy_date) =
                         legacy_date_for(unit.timestamp_millis, legacy_tz, window)
                     {
-                        newly_reconcilable.push((
+                        newly_reconcilable.push(ReconcilableDelta {
                             legacy_date,
-                            unit.model.clone(),
-                            growth_delta,
-                            Vec::new(),
-                        ));
+                            timestamp_millis: unit.timestamp_millis,
+                            model: unit.model.clone(),
+                            delta: growth_delta,
+                            shadow_dates: Vec::new(),
+                            shadow_timestamp_millis: None,
+                        });
                     }
                 }
             }
@@ -254,20 +281,54 @@ pub(crate) fn merge_units_and_project(
                     }
                 }
             }
+            if unit_days.contains_key(&window.today)
+                && (!legacy_hours.is_empty() || !legacy_hour_models.is_empty())
+            {
+                legacy_hours.clear();
+                legacy_hour_models.clear();
+                legacy_hours_changed = true;
+            }
         } else {
-            for (legacy_date, model, delta_bucket, shadow_dates) in &newly_reconcilable {
+            for item in &newly_reconcilable {
                 if subtract_legacy_entry(
                     &mut legacy_days,
                     &mut legacy_day_models,
                     &mut legacy_month_models,
-                    legacy_date,
-                    model,
-                    delta_bucket,
+                    &item.legacy_date,
+                    &item.model,
+                    &item.delta,
                 ) {
                     legacy_changed = true;
                 }
-                for shadow_date in shadow_dates {
-                    if shadow_date == legacy_date {
+                if same_tz_for_legacy && item.legacy_date == window.today {
+                    if let Some(hour) = window.hour_of_millis(item.timestamp_millis) {
+                        if subtract_legacy_hour(
+                            &mut legacy_hours,
+                            &mut legacy_hour_models,
+                            hour as u8,
+                            &item.model,
+                            &item.delta,
+                        ) {
+                            legacy_hours_changed = true;
+                        }
+                    }
+                }
+                for shadow_date in &item.shadow_dates {
+                    if shadow_date == &item.legacy_date {
+                        continue;
+                    }
+                    // C340 (P0-04): 仅当旧版台账在 shadow_date 的日/月桶完整覆盖该增量且
+                    // updated_at 不早于跨月追加时间时，才确认旧库确实记入过同键重复贡献；
+                    // 否则严禁误扣该日独立的无源历史贡献。
+                    if !can_deduct_shadow_date(
+                        &legacy_days,
+                        &legacy_day_models,
+                        &legacy_month_models,
+                        shadow_date,
+                        &item.model,
+                        &item.delta,
+                        item.shadow_timestamp_millis,
+                    ) {
                         continue;
                     }
                     if subtract_legacy_entry(
@@ -275,8 +336,8 @@ pub(crate) fn merge_units_and_project(
                         &mut legacy_day_models,
                         &mut legacy_month_models,
                         shadow_date,
-                        model,
-                        delta_bucket,
+                        &item.model,
+                        &item.delta,
                     ) {
                         legacy_changed = true;
                     }
@@ -292,6 +353,32 @@ pub(crate) fn merge_units_and_project(
                 &legacy_day_models,
                 &legacy_month_models,
             )?;
+        }
+        if legacy_hours_changed {
+            save_legacy_hours(
+                transaction,
+                agent_id,
+                &window.today,
+                &legacy_hours,
+                &legacy_hour_models,
+            )?;
+        }
+    }
+
+    // C340 (P1-02): 同区升级下将未冲减的 v3 可信小时残量叠加回今日逐小时投影，
+    // 跨时区时不误投旧时区小时分布。
+    if same_tz_for_legacy {
+        for (&hour, &total) in &legacy_hours {
+            let idx = usize::from(hour);
+            if idx < today_hours.len() {
+                today_hours[idx] = today_hours[idx].saturating_add(total);
+            }
+        }
+        for (hour, models) in legacy_hour_models {
+            let entry = today_hour_models.entry(hour).or_default();
+            for (model, bucket) in models {
+                entry.entry(model).or_default().merge(&bucket);
+            }
         }
     }
 
@@ -459,6 +546,83 @@ fn bucket_covers(candidate: &TokenBucket, existing: &TokenBucket) -> bool {
         && candidate.cache_creation_1h >= existing.cache_creation_1h
 }
 
+/// C340 (P0-04): 仅当旧版遗留桶在 `shadow_date` 及其所在月完整覆盖 `delta` 且其 `updated_at`
+/// 不早于跨月追加时间时，才确认旧库确实记入过同键重复贡献；防止误扣独立无源历史。
+fn can_deduct_shadow_date(
+    legacy_days: &BTreeMap<String, (TokenBucket, String)>,
+    legacy_day_models: &BTreeMap<String, BTreeMap<String, TokenBucket>>,
+    legacy_month_models: &BTreeMap<String, BTreeMap<String, TokenBucket>>,
+    shadow_date: &str,
+    model: &str,
+    delta: &TokenBucket,
+    shadow_timestamp_millis: Option<i64>,
+) -> bool {
+    let Some((legacy_day, updated_at)) = legacy_days.get(shadow_date) else {
+        return false;
+    };
+    if !bucket_covers(legacy_day, delta) {
+        return false;
+    }
+    if let Some(day_map) = legacy_day_models.get(shadow_date) {
+        if !day_map
+            .get(model)
+            .is_some_and(|bucket| bucket_covers(bucket, delta))
+        {
+            return false;
+        }
+    }
+    let month = &shadow_date[..7];
+    if !legacy_month_models
+        .get(month)
+        .and_then(|month_map| month_map.get(model))
+        .is_some_and(|bucket| bucket_covers(bucket, delta))
+    {
+        return false;
+    }
+    if let (Some(shadow_ts), Some(updated_dt)) =
+        (shadow_timestamp_millis, parse_rfc3339_utc(updated_at))
+    {
+        if updated_dt.timestamp_millis() < shadow_ts {
+            return false;
+        }
+    }
+    true
+}
+
+fn subtract_legacy_hour(
+    legacy_hours: &mut BTreeMap<u8, u64>,
+    legacy_hour_models: &mut BTreeMap<u8, BTreeMap<String, TokenBucket>>,
+    hour: u8,
+    model: &str,
+    delta: &TokenBucket,
+) -> bool {
+    let mut changed = false;
+    if let Some(total) = legacy_hours.get_mut(&hour) {
+        let next = total.saturating_sub(delta.total);
+        if next != *total {
+            *total = next;
+            changed = true;
+        }
+    }
+    if legacy_hours.get(&hour).is_some_and(|&total| total == 0) {
+        legacy_hours.remove(&hour);
+    }
+    if let Some(models) = legacy_hour_models.get_mut(&hour) {
+        if let Some(bucket) = models.get_mut(model) {
+            let next = sub_bucket(bucket, delta);
+            if next != *bucket {
+                *bucket = next;
+                changed = true;
+            }
+        }
+        models.retain(|_, bucket| bucket.total > 0);
+        if models.is_empty() {
+            legacy_hour_models.remove(&hour);
+        }
+    }
+    changed
+}
+
 fn subtract_legacy_entry(
     legacy_days: &mut BTreeMap<String, (TokenBucket, String)>,
     legacy_day_models: &mut BTreeMap<String, BTreeMap<String, TokenBucket>>,
@@ -591,6 +755,103 @@ fn load_legacy(
         }
     }
     Ok((days, day_models, month_models))
+}
+
+type LegacyHoursBundle = (
+    BTreeMap<u8, u64>,
+    BTreeMap<u8, BTreeMap<String, TokenBucket>>,
+);
+
+fn load_legacy_hours(
+    transaction: &Transaction<'_>,
+    agent_id: &str,
+    today: &str,
+) -> Result<LegacyHoursBundle, HistoryError> {
+    let mut hours = BTreeMap::new();
+    {
+        let mut stmt = transaction.prepare(
+            "SELECT hour, total FROM agent_legacy_hour WHERE agent_id = ?1 AND date = ?2",
+        )?;
+        let mut rows = stmt.query(params![agent_id, today])?;
+        while let Some(row) = rows.next()? {
+            let hour: i64 = row.get(0)?;
+            let total: i64 = row.get(1)?;
+            if (0..24).contains(&hour) && total > 0 {
+                hours.insert(hour as u8, total as u64);
+            }
+        }
+    }
+    let mut hour_models: BTreeMap<u8, BTreeMap<String, TokenBucket>> = BTreeMap::new();
+    {
+        let mut stmt = transaction.prepare(
+            "SELECT hour, model, bucket_json FROM agent_legacy_hour_model
+             WHERE agent_id = ?1 AND date = ?2",
+        )?;
+        let mut rows = stmt.query(params![agent_id, today])?;
+        while let Some(row) = rows.next()? {
+            let hour: i64 = row.get(0)?;
+            let model: String = row.get(1)?;
+            let raw: String = row.get(2)?;
+            if (0..24).contains(&hour) {
+                let bucket: TokenBucket = serde_json::from_str(&raw)?;
+                if bucket.total > 0 {
+                    hour_models
+                        .entry(hour as u8)
+                        .or_default()
+                        .insert(model, bucket);
+                }
+            }
+        }
+    }
+    Ok((hours, hour_models))
+}
+
+fn save_legacy_hours(
+    transaction: &Transaction<'_>,
+    agent_id: &str,
+    today: &str,
+    hours: &BTreeMap<u8, u64>,
+    hour_models: &BTreeMap<u8, BTreeMap<String, TokenBucket>>,
+) -> Result<(), HistoryError> {
+    transaction.execute(
+        "DELETE FROM agent_legacy_hour WHERE agent_id = ?1 AND date = ?2",
+        params![agent_id, today],
+    )?;
+    for (&hour, &total) in hours {
+        if total == 0 {
+            continue;
+        }
+        transaction.execute(
+            "INSERT INTO agent_legacy_hour (agent_id, date, hour, total)
+             VALUES (?1, ?2, ?3, ?4)",
+            params![agent_id, today, i64::from(hour), saturating_i64(total)],
+        )?;
+    }
+    transaction.execute(
+        "DELETE FROM agent_legacy_hour_model WHERE agent_id = ?1 AND date = ?2",
+        params![agent_id, today],
+    )?;
+    for (&hour, models) in hour_models {
+        let ordered = ordered_models(models);
+        for (ordinal, (model, bucket)) in ordered.into_iter().enumerate() {
+            let encoded = encode_bucket(bucket)?;
+            transaction.execute(
+                "INSERT INTO agent_legacy_hour_model
+                     (agent_id, date, hour, model, ordinal, total, bucket_json)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
+                params![
+                    agent_id,
+                    today,
+                    i64::from(hour),
+                    model,
+                    ordinal as i64,
+                    saturating_i64(bucket.total),
+                    encoded
+                ],
+            )?;
+        }
+    }
+    Ok(())
 }
 
 fn save_legacy(

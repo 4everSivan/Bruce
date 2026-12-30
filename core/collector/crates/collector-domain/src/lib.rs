@@ -498,9 +498,12 @@ pub struct ContributionUnit {
     pub timestamp_millis: i64,
     pub model: String,
     pub bucket: TokenBucket,
-    /// 多行流式追加时同一去重键在旧版规则下曾落入的其他自然日（供 v3→v4 升级纠偏，不碰无源历史）。
+    /// 多行流式追加时同一去重键在旧版规则下曾落入的其他自然日（供 v3→v5 升级纠偏，不碰无源历史）。
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub shadow_dates: Vec<String>,
+    /// 多行流式追加的最晚观测时间戳（毫秒），用于核验旧版台账是否确实记录过该跨日重复贡献。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub shadow_timestamp_millis: Option<i64>,
 }
 
 /// Derived, source-local aggregate persisted by the incremental cache. It
@@ -626,6 +629,7 @@ impl UsageContributionBuilder {
         key: String,
         sample: UsageSample<'_>,
         shadow_dates: Vec<String>,
+        shadow_timestamp_millis: Option<i64>,
     ) -> bool {
         if !self.record(sample) {
             return false;
@@ -643,6 +647,7 @@ impl UsageContributionBuilder {
             model: model.to_owned(),
             bucket,
             shadow_dates,
+            shadow_timestamp_millis,
         });
         true
     }
