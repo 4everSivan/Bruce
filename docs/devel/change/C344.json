@@ -9,7 +9,32 @@
   "status": "in_progress",
   "branch": "redesign_settings_page_demo",
   "is_hotfix": false,
-  "handoff": {},
+  "handoff": {
+    "tested": {
+      "snapshot": "a41aad67cd128e63998de437ac8564a411a73c40bb8fc3941ce582e02bba570a",
+      "run_id": "local-20261230-230856",
+      "checks": "f44725f2da46f789983f83ee72db60d06da2573f4e7568fe40e09409daa5811b",
+      "head": "e714dde7237459bc318d5b8236702e3f68d09bf2"
+    },
+    "next_action": "请用户决定是否打包安装 /Applications/Bruce.app 真机目视实测，确认满意后由人工验收并回写 design/04 与 CHANGELOG.md 收口 C344",
+    "blockers": [],
+    "unverified": [
+      "macOS 真实运行态交互目视（安装 /Applications/Bruce.app 后实操 Emil 弹簧滑动浮岛、按钮按压 0.96 微缩、请求日志悬停复制、多服务边缘渐隐滚动与 4B 呼吸脉冲）尚未由用户亲测",
+      "本机未安装 ripgrep (rg)，scripts/check-bundle-resources.zsh 与 scripts/check-collector-fixtures.sh 中依赖 rg 的扫描步未运行"
+    ],
+    "ruled_out": [
+      "菜单栏仪表盘回归 — VisualBaselineHarness 4 套主题×深浅色全部 dashboard-* 画面零像素变化",
+      "侧栏扁平化导致添加服务/出口校验/请求日志子页签点击偏移 — 已修正 BaselineRenderer.swift 4 处点击坐标并重录基线，37/37 XCTest 全绿"
+    ],
+    "pending_decisions": [
+      "是否需要构建并安装测试包到 /Applications/Bruce.app 进行真机体验，或直接进入 C344 验收收口"
+    ],
+    "checkpoint": {
+      "branch": "redesign_settings_page_demo",
+      "head": "e714dde7237459bc318d5b8236702e3f68d09bf2",
+      "snapshot": "a41aad67cd128e63998de437ac8564a411a73c40bb8fc3941ce582e02bba570a"
+    }
+  },
   "target": {
     "module": "macOS 设置中心（FluentSettingsChrome / SettingsView / SettingsWindowMetrics / GeneralPane / SubscriptionPane / AgentUsageWorkbench / RequestLog / EgressSettingsCard）",
     "design_doc": "docs/devel/design/04-设置中心与价格校准交互.md",
