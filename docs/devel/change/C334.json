@@ -5,7 +5,7 @@
   "version": "0.22.0",
   "created": "2026-12-29",
   "type": "Enhancement",
-  "status": "verified",
+  "status": "closed",
   "branch": "dashboard_agent_usage_card",
   "is_hotfix": false,
   "handoff": {
@@ -134,28 +134,27 @@
     ]
   },
   "sync": {
-    "design_pinned": false,
-    "commit": "",
+    "design_pinned": true,
+    "commit": "d115facb",
     "tag": ""
   },
   "seal": {
     "contract": 1,
-    "status": "verified",
+    "status": "closed",
     "at": "2026-12-30",
     "rejections": 0,
-    "digest": "a8d60a4493cb7ea013b573f1c0e90bf0bd9a23b13d665d10b0d87354d17c8c7f"
+    "digest": "78a5d93072d5e89442d7a20d5ee9881a5bcf88385ecfb95b632abe92695a102c"
   },
   "gate": {
     "tool": "adflow-verify",
     "version": "1.11.0",
     "ran_at": "2026-12-30",
     "exit_code": 0,
-    "from_status": "in_progress",
-    "target_status": "verified",
+    "from_status": "verified",
+    "target_status": "closed",
     "signed_quote": "确认验收",
     "signed_rejection_count": 0,
-    "input_digest": "41e6aa3d4c2d8e263cd4c4b9493c97a45a8cd594663a37cbdc59cac99ecabe03",
-    "snapshot": "d6abe9f320c4f23cba80ee42de359a156526c258c1821c96ed1a10fc7c20f645"
-  },
-  "owner": "antigravity"
+    "input_digest": "f59f14e98940e0e51f2b6d3cb43d8175cb81b84e060390751e3bedf0a5e6fe36",
+    "snapshot": "28e9222908c74654176ed3c97e2de732a34a18bcbdbdaf70f63b3ea3b5d56345"
+  }
 }
