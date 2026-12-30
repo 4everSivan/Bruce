@@ -6,7 +6,7 @@ mod model_name;
 mod tests;
 
 pub use catalog::{
-    builtin_catalog, builtin_catalog_file, builtin_updated_at, catalog, compare_updated_at,
+    builtin_catalog, builtin_catalog_file, builtin_updated_at, compare_updated_at,
     is_valid_updated_at, CatalogFile, CatalogModel, CatalogValidationError,
 };
 

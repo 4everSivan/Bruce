@@ -31,11 +31,10 @@ pub use pricing::{
     ModelPricing, ModelPricingOverride, PricingTable,
 };
 pub use request_log::{
-    is_speed_eligible, merge_provider_id, normalize_provider_id, request_log_cutoff_millis,
-    RequestRecord, RequestRowCollector, RequestRows, REQUEST_LOG_AGENT_IDS,
-    REQUEST_LOG_MAX_PER_SOURCE, REQUEST_LOG_RETENTION_DAYS,
-    REQUEST_LOG_SPEED_MAX_TOKENS_PER_SECOND, REQUEST_LOG_SPEED_MIN_LATENCY_MS,
-    REQUEST_LOG_SPEED_MIN_OUTPUT_TOKENS,
+    is_speed_eligible, normalize_provider_id, request_log_cutoff_millis, RequestRecord,
+    RequestRowCollector, RequestRows, REQUEST_LOG_AGENT_IDS, REQUEST_LOG_MAX_PER_SOURCE,
+    REQUEST_LOG_RETENTION_DAYS, REQUEST_LOG_SPEED_MAX_TOKENS_PER_SECOND,
+    REQUEST_LOG_SPEED_MIN_LATENCY_MS, REQUEST_LOG_SPEED_MIN_OUTPUT_TOKENS,
 };
 pub use timing::{RequestTiming, TimingSource};
 

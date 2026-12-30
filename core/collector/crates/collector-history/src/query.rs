@@ -218,7 +218,8 @@ impl HistoryStore {
     }
 
     /// 最近一次来源探测成功的时间; 从未发现过来源时为 `None`。
-    pub fn last_found_at(&self, agent_id: &str) -> Result<Option<String>, HistoryError> {
+    #[cfg(test)]
+    pub(crate) fn last_found_at(&self, agent_id: &str) -> Result<Option<String>, HistoryError> {
         let value: Option<Option<String>> = self
             .connection
             .query_row(
@@ -231,7 +232,8 @@ impl HistoryStore {
     }
 
     /// 该 agent 在台账内是否存有任何历史数据 (不限窗口)。
-    pub fn has_any_data(&self, agent_id: &str) -> Result<bool, HistoryError> {
+    #[cfg(test)]
+    pub(crate) fn has_any_data(&self, agent_id: &str) -> Result<bool, HistoryError> {
         let found: i64 = self.connection.query_row(
             "SELECT EXISTS(SELECT 1 FROM agent_day WHERE agent_id = ?1)
                  OR EXISTS(SELECT 1 FROM agent_today_model WHERE agent_id = ?1)

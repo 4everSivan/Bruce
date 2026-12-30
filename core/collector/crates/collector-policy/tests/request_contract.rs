@@ -226,7 +226,46 @@ fn envelope_errors_are_structured() {
 
     let mut operation = plan_request();
     operation["operation"] = json!("quotaDelete");
-    assert_eq!(error_code(&call(&operation)), "POLICY_UNKNOWN_OPERATION");
+    let unknown_response = call(&operation);
+    assert_eq!(error_code(&unknown_response), "POLICY_UNKNOWN_OPERATION");
+    let unknown_message = unknown_response["diagnostics"][0]["message"]
+        .as_str()
+        .unwrap();
+    let expected_unknown_message = format!(
+        "operation 必须是 {}",
+        collector_policy::request::OPERATIONS.join(" / ")
+    );
+    assert_eq!(
+        unknown_message, expected_unknown_message,
+        "POLICY_UNKNOWN_OPERATION 必须与 OPERATIONS 严格逐字一致"
+    );
+
+    // C343: Coding Plan 去二次序列化后，displayName 置禁域仍须优先报 ForbiddenSourceDomain
+    let forbidden_catalog = json!({
+        "schemaVersion": 999,
+        "updatedAt": "invalid-date",
+        "fxRates": { "usdCny": -1.0 },
+        "vendors": [{
+            "id": "demo",
+            "displayName": "https://anthropic.com/pricing",
+            "category": "subscription",
+            "tiers": []
+        }]
+    });
+    let forbidden_resp = call(&json!({
+        "schemaVersion": 1,
+        "operation": "codingPlanResolveTier",
+        "vendorId": "demo",
+        "catalog": forbidden_catalog
+    }));
+    assert_eq!(error_code(&forbidden_resp), "POLICY_INVALID_REQUEST");
+    let forbidden_msg = forbidden_resp["diagnostics"][0]["message"]
+        .as_str()
+        .unwrap();
+    assert!(
+        forbidden_msg.contains("anthropic.com") || forbidden_msg.contains("禁止"),
+        "displayName 置禁域必须优先报 ForbiddenSourceDomain，实际: {forbidden_msg}"
+    );
 
     let mut time = plan_request();
     time["now"] = json!("yesterday");

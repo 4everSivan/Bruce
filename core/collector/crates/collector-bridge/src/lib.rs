@@ -79,7 +79,8 @@ pub const ALLOWED_CREDENTIAL_FIELDS: &[&str] = &[
 ];
 
 /// 解析请求以获得可用于错误的 runId (尽力而为)。
-pub fn run_id_of(input: &[u8]) -> String {
+#[cfg(test)]
+pub(crate) fn run_id_of(input: &[u8]) -> String {
     serde_json::from_slice::<BridgeRequest>(input)
         .map(|request| request.run_id)
         .unwrap_or_else(|_| new_run_id())
@@ -129,7 +130,8 @@ pub fn run_request_panic_safe(request: BridgeRequest) -> BridgeResponse {
         })
 }
 
-pub fn run_bytes(input: &[u8]) -> BridgeResponse {
+#[cfg(test)]
+pub(crate) fn run_bytes(input: &[u8]) -> BridgeResponse {
     if input.len() > MAX_REQUEST_BYTES {
         return error_response(
             new_run_id(),
@@ -311,7 +313,8 @@ pub fn read_request<R: Read>(mut reader: R) -> io::Result<Vec<u8>> {
     Ok(input)
 }
 
-pub fn max_request_bytes() -> usize {
+#[cfg(test)]
+pub(crate) fn max_request_bytes() -> usize {
     MAX_REQUEST_BYTES
 }
 

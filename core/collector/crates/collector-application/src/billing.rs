@@ -16,8 +16,8 @@ use collector_domain::{
 use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
 
-pub const BILLING_SCHEMA_VERSION: u8 = 1;
-pub const BILLING_MODULE: &str = "billing";
+pub(crate) const BILLING_SCHEMA_VERSION: u8 = 1;
+pub(crate) const BILLING_MODULE: &str = "billing";
 
 /// R4.1: `agent-usage` / `quotaRetryOnly` 旁路记录所有 `kind == "balance"` 货币余额快照。
 /// 写锁超时或不可写时仅附加一条 `category = "storage"` 非致命诊断，绝不阻断主快照产出。

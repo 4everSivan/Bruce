@@ -22,7 +22,7 @@ fn env_non_empty(var_name: &str) -> Option<String> {
 /// Priority:
 /// 1. $CLAUDE_CONFIG_DIR/projects (if env set)
 /// 2. $HOME/.claude/projects (default across macOS, Windows, Linux)
-pub fn resolve_claude_projects_path(home: &Path) -> PathBuf {
+pub(crate) fn resolve_claude_projects_path(home: &Path) -> PathBuf {
     if let Some(config_dir) = env_non_empty("CLAUDE_CONFIG_DIR") {
         return PathBuf::from(config_dir).join("projects");
     }
@@ -33,7 +33,7 @@ pub fn resolve_claude_projects_path(home: &Path) -> PathBuf {
 /// Priority:
 /// 1. $CODEX_HOME/sessions (if env set)
 /// 2. $HOME/.codex/sessions (default)
-pub fn resolve_codex_sessions_path(home: &Path) -> PathBuf {
+pub(crate) fn resolve_codex_sessions_path(home: &Path) -> PathBuf {
     if let Some(codex_home) = env_non_empty("CODEX_HOME") {
         return PathBuf::from(codex_home).join("sessions");
     }
@@ -44,7 +44,7 @@ pub fn resolve_codex_sessions_path(home: &Path) -> PathBuf {
 /// Priority:
 /// 1. $GROK_HOME (if env set)
 /// 2. $HOME/.grok (default)
-pub fn resolve_grok_home_path(home: &Path) -> PathBuf {
+pub(crate) fn resolve_grok_home_path(home: &Path) -> PathBuf {
     if let Some(grok_home) = env_non_empty("GROK_HOME") {
         return PathBuf::from(grok_home);
     }
@@ -56,7 +56,7 @@ pub fn resolve_grok_home_path(home: &Path) -> PathBuf {
 /// 1. $XDG_DATA_HOME/opencode/opencode.db (if env set)
 /// 2. Windows: %LOCALAPPDATA%/opencode/opencode.db or %APPDATA%/opencode/opencode.db
 /// 3. Default: $HOME/.local/share/opencode/opencode.db
-pub fn resolve_opencode_db_path(home: &Path) -> PathBuf {
+pub(crate) fn resolve_opencode_db_path(home: &Path) -> PathBuf {
     if let Some(xdg) = env_non_empty("XDG_DATA_HOME") {
         return PathBuf::from(xdg).join("opencode").join("opencode.db");
     }
@@ -104,7 +104,7 @@ pub fn resolve_opencode_db_path(home: &Path) -> PathBuf {
 ///    - AppData/Roaming/kimi-desktop/daimon-share/daimon/runtime/kimi-code/home/sessions
 ///    - AppData/Roaming/kimi-desktop/kimi-code/home/sessions
 ///    - AppData/Roaming/kimi-desktop/sessions
-pub fn resolve_kimi_work_sessions_path(home: &Path) -> PathBuf {
+pub(crate) fn resolve_kimi_work_sessions_path(home: &Path) -> PathBuf {
     // macOS candidates
     let mac_daimon = home
         .join("Library")
@@ -175,7 +175,7 @@ pub fn resolve_kimi_work_sessions_path(home: &Path) -> PathBuf {
 }
 
 /// Resolve Orca home directory.
-pub fn resolve_orca_home_path(home: &Path) -> PathBuf {
+pub(crate) fn resolve_orca_home_path(home: &Path) -> PathBuf {
     #[cfg(windows)]
     {
         if let Some(app_data) = env_non_empty("APPDATA") {
@@ -193,17 +193,17 @@ pub fn resolve_orca_home_path(home: &Path) -> PathBuf {
 }
 
 /// Resolve Pi sessions directory.
-pub fn resolve_pi_sessions_path(home: &Path) -> PathBuf {
+pub(crate) fn resolve_pi_sessions_path(home: &Path) -> PathBuf {
     home.join(".pi").join("agent").join("sessions")
 }
 
 /// Resolve ZCode database path.
-pub fn resolve_zcode_db_path(home: &Path) -> PathBuf {
+pub(crate) fn resolve_zcode_db_path(home: &Path) -> PathBuf {
     home.join(".zcode").join("cli").join("db").join("db.sqlite")
 }
 
 /// Resolve CodeBuddy projects directory.
-pub fn resolve_codebuddy_projects_path(home: &Path) -> PathBuf {
+pub(crate) fn resolve_codebuddy_projects_path(home: &Path) -> PathBuf {
     home.join(".codebuddy").join("projects")
 }
 
@@ -211,7 +211,7 @@ pub fn resolve_codebuddy_projects_path(home: &Path) -> PathBuf {
 /// Priority:
 /// 1. $DSH_HOME (if env set)
 /// 2. $HOME/.dsh (default)
-pub fn resolve_dsh_home_path(home: &Path) -> PathBuf {
+pub(crate) fn resolve_dsh_home_path(home: &Path) -> PathBuf {
     if let Some(dsh_home) = env_non_empty("DSH_HOME") {
         return PathBuf::from(dsh_home);
     }
@@ -219,7 +219,7 @@ pub fn resolve_dsh_home_path(home: &Path) -> PathBuf {
 }
 
 /// Resolve dsh sessions directory: `<dsh home>/sessions`.
-pub fn resolve_dsh_sessions_path(home: &Path) -> PathBuf {
+pub(crate) fn resolve_dsh_sessions_path(home: &Path) -> PathBuf {
     resolve_dsh_home_path(home).join("sessions")
 }
 
@@ -227,7 +227,7 @@ pub fn resolve_dsh_sessions_path(home: &Path) -> PathBuf {
 ///
 /// Both products share the same transcript layout under `~/.gemini`; the agent
 /// is counted once even when a conversation appears in both roots.
-pub fn resolve_antigravity_brain_roots(home: &Path) -> [PathBuf; 2] {
+pub(crate) fn resolve_antigravity_brain_roots(home: &Path) -> [PathBuf; 2] {
     [
         home.join(".gemini").join("antigravity-cli").join("brain"),
         home.join(".gemini").join("antigravity").join("brain"),
@@ -239,23 +239,24 @@ pub fn resolve_antigravity_brain_roots(home: &Path) -> [PathBuf; 2] {
 /// macOS/Linux keep the `~/Library/Application Support` layout; Windows uses
 /// `%LOCALAPPDATA%\Bruce\usage-history-v1.sqlite` (blank env falls back to
 /// `~/AppData/Local`) so the ledger never lands in the roaming profile.
-pub fn resolve_usage_history_path(home: &Path) -> PathBuf {
+fn bruce_app_support_dir(home: &Path) -> PathBuf {
     #[cfg(windows)]
     {
-        let local_app_data = env_non_empty("LOCALAPPDATA");
-        let root = match local_app_data {
+        match env_non_empty("LOCALAPPDATA") {
             Some(value) => PathBuf::from(value).join("Bruce"),
             None => home.join("AppData").join("Local").join("Bruce"),
-        };
-        root.join("usage-history-v1.sqlite")
+        }
     }
     #[cfg(not(windows))]
     {
         home.join("Library")
             .join("Application Support")
             .join("Bruce")
-            .join("usage-history-v1.sqlite")
     }
+}
+
+pub(crate) fn resolve_usage_history_path(home: &Path) -> PathBuf {
+    bruce_app_support_dir(home).join("usage-history-v1.sqlite")
 }
 
 /// Resolve the regenerable request log SQLite database.
@@ -263,46 +264,16 @@ pub fn resolve_usage_history_path(home: &Path) -> PathBuf {
 /// Kept separate from `usage-history-v1.sqlite`: the history ledger is a
 /// non-regenerable asset, while request detail is rebuildable and pruned after
 /// 30 days.
-pub fn resolve_request_log_path(home: &Path) -> PathBuf {
-    #[cfg(windows)]
-    {
-        let local_app_data = env_non_empty("LOCALAPPDATA");
-        let root = match local_app_data {
-            Some(value) => PathBuf::from(value).join("Bruce"),
-            None => home.join("AppData").join("Local").join("Bruce"),
-        };
-        root.join("request-log-v1.sqlite")
-    }
-    #[cfg(not(windows))]
-    {
-        home.join("Library")
-            .join("Application Support")
-            .join("Bruce")
-            .join("request-log-v1.sqlite")
-    }
+pub(crate) fn resolve_request_log_path(home: &Path) -> PathBuf {
+    bruce_app_support_dir(home).join("request-log-v1.sqlite")
 }
 
 /// Resolve the independent financial ledger SQLite database (T57, design/18 R3.1).
 ///
 /// Kept strictly separate from `usage-history-v1.sqlite` and cache directories so
 /// cache cleanup and timezone rebases never erase historical balances or snapshots.
-pub fn resolve_billing_ledger_path(home: &Path) -> PathBuf {
-    #[cfg(windows)]
-    {
-        let local_app_data = env_non_empty("LOCALAPPDATA");
-        let root = match local_app_data {
-            Some(value) => PathBuf::from(value).join("Bruce"),
-            None => home.join("AppData").join("Local").join("Bruce"),
-        };
-        root.join("billing-ledger-v1.sqlite")
-    }
-    #[cfg(not(windows))]
-    {
-        home.join("Library")
-            .join("Application Support")
-            .join("Bruce")
-            .join("billing-ledger-v1.sqlite")
-    }
+pub(crate) fn resolve_billing_ledger_path(home: &Path) -> PathBuf {
+    bruce_app_support_dir(home).join("billing-ledger-v1.sqlite")
 }
 
 #[cfg(test)]

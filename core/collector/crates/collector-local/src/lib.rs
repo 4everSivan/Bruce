@@ -31,7 +31,6 @@ pub const AGGREGATION_VERSION: u32 = 4;
 pub fn source_derivation_version(source_id: &str) -> u32 {
     match source_id {
         "grok" => 2,
-        "antigravity" => 1,
         _ => 1,
     }
 }

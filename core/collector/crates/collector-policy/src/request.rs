@@ -31,7 +31,7 @@ pub const POLICY_SCHEMA_VERSION: u64 = 1;
 /// 请求上限: 与采集请求同为 4 MiB (正常请求只含 services, 约数 KB)。
 pub const MAX_POLICY_REQUEST_BYTES: usize = 4 * 1024 * 1024;
 
-const OPERATIONS: [&str; 14] = [
+pub const OPERATIONS: [&str; 14] = [
     "quotaPlan",
     "quotaMerge",
     "quotaAnnotate",
@@ -292,7 +292,7 @@ fn validate_envelope(input: &[u8]) -> Result<(String, Value), Failure> {
         }
         _ => Err(Failure::new(
             "POLICY_UNKNOWN_OPERATION",
-            "operation 必须是 quotaPlan / quotaMerge / quotaAnnotate / boundaryIds / boundaryWake / backoff / alertDecide / pricingValidate / updateDecide",
+            format!("operation 必须是 {}", OPERATIONS.join(" / ")),
         )),
     }
 }
@@ -408,25 +408,17 @@ fn run(operation: &str, fields: Value) -> Result<Value, Failure> {
         "codingPlanResolveTier" => {
             let request: CodingPlanResolveTierRequest = parse(fields)?;
             let parsed_catalog = match request.catalog {
-                Some(raw) => {
-                    let bytes = serde_json::to_vec(&raw).map_err(|error| {
+                Some(raw) => Some(
+                    collector_domain::coding_plans::CodingPlanCatalogFile::from_value_and_validate(
+                        raw,
+                    )
+                    .map_err(|error| {
                         Failure::new(
                             "POLICY_INVALID_REQUEST",
-                            format!("codingPlanResolveTier.catalog 无效: {error}"),
+                            format!("codingPlanResolveTier.catalog 校验失败: {error}"),
                         )
-                    })?;
-                    Some(
-                        collector_domain::coding_plans::CodingPlanCatalogFile::parse_and_validate(
-                            &bytes,
-                        )
-                        .map_err(|error| {
-                            Failure::new(
-                                "POLICY_INVALID_REQUEST",
-                                format!("codingPlanResolveTier.catalog 校验失败: {error}"),
-                            )
-                        })?,
-                    )
-                }
+                    })?,
+                ),
                 None => None,
             };
             let catalog = parsed_catalog.as_ref().unwrap_or_else(|| {
@@ -444,46 +436,35 @@ fn run(operation: &str, fields: Value) -> Result<Value, Failure> {
         "vendorAttributeModel" => {
             let request: VendorAttributeModelRequest = parse(fields)?;
             let parsed_plans = match request.coding_plans {
-                Some(raw) => {
-                    let bytes = serde_json::to_vec(&raw).map_err(|error| {
+                Some(raw) => Some(
+                    collector_domain::coding_plans::CodingPlanCatalogFile::from_value_and_validate(
+                        raw,
+                    )
+                    .map_err(|error| {
                         Failure::new(
                             "POLICY_INVALID_REQUEST",
-                            format!("vendorAttributeModel.codingPlans 无效: {error}"),
+                            format!("vendorAttributeModel.codingPlans 校验失败: {error}"),
                         )
-                    })?;
-                    Some(
-                        collector_domain::coding_plans::CodingPlanCatalogFile::parse_and_validate(
-                            &bytes,
-                        )
-                        .map_err(|error| {
-                            Failure::new(
-                                "POLICY_INVALID_REQUEST",
-                                format!("vendorAttributeModel.codingPlans 校验失败: {error}"),
-                            )
-                        })?,
-                    )
-                }
+                    })?,
+                ),
                 None => None,
             };
             let parsed_pricing = match request.pricing_catalog {
                 Some(raw) => {
-                    let bytes = serde_json::to_vec(&raw).map_err(|error| {
+                    let catalog: collector_domain::pricing::CatalogFile =
+                        serde_json::from_value(raw).map_err(|error| {
+                            Failure::new(
+                                "POLICY_INVALID_REQUEST",
+                                format!("vendorAttributeModel.pricingCatalog 校验失败: {error}"),
+                            )
+                        })?;
+                    catalog.validate().map_err(|error| {
                         Failure::new(
                             "POLICY_INVALID_REQUEST",
-                            format!("vendorAttributeModel.pricingCatalog 无效: {error}"),
+                            format!("vendorAttributeModel.pricingCatalog 校验失败: {error}"),
                         )
                     })?;
-                    Some(
-                        collector_domain::pricing::CatalogFile::parse_and_validate(&bytes)
-                            .map_err(|error| {
-                                Failure::new(
-                                    "POLICY_INVALID_REQUEST",
-                                    format!(
-                                        "vendorAttributeModel.pricingCatalog 校验失败: {error}"
-                                    ),
-                                )
-                            })?,
-                    )
+                    Some(catalog)
                 }
                 None => None,
             };

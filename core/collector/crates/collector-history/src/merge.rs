@@ -67,8 +67,9 @@ impl HistoryStore {
     }
 
     /// 合并一轮扫描贡献并声明来源的派生口径版本 (C199, 不传 IANA 时区)。
+    #[cfg(test)]
     #[allow(clippy::too_many_arguments)]
-    pub fn merge_versioned(
+    pub(crate) fn merge_versioned(
         &mut self,
         agent_id: &str,
         contribution: &UsageContribution,

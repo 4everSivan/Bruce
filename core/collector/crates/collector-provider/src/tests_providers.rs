@@ -536,7 +536,7 @@ fn catalog_entries_are_complete_and_unique() {
     let mut apps = std::collections::BTreeSet::new();
     let mut prefixes = std::collections::BTreeSet::new();
     let mut fields = std::collections::BTreeSet::new();
-    for entry in &entries {
+    for entry in entries {
         assert!(!entry.app.is_empty(), "app 不得为空: {entry:?}");
         assert!(!entry.prefix.is_empty(), "prefix 不得为空: {entry:?}");
         assert!(
@@ -893,7 +893,7 @@ fn services_carry_explicit_provider_and_failure_kind() {
         "codebuddy",
     ];
     let mut apps = catalog_entries()
-        .into_iter()
+        .iter()
         .map(|entry| entry.app)
         .collect::<Vec<_>>();
     apps.push("codex");

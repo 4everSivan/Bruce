@@ -178,6 +178,17 @@ fn is_valid_hex_color(s: &str) -> bool {
     bytes.len() == 7 && bytes[0] == b'#' && bytes[1..].iter().all(u8::is_ascii_hexdigit)
 }
 
+fn find_forbidden_domain_in_value(value: &serde_json::Value) -> Option<&'static str> {
+    match value {
+        serde_json::Value::String(text) => find_forbidden_domain(text),
+        serde_json::Value::Array(items) => items.iter().find_map(find_forbidden_domain_in_value),
+        serde_json::Value::Object(map) => map.iter().find_map(|(key, val)| {
+            find_forbidden_domain(key).or_else(|| find_forbidden_domain_in_value(val))
+        }),
+        _ => None,
+    }
+}
+
 fn find_forbidden_domain(text: &str) -> Option<&'static str> {
     let lower = text.to_ascii_lowercase();
     FORBIDDEN_CLAUDE_DOMAINS
@@ -196,6 +207,22 @@ impl CodingPlanCatalogFile {
             ));
         }
         let file: CodingPlanCatalogFile = serde_json::from_str(raw_str)
+            .map_err(|e| CodingPlanValidationError::Json(e.to_string()))?;
+        file.validate()?;
+        Ok(file)
+    }
+
+    /// C343: 直接从 `serde_json::Value` 校验并反序列化（避免二次序列化），
+    /// 先递归扫描所有对象键与字符串值，确保任意字段（含 `displayName`）置禁域仍优先报 `ForbiddenSourceDomain`。
+    pub fn from_value_and_validate(
+        value: serde_json::Value,
+    ) -> Result<Self, CodingPlanValidationError> {
+        if let Some(domain) = find_forbidden_domain_in_value(&value) {
+            return Err(CodingPlanValidationError::ForbiddenSourceDomain(
+                domain.to_owned(),
+            ));
+        }
+        let file: CodingPlanCatalogFile = serde_json::from_value(value)
             .map_err(|e| CodingPlanValidationError::Json(e.to_string()))?;
         file.validate()?;
         Ok(file)

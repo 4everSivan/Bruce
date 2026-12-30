@@ -111,7 +111,7 @@ impl RequestLogStore {
         // SQL 2: paginated detail rows from the same snapshot.
         let page_size = filter.page_size.clamp(1, 200) as i64;
         let page = filter.page.min(1000) as i64;
-        let mut page_values = values.clone();
+        let mut page_values = values;
         page_values.push(Value::Integer(page_size));
         page_values.push(Value::Integer(page * page_size));
         let entries = {

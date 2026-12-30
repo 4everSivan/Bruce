@@ -740,6 +740,19 @@ impl QuotaProvider for CodexProvider {
     }
 }
 
+/// C343: 规范化 Bearer API Key（去首尾空白、引号与可选 `Bearer ` 前缀），保留各 Provider 各自字段白名单。
+fn normalize_bearer_api_key(
+    request: &ProviderRequest,
+    keys: &[&str],
+) -> Result<Option<String>, ProviderError> {
+    let Some(raw) = optional_credential_string(request, keys)? else {
+        return Ok(None);
+    };
+    let trimmed = raw.trim().trim_matches('"').trim();
+    let trimmed = trimmed.strip_prefix("Bearer ").unwrap_or(trimmed).trim();
+    Ok((!trimmed.is_empty()).then(|| trimmed.to_owned()))
+}
+
 #[derive(Debug, Clone, Copy, Default)]
 pub struct StepFunProvider;
 
@@ -756,14 +769,9 @@ impl QuotaProvider for StepFunProvider {
         http: &dyn HttpClient,
         cancellation: &CancellationToken,
     ) -> Result<Option<Value>, ProviderError> {
-        let Some(raw_api_key) = optional_credential_string(request, &["api_key", "apiKey"])? else {
+        let Some(api_key) = normalize_bearer_api_key(request, &["api_key", "apiKey"])? else {
             return Ok(None);
         };
-        let api_key = raw_api_key.trim().trim_matches('"').trim();
-        let api_key = api_key.strip_prefix("Bearer ").unwrap_or(api_key).trim();
-        if api_key.is_empty() {
-            return Ok(None);
-        }
         let payload = send_json(
             request,
             http,
@@ -797,16 +805,10 @@ impl QuotaProvider for OllamaProvider {
         http: &dyn HttpClient,
         cancellation: &CancellationToken,
     ) -> Result<Option<Value>, ProviderError> {
-        let Some(raw_api_key) =
-            optional_credential_string(request, &["api_key", "apiKey", "token"])?
+        let Some(api_key) = normalize_bearer_api_key(request, &["api_key", "apiKey", "token"])?
         else {
             return Ok(None);
         };
-        let api_key = raw_api_key.trim().trim_matches('"').trim();
-        let api_key = api_key.strip_prefix("Bearer ").unwrap_or(api_key).trim();
-        if api_key.is_empty() {
-            return Ok(None);
-        }
         let headers = provider_headers(&[
             ("Authorization", format!("Bearer {api_key}")),
             ("Accept", "application/json".to_owned()),
@@ -859,15 +861,10 @@ impl QuotaProvider for JevProvider {
         http: &dyn HttpClient,
         cancellation: &CancellationToken,
     ) -> Result<Option<Value>, ProviderError> {
-        let Some(raw_key) = optional_credential_string(request, &["api_key", "apiKey", "token"])?
+        let Some(api_key) = normalize_bearer_api_key(request, &["api_key", "apiKey", "token"])?
         else {
             return Ok(None);
         };
-        let api_key = raw_key.trim().trim_matches('"').trim();
-        let api_key = api_key.strip_prefix("Bearer ").unwrap_or(api_key).trim();
-        if api_key.is_empty() {
-            return Ok(None);
-        }
         let base_url = request
             .credential
             .as_ref()
@@ -921,15 +918,10 @@ impl QuotaProvider for ClineProvider {
         http: &dyn HttpClient,
         cancellation: &CancellationToken,
     ) -> Result<Option<Value>, ProviderError> {
-        let Some(raw_key) = optional_credential_string(request, &["api_key", "apiKey", "token"])?
+        let Some(api_key) = normalize_bearer_api_key(request, &["api_key", "apiKey", "token"])?
         else {
             return Ok(None);
         };
-        let api_key = raw_key.trim().trim_matches('"').trim();
-        let api_key = api_key.strip_prefix("Bearer ").unwrap_or(api_key).trim();
-        if api_key.is_empty() {
-            return Ok(None);
-        }
         let auth_header = format!("Bearer {api_key}");
         let headers = || {
             provider_headers(&[

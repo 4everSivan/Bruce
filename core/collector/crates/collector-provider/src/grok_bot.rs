@@ -10,6 +10,7 @@ use crate::{
     CancellationToken, HttpClient, ProviderError, ProviderRequest, QuotaProvider,
 };
 use serde_json::{json, Value};
+#[cfg(test)]
 use sha2::{Digest, Sha256};
 
 /// Grok Bot 在线周用量主端点 (cursor.com 网页控制台同源)。
@@ -18,14 +19,10 @@ pub const GROK_BOT_USAGE_URL: &str = "https://cursor.com/api/dashboard/get-sand-
 pub const GROK_BOT_OAUTH_TOKEN_URL: &str = "https://api2.cursor.sh/oauth/token";
 /// Cursor CLI / Grok Bot 公开 OAuth Client ID (无 Client Secret)。
 pub const GROK_BOT_OAUTH_CLIENT_ID: &str = "KbZUR41cY7W6zRSdpSUJ7I7mLYBKOCmB";
-/// 浏览器 PKCE 登录入口。
-pub const GROK_BOT_LOGIN_URL: &str = "https://cursor.com/loginDeepControl";
-/// PKCE 授权轮询端点。
-pub const GROK_BOT_AUTH_POLL_URL: &str = "https://api2.cursor.sh/auth/poll";
 /// 账号标识长度上限 (与目录表账号 ID 上限同口径)。
 pub const GROK_BOT_MAX_ACCOUNT_BYTES: usize = 256;
 /// 主动续期提前量 (秒)，对齐 Claude OAuth 规则 13。
-pub const GROK_BOT_REFRESH_SKEW_SECS: i64 = 60;
+pub(crate) const GROK_BOT_REFRESH_SKEW_SECS: i64 = 60;
 
 const WEEK_MINUTES: u64 = 7 * 24 * 60;
 const PLAN_MAX_CHARS: usize = 40;
@@ -43,15 +40,11 @@ pub struct GrokBotJwtClaims {
 }
 
 /// 账号键: `sha256(sub)` 十六进制前 16 位。服务 ID 为 `grokbot_<账号键>`,
-/// 原始 `sub` 不进入 artifact。
-pub fn grok_bot_account_key(account: &str) -> String {
+/// 原始 `sub` 不进入 artifact（保留于测试作 Swift `GrokBotPKCEAuth.swift` 跨端算法对拍基准）。
+#[cfg(test)]
+pub(crate) fn grok_bot_account_key(account: &str) -> String {
     let digest = Sha256::digest(account.as_bytes());
     format!("{digest:x}")[..16].to_owned()
-}
-
-/// PKCE S256 原始 SHA-256 摘要 (32 字节)，供桌面端无额外依赖生成 `code_challenge`。
-pub fn grok_bot_pkce_s256_digest(verifier: &str) -> [u8; 32] {
-    Sha256::digest(verifier.as_bytes()).into()
 }
 
 /// 账号标识 (`sub`) 是否可接受: 非空、不超长、无控制字符。

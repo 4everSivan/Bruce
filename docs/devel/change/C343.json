@@ -6,10 +6,32 @@
   "version": "0.22.0",
   "created": "2026-12-30",
   "type": "Refactor",
-  "status": "draft",
+  "status": "in_progress",
   "branch": "chore/C343-collector-cleanup-and-observability",
   "is_hotfix": false,
-  "handoff": {},
+  "handoff": {
+    "tested": {
+      "snapshot": "d2f4e4a5f0aea19c37137464cdd16c2dcb38ce1b96dd8179d61d53a0139f4a38",
+      "run_id": "local-20261230-174623",
+      "checks": "cb0cb8583e4d5e5af3b7f4be7f69865d44ab63463f4c7734f23012b1d1b47ddd",
+      "head": "7581ab1b8ace00b174b56a9682c05d0b6127f559"
+    },
+    "next_action": "等待人工验收确认 C343 及前序四张卡（C339/C341/C340/C342），收到确认后按序完成 --to verified --sync、CHANGELOG 更新、--to closed --sync 与本地合入 main",
+    "blockers": [],
+    "unverified": [
+      "本机未安装 ripgrep (rg)，scripts/verify-local.sh 与 scripts/check-collector-fixtures.sh 中依赖 rg 的扫描步未运行；已独立跑通等价全量 Rust fmt/严格 clippy(unreachable_pub=0,redundant_clone=0)/examples/test(544)、Python 资产门禁、policy-ffi、全部 22 个 Swift XCTest 与 51 项 Node 契约测试"
+    ],
+    "ruled_out": [
+      "核对 apps/ 与 scripts/ 无 peak_rss_bytes 消费方，仅历史冻结基准 fixture 含该键，不改历史基准",
+      "保留 grok_bot_account_key 于 #[cfg(test)] 作跨端算法对拍参考，跨 crate 集成测试 quota_parity / refresh_parity 均保持完整通过"
+    ],
+    "pending_decisions": [],
+    "checkpoint": {
+      "branch": "chore/C343-collector-cleanup-and-observability",
+      "head": "7581ab1b8ace00b174b56a9682c05d0b6127f559",
+      "snapshot": "d2f4e4a5f0aea19c37137464cdd16c2dcb38ce1b96dd8179d61d53a0139f4a38"
+    }
+  },
   "target": {
     "module": "Rust Collector 全工作区内部清理、依赖边界、可观测性指标与 Policy 诊断（collector-application / collector-provider / collector-credential / collector-policy / collector-billing / collector-local / collector-bridge / Bruce-collector）",
     "design_doc": "docs/devel/design/01-数据采集与多模型计费引擎.md",
@@ -56,8 +78,8 @@
     "modified": false
   },
   "verification": {
-    "result": null,
-    "run_id": "",
+    "result": true,
+    "run_id": "local-20261230-174623",
     "user_quote": "",
     "signoff": "",
     "signoff_run_id": "",
@@ -66,22 +88,22 @@
         "item": "静态检查与依赖边界验证",
         "true_if": "cargo clippy --workspace --lib --bins 下 unreachable_pub=0 且 redundant_clone=0，cargo build --workspace --examples 与 cargo test --workspace 全绿（含跨 crate 集成测试 quota_parity / refresh_parity）",
         "false_if": "存在残留私有模块 unreachable_pub、生产 redundant_clone 或 examples/集成测试编译失败",
-        "evidence": "",
-        "result": null
+        "evidence": "commit 7581ab1b（run_id=local-20261230-174623）：cargo fmt --all -- --check 通过；cargo clippy --workspace --lib --bins -- -D warnings -D unreachable-pub -D clippy::redundant-clone 0 警告通过；cargo clippy --workspace --all-targets -- -D warnings 0 警告通过；cargo build --workspace --examples 通过；cargo test --workspace 544/544 通过（含 quota_parity / refresh_parity / request_contract）。已直接删除死代码、9 项过时公开符号、3 处冗余依赖并将 Bruce-collector 4 项 example-only 依赖移至 [dev-dependencies]，CATALOG 静态化为 &'static [CatalogEntry]。",
+        "result": true
       },
       {
         "item": "Policy 禁域优先级、报错文案与内存指标语义回归",
         "true_if": "Coding Plan displayName 置禁域仍优先报 ForbiddenSourceDomain；POLICY_UNKNOWN_OPERATION 列出 OPERATIONS 全部操作且有单测锁定；metrics.rs 内存峰值字段名与底层采样语义严格匹配",
         "false_if": "禁域拦截退化、报错文案遗漏操作，或指标字段与底层采样仍不一致",
-        "evidence": "",
-        "result": null
+        "evidence": "commit 7581ab1b（run_id=local-20261230-174623）：collector-policy tests/request_contract.rs 新增并实测通过 displayName 置禁域优先报 ForbiddenSourceDomain 与 POLICY_UNKNOWN_OPERATION 完整包含 OPERATIONS 全部 14 项断言；collector-bridge metrics.rs 改采 ri_lifetime_max_phys_footprint 并重命名为 peak_phys_footprint_bytes，新增 peak_phys_footprint_metric_matches_resource_snapshot 单测通过且核对 apps/ 与 scripts/ 无旧字段消费方。",
+        "result": true
       },
       {
         "item": "全量自动化验证（Rust + macOS Swift + Node 契约）",
         "true_if": "scripts/verify-local.sh（或等价全量 Rust + 22 个 Swift testTarget + 51 项 Node 契约测试）全部通过且无相邻功能回归",
         "false_if": "任一测试、构建或门禁检查失败",
-        "evidence": "",
-        "result": null
+        "evidence": "commit 7581ab1b（run_id=local-20261230-174623）：等价全量验证全部通过——Rust fmt/clippy/test 544/544 通过，zsh scripts/check-no-python-assets.zsh 通过（自检 7 项、白名单 11 项），Bruce_build_policy_ffi + swift test --package-path apps/macos 全部 22 个 testTarget 0 失败，node --test tests/unit/*.test.mjs 51/51 通过。注：本机未安装 rg，未运行 scripts/verify-local.sh 中依赖 rg 的敏感凭证扫描步。",
+        "result": true
       }
     ]
   },
@@ -98,5 +120,6 @@
     "version": "1.13.0",
     "ran_at": "",
     "exit_code": null
-  }
+  },
+  "owner": "agent"
 }
