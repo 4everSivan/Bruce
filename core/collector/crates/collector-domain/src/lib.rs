@@ -512,12 +512,27 @@ pub struct UsageContributionBuilder {
     models_by_day: BTreeMap<String, BTreeMap<String, TokenBucket>>,
     hour_models_today: BTreeMap<u8, BTreeMap<String, TokenBucket>>,
     requests: RequestRowCollector,
+    /// C342: 构造期不可变绑定的活动价卡分档索引，杜绝同 builder 跨表缓存串味 (P1-02)。
+    tier_rules: crate::pricing::TierRuleIndex,
     /// C342: 模型名 → 预索引分档规则的局部正/负向缓存，每样本实时判断时间戳与输入长度。
     tier_cache: HashMap<String, Option<crate::pricing::TierRule>>,
 }
 
 impl UsageContributionBuilder {
     pub fn new(window: CollectionWindow) -> Self {
+        Self::with_tier_index(window, crate::pricing::builtin_tier_index())
+    }
+
+    /// C342 (P1-02): 在构造期将活动 `PricingTable` 的分档规则不可变绑定至本 builder，
+    /// 生命周期内仅按该活动表解析分档，从类型层面禁止跨表串味。
+    pub fn with_pricing(window: CollectionWindow, pricing: &PricingTable) -> Self {
+        Self::with_tier_index(window, pricing.tier_index())
+    }
+
+    fn with_tier_index(
+        window: CollectionWindow,
+        tier_rules: crate::pricing::TierRuleIndex,
+    ) -> Self {
         let requests = RequestRowCollector::new(window.now.timestamp_millis());
         Self {
             window,
@@ -531,6 +546,7 @@ impl UsageContributionBuilder {
             models_by_day: BTreeMap::new(),
             hour_models_today: BTreeMap::new(),
             requests,
+            tier_rules,
             tier_cache: HashMap::new(),
         }
     }
@@ -560,11 +576,11 @@ impl UsageContributionBuilder {
             .model
             .filter(|value| !value.is_empty())
             .unwrap_or("unknown");
-        // C342: 先查局部模型分档缓存，零分配获取规则后仍按样本实时判定时间戳与输入长度。
+        // C342: 先查局部模型分档缓存，未命中时从构造期绑定的活动分档索引解析。
         let tier_rule = if let Some(&cached) = self.tier_cache.get(model) {
             cached
         } else {
-            let resolved = crate::pricing::builtin_tier_rule(model);
+            let resolved = self.tier_rules.resolve(model);
             self.tier_cache.insert(model.to_owned(), resolved);
             resolved
         };
@@ -1423,5 +1439,78 @@ mod cache_root_tests {
             super::windows_cache_root(std::path::Path::new("C:\\Users\\dev"), Some("   ")),
             expected
         );
+    }
+
+    /// C342 R11 (P1-02): `UsageContributionBuilder::with_pricing` 在构造期不可变绑定活动价卡，
+    /// 256k / 128k / 撤档 / 重新加档四组活动表均按绑定规则精确分类，杜绝跨表串味。
+    #[test]
+    fn c342_builder_binds_active_pricing_tier_rules_without_cross_table_leakage() {
+        use crate::pricing::{CatalogModel, LongContextPricing};
+        use crate::{CollectionWindow, PricingTable, UsageContributionBuilder, UsageSample};
+        use serde_json::json;
+        use std::collections::HashMap;
+
+        let ctx: serde_json::Map<String, serde_json::Value> = serde_json::from_value(json!({
+            "now": "2026-07-28T12:00:00Z",
+            "timezone": "UTC",
+            "days": 1
+        }))
+        .unwrap();
+        let window = CollectionWindow::from_context(&ctx).unwrap();
+        let ts = window.now.timestamp_millis() - 60_000;
+        let sample = UsageSample {
+            timestamp_millis: ts,
+            model: Some("qwen3.7-plus"),
+            input: 200_000,
+            output: 1_000,
+            cache_read: 0,
+            cache_creation: 0,
+            cache_creation_1h: 0,
+            project: None,
+        };
+        let table_with = |threshold: Option<u64>| {
+            PricingTable::with_catalog(
+                &[CatalogModel {
+                    model: "qwen3.7-plus".to_owned(),
+                    display_name: "Qwen3.7 Plus".to_owned(),
+                    vendor: "Alibaba".to_owned(),
+                    input: 0.40,
+                    output: 1.60,
+                    cache_read: Some(0.04),
+                    cache_write: None,
+                    note: "R11".to_owned(),
+                    listed: true,
+                    alias_of: None,
+                    peak: None,
+                    long_context: threshold.map(|t| LongContextPricing {
+                        threshold: t,
+                        input: 1.20,
+                        output: 4.80,
+                        cache_read: Some(0.12),
+                    }),
+                }],
+                HashMap::new(),
+            )
+        };
+
+        for (label, threshold, expected_long) in [
+            ("256k", Some(256_000), 0_u64),
+            ("128k", Some(128_000), 400_000_u64),
+            ("no_tier", None, 0_u64),
+            ("re_added_128k", Some(128_000), 400_000_u64),
+        ] {
+            let table = table_with(threshold);
+            let mut builder = UsageContributionBuilder::with_pricing(window.clone(), &table);
+            assert!(builder.record(sample));
+            assert!(builder.record(sample));
+            let long_input = builder
+                .contribution()
+                .by_day
+                .values()
+                .filter_map(|b| b.rate_splits.get("long"))
+                .map(|s| s.input)
+                .sum::<u64>();
+            assert_eq!(long_input, expected_long, "R11 {label}");
+        }
     }
 }

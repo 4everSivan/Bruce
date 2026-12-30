@@ -130,6 +130,17 @@ impl TierRule {
 }
 
 #[derive(Debug, Clone)]
+pub(crate) struct TierRuleIndex {
+    entries: Vec<TieredRuleEntry>,
+}
+
+impl TierRuleIndex {
+    pub(crate) fn resolve(&self, raw_model_name: &str) -> Option<TierRule> {
+        resolve_tier_rule_in(&self.entries, raw_model_name)
+    }
+}
+
+#[derive(Debug, Clone)]
 struct TieredRuleEntry {
     key: String,
     neutral_target: String,
@@ -423,37 +434,16 @@ impl PricingTable {
             .map(|(_, entry)| entry)
     }
 
+    /// C342: 导出不可变分档规则索引快照，供 `UsageContributionBuilder` 在构造期绑定活动价卡。
+    pub(crate) fn tier_index(&self) -> TierRuleIndex {
+        TierRuleIndex {
+            entries: self.tiered_rules.clone(),
+        }
+    }
+
     /// C342: 使用预索引表解析模型的分档规则，避免每样本重复归一化与 `format!` 堆分配。
     pub(crate) fn resolve_tier_rule(&self, raw_model_name: &str) -> Option<TierRule> {
-        if self.tiered_rules.is_empty() {
-            return None;
-        }
-        let normalized = Self::normalize_model_name(raw_model_name);
-        if normalized.is_empty() {
-            return None;
-        }
-        let nm = pricing_version_neutral(&normalized);
-        type TierRank<'a> = (bool, usize, std::cmp::Reverse<&'a str>);
-        let mut best: Option<(TierRank<'_>, TierRule)> = None;
-        for entry in &self.tiered_rules {
-            let exact = nm == entry.neutral_target;
-            let matched = exact
-                || nm.strip_prefix(&entry.neutral_prefix).is_some_and(|tail| {
-                    !tail.is_empty() && !tail.split('-').any(is_pricing_tier_or_version_token)
-                });
-            if !matched {
-                continue;
-            }
-            let rank = (
-                exact,
-                entry.neutral_target.len(),
-                std::cmp::Reverse(entry.key.as_str()),
-            );
-            if best.as_ref().is_none_or(|(best_rank, _)| rank > *best_rank) {
-                best = Some((rank, entry.rule));
-            }
-        }
-        best.map(|(_, rule)| rule)
+        resolve_tier_rule_in(&self.tiered_rules, raw_model_name)
     }
 
     /// TD-002 / C253: 用本实例的价卡（含 `context.pricingCatalog` 热更新）分类样本。
@@ -658,6 +648,42 @@ fn savings_for_counts(counts: &Counts, rates: RateCard) -> f64 {
     (counts.cache_read as f64) * saved_rate / 1_000_000.0
 }
 
+fn resolve_tier_rule_in(entries: &[TieredRuleEntry], raw_model_name: &str) -> Option<TierRule> {
+    if entries.is_empty() {
+        return None;
+    }
+    let normalized = PricingTable::normalize_model_name(raw_model_name);
+    if normalized.is_empty() {
+        return None;
+    }
+    let nm = pricing_version_neutral(&normalized);
+    type TierRank<'a> = (bool, usize, std::cmp::Reverse<&'a str>);
+    let mut best: Option<(TierRank<'_>, TierRule)> = None;
+    for entry in entries {
+        let exact = nm == entry.neutral_target;
+        let matched = exact
+            || nm.strip_prefix(&entry.neutral_prefix).is_some_and(|tail| {
+                !tail.is_empty() && !tail.split('-').any(is_pricing_tier_or_version_token)
+            });
+        if !matched {
+            continue;
+        }
+        let rank = (
+            exact,
+            entry.neutral_target.len(),
+            std::cmp::Reverse(entry.key.as_str()),
+        );
+        if best.as_ref().is_none_or(|(best_rank, _)| rank > *best_rank) {
+            best = Some((rank, entry.rule));
+        }
+    }
+    best.map(|(_, rule)| rule)
+}
+
+pub(crate) fn builtin_tier_index() -> TierRuleIndex {
+    builtin_rate_table().tier_index()
+}
+
 /// TD-002: 按模型价卡的时间窗与单请求长度对样本分类。
 /// 返回 `None` 表示样本落在基础档 (非峰值 / ≤ 阈值), 也是无分档价卡模型的唯一结果。
 ///
@@ -669,10 +695,6 @@ pub fn rate_class_for(
     input_tokens: u64,
 ) -> Option<&'static str> {
     builtin_rate_table().rate_class(model, timestamp_millis, input_tokens)
-}
-
-pub(crate) fn builtin_tier_rule(model: &str) -> Option<TierRule> {
-    builtin_rate_table().resolve_tier_rule(model)
 }
 
 /// 内置价卡只构建一次，供无请求上下文的聚合路径复用。
