@@ -774,6 +774,76 @@ fn c341_antigravity_permission_errors_not_swallowed_and_stale_eviction_matrix() 
         "正常移走且满 31 天后 scope 与 TIMING_SCOPE 均应清理"
     );
 
+    // 3. R10 (P1-01): 目录可枚举但 transcript 文件失权 (000) 叠加切换时区时，
+    //    29 天与 31 天的 scope 与 TIMING_SCOPE 均须完整保留，恢复权限后合法复用。
+    for age_days in [29_i64, 31_i64] {
+        let app = temp_dir(&format!("c341-r10-file000-{age_days}"));
+        let brain = app.join("brain");
+        let cache = temp_dir(&format!("c341-r10-file000-cache-{age_days}"));
+        let transcript = write_transcript(&brain, "session-r10", &[planner(1, 100, 10, 0)]);
+        let _native_db = make_native_db(&app, "session-r10");
+
+        let utc_ctx: serde_json::Map<String, Value> = serde_json::from_value(json!({
+            "now": "2026-07-28T12:00:00Z",
+            "timezone": "UTC",
+            "days": 3
+        }))
+        .unwrap();
+        let utc_window = CollectionWindow::from_context(&utc_ctx).unwrap();
+        let _ = scan_antigravity_cached(
+            std::slice::from_ref(&brain),
+            &utc_window,
+            &cache,
+            &CancellationToken::new(),
+        )
+        .unwrap();
+        assert_eq!(ScanStore::rows_for_tests(&cache).len(), 2);
+
+        age_store(&cache, age_days);
+        fs::set_permissions(&transcript, fs::Permissions::from_mode(0o000)).unwrap();
+        let _guard = ModeGuard(&transcript);
+
+        let taipei_ctx: serde_json::Map<String, Value> = serde_json::from_value(json!({
+            "now": "2026-07-28T20:00:00+08:00",
+            "timezone": "Asia/Taipei",
+            "days": 3
+        }))
+        .unwrap();
+        let taipei_window = CollectionWindow::from_context(&taipei_ctx).unwrap();
+        let denied = scan_antigravity_cached(
+            std::slice::from_ref(&brain),
+            &taipei_window,
+            &cache,
+            &CancellationToken::new(),
+        )
+        .unwrap();
+        assert!(
+            denied.stats.io_errors > 0,
+            "R10 {age_days}d 必须记录 io_errors"
+        );
+        assert_eq!(denied.stats.cache_deletions, 0);
+        assert_eq!(
+            ScanStore::rows_for_tests(&cache).len(),
+            2,
+            "R10 {age_days}d 文件失权叠加切区不得删除 scope 或 TIMING_SCOPE"
+        );
+
+        drop(_guard);
+        let recovered = scan_antigravity_cached(
+            std::slice::from_ref(&brain),
+            &taipei_window,
+            &cache,
+            &CancellationToken::new(),
+        )
+        .unwrap();
+        assert_eq!(recovered.stats.io_errors, 0);
+        assert!(recovered.found);
+        assert_eq!(ScanStore::rows_for_tests(&cache).len(), 2);
+
+        let _ = fs::remove_dir_all(&app);
+        let _ = fs::remove_dir_all(&cache);
+    }
+
     let _ = fs::remove_dir_all(&app);
     let _ = fs::remove_dir_all(&cache);
 }

@@ -282,6 +282,7 @@ pub fn scan_antigravity_cached<'a>(
     }
     // C341: 遍历存在权限/属性读取失败时不可判定会话是否被删除，跳过缓存过期淘汰。
     let discovery_complete = stats.io_errors == 0;
+    let mut discovered_native_dbs = std::collections::BTreeSet::new();
     for session in &discovered {
         inputs.number(session.root_index as u64);
         inputs.path(&session.transcript);
@@ -289,6 +290,7 @@ pub fn scan_antigravity_cached<'a>(
         if let Some(native_db) = &session.native_db {
             inputs.path(native_db);
             describe_database(native_db, &mut inputs);
+            discovered_native_dbs.insert(path_key(native_db));
         }
     }
     let snapshot = inputs.finish();
@@ -383,9 +385,9 @@ pub fn scan_antigravity_cached<'a>(
         }
     }
 
-    // C258 / C341: 仅在目录与文件发现完整无 I/O 错误时清理过期条目；
-    // 刚失权不可判定的老条目（即使 written_at 满 31 天）不得误删（含 TIMING_SCOPE）。
-    if discovery_complete {
+    // C258 / C341: 仅在目录发现与文件读取均完整无 I/O 错误时清理过期条目；
+    // 发现完成后发生文件读取失败（如 transcript 失权叠加切换时区）不得误删 scope 或 TIMING_SCOPE。
+    if discovery_complete && stats.io_errors == 0 {
         let expired = now_millis() - STALE_ENTRY_MILLIS;
         for (key, stored) in &index {
             if stored.written_at < expired {
@@ -394,6 +396,9 @@ pub fn scan_antigravity_cached<'a>(
             }
         }
         let mut timing_index = store.index(TIMING_SCOPE);
+        for key in &discovered_native_dbs {
+            timing_index.remove(key);
+        }
         for session in sessions.values() {
             if let Some(native_db) = &session.native_db {
                 timing_index.remove(&path_key(native_db));
