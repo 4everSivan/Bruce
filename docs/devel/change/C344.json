@@ -11,29 +11,32 @@
   "is_hotfix": false,
   "handoff": {
     "tested": {
-      "snapshot": "a41aad67cd128e63998de437ac8564a411a73c40bb8fc3941ce582e02bba570a",
-      "run_id": "local-20261230-230856",
-      "checks": "f44725f2da46f789983f83ee72db60d06da2573f4e7568fe40e09409daa5811b",
-      "head": "e714dde7237459bc318d5b8236702e3f68d09bf2"
+      "snapshot": "b31cd561d7bc57e2618a728e992335a52e9ab906f7337bceec93169d66888742",
+      "run_id": "local-20261230-232744",
+      "checks": "b5a150baa90745e32271029a2416e6a79102a25b420d326810af07604ec3d07f",
+      "head": "52d630038495411b968525c80a3da98517cf6bf8"
     },
-    "next_action": "请用户决定是否打包安装 /Applications/Bruce.app 真机目视实测，确认满意后由人工验收并回写 design/04 与 CHANGELOG.md 收口 C344",
+    "next_action": "已根据用户真机反馈移除请求日志模型名下微条并补齐 Demo 3A 独立卡片+细线分栏进度条订阅账号卡，重新打包部署至 /Applications/Bruce.app 供用户复测验收",
     "blockers": [],
     "unverified": [
-      "macOS 真实运行态交互目视（安装 /Applications/Bruce.app 后实操 Emil 弹簧滑动浮岛、按钮按压 0.96 微缩、请求日志悬停复制、多服务边缘渐隐滚动与 4B 呼吸脉冲）尚未由用户亲测",
-      "本机未安装 ripgrep (rg)，scripts/check-bundle-resources.zsh 与 scripts/check-collector-fixtures.sh 中依赖 rg 的扫描步未运行"
+      "用户真机复测新版 /Applications/Bruce.app（确认请求日志恢复单行整洁及订阅账号卡 3A 细线分栏进度条与多窗口/双池/余额呈现）尚未确认"
     ],
     "ruled_out": [
       "菜单栏仪表盘回归 — VisualBaselineHarness 4 套主题×深浅色全部 dashboard-* 画面零像素变化",
-      "侧栏扁平化导致添加服务/出口校验/请求日志子页签点击偏移 — 已修正 BaselineRenderer.swift 4 处点击坐标并重录基线，37/37 XCTest 全绿"
+      "旧版订阅账号卡仅收拢外框未按 Demo 3A 分栏进度条渲染 — 已重构为独立 12pt 卡片 + 顶 1pt 细线 + 纵 1pt 细线分栏 + 4pt 胶囊进度条与重置倒计时，基线目视确认通过",
+      "请求日志模型名下彩色微条干扰阅读 — 已彻底移除 TokenCompositionMiniBar 并恢复 34pt 单行表，保留悬停复制与扫描线降噪"
     ],
     "pending_decisions": [
-      "是否需要构建并安装测试包到 /Applications/Bruce.app 进行真机体验，或直接进入 C344 验收收口"
+      "请用户复测 /Applications/Bruce.app，确认无误后推进 C344 验收与收口"
     ],
     "checkpoint": {
       "branch": "redesign_settings_page_demo",
-      "head": "e714dde7237459bc318d5b8236702e3f68d09bf2",
-      "snapshot": "a41aad67cd128e63998de437ac8564a411a73c40bb8fc3941ce582e02bba570a"
-    }
+      "head": "52d630038495411b968525c80a3da98517cf6bf8",
+      "snapshot": "b31cd561d7bc57e2618a728e992335a52e9ab906f7337bceec93169d66888742"
+    },
+    "retired_run_ids": [
+      "local-20261230-230856"
+    ]
   },
   "target": {
     "module": "macOS 设置中心（FluentSettingsChrome / SettingsView / SettingsWindowMetrics / GeneralPane / SubscriptionPane / AgentUsageWorkbench / RequestLog / EgressSettingsCard）",
