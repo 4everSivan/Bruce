@@ -88,10 +88,61 @@ pub struct ModelPricingOverride {
     pub note: Option<String>,
 }
 
+/// C342: 分档判定所需的只读规则（Copy 零分配），供 PricingTable 预索引与构建器缓存复用。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct TierRule {
+    peak_window: Option<(u32, u32)>,
+    long_threshold: Option<u64>,
+}
+
+impl TierRule {
+    fn from_pricing(pricing: &ModelPricing) -> Option<Self> {
+        let peak_window = pricing
+            .peak
+            .as_ref()
+            .map(|p| (p.start_minute_utc, p.end_minute_utc));
+        let long_threshold = pricing.long_context.as_ref().map(|l| l.threshold);
+        (peak_window.is_some() || long_threshold.is_some()).then_some(Self {
+            peak_window,
+            long_threshold,
+        })
+    }
+
+    pub(crate) fn classify(self, timestamp_millis: i64, input_tokens: u64) -> Option<&'static str> {
+        let peak = self.peak_window.is_some_and(|(start, end)| {
+            let minute = ((timestamp_millis.rem_euclid(86_400_000)) / 60_000) as u32;
+            if start <= end {
+                minute >= start && minute < end
+            } else {
+                minute >= start || minute < end
+            }
+        });
+        let long = self
+            .long_threshold
+            .is_some_and(|threshold| input_tokens > threshold);
+        match (peak, long) {
+            (true, true) => Some("peak_long"),
+            (true, false) => Some("peak"),
+            (false, true) => Some("long"),
+            (false, false) => None,
+        }
+    }
+}
+
+#[derive(Debug, Clone)]
+struct TieredRuleEntry {
+    key: String,
+    neutral_target: String,
+    neutral_prefix: String,
+    rule: TierRule,
+}
+
 #[derive(Debug, Clone)]
 pub struct PricingTable {
     builtin: HashMap<String, ModelPricing>,
     overrides: HashMap<String, ModelPricingOverride>,
+    /// C342: 构建期预索引的分档条目，消除每次 rate_class 重复归一化与 format! 分配。
+    tiered_rules: Vec<TieredRuleEntry>,
 }
 
 impl Default for PricingTable {
@@ -109,7 +160,7 @@ impl PricingTable {
         models: &[CatalogModel],
         overrides: HashMap<String, ModelPricingOverride>,
     ) -> Self {
-        let builtin = models
+        let builtin: HashMap<String, ModelPricing> = models
             .iter()
             .map(|entry| {
                 (
@@ -130,7 +181,29 @@ impl PricingTable {
                 )
             })
             .collect();
-        Self { builtin, overrides }
+        let tiered_rules = builtin
+            .iter()
+            .filter_map(|(key, pricing)| {
+                let rule = TierRule::from_pricing(pricing)?;
+                let normalized_key = Self::normalize_model_name(key);
+                if normalized_key.is_empty() {
+                    return None;
+                }
+                let neutral_target = pricing_version_neutral(&normalized_key);
+                let neutral_prefix = format!("{neutral_target}-");
+                Some(TieredRuleEntry {
+                    key: key.clone(),
+                    neutral_target,
+                    neutral_prefix,
+                    rule,
+                })
+            })
+            .collect();
+        Self {
+            builtin,
+            overrides,
+            tiered_rules,
+        }
     }
 
     /// C260: 生效价卡的稳定指纹 (模型键与覆盖项按字典序归一化)。
@@ -350,6 +423,39 @@ impl PricingTable {
             .map(|(_, entry)| entry)
     }
 
+    /// C342: 使用预索引表解析模型的分档规则，避免每样本重复归一化与 `format!` 堆分配。
+    pub(crate) fn resolve_tier_rule(&self, raw_model_name: &str) -> Option<TierRule> {
+        if self.tiered_rules.is_empty() {
+            return None;
+        }
+        let normalized = Self::normalize_model_name(raw_model_name);
+        if normalized.is_empty() {
+            return None;
+        }
+        let nm = pricing_version_neutral(&normalized);
+        type TierRank<'a> = (bool, usize, std::cmp::Reverse<&'a str>);
+        let mut best: Option<(TierRank<'_>, TierRule)> = None;
+        for entry in &self.tiered_rules {
+            let exact = nm == entry.neutral_target;
+            let matched = exact
+                || nm.strip_prefix(&entry.neutral_prefix).is_some_and(|tail| {
+                    !tail.is_empty() && !tail.split('-').any(is_pricing_tier_or_version_token)
+                });
+            if !matched {
+                continue;
+            }
+            let rank = (
+                exact,
+                entry.neutral_target.len(),
+                std::cmp::Reverse(entry.key.as_str()),
+            );
+            if best.as_ref().is_none_or(|(best_rank, _)| rank > *best_rank) {
+                best = Some((rank, entry.rule));
+            }
+        }
+        best.map(|(_, rule)| rule)
+    }
+
     /// TD-002 / C253: 用本实例的价卡（含 `context.pricingCatalog` 热更新）分类样本。
     /// 静态 `OnceLock` 版本无法看到远端同步的分档规则，且 `.find()` 首次命中会违背
     /// `best_prefix_match` 的最长前缀优先规则。
@@ -359,11 +465,8 @@ impl PricingTable {
         timestamp_millis: i64,
         input_tokens: u64,
     ) -> Option<&'static str> {
-        let normalized = Self::normalize_model_name(raw_model_name);
-        let (_, pricing) = Self::best_prefix_match_where(&self.builtin, &normalized, |pricing| {
-            pricing.peak.is_some() || pricing.long_context.is_some()
-        })?;
-        rate_class_from(pricing, timestamp_millis, input_tokens)
+        self.resolve_tier_rule(raw_model_name)?
+            .classify(timestamp_millis, input_tokens)
     }
 
     fn model_matches(model: &str, target: &str) -> bool {
@@ -568,33 +671,12 @@ pub fn rate_class_for(
     builtin_rate_table().rate_class(model, timestamp_millis, input_tokens)
 }
 
+pub(crate) fn builtin_tier_rule(model: &str) -> Option<TierRule> {
+    builtin_rate_table().resolve_tier_rule(model)
+}
+
 /// 内置价卡只构建一次，供无请求上下文的聚合路径复用。
 fn builtin_rate_table() -> &'static PricingTable {
     static TABLE: OnceLock<PricingTable> = OnceLock::new();
     TABLE.get_or_init(PricingTable::default)
-}
-
-fn rate_class_from(
-    pricing: &ModelPricing,
-    timestamp_millis: i64,
-    input_tokens: u64,
-) -> Option<&'static str> {
-    let peak = pricing.peak.as_ref().is_some_and(|peak| {
-        let minute = ((timestamp_millis.rem_euclid(86_400_000)) / 60_000) as u32;
-        if peak.start_minute_utc <= peak.end_minute_utc {
-            minute >= peak.start_minute_utc && minute < peak.end_minute_utc
-        } else {
-            minute >= peak.start_minute_utc || minute < peak.end_minute_utc
-        }
-    });
-    let long = pricing
-        .long_context
-        .as_ref()
-        .is_some_and(|tier| input_tokens > tier.threshold);
-    match (peak, long) {
-        (true, true) => Some("peak_long"),
-        (true, false) => Some("peak"),
-        (false, true) => Some("long"),
-        (false, false) => None,
-    }
 }

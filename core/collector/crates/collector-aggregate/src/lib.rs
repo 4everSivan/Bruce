@@ -3,8 +3,8 @@
 //! Token, cost, day, model, and project aggregation.
 
 use collector_domain::{
-    AgentUsage, CollectionWindow, DailyModelUsage, DailyUsage, HourModelUsage, ModelUsage,
-    MonthModelUsage, PricingTable, ProjectUsage, TokenBucket, UsageContributionBuilder,
+    AgentUsage, CollectionWindow, DailyModelUsage, DailyUsage, HourModelUsage, ModelPricing,
+    ModelUsage, MonthModelUsage, PricingTable, ProjectUsage, TokenBucket, UsageContributionBuilder,
 };
 use std::collections::{BTreeMap, HashMap};
 
@@ -18,18 +18,37 @@ pub struct UsageAccumulator {
     builder: UsageContributionBuilder,
 }
 
-/// 一个 token 桶的采集端计价 (C070): 无匹配单价时两者均为 None, 工作台计为未定价。
-fn price_bucket(
-    pricing: &PricingTable,
-    model: &str,
-    bucket: &TokenBucket,
-) -> (Option<f64>, Option<f64>) {
-    match pricing.resolve(model) {
-        Some(rule) => (
-            Some(pricing.calculate_cost(bucket, &rule)),
-            Some(pricing.calculate_cache_savings(bucket, &rule)),
-        ),
-        None => (None, None),
+/// C342: `finalize_with_pricing` 单次调用生命周期内的模型解析正/负向局部缓存，
+/// 避免日/月/小时/今日桶对同一前缀匹配或未知模型重复全表扫描。
+struct PricingResolveCache<'a> {
+    pricing: &'a PricingTable,
+    resolved: HashMap<&'a str, Option<ModelPricing>>,
+}
+
+impl<'a> PricingResolveCache<'a> {
+    fn new(pricing: &'a PricingTable) -> Self {
+        Self {
+            pricing,
+            resolved: HashMap::new(),
+        }
+    }
+
+    fn resolve(&mut self, model: &'a str) -> Option<&ModelPricing> {
+        self.resolved
+            .entry(model)
+            .or_insert_with(|| self.pricing.resolve(model))
+            .as_ref()
+    }
+
+    fn price_bucket(&mut self, model: &'a str, bucket: &TokenBucket) -> (Option<f64>, Option<f64>) {
+        let pricing = self.pricing;
+        match self.resolve(model) {
+            Some(rule) => (
+                Some(pricing.calculate_cost(bucket, rule)),
+                Some(pricing.calculate_cache_savings(bucket, rule)),
+            ),
+            None => (None, None),
+        }
     }
 }
 
@@ -117,11 +136,12 @@ impl UsageAccumulator {
                 .then_with(|| left.0.cmp(&right.0))
         });
 
+        let mut pricing_cache = PricingResolveCache::new(pricing);
         let mut today_models = Vec::with_capacity(ordered_models.len());
         for (_, model, bucket) in &ordered_models {
-            let cost_usd = pricing
-                .resolve(model)
-                .map(|rule| pricing.calculate_cost(bucket, &rule));
+            let cost_usd = pricing_cache
+                .resolve(model.as_str())
+                .map(|rule| pricing.calculate_cost(bucket, rule));
             today_models.push(ModelUsage {
                 model: model.clone(),
                 total: bucket.total,
@@ -142,8 +162,8 @@ impl UsageAccumulator {
         let mut total_today_cost = 0.0;
         let mut has_cost = false;
         for (model, bucket) in &models_today {
-            if let Some(rule) = pricing.resolve(model) {
-                total_today_cost += pricing.calculate_cost(bucket, &rule);
+            if let Some(rule) = pricing_cache.resolve(model.as_str()) {
+                total_today_cost += pricing.calculate_cost(bucket, rule);
                 has_cost = true;
             }
         }
@@ -205,7 +225,8 @@ impl UsageAccumulator {
                     .map(move |(model, bucket)| (day, model, bucket))
             })
             .map(|(day, model, bucket)| {
-                let (cost_usd, cache_savings_usd) = price_bucket(pricing, model, bucket);
+                let (cost_usd, cache_savings_usd) =
+                    pricing_cache.price_bucket(model.as_str(), bucket);
                 DailyModelUsage {
                     date: day.clone(),
                     model: model.clone(),
@@ -225,7 +246,8 @@ impl UsageAccumulator {
                     .map(move |(model, bucket)| (month, model, bucket))
             })
             .map(|(month, model, bucket)| {
-                let (cost_usd, cache_savings_usd) = price_bucket(pricing, model, bucket);
+                let (cost_usd, cache_savings_usd) =
+                    pricing_cache.price_bucket(model.as_str(), bucket);
                 MonthModelUsage {
                     month: month.clone(),
                     model: model.clone(),
@@ -245,7 +267,8 @@ impl UsageAccumulator {
                     .map(move |(model, bucket)| (*hour, model, bucket))
             })
             .map(|(hour, model, bucket)| {
-                let (cost_usd, cache_savings_usd) = price_bucket(pricing, model, bucket);
+                let (cost_usd, cache_savings_usd) =
+                    pricing_cache.price_bucket(model.as_str(), bucket);
                 HourModelUsage {
                     hour,
                     model: model.clone(),
@@ -541,5 +564,161 @@ mod tests {
         let first = encoded["todayModels"][0].as_object().unwrap();
         assert!(!first.contains_key("speedOutput"));
         assert!(!first.contains_key("speedLatencyMs"));
+    }
+
+    /// C342: 计费语义与契约零漂移回归 ——
+    /// 1) 零 Token 已定价模型保持 today_cost_usd = Some(0.0) 而非 None；
+    /// 2) >10 模型总费用覆盖 Top 10 之外模型；
+    /// 3) `<synthetic>` 从 today_models 过滤但计费/缓存契约不变；
+    /// 4) 前缀匹配与未知模型负向缓存、分档边界（跨午夜与阈值 ±1）与缓存前完全一致。
+    #[test]
+    fn c342_resolve_cache_and_tier_fast_path_preserve_exact_billing_contracts() {
+        const NOW: i64 = 1_785_211_200_000; // 2026-07-28T12:00:00+08:00
+        let pricing = collector_domain::PricingTable::default();
+
+        // 1. 零 Token 已定价模型 -> today_cost_usd 保持 Some(0.0)，且 today_models 过滤零桶
+        let mut zero_builder = UsageContributionBuilder::new(window());
+        assert!(zero_builder.record(UsageSample {
+            timestamp_millis: NOW,
+            model: Some("k3-agent-20261101"),
+            input: 0,
+            output: 0,
+            cache_read: 0,
+            cache_creation: 0,
+            cache_creation_1h: 0,
+            project: None,
+        }));
+        let mut zero_acc = UsageAccumulator::new(window());
+        assert!(zero_acc.merge_delta(&zero_builder.contribution()));
+        let zero_agent = zero_acc.finalize_with_pricing("fixture", "Fixture", &pricing);
+        assert!(zero_agent.today_models.is_empty());
+        assert_eq!(zero_agent.today_cost_usd, Some(0.0));
+
+        // 2. >10 模型总费用覆盖 Top 10 之外的已定价模型 + `<synthetic>` 过滤 + 未知模型负向缓存
+        let mut builder = UsageContributionBuilder::new(window());
+        for idx in 1..=10u64 {
+            let unknown = format!("unknown-rank-{idx:02}");
+            assert!(builder.record(UsageSample {
+                timestamp_millis: NOW,
+                model: Some(&unknown),
+                input: 100_000 + idx * 10_000,
+                output: 1_000,
+                cache_read: 0,
+                cache_creation: 0,
+                cache_creation_1h: 0,
+                project: None,
+            }));
+        }
+        // 第 11 名（Top 10 之外）是已定价前缀模型 k3-agent-20261101（input=10,000 -> $0.03）
+        assert!(builder.record(UsageSample {
+            timestamp_millis: NOW,
+            model: Some("k3-agent-20261101"),
+            input: 10_000,
+            output: 0,
+            cache_read: 0,
+            cache_creation: 0,
+            cache_creation_1h: 0,
+            project: None,
+        }));
+        // `<synthetic>` 必须从 today_models 过滤
+        assert!(builder.record(UsageSample {
+            timestamp_millis: NOW,
+            model: Some("<synthetic>"),
+            input: 999_999,
+            output: 0,
+            cache_read: 0,
+            cache_creation: 0,
+            cache_creation_1h: 0,
+            project: None,
+        }));
+        let mut acc = UsageAccumulator::new(window());
+        assert!(acc.merge_delta(&builder.contribution()));
+        let agent = acc.finalize_with_pricing("fixture", "Fixture", &pricing);
+        assert_eq!(agent.today_models.len(), 10);
+        assert!(
+            agent
+                .today_models
+                .iter()
+                .all(|m| m.model != "<synthetic>" && m.model != "k3-agent-20261101"),
+            "<synthetic> 过滤且 Top 10 截断不含第 11 名"
+        );
+        assert!(
+            (agent.today_cost_usd.unwrap() - 0.03).abs() < 1e-9,
+            "today_cost_usd 必须包含 Top 10 之外的已定价模型"
+        );
+        assert!(agent.today_models.iter().all(|m| m.cost_usd.is_none()));
+
+        // 3. 分档边界（跨 UTC 午夜与阈值 ±1）在预索引快路径下精确匹配
+        let midnight_catalog = vec![collector_domain::CatalogModel {
+            model: "midnight-tiered".to_owned(),
+            display_name: "Midnight Tiered".to_owned(),
+            vendor: "Test".to_owned(),
+            input: 1.0,
+            output: 2.0,
+            cache_read: Some(0.1),
+            cache_write: None,
+            note: "C342 test".to_owned(),
+            listed: true,
+            alias_of: None,
+            peak: Some(collector_domain::pricing::PeakPricing {
+                input: 2.0,
+                output: 4.0,
+                cache_read: Some(0.2),
+                start_minute_utc: 22 * 60,
+                end_minute_utc: 2 * 60,
+            }),
+            long_context: Some(collector_domain::pricing::LongContextPricing {
+                threshold: 100_000,
+                input: 3.0,
+                output: 6.0,
+                cache_read: Some(0.3),
+            }),
+        }];
+        let custom_pricing = collector_domain::PricingTable::with_catalog(
+            &midnight_catalog,
+            std::collections::HashMap::new(),
+        );
+        let ts = |iso: &str| {
+            let ctx = serde_json::from_value(json!({
+                "now": iso, "timezone": "UTC", "days": 1
+            }))
+            .unwrap();
+            CollectionWindow::from_context(&ctx)
+                .unwrap()
+                .now
+                .timestamp_millis()
+        };
+        assert_eq!(
+            custom_pricing.rate_class(
+                "midnight-tiered-20261230",
+                ts("2026-12-30T21:59:00Z"),
+                100_000
+            ),
+            None
+        );
+        assert_eq!(
+            custom_pricing.rate_class(
+                "midnight-tiered-20261230",
+                ts("2026-12-30T22:00:00Z"),
+                100_000
+            ),
+            Some("peak")
+        );
+        assert_eq!(
+            custom_pricing.rate_class(
+                "midnight-tiered-20261230",
+                ts("2026-12-30T01:59:00Z"),
+                100_001
+            ),
+            Some("peak_long")
+        );
+        assert_eq!(
+            custom_pricing.rate_class(
+                "midnight-tiered-20261230",
+                ts("2026-12-30T02:00:00Z"),
+                100_001
+            ),
+            Some("long")
+        );
     }
 }

@@ -512,6 +512,8 @@ pub struct UsageContributionBuilder {
     models_by_day: BTreeMap<String, BTreeMap<String, TokenBucket>>,
     hour_models_today: BTreeMap<u8, BTreeMap<String, TokenBucket>>,
     requests: RequestRowCollector,
+    /// C342: 模型名 → 预索引分档规则的局部正/负向缓存，每样本实时判断时间戳与输入长度。
+    tier_cache: HashMap<String, Option<crate::pricing::TierRule>>,
 }
 
 impl UsageContributionBuilder {
@@ -529,6 +531,7 @@ impl UsageContributionBuilder {
             models_by_day: BTreeMap::new(),
             hour_models_today: BTreeMap::new(),
             requests,
+            tier_cache: HashMap::new(),
         }
     }
 
@@ -557,8 +560,16 @@ impl UsageContributionBuilder {
             .model
             .filter(|value| !value.is_empty())
             .unwrap_or("unknown");
+        // C342: 先查局部模型分档缓存，零分配获取规则后仍按样本实时判定时间戳与输入长度。
+        let tier_rule = if let Some(&cached) = self.tier_cache.get(model) {
+            cached
+        } else {
+            let resolved = crate::pricing::builtin_tier_rule(model);
+            self.tier_cache.insert(model.to_owned(), resolved);
+            resolved
+        };
         let rate_class =
-            crate::pricing::rate_class_for(model, sample.timestamp_millis, sample.input);
+            tier_rule.and_then(|rule| rule.classify(sample.timestamp_millis, sample.input));
         self.by_day
             .entry(day_index)
             .or_default()
@@ -566,59 +577,77 @@ impl UsageContributionBuilder {
         // 自然月 × 模型聚合覆盖全部样本 (不只今日), 供用量卡模型分档统计.
         if let Some(date) = self.window.day_list.get(day_index) {
             let month = &date[..7];
-            self.models_by_month
-                .entry(month.to_owned())
-                .or_default()
-                .entry(model.to_owned())
-                .or_default()
-                .add_sample_classified(&sample, rate_class);
-            // 日期 × 模型只保留最近 DETAIL_DAYS 天 (C070)
-            if day_index + DETAIL_DAYS >= self.window.day_list.len() {
-                self.models_by_day
-                    .entry(date.clone())
-                    .or_default()
+            let month_map = if let Some(existing) = self.models_by_month.get_mut(month) {
+                existing
+            } else {
+                self.models_by_month.entry(month.to_owned()).or_default()
+            };
+            if let Some(bucket) = month_map.get_mut(model) {
+                bucket.add_sample_classified(&sample, rate_class);
+            } else {
+                month_map
                     .entry(model.to_owned())
                     .or_default()
                     .add_sample_classified(&sample, rate_class);
+            }
+            // 日期 × 模型只保留最近 DETAIL_DAYS 天 (C070)
+            if day_index + DETAIL_DAYS >= self.window.day_list.len() {
+                let day_map = if let Some(existing) = self.models_by_day.get_mut(date.as_str()) {
+                    existing
+                } else {
+                    self.models_by_day.entry(date.clone()).or_default()
+                };
+                if let Some(bucket) = day_map.get_mut(model) {
+                    bucket.add_sample_classified(&sample, rate_class);
+                } else {
+                    day_map
+                        .entry(model.to_owned())
+                        .or_default()
+                        .add_sample_classified(&sample, rate_class);
+                }
             }
         }
         if day_index + 1 != self.window.day_list.len() {
             return true;
         }
-        if !self.models_today.contains_key(model) {
+        if let Some(bucket) = self.models_today.get_mut(model) {
+            bucket.add_sample_classified(&sample, rate_class);
+        } else {
             self.model_order.push(model.to_owned());
-        }
-        self.models_today
-            .entry(model.to_owned())
-            .or_default()
-            .add_sample_classified(&sample, rate_class);
-        if let Some(hour) = self.window.hour_of_millis(sample.timestamp_millis) {
-            self.hours[hour] = self.hours[hour].saturating_add(
-                sample
-                    .input
-                    .saturating_add(sample.output)
-                    .saturating_add(sample.cache_read)
-                    .saturating_add(sample.cache_creation),
-            );
-            self.hour_models_today
-                .entry(hour as u8)
-                .or_default()
+            self.models_today
                 .entry(model.to_owned())
                 .or_default()
                 .add_sample_classified(&sample, rate_class);
         }
-        if let Some(project) = sample.project.filter(|value| !value.is_empty()) {
-            if !self.projects_today.contains_key(project) {
-                self.project_order.push(project.to_owned());
+        if let Some(hour) = self.window.hour_of_millis(sample.timestamp_millis) {
+            let sample_total = sample
+                .input
+                .saturating_add(sample.output)
+                .saturating_add(sample.cache_read)
+                .saturating_add(sample.cache_creation);
+            self.hours[hour] = self.hours[hour].saturating_add(sample_total);
+            let hour_map = self.hour_models_today.entry(hour as u8).or_default();
+            if let Some(bucket) = hour_map.get_mut(model) {
+                bucket.add_sample_classified(&sample, rate_class);
+            } else {
+                hour_map
+                    .entry(model.to_owned())
+                    .or_default()
+                    .add_sample_classified(&sample, rate_class);
             }
-            let entry = self.projects_today.entry(project.to_owned()).or_default();
-            *entry = entry.saturating_add(
-                sample
-                    .input
-                    .saturating_add(sample.output)
-                    .saturating_add(sample.cache_read)
-                    .saturating_add(sample.cache_creation),
-            );
+        }
+        if let Some(project) = sample.project.filter(|value| !value.is_empty()) {
+            let sample_total = sample
+                .input
+                .saturating_add(sample.output)
+                .saturating_add(sample.cache_read)
+                .saturating_add(sample.cache_creation);
+            if let Some(entry) = self.projects_today.get_mut(project) {
+                *entry = entry.saturating_add(sample_total);
+            } else {
+                self.project_order.push(project.to_owned());
+                self.projects_today.insert(project.to_owned(), sample_total);
+            }
         }
         true
     }
