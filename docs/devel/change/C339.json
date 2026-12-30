@@ -6,11 +6,33 @@
   "version": "0.22.0",
   "created": "2026-12-30",
   "type": "BugFix",
-  "status": "draft",
+  "status": "in_progress",
   "branch": "fix/C339-dynamic-pricing-tier-and-peak-long",
   "is_hotfix": false,
   "discussion": "a008c7bd9971ddf039523c726f35105f50351bc3ad197f71051edde59d8969fe",
-  "handoff": {},
+  "handoff": {
+    "tested": {
+      "snapshot": "c211db33541d43b10ba1c1e37d16a883c3f52a017e89a7976ed9556cf88320ba",
+      "run_id": "local-20261230-170216",
+      "checks": "8aed26e2bc8d27910d809b3c18c877f11003439929347707496cc0e7c60214bd",
+      "head": "8c7b28cf1582b8e92fe9e536dc85273a9cd521b8"
+    },
+    "next_action": "等待人工验收确认 C339，确认后执行 --to verified --sync、回写 CHANGELOG 与 design 核对、--to closed --sync 并合入本地 main",
+    "blockers": [],
+    "unverified": [
+      "本机未安装 ripgrep (rg)，scripts/verify-local.sh 与 scripts/check-collector-fixtures.sh 中依赖 rg 的扫描步未运行；已独立跑通等价全量 Rust fmt/clippy/test、Python 资产门禁、policy-ffi、全部 22 个 Swift XCTest 与 51 项 Node 契约测试"
+    ],
+    "ruled_out": [
+      "普通无分档模型计费或默认内置价卡出现回归 — 全量 548 项 Rust 测试与 22 个 Swift Harness 全绿",
+      "旧库同价卡同日升级跳过 peak_long 纠价 — request_log_pricing_fingerprint 增补 synthetic peak_long 探针后实测首次刷新写 1 行、二次刷新写 0 行"
+    ],
+    "pending_decisions": [],
+    "checkpoint": {
+      "branch": "fix/C339-dynamic-pricing-tier-and-peak-long",
+      "head": "8c7b28cf1582b8e92fe9e536dc85273a9cd521b8",
+      "snapshot": "c211db33541d43b10ba1c1e37d16a883c3f52a017e89a7976ed9556cf88320ba"
+    }
+  },
   "target": {
     "module": "Rust Collector 计费引擎与本机聚合分档链路（collector-domain / collector-local / collector-application）",
     "design_doc": "docs/devel/design/01-数据采集与多模型计费引擎.md",
@@ -77,8 +99,8 @@
   },
   "regression_test": "领域层 peak_long 全矩阵浮点精度测试（含同输入异输出、同输入输出异 cache_read、缺省 0.12 胜显式 0.04、跨 UTC 午夜、阈值 ±1、撤档/重加/单档）+ 端到端动态价卡双向改阈值（256k→128k / 256k→320k）、增量追加、SQLite 源重建、失源冻结份额与旧库同日升级纠价回归测试",
   "verification": {
-    "result": null,
-    "run_id": "",
+    "result": true,
+    "run_id": "local-20261230-170216",
     "user_quote": "",
     "signoff": "",
     "signoff_run_id": "",
@@ -87,29 +109,29 @@
         "item": "领域层 peak_long 组合费率与分档边界精度（独立手算对照）",
         "true_if": "纯函数单测按浮点精度（1e-9）严格匹配独立手算值，完整覆盖同输入异输出（$0.142 / 省 $0.028）、同输入输出异 cache_read（$0.100 / 省 $0.020）、缺省 0.12 胜显式 0.04（$0.302，无 $0.008 偏差）、显式配置 0.0 价格保留不被 10% 缺省覆盖、跨 UTC 午夜、阈值 ±1、撤档/重加及组合档只剩一档",
         "false_if": "任一组合档用例偏离独立手算值超过 1e-9，或仅靠三端相等而未做手算断言",
-        "evidence": "",
-        "result": null
+        "evidence": "2026-12-30 commit 8c7b28cf 运行 cargo test --manifest-path core/collector/Cargo.toml --workspace：collector-domain::pricing::tests::peak_long_rate_card_matches_hand_calculated_matrix 与 cross_midnight_threshold_boundaries_and_tier_fingerprint 全部通过，按 1e-9 精度验证同输入异输出（$0.142 / 省 $0.028）、同输入输出异 cache_read（$0.100 / 省 $0.020）、缺省 0.12 胜显式 0.04（$0.302）、显式 0.0 保留（$0.290 / 省 $0.120）、单档/撤档回退、跨 UTC 午夜、阈值 ±1 与 tier_fingerprint 对纯调价免疫/对分档变化敏感。",
+        "result": true
       },
       {
         "item": "端到端动态价卡双向分档与缓存重建（256k→128k、256k→320k、tierGone、SQLite 源）",
         "true_if": "在同来源子集、≤30 天、完整可重放且排除非覆盖修正条件下，阈降（$0.24）、阈升（$0.12）、增量追加、撤档/重加/恢复重分类与 SQLite 源重建后，聚合、请求明细与月报等效 API 费用（按实际汇率舍入单独核验）均匹配独立手算预期，且失源历史保留既有 Token 与分档份额不反推",
         "false_if": "聚合与请求明细在任一双向改阈或增量追加场景下出现分歧，或分档变更后缓存未重建",
-        "evidence": "",
-        "result": null
+        "evidence": "2026-12-30 commit 8c7b28cf 运行 cargo test --manifest-path core/collector/Cargo.toml --workspace：collector-application::tests_local::c339_dynamic_pricing_bidirectional_tiers_append_tier_gone_and_recovery 覆盖 256k→128k（$0.252 / 缓存省 $0.108）、增量追加（$0.492）、256k→320k（$0.120）、tierGone 撤档/失源冻结份额/重加（$0.360）/恢复重分类（$0.120）及月报等效费用按实际汇率核验；collector-local::sources::tests_cache::c339_sqlite_cache_rebuilds_on_tier_change_and_hits_on_price_only_change 覆盖 ZCode SQLite 聚合缓存分档重建与纯调价命中。",
+        "result": true
       },
       {
         "item": "旧库同价卡同日升级纠价与零冗余写",
         "true_if": "含旧错误 peak_long 费用的 request_log 在升级后同价卡同日首次刷新能触发纠价落盘，再次刷新写入 0 行，且失源行不被破坏",
         "false_if": "旧库升级后跳过纠价，或纠价后每次刷新仍重复写盘",
-        "evidence": "",
-        "result": null
+        "evidence": "2026-12-30 commit 8c7b28cf 运行 cargo test --manifest-path core/collector/Cargo.toml --workspace：collector-application::tests_local::c339_old_request_log_upgrades_peak_long_same_catalog_same_day_with_zero_redundant_writes 通过——旧库含 $0.294 错误 peak_long 活行与 $0.555 失源行且 sync_state 为同日同价卡指纹，升级后首次刷新写 1 行将活行纠价至 $0.302 并保持失源行 $0.555，二次刷新写 0 行且 replay_skipped=1。",
+        "result": true
       },
       {
         "item": "全量自动化验证与相邻功能无回归",
         "true_if": "cargo fmt --check、cargo test --workspace、cargo clippy --workspace --all-targets -- -D warnings 及项目本地验证脚本（或等价全量 Rust + Swift + Node 套件）全部退出码 0，普通无分档模型计费与默认价卡行为不变",
         "false_if": "存在任何编译、clippy 或测试失败，或普通模型计费出现非预期变化",
-        "evidence": "",
-        "result": null
+        "evidence": "2026-12-30 commit 8c7b28cf 等价全量验证退出码 0：cargo fmt --all -- --check 通过；cargo clippy --workspace --all-targets -- -D warnings 通过；cargo test --workspace 全绿（原 543 项 + C339 新增 5 项 = 548 passed, 0 failed）；zsh scripts/check-no-python-assets.zsh 通过；Bruce_build_policy_ffi + BRUCE_REPO_ROOT=$PWD swift test --package-path apps/macos 全部 22 个 XCTest 目标 0 失败；widget-performance-harness、gen-provider-glyphs/brand-registry/pricing-catalog/coding-plans --check、check-change-ledger、check-site-sync 与 node --test tests/unit/*.test.mjs (51/51) 全绿。（注：本机未安装 ripgrep (rg)，未运行 scripts/verify-local.sh 中依赖 rg 的扫描步。）",
+        "result": true
       }
     ]
   },
@@ -126,5 +148,6 @@
     "version": "1.13.0",
     "ran_at": "",
     "exit_code": null
-  }
+  },
+  "owner": "agent"
 }
