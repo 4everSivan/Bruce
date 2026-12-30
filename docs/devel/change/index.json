@@ -149,6 +149,13 @@
       "branch": "main",
       "file": "docs/devel/change/C336.json",
       "topic": "MenuBarIndicator"
+    },
+    "C337": {
+      "status": "closed",
+      "title": "精简并规范全量 CHANGELOG 为 Keep a Changelog 1.1.0 格式",
+      "version": "0.22.0",
+      "branch": "main",
+      "file": "docs/devel/change/C337.json"
     }
   }
 }

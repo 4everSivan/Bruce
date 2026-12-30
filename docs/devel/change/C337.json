@@ -1,0 +1,72 @@
+{
+  "workflow": 2,
+  "$schema": "adflow-change-card-v1",
+  "id": "C337",
+  "title": "精简并规范全量 CHANGELOG 为 Keep a Changelog 1.1.0 格式",
+  "version": "0.22.0",
+  "created": "2026-12-30",
+  "type": "BugFix",
+  "status": "closed",
+  "branch": "main",
+  "handoff": {
+    "base": "0126bb4536474563b5dbe8b38d3a3bc0faf629cf",
+    "tested": {
+      "snapshot": "e7164c69e68e43d24c9ca6e59e7d13f4fc2505b4e658a8461e4e9243effe4c5e",
+      "run_id": "local-20261230-133200",
+      "checks": "b3beadf9685e581bb7c7bfd0bf6742d044a22b8b696644ac37669be8dafeb94a",
+      "head": "b9c98a9e502ff10e5bf10eb46b351f23bb4c35e0"
+    },
+    "checkpoint": {
+      "branch": "main",
+      "head": "b9c98a9e502ff10e5bf10eb46b351f23bb4c35e0",
+      "snapshot": "e7164c69e68e43d24c9ca6e59e7d13f4fc2505b4e658a8461e4e9243effe4c5e"
+    }
+  },
+  "target": {},
+  "why": "历史 CHANGELOG.md 膨胀至 312 KB / 1,055 行，混杂大量内部实现细节与嵌套子要点，且存在两位版本号、非标准小节与分类乱序，影响用户阅读与发布说明质量。",
+  "changes": [
+    {
+      "before": "CHANGELOG.md 共 1,055 行 / 312 KB，遵循 Keep a Changelog 1.0.0，缺少底部 Compare 链接，早期存在 0.1/0.2/0.4/0.5 两位版本号，单条动辄数百至上千字并嵌套多层子列表，部分版本分类顺序不统一且含非标准「已知限制」小节。",
+      "after": "CHANGELOG.md 精简重构为 413 行 / 55 KB，遵循 Keep a Changelog 1.1.0 与 SemVer 2.0.0，统一按 Added/Changed/Removed/Fixed 排序，早期版本号补全为三段 SemVer 并补齐全部 29 个版本 GitHub Compare 链接；每条收敛为一句话（变更内容 + 原因/效果）并合并同版本纯内部工程改动，全量补齐 380+ 可点击卡片链接且零断链。"
+    }
+  ],
+  "verification": {
+    "result": true,
+    "run_id": "local-20261230-133200",
+    "user_quote": "确认",
+    "signoff": "antigravity",
+    "signoff_run_id": "local-20261230-133200",
+    "checks": [
+      {
+        "item": "CHANGELOG 格式、卡片互链与发版脚本验证",
+        "true_if": "scripts/adflow-verify 退出码 0（0 errors/0 warnings）、全部卡片链接可达无断链、scripts/release-notes.sh 与 scripts/check-release-pipeline.mjs 退出码 0",
+        "false_if": "任一校验失败、存在断链或发版说明解析异常",
+        "evidence": "在提交 b9c98a9e502ff10e5bf10eb46b351f23bb4c35e0 上实测：382 处卡片 Markdown 链接全部可达（broken=0）；scripts/release-notes.sh 0.21.0 正常生成发布说明；node scripts/check-release-pipeline.mjs 全项通过；scripts/adflow-verify --json --compact 退出码 0（0 errors / 0 warnings）。",
+        "result": true
+      }
+    ]
+  },
+  "sync": {
+    "commit": "b9c98a9e502ff10e5bf10eb46b351f23bb4c35e0"
+  },
+  "seal": {
+    "contract": 1,
+    "status": "closed",
+    "at": "2026-12-30",
+    "rejections": 0,
+    "digest": "578f6ff660411a921533824029ff13105a06cd5303c33fb14e36308fa02edc6e"
+  },
+  "gate": {
+    "tool": "adflow-verify",
+    "version": "1.12.0",
+    "ran_at": "2026-12-30",
+    "exit_code": 0,
+    "from_status": "in_progress",
+    "target_status": "closed",
+    "signed_quote": "确认",
+    "signed_rejection_count": 0,
+    "input_digest": "1dc8fdf4ca0d0e68c443c28ed0eab1328a1863362beab70a9ba845bb2af41688",
+    "snapshot": "e7164c69e68e43d24c9ca6e59e7d13f4fc2505b4e658a8461e4e9243effe4c5e"
+  },
+  "lane": "light"
+}
