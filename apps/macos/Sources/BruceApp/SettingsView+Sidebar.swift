@@ -189,15 +189,7 @@ extension SettingsView {
                     .foregroundStyle(isSelected ? SettingsDemoTokens.navActiveText : SettingsDemoTokens.navText)
                     .lineLimit(1)
                 Spacer(minLength: 4)
-                HStack(spacing: 5) {
-                    if accounts.count > 1 {
-                        Text("\(accounts.count)")
-                            .font(.system(size: 10.5, design: .monospaced))
-                            .monospacedDigit()
-                            .foregroundStyle(SettingsDemoTokens.text3)
-                    }
-                    FluentStatusDot(level: dotLevel, pulsing: dotLevel == .ok)
-                }
+                FluentStatusDot(level: dotLevel, pulsing: dotLevel == .ok)
             }
             .padding(.horizontal, 10)
             .frame(height: 34)
@@ -275,7 +267,8 @@ extension SettingsView {
                     .font(.system(size: 11, design: .monospaced))
                     .foregroundStyle(SettingsDemoTokens.text3.opacity(0.75))
                     .padding(.horizontal, 10)
-                    .padding(.top, 4)
+                    .padding(.top, 12)
+                    .padding(.bottom, 2)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .contentShape(Rectangle())
             }

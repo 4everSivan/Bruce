@@ -375,6 +375,8 @@ test("UT-settings_copy-012: 设置中心 Apple 原生克制视觉、扁平导航
   assert.ok(sidebar.includes("sidebarTopActionBar") && sidebar.includes("sidebarSubscriptionList") && sidebar.includes("sidebarBottomNavigation"), "侧栏应采用顶部固定操作+中间订阅滚动+底部 5 项系统导航三段结构");
   assert.ok(sidebar.includes("SidebarScrollFadeHost") && sidebar.includes("SlimOverlayScrollbar("), "多服务列表应具备边缘渐隐遮罩与悬浮细滚动条");
   assert.ok(!sidebar.includes("TextField("), "左侧多服务列表不得出现搜索框");
+  assert.ok(!sidebar.includes("accounts.count > 1"), "左侧订阅列表状态点旁不得显示多账号数量");
+  assert.ok(sidebar.includes(".padding(.top, 12)"), "底部版本号与系统导航项之间应留足 12pt 间距");
   assert.ok(!subPane.includes("private var subscriptionLeftRail"), "订阅页不得残留旧二级左栏嵌套");
   assert.ok(subPane.includes("accountQuotaWindowColumns(") && subPane.includes("accountDualPoolQuotaColumns("), "3A 无嵌套细线分栏：订阅账号卡应采用独立 12pt 卡片 + 细线分栏进度条额度区");
 

@@ -75,7 +75,7 @@
     {
       "scope": "左侧导航扁平化、多服务独立滚动与窗口比例调整（SettingsView / SettingsView+Sidebar / SettingsView+SubscriptionPane / SettingsWindowMetrics）",
       "before": "侧栏为 6 项分类（含「订阅服务」），进入订阅服务后存在 214pt 二级内层左栏形成双重侧栏嵌套；侧栏默认宽度 176pt（17.6%）",
-      "after": "主侧栏改为顶部固定 [＋ 添加服务] + [🛡 出口校验]（带通道异常小点）、中间独立滚动的已添加订阅服务列表（SlimOverlayScrollbar + 上下边缘渐隐遮罩，无搜索框）、底部 5 项系统导航与无多余底线的极简版本号；移除订阅页内层左栏，右侧满宽渲染服务详情/添加服务/出口校验；侧栏默认比例调整为 20%（1000pt 下 200pt），默认窗口高 696pt 使基础配置一屏完整显示；保留 SettingsCategory.subscription 与 requestedEgressSettings 深链兼容",
+      "after": "主侧栏改为顶部固定 [＋ 添加服务] + [🛡 出口校验]（带通道异常小点）、中间独立滚动的已添加订阅服务列表（SlimOverlayScrollbar + 上下边缘渐隐遮罩，无搜索框、状态点旁不显示多账号数量）、底部 5 项系统导航与拉开 12pt 间距的极简版本号；移除订阅页内层左栏，右侧满宽渲染服务详情/添加服务/出口校验；侧栏默认比例调整为 20%（1000pt 下 200pt），默认窗口高 696pt 使基础配置一屏完整显示；保留 SettingsCategory.subscription 与 requestedEgressSettings 深链兼容",
       "impact": "SettingsView 导航结构、SettingsWindowMetrics 及对应单测 Harness"
     },
     {
@@ -100,7 +100,7 @@
   },
   "verification": {
     "result": null,
-    "run_id": "local-20261230-232744",
+    "run_id": "local-20261230-234500",
     "user_quote": "",
     "signoff": "",
     "signoff_run_id": "",
@@ -109,21 +109,21 @@
         "item": "全量 macOS 构建与 XCTest 套件",
         "true_if": "swift test --package-path apps/macos 全部测试目标通过，退出码为 0，含更新后的 SettingsWindowMetricsHarnessTests",
         "false_if": "存在任意编译报错或 XCTest 断言失败",
-        "evidence": "2026-12-30 run_id=local-20261230-232744: BRUCE_REPO_ROOT=$PWD swift test --package-path apps/macos --parallel Exit 0（22 个 testTarget / 37 项 XCTest 全过，含 SettingsWindowMetricsHarness 与重录后 VisualBaselineHarness 4 主题×深浅色）；node --test tests/unit/*.test.mjs 52/52 通过（含更新后的 UT-settings_copy-012）；Python 资产门禁与仓库契约脚本全过",
+        "evidence": "2026-12-30 run_id=local-20261230-234500: BRUCE_REPO_ROOT=$PWD swift test --package-path apps/macos --parallel Exit 0（22 个 testTarget / 37 项 XCTest 全过，含 SettingsWindowMetricsHarness 与重录后 VisualBaselineHarness 4 主题×深浅色）；node --test tests/unit/*.test.mjs 52/52 通过（含更新后的 UT-settings_copy-012）；Python 资产门禁全过",
         "result": true
       },
       {
         "item": "设置中心侧栏扁平化与深链兼容",
         "true_if": "顶部显示添加服务与出口校验按钮、中间为独立滚动订阅列表、底部 5 项系统导航，且请求 .subscription 与 requestedEgressSettings 深链仍可正确落到对应工作区",
         "false_if": "仍存在双层嵌套侧栏，或深链跳转失效",
-        "evidence": "VisualBaselineHarness 实机离屏渲染并验证点击 settings-addService (80,29) 与 settings-egress (173,29) 均精准切换，settings-subscription 满宽渲染无二级左栏；SettingsWindowMetricsHarnessTests 与 UT-settings_copy-012 全部通过",
+        "evidence": "VisualBaselineHarness 实机离屏渲染并验证点击 settings-addService (80,29) 与 settings-egress (173,29) 均精准切换，settings-subscription 满宽渲染无二级左栏；侧栏多账号不显示数字计数、底部版本距导航项 12pt 间距；SettingsWindowMetricsHarnessTests 与 UT-settings_copy-012 全部通过",
         "result": true
       },
       {
         "item": "Apple 原生克制视觉与各项细节优化落地且不破坏既有功能",
         "true_if": "12pt 卡片圆角、Emil 滑动浮岛与按钮微缩、3A 独立卡片+细线分栏进度条账户卡、3B 非对称 KPI、3C 日志降噪与悬停复制（无模型下彩色微条）、4B 脉冲态均生效，且基础配置一屏完整显示、动效关闭时零动效、请求日志 9 列与维护页 64pt 状态槽行为与改动前一致",
         "false_if": "出现既有功能缺失、视觉重叠截断或动效未尊重 motionSuppressed",
-        "evidence": "目视核对最新重录基线 55df81b35427dcb0.png / 7f86e63c4ca36e9d.png（订阅账号卡 3A 独立 12pt 卡 + 水平/竖直 1pt 细线分栏 + 4pt 进度条 + 重置时间，深/浅色清晰）与 a7193b6081a0a4a4.png（请求日志单行 34pt 无彩色微条），菜单栏仪表盘全主题零像素回归；UT-settings_copy-012 锁定全部源码契约",
+        "evidence": "目视核对最新重录基线 d83f835496f78a1e.png / bcc17e05aea8970a.png（订阅账号卡 3A 独立 12pt 卡 + 水平/竖直 1pt 细线分栏 + 4pt 进度条 + 重置时间，左侧多账号 Claude 无计数数字）与 e7f661b1e7a9d8e6.png（基础配置一屏完整 + 底部版本与系统维护拉开清晰间距），菜单栏仪表盘全主题零像素回归；UT-settings_copy-012 锁定全部源码契约",
         "result": true
       }
     ]
