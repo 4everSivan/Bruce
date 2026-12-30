@@ -2711,3 +2711,217 @@ fn c339_sqlite_cache_rebuilds_on_tier_change_and_hits_on_price_only_change() {
 
     fs::remove_dir_all(&root).ok();
 }
+
+/// C341: Codex / Claude JSONL / DSH 在目录权限 000 与 0444（metadata 返回 EACCES）下
+/// 必须记录 io_errors > 0 且 cache_deletions == 0，权限恢复后直接命中旧缓存零重建。
+#[cfg(unix)]
+#[test]
+fn c341_codex_claude_dsh_permission_000_and_0444_preserve_cache_without_deletions() {
+    use crate::{scan_codex_cached_with_cancellation, scan_dsh_cached};
+    use std::os::unix::fs::PermissionsExt;
+
+    struct ModeGuard<'a>(&'a Path);
+    impl Drop for ModeGuard<'_> {
+        fn drop(&mut self) {
+            let _ = fs::set_permissions(self.0, fs::Permissions::from_mode(0o755));
+        }
+    }
+
+    let token = CancellationToken::new();
+
+    for mode in [0o000_u32, 0o444_u32] {
+        // 1. Claude JSONL
+        let root = temp_root(&format!("c341-claude-{mode:o}"));
+        let cache = root.join("cache");
+        let sub = root.join("proj");
+        fs::create_dir_all(&sub).unwrap();
+        let line = json!({
+            "type": "assistant",
+            "timestamp": "2026-07-28T03:00:00.000Z",
+            "message": {
+                "id": "m-c341",
+                "model": "claude-opus-5-5",
+                "usage": { "input_tokens": 100, "output_tokens": 20 }
+            }
+        });
+        fs::write(sub.join("s.jsonl"), format!("{line}\n")).unwrap();
+        let cold = scan_claude_cached(&root, &window(), &cache, &token).unwrap();
+        assert_eq!(cold.stats.cache_rebuilds, 1);
+
+        fs::set_permissions(&sub, fs::Permissions::from_mode(mode)).unwrap();
+        let guard = ModeGuard(&sub);
+        let denied = scan_claude_cached(&root, &window(), &cache, &token).unwrap();
+        assert!(denied.stats.io_errors > 0, "claude {mode:o} io_errors");
+        assert_eq!(denied.stats.cache_deletions, 0, "claude {mode:o} deletions");
+        drop(guard);
+
+        let recovered = scan_claude_cached(&root, &window(), &cache, &token).unwrap();
+        assert_eq!(recovered.stats.io_errors, 0);
+        assert_eq!(recovered.stats.cache_rebuilds, 0);
+        assert!(recovered.stats.cache_hits >= 1);
+        let _ = fs::remove_dir_all(&root);
+
+        // 2. Codex
+        let root = temp_root(&format!("c341-codex-{mode:o}"));
+        let cache = root.join("cache");
+        let sessions = root.join("sessions");
+        let sub = sessions.join("2026");
+        fs::create_dir_all(&sub).unwrap();
+        let codex_line = json!({
+            "timestamp": "2026-07-28T03:00:00.000Z",
+            "type": "event_msg",
+            "payload": {
+                "type": "token_count",
+                "info": {
+                    "last_token_usage": {
+                        "input_tokens": 200,
+                        "output_tokens": 40,
+                        "cached_input_tokens": 0
+                    }
+                }
+            }
+        });
+        fs::write(sub.join("rollout-c341.jsonl"), format!("{codex_line}\n")).unwrap();
+        let roots = vec![sessions.clone()];
+        let cold = scan_codex_cached_with_cancellation(&roots, &window(), &cache, &token).unwrap();
+        assert_eq!(cold.stats.cache_rebuilds, 1);
+
+        fs::set_permissions(&sub, fs::Permissions::from_mode(mode)).unwrap();
+        let guard = ModeGuard(&sub);
+        let denied =
+            scan_codex_cached_with_cancellation(&roots, &window(), &cache, &token).unwrap();
+        assert!(denied.stats.io_errors > 0, "codex {mode:o} io_errors");
+        assert_eq!(denied.stats.cache_deletions, 0, "codex {mode:o} deletions");
+        drop(guard);
+
+        let recovered =
+            scan_codex_cached_with_cancellation(&roots, &window(), &cache, &token).unwrap();
+        assert_eq!(recovered.stats.io_errors, 0);
+        assert_eq!(recovered.stats.cache_rebuilds, 0);
+        assert!(recovered.stats.cache_hits >= 1);
+        let _ = fs::remove_dir_all(&root);
+
+        // 3. DSH
+        let root = temp_root(&format!("c341-dsh-{mode:o}"));
+        let cache = root.join("cache");
+        let sub = root.join("ws");
+        fs::create_dir_all(&sub).unwrap();
+        let dsh_line = json!({
+            "type": "message",
+            "timestamp": "2026-07-28T03:00:00.000Z",
+            "message": {
+                "id": "d-c341",
+                "role": "assistant",
+                "model": "deepseek-flash",
+                "usage": { "inputTokens": 150, "outputTokens": 30, "totalTokens": 180 }
+            }
+        });
+        fs::write(sub.join("session.v4.jsonl"), format!("{dsh_line}\n")).unwrap();
+        let cold = scan_dsh_cached(&root, &window(), &cache, &token).unwrap();
+        assert_eq!(cold.stats.cache_rebuilds, 1);
+
+        fs::set_permissions(&sub, fs::Permissions::from_mode(mode)).unwrap();
+        let guard = ModeGuard(&sub);
+        let denied = scan_dsh_cached(&root, &window(), &cache, &token).unwrap();
+        assert!(denied.stats.io_errors > 0, "dsh {mode:o} io_errors");
+        assert_eq!(denied.stats.cache_deletions, 0, "dsh {mode:o} deletions");
+        drop(guard);
+
+        let recovered = scan_dsh_cached(&root, &window(), &cache, &token).unwrap();
+        assert_eq!(recovered.stats.io_errors, 0);
+        assert_eq!(recovered.stats.cache_rebuilds, 0);
+        assert!(recovered.stats.cache_hits >= 1);
+        let _ = fs::remove_dir_all(&root);
+    }
+}
+
+/// C341 (决策三): Codex 全 NotFound 早退与 5 组正常缓存回收边界。
+#[test]
+fn c341_codex_all_not_found_early_return_and_five_reclamation_scenarios() {
+    use crate::scan_codex_cached_with_cancellation;
+    let token = CancellationToken::new();
+    let base = temp_root("c341-codex-reclaim");
+    let cache = base.join("cache");
+    let missing_root = base.join("never-existed-sessions");
+    let store_path = ScanStore::path_for_tests(&cache);
+
+    // 1. 从未使用（全部根与缓存库均 NotFound）-> 提前返回且不创建空缓存库
+    let unused = scan_codex_cached_with_cancellation(
+        std::slice::from_ref(&missing_root),
+        &window(),
+        &cache,
+        &token,
+    )
+    .unwrap();
+    assert!(!unused.found);
+    assert_eq!(unused.stats.io_errors, 0);
+    assert!(
+        !store_path.exists(),
+        "全 NotFound 早退不得创建空 scan-store-v1.sqlite"
+    );
+
+    // 构造一次冷扫写入缓存，再验证其余 4 组回收/重建场景
+    let sessions = base.join("sessions");
+    fs::create_dir_all(&sessions).unwrap();
+    let rollout = sessions.join("rollout-only.jsonl");
+    let codex_line = json!({
+        "timestamp": "2026-07-28T03:00:00.000Z",
+        "type": "event_msg",
+        "payload": {
+            "type": "token_count",
+            "info": {
+                "last_token_usage": {
+                    "input_tokens": 300,
+                    "output_tokens": 50,
+                    "cached_input_tokens": 0
+                }
+            }
+        }
+    });
+    fs::write(&rollout, format!("{codex_line}\n")).unwrap();
+    let roots = vec![sessions.clone()];
+
+    let cold = scan_codex_cached_with_cancellation(&roots, &window(), &cache, &token).unwrap();
+    assert!(cold.found);
+    assert_eq!(cold.stats.cache_rebuilds, 1);
+    assert!(store_path.exists());
+    assert_eq!(ScanStore::rows_for_tests(&cache).len(), 1);
+
+    // 2. 移走最后会话（目录存在为空）-> 正常回收僵尸缓存
+    fs::remove_file(&rollout).unwrap();
+    let emptied = scan_codex_cached_with_cancellation(&roots, &window(), &cache, &token).unwrap();
+    assert!(!emptied.found);
+    assert_eq!(emptied.stats.cache_deletions, 1);
+    assert!(ScanStore::rows_for_tests(&cache).is_empty());
+
+    // 3. 重新写入后再移走整个根目录（缓存库已存在，所有根 NotFound）-> 不误早退，正常回收
+    fs::write(&rollout, format!("{codex_line}\n")).unwrap();
+    let rebuilt = scan_codex_cached_with_cancellation(&roots, &window(), &cache, &token).unwrap();
+    assert_eq!(rebuilt.stats.cache_rebuilds, 1);
+    assert_eq!(ScanStore::rows_for_tests(&cache).len(), 1);
+
+    fs::remove_dir_all(&sessions).unwrap();
+    let root_gone = scan_codex_cached_with_cancellation(&roots, &window(), &cache, &token).unwrap();
+    assert!(!root_gone.found);
+    assert_eq!(
+        root_gone.stats.cache_deletions, 1,
+        "已有缓存库时移除整根不得误早退，须回收旧缓存"
+    );
+    assert!(ScanStore::rows_for_tests(&cache).is_empty());
+
+    // 4. 目录存在但为空（无残留、零错误）
+    fs::create_dir_all(&sessions).unwrap();
+    let empty_dir = scan_codex_cached_with_cancellation(&roots, &window(), &cache, &token).unwrap();
+    assert!(!empty_dir.found);
+    assert_eq!(empty_dir.stats.io_errors, 0);
+    assert_eq!(empty_dir.stats.cache_deletions, 0);
+
+    // 5. 恢复会话 -> 正常重建并恢复用量
+    fs::write(&rollout, format!("{codex_line}\n")).unwrap();
+    let restored = scan_codex_cached_with_cancellation(&roots, &window(), &cache, &token).unwrap();
+    assert!(restored.found);
+    assert_eq!(restored.stats.cache_rebuilds, 1);
+    assert_eq!(restored.contribution.by_day["2026-07-28"].total, 350);
+
+    let _ = fs::remove_dir_all(&base);
+}

@@ -6,10 +6,32 @@
   "version": "0.22.0",
   "created": "2026-12-30",
   "type": "BugFix",
-  "status": "draft",
+  "status": "in_progress",
   "branch": "fix/C341-scan-permission-cache-safety",
   "is_hotfix": false,
-  "handoff": {},
+  "handoff": {
+    "tested": {
+      "snapshot": "8c04d8f0134ae6640ded097cf56bd7f20870d42715c5d53f524a93533e87f4e0",
+      "run_id": "local-20261230-171145",
+      "checks": "eb9888f9736124c8a82c931d6a3b27b5ad57a0f0d85365547e0601ce0c560309",
+      "head": "568219754ec188c10d10eb4a596a17503001f865"
+    },
+    "next_action": "等待人工验收确认 C341，确认后执行 --to verified --sync、登记 CHANGELOG、--to closed --sync 并合入本地 main",
+    "blockers": [],
+    "unverified": [
+      "本机未安装 ripgrep (rg)，scripts/verify-local.sh 与 scripts/check-collector-fixtures.sh 中依赖 rg 的扫描步未运行；已独立跑通等价全量 Rust fmt/clippy/test、Python 资产门禁、全部 22 个 Swift XCTest 与 51 项 Node 契约测试"
+    ],
+    "ruled_out": [
+      "正常删除最后会话或移走整根时缓存回收失效 — Codex 5 组边界与 Antigravity 29/31 天正常移走对照均已实测通过",
+      "权限恢复后仍被迫重建缓存 — 4 源恢复 0755 后均实测 cache_hits >= 1 且 cache_rebuilds == 0"
+    ],
+    "pending_decisions": [],
+    "checkpoint": {
+      "branch": "fix/C341-scan-permission-cache-safety",
+      "head": "568219754ec188c10d10eb4a596a17503001f865",
+      "snapshot": "8c04d8f0134ae6640ded097cf56bd7f20870d42715c5d53f524a93533e87f4e0"
+    }
+  },
   "target": {
     "module": "Rust Collector 本机目录遍历、权限错误分类与扫描缓存回收（collector-local）",
     "design_doc": "docs/devel/design/01-数据采集与多模型计费引擎.md",
@@ -67,8 +89,8 @@
   },
   "regression_test": "4 源（Codex/Claude/DSH/Antigravity）000 与 0444 权限不误删缓存测试 + Antigravity 29 天/31 天 written_at（可见/移走/不可判定三类对照及 TIMING_SCOPE）测试 + Codex 5 组正常缓存回收与全 NotFound 早退测试",
   "verification": {
-    "result": null,
-    "run_id": "",
+    "result": true,
+    "run_id": "local-20261230-171145",
     "user_quote": "",
     "signoff": "",
     "signoff_run_id": "",
@@ -77,29 +99,29 @@
         "item": "Codex / Claude JSONL / DSH 权限 000 与 0444 不误删旧缓存",
         "true_if": "三源在目录 000 与 0444（metadata EACCES）下均正确记录 io_errors 且 cache_deletions=0，权限恢复后直接命中旧缓存零重建",
         "false_if": "任一来源在 000 或 0444 下仍发生 cache_deletions > 0 或丢失错误信号",
-        "evidence": "",
-        "result": null
+        "evidence": "2026-12-30 commit 56821975 运行 cargo test --manifest-path core/collector/Cargo.toml --workspace：collector-local::sources::tests_cache::c341_codex_claude_dsh_permission_000_and_0444_preserve_cache_without_deletions 通过，验证 Claude JSONL、Codex、DSH 三源在目录 chmod 000 与 chmod 0444 下均记录 io_errors > 0 且 cache_deletions == 0，恢复 0755 后直接命中旧缓存（cache_hits >= 1、cache_rebuilds == 0）。",
+        "result": true
       },
       {
         "item": "Antigravity 权限不静默吞错与 29/31 天缓存年龄三类对照（含原生计时缓存）",
         "true_if": "Antigravity 会话子目录不可读时不再以 io_errors=0 静默吞为 files_skipped；29 天与 31 天 written_at 对照中：可见不删、正常移走删除、刚失权不可判定不误删（同步覆盖 TIMING_SCOPE）",
         "false_if": "权限拒绝仍记 io_errors=0 或 31 天不可判定条目刚失权当轮被误删",
-        "evidence": "",
-        "result": null
+        "evidence": "2026-12-30 commit 56821975 运行 cargo test --manifest-path core/collector/Cargo.toml --workspace：collector-local::sources::antigravity::tests::c341_antigravity_permission_errors_not_swallowed_and_stale_eviction_matrix 通过，验证 000/0444 下 io_errors > 0、files_skipped == 0、cache_deletions == 0 且 scope 与 TIMING_SCOPE 均完整保留，恢复后命中缓存零重建；29/31 天对照中可见不删、正常移走 29 天不删 / 31 天清理 scope 与 TIMING_SCOPE、刚失权 31 天不误删。",
+        "result": true
       },
       {
         "item": "Codex 5 组正常缓存回收与全 NotFound 早退边界",
         "true_if": "从未使用（全根与缓存库均 NotFound）提前返回不建空库；已有缓存库、目录存在为空、移走最后会话、移走整根与恢复 5 组场景均保持正常缓存回收与重建",
         "false_if": "存在旧缓存库时误早退导致僵尸条目残留，或空环境仍建空库",
-        "evidence": "",
-        "result": null
+        "evidence": "2026-12-30 commit 56821975 运行 cargo test --manifest-path core/collector/Cargo.toml --workspace：collector-local::sources::tests_cache::c341_codex_all_not_found_early_return_and_five_reclamation_scenarios 通过，验证全 NotFound 早退不建 scan-store-v1.sqlite，以及移走最后会话、已有缓存库移走整根（cache_deletions=1）、空目录与恢复重建全部正常。",
+        "result": true
       },
       {
         "item": "全量自动化验证与相邻功能无回归",
         "true_if": "cargo fmt --check、cargo test --workspace、cargo clippy --workspace --all-targets -- -D warnings 及项目本地验证通过",
         "false_if": "存在任何编译、clippy 或测试失败",
-        "evidence": "",
-        "result": null
+        "evidence": "2026-12-30 commit 56821975 全量验证退出码 0：cargo fmt --all -- --check 通过；cargo clippy --workspace --all-targets -- -D warnings 通过；cargo test --workspace 全绿（546 passed, 0 failed）；zsh scripts/check-no-python-assets.zsh 通过；BRUCE_REPO_ROOT=$PWD swift test --package-path apps/macos 全部 22 个 XCTest 目标 0 失败；node --test tests/unit/*.test.mjs 51/51 通过。（注：本机未安装 ripgrep (rg)，未运行 scripts/verify-local.sh 中依赖 rg 的扫描步。）",
+        "result": true
       }
     ]
   },
@@ -116,5 +138,6 @@
     "version": "1.13.0",
     "ran_at": "",
     "exit_code": null
-  }
+  },
+  "owner": "agent"
 }

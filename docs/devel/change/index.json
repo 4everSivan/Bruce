@@ -187,7 +187,7 @@
       "topic": "TokenUsage"
     },
     "C341": {
-      "status": "draft",
+      "status": "in_progress",
       "title": "修复权限与属性读取失败误删旧缓存、Antigravity 静默跳过与 31 天年龄误淘汰及 Codex 空目录早退",
       "version": "0.22.0",
       "branch": "fix/C341-scan-permission-cache-safety",

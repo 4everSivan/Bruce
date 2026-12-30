@@ -1179,6 +1179,21 @@ pub(super) fn scan_codex_cached_with_budget<'a>(
     compressed_budget: Duration,
 ) -> Result<SourceScan, SourceScanError> {
     let cache = cache.into();
+    // C341 (决策三): 仅当全部 Codex 会话根目录均确定 NotFound 且 scan-store-v1.sqlite
+    // 本身亦确定 NotFound 时直接提前返回，避免从未使用 Codex 的环境创建空缓存库。
+    let all_roots_not_found = roots.iter().all(|root| {
+        matches!(
+            fs::metadata(root),
+            Err(error) if error.kind() == io::ErrorKind::NotFound
+        )
+    });
+    let store_not_found = matches!(
+        fs::metadata(ScanStore::store_path(cache.root)),
+        Err(error) if error.kind() == io::ErrorKind::NotFound
+    );
+    if all_roots_not_found && store_not_found {
+        return Ok(SourceScan::empty(window));
+    }
     let mut stats = ScanStats::default();
     let mut groups = BTreeMap::<String, Vec<CodexFileCandidate>>::new();
     for root in roots {
@@ -1202,6 +1217,8 @@ pub(super) fn scan_codex_cached_with_budget<'a>(
     cancellation.check()?;
     let has_selected_codex_files = groups.values().any(|candidates| !candidates.is_empty());
     let groups = resolve_codex_files(groups, cancellation, &mut stats)?;
+    // C341: 目录遍历或候选元数据读取存在 I/O 错误时跳过无法确认的差集删除。
+    let discovery_complete = stats.io_errors == 0;
 
     let scope = codex_scope(roots);
     let identity = format!("codex/{CODEX_FILE_CACHE_SCHEMA}/{}", window.timezone_name);
@@ -1361,10 +1378,12 @@ pub(super) fn scan_codex_cached_with_budget<'a>(
             }
         }
     }
-    // 未再被选中的文件 (删除 / 移出窗口 / 副本落选) 从存储移除
-    for key in previous.keys() {
-        store.remove(&scope, key);
-        stats.cache_deletions = stats.cache_deletions.saturating_add(1);
+    // 未再被选中的文件 (删除 / 移出窗口 / 副本落选) 仅在遍历完整无 I/O 错误时从存储移除 (C341)。
+    if discovery_complete {
+        for key in previous.keys() {
+            store.remove(&scope, key);
+            stats.cache_deletions = stats.cache_deletions.saturating_add(1);
+        }
     }
     cancellation.check()?;
 

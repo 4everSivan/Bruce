@@ -541,15 +541,23 @@ fn scan_cached_jsonl_tree_impl<A: JsonlCacheAdapter>(
         )
         .into());
     }
-    if !root.exists() {
-        return Ok(SourceScan::empty(&config.window));
-    }
-    if !root.is_dir() {
-        return Err(io::Error::new(
-            io::ErrorKind::NotADirectory,
-            "jsonl source root is not a directory",
-        )
-        .into());
+    match fs::metadata(root) {
+        Ok(metadata) if !metadata.is_dir() => {
+            return Err(io::Error::new(
+                io::ErrorKind::NotADirectory,
+                "jsonl source root is not a directory",
+            )
+            .into());
+        }
+        Ok(_) => {}
+        Err(error) if error.kind() == io::ErrorKind::NotFound => {
+            return Ok(SourceScan::empty(&config.window));
+        }
+        Err(_) => {
+            let mut empty = SourceScan::empty(&config.window);
+            empty.stats.io_errors = 1;
+            return Ok(empty);
+        }
     }
 
     let scope = format!(
@@ -570,6 +578,8 @@ fn scan_cached_jsonl_tree_impl<A: JsonlCacheAdapter>(
         0,
     )?;
     cancellation.check()?;
+    // C341: 目录遍历遇到权限/属性读取失败时扫描不完整，严禁按差集误删旧缓存。
+    let discovery_complete = stats.io_errors == 0;
     let identity = config.identity();
     let mut inputs = SnapshotInputs::new(
         &scope,
@@ -631,10 +641,12 @@ fn scan_cached_jsonl_tree_impl<A: JsonlCacheAdapter>(
             .flush_if_large(cancellation)
             .or_else(|error| record_cache_write_error(error, &mut state.stats))?;
     }
-    // 已删除 / 移出窗口的文件: 索引里剩下的就是本轮没有遇到的。
-    for key in state.index.keys() {
-        state.store.remove(&state.scope, key);
-        state.stats.cache_deletions = state.stats.cache_deletions.saturating_add(1);
+    // 已删除 / 移出窗口的文件: 仅在目录遍历完整无 I/O 错误时按差集清理 (C341)。
+    if discovery_complete {
+        for key in state.index.keys() {
+            state.store.remove(&state.scope, key);
+            state.stats.cache_deletions = state.stats.cache_deletions.saturating_add(1);
+        }
     }
     cancellation.check()?;
     let (contribution, requests, adapter_found, diagnostic) =
