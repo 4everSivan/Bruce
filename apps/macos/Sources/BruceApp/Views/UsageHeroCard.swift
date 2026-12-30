@@ -5,13 +5,14 @@ import BruceGlassSurfaceCore
 import BruceOnboardingCore
 import SwiftUI
 
-/// 用量卡 (design/03 规则 26 / 33 / 35 · T55 / C295):
+/// 用量卡 (design/03 规则 26 / 33 / 35 · T55 / C295 / C336):
 /// - Nothing 保持 Doto 点阵大数字、方形小数点与双层辉光回归基线;
-/// - 非 Nothing 主题 (原生 / 石墨 / 松绿) 采用已内置 Space Grotesk 大数字、H1 平衡双栏
-///   (纵向栈与 Tab 双模式均不渲染左上眉标) 与 T1 主题专属 5 档升温色板;
+/// - 非 Nothing 主题 (原生 / 石墨 / 松绿) 采用已内置 Space Grotesk 大数字与 T1 主题专属 5 档升温色板
+///   (纵向栈与 Tab 双模式均不渲染左上眉标);
+/// - 四套主题 Hero 行右侧统一与 Nothing 保持一致，仅在有定价时按基线单行展示估算金额，不显示环比/省费胶囊 (C336);
 /// - 纵向级联收起态采用方案 A (C295): 始终保留 Hero 行 + 分隔线 + 四格细分，仅折叠月度卡片与热力图;
 /// - 四套主题各自渲染底部渐隐专属静态材质底纹 (Nothing 16pt 点阵 / 原生 0.5pt 光学微格 / 石墨 0.5pt 水平阳极微纹 / 松绿和纸亚麻微织纹);
-/// - 数据原位更新动效 (C295): 受 `panelVisible && !motionSuppressed` 门控, Hero 总量、估算费用、环比/省费胶囊、四格细分、半年汇总、按月卡片与变更热力图格均支持平滑原位过渡, 首次挂载零伪入场、零定时器、零 repeatForever;
+/// - 数据原位更新动效 (C295): 受 `panelVisible && !motionSuppressed` 门控, Hero 总量、估算费用、四格细分、半年汇总、按月卡片与变更热力图格均支持平滑原位过渡, 首次挂载零伪入场、零定时器、零 repeatForever;
 /// - 原卡内模型用量排行已迁至设置中心「模型用量」, 热力图标题行右侧保留「模型排行 →」深链.
 /// 颜色、字体与图形样式一律取自 `ThemeSpec`, 不按主题名分支.
 struct UsageHeroCard: View {
@@ -147,170 +148,44 @@ struct UsageHeroCard: View {
 
     // MARK: Hero 行
 
-    /// Nothing 保持既有单行仪器排版; 非 Nothing 采用 H1 平衡双栏 (无左上眉标):
-    /// 左大数字 (Space Grotesk + T1 5 档升温色), 右上下双行 (估算费用 + 较昨日/省费胶囊).
-    @ViewBuilder
+    /// 四套主题统一单行基线排版 (C336): 左侧大数字 + `tokens`（Nothing 为 Doto，非 Nothing 为 Space Grotesk + T1 升温色），
+    /// 右侧与 Nothing 保持一致，仅在 `costText` 非空时展示估算金额，不显示环比/省费胶囊.
     private var heroRow: some View {
-        if theme.usesInstrumentType {
-            HStack(alignment: .firstTextBaseline, spacing: 6) {
-                heroNumber
-                Text("tokens")
-                    .font(theme.font(.heroUnit, instrument: NothingFont.mono(10)))
-                    .tracking(theme.tracking(0.9))
-                    .textCase(theme.labelCase)
-                    .foregroundStyle(theme.secondary)
-                    .fixedSize()
-                Spacer(minLength: 6)
-                if let costText = viewModel.costText {
-                    AnimatedUsageMetric(
-                        text: costText,
-                        value: UsageMetricAnimator.parseCurrency(costText),
-                        panelVisible: panelVisible,
-                        duration: 0.38,
-                        delay: 0.02
-                    ) { displayed, pulse, opacity in
-                        theme.number(displayed, size: 15)
-                            .font(theme.font(.cost, instrument: NothingFont.mono(15)))
-                            .monospacedDigit()
-                            .foregroundStyle(theme.primary)
-                            .overlay {
-                                theme.number(displayed, size: 15)
-                                    .font(theme.font(.cost, instrument: NothingFont.mono(15)))
-                                    .monospacedDigit()
-                                    .foregroundStyle(theme.accent)
-                                    .opacity(0.45 * pulse)
-                            }
-                            .scaleEffect(1 + 0.025 * pulse, anchor: .trailing)
-                            .opacity(opacity)
-                            .lineLimit(1)
-                            .minimumScaleFactor(0.85)
-                    }
-                }
-            }
-        } else {
-            HStack(alignment: .center, spacing: 8) {
-                HStack(alignment: .firstTextBaseline, spacing: 5) {
-                    heroNumber
-                    Text("tokens")
-                        .font(theme.font(.heroUnit, instrument: NothingFont.mono(10)))
-                        .foregroundStyle(theme.tertiary)
-                        .fixedSize()
-                }
-                Spacer(minLength: 6)
-                heroRightMetrics
-            }
-        }
-    }
-
-    /// H1 平衡双栏右侧: 上行估算费用 + 下行较昨日环比/缓存省费胶囊 (两者皆空时省略胶囊).
-    private var heroRightMetrics: some View {
-        let summary = viewModel.collapsedSummary
-        let hasDelta = summary.dayDeltaText != nil
-        let hasSavings = summary.cacheSavingsText != nil
-        let costDisplay = viewModel.costText ?? "—"
-        let pillKey = "\(summary.dayDeltaText ?? "")|\(summary.cacheSavingsText ?? "")"
-
-        return VStack(alignment: .trailing, spacing: 4) {
-            AnimatedUsageMetric(
-                text: costDisplay,
-                value: UsageMetricAnimator.parseCurrency(costDisplay),
-                panelVisible: panelVisible,
-                duration: 0.38,
-                delay: 0.02
-            ) { displayed, pulse, opacity in
-                theme.number(displayed, size: 15)
-                    .font(theme.font(.cost, instrument: NothingFont.mono(15)))
-                    .monospacedDigit()
-                    .foregroundStyle(viewModel.costText != nil ? theme.primary : theme.tertiary)
-                    .overlay {
-                        theme.number(displayed, size: 15)
-                            .font(theme.font(.cost, instrument: NothingFont.mono(15)))
-                            .monospacedDigit()
-                            .foregroundStyle(theme.accent)
-                            .opacity(0.45 * pulse)
-                    }
-                    .scaleEffect(1 + 0.025 * pulse, anchor: .trailing)
-                    .opacity(opacity)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.85)
-                    .animation(
-                        allowsDataUpdateAnimation ? .easeOut(duration: 0.28) : nil,
-                        value: viewModel.costText != nil
-                    )
-            }
-
-            if hasDelta || hasSavings {
-                AnimatedUsagePulseBox(
-                    triggerKey: pillKey,
+        HStack(alignment: .firstTextBaseline, spacing: theme.usesInstrumentType ? 6 : 5) {
+            heroNumber
+            Text("tokens")
+                .font(theme.font(.heroUnit, instrument: NothingFont.mono(10)))
+                .tracking(theme.tracking(0.9))
+                .textCase(theme.labelCase)
+                .foregroundStyle(theme.usesInstrumentType ? theme.secondary : theme.tertiary)
+                .fixedSize()
+            Spacer(minLength: 6)
+            if let costText = viewModel.costText {
+                AnimatedUsageMetric(
+                    text: costText,
+                    value: UsageMetricAnimator.parseCurrency(costText),
                     panelVisible: panelVisible,
                     duration: 0.38,
-                    delay: 0.03
-                ) { pillPulse in
-                    HStack(alignment: .firstTextBaseline, spacing: 4) {
-                        if let delta = summary.dayDeltaText {
-                            let deltaColor: Color = summary.dayDeltaNegative
-                                ? theme.negativeDelta
-                                : (delta == "持平" ? theme.secondary : theme.statusOK)
-                            AnimatedUsageMetric(
-                                text: delta,
-                                value: UsageMetricAnimator.parseDayDelta(delta),
-                                panelVisible: panelVisible,
-                                duration: 0.36,
-                                delay: 0.03
-                            ) { displayed, _, opacity in
-                                Text(displayed)
-                                    .font(theme.font(.microNumberStrong, instrument: NothingFont.mono(9, weight: .bold)))
-                                    .foregroundStyle(deltaColor)
-                                    .opacity(opacity)
-                                    .animation(
-                                        allowsDataUpdateAnimation ? .easeOut(duration: 0.28) : nil,
-                                        value: deltaColor
-                                    )
-                            }
+                    delay: 0.02
+                ) { displayed, pulse, opacity in
+                    theme.number(displayed, size: 15)
+                        .font(theme.font(.cost, instrument: NothingFont.mono(15)))
+                        .monospacedDigit()
+                        .foregroundStyle(theme.primary)
+                        .overlay {
+                            theme.number(displayed, size: 15)
+                                .font(theme.font(.cost, instrument: NothingFont.mono(15)))
+                                .monospacedDigit()
+                                .foregroundStyle(theme.accent)
+                                .opacity(0.45 * pulse)
                         }
-                        if hasDelta && hasSavings {
-                            Text("·")
-                                .font(theme.font(.micro, instrument: NothingFont.mono(9)))
-                                .foregroundStyle(theme.tertiary)
-                        }
-                        if let savings = summary.cacheSavingsText {
-                            let savingsDisplay = "省 \(savings)"
-                            AnimatedUsageMetric(
-                                text: savingsDisplay,
-                                value: UsageMetricAnimator.parseCurrency(savingsDisplay),
-                                panelVisible: panelVisible,
-                                duration: 0.36,
-                                delay: 0.04
-                            ) { displayed, pulse, opacity in
-                                Text(displayed)
-                                    .font(theme.font(.microNumber, instrument: NothingFont.mono(9)))
-                                    .foregroundStyle(theme.secondary)
-                                    .overlay {
-                                        Text(displayed)
-                                            .font(theme.font(.microNumber, instrument: NothingFont.mono(9)))
-                                            .foregroundStyle(theme.accent)
-                                            .opacity(0.45 * pulse)
-                                    }
-                                    .opacity(opacity)
-                            }
-                        }
-                    }
-                    .monospacedDigit()
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.85)
-                    .padding(.horizontal, 7)
-                    .padding(.vertical, 2)
-                    .background(theme.chipFill, in: Capsule())
-                    .overlay {
-                        Capsule()
-                            .strokeBorder(theme.accent.opacity(0.28 * pillPulse), lineWidth: 1)
-                    }
+                        .scaleEffect(1 + 0.025 * pulse, anchor: .trailing)
+                        .opacity(opacity)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.85)
                 }
-                .transition(.opacity)
             }
         }
-        .animation(allowsDataUpdateAnimation ? .easeOut(duration: 0.24) : nil, value: hasDelta || hasSavings)
-        .fixedSize(horizontal: true, vertical: true)
     }
 
     /// Hero 总量数字: 极长数值弹性压缩防碰撞 (C275); 静态渲染, 不呼吸 (C233);

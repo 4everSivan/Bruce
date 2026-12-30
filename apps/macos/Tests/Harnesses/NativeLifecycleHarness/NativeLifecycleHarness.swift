@@ -1723,6 +1723,12 @@ struct NativeLifecycleHarness {
         let hero = try joinedSource(usageHeroFiles)
         try expect(!hero.contains("今日消耗"), "T55: UsageHeroCard 双模式不得渲染「今日消耗」眉标")
         try expect(!hero.contains("modelUsageSection"), "T55: UsageHeroCard 不得残留卡内模型用量排行区块")
+        try expect(
+            !hero.contains("heroRightMetrics")
+                && !hero.contains("cacheSavingsText")
+                && !hero.contains("dayDeltaText"),
+            "C336: UsageHeroCard 四套主题右侧必须统一仅展示估算金额（与 Nothing 一致），不得渲染环比或缓存省费胶囊"
+        )
         try expect(!hero.contains("点击查看该月模型用量"), "T55: 按月芯片必须为纯静态只读，不得含点击联动")
         try expect(hero.contains("heroStyle(for: viewModel.totalTokens)"), "T55: Hero 必须走 ThemeSpec T1 升温色样式")
         try expect(hero.contains("NSTrackingArea"), "T55: 热力图必须经单宿主 NSTrackingArea 追踪悬停")
