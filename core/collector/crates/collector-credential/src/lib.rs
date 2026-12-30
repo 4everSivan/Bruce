@@ -26,20 +26,7 @@ impl Display for CredentialValidationError {
 impl std::error::Error for CredentialValidationError {}
 
 /// Validate and clone Bridge `credentialUpdates` without exposing secret data
-/// in diagnostics. Swift remains the only Keychain writer.
-pub fn validate_credential_updates(
-    updates: &Value,
-) -> Result<Vec<Value>, CredentialValidationError> {
-    let values = updates.as_array().ok_or_else(|| {
-        error(
-            "BRIDGE_INVALID_CREDENTIAL_UPDATE",
-            "credentialUpdates 必须是数组",
-        )
-    })?;
-    validate_credential_updates_slice(values)
-}
-
-/// C343: 直接校验借用切片，避免调用方先 `to_vec()` 再包装 `Value::Array` 的双重克隆。
+/// in diagnostics. Swift remains the only Keychain writer (C343: 直接校验借用切片).
 pub fn validate_credential_updates_slice(
     values: &[Value],
 ) -> Result<Vec<Value>, CredentialValidationError> {
@@ -120,20 +107,7 @@ pub fn validate_credential_updates_slice(
 }
 
 /// Validate and clone Bridge `credentialChallenges` using the frozen v1
-/// allowlist. Challenge values never contain token material.
-pub fn validate_credential_challenges(
-    challenges: &Value,
-) -> Result<Vec<Value>, CredentialValidationError> {
-    let values = challenges.as_array().ok_or_else(|| {
-        error(
-            "BRIDGE_INVALID_CREDENTIAL_CHALLENGE",
-            "credentialChallenges 必须是数组",
-        )
-    })?;
-    validate_credential_challenges_slice(values)
-}
-
-/// C343: 直接校验借用切片，避免双重克隆。
+/// allowlist. Challenge values never contain token material (C343: 直接校验借用切片).
 pub fn validate_credential_challenges_slice(
     values: &[Value],
 ) -> Result<Vec<Value>, CredentialValidationError> {
@@ -208,61 +182,61 @@ fn error(code: &str, message: &str) -> CredentialValidationError {
 
 #[cfg(test)]
 mod tests {
-    use super::{validate_credential_challenges, validate_credential_updates};
+    use super::{validate_credential_challenges_slice, validate_credential_updates_slice};
     use serde_json::json;
 
     #[test]
     fn accepts_only_frozen_rotation_update_shape() {
-        let update = json!([{
-            "provider": "kimi",
-            "accountId": "account-a",
-            "kind": "oauthTokens",
-            "operation": "replace",
-            "credentials": {"access_token": "redacted", "expiry": "2030-01-01T00:00:00Z"}
-        }, {
-            "provider": "grok-bot",
-            "accountId": "f827599c055f9a8a",
-            "kind": "oauthTokens",
-            "operation": "replace",
-            "credentials": {
-                "access_token": "redacted",
-                "refresh_token": "redacted-rt",
-                "expiry": "1801235861"
-            }
-        }]);
-        assert_eq!(
-            validate_credential_updates(&update).unwrap(),
-            update.as_array().unwrap().to_vec()
-        );
-        let invalid = json!([{
+        let update = vec![
+            json!({
+                "provider": "kimi",
+                "accountId": "account-a",
+                "kind": "oauthTokens",
+                "operation": "replace",
+                "credentials": {"access_token": "redacted", "expiry": "2030-01-01T00:00:00Z"}
+            }),
+            json!({
+                "provider": "grok-bot",
+                "accountId": "f827599c055f9a8a",
+                "kind": "oauthTokens",
+                "operation": "replace",
+                "credentials": {
+                    "access_token": "redacted",
+                    "refresh_token": "redacted-rt",
+                    "expiry": "1801235861"
+                }
+            }),
+        ];
+        assert_eq!(validate_credential_updates_slice(&update).unwrap(), update);
+        let invalid = vec![json!({
             "provider": "kimi",
             "accountId": "account-a",
             "kind": "oauthTokens",
             "operation": "replace",
             "credentials": {"secret": "must-not-pass"}
-        }]);
+        })];
         assert_eq!(
-            validate_credential_updates(&invalid)
+            validate_credential_updates_slice(&invalid)
                 .unwrap_err()
                 .diagnostic
                 .code,
             "BRIDGE_INVALID_CREDENTIAL_UPDATE"
         );
-        assert!(!validate_credential_updates(&invalid)
+        assert!(!validate_credential_updates_slice(&invalid)
             .unwrap_err()
             .diagnostic
             .message
             .contains("must-not-pass"));
         // C278: StepFun 已切换官方 API Key, 不再参与 OAuth 令牌轮换写回。
-        let legacy_stepfun = json!([{
+        let legacy_stepfun = vec![json!({
             "provider": "stepfun",
             "accountId": "account-b",
             "kind": "oauthTokens",
             "operation": "replace",
             "credentials": {"access_token": "redacted"}
-        }]);
+        })];
         assert_eq!(
-            validate_credential_updates(&legacy_stepfun)
+            validate_credential_updates_slice(&legacy_stepfun)
                 .unwrap_err()
                 .diagnostic
                 .code,
@@ -272,20 +246,20 @@ mod tests {
 
     #[test]
     fn validates_codex_access_rejected_challenge() {
-        let challenge = json!([{
+        let challenge = vec![json!({
             "provider": "codex",
             "accountId": "account-a",
             "reason": "accessRejected"
-        }]);
+        })];
         assert_eq!(
-            validate_credential_challenges(&challenge).unwrap(),
-            challenge.as_array().unwrap().to_vec()
+            validate_credential_challenges_slice(&challenge).unwrap(),
+            challenge
         );
-        let invalid = json!([{
+        let invalid = vec![json!({
             "provider": "codex",
             "accountId": "account-a",
             "reason": "expired"
-        }]);
-        assert!(validate_credential_challenges(&invalid).is_err());
+        })];
+        assert!(validate_credential_challenges_slice(&invalid).is_err());
     }
 }

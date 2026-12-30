@@ -231,36 +231,14 @@ fn envelope_errors_are_structured() {
     let unknown_message = unknown_response["diagnostics"][0]["message"]
         .as_str()
         .unwrap();
-    for op in [
-        "quotaPlan",
-        "quotaMerge",
-        "quotaAnnotate",
-        "boundaryIds",
-        "boundaryWake",
-        "backoff",
-        "alertDecide",
-        "pricingValidate",
-        "updateDecide",
-        "codingPlanResolveTier",
-        "vendorAttributeModel",
-        "codingPlanValidate",
-        "pricingCatalogValidate",
-        "requestLogStats",
-    ] {
-        // C343: 报错文案必须动态包含 OPERATIONS 全部已支持操作（只验实际存在的操作）
-        if collector_policy::request::OPERATIONS.contains(&op) {
-            assert!(
-                unknown_message.contains(op),
-                "POLICY_UNKNOWN_OPERATION 遗漏操作 {op}: {unknown_message}"
-            );
-        }
-    }
-    for op in collector_policy::request::OPERATIONS {
-        assert!(
-            unknown_message.contains(op),
-            "POLICY_UNKNOWN_OPERATION 必须列出 OPERATIONS 全部项，遗漏 {op}: {unknown_message}"
-        );
-    }
+    let expected_unknown_message = format!(
+        "operation 必须是 {}",
+        collector_policy::request::OPERATIONS.join(" / ")
+    );
+    assert_eq!(
+        unknown_message, expected_unknown_message,
+        "POLICY_UNKNOWN_OPERATION 必须与 OPERATIONS 严格逐字一致"
+    );
 
     // C343: Coding Plan 去二次序列化后，displayName 置禁域仍须优先报 ForbiddenSourceDomain
     let forbidden_catalog = json!({
