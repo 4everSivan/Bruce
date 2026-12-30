@@ -529,26 +529,22 @@ mod tests {
         .unwrap();
         let window = CollectionWindow::from_context(&context).unwrap();
         let mut builder = UsageContributionBuilder::new(window.clone());
-        let pricing = collector_domain::PricingTable::default();
         for (at, model) in [
             (1_785_211_200_000i64 - 39 * 86_400_000, "old-model"),
             (1_785_211_200_000 - 5 * 86_400_000, "k3-agent"),
             (1_785_211_200_000 - 3_600_000, "k3-agent"),
             (1_785_211_200_000, "gpt-5"),
         ] {
-            assert!(builder.record(
-                collector_domain::UsageSample {
-                    timestamp_millis: at,
-                    model: Some(model),
-                    input: 7,
-                    output: 3,
-                    cache_read: 2,
-                    cache_creation: 1,
-                    cache_creation_1h: 0,
-                    project: None,
-                },
-                &pricing,
-            ));
+            assert!(builder.record(collector_domain::UsageSample {
+                timestamp_millis: at,
+                model: Some(model),
+                input: 7,
+                output: 3,
+                cache_read: 2,
+                cache_creation: 1,
+                cache_creation_1h: 0,
+                project: None,
+            }));
         }
         let contribution = builder.contribution();
         assert_eq!(contribution.models_by_day.len(), 2, "39 天前不进逐日明细");
@@ -583,19 +579,16 @@ mod tests {
         let mut builder = UsageContributionBuilder::new(window.clone());
         // 2026-08-21T08:00:00Z (UTC 峰值窗口内)
         let peak = 1_787_299_200_000i64;
-        assert!(builder.record(
-            collector_domain::UsageSample {
-                timestamp_millis: peak,
-                model: Some("deepseek-v4-pro"),
-                input: 1_000,
-                output: 20,
-                cache_read: 0,
-                cache_creation: 0,
-                cache_creation_1h: 0,
-                project: None,
-            },
-            &collector_domain::PricingTable::default(),
-        ));
+        assert!(builder.record(collector_domain::UsageSample {
+            timestamp_millis: peak,
+            model: Some("deepseek-v4-pro"),
+            input: 1_000,
+            output: 20,
+            cache_read: 0,
+            cache_creation: 0,
+            cache_creation_1h: 0,
+            project: None,
+        }));
         let contribution = builder.contribution();
         let compact = super::CompactContribution::from_domain(&contribution, &window).unwrap();
         let encoded = serde_json::to_string(&compact).unwrap();

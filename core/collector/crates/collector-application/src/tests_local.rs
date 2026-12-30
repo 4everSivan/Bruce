@@ -554,19 +554,16 @@ fn finalize_local_agent_with_dynamic_catalog_and_overrides() {
     .unwrap();
     let window = CollectionWindow::from_context(&context).unwrap();
     let mut builder = UsageContributionBuilder::new(window.clone());
-    assert!(builder.record(
-        UsageSample {
-            timestamp_millis: 1_785_211_200_000,
-            model: Some("dynamic-test-model"),
-            project: None,
-            input: 1_000_000,
-            output: 1_000_000,
-            cache_read: 0,
-            cache_creation: 0,
-            cache_creation_1h: 0,
-        },
-        &PricingTable::default(),
-    ));
+    assert!(builder.record(UsageSample {
+        timestamp_millis: 1_785_211_200_000,
+        model: Some("dynamic-test-model"),
+        project: None,
+        input: 1_000_000,
+        output: 1_000_000,
+        cache_read: 0,
+        cache_creation: 0,
+        cache_creation_1h: 0,
+    }));
     let contribution = builder.contribution();
     let local_result = LocalAgentResult {
         found: true,

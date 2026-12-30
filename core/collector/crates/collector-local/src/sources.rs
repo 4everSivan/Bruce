@@ -202,7 +202,6 @@ pub(super) fn parse_json_line(line: &[u8], stats: &mut ScanStats) -> Option<Valu
 #[allow(clippy::too_many_arguments)]
 pub(super) fn record(
     builder: &mut UsageContributionBuilder,
-    pricing: &collector_domain::PricingTable,
     timestamp_millis: i64,
     model: Option<&str>,
     input: u64,
@@ -211,19 +210,16 @@ pub(super) fn record(
     cache_creation: u64,
     project: Option<&str>,
 ) {
-    let _ = builder.record(
-        UsageSample {
-            timestamp_millis,
-            model,
-            input,
-            output,
-            cache_read,
-            cache_creation,
-            cache_creation_1h: 0,
-            project,
-        },
-        pricing,
-    );
+    let _ = builder.record(UsageSample {
+        timestamp_millis,
+        model,
+        input,
+        output,
+        cache_read,
+        cache_creation,
+        cache_creation_1h: 0,
+        project,
+    });
 }
 
 /// Claude Code 用量里 1 小时 TTL 的缓存写入 token (C107): `usage.cache_creation.

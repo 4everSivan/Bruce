@@ -213,19 +213,16 @@ fn grok_inflated_history_is_corrected_once_after_version_bump() {
                 .unwrap();
             let window = collector_domain::CollectionWindow::from_context(&window_context).unwrap();
             let mut builder = collector_domain::UsageContributionBuilder::new(window);
-            builder.record(
-                collector_domain::UsageSample {
-                    timestamp_millis: millis,
-                    model: Some("grok"),
-                    project: None,
-                    input,
-                    output: 0,
-                    cache_read: 0,
-                    cache_creation: 0,
-                    cache_creation_1h: 0,
-                },
-                &collector_domain::PricingTable::default(),
-            );
+            builder.record(collector_domain::UsageSample {
+                timestamp_millis: millis,
+                model: Some("grok"),
+                project: None,
+                input,
+                output: 0,
+                cache_read: 0,
+                cache_creation: 0,
+                cache_creation_1h: 0,
+            });
             store
                 .merge("grok", &builder.contribution(), true, today, now)
                 .unwrap();

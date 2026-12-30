@@ -376,7 +376,7 @@ pub(crate) struct JsonlCacheConfig<'a> {
 /// 逐文件并入的聚合器 (C176): 按目录遍历顺序收到每个文件的载荷, 扫描结束后产出贡献。
 /// 并入顺序与旧实现「全部载入后统一聚合」的遍历顺序相同, 结果逐字节一致。
 pub(crate) trait JsonlAggregator {
-    fn absorb(&mut self, payload: &CachedFilePayload, pricing: &collector_domain::PricingTable);
+    fn absorb(&mut self, payload: &CachedFilePayload);
 
     /// 返回 (贡献, 请求行, 是否并入过任何文件, 诊断)。
     fn finish(
@@ -428,7 +428,11 @@ pub(crate) trait JsonlCacheAdapter {
         }
     }
 
-    fn aggregator(&self, window: &CollectionWindow) -> Self::Aggregator;
+    fn aggregator(
+        &self,
+        window: &CollectionWindow,
+        pricing: &collector_domain::PricingTable,
+    ) -> Self::Aggregator;
 }
 
 /// 文件身份与续读位置; 与载荷分列存放, 判断命中时不读载荷。
@@ -628,7 +632,7 @@ fn scan_cached_jsonl_tree_impl<A: JsonlCacheAdapter>(
         #[cfg(test)]
         after_stat,
     };
-    let mut aggregator = adapter.aggregator(&config.window);
+    let mut aggregator = adapter.aggregator(&config.window, config.cache.pricing);
     for file in &files {
         cancellation.check()?;
         #[cfg(test)]
@@ -642,7 +646,7 @@ fn scan_cached_jsonl_tree_impl<A: JsonlCacheAdapter>(
             state.truncated_usage = state
                 .truncated_usage
                 .saturating_add(u64::from(payload.probe.truncated_usage));
-            aggregator.absorb(&payload, state.config.cache.pricing);
+            aggregator.absorb(&payload);
         }
         state
             .store

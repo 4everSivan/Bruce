@@ -412,7 +412,7 @@ pub fn scan_antigravity_cached<'a>(
         }
     }
 
-    let mut builder = UsageContributionBuilder::new(window.clone());
+    let mut builder = UsageContributionBuilder::with_pricing(window.clone(), cache.pricing);
     let mut saw_completed = 0u64;
     let mut token_rows = 0u64;
     let mut duplicate_sessions = 0u64;
@@ -505,7 +505,7 @@ pub fn scan_antigravity_cached<'a>(
                         cache_creation_1h: 0,
                         project: session.project.as_deref(),
                     };
-                    if builder.record(sample, cache.pricing) {
+                    if builder.record(sample) {
                         stats.usage_records = stats.usage_records.saturating_add(1);
                     }
                     let timing =

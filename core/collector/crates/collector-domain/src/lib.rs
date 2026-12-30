@@ -597,7 +597,12 @@ impl UsageContributionBuilder {
         std::mem::replace(&mut self.requests, empty).finish()
     }
 
-    fn classify_model(&mut self, model: &str, timestamp_millis: i64, input: u64) -> Option<&'static str> {
+    fn classify_model(
+        &mut self,
+        model: &str,
+        timestamp_millis: i64,
+        input: u64,
+    ) -> Option<&'static str> {
         let tier_rule = if let Some(&cached) = self.tier_cache.get(model) {
             cached
         } else {
@@ -1340,33 +1345,26 @@ mod tests {
             .unwrap()
             .timestamp_millis();
         let mut builder = UsageContributionBuilder::new(window.clone());
-        let pricing = crate::PricingTable::default();
-        assert!(builder.record(
-            UsageSample {
-                timestamp_millis: today,
-                model: Some("gpt-5"),
-                input: 10,
-                output: 3,
-                cache_read: 2,
-                cache_creation: 1,
-                cache_creation_1h: 0,
-                project: Some("Bruce"),
-            },
-            &pricing,
-        ));
-        assert!(!builder.record(
-            UsageSample {
-                timestamp_millis: outside,
-                model: Some("ignored"),
-                input: 100,
-                output: 100,
-                cache_read: 100,
-                cache_creation: 100,
-                cache_creation_1h: 0,
-                project: Some("ignored"),
-            },
-            &pricing,
-        ));
+        assert!(builder.record(UsageSample {
+            timestamp_millis: today,
+            model: Some("gpt-5"),
+            input: 10,
+            output: 3,
+            cache_read: 2,
+            cache_creation: 1,
+            cache_creation_1h: 0,
+            project: Some("Bruce"),
+        }));
+        assert!(!builder.record(UsageSample {
+            timestamp_millis: outside,
+            model: Some("ignored"),
+            input: 100,
+            output: 100,
+            cache_read: 100,
+            cache_creation: 100,
+            cache_creation_1h: 0,
+            project: Some("ignored"),
+        }));
         let contribution = builder.contribution();
         assert_eq!(contribution.by_day[&window.today].total, 16);
         assert_eq!(contribution.models_today[0].model, "gpt-5");
@@ -1396,7 +1394,6 @@ mod tests {
         .unwrap();
         let window = CollectionWindow::from_context(&context).unwrap();
         let mut builder = UsageContributionBuilder::new(window);
-        let pricing = crate::PricingTable::default();
         for (timestamp, model, input) in [
             ("2026-08-21T08:00:00Z", "deepseek-v4-pro", 1_000),
             ("2026-08-21T20:00:00Z", "deepseek-v4-pro", 2_000),
@@ -1405,19 +1402,16 @@ mod tests {
             let millis = chrono::DateTime::parse_from_rfc3339(timestamp)
                 .unwrap()
                 .timestamp_millis();
-            assert!(builder.record(
-                UsageSample {
-                    timestamp_millis: millis,
-                    model: Some(model),
-                    input,
-                    output: 10,
-                    cache_read: 0,
-                    cache_creation: 0,
-                    cache_creation_1h: 0,
-                    project: None,
-                },
-                &pricing,
-            ));
+            assert!(builder.record(UsageSample {
+                timestamp_millis: millis,
+                model: Some(model),
+                input,
+                output: 10,
+                cache_read: 0,
+                cache_creation: 0,
+                cache_creation_1h: 0,
+                project: None,
+            }));
         }
         let contribution = builder.contribution();
         let deepseek = contribution

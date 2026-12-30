@@ -1137,7 +1137,7 @@ fn scan_selected_codex(
             stats.conflict_session_groups = stats.conflict_session_groups.saturating_add(1);
         }
         for (observation, provider_id) in merged {
-            let _ = builder.record(observation.sample(), crate::scan_store::default_pricing());
+            let _ = builder.record(observation.sample());
             if !builder.keeps_request(observation.timestamp_millis) {
                 continue;
             }
@@ -1269,7 +1269,7 @@ pub(super) fn scan_codex_cached_with_budget<'a>(
     let mut reset_sessions = 0_u64;
     let mut drifted_files = 0_u64;
     let mut truncated_usage = 0_u64;
-    let mut builder = UsageContributionBuilder::new(window.clone());
+    let mut builder = UsageContributionBuilder::with_pricing(window.clone(), cache.pricing);
     for group in &groups {
         let mut entries: Vec<CodexFileEntry> = Vec::with_capacity(group.len());
         for candidate in group {
@@ -1369,7 +1369,7 @@ pub(super) fn scan_codex_cached_with_budget<'a>(
             stats.conflict_session_groups = stats.conflict_session_groups.saturating_add(1);
         }
         for (observation, provider_id) in merged {
-            let _ = builder.record(observation.sample(), cache.pricing);
+            let _ = builder.record(observation.sample());
             if !builder.keeps_request(observation.timestamp_millis) {
                 continue;
             }

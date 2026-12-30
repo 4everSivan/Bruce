@@ -69,21 +69,21 @@ pub(super) struct ObservationAggregator {
 }
 
 impl ObservationAggregator {
-    fn new(window: &CollectionWindow) -> Self {
+    fn new(window: &CollectionWindow, pricing: &collector_domain::PricingTable) -> Self {
         Self {
-            builder: UsageContributionBuilder::new(window.clone()),
+            builder: UsageContributionBuilder::with_pricing(window.clone(), pricing),
             absorbed: false,
         }
     }
 }
 
 impl JsonlAggregator for ObservationAggregator {
-    fn absorb(&mut self, payload: &CachedFilePayload, pricing: &collector_domain::PricingTable) {
+    fn absorb(&mut self, payload: &CachedFilePayload) {
         self.absorbed = true;
         for observation in &payload.observations {
             let _ = self
                 .builder
-                .record(observation.sample(payload.project.as_deref()), pricing);
+                .record(observation.sample(payload.project.as_deref()));
         }
     }
 
@@ -189,7 +189,7 @@ impl DedupedAggregator {
 }
 
 impl JsonlAggregator for DedupedAggregator {
-    fn absorb(&mut self, payload: &CachedFilePayload, _pricing: &collector_domain::PricingTable) {
+    fn absorb(&mut self, payload: &CachedFilePayload) {
         self.absorbed = true;
         let project = payload
             .project
@@ -316,7 +316,7 @@ impl JsonlAggregator for DedupedAggregator {
         self,
         pricing: &collector_domain::PricingTable,
     ) -> Result<(UsageContribution, RequestRows, bool, Option<String>), SourceScanError> {
-        let mut builder = UsageContributionBuilder::new(self.window.clone());
+        let mut builder = UsageContributionBuilder::with_pricing(self.window.clone(), pricing);
         for (key, usage) in self.best {
             let model = self.names.name(usage.model);
             let project = self.names.name(usage.project);
@@ -342,7 +342,7 @@ impl JsonlAggregator for DedupedAggregator {
                     }
                 }
             }
-            let _ = builder.record_unit(format!("k:{key:032x}"), sample, shadow_dates, pricing);
+            let _ = builder.record_unit(format!("k:{key:032x}"), sample, shadow_dates);
             if !builder.keeps_request(usage.timestamp_millis) {
                 continue;
             }
@@ -381,7 +381,6 @@ impl JsonlAggregator for DedupedAggregator {
                     project: self.names.name(usage.project),
                 },
                 Vec::new(),
-                pricing,
             );
         }
         let contribution = builder.contribution();
@@ -572,8 +571,12 @@ impl JsonlCacheAdapter for KimiUsageJsonlAdapter {
         )
     }
 
-    fn aggregator(&self, window: &CollectionWindow) -> Self::Aggregator {
-        ObservationAggregator::new(window)
+    fn aggregator(
+        &self,
+        window: &CollectionWindow,
+        pricing: &collector_domain::PricingTable,
+    ) -> Self::Aggregator {
+        ObservationAggregator::new(window, pricing)
     }
 }
 
@@ -1074,7 +1077,11 @@ impl JsonlCacheAdapter for ClaudeJsonlAdapter {
         })
     }
 
-    fn aggregator(&self, window: &CollectionWindow) -> Self::Aggregator {
+    fn aggregator(
+        &self,
+        window: &CollectionWindow,
+        _pricing: &collector_domain::PricingTable,
+    ) -> Self::Aggregator {
         DedupedAggregator::new(window, DedupeRule::FieldMaxLastSeen)
     }
 }
@@ -1193,7 +1200,11 @@ impl JsonlCacheAdapter for CodeBuddyJsonlAdapter {
         )
     }
 
-    fn aggregator(&self, window: &CollectionWindow) -> Self::Aggregator {
+    fn aggregator(
+        &self,
+        window: &CollectionWindow,
+        _pricing: &collector_domain::PricingTable,
+    ) -> Self::Aggregator {
         DedupedAggregator::new(window, DedupeRule::LargestTotal)
     }
 }
@@ -1290,8 +1301,12 @@ impl JsonlCacheAdapter for GrokJsonlAdapter {
         )
     }
 
-    fn aggregator(&self, window: &CollectionWindow) -> Self::Aggregator {
-        ObservationAggregator::new(window)
+    fn aggregator(
+        &self,
+        window: &CollectionWindow,
+        pricing: &collector_domain::PricingTable,
+    ) -> Self::Aggregator {
+        ObservationAggregator::new(window, pricing)
     }
 }
 
@@ -1426,8 +1441,12 @@ impl JsonlCacheAdapter for PiJsonlAdapter {
         )
     }
 
-    fn aggregator(&self, window: &CollectionWindow) -> Self::Aggregator {
-        ObservationAggregator::new(window)
+    fn aggregator(
+        &self,
+        window: &CollectionWindow,
+        pricing: &collector_domain::PricingTable,
+    ) -> Self::Aggregator {
+        ObservationAggregator::new(window, pricing)
     }
 }
 

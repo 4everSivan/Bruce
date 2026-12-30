@@ -303,7 +303,7 @@ impl UsageAccumulator {
 #[cfg(test)]
 mod tests {
     use super::{UsageAccumulator, UsageSample};
-    use collector_domain::{CollectionWindow, PricingTable, UsageContributionBuilder};
+    use collector_domain::{CollectionWindow, UsageContributionBuilder};
     use serde_json::json;
 
     fn window() -> CollectionWindow {
@@ -319,19 +319,16 @@ mod tests {
     #[test]
     fn window_boundaries_and_cache_input_match_shared_contract() {
         let mut builder = UsageContributionBuilder::new(window());
-        assert!(builder.record(
-            UsageSample {
-                timestamp_millis: 1_785_211_200_000,
-                model: Some("provider/model[fast]"),
-                input: 10,
-                output: 3,
-                cache_read: 2,
-                cache_creation: 1,
-                cache_creation_1h: 0,
-                project: Some("Bruce"),
-            },
-            &PricingTable::default(),
-        ));
+        assert!(builder.record(UsageSample {
+            timestamp_millis: 1_785_211_200_000,
+            model: Some("provider/model[fast]"),
+            input: 10,
+            output: 3,
+            cache_read: 2,
+            cache_creation: 1,
+            cache_creation_1h: 0,
+            project: Some("Bruce"),
+        }));
         let contribution = builder.contribution();
         let mut aggregate = UsageAccumulator::new(window());
         assert!(aggregate.merge_delta(&contribution));
@@ -361,19 +358,16 @@ mod tests {
     #[test]
     fn pricing_calculates_positive_costs_for_builtin_and_overrides() {
         let mut builder = UsageContributionBuilder::new(window());
-        assert!(builder.record(
-            UsageSample {
-                timestamp_millis: 1_785_211_200_000,
-                model: Some("k3-agent"),
-                input: 1_000_000,
-                output: 100_000,
-                cache_read: 500_000,
-                cache_creation: 0,
-                cache_creation_1h: 0,
-                project: Some("Bruce"),
-            },
-            &PricingTable::default(),
-        ));
+        assert!(builder.record(UsageSample {
+            timestamp_millis: 1_785_211_200_000,
+            model: Some("k3-agent"),
+            input: 1_000_000,
+            output: 100_000,
+            cache_read: 500_000,
+            cache_creation: 0,
+            cache_creation_1h: 0,
+            project: Some("Bruce"),
+        }));
         let contribution = builder.contribution();
         let mut aggregate = UsageAccumulator::new(window());
         assert!(aggregate.merge_delta(&contribution));
@@ -388,19 +382,16 @@ mod tests {
     #[test]
     fn zero_priced_model_keeps_priced_semantics() {
         let mut builder = UsageContributionBuilder::new(window());
-        assert!(builder.record(
-            UsageSample {
-                timestamp_millis: 1_785_211_200_000,
-                model: Some("free-model"),
-                input: 10_000,
-                output: 1_000,
-                cache_read: 0,
-                cache_creation: 0,
-                cache_creation_1h: 0,
-                project: Some("Bruce"),
-            },
-            &PricingTable::default(),
-        ));
+        assert!(builder.record(UsageSample {
+            timestamp_millis: 1_785_211_200_000,
+            model: Some("free-model"),
+            input: 10_000,
+            output: 1_000,
+            cache_read: 0,
+            cache_creation: 0,
+            cache_creation_1h: 0,
+            project: Some("Bruce"),
+        }));
         let contribution = builder.contribution();
         let mut aggregate = UsageAccumulator::new(window());
         assert!(aggregate.merge_delta(&contribution));
@@ -454,14 +445,13 @@ mod tests {
             project: None,
         };
         // 39 天前 (超出 31 天明细期, 只进月桶), 20 天前, 今日 10:00 与 12:00 两个模型
-        let pricing = PricingTable::default();
         for record in [
             sample(NOW - 39 * DAY, "k3-agent", 1_000, 0),
             sample(NOW - 20 * DAY, "k3-agent", 2_000, 500),
             sample(NOW - 2 * 3_600_000, "k3-agent", 3_000, 1_000),
             sample(NOW, "mystery-model", 4_000, 0),
         ] {
-            assert!(builder.record(record, &pricing));
+            assert!(builder.record(record));
         }
         let mut aggregate = UsageAccumulator::new(window);
         assert!(aggregate.merge_delta(&builder.contribution()));
@@ -540,22 +530,18 @@ mod tests {
     fn today_models_keeps_top_ten_and_omits_unset_speed_fields() {
         const NOW: i64 = 1_785_211_200_000;
         let mut builder = UsageContributionBuilder::new(window());
-        let pricing = PricingTable::default();
         for idx in 1..=12u64 {
             let model = format!("model-{idx:02}");
-            assert!(builder.record(
-                UsageSample {
-                    timestamp_millis: NOW,
-                    model: Some(&model),
-                    input: idx * 100,
-                    output: idx * 10,
-                    cache_read: 0,
-                    cache_creation: 0,
-                    cache_creation_1h: 0,
-                    project: None,
-                },
-                &pricing,
-            ));
+            assert!(builder.record(UsageSample {
+                timestamp_millis: NOW,
+                model: Some(&model),
+                input: idx * 100,
+                output: idx * 10,
+                cache_read: 0,
+                cache_creation: 0,
+                cache_creation_1h: 0,
+                project: None,
+            }));
         }
         let mut aggregate = UsageAccumulator::new(window());
         assert!(aggregate.merge_delta(&builder.contribution()));
