@@ -11,31 +11,33 @@
   "is_hotfix": false,
   "handoff": {
     "tested": {
-      "snapshot": "b31cd561d7bc57e2618a728e992335a52e9ab906f7337bceec93169d66888742",
-      "run_id": "local-20261230-232744",
-      "checks": "b5a150baa90745e32271029a2416e6a79102a25b420d326810af07604ec3d07f",
-      "head": "52d630038495411b968525c80a3da98517cf6bf8"
+      "snapshot": "53aa791cd3d3eee4ab77d6c605685dece459c96661785d7d8a91a3521a6e4650",
+      "run_id": "local-20261230-234500",
+      "checks": "c9b06500016c80cda7b71f33bcdaa454ae951d7a900d8c6df9735646800ad6a1",
+      "head": "efa53c49c72fc5f28de3f082601c882ee2acf3b6"
     },
-    "next_action": "已根据用户真机反馈移除请求日志模型名下微条并补齐 Demo 3A 独立卡片+细线分栏进度条订阅账号卡，重新打包部署至 /Applications/Bruce.app 供用户复测验收",
+    "next_action": "已按用户反馈移除左侧订阅服务状态点旁多账号数字计数，并将底部版本号与上方系统导航项间距拉开至 12pt，已重录视觉基线并通过全量测试，重新打包部署至 /Applications/Bruce.app 供用户复测验收",
     "blockers": [],
     "unverified": [
-      "用户真机复测新版 /Applications/Bruce.app（确认请求日志恢复单行整洁及订阅账号卡 3A 细线分栏进度条与多窗口/双池/余额呈现）尚未确认"
+      "用户真机复测新版 /Applications/Bruce.app（确认侧栏多账号不再显示数量数字及底部版本号与导航入口间距自然舒适）尚未确认"
     ],
     "ruled_out": [
       "菜单栏仪表盘回归 — VisualBaselineHarness 4 套主题×深浅色全部 dashboard-* 画面零像素变化",
       "旧版订阅账号卡仅收拢外框未按 Demo 3A 分栏进度条渲染 — 已重构为独立 12pt 卡片 + 顶 1pt 细线 + 纵 1pt 细线分栏 + 4pt 胶囊进度条与重置倒计时，基线目视确认通过",
-      "请求日志模型名下彩色微条干扰阅读 — 已彻底移除 TokenCompositionMiniBar 并恢复 34pt 单行表，保留悬停复制与扫描线降噪"
+      "请求日志模型名下彩色微条干扰阅读 — 已彻底移除 TokenCompositionMiniBar 并恢复 34pt 单行表，保留悬停复制与扫描线降噪",
+      "左侧订阅多账号数字计数冗余及底部版本距导航项过近 — 已去除状态点旁数字计数并将版本号上边距由 4pt 调至 12pt，视觉基线与单测双重锁定通过"
     ],
     "pending_decisions": [
       "请用户复测 /Applications/Bruce.app，确认无误后推进 C344 验收与收口"
     ],
     "checkpoint": {
       "branch": "redesign_settings_page_demo",
-      "head": "52d630038495411b968525c80a3da98517cf6bf8",
-      "snapshot": "b31cd561d7bc57e2618a728e992335a52e9ab906f7337bceec93169d66888742"
+      "head": "efa53c49c72fc5f28de3f082601c882ee2acf3b6",
+      "snapshot": "53aa791cd3d3eee4ab77d6c605685dece459c96661785d7d8a91a3521a6e4650"
     },
     "retired_run_ids": [
-      "local-20261230-230856"
+      "local-20261230-230856",
+      "local-20261230-232744"
     ]
   },
   "target": {
