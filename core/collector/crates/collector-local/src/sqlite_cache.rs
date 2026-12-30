@@ -11,7 +11,7 @@ use crate::cache_util::CacheLoad;
 use crate::compact::{Compact, Reader, Writer};
 use crate::jsonl_cache::{UsageProbe, DATABASE_DRIFT_STREAK};
 use crate::scan_store::{ScanCache, ScanStore, SnapshotInputs};
-use collector_domain::{CollectionWindow, UsageContribution};
+use collector_domain::{CollectionWindow, PricingTable, UsageContribution};
 use collector_runtime::CancellationToken;
 use rusqlite::Connection;
 use serde::{Deserialize, Serialize};
@@ -165,6 +165,9 @@ pub(crate) struct SqliteCacheEntry {
     /// 历史逐日/逐小时模型明细永久缺失 (月明细为 v2 既有字段而幸存)。
     #[serde(default)]
     pub(crate) aggregation_version: u32,
+    /// C339: 分档规则子指纹（不含单价数值），变化时直接自然重建 SQLite 聚合缓存。
+    #[serde(default)]
+    pub(crate) tier_fingerprint: u64,
     pub(crate) signature: SqliteSignature,
     pub(crate) cursor: SqliteCursor,
     pub(crate) window_days: u32,
@@ -208,6 +211,7 @@ pub(crate) trait SqliteIncrementalAdapter {
         &self,
         connection: &Connection,
         window: &CollectionWindow,
+        pricing: &PricingTable,
         cancellation: &CancellationToken,
         stats: &mut ScanStats,
     ) -> Result<SqliteReadResult, SourceScanError>;
@@ -217,6 +221,7 @@ pub(crate) trait SqliteIncrementalAdapter {
         connection: &Connection,
         cursor: &SqliteCursor,
         window: &CollectionWindow,
+        pricing: &PricingTable,
         cancellation: &CancellationToken,
         stats: &mut ScanStats,
     ) -> Result<SqliteReadResult, SourceScanError>;
@@ -343,6 +348,7 @@ pub(crate) fn scan_sqlite_cached<A: SqliteIncrementalAdapter>(
                 &connection,
                 &entry.cursor,
                 &config.window,
+                config.cache.pricing,
                 cancellation,
                 &mut stats,
             ) {
@@ -405,7 +411,13 @@ pub(crate) fn scan_sqlite_cached<A: SqliteIncrementalAdapter>(
     }
 
     cancellation.check()?;
-    let result = match adapter.read_full(&connection, &config.window, cancellation, &mut stats) {
+    let result = match adapter.read_full(
+        &connection,
+        &config.window,
+        config.cache.pricing,
+        cancellation,
+        &mut stats,
+    ) {
         Ok(result) => result,
         Err(SourceScanError::Runtime(error)) => return Err(error.into()),
         Err(SourceScanError::Io(_)) => {
@@ -432,6 +444,7 @@ pub(crate) fn scan_sqlite_cached<A: SqliteIncrementalAdapter>(
         parser_version: config.parser_version,
         // C072: 重建条目同样打上当前聚合格式版本。
         aggregation_version: AGGREGATION_VERSION,
+        tier_fingerprint: config.cache.pricing.tier_fingerprint(),
         schema_fingerprint,
         signature,
         cursor: result.cursor,
@@ -475,6 +488,7 @@ fn cache_identity_matches(entry: &SqliteCacheEntry, config: &SqliteCacheConfig<'
         && entry.source_id == config.source_id
         && entry.parser_version == config.parser_version
         && entry.aggregation_version == AGGREGATION_VERSION
+        && entry.tier_fingerprint == config.cache.pricing.tier_fingerprint()
         && entry.window_days == config.window.days
         && entry.timezone == config.window.timezone_name
         && entry.today == config.window.today
@@ -533,6 +547,7 @@ fn make_entry(
         parser_version: config.parser_version,
         // C072: 条目随写入打上当前聚合格式版本, 身份比对据此拒绝旧格式 base。
         aggregation_version: AGGREGATION_VERSION,
+        tier_fingerprint: config.cache.pricing.tier_fingerprint(),
         schema_fingerprint: schema_fingerprint.to_owned(),
         signature: signature.clone(),
         cursor: cursor.clone(),

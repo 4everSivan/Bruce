@@ -78,12 +78,12 @@ impl ObservationAggregator {
 }
 
 impl JsonlAggregator for ObservationAggregator {
-    fn absorb(&mut self, payload: &CachedFilePayload) {
+    fn absorb(&mut self, payload: &CachedFilePayload, pricing: &collector_domain::PricingTable) {
         self.absorbed = true;
         for observation in &payload.observations {
             let _ = self
                 .builder
-                .record(observation.sample(payload.project.as_deref()));
+                .record(observation.sample(payload.project.as_deref()), pricing);
         }
     }
 
@@ -91,6 +91,7 @@ impl JsonlAggregator for ObservationAggregator {
     /// aggregator emits no request rows (design/14 §4.2.2).
     fn finish(
         self,
+        _pricing: &collector_domain::PricingTable,
     ) -> Result<(UsageContribution, RequestRows, bool, Option<String>), SourceScanError> {
         Ok((
             self.builder.contribution(),
@@ -186,7 +187,7 @@ impl DedupedAggregator {
 }
 
 impl JsonlAggregator for DedupedAggregator {
-    fn absorb(&mut self, payload: &CachedFilePayload) {
+    fn absorb(&mut self, payload: &CachedFilePayload, _pricing: &collector_domain::PricingTable) {
         self.absorbed = true;
         let project = payload
             .project
@@ -295,6 +296,7 @@ impl JsonlAggregator for DedupedAggregator {
 
     fn finish(
         self,
+        pricing: &collector_domain::PricingTable,
     ) -> Result<(UsageContribution, RequestRows, bool, Option<String>), SourceScanError> {
         let mut builder = UsageContributionBuilder::new(self.window);
         for (key, usage) in self.best {
@@ -311,7 +313,7 @@ impl JsonlAggregator for DedupedAggregator {
                 cache_creation_1h: usage.cache_creation_1h,
                 project,
             };
-            let _ = builder.record(sample);
+            let _ = builder.record(sample, pricing);
             if !builder.keeps_request(usage.timestamp_millis) {
                 continue;
             }
@@ -332,16 +334,19 @@ impl JsonlAggregator for DedupedAggregator {
             });
         }
         for usage in self.direct {
-            let _ = builder.record(UsageSample {
-                timestamp_millis: usage.timestamp_millis,
-                model: self.names.name(usage.model),
-                input: usage.input,
-                output: usage.output,
-                cache_read: usage.cache_read,
-                cache_creation: usage.cache_creation,
-                cache_creation_1h: usage.cache_creation_1h,
-                project: self.names.name(usage.project),
-            });
+            let _ = builder.record(
+                UsageSample {
+                    timestamp_millis: usage.timestamp_millis,
+                    model: self.names.name(usage.model),
+                    input: usage.input,
+                    output: usage.output,
+                    cache_read: usage.cache_read,
+                    cache_creation: usage.cache_creation,
+                    cache_creation_1h: usage.cache_creation_1h,
+                    project: self.names.name(usage.project),
+                },
+                pricing,
+            );
         }
         let contribution = builder.contribution();
         let requests = builder.take_requests();

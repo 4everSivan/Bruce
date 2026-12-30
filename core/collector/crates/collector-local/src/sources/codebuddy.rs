@@ -448,9 +448,11 @@ pub(crate) fn scan_codebuddy_with_cancellation(
         },
     )?;
     let mut builder = UsageContributionBuilder::new(window.clone());
+    let pricing = crate::scan_store::default_pricing();
     for usage in best.into_values().chain(direct) {
         record(
             &mut builder,
+            pricing,
             usage.timestamp_millis,
             usage.model.as_deref(),
             usage.input,

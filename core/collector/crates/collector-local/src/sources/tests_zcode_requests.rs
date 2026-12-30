@@ -68,6 +68,7 @@ impl Fixture {
         let cache = ScanCache {
             root: &self.cache,
             requests,
+            pricing: crate::scan_store::default_pricing(),
         };
         let token = CancellationToken::new();
         let scan = scan_zcode_cached(&self.db, &window(), cache, &token).unwrap();

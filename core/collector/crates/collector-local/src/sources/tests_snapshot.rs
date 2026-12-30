@@ -85,6 +85,7 @@ impl Claude {
         let cache = ScanCache {
             root: &self.cache,
             requests,
+            pricing: crate::scan_store::default_pricing(),
         };
         scan_claude_cached(&self.root, window, cache, &CancellationToken::new()).unwrap()
     }
@@ -278,7 +279,11 @@ fn kimi_codex_and_dsh_reuse_their_snapshots() {
     write("dsh/w/s/session.v4.jsonl", format!("{dsh}\n").as_bytes());
 
     fn at<'a>(root: &'a Path, requests: RequestDemand<'a>) -> ScanCache<'a> {
-        ScanCache { root, requests }
+        ScanCache {
+            root,
+            requests,
+            pricing: crate::scan_store::default_pricing(),
+        }
     }
     let codex_roots = [root.join("codex")];
     let revisions = [

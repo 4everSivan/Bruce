@@ -1360,6 +1360,7 @@ fn unchanged_scan_does_not_write_the_store() {
             ScanCache {
                 root: &cache_root,
                 requests,
+                pricing: crate::scan_store::default_pricing(),
             },
             &CancellationToken::new(),
         )
@@ -1742,6 +1743,7 @@ fn zcode_request_rows_normalize_tokens_and_survive_cache_hits() {
         let cache = ScanCache {
             root: &cache_root,
             requests: RequestDemand::Since(revision),
+            pricing: crate::scan_store::default_pricing(),
         };
         scan_zcode_cached(&db_path, &window(), cache, &CancellationToken::new()).unwrap()
     };
@@ -2582,5 +2584,130 @@ fn claude_parser_version_upgrade_rebuilds_old_cache_with_provider_table() {
     let rewritten = entry();
     assert_eq!(rewritten.2, identity);
     assert_eq!(provider(&rewritten.3).as_deref(), Some("anthropic"));
+    fs::remove_dir_all(&root).ok();
+}
+
+/// C339: SQLite 聚合缓存（ZCode）在分档子指纹变化时自动重建并按新规则重分类；
+/// 仅修改单价时分档子指纹不变，直接命中缓存不重建。
+#[test]
+fn c339_sqlite_cache_rebuilds_on_tier_change_and_hits_on_price_only_change() {
+    use collector_domain::pricing::{CatalogModel, LongContextPricing};
+    use collector_domain::PricingTable;
+    use std::collections::HashMap;
+
+    let root = temp_root("c339-zcode-tier-rebuild");
+    let cache_root = root.join("cache");
+    let db_path = root.join("zcode.db");
+    let connection = rusqlite::Connection::open(&db_path).unwrap();
+    connection
+        .execute_batch(
+            "CREATE TABLE session (id TEXT PRIMARY KEY, directory TEXT, task_type TEXT);
+             CREATE TABLE model_usage (
+                 id TEXT, started_at INTEGER, model_id TEXT,
+                 input_tokens INTEGER, output_tokens INTEGER, reasoning_tokens INTEGER,
+                 cache_creation_input_tokens INTEGER, cache_read_input_tokens INTEGER,
+                 session_id TEXT
+             );",
+        )
+        .unwrap();
+    let ts = window().now.timestamp_millis() - 60_000;
+    connection
+        .execute(
+            "INSERT INTO session (id, directory, task_type) VALUES ('s1', '/tmp/Bruce', 'chat')",
+            [],
+        )
+        .unwrap();
+    connection
+        .execute(
+            "INSERT INTO model_usage VALUES ('u1', ?1, 'qwen3.7-plus', 200000, 1000, 0, 0, 0, 's1')",
+            rusqlite::params![ts],
+        )
+        .unwrap();
+    drop(connection);
+
+    let make_pricing = |input_price: f64, threshold: u64| {
+        PricingTable::with_catalog(
+            &[CatalogModel {
+                model: "qwen3.7-plus".to_owned(),
+                display_name: "Qwen3.7 Plus".to_owned(),
+                vendor: "Alibaba".to_owned(),
+                input: input_price,
+                output: 1.60,
+                cache_read: Some(0.04),
+                cache_write: None,
+                note: "C339 test".to_owned(),
+                listed: true,
+                alias_of: None,
+                peak: None,
+                long_context: Some(LongContextPricing {
+                    threshold,
+                    input: 1.20,
+                    output: 4.80,
+                    cache_read: Some(0.12),
+                }),
+            }],
+            HashMap::new(),
+        )
+    };
+    let token = CancellationToken::new();
+
+    // 1. 初始 256k 阈值 -> 200k 落基础档，cache_rebuilds = 1
+    let p_256k = make_pricing(0.40, 256_000);
+    let scan1 = scan_zcode_cached(
+        &db_path,
+        &window(),
+        ScanCache::from(&cache_root).with_pricing(&p_256k),
+        &token,
+    )
+    .unwrap();
+    assert_eq!(scan1.stats.cache_rebuilds, 1);
+    assert!(scan1
+        .contribution
+        .by_day
+        .values()
+        .all(|b| b.rate_splits.is_empty()));
+
+    // 2. 同价卡再次扫描 -> cache_hits = 1
+    let scan2 = scan_zcode_cached(
+        &db_path,
+        &window(),
+        ScanCache::from(&cache_root).with_pricing(&p_256k),
+        &token,
+    )
+    .unwrap();
+    assert_eq!(scan2.stats.cache_hits, 1);
+    assert_eq!(scan2.stats.cache_rebuilds, 0);
+
+    // 3. 阈降至 128k -> tier_fingerprint 变化，强制重建且 200k 落入 long 档
+    let p_128k = make_pricing(0.40, 128_000);
+    let scan3 = scan_zcode_cached(
+        &db_path,
+        &window(),
+        ScanCache::from(&cache_root).with_pricing(&p_128k),
+        &token,
+    )
+    .unwrap();
+    assert_eq!(scan3.stats.cache_rebuilds, 1);
+    assert_eq!(scan3.stats.cache_hits, 0);
+    let long_split = scan3
+        .contribution
+        .by_day
+        .values()
+        .find_map(|b| b.rate_splits.get("long"))
+        .expect("200k input must be classified as long under 128k threshold");
+    assert_eq!(long_split.input, 200_000);
+
+    // 4. 仅调单价（threshold 仍 128k）-> tier_fingerprint 不变，直接命中缓存
+    let p_128k_price_only = make_pricing(0.80, 128_000);
+    let scan4 = scan_zcode_cached(
+        &db_path,
+        &window(),
+        ScanCache::from(&cache_root).with_pricing(&p_128k_price_only),
+        &token,
+    )
+    .unwrap();
+    assert_eq!(scan4.stats.cache_hits, 1);
+    assert_eq!(scan4.stats.cache_rebuilds, 0);
+
     fs::remove_dir_all(&root).ok();
 }

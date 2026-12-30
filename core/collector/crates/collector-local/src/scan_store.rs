@@ -11,7 +11,7 @@
 use crate::cache_util::CacheLoad;
 use crate::sources::{SourceScan, SourceScanError};
 use crate::ScanStats;
-use collector_domain::{CollectionWindow, RequestRows, UsageContribution};
+use collector_domain::{CollectionWindow, PricingTable, RequestRows, UsageContribution};
 use collector_runtime::CancellationToken;
 use rusqlite::{params, Connection, ErrorCode, OptionalExtension, TransactionBehavior};
 use serde::de::DeserializeOwned;
@@ -20,7 +20,7 @@ use sha2::{Digest, Sha256};
 use std::collections::HashMap;
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::sync::Mutex;
+use std::sync::{Mutex, OnceLock};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 const SCAN_STORE_FILE: &str = "scan-store-v1.sqlite";
@@ -45,11 +45,25 @@ pub enum RequestDemand<'a> {
     Since(&'a str),
 }
 
-/// 来源扫描所用的存储位置与请求行需求。
+static DEFAULT_PRICING: OnceLock<PricingTable> = OnceLock::new();
+
+pub(crate) fn default_pricing() -> &'static PricingTable {
+    DEFAULT_PRICING.get_or_init(PricingTable::default)
+}
+
+/// 来源扫描所用的存储位置、请求行需求与活动价卡。
 #[derive(Debug, Clone, Copy)]
 pub struct ScanCache<'a> {
     pub root: &'a Path,
     pub requests: RequestDemand<'a>,
+    pub pricing: &'a PricingTable,
+}
+
+impl<'a> ScanCache<'a> {
+    pub fn with_pricing(mut self, pricing: &'a PricingTable) -> Self {
+        self.pricing = pricing;
+        self
+    }
 }
 
 impl<'a> From<&'a Path> for ScanCache<'a> {
@@ -57,6 +71,7 @@ impl<'a> From<&'a Path> for ScanCache<'a> {
         Self {
             root,
             requests: RequestDemand::All,
+            pricing: default_pricing(),
         }
     }
 }
@@ -520,13 +535,19 @@ pub(crate) struct SnapshotInputs {
 }
 
 impl SnapshotInputs {
-    pub(crate) fn new(scope: &str, parser: &str, window: &CollectionWindow) -> Self {
+    pub(crate) fn new(
+        scope: &str,
+        parser: &str,
+        window: &CollectionWindow,
+        tier_fingerprint: u64,
+    ) -> Self {
         let mut inputs = Self {
             scope: scope.to_owned(),
             hasher: Sha256::new(),
         };
         inputs.number(u64::from(SNAPSHOT_SCHEMA));
         inputs.number(u64::from(crate::AGGREGATION_VERSION));
+        inputs.number(tier_fingerprint);
         inputs.text(parser);
         inputs.text(&window.timezone_name);
         inputs.text(&window.today);

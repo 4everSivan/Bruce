@@ -10,9 +10,9 @@ use crate::sqlite_cache::{
 };
 use crate::ScanStats;
 use collector_domain::{
-    normalize_provider_id, request_log_cutoff_millis, CollectionWindow, RequestRecord,
-    RequestRowCollector, RequestRows, RequestTiming, UsageContribution, UsageContributionBuilder,
-    REQUEST_LOG_MAX_PER_SOURCE,
+    normalize_provider_id, request_log_cutoff_millis, CollectionWindow, PricingTable,
+    RequestRecord, RequestRowCollector, RequestRows, RequestTiming, UsageContribution,
+    UsageContributionBuilder, REQUEST_LOG_MAX_PER_SOURCE,
 };
 use collector_runtime::CancellationToken;
 use rusqlite::types::ValueRef;
@@ -114,6 +114,7 @@ impl OpenCodeSqliteAdapter {
         connection: &Connection,
         cursor: Option<&SqliteCursor>,
         window: &CollectionWindow,
+        pricing: &PricingTable,
         cancellation: &CancellationToken,
         stats: &mut ScanStats,
     ) -> Result<(UsageContribution, SqliteCursor, u64, bool, UsageProbe), SourceScanError> {
@@ -148,6 +149,7 @@ impl OpenCodeSqliteAdapter {
                 let row = row.map_err(|_| sqlite_query_error("opencode row read failed"))?;
                 Self::record_row(
                     &mut builder,
+                    pricing,
                     &mut next_cursor,
                     &mut probe,
                     &row,
@@ -190,6 +192,7 @@ impl OpenCodeSqliteAdapter {
                 let row = row.map_err(|_| sqlite_query_error("opencode row read failed"))?;
                 Self::record_row(
                     &mut builder,
+                    pricing,
                     &mut next_cursor,
                     &mut probe,
                     &row,
@@ -213,6 +216,7 @@ impl OpenCodeSqliteAdapter {
                 let row = row.map_err(|_| sqlite_query_error("opencode row read failed"))?;
                 Self::record_row(
                     &mut builder,
+                    pricing,
                     &mut next_cursor,
                     &mut probe,
                     &row,
@@ -232,6 +236,7 @@ impl OpenCodeSqliteAdapter {
 
     fn record_row(
         builder: &mut UsageContributionBuilder,
+        pricing: &PricingTable,
         cursor: &mut SqliteCursor,
         probe: &mut UsageProbe,
         row: &OpenCodeRow,
@@ -270,6 +275,7 @@ impl OpenCodeSqliteAdapter {
         }
         record(
             builder,
+            pricing,
             created,
             value
                 .get("modelID")
@@ -304,12 +310,13 @@ impl SqliteIncrementalAdapter for OpenCodeSqliteAdapter {
         &self,
         connection: &Connection,
         window: &CollectionWindow,
+        pricing: &PricingTable,
         cancellation: &CancellationToken,
         stats: &mut ScanStats,
     ) -> Result<SqliteReadResult, SourceScanError> {
         let found = Self::has_rows(connection)?;
         let (contribution, cursor, rows_read, rowid_supported, probe) =
-            Self::read_and_parse(connection, None, window, cancellation, stats)?;
+            Self::read_and_parse(connection, None, window, pricing, cancellation, stats)?;
         Ok(SqliteReadResult {
             contribution,
             cursor,
@@ -326,11 +333,18 @@ impl SqliteIncrementalAdapter for OpenCodeSqliteAdapter {
         connection: &Connection,
         cursor: &SqliteCursor,
         window: &CollectionWindow,
+        pricing: &PricingTable,
         cancellation: &CancellationToken,
         stats: &mut ScanStats,
     ) -> Result<SqliteReadResult, SourceScanError> {
-        let (contribution, cursor, rows_read, _rowid_supported, probe) =
-            Self::read_and_parse(connection, Some(cursor), window, cancellation, stats)?;
+        let (contribution, cursor, rows_read, _rowid_supported, probe) = Self::read_and_parse(
+            connection,
+            Some(cursor),
+            window,
+            pricing,
+            cancellation,
+            stats,
+        )?;
         Ok(SqliteReadResult {
             contribution,
             cursor,
@@ -547,6 +561,7 @@ impl ZCodeSqliteAdapter {
         connection: &Connection,
         cursor: Option<&SqliteCursor>,
         window: &CollectionWindow,
+        pricing: &PricingTable,
         cutoff_ms: i64,
         cancellation: &CancellationToken,
         stats: &mut ScanStats,
@@ -578,7 +593,14 @@ impl ZCodeSqliteAdapter {
                 stats.sqlite_rows_read = stats.sqlite_rows_read.saturating_add(1);
                 rows_read = rows_read.saturating_add(1);
                 let row = row.map_err(|_| sqlite_query_error("zcode row read failed"))?;
-                Self::record_row(&mut builder, &mut next_cursor, &mut probe, &row, window);
+                Self::record_row(
+                    &mut builder,
+                    pricing,
+                    &mut next_cursor,
+                    &mut probe,
+                    &row,
+                    window,
+                );
             }
             return Ok((builder.contribution(), next_cursor, rows_read, true, probe));
         }
@@ -614,7 +636,14 @@ impl ZCodeSqliteAdapter {
                 stats.sqlite_rows_read = stats.sqlite_rows_read.saturating_add(1);
                 rows_read = rows_read.saturating_add(1);
                 let row = row.map_err(|_| sqlite_query_error("zcode row read failed"))?;
-                Self::record_row(&mut builder, &mut next_cursor, &mut probe, &row, window);
+                Self::record_row(
+                    &mut builder,
+                    pricing,
+                    &mut next_cursor,
+                    &mut probe,
+                    &row,
+                    window,
+                );
             }
         } else {
             let result = statement
@@ -642,7 +671,14 @@ impl ZCodeSqliteAdapter {
                 stats.sqlite_rows_read = stats.sqlite_rows_read.saturating_add(1);
                 rows_read = rows_read.saturating_add(1);
                 let row = row.map_err(|_| sqlite_query_error("zcode row read failed"))?;
-                Self::record_row(&mut builder, &mut next_cursor, &mut probe, &row, window);
+                Self::record_row(
+                    &mut builder,
+                    pricing,
+                    &mut next_cursor,
+                    &mut probe,
+                    &row,
+                    window,
+                );
             }
         }
         Ok((
@@ -656,6 +692,7 @@ impl ZCodeSqliteAdapter {
 
     fn record_row(
         builder: &mut UsageContributionBuilder,
+        pricing: &PricingTable,
         cursor: &mut SqliteCursor,
         probe: &mut UsageProbe,
         row: &ZCodeRow,
@@ -679,6 +716,7 @@ impl ZCodeSqliteAdapter {
         let project = project_from_zcode(row.directory.clone(), row.task_type.clone());
         record(
             builder,
+            pricing,
             row.started_at,
             row.model.as_deref().or(Some("unknown")),
             tokens.input,
@@ -731,13 +769,21 @@ impl SqliteIncrementalAdapter for ZCodeSqliteAdapter {
         &self,
         connection: &Connection,
         window: &CollectionWindow,
+        pricing: &PricingTable,
         cancellation: &CancellationToken,
         stats: &mut ScanStats,
     ) -> Result<SqliteReadResult, SourceScanError> {
         let found = Self::has_rows(connection)?;
         let cutoff_ms = (window.cutoff_ts * 1000.0) as i64;
-        let (contribution, cursor, rows_read, rowid_supported, probe) =
-            Self::read_and_parse(connection, None, window, cutoff_ms, cancellation, stats)?;
+        let (contribution, cursor, rows_read, rowid_supported, probe) = Self::read_and_parse(
+            connection,
+            None,
+            window,
+            pricing,
+            cutoff_ms,
+            cancellation,
+            stats,
+        )?;
         Ok(SqliteReadResult {
             contribution,
             cursor,
@@ -754,6 +800,7 @@ impl SqliteIncrementalAdapter for ZCodeSqliteAdapter {
         connection: &Connection,
         cursor: &SqliteCursor,
         window: &CollectionWindow,
+        pricing: &PricingTable,
         cancellation: &CancellationToken,
         stats: &mut ScanStats,
     ) -> Result<SqliteReadResult, SourceScanError> {
@@ -762,6 +809,7 @@ impl SqliteIncrementalAdapter for ZCodeSqliteAdapter {
             connection,
             Some(cursor),
             window,
+            pricing,
             cutoff_ms,
             cancellation,
             stats,
@@ -873,7 +921,7 @@ fn scan_zcode_requests_cached(
     // 签名先于读取取得: 读取期间的写入会让下一轮签名不同而重读, 不会漏行。
     let signature = SqliteSignature::from_path(path).ok();
     let revision = signature.as_ref().map(|signature| {
-        let mut inputs = SnapshotInputs::new(ZCODE_REQUEST_SCOPE, ZCODE_REQUEST_PARSER, window);
+        let mut inputs = SnapshotInputs::new(ZCODE_REQUEST_SCOPE, ZCODE_REQUEST_PARSER, window, 0);
         inputs.path(path);
         signature.describe(&mut inputs);
         inputs.finish().into_identity()

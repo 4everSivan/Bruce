@@ -368,11 +368,12 @@ pub(crate) struct JsonlCacheConfig<'a> {
 /// 逐文件并入的聚合器 (C176): 按目录遍历顺序收到每个文件的载荷, 扫描结束后产出贡献。
 /// 并入顺序与旧实现「全部载入后统一聚合」的遍历顺序相同, 结果逐字节一致。
 pub(crate) trait JsonlAggregator {
-    fn absorb(&mut self, payload: &CachedFilePayload);
+    fn absorb(&mut self, payload: &CachedFilePayload, pricing: &collector_domain::PricingTable);
 
     /// 返回 (贡献, 请求行, 是否并入过任何文件, 诊断)。
     fn finish(
         self,
+        pricing: &collector_domain::PricingTable,
     ) -> Result<
         (
             UsageContribution,
@@ -570,7 +571,12 @@ fn scan_cached_jsonl_tree_impl<A: JsonlCacheAdapter>(
     )?;
     cancellation.check()?;
     let identity = config.identity();
-    let mut inputs = SnapshotInputs::new(&scope, &identity, &config.window);
+    let mut inputs = SnapshotInputs::new(
+        &scope,
+        &identity,
+        &config.window,
+        config.cache.pricing.tier_fingerprint(),
+    );
     for file in &files {
         inputs.path(&file.path);
         file.file.describe(&mut inputs);
@@ -618,7 +624,7 @@ fn scan_cached_jsonl_tree_impl<A: JsonlCacheAdapter>(
             state.truncated_usage = state
                 .truncated_usage
                 .saturating_add(u64::from(payload.probe.truncated_usage));
-            aggregator.absorb(&payload);
+            aggregator.absorb(&payload, state.config.cache.pricing);
         }
         state
             .store
@@ -631,7 +637,8 @@ fn scan_cached_jsonl_tree_impl<A: JsonlCacheAdapter>(
         state.stats.cache_deletions = state.stats.cache_deletions.saturating_add(1);
     }
     cancellation.check()?;
-    let (contribution, requests, adapter_found, diagnostic) = aggregator.finish()?;
+    let (contribution, requests, adapter_found, diagnostic) =
+        aggregator.finish(state.config.cache.pricing)?;
     cancellation.check()?;
     let mut scan = SourceScan {
         found: state.stats.files_scanned > 0 || adapter_found,

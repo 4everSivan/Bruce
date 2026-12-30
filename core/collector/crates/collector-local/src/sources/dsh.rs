@@ -166,8 +166,13 @@ fn scan_dsh(
     // 遍历顺序由文件系统给出; 排序让去重取舍与 payload 顺序在机器之间稳定。
     candidates.sort_by(|left, right| left.path.cmp(&right.path));
 
+    let pricing = match cache {
+        Some(cache) => cache.pricing,
+        None => crate::scan_store::default_pricing(),
+    };
     let scope = dsh_scope(sessions_root);
-    let mut inputs = SnapshotInputs::new(&scope, &dsh_identity(), window);
+    let mut inputs =
+        SnapshotInputs::new(&scope, &dsh_identity(), window, pricing.tier_fingerprint());
     for candidate in &candidates {
         inputs.path(&candidate.path);
         candidate.file.describe(&mut inputs);
@@ -266,7 +271,7 @@ fn scan_dsh(
             truncated_usage.saturating_add(u64::from(entry.payload.probe.truncated_usage));
         damaged_frames = damaged_frames.saturating_add(u64::from(entry.damaged_frames));
         // C176: 逐文件并入聚合器后即丢弃载荷, 不把全部观测同时留在内存里。
-        aggregator.absorb(&entry.payload);
+        aggregator.absorb(&entry.payload, pricing);
     }
 
     // 已删除 / 已移出窗口的条目在此清理; 活写兜底沿用的陈旧条目已取出, 不在其中。
@@ -278,7 +283,7 @@ fn scan_dsh(
     }
     cancellation.check()?;
 
-    let (contribution, requests, _absorbed, diagnostic) = aggregator.finish()?;
+    let (contribution, requests, _absorbed, diagnostic) = aggregator.finish(pricing)?;
     cancellation.check()?;
     let mut scan = SourceScan {
         found: stats.files_scanned > 0,

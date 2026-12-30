@@ -5,10 +5,11 @@
 
 use super::paths;
 use super::{source_path, LocalAgentResult, RunContext};
+use collector_domain::pricing::{LongContextPricing, PeakPricing};
 use collector_domain::{
-    request_log_cutoff_millis, AgentUsage, Diagnostic, PricingTable, RequestRecord, TimingSource,
-    TokenBucket, UsageSample, LOCAL_REQUEST_LOG_UNAVAILABLE, LOCAL_SOURCE_NOTICE,
-    REQUEST_LOG_AGENT_IDS, REQUEST_LOG_MAX_PER_SOURCE,
+    request_log_cutoff_millis, AgentUsage, Diagnostic, ModelPricing, PricingTable, RequestRecord,
+    TimingSource, TokenBucket, TokenTally, UsageSample, LOCAL_REQUEST_LOG_UNAVAILABLE,
+    LOCAL_SOURCE_NOTICE, REQUEST_LOG_AGENT_IDS, REQUEST_LOG_MAX_PER_SOURCE,
 };
 use collector_local::RequestDemand;
 use collector_request_log::{
@@ -337,6 +338,98 @@ pub(crate) fn request_log_pricing_fingerprint(pricing: &PricingTable) -> u64 {
             &mut hash,
             &cost.map_or(u64::MAX, f64::to_bits).to_le_bytes(),
         );
+    }
+    // C339: 显式覆盖 peak_long 组合档关键费率公式（同输入异输出、缺省 10% cache_read 胜显式、
+    // 显式 0.0 保留），保证旧库在同价卡同日升级后自动触发一次纠价重放。
+    let peak_long_bucket = TokenBucket {
+        input: 200_000,
+        output: 10_000,
+        cache_read: 100_000,
+        total: 310_000,
+        rate_splits: std::collections::BTreeMap::from([(
+            "peak_long".to_owned(),
+            TokenTally {
+                input: 200_000,
+                output: 10_000,
+                cache_read: 100_000,
+                ..Default::default()
+            },
+        )]),
+        ..Default::default()
+    };
+    let synthetic_peak_long_rules = [
+        ModelPricing {
+            input_price_per_million: 0.40,
+            output_price_per_million: 1.60,
+            cache_read_price_per_million: Some(0.04),
+            currency: "USD".to_owned(),
+            note: None,
+            cache_write_multiplier: None,
+            cache_write_1h_multiplier: None,
+            peak: Some(PeakPricing {
+                input: 0.40,
+                output: 3.00,
+                cache_read: Some(0.08),
+                start_minute_utc: 0,
+                end_minute_utc: 720,
+            }),
+            long_context: Some(LongContextPricing {
+                threshold: 128_000,
+                input: 0.40,
+                output: 5.00,
+                cache_read: Some(0.12),
+            }),
+        },
+        ModelPricing {
+            input_price_per_million: 0.40,
+            output_price_per_million: 1.60,
+            cache_read_price_per_million: Some(0.04),
+            currency: "USD".to_owned(),
+            note: None,
+            cache_write_multiplier: None,
+            cache_write_1h_multiplier: None,
+            peak: Some(PeakPricing {
+                input: 1.20,
+                output: 3.00,
+                cache_read: None,
+                start_minute_utc: 0,
+                end_minute_utc: 720,
+            }),
+            long_context: Some(LongContextPricing {
+                threshold: 128_000,
+                input: 0.40,
+                output: 5.00,
+                cache_read: Some(0.04),
+            }),
+        },
+        ModelPricing {
+            input_price_per_million: 0.40,
+            output_price_per_million: 1.60,
+            cache_read_price_per_million: Some(0.0),
+            currency: "USD".to_owned(),
+            note: None,
+            cache_write_multiplier: None,
+            cache_write_1h_multiplier: None,
+            peak: Some(PeakPricing {
+                input: 1.20,
+                output: 3.00,
+                cache_read: Some(0.0),
+                start_minute_utc: 0,
+                end_minute_utc: 720,
+            }),
+            long_context: Some(LongContextPricing {
+                threshold: 128_000,
+                input: 0.80,
+                output: 5.00,
+                cache_read: Some(0.0),
+            }),
+        },
+    ];
+    for rule in &synthetic_peak_long_rules {
+        let cost = pricing.calculate_cost(&peak_long_bucket, rule);
+        let savings = pricing.calculate_cache_savings(&peak_long_bucket, rule);
+        fnv1a(&mut hash, &cost.to_bits().to_le_bytes());
+        fnv1a(&mut hash, &savings.to_bits().to_le_bytes());
     }
     hash
 }
