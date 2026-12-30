@@ -1,0 +1,96 @@
+{
+  "workflow": 2,
+  "$schema": "adflow-change-card-v1",
+  "id": "C342",
+  "title": "优化 finalize_with_pricing 模型解析缓存与 record() 分档匹配分配热点",
+  "version": "0.22.0",
+  "created": "2026-12-30",
+  "type": "Enhancement",
+  "status": "draft",
+  "branch": "perf/C342-pricing-resolve-and-record-alloc",
+  "is_hotfix": false,
+  "handoff": {},
+  "target": {
+    "module": "Rust Collector 计费解析与聚合热路径（collector-aggregate / collector-domain）",
+    "design_doc": "docs/devel/design/01-数据采集与多模型计费引擎.md",
+    "design_topic": "TokenUsage",
+    "design_version": {
+      "commit": "4e1f461295ce828be936613f6a6e6fc29a748351",
+      "date": "2026-12-29"
+    }
+  },
+  "related": [
+    {
+      "id": "C339",
+      "reason": "本卡的分档预索引优化需与 C339 活动 PricingTable 分档透传保持一致，建议在 C339 完成后或基于其接口实现"
+    }
+  ],
+  "why": "Release 微基准实测定位出两处主性能热点：1) finalize_with_pricing 在每轮稳态热扫中对日/月/小时模型桶反复全表前缀扫描，10 个带日期后缀已知模型单 agent 达 311,610 次分配 / 13.35 ms（相对精确命中 40.9 倍）；2) UsageContributionBuilder::record() 与分档匹配在冷扫/追加路径每样本 41–50 次分配，主因是 5 个分档行重复归一化与 format!。本卡采用最简局部实现消除重复扫描与堆分配，不引入 Cow 签名扩散或预防性抽象，不触碰任何展示过滤或校验契约。",
+  "not_doing": [
+    "不复用 today_models 展示循环（过滤零桶与 Top 10 截断）计算 today_cost_usd，严格保留完整模型费用计算集合与零 Token 已定价 Some(0.0) 语义",
+    "不绕过 merge_delta 的窗口合法性校验、重复项合并与降级诊断路径",
+    "不实施普通调价复用聚合快照解耦、CollectionWindow Arc 化或 RequestLogStore 连接复用（低优先级，遵循最简实现与分层生长）",
+    "不引入额外第三方依赖（仅用标准库 HashMap 与既有 workspace 依赖）"
+  ],
+  "changes": [
+    {
+      "scope": "finalize_with_pricing 单次调用局部正/负向模型解析缓存（collector-aggregate）",
+      "before": "每轮 finalize_with_pricing 对日、月、小时与今日模型桶重复调用 pricing.resolve()，前缀匹配模型与未知模型每次触发全表扫描与多次分配",
+      "after": "在 finalize_with_pricing 内部建立单次调用生命周期的 HashMap<&str, Option<ModelPricing>> 局部缓存（同时缓存命中与未命中结果，随函数结束释放），完全保留 models_today 完整费用循环与 merge_delta 校验契约",
+      "impact": "所有热扫、冷扫与历史恢复轮次的聚合导出 CPU 与分配开销"
+    },
+    {
+      "scope": "PricingTable 分档规则预索引与 record() 零分配快路径（collector-domain）",
+      "before": "每条样本在分档匹配时重复遍历并归一化 5 个分档行且 format! 拼接前缀；record() 对已有模型键仍反复构造临时拥有字符串",
+      "after": "PricingTable 构建时预索引归一化后的分档匹配条目消除每次 format!；构建器按模型名缓存匹配规则引用（逐样本仍实时判断时间戳与输入长度）；已有键优先 get_mut(&str) 仅缺失时分配 String",
+      "impact": "冷扫、单文件增量追加与重聚合路径的每样本分配次数与耗时"
+    }
+  ],
+  "design": {
+    "modified": false
+  },
+  "verification": {
+    "result": null,
+    "run_id": "",
+    "user_quote": "",
+    "signoff": "",
+    "signoff_run_id": "",
+    "checks": [
+      {
+        "item": "计费语义与契约零漂移回归测试",
+        "true_if": "新增并跑通零 Token 已定价模型（today_cost_usd 保持 Some(0.0) 而非 None）、>10 模型总费用覆盖 Top 10 之外模型、<synthetic> 过滤、前缀匹配与未知模型负向缓存、以及分档边界（含跨午夜与阈值 ±1）单测，输出与改动前逐字段一致",
+        "false_if": "任一计费金额、Some(0.0)/None 区分、模型排序或 merge_delta 降级行为发生变化",
+        "evidence": "",
+        "result": null
+      },
+      {
+        "item": "改造前后 Release A/B 基准对照（微基准 + 端到端）",
+        "true_if": "在同基线同合成数据集上执行改造前后 Release 对照（无原子计数纯墙钟耗时 + 分配次数），确认前缀匹配模型组、未知模型组及 record() 路径分配次数与耗时均有实测下降并如实记录原始数据",
+        "false_if": "缺少改造前后同条件对照数据，或出现性能退化",
+        "evidence": "",
+        "result": null
+      },
+      {
+        "item": "全量自动化验证",
+        "true_if": "cargo fmt --check、cargo test --workspace、cargo clippy --workspace --all-targets -- -D warnings 及项目本地验证通过",
+        "false_if": "存在任何编译、clippy 或测试失败",
+        "evidence": "",
+        "result": null
+      }
+    ]
+  },
+  "sync": {
+    "design_pinned": false,
+    "commit": "",
+    "tag": ""
+  },
+  "seal": {
+    "contract": 1
+  },
+  "gate": {
+    "tool": "adflow-verify",
+    "version": "1.13.0",
+    "ran_at": "",
+    "exit_code": null
+  }
+}

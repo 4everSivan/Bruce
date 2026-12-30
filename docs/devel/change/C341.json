@@ -1,0 +1,120 @@
+{
+  "workflow": 2,
+  "$schema": "adflow-change-card-v1",
+  "id": "C341",
+  "title": "修复权限与属性读取失败误删旧缓存、Antigravity 静默跳过与 31 天年龄误淘汰及 Codex 空目录早退",
+  "version": "0.22.0",
+  "created": "2026-12-30",
+  "type": "BugFix",
+  "status": "draft",
+  "branch": "fix/C341-scan-permission-cache-safety",
+  "is_hotfix": false,
+  "handoff": {},
+  "target": {
+    "module": "Rust Collector 本机目录遍历、权限错误分类与扫描缓存回收（collector-local）",
+    "design_doc": "docs/devel/design/01-数据采集与多模型计费引擎.md",
+    "design_topic": "TokenUsage",
+    "design_version": {
+      "commit": "4e1f461295ce828be936613f6a6e6fc29a748351",
+      "date": "2026-12-29"
+    }
+  },
+  "related": [
+    {
+      "id": "C340",
+      "reason": "本卡区分可见/不存在/不可判定状态后，为 C340 历史台账保护提供可靠的扫描完整性依据"
+    }
+  ],
+  "why": "当会话目录权限为 000 或 0444（可枚举文件名但 stat/metadata 返回 EACCES）时，Codex、Claude JSONL 与 DSH 将读不到的旧缓存条目当作用户已删除会话直接回收；Antigravity 更将权限错误在 !is_file() 处吞为 files_skipped 且 io_errors=0，不仅静默漏计，而且对 written_at 满 31 天的条目刚失去权限当轮即刻删除（无需连续拒绝 30 天）。同时落实决策三：仅当 Codex 全部会话根与扫描缓存库均确定 NotFound 时允许提前返回。",
+  "not_doing": [
+    "不改动历史台账合并规则（归属 C340）",
+    "不引入跨源 ScanStore 连接池或复杂重试框架",
+    "不改变正常删除最后会话、目录为空或移走整根时的合法缓存回收行为"
+  ],
+  "symptom": {
+    "description": "1) 目录 chmod 000 或 0444 时，Codex、Claude JSONL 与 DSH 均出现 io_errors=1、cache_deletions=1，权限恢复后被迫重建缓存；2) Antigravity 子目录 chmod 000 时报 io_errors=0、files_skipped=1、status=ok 但月账漏计 100k，且模拟 written_at 为 31 天的条目刚失权当轮即 cache_deletions=1；3) 从未使用 Codex 的空环境仍会打开并创建空的 scan-store-v1.sqlite。",
+    "source": "Release Bruce-collector 隔离实测（local/audit-recheck-53af8cb9-01URUt/run-LmTdXd & run-m1s7VT、local/audit-r4-check-53af8cb9-9CIOWc/run-Eu9Aqv、local/audit-r5-check-53af8cb9-tGffuc/run-HUOi22、local/codex-cache-check-GuQcwQ/summary.json）"
+  },
+  "reproduce": {
+    "steps": [
+      "分别对 Codex、Claude JSONL 与 DSH 的会话子目录设置 chmod 000 与 chmod 0444，执行 agent-usage 观察 io_errors 与 cache_deletions",
+      "对 Antigravity 会话子目录设置 chmod 000（分别使用近期缓存与 written_at=29 天/31 天测试库）并执行 agent-usage",
+      "在全新空 HOME（无 Codex 会话根且无 scan-store-v1.sqlite）中执行一次 agent-usage，检查是否创建空缓存库"
+    ],
+    "actual": "Codex/Claude/DSH 在 000 与 0444 下均 cache_deletions=1；Antigravity 报 io_errors=0、files_skipped=1、status=ok，31 天 written_at 条目当轮 cache_deletions=1；空环境创建空缓存库",
+    "expected": "所有权限/属性读取失败与状态不明均计为扫描不完整并跳过不确定缓存删除（Antigravity 不吞权限错误）；正常删除/空目录/移走整根仍正常回收；Codex 仅在全部根与缓存库均确认 NotFound 时提前返回"
+  },
+  "root_cause": {
+    "cause": "1) Codex(codex.rs:1363-1367)、JSONL(jsonl_cache.rs:628-632) 与 DSH(dsh.rs:273-276) 遇到目录打开/迭代/metadata 失败计 io_errors 后仍执行差集删除；2) Antigravity(antigravity.rs:675-681) 通过 !transcript.is_file() 吞掉了 EACCES 误归入 files_skipped，且过期清理(antigravity.rs:374)按 written_at 计龄、未区分不可判定会话与已删除会话；3) Codex 未在开库前检查全部根与缓存库是否均确认 NotFound。",
+    "confirmed_by": "源码核对与 4 个来源的 000/0444/29d/31d Release 隔离实测"
+  },
+  "changes": [
+    {
+      "scope": "Codex / JSONL / DSH / Antigravity 扫描完整性守卫与错误分类（collector-local）",
+      "before": "权限拒绝与 0444 属性失败触发差集误删；Antigravity 吞掉 EACCES 为 files_skipped 且 31 天 written_at 老条目刚失权即被过期淘汰",
+      "after": "显式区分可见、确认不存在（NotFound）、权限/属性不可判定与正常业务过滤；目录打开、条目迭代、metadata 读取失败或根/库状态不明时继续必要检查并跳过无法确认的差集/过期删除；Antigravity 不再将权限错误静默吞为 files_skipped，同步检查原生计时缓存（TIMING_SCOPE）过期守卫",
+      "impact": "Codex、Claude/Pi/Kimi/CodeBuddy/Grok JSONL、DSH 与 Antigravity 缓存安全与完整性标记"
+    },
+    {
+      "scope": "Codex 空目录有条件提前返回（collector-local）",
+      "before": "从未使用 Codex 的空环境也会打开并初始化空缓存库",
+      "after": "仅当全部 Codex 会话根目录均确定 NotFound 且 scan-store-v1.sqlite 本身亦确定 NotFound 时直接提前返回；缓存库已存在、目录存在但为空或状态不明时继续必要检查，不跳过合法回收也不误删缓存",
+      "impact": "空环境 Codex 扫描初始化开销"
+    }
+  ],
+  "design": {
+    "modified": false
+  },
+  "regression_test": "4 源（Codex/Claude/DSH/Antigravity）000 与 0444 权限不误删缓存测试 + Antigravity 29 天/31 天 written_at（可见/移走/不可判定三类对照及 TIMING_SCOPE）测试 + Codex 5 组正常缓存回收与全 NotFound 早退测试",
+  "verification": {
+    "result": null,
+    "run_id": "",
+    "user_quote": "",
+    "signoff": "",
+    "signoff_run_id": "",
+    "checks": [
+      {
+        "item": "Codex / Claude JSONL / DSH 权限 000 与 0444 不误删旧缓存",
+        "true_if": "三源在目录 000 与 0444（metadata EACCES）下均正确记录 io_errors 且 cache_deletions=0，权限恢复后直接命中旧缓存零重建",
+        "false_if": "任一来源在 000 或 0444 下仍发生 cache_deletions > 0 或丢失错误信号",
+        "evidence": "",
+        "result": null
+      },
+      {
+        "item": "Antigravity 权限不静默吞错与 29/31 天缓存年龄三类对照（含原生计时缓存）",
+        "true_if": "Antigravity 会话子目录不可读时不再以 io_errors=0 静默吞为 files_skipped；29 天与 31 天 written_at 对照中：可见不删、正常移走删除、刚失权不可判定不误删（同步覆盖 TIMING_SCOPE）",
+        "false_if": "权限拒绝仍记 io_errors=0 或 31 天不可判定条目刚失权当轮被误删",
+        "evidence": "",
+        "result": null
+      },
+      {
+        "item": "Codex 5 组正常缓存回收与全 NotFound 早退边界",
+        "true_if": "从未使用（全根与缓存库均 NotFound）提前返回不建空库；已有缓存库、目录存在为空、移走最后会话、移走整根与恢复 5 组场景均保持正常缓存回收与重建",
+        "false_if": "存在旧缓存库时误早退导致僵尸条目残留，或空环境仍建空库",
+        "evidence": "",
+        "result": null
+      },
+      {
+        "item": "全量自动化验证与相邻功能无回归",
+        "true_if": "cargo fmt --check、cargo test --workspace、cargo clippy --workspace --all-targets -- -D warnings 及项目本地验证通过",
+        "false_if": "存在任何编译、clippy 或测试失败",
+        "evidence": "",
+        "result": null
+      }
+    ]
+  },
+  "sync": {
+    "design_pinned": false,
+    "commit": "",
+    "tag": ""
+  },
+  "seal": {
+    "contract": 1
+  },
+  "gate": {
+    "tool": "adflow-verify",
+    "version": "1.13.0",
+    "ran_at": "",
+    "exit_code": null
+  }
+}

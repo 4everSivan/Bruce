@@ -1,0 +1,136 @@
+{
+  "workflow": 2,
+  "$schema": "adflow-change-card-v1",
+  "id": "C340",
+  "title": "修复跨时区重基旧月丢失与跨日/跨 25h 多计、同区失源覆盖及同键跨月追加重复计账",
+  "version": "0.22.0",
+  "created": "2026-12-30",
+  "type": "BugFix",
+  "status": "draft",
+  "branch": "fix/C340-history-integrity-and-timezone-rebase",
+  "is_hotfix": false,
+  "discussion": "a008c7bd9971ddf039523c726f35105f50351bc3ad197f71051edde59d8969fe",
+  "handoff": {},
+  "target": {
+    "module": "Rust Collector 历史台账合并、跨时区重基与请求日志时间归属（collector-history / collector-request-log / collector-local / collector-domain）",
+    "design_doc": "docs/devel/design/01-数据采集与多模型计费引擎.md",
+    "design_topic": "TokenUsage",
+    "design_version": {
+      "commit": "4e1f461295ce828be936613f6a6e6fc29a748351",
+      "date": "2026-12-29"
+    }
+  },
+  "related": [
+    {
+      "id": "C339",
+      "reason": "同批次动态价卡与组合档计费修复卡"
+    },
+    {
+      "id": "C341",
+      "reason": "同批次权限/属性读取错误与 Antigravity 静默跳过修复卡，向本卡提供准确的扫描完整性信号"
+    }
+  ],
+  "why": "独立实测证实历史台账存在三类高优守恒缺陷：1) 跨时区重基时因生产仅生成 31 天日模型明细，超 31 天含保留日月份会归零或丢失可读旧日明细，同时跨日部分失源（150k→200k 恢复后仍不收敛）及完整来源跨 25h 时差（100k→200k）会造成日/月同时双计；2) 同区不完整扫描/部分失源加新增时覆盖旧模型或漏计历史（日 350k vs 月 250k、同日异模型 $0.34→$0.08、sameModel 漏 100k），且同键跨月追加令相同最终文件由 100,500 变为 200,600；3) request_log 同键更新不刷新 occurred_at，致跨峰显旧时间、跨 30 天截止点写 1 删 1。本卡落地四项历史台账守恒目标与时间归属修复，并严守绝不清空、重置或丢弃已有可信历史台账的保护红线。",
+  "not_doing": [
+    "严禁以简化实现或不写迁移脚本为由清空、重置或丢弃已有可信历史台账（usage-history-v1.sqlite）",
+    "不假设从四源 30 天请求库补齐全历史真值，不按日总量猜测模型或分档份额",
+    "不改动设计 14 方案 A（最近有效覆盖重放价 + 空价可补例外），禁止直接按数据库按列 max 拼接后的 Token 行重新计价",
+    "不改动源端目录权限与缓存回收守卫（归属 C341，本卡消费扫描完整性结果）"
+  ],
+  "symptom": {
+    "description": "1) 跨时区切 Asia/Taipei 且 10 月缺 1 天（未跨日）时，日账 150k 而月账 150k→0→50k（$0.06→$0→$0.02），早年已存明细组 priorAndLive 亦由 150k 降至 100k；2) 跨日部分失源切台北时日/日模型/月账同时多计为 200k（$0.08，恢复再刷仍 200k），完整来源跨 25h 时差把单笔 100k 算成 200k；3) 同区跨日缺目录加新增致日 350k/月 250k、同日异模型替换月报 $0.34→$0.08、sameModel 漏计 100k、同键跨月追加使相同文件 100,500 变 200,600；4) request_log 跨峰 occurred_at 仍旧，跨 30 天截止点写 1 行又按旧时间删 1 行。",
+    "source": "Release Bruce-collector 隔离实测（local/audit-recheck-53af8cb9-01URUt/、local/audit-r4-check-53af8cb9-9CIOWc/、local/audit-r5-check-53af8cb9-tGffuc/）"
+  },
+  "reproduce": {
+    "steps": [
+      "构造 10 月 4 日(100k)与 17 日(50k)两会话（UTC 03:00），遮住第一天后切 Asia/Taipei 重基并查 10 月月报",
+      "构造 12 月 12 日 13:00(100k)与 20:00(50k)，遮住第一笔切 Asia/Taipei 后恢复并再刷；另构造单笔 100k 从 Pacific/Pago_Pago 切 Pacific/Kiritimati",
+      "构造同键跨 11-30 23:59:59(100k/100) 与 12-01 00:00:01(100k/500) 两行，对比一次读完与分两次追加采集；构造同键跨 30 天截止点修正并观察写删行数"
+    ],
+    "actual": "10 月月账 150k→0→50k；跨日切台北多计为 200k 且恢复再刷仍 200k；完整跨 25h 算成 200k；跨月追加两月合计 200,600（一次读完为 100,500）；跨 30 天截止点写 1 行又删 1 行",
+    "expected": "唯一贡献跨日、跨月与跨时区守恒，不以残缺日模型替换可信整月，完整恢复后与同最终时区完整冷扫结果一致，跨 30 天有效新观测不被旧时间误删"
+  },
+  "root_cause": {
+    "cause": "1) 生产仅对最近 31 天填充 models_by_day，而时区重基先无条件清空非保留日 agent_day_model 再用日模型表整月替换 agent_month_model；2) 整旧日保留与新日期写入并存导致跨日双计，scanned_around 仅查前后各 1 天无法覆盖 25h 跨两日时差，且提交新时区后普通单调合并拒绝向下纠偏；3) 同区普通合并仅比总 token 不检查扫描完整性，且源端 FieldMaxLastSeen 跨月迁移不撤销旧月已入账值；4) request_log ON CONFLICT DO UPDATE 不更新 occurred_at，而同事务按旧 occurred_at 执行 30 天清理。",
+    "confirmed_by": "源码核对（collector-domain/src/lib.rs:575、collector-history/src/merge.rs:213,258,313,410,463,475,538,546、jsonl_adapters.rs:226、collector-request-log/src/merge.rs:83,114）及多组隔离实验"
+  },
+  "changes": [
+    {
+      "scope": "跨时区重基旧月与跨日/跨 25h 守恒修复（collector-history）",
+      "before": "重基无条件清空非保留日明细、以空或残缺日模型表覆盖整月；仅按前后各 1 天判定失源且新旧日贡献混加；提交新时区后无法纠正已多计旧值",
+      "after": "区分同区普通合并、C199 修正与 T51/C322 重基；扩展跨时区日期范围判定覆含 >24h 时差；不得以缺失/残缺日模型替换可信整月、不得混加未证互斥的新旧贡献；无法精确重建时保留可追溯旧值并显式标出缺口；来源完整恢复后支持纠正已多计值，按唯一贡献守恒与同最终时区完整冷扫一致",
+      "impact": "usage-history-v1.sqlite 跨时区重基与月度等效 API 账单"
+    },
+    {
+      "scope": "同区不完整扫描/部分失源保护与同键跨月追加去重（collector-history / collector-local）",
+      "before": "仅按 new_total >= stored 整日/整月替换导致不完整扫描覆盖旧模型、sameModel 漏计，且同键跨月追加使同一请求在两月重复计账",
+      "after": "落实四项守恒目标（保留历史、可证明独立新增跨日/月/时区仅计一次、同键模型修正不双计、无法核实覆盖时保留可信结果并标出缺口），确保相同最终文件无论一次读完或分次追加产出一致账单",
+      "impact": "usage-history-v1.sqlite 日/月模型表与月报统计"
+    },
+    {
+      "scope": "request_log 同键时间归属与 30 天清理一致性（collector-request-log）",
+      "before": "ON CONFLICT DO UPDATE 保留旧 occurred_at，跨峰值展示旧时间、跨 30 天截止点同轮写 1 删 1",
+      "after": "在有效覆盖更新（满足 COVERS，包含仅时间发生变化的有效修正）时同步刷新 occurred_at，防止有效新观测在跨峰值、跨月及跨 30 天截止点被当轮旧时间误删或错展；非覆盖旧观测不得任意改写时间；保持设计 14 方案 A（最近有效覆盖重放价 + 空价可补例外），禁止直接重算拼接行并区分源内合并与库内合并",
+      "impact": "request-log-v1.sqlite 明细展示时间与 30 天保留期"
+    }
+  ],
+  "design": {
+    "modified": true,
+    "rule_diff": {
+      "before": "design/01:337-348 假设换时区最多移动 1 天（前后各一天）、含保留日整月无条件由日模型表重建，且未定义同日部分替换与同键跨月追加时间归属",
+      "after": "design/01 正式写入：跨时区判定覆盖 >24h 及跨两个自然日、禁止以缺失/残缺日模型覆盖可信整月与混加未证互斥新旧贡献、确立四项历史台账守恒目标（保留已确认历史、独立新增跨日/月/时区仅计一次且完整恢复可纠多计、同键模型/时间/用量修正不重复计费、覆盖不明保留最后可信结果并标出缺口）、相同最终输入/时区/价卡下增量与冷扫一致、严禁清空/重置/丢弃已有可信历史台账；design/14 写入有效覆盖更新（含仅时间变化的有效修正）同步刷新 occurred_at、非覆盖旧观测不改时间、沿用方案 A 禁止重算拼接行（2026-12-30 L2 Grill-me 已确认）"
+    }
+  },
+  "regression_test": "跨时区 30/31 天边界、priorDetail/priorAndLive、东/西移、跨月、25h 跨两日、恢复纠偏与今日例外测试 + 同区跨日缺目录、同日异模型、sameModel、correction、malformed、同键跨月追加与一次读完对照测试 + request_log 跨峰与跨 30 天截止点测试",
+  "verification": {
+    "result": null,
+    "run_id": "",
+    "user_quote": "",
+    "signoff": "",
+    "signoff_run_id": "",
+    "checks": [
+      {
+        "item": "跨时区重基少计与多计全矩阵（对比同最终时区完整冷扫）",
+        "true_if": "覆盖首次导入、30 天 vs 31 天边界（d30/d31）、已有旧明细（priorDetail/priorAndLive）、东移/西移/跨月、25h 跨两日（Pago_Pago→Kiritimati）、二次刷新、来源恢复纠偏与今日例外（todayDenied），所有恢复后结果均与同一最终时区新库完整冷扫严格一致，不出现归零或 200k 双计",
+        "false_if": "超 31 天旧月归零/丢可读日、跨日或跨 25h 出现双计，或恢复后普通刷新仍不收敛",
+        "evidence": "",
+        "result": null
+      },
+      {
+        "item": "同区部分失源、同键模型/时间/用量修正、跨月追加守恒与已有可信历史保护",
+        "true_if": "覆盖新量 </==/>、跨日缺目录加新增、同日异模型等量替换、sameModel、correction、malformed、窗口首月，以及相同最终输入/时区/价卡下增量追加与完整冷扫一致（同键跨月追加两月合计 100,500 / 1 条请求）；升级或修复过程中不清空、重置或丢弃已有可信历史台账",
+        "false_if": "出现日/月账脱节、旧模型被不完整扫描抹除、同键修正双计、跨月追加变为 200,600，或已有可信历史台账被清空/重置",
+        "evidence": "",
+        "result": null
+      },
+      {
+        "item": "request_log 同键有效覆盖刷新 occurred_at（含仅时间修正）、COVERS 边界与 30 天保留期",
+        "true_if": "有效覆盖更新（含仅时间变化的有效修正）同步刷新 occurred_at，跨峰值时间与费用一致、跨 30 天截止点有效新观测不再写 1 删 1；非覆盖旧观测不任意改写 occurred_at 与价格；沿用方案 A 最近有效覆盖重放价与空价可补例外且不直接重算拼接行",
+        "false_if": "跨 30 天有效新观测当轮被误删、仅时间变化的有效覆盖未刷新 occurred_at，或非覆盖旧观测破坏 COVERS 保护",
+        "evidence": "",
+        "result": null
+      },
+      {
+        "item": "全量自动化验证与相邻功能无回归",
+        "true_if": "cargo fmt --check、cargo test --workspace、cargo clippy --workspace --all-targets -- -D warnings 及项目本地验证通过，C199 口径升版修正轮与普通完整扫描行为无回归",
+        "false_if": "任一构建、clippy 或测试失败",
+        "evidence": "",
+        "result": null
+      }
+    ]
+  },
+  "sync": {
+    "design_pinned": false,
+    "commit": "",
+    "tag": ""
+  },
+  "seal": {
+    "contract": 1
+  },
+  "gate": {
+    "tool": "adflow-verify",
+    "version": "1.13.0",
+    "ran_at": "",
+    "exit_code": null
+  }
+}

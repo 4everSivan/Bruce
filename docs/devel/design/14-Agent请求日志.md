@@ -1,9 +1,9 @@
 # Agent 请求日志设计方案
 
 <!-- @topic: RequestLog -->
-> **created**: 2026-11-19 ｜ **last-change**: 2026-12-29 ｜ **status**: baseline
+> **created**: 2026-11-19 ｜ **last-change**: 2026-12-30 ｜ **status**: baseline
 > **文档ID**: DESIGN-REQUESTLOG ｜ **状态**: 现行基线（2026-11-19 维护者确认开工；2026-12-22 补充多源计时/速度与页面刷新由 T43 实现，2026-12-23 页面交互修订由 T47 实现，均已验收）
-> **最后更新**: 2026-12-29 ｜ **所属总体**: [00-系统总体设计.md](00-系统总体设计.md) ｜ **对应 Topic**: `RequestLog`
+> **最后更新**: 2026-12-30 ｜ **所属总体**: [00-系统总体设计.md](00-系统总体设计.md) ｜ **对应 Topic**: `RequestLog`
 > 📌 **关联设计**: [01-数据采集与多模型计费引擎.md](01-数据采集与多模型计费引擎.md)（观测、去重键与增量缓存）｜ [06-Agent用量分析与Token统计工作台.md](06-Agent用量分析与Token统计工作台.md)（工作台承载）｜ [15-Antigravity接入.md](15-Antigravity接入.md)（本机来源与 Token 口径）
 
 ---
@@ -254,7 +254,7 @@ CREATE INDEX idx_request_log_status_time ON request_log(status_code, occurred_at
 使用 `INSERT ... ON CONFLICT(agent_id, request_key) DO UPDATE`，只在以下条件更新：
 
 1. 新 Token 总量大于旧值（流式响应继续增长）；
-2. 费用或计价键变化：重放行覆盖库内 Token 时随当前价卡更新，否则仅在旧 `cost_usd IS NULL` 且新值可计价时补齐；
+2. 费用、计价键与请求时间更新（方案 A + C340 修订，2026-12-30 L2 确认）：重放行满足 `COVERS`（各 Token 列均覆盖库内值，含仅时间发生变化的有效修正）时，随当前价卡更新费用与 `pricing_model`，并**同步刷新 `occurred_at`**（避免跨峰值、跨月及跨 30 天保留期被旧时间误删或错展）；非覆盖旧观测不得任意改写 `occurred_at` 与已有非空费用，仅在旧 `cost_usd IS NULL` 且新值可计价时补齐。沿用方案 A（最近有效覆盖重放价 + 空价可补例外），**禁止直接按照数据库按列 `max` 拼接后的 Token 行重新计价**，并注意区分源内合并与库内合并；
 3. 旧 `status_code` 非终态且新值为 200（首版均为 200，预留给二期错误状态）；
 4. 计时 / 计时来源按 §4.2.11.3 的来源感知规则更新（空补值、估算可修正、原生不被估算降级）；改写已有非空计时须满足 `COVERS`（新行 Token 覆盖旧行），`timing_source` 纳入 `WHERE` 守卫且所有可空比较使用 `IS NOT`。
 
@@ -287,7 +287,7 @@ CREATE INDEX idx_request_log_status_time ON request_log(status_code, occurred_at
 
 #### 4.2.6 费用
 
-- 复用 `PricingTable::calculate_cost` 与 `pricing::rate_class_for`，不另写计价；
+- 复用活动 `PricingTable::calculate_cost` 与 `PricingTable::rate_class`（与本机聚合同一活动价卡与 `peak_long` 组合费率规则，C339），不另写计价；
 - 每条请求构造单样本 `TokenBucket`（含 `cache_creation_1h` 与 `rate_splits`），按同一分档规则计费；
 - 价卡命中键写入 `pricing_model`（`PricingTable::resolve_with_key`，与 `resolve` 同一匹配）并经查询响应 `pricingModel` 回传；未命中或模型为 `unknown` 时 `cost_usd` 与 `pricing_model` 均为 NULL；
 - UI 对 NULL 显示「未计价」，不显示 `$0.00`；

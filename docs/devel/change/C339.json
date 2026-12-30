@@ -1,0 +1,130 @@
+{
+  "workflow": 2,
+  "$schema": "adflow-change-card-v1",
+  "id": "C339",
+  "title": "修复动态价卡分档一致性与 peak_long 组合费率缺陷（含分档子指纹缓存重建）",
+  "version": "0.22.0",
+  "created": "2026-12-30",
+  "type": "BugFix",
+  "status": "draft",
+  "branch": "fix/C339-dynamic-pricing-tier-and-peak-long",
+  "is_hotfix": false,
+  "discussion": "a008c7bd9971ddf039523c726f35105f50351bc3ad197f71051edde59d8969fe",
+  "handoff": {},
+  "target": {
+    "module": "Rust Collector 计费引擎与本机聚合分档链路（collector-domain / collector-local / collector-application）",
+    "design_doc": "docs/devel/design/01-数据采集与多模型计费引擎.md",
+    "design_topic": "TokenUsage",
+    "design_version": {
+      "commit": "4e1f461295ce828be936613f6a6e6fc29a748351",
+      "date": "2026-12-29"
+    }
+  },
+  "related": [
+    {
+      "id": "C253",
+      "reason": "此前为请求日志引入活动 PricingTable::rate_class，但本机聚合仍固定走内置静态表，导致双轨分档分裂"
+    },
+    {
+      "id": "C340",
+      "reason": "同批次历史台账守恒与跨时区重基修复卡，与本卡计费分档引擎解耦推进"
+    }
+  ],
+  "why": "远程动态价卡修改分档阈值、峰值窗口或撤档时，本机聚合固定调用编译期内置分档表导致聚合费用、缓存节省及月度等效 API 费用与请求明细双向分裂（阈降低估、阈升高估）；同时 peak_long 组合档费率函数仅比较 input == base.input 并在展开 10% 缺省 cache_read 前取 max，造成三端同错或 $0.008 漏检误差。本卡作为最小高优计费闭环先行落地，不留兼容层，通过分档子指纹触发缓存自然重建。",
+  "not_doing": [
+    "不做复杂旧缓存迁移脚本或兼容回退层（分档子指纹变更后直接令可再生缓存重建）",
+    "不做“普通调价复用聚合快照”的快照-重放解耦（低频场景，遵循最简实现与分层生长原则暂缓）",
+    "不改动历史台账合并与跨时区重基逻辑（归属 C340）",
+    "不改动不可恢复历史的既有 Token 数量与分档份额（严禁由总量反推单请求分布）"
+  ],
+  "symptom": {
+    "description": "1) 动态价卡将 qwen3.7-plus 长上下文阈值从 256,000 降至 128,000 时，200,000 输入请求在聚合与月报仅算 $0.08，请求明细算 $0.24；阈值升至 320,000 时，300,000 输入请求聚合与月报仍算 $0.36，请求明细算 $0.12；2) peak_long 组合档在基础/峰/长输入同价($0.40)但输出不同($1.60/$3.00/$5.00)时整套回落基础价（实测 $0.100 vs 手算 $0.142），且峰值 cache_read=None（缺省 10% 为 $0.12）输给长档显式 $0.04（实测 $0.294 vs 手算 $0.302，误差 $0.008）。",
+    "source": "Release Bruce-collector 隔离实测（local/audit-round3/billing-matrix/results.json、local/audit-recheck-53af8cb9-01URUt/run-m1s7VT/results.json、local/audit-r4-check-53af8cb9-9CIOWc/run-ViL25H/results.json）"
+  },
+  "reproduce": {
+    "steps": [
+      "在隔离 HOME 中写入 qwen3.7-plus 单条 200,000 输入会话，通过 context.pricingCatalog 将 longContext.threshold 设为 128,000 并运行 agent-usage 与 billing queryMonthly",
+      "写入 300,000 输入会话，将 longContext.threshold 升至 320,000 重复采集并对比聚合、月报与 request-log",
+      "构造含 peak(input=1.20, cache_read=None) 与 long_context(cache_read=0.04, output=5.00) 的模型并输入 200k/10k/100k 命中 peak_long，对比实测与独立手算值"
+    ],
+    "actual": "256k→128k 时聚合/月报 $0.08 vs 请求明细 $0.24；256k→320k 时聚合/月报 $0.36 vs 请求明细 $0.12；peak_long 同输入异输出实测 $0.100（三端同错），缺省 cache_read 反例实测 $0.294",
+    "expected": "256k→128k 三端一致为 $0.24；256k→320k 三端一致为 $0.12；peak_long 同输入异输出三端一致为 $0.142（缓存节省 $0.028），缺省 cache_read 反例为 $0.302"
+  },
+  "root_cause": {
+    "cause": "1) 应用层已提前解析活动 PricingTable，但未透传至本机聚合构建器，UsageContributionBuilder::record() 仍固定调用静态内置 pricing::rate_class_for()，且缓存快照与 SQLite 聚合缓存身份不含分档规则指纹；2) pricing::rate_card 对 Some(\"peak_long\") 先用 peak.input == base.input && long.input == base.input 提前返回基础价，且对 Option<f64> 未先按 tier.input * 0.1 展开缺省值就直接比较；3) REQUEST_COST_PROBES 未覆盖该组合档场景，同价卡同日升级时旧库可能跳过重放。",
+    "confirmed_by": "源码核对与 Release 隔离矩阵对照实验（local/audit-round3/probe-results.txt 与 run-m1s7VT/results.json#L521）"
+  },
+  "changes": [
+    {
+      "scope": "活动价卡分档透传与分档子指纹缓存失效（collector-domain / collector-local / collector-application）",
+      "before": "本机聚合固定调用内置静态分档函数，ScanStore 快照与 SQLite 聚合缓存身份不感知远程动态分档规则变化",
+      "after": "将活动 PricingTable 只读分档视图透传至本机聚合路径；引入仅覆盖分档分类决定因素（模型匹配键、阈值、UTC 分钟窗、档位存在性，不含纯单价数值）的独立子指纹并纳入 SnapshotInputs 与 SqliteCacheEntry 身份，规则变化时直接自然重建缓存，不写旧缓存迁移脚本",
+      "impact": "全部 11 个本机源聚合、缓存快照、SQLite 聚合缓存、缓存节省估算与月度等效 API 费用"
+    },
+    {
+      "scope": "peak_long 组合档费率与计价探针修复（collector-domain / collector-application）",
+      "before": "rate_card(pricing, Some(\"peak_long\")) 以 input == base.input 捷径回落基础价，且直接比较 Option<f64> 导致未展开 10% 缺省 cache_read；REQUEST_COST_PROBES 缺少组合档探针",
+      "after": "移除 input == base.input 捷径，先按各档 tier.input * 0.1 展开缺省 cache_read（显式配置的 0.0 价格必须保留，不得当缺失覆盖），再按 input/output/cache_read 分别取最高值；同步增补组合档计价探针或递增计价版本确保旧库升级后可重放请求能够完成纠价；移除过时内置自由分档入口或仅作无外部契约内部实现",
+      "impact": "聚合计费、缓存节省、请求日志与月度账单"
+    }
+  ],
+  "design": {
+    "modified": true,
+    "rule_diff": {
+      "before": "design/01 允许拿不到请求级价卡的本机聚合回退内置分档表，未在正文中写明 peak_long 组合档的逐项取高与缺省 cache_read 展开顺序；design/14:290 仍引用旧自由函数名 pricing::rate_class_for",
+      "after": "design/01 正式写入：活动 PricingTable 必须透传至本机聚合；分档子指纹仅包含影响分类规则（不含普通单价），规则变化时直接重建可再生缓存、不写旧缓存迁移脚本；不可恢复历史保留 Token 与分档份额不反推；peak_long 组合档先按各档 tier.input × 0.1 展开缺省 cache_read（显式 0.0 保留）再对 input/output/cache_read 分别取高；同步修正 design/14:290 旧函数名引用（2026-12-30 L2 Grill-me 已确认）"
+    }
+  },
+  "regression_test": "领域层 peak_long 全矩阵浮点精度测试（含同输入异输出、同输入输出异 cache_read、缺省 0.12 胜显式 0.04、跨 UTC 午夜、阈值 ±1、撤档/重加/单档）+ 端到端动态价卡双向改阈值（256k→128k / 256k→320k）、增量追加、SQLite 源重建、失源冻结份额与旧库同日升级纠价回归测试",
+  "verification": {
+    "result": null,
+    "run_id": "",
+    "user_quote": "",
+    "signoff": "",
+    "signoff_run_id": "",
+    "checks": [
+      {
+        "item": "领域层 peak_long 组合费率与分档边界精度（独立手算对照）",
+        "true_if": "纯函数单测按浮点精度（1e-9）严格匹配独立手算值，完整覆盖同输入异输出（$0.142 / 省 $0.028）、同输入输出异 cache_read（$0.100 / 省 $0.020）、缺省 0.12 胜显式 0.04（$0.302，无 $0.008 偏差）、显式配置 0.0 价格保留不被 10% 缺省覆盖、跨 UTC 午夜、阈值 ±1、撤档/重加及组合档只剩一档",
+        "false_if": "任一组合档用例偏离独立手算值超过 1e-9，或仅靠三端相等而未做手算断言",
+        "evidence": "",
+        "result": null
+      },
+      {
+        "item": "端到端动态价卡双向分档与缓存重建（256k→128k、256k→320k、tierGone、SQLite 源）",
+        "true_if": "在同来源子集、≤30 天、完整可重放且排除非覆盖修正条件下，阈降（$0.24）、阈升（$0.12）、增量追加、撤档/重加/恢复重分类与 SQLite 源重建后，聚合、请求明细与月报等效 API 费用（按实际汇率舍入单独核验）均匹配独立手算预期，且失源历史保留既有 Token 与分档份额不反推",
+        "false_if": "聚合与请求明细在任一双向改阈或增量追加场景下出现分歧，或分档变更后缓存未重建",
+        "evidence": "",
+        "result": null
+      },
+      {
+        "item": "旧库同价卡同日升级纠价与零冗余写",
+        "true_if": "含旧错误 peak_long 费用的 request_log 在升级后同价卡同日首次刷新能触发纠价落盘，再次刷新写入 0 行，且失源行不被破坏",
+        "false_if": "旧库升级后跳过纠价，或纠价后每次刷新仍重复写盘",
+        "evidence": "",
+        "result": null
+      },
+      {
+        "item": "全量自动化验证与相邻功能无回归",
+        "true_if": "cargo fmt --check、cargo test --workspace、cargo clippy --workspace --all-targets -- -D warnings 及项目本地验证脚本（或等价全量 Rust + Swift + Node 套件）全部退出码 0，普通无分档模型计费与默认价卡行为不变",
+        "false_if": "存在任何编译、clippy 或测试失败，或普通模型计费出现非预期变化",
+        "evidence": "",
+        "result": null
+      }
+    ]
+  },
+  "sync": {
+    "design_pinned": false,
+    "commit": "",
+    "tag": ""
+  },
+  "seal": {
+    "contract": 1
+  },
+  "gate": {
+    "tool": "adflow-verify",
+    "version": "1.13.0",
+    "ran_at": "",
+    "exit_code": null
+  }
+}

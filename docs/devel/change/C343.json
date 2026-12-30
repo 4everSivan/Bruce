@@ -1,0 +1,102 @@
+{
+  "workflow": 2,
+  "$schema": "adflow-change-card-v1",
+  "id": "C343",
+  "title": "清理 Collector 过时死代码与冗余依赖，修正内存峰值指标语义与 Policy 报错文案",
+  "version": "0.22.0",
+  "created": "2026-12-30",
+  "type": "Refactor",
+  "status": "draft",
+  "branch": "chore/C343-collector-cleanup-and-observability",
+  "is_hotfix": false,
+  "handoff": {},
+  "target": {
+    "module": "Rust Collector 全工作区内部清理、依赖边界、可观测性指标与 Policy 诊断（collector-application / collector-provider / collector-credential / collector-policy / collector-billing / collector-local / collector-bridge / Bruce-collector）",
+    "design_doc": "docs/devel/design/01-数据采集与多模型计费引擎.md",
+    "design_topic": "TokenUsage",
+    "design_version": {
+      "commit": "4e1f461295ce828be936613f6a6e6fc29a748351",
+      "date": "2026-12-29"
+    }
+  },
+  "related": [
+    {
+      "id": "C339",
+      "reason": "同批次审计收口卡片；本卡专注无业务逻辑变更的过时代码直接删除、依赖收口与可观测性修正"
+    }
+  ],
+  "why": "遵循项目负责人「不保留向后兼容、过时直接删、最简实现、保持模块化」的工程约束，一次性清理审计确认的过时死代码、仓内零引用过时公开符号、冗余 Cargo 依赖、生产冗余 clone、私有模块 unreachable_pub 及局部重复代码，并修复内存峰值指标命名失真与 Policy 未知操作过时报错文案，降低代码负担且不改变业务行为。",
+  "not_doing": [
+    "不强行统一 Claude 与 Grok Bot OAuth 状态机，不引入 BearerJsonProvider 模板或 Visitor 遍历器",
+    "不合并职责独立的薄 Crate（如 collector-credential / collector-aggregate），不将 ALLOWED_CREDENTIAL_FIELDS 自动绑定到 collector-provider",
+    "不改动 webpki-roots 依赖（已证实无重复证书表）",
+    "不破坏跨 crate 集成测试（tests/quota_parity.rs、tests/refresh_parity.rs）所依赖的 pub 入口，不做无业务契机的长函数机械拆分"
+  ],
+  "changes": [
+    {
+      "scope": "过时死代码、仓内零引用公开符号与私有模块可见性直接清理",
+      "before": "存在不可达私有函数 inject_local_client_dir() 与恒假分支 local_client_state、冗余分支 \"antigravity\" => 1、9 项仓内无生产调用的过时公开符号（CLAUDE_KEYCHAIN_SERVICE / DEFAULT_CREDENTIAL_FILE_BYTES / rate_limited_providers_in / GROK_BOT_LOGIN_URL / GROK_BOT_AUTH_POLL_URL / grok_bot_pkce_s256_digest / catalog() / CatalogEntry.local_client_state / local_client_data_dir()）、仅同 crate 单测用 pub 符号、30 处私有模块 unreachable_pub 与 4 处生产 redundant_clone",
+      "after": "直接删除过时死代码、废弃字段与零引用公开符号，不留兼容包装层；仅同 crate 单测使用符号收口为 pub(crate) 或 #[cfg(test)]；私有模块 unreachable_pub 降为 pub(crate)；消除 4 处生产 redundant_clone（grok_bot_account_key 保留于测试作跨端算法对拍参考）",
+      "impact": "Rust Collector 内部代码简洁度与静态检查洁净度"
+    },
+    {
+      "scope": "Cargo 依赖边界收口与低负担局部去重",
+      "before": "collector-billing 冗余声明 collector-secure-fs 与 chrono-tz，collector-local 冗余声明 collector-secure-fs，Bruce-collector 将 4 项仅 examples/ 使用的 crate 放在 [dependencies]；catalog_entries() 每次分配 Vec；paths.rs、providers.rs、account.rs 与 validate_credential_outputs 存在局部重复；Policy request.rs 存在二次序列化",
+      "after": "移除 3 处冗余直接依赖，将 Bruce-collector 4 项 example-only 依赖移至 [dev-dependencies]；CATALOG 直接静态化为 &'static [CatalogEntry] 且不保留旧 Vec 兼容签名；抽取 paths.rs 应用目录与 providers.rs Bearer Key 纯函数、去重 account.rs Codex 部分重复校验、增加借用切片校验；Policy 去二次序列化同时保留 Coding Plan 递归全 Value 禁域扫描优先级",
+      "impact": "依赖图清晰度、减少冗余分配与代码可维护性"
+    },
+    {
+      "scope": "内存峰值指标采样语义对齐与 Policy 报错文案修正（collector-bridge / collector-policy）",
+      "before": "metrics.rs 将结束时单点 ri_phys_footprint 写入 peak_rss_bytes；POLICY_UNKNOWN_OPERATION 硬编码 9 个旧操作，遗漏 5 个已支持操作",
+      "after": "使指标字段名与实际底层采样严格一致（改采真实峰值内存并与字段名匹配，同步核对消费方）；POLICY_UNKNOWN_OPERATION 改为由 OPERATIONS 动态拼接并增加一致性断言测试",
+      "impact": "运行指标可信度与 Policy 诊断准确性"
+    }
+  ],
+  "design": {
+    "modified": false
+  },
+  "verification": {
+    "result": null,
+    "run_id": "",
+    "user_quote": "",
+    "signoff": "",
+    "signoff_run_id": "",
+    "checks": [
+      {
+        "item": "静态检查与依赖边界验证",
+        "true_if": "cargo clippy --workspace --lib --bins 下 unreachable_pub=0 且 redundant_clone=0，cargo build --workspace --examples 与 cargo test --workspace 全绿（含跨 crate 集成测试 quota_parity / refresh_parity）",
+        "false_if": "存在残留私有模块 unreachable_pub、生产 redundant_clone 或 examples/集成测试编译失败",
+        "evidence": "",
+        "result": null
+      },
+      {
+        "item": "Policy 禁域优先级、报错文案与内存指标语义回归",
+        "true_if": "Coding Plan displayName 置禁域仍优先报 ForbiddenSourceDomain；POLICY_UNKNOWN_OPERATION 列出 OPERATIONS 全部操作且有单测锁定；metrics.rs 内存峰值字段名与底层采样语义严格匹配",
+        "false_if": "禁域拦截退化、报错文案遗漏操作，或指标字段与底层采样仍不一致",
+        "evidence": "",
+        "result": null
+      },
+      {
+        "item": "全量自动化验证（Rust + macOS Swift + Node 契约）",
+        "true_if": "scripts/verify-local.sh（或等价全量 Rust + 22 个 Swift testTarget + 51 项 Node 契约测试）全部通过且无相邻功能回归",
+        "false_if": "任一测试、构建或门禁检查失败",
+        "evidence": "",
+        "result": null
+      }
+    ]
+  },
+  "sync": {
+    "design_pinned": false,
+    "commit": "",
+    "tag": ""
+  },
+  "seal": {
+    "contract": 1
+  },
+  "gate": {
+    "tool": "adflow-verify",
+    "version": "1.13.0",
+    "ran_at": "",
+    "exit_code": null
+  }
+}
