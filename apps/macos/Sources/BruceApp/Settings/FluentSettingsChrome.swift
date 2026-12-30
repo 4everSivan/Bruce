@@ -370,46 +370,6 @@ struct FluentStatusDot: View {
     }
 }
 
-// MARK: - Token 构成 3 色微堆叠条 (4A: Input / Cache Read / Output)
-
-struct TokenCompositionMiniBar: View {
-    let input: UInt64
-    let cacheRead: UInt64
-    let output: UInt64
-    var width: CGFloat = 34
-    var height: CGFloat = 4
-
-    private var total: Double {
-        Double(input + cacheRead + output)
-    }
-
-    var body: some View {
-        if total > 0 {
-            let inRatio = Double(input) / total
-            let cacheRatio = Double(cacheRead) / total
-            let outRatio = Double(output) / total
-            HStack(spacing: 1) {
-                if inRatio > 0 {
-                    SettingsDemoTokens.tokenInput
-                        .frame(width: max(2, width * inRatio))
-                }
-                if cacheRatio > 0 {
-                    SettingsDemoTokens.tokenCache
-                        .frame(width: max(2, width * cacheRatio))
-                }
-                if outRatio > 0 {
-                    SettingsDemoTokens.tokenOutput
-                        .frame(width: max(2, width * outRatio))
-                }
-            }
-            .frame(width: width, height: height, alignment: .leading)
-            .background(SettingsDemoTokens.surfaceHover)
-            .clipShape(Capsule())
-            .accessibilityHidden(true)
-        }
-    }
-}
-
 // MARK: - 无框 24x24pt 图标按钮 (C288: 顶栏校验/删除、账号行编辑/删除、出口探测/删除统一规格)
 
 struct FluentGhostIconButton: View {

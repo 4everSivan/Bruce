@@ -524,7 +524,7 @@ struct RequestLogView: View {
     }
 }
 
-// MARK: - 请求明细行 (C344 3C 扫描线降噪 + 悬停快捷复制 + 4A Token 三色微堆叠条)
+// MARK: - 请求明细行 (C344 3C 扫描线降噪 + 悬停快捷复制)
 
 private struct RequestLogEntryRow: View {
     let entry: RequestLogEntryModel
@@ -557,41 +557,32 @@ private struct RequestLogEntryRow: View {
             }
             .frame(width: 104, alignment: .leading)
 
-            VStack(alignment: .leading, spacing: 2) {
-                HStack(spacing: 4) {
-                    Text(entry.displayModel)
-                        .font(.system(size: 10.6, design: .monospaced))
-                        .foregroundStyle(SettingsDemoTokens.text)
-                        .lineLimit(1)
-                    if hovering {
-                        Button {
-                            onCopyModel(entry.displayModel)
-                        } label: {
-                            Image(systemName: "doc.on.doc")
-                                .font(.system(size: 9.5, weight: .medium))
-                                .foregroundStyle(SettingsDemoTokens.text2)
-                                .frame(width: 16, height: 16)
-                                .background(
-                                    SettingsDemoTokens.surface,
-                                    in: RoundedRectangle(cornerRadius: 4, style: .continuous)
-                                )
-                                .overlay(
-                                    RoundedRectangle(cornerRadius: 4, style: .continuous)
-                                        .strokeBorder(SettingsDemoTokens.separator, lineWidth: 1)
-                                )
-                        }
-                        .buttonStyle(.plain)
-                        .help("复制模型名")
-                        .accessibilityLabel("复制模型名 \(entry.displayModel)")
+            HStack(spacing: 4) {
+                Text(entry.displayModel)
+                    .font(.system(size: 10.6, design: .monospaced))
+                    .foregroundStyle(SettingsDemoTokens.text)
+                    .lineLimit(1)
+                if hovering {
+                    Button {
+                        onCopyModel(entry.displayModel)
+                    } label: {
+                        Image(systemName: "doc.on.doc")
+                            .font(.system(size: 9.5, weight: .medium))
+                            .foregroundStyle(SettingsDemoTokens.text2)
+                            .frame(width: 16, height: 16)
+                            .background(
+                                SettingsDemoTokens.surface,
+                                in: RoundedRectangle(cornerRadius: 4, style: .continuous)
+                            )
+                            .overlay(
+                                RoundedRectangle(cornerRadius: 4, style: .continuous)
+                                    .strokeBorder(SettingsDemoTokens.separator, lineWidth: 1)
+                            )
                     }
+                    .buttonStyle(.plain)
+                    .help("复制模型名")
+                    .accessibilityLabel("复制模型名 \(entry.displayModel)")
                 }
-                TokenCompositionMiniBar(
-                    input: entry.input,
-                    cacheRead: entry.cacheRead,
-                    output: entry.output,
-                    width: 44,
-                    height: 3
-                )
             }
             .frame(width: 128, alignment: .leading)
 
@@ -619,7 +610,7 @@ private struct RequestLogEntryRow: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
         }
         .padding(.horizontal, 14)
-        .frame(height: 36)
+        .frame(height: 34)
         .background(
             hovering
                 ? SettingsDemoTokens.surfaceHover

@@ -358,7 +358,7 @@ test("UT-settings_copy-011: 模型用量排行卡标题改为「用量排行」�
   assert.ok(!appModel.includes("analyticsModelRanking"), "AppModel 不得残留废弃的 analyticsModelRanking 接口");
 });
 
-test("UT-settings_copy-012: 设置中心 Apple 原生克制视觉、扁平导航与 2/3A/3B/3C/4A/4B 细节契约 (C344)", () => {
+test("UT-settings_copy-012: 设置中心 Apple 原生克制视觉、扁平导航与 2/3A/3B/3C/4B 细节契约 (C344)", () => {
   const chrome = read("apps/macos/Sources/BruceApp/Settings/FluentSettingsChrome.swift");
   const sidebar = read("apps/macos/Sources/BruceApp/SettingsView+Sidebar.swift");
   const subPane = read("apps/macos/Sources/BruceApp/SettingsView+SubscriptionPane.swift");
@@ -371,16 +371,15 @@ test("UT-settings_copy-012: 设置中心 Apple 原生克制视觉、扁平导航
   assert.ok(chrome.includes("matchedGeometryEffect(id: \"segThumb\""), "Emil 动效：分段器应使用 matchedGeometryEffect 滑动浮岛");
   assert.ok(chrome.includes("0.96 : 1.0"), "Emil 动效：按钮应支持按压 0.96 微缩");
   assert.ok(chrome.includes("var pulsing: Bool = false"), "4B 脉冲：FluentStatusDot 应支持 pulsing 参数");
-  assert.ok(chrome.includes("struct TokenCompositionMiniBar"), "4A 原语：应提供 TokenCompositionMiniBar 三色微条");
 
   assert.ok(sidebar.includes("sidebarTopActionBar") && sidebar.includes("sidebarSubscriptionList") && sidebar.includes("sidebarBottomNavigation"), "侧栏应采用顶部固定操作+中间订阅滚动+底部 5 项系统导航三段结构");
   assert.ok(sidebar.includes("SidebarScrollFadeHost") && sidebar.includes("SlimOverlayScrollbar("), "多服务列表应具备边缘渐隐遮罩与悬浮细滚动条");
   assert.ok(!sidebar.includes("TextField("), "左侧多服务列表不得出现搜索框");
   assert.ok(!subPane.includes("private var subscriptionLeftRail"), "订阅页不得残留旧二级左栏嵌套");
-  assert.ok(subPane.includes("FluentCard {"), "3A 无套卡：订阅账号列表应收进单一 FluentCard + 细线分隔");
+  assert.ok(subPane.includes("accountQuotaWindowColumns(") && subPane.includes("accountDualPoolQuotaColumns("), "3A 无嵌套细线分栏：订阅账号卡应采用独立 12pt 卡片 + 细线分栏进度条额度区");
 
   assert.ok(workbench.includes("AsymmetricKPIStripLayout(heroWeight: 1.45"), "3B 非对称主次 KPI 应使用 1.45× 权重布局");
   assert.ok(workbench.includes("pulsing: !hasIssues"), "4B 脉冲：会话来源就绪点应启用脉冲态");
-  assert.ok(reqLog.includes("TokenCompositionMiniBar(") && reqLog.includes("NSPasteboard.general.setString"), "3C/4A：请求日志行应集成三色构成条与悬停复制模型名");
+  assert.ok(reqLog.includes("NSPasteboard.general.setString") && !reqLog.includes("TokenCompositionMiniBar"), "3C：请求日志行应保留悬停复制模型名且不含模型名下彩色微条");
   assert.ok(general.includes('Image(systemName: "info.circle")') && !general.includes('Text("i")'), "基础配置授权说明应使用标准 info.circle 图标");
 });
