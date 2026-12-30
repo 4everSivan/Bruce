@@ -156,6 +156,13 @@
       "version": "0.22.0",
       "branch": "main",
       "file": "docs/devel/change/C337.json"
+    },
+    "C338": {
+      "status": "closed",
+      "title": "修复 Google One AI 官方 CLI 查额频繁超时（放大 CLI 预算与透传代理环境）",
+      "version": "0.22.0",
+      "branch": "main",
+      "file": "docs/devel/change/C338.json"
     }
   }
 }

@@ -1,0 +1,71 @@
+{
+  "workflow": 2,
+  "$schema": "adflow-change-card-v1",
+  "id": "C338",
+  "title": "修复 Google One AI 官方 CLI 查额频繁超时（放大 CLI 预算与透传代理环境）",
+  "version": "0.22.0",
+  "created": "2026-12-30",
+  "type": "BugFix",
+  "status": "closed",
+  "branch": "main",
+  "handoff": {
+    "tested": {
+      "snapshot": "e7b76f984e1c657bb46373c84e239cfc6ebe596319526098c1d4e7af9a8be9fb",
+      "run_id": "local-20261230-143600",
+      "checks": "04a0319debec3dea28ebce914b64fd7891e3a6a54f3f066c05f1ec08092ed614",
+      "head": "6aacaf88f95d3f52fac187a1897b94712f89aeac"
+    },
+    "checkpoint": {
+      "branch": "main",
+      "head": "6aacaf88f95d3f52fac187a1897b94712f89aeac",
+      "snapshot": "e7b76f984e1c657bb46373c84e239cfc6ebe596319526098c1d4e7af9a8be9fb"
+    }
+  },
+  "target": {},
+  "why": "Google One AI 官方 agy CLI 查额在生产环境频繁报 PROVIDER_TIMEOUT：一方面宿主给所有外部 Provider 的 externalRequestSeconds 仅 10s，被 google_one.rs 的 request.timeout.min(30s) 截死在 10s，而单次查额需串行冷启动 5 次 301MB 的 agy 二进制并完成联网查额/令牌续期；另一方面 SystemAgyCliRunner 与 SystemGoogleOneCommandRunner 清空环境变量后未透传标准代理变量（配置出口规则时也仅设大写 HTTP_PROXY/HTTPS_PROXY），非 TUN 代理环境下会直连卡死超时；此外 Swift 侧 GoogleOneCLI.status() 每次都重复跑两次 --help 子进程。",
+  "changes": [
+    {
+      "before": "collector-application 给 google-one 传入默认 10s external_timeout；SystemAgyCliRunner.env_clear() 仅在配置出口端口时设置大写 HTTP_PROXY/HTTPS_PROXY，未配出口规则时丢弃所有代理环境变量；Swift GoogleOneCLI.status() 每次重复执行 login --help 与 usage --help 且未透传代理环境。",
+      "after": "collector-application 为 google-one 放宽 CLI 查询预算至至少 30s（仍受 module_seconds cancellation 约束）；SystemAgyCliRunner 配出口端口时同时注入大小写 HTTP_PROXY/HTTPS_PROXY，未配端口时透传标准代理环境变量；Swift GoogleOneCLI 按磁盘二进制 mtime/size 缓存 --help 能力探测结果，并在 SystemGoogleOneCommandRunner 透传标准代理环境变量。"
+    }
+  ],
+  "verification": {
+    "result": true,
+    "run_id": "local-20261230-143600",
+    "user_quote": "确认，把future中的另一个问题拿出来讨论",
+    "signoff": "antigravity",
+    "signoff_run_id": "local-20261230-143600",
+    "checks": [
+      {
+        "item": "Rust 与 macOS 单元测试（含超时预算、代理环境变量透传与能力探测缓存回归）",
+        "true_if": "cargo test --workspace 与 swift test（BruceOnboardingCoreHarnessTests 等）全部通过，退出码为 0，含本卡新增回归测试",
+        "false_if": "存在任何测试失败、报错或缺少本卡的回归测试",
+        "evidence": "cargo fmt --check / cargo test --workspace / cargo clippy --workspace --all-targets -- -D warnings 全绿 (exit 0，含 proxy_env_respects_egress_port_and_passthrough_fallback)；Bruce_build_policy_ffi + swift test --filter BruceOnboardingCoreHarnessTests 全部 198 项通过 (exit 0，含 GoogleOneCLI 二进制指纹缓存命中与失效回归)；check-no-python-assets.zsh (自检 7 项) 与 node --test tests/unit/*.test.mjs (51/51) 通过",
+        "result": true
+      }
+    ]
+  },
+  "sync": {
+    "commit": "6aacaf88"
+  },
+  "seal": {
+    "contract": 1,
+    "status": "closed",
+    "at": "2026-12-30",
+    "rejections": 0,
+    "digest": "2d14b716dadd779e4c0cf014b6eea22423eca8556d332c1f615a0cb8909f0d38"
+  },
+  "gate": {
+    "tool": "adflow-verify",
+    "version": "1.13.0",
+    "ran_at": "2026-12-30",
+    "exit_code": 0,
+    "from_status": "in_progress",
+    "target_status": "closed",
+    "signed_quote": "确认，把future中的另一个问题拿出来讨论",
+    "signed_rejection_count": 0,
+    "input_digest": "f68841608a790cca8fd545f494cfa363303bbdce3842f8c979d61440a496cf32",
+    "snapshot": "e7b76f984e1c657bb46373c84e239cfc6ebe596319526098c1d4e7af9a8be9fb"
+  },
+  "lane": "light"
+}
