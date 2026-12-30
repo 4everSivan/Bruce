@@ -18,6 +18,16 @@ const AGENTS = [
   { id: "kimi-code-cli", name: "Kimi Code", share: 0.15, models: [["k3", 1]], projects: [["notes", 1]] },
   { id: "opencode", name: "OpenCode", share: 0.09, models: [["deepseek-v4.1-flash", 0.55], ["glm-5.3", 0.45]], projects: [["bruce", 1]] },
 ];
+/** 各模型在当日样例中的基准输出速率（tok/s），驱动 C334 Agent 卡模型列表速度列。 */
+const MODEL_SPEED_TPS = {
+  "claude-opus-5-6": 64,
+  "claude-sonnet-5-6": 96,
+  "gpt-6.2-sol": 88,
+  "gpt-6.2-astra": 132,
+  k3: 78,
+  "deepseek-v4.1-flash": 148,
+  "glm-5.3": 84,
+};
 
 const hoursOf = (clock) => {
   const [hour, minute] = clock.split(":").map(Number);
@@ -107,6 +117,7 @@ export const sampleAt = (repo, clock) => {
   const agents = AGENTS.map((agent, agentIndex) => {
     const daily = [];
     const dailyModels = [];
+    const todayModels = [];
     const monthly = new Map();
     const hourModels = [];
     const hours = Array(24).fill(0);
@@ -153,6 +164,15 @@ export const sampleAt = (repo, clock) => {
         monthly.set(key, accumulate(monthly.get(key) || {}, part));
         if (!isToday) continue;
         todayCost += part.costUsd;
+        const todayRow = toRow(part);
+        const baseSpeed = MODEL_SPEED_TPS[model];
+        const drift = 1 + 0.04 * Math.sin((now - 7) * 0.65 + agentIndex * 1.3 + modelIndex * 2.1);
+        const speedOutput = Math.max(200, Math.round(todayRow.output * 0.85));
+        const speedLatencyMs = baseSpeed ? Math.max(1000, Math.round((speedOutput * 1000) / (baseSpeed * drift))) : 0;
+        todayModels.push({
+          model, total: todayRow.total, input: todayRow.input, output: todayRow.output, costUsd: part.costUsd,
+          ...(baseSpeed ? { speedOutput, speedLatencyMs } : {}),
+        });
         shapes[modelIndex].cut.forEach((weight, hour) => {
           if (!weight) return;
           const done = shapes[modelIndex].share;
@@ -168,8 +188,10 @@ export const sampleAt = (repo, clock) => {
     delete today.costUsd;
     delete today.cacheSavingsUsd;
     totalCost += todayCost;
+    todayModels.sort((a, b) => b.total - a.total);
     return {
       id: agent.id, name: agent.name, status: "ok", note: null, today, daily, hours, todayCostUsd: todayCost,
+      todayModels,
       projects: agent.projects.map(([name, share]) => ({ name, total: Math.round(today.total * share) })), dailyModels,
       monthModels: [...monthly].map(([key, part]) => {
         const [month, model] = key.split("|");

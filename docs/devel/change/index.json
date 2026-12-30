@@ -67,7 +67,9 @@
     },
     "OfficialWebsite": {
       "design_doc": "docs/devel/design/13-官方网站.md",
-      "changes": []
+      "changes": [
+        "C335"
+      ]
     },
     "RequestLog": {
       "design_doc": "docs/devel/design/14-Agent请求日志.md",
@@ -130,6 +132,14 @@
       "branch": "dashboard_agent_usage_card",
       "file": "docs/devel/change/C334.json",
       "topic": "MenuBarIndicator"
+    },
+    "C335": {
+      "status": "verified",
+      "title": "更新官网看板与设置窗口渲染素材以对齐 C334 Agent 用量卡重构及近期前端改动",
+      "version": "0.22.0",
+      "branch": "update_agent_usage_card",
+      "file": "docs/devel/change/C335.json",
+      "topic": "OfficialWebsite"
     }
   }
 }

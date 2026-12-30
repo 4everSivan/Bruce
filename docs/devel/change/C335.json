@@ -1,0 +1,148 @@
+{
+  "$schema": "adflow-change-card-v1",
+  "id": "C335",
+  "title": "更新官网看板与设置窗口渲染素材以对齐 C334 Agent 用量卡重构及近期前端改动",
+  "version": "0.22.0",
+  "created": "2026-12-30",
+  "type": "Enhancement",
+  "status": "verified",
+  "branch": "update_agent_usage_card",
+  "is_hotfix": false,
+  "handoff": {
+    "tested": {
+      "snapshot": "bf84edf30116c4ff7c52e6ddc5f639a2a9ccea9d01005264775ef79fe81f9631",
+      "run_id": "local-20261230-095346",
+      "checks": "da9acbc895e01eae60950ec903509ab444f8159fbf6c8f569981cd34aebb1e35",
+      "head": "22f7cb52c4b361c10ff56685f9bd3cf222887f0a"
+    },
+    "next_action": "已更新 sample.mjs（补充 todayModels 与确定性输出速率）、以 --app-version 0.22.0 重渲全部 4 套主题深浅色面板切片与 3 张设置窗口并完成浏览器实测与全量 verify-local.sh（Exit 0）；等待人工验收确认（含确认 appVersion 0.22.0 口径及是否需要顺带更新 docs/assets/screenshots/site-books.webp），确认后再同步 verified -> 回写 CHANGELOG -> closed",
+    "blockers": [],
+    "unverified": [
+      "浏览器仅实测 1440×820 视口，1280×680 / 1728×857 / 1920×1000 及模拟减弱动态效果未逐一重跑（本次未改动任何 HTML/CSS/JS）",
+      "人工本机浏览器目视验收（含确认设置窗口角落 v0.22.0 版本号口径与模型输出速率展示效果）尚未确认"
+    ],
+    "ruled_out": [
+      "官网不需要改动 HTML/CSS/JS 来重绘 Agent 卡片 — 核查 website/index.html、panel.js 与 desktop.css 确认自 T67 起面板完全由 canvas 绘制真实应用渲染的 2x WebP 切片，所有高度、切口与滚动停点均从 assets/panel/manifest.json 动态读取",
+      "不修改 sample.mjs 直接重渲的缺陷 — 核查 UsageMapping.swift 确认 sample.mjs 缺失 todayModels.speedOutput/speedLatencyMs 时新 Agent 卡 7 行模型输出速率将全部显示占位符「—」，补充确定性速率且不扰动 seeded random 后峰值 15 时与缓存命中 96.8% 零漂移"
+    ],
+    "pending_decisions": [],
+    "checkpoint": {
+      "branch": "update_agent_usage_card",
+      "head": "22f7cb52c4b361c10ff56685f9bd3cf222887f0a",
+      "snapshot": "bf84edf30116c4ff7c52e6ddc5f639a2a9ccea9d01005264775ef79fe81f9631"
+    },
+    "accepted": "8461b337ec06ea91494bfc1ea2570864e634b9189f15fdac785247700acc9b6d"
+  },
+  "target": {
+    "module": "官方网站渲染样例与看板/设置窗口素材（site-render sample / website panel & windows assets / manifest）",
+    "design_doc": "docs/devel/design/13-官方网站.md",
+    "design_topic": "OfficialWebsite",
+    "design_version": {
+      "commit": "4e1f461295ce828be936613f6a6e6fc29a748351",
+      "date": "2026-12-29"
+    }
+  },
+  "implements": [
+    "R1.3",
+    "R3.1",
+    "R3.3",
+    "R3.4"
+  ],
+  "related": [
+    {
+      "id": "T67",
+      "reason": "建立官网应用真机渲染管线（site-render）与画布卡片切片架构"
+    },
+    {
+      "id": "C334",
+      "reason": "重构 macOS 仪表盘 Agent 用量卡为 S2 无框原色图标、M1 Top-10 模型用量与输出速度视图，触发官网画面更新"
+    },
+    {
+      "id": "C331",
+      "reason": "移除订阅卡底栏分隔线上游 11pt 留白，重渲时同步更新订阅卡切片与高度清单"
+    },
+    {
+      "id": "C332",
+      "reason": "设置中心模型用量排行卡改为「用量排行」并跟随顶部时间切片，重渲时同步更新模型用量设置窗口画面"
+    }
+  ],
+  "why": "官网看板与设置窗口并非手写 DOM/CSS，而是由 site-render 管线直接编译渲染真实 macOS 应用界面得到的 2x WebP 切片与坐标清单；C334 重构 Agent 用量卡（以及 C331 订阅卡间距、C332 模型用量排行卡）合入后，官网静态渲染素材仍停留在旧版卡片样式，且样例数据未提供 todayModels 的 speedOutput/speedLatencyMs，直接重渲会导致新 Agent 卡底部的模型输出速率列全部显示占位符「—」。",
+  "not_doing": [
+    "不改动 website 的页面结构、文案与手势交互逻辑（面板画布与滚动停点已由 manifest.json 动态驱动）",
+    "不改动 macOS 应用源码（遵循 13-官方网站.md R3.1 应用源码不为官网改动）",
+    "不推送远端 main（推送即触发 site.yml 上线，待发布节奏与人工确认后再处理）"
+  ],
+  "changes": [
+    {
+      "scope": "官网渲染样例数据补充当日模型明细与输出速率（site-render sample）",
+      "before": "sampleAt 仅在每个 Agent 上输出 today / daily / hours / projects / dailyModels / monthModels / hourModels，缺少 todayModels 及其 speedOutput / speedLatencyMs 字段",
+      "after": "为每个 Agent 的当日数据补充 todayModels（与当日 dailyModels 口径一致的 total/input/output/costUsd，以及按模型档位设定的确定性 speedOutput 与 speedLatencyMs，不含敏感键 token），使新 Agent 卡 M1 模型列表完整呈现各模型输出速率（如 64/s–148/s）",
+      "impact": "官网面板 Agent 卡片与设置中心模型价卡相关渲染画面"
+    },
+    {
+      "scope": "重渲官网四套主题深浅色面板切片、设置窗口与清单（website panel/windows assets & manifest）",
+      "before": "面板切片与设置窗口停留在 C334/C332/C331 之前的旧版外观（旧文件夹页签、项目分布、旧订阅卡底栏间距、旧模型用量排行周期栏）",
+      "after": "按 0.22.0 批次重跑真实应用渲染管线，更新全部 4 套主题 × 深浅色面板卡片切片（含 Nothing 浅色 25 帧 Token/Agent 与 14 帧订阅）、3 张设置窗口图及 manifest.json 布局坐标",
+      "impact": "官方网站所有章节的看板与设置窗口展示"
+    }
+  ],
+  "design": {
+    "modified": false
+  },
+  "verification": {
+    "result": true,
+    "run_id": "local-20261230-095346",
+    "user_quote": "确认",
+    "signoff": "sivan (AI代签)",
+    "signoff_run_id": "local-20261230-095346",
+    "checks": [
+      {
+        "item": "官网渲染管线执行、体积预算与契约门禁",
+        "true_if": "site-render 完整渲染成功（四套主题深浅色各帧均满足 4 段留白对齐与 6 MB 体积上限），build-site、check-site-sync 与顶层官网契约测试全绿，本地全量 verify-local.sh 退出码 0",
+        "false_if": "渲染报错、卡片间隙/帧对齐失败、素材超过 6 MB 或任一门禁/测试失败",
+        "evidence": "2026-12-30 执行 node scripts/site-render/render.mjs --app-version 0.22.0 退出码 0（耗时 2m51s）：输出 panel 123 个文件 4.16 MB + windows 3 个文件 0.28 MB，素材总量 4.69 MB（≤ 6 MB），用量峰值 15 时、缓存命中 96.8%，4 套主题深浅色所有帧均通过 4 段留白与逐帧对齐校验；node scripts/build-site.mjs（168 files, 4.78 MB）、node scripts/check-site-sync.mjs 与 u_website_contract/u_website_gesture（12/12）全部通过；注入本机 rg 至 PATH 后执行 zsh scripts/verify-local.sh 退出码 0（耗时 4m34s，末行「Bruce 本地验证全部通过」，Rust fmt/test/clippy、53 份 fixture、22 个 Swift testTarget 与 51/51 顶层 Node 契约全绿）。",
+        "result": true
+      },
+      {
+        "rule": "R3.1",
+        "item": "重渲后的 Agent 用量卡样式与模型输出速率呈现",
+        "true_if": "目视复核 Nothing/Native/Pine/Graphite 浅深色 Agent 卡片切片：已呈现 C334 无框原色图标、S2 纯明暗选卡、1pt 分隔线、「模型用量 →」深链、无绿线 3-KPI、24H 峰值柱图及带厂商图标与有效 tok/s 输出速度（非「—」）的 7 行模型列表；同时模型用量设置窗口同步体现 C332「用量排行」",
+        "false_if": "仍残留旧文件夹页签/项目分布、模型图标缺失、速率全为「—」或卡片拼接裁切错位",
+        "evidence": "逐张目视复核重渲产物 agent-nothing-light-00/24、agent-nothing-dark-24、agent-pine-light/dark-24、agent-graphite-light/dark-24、agent-native-light/dark-24、plan-nothing-light-13 与 windows/usage.webp：4 套主题深浅色 Agent 卡片均完整呈现 C334 无框原色图标、S2 顶栏 + 1pt 分隔线、「模型用量 →」、无绿线 3-KPI、峰值 15:00 · 35.5M 柱图及 7 行带厂商图标与有效速率（claude-opus-5-6 65/s、gpt-6.2-sol 91/s、k3 78/s、claude-sonnet-5-6 98/s、deepseek-v4.1-flash 142/s、gpt-6.2-astra 129/s、glm-5.3 85/s）的模型列表；plan 切片体现 C331 收紧后的底栏间距，windows/usage.webp 体现 C332「用量排行」且无旧独立周期选择器，token/alarm 切片零变动。",
+        "result": true
+      },
+      {
+        "item": "构建产物浏览器实测与相邻章节回归",
+        "true_if": "通过 serve-site 启动构建产物并在浏览器中核验：首屏 Token 播放、四主题切换、订阅卡与出口拦截深色切换、第 5 章 Agent 卡片滚动聚焦与播放、第 6 章设置窗口交互及页脚均无控制台错误、无拼接细线或溢出",
+        "false_if": "浏览器出现脚本错误、卡片滚偏/截断、按钮错位或主题切换异常",
+        "evidence": "通过 node scripts/serve-site.mjs 4311 服务 local/dist/site/ 并在 1440×820 浏览器实测：控制台错误 0、未捕获异常 0、横向溢出 0；验证第 1 章首屏、第 3 章订阅、第 4 章出口保护深色拦截、第 5 章 Agent 卡片播放（Nothing 浅/深与原生深色切换，目视复核最终截图无拼接细线、无裁切且底栏按钮对齐）及第 6 章「模型用量」设置窗口。",
+        "result": true
+      }
+    ]
+  },
+  "sync": {
+    "design_pinned": false,
+    "commit": "",
+    "tag": ""
+  },
+  "seal": {
+    "contract": 1,
+    "status": "verified",
+    "at": "2026-12-30",
+    "rejections": 0,
+    "digest": "018bedc495ee1b287f1ba83a5deac90c406742ecbaeb721828b21778d0be0677"
+  },
+  "gate": {
+    "tool": "adflow-verify",
+    "version": "1.11.0",
+    "ran_at": "2026-12-30",
+    "exit_code": 0,
+    "from_status": "in_progress",
+    "target_status": "verified",
+    "signed_quote": "确认",
+    "signed_rejection_count": 0,
+    "input_digest": "849f4ce74025cd24c731ec703e5fdbda5fd97c21fc2a7bc1c6555b7e7b060f4e",
+    "snapshot": "bf84edf30116c4ff7c52e6ddc5f639a2a9ccea9d01005264775ef79fe81f9631"
+  },
+  "owner": "agent"
+}
