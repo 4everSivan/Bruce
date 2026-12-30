@@ -6,7 +6,7 @@
   "version": "0.22.0",
   "created": "2026-12-30",
   "type": "Enhancement",
-  "status": "in_progress",
+  "status": "closed",
   "branch": "redesign_settings_page_demo",
   "is_hotfix": false,
   "handoff": {
@@ -16,29 +16,26 @@
       "checks": "c9b06500016c80cda7b71f33bcdaa454ae951d7a900d8c6df9735646800ad6a1",
       "head": "efa53c49c72fc5f28de3f082601c882ee2acf3b6"
     },
-    "next_action": "已按用户反馈移除左侧订阅服务状态点旁多账号数字计数，并将底部版本号与上方系统导航项间距拉开至 12pt，已重录视觉基线并通过全量测试，重新打包部署至 /Applications/Bruce.app 供用户复测验收",
+    "next_action": "用户已真机复测并确认验收，推进 C344 verified → 设计与 CHANGELOG 回写 → closed → 合入本地 main",
     "blockers": [],
-    "unverified": [
-      "用户真机复测新版 /Applications/Bruce.app（确认侧栏多账号不再显示数量数字及底部版本号与导航入口间距自然舒适）尚未确认"
-    ],
+    "unverified": [],
     "ruled_out": [
       "菜单栏仪表盘回归 — VisualBaselineHarness 4 套主题×深浅色全部 dashboard-* 画面零像素变化",
       "旧版订阅账号卡仅收拢外框未按 Demo 3A 分栏进度条渲染 — 已重构为独立 12pt 卡片 + 顶 1pt 细线 + 纵 1pt 细线分栏 + 4pt 胶囊进度条与重置倒计时，基线目视确认通过",
       "请求日志模型名下彩色微条干扰阅读 — 已彻底移除 TokenCompositionMiniBar 并恢复 34pt 单行表，保留悬停复制与扫描线降噪",
       "左侧订阅多账号数字计数冗余及底部版本距导航项过近 — 已去除状态点旁数字计数并将版本号上边距由 4pt 调至 12pt，视觉基线与单测双重锁定通过"
     ],
-    "pending_decisions": [
-      "请用户复测 /Applications/Bruce.app，确认无误后推进 C344 验收与收口"
-    ],
+    "pending_decisions": [],
     "checkpoint": {
       "branch": "redesign_settings_page_demo",
-      "head": "efa53c49c72fc5f28de3f082601c882ee2acf3b6",
+      "head": "f7d28861be860a3f7e19e6b768a215f1ada19fc4",
       "snapshot": "53aa791cd3d3eee4ab77d6c605685dece459c96661785d7d8a91a3521a6e4650"
     },
     "retired_run_ids": [
       "local-20261230-230856",
       "local-20261230-232744"
-    ]
+    ],
+    "accepted": "811746378cfe51595f004330b2520b199b485d7d605631f0ab69ee214c619ede"
   },
   "target": {
     "module": "macOS 设置中心（FluentSettingsChrome / SettingsView / SettingsWindowMetrics / GeneralPane / SubscriptionPane / AgentUsageWorkbench / RequestLog / EgressSettingsCard）",
@@ -101,11 +98,11 @@
     }
   },
   "verification": {
-    "result": null,
+    "result": true,
     "run_id": "local-20261230-234500",
-    "user_quote": "",
-    "signoff": "",
-    "signoff_run_id": "",
+    "user_quote": "确认验收，合并到本地主分支，清理所有构建产物",
+    "signoff": "sivan (AI代签)",
+    "signoff_run_id": "local-20261230-234500",
     "checks": [
       {
         "item": "全量 macOS 构建与 XCTest 套件",
@@ -131,19 +128,28 @@
     ]
   },
   "sync": {
-    "design_pinned": false,
-    "commit": "",
+    "design_pinned": true,
+    "commit": "efa53c49c72fc5f28de3f082601c882ee2acf3b6",
     "tag": ""
   },
   "seal": {
-    "contract": 1
+    "contract": 1,
+    "status": "closed",
+    "at": "2026-12-30",
+    "rejections": 0,
+    "digest": "93c798900b68d24773d0b0ae56477a1b1eeef35ce026974cbfe2e0263dc1da04"
   },
   "gate": {
     "tool": "adflow-verify",
     "version": "1.13.0",
-    "ran_at": "",
-    "exit_code": null
+    "ran_at": "2026-12-30",
+    "exit_code": 0,
+    "from_status": "verified",
+    "target_status": "closed",
+    "signed_quote": "确认验收，合并到本地主分支，清理所有构建产物",
+    "signed_rejection_count": 0,
+    "input_digest": "898ea24a036ee92cb1900943fd0a120f2fb178a8511163377dd30b803a87987f",
+    "snapshot": "6efc4eb3dcae2dc48bb7239231ddc2a862a05b08ca568044b4059e7f2b4e6a66"
   },
-  "discussion": "e4c91474c4e24fe9526f6a44cd2bf640dafd91c03aa29be89b84765516207331",
-  "owner": "agent"
+  "discussion": "e4c91474c4e24fe9526f6a44cd2bf640dafd91c03aa29be89b84765516207331"
 }

@@ -212,7 +212,7 @@
       "topic": "TokenUsage"
     },
     "C344": {
-      "status": "in_progress",
+      "status": "closed",
       "title": "macOS 设置中心 Apple 原生克制视觉升级、左侧导航扁平化与工作台细节打磨",
       "version": "0.22.0",
       "branch": "redesign_settings_page_demo",
