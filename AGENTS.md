@@ -84,7 +84,7 @@
 | `swift test --package-path apps/macos` | 全部 macOS XCTest（C270：原 20 个 Harness executableTarget 已迁移为 testTarget） |
 | `swift test --package-path apps/macos --filter BruceOnboardingCoreHarnessTests` | Onboarding Core 核心凭证、存储与门控边界测试（当前 198 项） |
 | `BRUCE_RECORD_VISUAL_BASELINE=1 BRUCE_REPO_ROOT=$PWD swift test --package-path apps/macos --filter VisualBaseline` | 有意改变看板或设置页外观后重录渲染基线（C310）；先看 `local/visual-baseline/` 的对照图确认只有预期变化 |
-| `zsh scripts/build-test-app.sh --universal --install` | 构建 Universal 2 双架构 App 并安装至 `/Applications/Bruce.app` |
+| `zsh scripts/build-test-app.sh --install` | 构建本机架构（不打 x86_64）测试 App 并安装至 `/Applications/Bruce.app`；仅发布或显式验双架构时再加 `--universal` |
 
 ### 4. 数据安全与凭据管理规范
 

@@ -81,9 +81,9 @@ swift run   --package-path apps/macos BruceApp
 ### 构建与发布
 
 ```bash
-zsh scripts/build-test-app.sh --universal --install  # 构建 Universal 2 并安装到 /Applications/Bruce.app
-zsh scripts/build-test-app.sh                        # 仅产出 local/dist/Bruce.app 与 local/dist/Bruce.zip
-zsh scripts/build-test-app.sh --universal --dmg      # 另外产出 DMG，与 CI 发布包相同
+zsh scripts/build-test-app.sh --install              # 本机部署测试：仅本机架构（不打 x86_64）并安装到 /Applications/Bruce.app
+zsh scripts/build-test-app.sh                        # 仅产出本机架构 local/dist/Bruce.app 与 local/dist/Bruce.zip
+zsh scripts/build-test-app.sh --universal --dmg      # Universal 2 双架构与 DMG，与 CI 发布包相同
 zsh scripts/release-notes.sh                         # 从 CHANGELOG 提取当前版本的发布说明
 zsh scripts/build-release-app.sh v0.21.0             # 手工正式版：Developer ID 签名、Hardened Runtime 与公证
 ```
