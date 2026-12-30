@@ -106,7 +106,7 @@
       "topic": "MenuBarIndicator"
     },
     "C332": {
-      "status": "verified",
+      "status": "closed",
       "title": "macOS 模型用量排行卡标题改为「用量排行」并统一跟随顶部时间切片",
       "version": "0.22.0",
       "branch": "model_usage_ranking_card",
