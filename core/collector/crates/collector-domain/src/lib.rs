@@ -282,6 +282,13 @@ impl CollectionWindow {
     }
 }
 
+/// 将 UTC 毫秒时间戳按指定 IANA 时区名投影为 `YYYY-MM-DD`（供历史台账按旧时区对账，C340）。
+pub fn date_of_millis_in_tz(timestamp_millis: i64, timezone_name: &str) -> Option<String> {
+    let tz = Tz::from_str(timezone_name).ok()?;
+    let value = Utc.timestamp_millis_opt(timestamp_millis).single()?;
+    Some(value.with_timezone(&tz).format("%Y-%m-%d").to_string())
+}
+
 fn parse_now(value: &str, timezone: Tz) -> Result<DateTime<FixedOffset>, WindowError> {
     parse_timestamp(value, timezone)
         .map(|value| value.fixed_offset())

@@ -113,6 +113,29 @@ fn migrate_to_v3(tx: &Transaction<'_>, from_version: i64) -> Result<(), HistoryE
 /// C340: v3 → v4 严格无损升级：仅新增 `agent_unit` 与 `agent_legacy_*` 表，并将既有 v3
 /// 历史表原样镜像至 `agent_legacy_*` 作为无源历史保底，绝不清空、重置或丢弃已有历史。
 fn migrate_to_v4(tx: &Transaction<'_>) -> Result<(), HistoryError> {
+    let has_legacy_tz = {
+        let mut stmt = tx.prepare("PRAGMA table_info(agent_state)")?;
+        let mut rows = stmt.query([])?;
+        let mut found = false;
+        while let Some(row) = rows.next()? {
+            let name: String = row.get(1)?;
+            if name == "legacy_timezone" {
+                found = true;
+                break;
+            }
+        }
+        found
+    };
+    if !has_legacy_tz {
+        tx.execute(
+            "ALTER TABLE agent_state ADD COLUMN legacy_timezone TEXT",
+            [],
+        )?;
+    }
+    tx.execute(
+        "UPDATE agent_state SET legacy_timezone = timezone WHERE timezone IS NOT NULL AND legacy_timezone IS NULL",
+        [],
+    )?;
     tx.execute_batch(SCHEMA_V4_TABLES_SQL)?;
     tx.execute_batch(
         "INSERT OR IGNORE INTO agent_legacy_day (agent_id, date, total, bucket_json, updated_at)

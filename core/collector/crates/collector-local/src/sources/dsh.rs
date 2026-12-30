@@ -281,7 +281,7 @@ fn scan_dsh(
             truncated_usage.saturating_add(u64::from(entry.payload.probe.truncated_usage));
         damaged_frames = damaged_frames.saturating_add(u64::from(entry.damaged_frames));
         // C176: 逐文件并入聚合器后即丢弃载荷, 不把全部观测同时留在内存里。
-        aggregator.absorb(&entry.payload);
+        aggregator.absorb(&key, &entry.payload);
     }
 
     // 已删除 / 已移出窗口的条目仅在遍历完整无 I/O 错误时清理 (C341)。

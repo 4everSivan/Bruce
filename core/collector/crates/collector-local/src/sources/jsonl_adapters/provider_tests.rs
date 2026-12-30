@@ -41,7 +41,7 @@ fn merged_provider(
     let mut aggregator = DedupedAggregator::new(&window(), rule);
     let pricing = crate::scan_store::default_pricing();
     for index in order {
-        aggregator.absorb(&payloads[index]);
+        aggregator.absorb(&format!("fixture-{index}"), &payloads[index]);
     }
     let (_, requests, _, _) = aggregator.finish(pricing).unwrap();
     assert_eq!(requests.rows.len(), 1);

@@ -78,7 +78,7 @@ impl ObservationAggregator {
 }
 
 impl JsonlAggregator for ObservationAggregator {
-    fn absorb(&mut self, payload: &CachedFilePayload) {
+    fn absorb(&mut self, _file_key: &str, payload: &CachedFilePayload) {
         self.absorbed = true;
         for observation in &payload.observations {
             let _ = self
@@ -170,7 +170,9 @@ pub(super) struct DedupedAggregator {
     window: CollectionWindow,
     rule: DedupeRule,
     best: BTreeMap<DedupeKey, CompactUsage>,
-    direct: Vec<CompactUsage>,
+    /// C340 (P0-05): 无稳定去重键的观测按 `(file_key_hash, 文件内序号)` 稳定标识，
+    /// 避免移除排序靠前的文件导致剩余记录全局下标漂移而重复入账。
+    direct: Vec<(u64, u32, CompactUsage)>,
     names: NameTable,
     absorbed: bool,
 }
@@ -189,8 +191,10 @@ impl DedupedAggregator {
 }
 
 impl JsonlAggregator for DedupedAggregator {
-    fn absorb(&mut self, payload: &CachedFilePayload) {
+    fn absorb(&mut self, file_key: &str, payload: &CachedFilePayload) {
         self.absorbed = true;
+        let file_hash = stable_file_hash(file_key);
+        let mut direct_seq = 0u32;
         let project = payload
             .project
             .as_deref()
@@ -223,7 +227,8 @@ impl JsonlAggregator for DedupedAggregator {
                 timing: observation.timing,
             };
             let Some(key) = observation.dedupe_key else {
-                self.direct.push(usage);
+                self.direct.push((file_hash, direct_seq, usage));
+                direct_seq = direct_seq.saturating_add(1);
                 continue;
             };
             match self.rule {
@@ -362,14 +367,10 @@ impl JsonlAggregator for DedupedAggregator {
                 timing: usage.timing,
             });
         }
-        for (idx, usage) in self.direct.into_iter().enumerate() {
+        for (file_hash, seq, usage) in self.direct {
             let model = self.names.name(usage.model);
             let _ = builder.record_unit(
-                format!(
-                    "d:{}:{}:{idx}",
-                    usage.timestamp_millis,
-                    model.unwrap_or("unknown")
-                ),
+                format!("d:{file_hash:016x}:{seq}"),
                 UsageSample {
                     timestamp_millis: usage.timestamp_millis,
                     model,
@@ -387,6 +388,16 @@ impl JsonlAggregator for DedupedAggregator {
         let requests = builder.take_requests();
         Ok((contribution, requests, self.absorbed, None))
     }
+}
+
+/// 稳定的 64 位 FNV-1a 文件键摘要，用于无去重键观测的跨次稳定单元标识 (C340 P0-05)。
+fn stable_file_hash(key: &str) -> u64 {
+    let mut hash = 0xcbf2_9ce4_8422_2325_u64;
+    for byte in key.as_bytes() {
+        hash ^= u64::from(*byte);
+        hash = hash.wrapping_mul(0x0000_0100_0000_01b3);
+    }
+    hash
 }
 
 /// Deterministic, commutative, associative and idempotent provider merge for

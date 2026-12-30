@@ -76,7 +76,8 @@ CREATE TABLE IF NOT EXISTS agent_state (
     last_found_at TEXT,
     derivation_version INTEGER NOT NULL DEFAULT 1,
     timezone TEXT,
-    needs_timezone_rebase INTEGER NOT NULL DEFAULT 0
+    needs_timezone_rebase INTEGER NOT NULL DEFAULT 0,
+    legacy_timezone TEXT
 );
 CREATE INDEX IF NOT EXISTS idx_agent_day_date ON agent_day (date);
 CREATE INDEX IF NOT EXISTS idx_agent_day_model_date ON agent_day_model (date);
