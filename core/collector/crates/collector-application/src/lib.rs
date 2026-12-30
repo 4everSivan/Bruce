@@ -543,8 +543,12 @@ fn collect_local_usage(context: &RunContext<'_>) -> Result<LocalCollection, Diag
             // 扫描完整性标记，无法核实完整覆盖时保留最后可信历史并显式标出缺口。
             let scan_complete = source.stats.io_errors == 0
                 && source.stats.malformed_lines == 0
-                && source.diagnostic.is_none();
-            let merged = store.merge_window_checked(
+                && source.diagnostic.is_none()
+                && !source
+                    .notice
+                    .as_deref()
+                    .is_some_and(|note| note.contains("单行上限"));
+            let merged = store.merge_window(
                 &id,
                 &source.contribution,
                 source.found,

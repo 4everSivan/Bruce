@@ -304,8 +304,11 @@ fn scan_dsh(
         ),
     };
     if let Some(store) = store.as_mut() {
-        // 有文件读不到或末帧仍在写入时不保存结果, 下一轮重试。
-        if scan.stats.io_errors == 0 {
+        // 有文件读不到、末帧仍在写入或含损坏/截断行时不保存结果, 下一轮重试 (C340)。
+        if scan.stats.io_errors == 0
+            && scan.stats.malformed_lines == 0
+            && scan.stats.truncated_lines == 0
+        {
             store.save_snapshot(&snapshot, &mut scan);
         }
         store.finish(cancellation, &mut scan.stats)?;
@@ -511,6 +514,7 @@ fn parse_dsh_file(
             observations,
             probe,
             adapter_state: None,
+            ..CachedFilePayload::default()
         },
         health.get(),
     ))

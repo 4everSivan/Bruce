@@ -288,6 +288,7 @@ impl CompactContribution {
                 .iter()
                 .map(|(hour, models)| (*hour, expand_models(models)))
                 .collect(),
+            units: Vec::new(),
         })
     }
 }

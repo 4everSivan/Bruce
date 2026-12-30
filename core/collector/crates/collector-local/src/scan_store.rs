@@ -365,6 +365,12 @@ impl ScanStore {
         stats.cache_hits = stats.cache_hits.saturating_add(files);
         stats.duplicate_session_groups = snapshot.duplicate_session_groups;
         stats.conflict_session_groups = snapshot.conflict_session_groups;
+        stats.malformed_lines = stats
+            .malformed_lines
+            .saturating_add(snapshot.malformed_lines);
+        stats.truncated_lines = stats
+            .truncated_lines
+            .saturating_add(snapshot.truncated_lines);
         Some(SourceScan {
             found: snapshot.found,
             contribution: snapshot.contribution,
@@ -392,6 +398,8 @@ impl ScanStore {
             notice: scan.notice.clone(),
             duplicate_session_groups: scan.stats.duplicate_session_groups,
             conflict_session_groups: scan.stats.conflict_session_groups,
+            malformed_lines: scan.stats.malformed_lines,
+            truncated_lines: scan.stats.truncated_lines,
         };
         if let Ok(payload) = serde_json::to_vec(&snapshot) {
             self.pending.push(Change::Snapshot {
@@ -499,6 +507,10 @@ struct Snapshot {
     notice: Option<String>,
     duplicate_session_groups: u64,
     conflict_session_groups: u64,
+    #[serde(default)]
+    malformed_lines: u64,
+    #[serde(default)]
+    truncated_lines: u64,
 }
 
 pub(crate) struct SnapshotKey {

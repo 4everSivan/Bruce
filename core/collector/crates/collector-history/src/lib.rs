@@ -14,6 +14,7 @@ mod merge;
 mod query;
 mod schema;
 mod store;
+mod unit_ledger;
 
 #[cfg(test)]
 mod tests;

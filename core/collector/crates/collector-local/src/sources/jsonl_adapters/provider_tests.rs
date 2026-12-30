@@ -29,6 +29,7 @@ fn payload(provider: Option<&str>, timestamp: i64, input: u64) -> CachedFilePayl
         }],
         probe: UsageProbe::default(),
         adapter_state: None,
+        ..CachedFilePayload::default()
     }
 }
 

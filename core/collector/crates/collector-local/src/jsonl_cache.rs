@@ -31,8 +31,9 @@ use std::path::{Path, PathBuf};
 use std::time::UNIX_EPOCH;
 
 /// 观测载荷与续读位置的格式版本; 变化时全部条目按版本不匹配重建一次, 不计为损坏。
-/// v2 (C116): 只存与窗口无关的观测值; v3 (C176): 紧凑载荷; v4 (C317): 统一存储的二进制载荷。
-const JSONL_CACHE_SCHEMA_VERSION: u32 = 4;
+/// v2 (C116): 只存与窗口无关的观测值; v3 (C176): 紧凑载荷; v4 (C317): 统一存储的二进制载荷;
+/// v5 (C340): 文件级载荷持久化 malformed_lines / truncated_lines，避免热缓存抹平不完整信号。
+const JSONL_CACHE_SCHEMA_VERSION: u32 = 5;
 const FINGERPRINT_SEGMENT_BYTES: u64 = 64 * 1024;
 
 /// 来源文件的物理身份; JSONL / Codex / dsh / Antigravity 共用。
@@ -245,6 +246,9 @@ pub(crate) struct CachedFilePayload {
     pub(crate) project: Option<String>,
     pub(crate) observations: Vec<JsonlObservation>,
     pub(crate) probe: UsageProbe,
+    /// C340: 该文件解析期间累计的损坏行与截断行数，缓存命中时回灌 stats 以保留不完整信号。
+    pub(crate) malformed_lines: u64,
+    pub(crate) truncated_lines: u64,
     /// Adapter-private incremental state (e.g. Claude tail timing context). The
     /// generic layer only persists it; it never interprets or merges drafts.
     pub(crate) adapter_state: Option<serde_json::Value>,
@@ -305,6 +309,8 @@ impl Compact for CachedFilePayload {
         out.option(self.project.as_deref(), Writer::name);
         out.list(&self.observations);
         self.probe.write(out);
+        out.number(self.malformed_lines);
+        out.number(self.truncated_lines);
         out.option(self.adapter_state.as_ref(), |out, state| {
             out.text(&state.to_string());
         });
@@ -315,6 +321,8 @@ impl Compact for CachedFilePayload {
             project: input.option(Reader::name)?,
             observations: input.list()?,
             probe: UsageProbe::read(input)?,
+            malformed_lines: input.number()?,
+            truncated_lines: input.number()?,
             adapter_state: input.option(|input| serde_json::from_str(&input.text()?).ok())?,
         })
     }
@@ -652,8 +660,12 @@ fn scan_cached_jsonl_tree_impl<A: JsonlCacheAdapter>(
             .collect(),
         ),
     };
-    // 本轮有文件读不到或正在被写入时不留结果: 同样的文件身份下一轮应当重试。
-    if state.stats.io_errors == 0 && !state.raced {
+    // 本轮有文件读不到、正在被写入或存在损坏行/超长疑似用量行时不留快照: 避免后续热刷新丢失不完整信号 (C340)。
+    if state.stats.io_errors == 0
+        && !state.raced
+        && state.stats.malformed_lines == 0
+        && state.truncated_usage == 0
+    {
         state.store.save_snapshot(&snapshot, &mut scan);
     }
     state.store.finish(cancellation, &mut state.stats)?;
@@ -810,6 +822,10 @@ fn process_file<A: JsonlCacheAdapter>(
         match entry {
             Some(Some((stamp, payload))) if stamp.file == current_file => {
                 state.stats.cache_hits = state.stats.cache_hits.saturating_add(1);
+                state.stats.malformed_lines = state
+                    .stats
+                    .malformed_lines
+                    .saturating_add(payload.malformed_lines);
                 return Ok(Some(payload));
             }
             Some(Some((stamp, previous))) => {
@@ -836,7 +852,9 @@ fn process_file<A: JsonlCacheAdapter>(
         }
     }
 
-    let payload = match state.adapter.parse_file(
+    let before_malformed = state.stats.malformed_lines;
+    let before_truncated = state.stats.truncated_lines;
+    let mut payload = match state.adapter.parse_file(
         path,
         modified,
         0,
@@ -856,6 +874,8 @@ fn process_file<A: JsonlCacheAdapter>(
             return Ok(stale);
         }
     };
+    payload.malformed_lines = state.stats.malformed_lines.saturating_sub(before_malformed);
+    payload.truncated_lines = state.stats.truncated_lines.saturating_sub(before_truncated);
     store_payload(path, &key, &metadata, &payload, state)?;
     state.stats.cache_rebuilds = state.stats.cache_rebuilds.saturating_add(1);
     Ok(Some(payload))
@@ -871,6 +891,10 @@ fn append_file<A: JsonlCacheAdapter>(
     state: &mut TreeState<'_, A>,
 ) -> Result<CachedFilePayload, SourceScanError> {
     let path = discovered.path.as_path();
+    let prev_malformed = previous.malformed_lines;
+    let prev_truncated = previous.truncated_lines;
+    let before_malformed = state.stats.malformed_lines;
+    let before_truncated = state.stats.truncated_lines;
     let appended = match state.adapter.parse_file(
         path,
         discovered.modified,
@@ -888,12 +912,17 @@ fn append_file<A: JsonlCacheAdapter>(
             return Ok(previous);
         }
     };
+    let delta_malformed = state.stats.malformed_lines.saturating_sub(before_malformed);
+    let delta_truncated = state.stats.truncated_lines.saturating_sub(before_truncated);
+    state.stats.malformed_lines = state.stats.malformed_lines.saturating_add(prev_malformed);
     // C193: 哨兵随追加段接续 (适配器的 merge_append 只管观测与项目)。
     let probe = previous.probe.then(appended.probe);
     let mut merged = state
         .adapter
         .merge_append(previous, appended, discovered.modified);
     merged.probe = probe;
+    merged.malformed_lines = prev_malformed.saturating_add(delta_malformed);
+    merged.truncated_lines = prev_truncated.saturating_add(delta_truncated);
     store_payload(path, key, metadata, &merged, state)?;
     state.stats.cache_appends = state.stats.cache_appends.saturating_add(1);
     Ok(merged)

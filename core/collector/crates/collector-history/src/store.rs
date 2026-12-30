@@ -1,7 +1,9 @@
 //! `HistoryStore` 的打开、schema 初始化与并发安全迁移（C286 收敛至 `collector-sqlite`）。
 
 use crate::error::HistoryError;
-use crate::schema::{BASELINE_DERIVATION_VERSION, SCHEMA_SQL, SCHEMA_VERSION};
+use crate::schema::{
+    BASELINE_DERIVATION_VERSION, SCHEMA_SQL, SCHEMA_V4_TABLES_SQL, SCHEMA_VERSION,
+};
 use collector_domain::parse_rfc3339_offset_seconds;
 use collector_sqlite::{
     open_in_memory, open_owned_wal, run_immediate_migration, DEFAULT_BUSY_TIMEOUT,
@@ -46,6 +48,11 @@ impl HistoryStore {
                 }
                 1 | 2 => {
                     migrate_to_v3(tx, version)?;
+                    migrate_to_v4(tx)?;
+                    Ok((SCHEMA_VERSION, ()))
+                }
+                3 => {
+                    migrate_to_v4(tx)?;
                     Ok((SCHEMA_VERSION, ()))
                 }
                 SCHEMA_VERSION => Ok((SCHEMA_VERSION, ())),
@@ -100,5 +107,20 @@ fn migrate_to_v3(tx: &Transaction<'_>, from_version: i64) -> Result<(), HistoryE
         }
     }
 
+    Ok(())
+}
+
+/// C340: v3 → v4 严格无损升级：仅新增 `agent_unit` 与 `agent_legacy_*` 表，并将既有 v3
+/// 历史表原样镜像至 `agent_legacy_*` 作为无源历史保底，绝不清空、重置或丢弃已有历史。
+fn migrate_to_v4(tx: &Transaction<'_>) -> Result<(), HistoryError> {
+    tx.execute_batch(SCHEMA_V4_TABLES_SQL)?;
+    tx.execute_batch(
+        "INSERT OR IGNORE INTO agent_legacy_day (agent_id, date, total, bucket_json, updated_at)
+         SELECT agent_id, date, total, bucket_json, updated_at FROM agent_day;
+         INSERT OR IGNORE INTO agent_legacy_day_model (agent_id, date, model, ordinal, total, bucket_json)
+         SELECT agent_id, date, model, ordinal, total, bucket_json FROM agent_day_model;
+         INSERT OR IGNORE INTO agent_legacy_month_model (agent_id, month, model, ordinal, total, bucket_json)
+         SELECT agent_id, month, model, ordinal, total, bucket_json FROM agent_month_model;",
+    )?;
     Ok(())
 }

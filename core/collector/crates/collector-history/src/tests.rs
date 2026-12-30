@@ -62,6 +62,7 @@ fn empty_contribution() -> UsageContribution {
         hours: vec![0u64; HOURS_PER_DAY],
         models_by_day: BTreeMap::new(),
         hour_models_today: BTreeMap::new(),
+        units: Vec::new(),
     }
 }
 

@@ -471,8 +471,13 @@ fn cached_claude_and_codebuddy_preserve_cross_file_deduplication() {
         &CancellationToken::new(),
     )
     .unwrap();
-    assert_eq!(cold_codebuddy.contribution, expected_codebuddy.contribution);
-    assert_eq!(warm_codebuddy.contribution, expected_codebuddy.contribution);
+    let mut cold_no_units = cold_codebuddy.contribution.clone();
+    cold_no_units.units.clear();
+    let mut warm_no_units = warm_codebuddy.contribution.clone();
+    warm_no_units.units.clear();
+    assert_eq!(cold_no_units, expected_codebuddy.contribution);
+    assert_eq!(warm_no_units, expected_codebuddy.contribution);
+    assert_eq!(cold_codebuddy.contribution, warm_codebuddy.contribution);
     assert!(warm_codebuddy.stats.cache_hits >= 3);
     assert_eq!(warm_codebuddy.stats.json_lines_parsed, 0);
 

@@ -5,6 +5,7 @@ use crate::bucket::{encode_bucket, ordered_models, saturating_i64};
 use crate::error::HistoryError;
 use crate::schema::{BASELINE_DERIVATION_VERSION, HOURS_PER_DAY, TEMP_CLEANUP_SQL};
 use crate::store::HistoryStore;
+use crate::unit_ledger;
 use collector_domain::{
     parse_rfc3339_offset_seconds, CollectionWindow, TokenBucket, UsageContribution,
 };
@@ -60,6 +61,7 @@ impl HistoryStore {
             BASELINE_DERIVATION_VERSION,
             &[],
             None,
+            None,
             true,
         )
     }
@@ -85,34 +87,14 @@ impl HistoryStore {
             derivation_version,
             window_days,
             None,
-            true,
-        )
-    }
-
-    /// 按当前采集窗口合并一轮扫描贡献 (C199 + T51)。
-    pub fn merge_window(
-        &mut self,
-        agent_id: &str,
-        contribution: &UsageContribution,
-        found: bool,
-        window: &CollectionWindow,
-        now: &str,
-        derivation_version: u32,
-    ) -> Result<MergeStats, HistoryError> {
-        self.merge_window_checked(
-            agent_id,
-            contribution,
-            found,
-            window,
-            now,
-            derivation_version,
+            None,
             true,
         )
     }
 
     /// 按当前采集窗口与扫描完整性标记合并一轮扫描贡献 (C199 + T51 + C340)。
     #[allow(clippy::too_many_arguments)]
-    pub fn merge_window_checked(
+    pub fn merge_window(
         &mut self,
         agent_id: &str,
         contribution: &UsageContribution,
@@ -131,6 +113,7 @@ impl HistoryStore {
             derivation_version,
             &window.day_list,
             Some(&window.timezone_name),
+            Some(window),
             scan_complete,
         )
     }
@@ -146,6 +129,7 @@ impl HistoryStore {
         derivation_version: u32,
         window_days: &[String],
         timezone_name: Option<&str>,
+        window_opt: Option<&CollectionWindow>,
         scan_complete: bool,
     ) -> Result<MergeStats, HistoryError> {
         let transaction = self
@@ -211,6 +195,94 @@ impl HistoryStore {
             false
         };
 
+        // C340: 存在原子贡献单元（或库内已建该 agent 的单元台账）时走按身份守恒投影路径：
+        // 彻底杜绝同日部分失源覆盖、同键跨月倒序/升级双计与跨时区重基失源/双计。
+        if found {
+            if let Some(window) = window_opt {
+                if !contribution.units.is_empty()
+                    || unit_ledger::agent_has_units(&transaction, agent_id)?
+                {
+                    let today_models = unit_ledger::merge_units_and_project(
+                        &transaction,
+                        agent_id,
+                        contribution,
+                        window,
+                        now,
+                        version_correcting,
+                        timezone_rebasing,
+                        scan_complete,
+                        &mut stats,
+                    )?;
+                    for table in [
+                        "agent_today_model",
+                        "agent_hour",
+                        "agent_hour_model",
+                        "agent_project",
+                    ] {
+                        if timezone_rebasing {
+                            transaction.execute(
+                                &format!("DELETE FROM {table} WHERE agent_id = ?1"),
+                                params![agent_id],
+                            )?;
+                        } else {
+                            transaction.execute(
+                                &format!("DELETE FROM {table} WHERE agent_id = ?1 AND date = ?2"),
+                                params![agent_id, today],
+                            )?;
+                        }
+                    }
+                    write_today_tables(&transaction, agent_id, contribution, today)?;
+                    // 用台账投影后的今日模型覆盖 agent_today_model，保证同日部分失源不丢失旧模型。
+                    if !today_models.is_empty() {
+                        transaction.execute(
+                            "DELETE FROM agent_today_model WHERE agent_id = ?1 AND date = ?2",
+                            params![agent_id, today],
+                        )?;
+                        let ordered = ordered_models(&today_models);
+                        for (ordinal, (model, bucket)) in ordered.into_iter().enumerate() {
+                            transaction.execute(
+                                "INSERT INTO agent_today_model
+                                     (agent_id, date, model, ordinal, total, bucket_json)
+                                 VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+                                params![
+                                    agent_id,
+                                    today,
+                                    model,
+                                    ordinal as i64,
+                                    saturating_i64(bucket.total),
+                                    encode_bucket(bucket)?,
+                                ],
+                            )?;
+                        }
+                    }
+                    let version = i64::from(derivation_version);
+                    transaction.execute(
+                        "INSERT INTO agent_state (
+                             agent_id, last_scan_at, last_found_at,
+                             derivation_version, timezone, needs_timezone_rebase
+                         )
+                         VALUES (?1, ?2, ?2, ?3, ?4, 0)
+                         ON CONFLICT (agent_id) DO UPDATE SET
+                             last_scan_at = excluded.last_scan_at,
+                             last_found_at = excluded.last_found_at,
+                             derivation_version = MAX(
+                                 agent_state.derivation_version,
+                                 excluded.derivation_version
+                             ),
+                             timezone = excluded.timezone,
+                             needs_timezone_rebase = 0",
+                        params![agent_id, now, version, window.timezone_name],
+                    )?;
+                    for sql in TEMP_CLEANUP_SQL {
+                        transaction.execute(sql, params![today])?;
+                    }
+                    transaction.commit()?;
+                    collector_sqlite::restrict_sidecar_files(&self.connection);
+                    return Ok(stats);
+                }
+            }
+        }
+
         let replacing_window = version_correcting || timezone_rebasing;
         stats.timezone_rebased = timezone_rebasing;
 
@@ -240,14 +312,15 @@ impl HistoryStore {
                 if detect_loss
                     && date.as_str() != today
                     && stored.is_some_and(|total| {
-                        total
-                            > saturating_i64(scanned_around(
-                                contribution,
-                                window_days,
-                                index,
-                                min_shift,
-                                max_shift,
-                            ))
+                        !scan_complete
+                            || total
+                                > saturating_i64(scanned_around(
+                                    contribution,
+                                    window_days,
+                                    index,
+                                    min_shift,
+                                    max_shift,
+                                ))
                     })
                 {
                     preserved_indices.insert(index);
@@ -561,19 +634,17 @@ impl HistoryStore {
                     stats.incomplete_scan_kept = true;
                     continue;
                 }
-                if !replacing_window && saturating_i64(new_total) < stored {
-                    stats.kept_months += 1;
-                    continue;
-                }
                 let day_total_in_month: i64 = transaction.query_row(
                     "SELECT COALESCE(SUM(total), 0) FROM agent_day
                      WHERE agent_id = ?1 AND date >= ?2 || '-01' AND date <= ?2 || '-31'",
                     params![agent_id, month],
                     |row| row.get(0),
                 )?;
-                // C340: 当月已有保留历史日导致日账合计高于本轮扫描月账时，禁止用残缺月账覆盖：
-                // 日模型完整则由日模型重建整月（保持日月守恒），否则保留既有可信月账。
+                // C340: 当月已有保留历史日（含窗口首月窗口外历史）导致日账合计高于本轮扫描月账时，
+                // 先尝试由完整日模型重建整月，禁止用残缺月账覆盖或提前跳过重建。
                 if stored > 0
+                    && stats.written_days > 0
+                    && day_total_in_month > stored
                     && saturating_i64(new_total) < day_total_in_month
                     && month_has_preserved_day(&transaction, agent_id, month, contribution)?
                 {
@@ -582,6 +653,10 @@ impl HistoryStore {
                     } else {
                         stats.kept_months += 1;
                     }
+                    continue;
+                }
+                if !replacing_window && saturating_i64(new_total) < stored {
+                    stats.kept_months += 1;
                     continue;
                 }
             }

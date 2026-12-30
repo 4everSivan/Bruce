@@ -543,7 +543,10 @@ pub fn scan_antigravity_cached<'a>(
 
     let mut result = finish(window, builder, stats, found);
     result.notice = (!notes.is_empty()).then(|| notes.join("；"));
-    if result.stats.io_errors == 0 {
+    if result.stats.io_errors == 0
+        && result.stats.malformed_lines == 0
+        && result.stats.truncated_lines == 0
+    {
         store.save_snapshot(&snapshot, &mut result);
     }
     store.finish(cancellation, &mut result.stats)?;
