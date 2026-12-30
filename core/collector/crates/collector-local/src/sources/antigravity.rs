@@ -245,8 +245,18 @@ pub fn scan_antigravity_cached<'a>(
     cancellation: &CancellationToken,
 ) -> Result<SourceScan, SourceScanError> {
     let mut stats = ScanStats::default();
-    let found = roots.iter().any(|root| root.is_dir());
-    if !found {
+    let mut found = false;
+    for root in roots {
+        match fs::metadata(root) {
+            Ok(meta) if meta.is_dir() => found = true,
+            Ok(_) => {}
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+            Err(_) => {
+                stats.io_errors = stats.io_errors.saturating_add(1);
+            }
+        }
+    }
+    if !found && stats.io_errors == 0 {
         return Ok(SourceScan::empty(window));
     }
 
@@ -270,6 +280,8 @@ pub fn scan_antigravity_cached<'a>(
             describe_database(&summaries, &mut inputs);
         }
     }
+    // C341: 遍历存在权限/属性读取失败时不可判定会话是否被删除，跳过缓存过期淘汰。
+    let discovery_complete = stats.io_errors == 0;
     for session in &discovered {
         inputs.number(session.root_index as u64);
         inputs.path(&session.transcript);
@@ -371,23 +383,26 @@ pub fn scan_antigravity_cached<'a>(
         }
     }
 
-    // C258: 清理不再被任何现存 transcript 使用的过期条目，避免存储无限膨胀。
-    let expired = now_millis() - STALE_ENTRY_MILLIS;
-    for (key, stored) in &index {
-        if stored.written_at < expired {
-            store.remove(&scope, key);
-            stats.cache_deletions = stats.cache_deletions.saturating_add(1);
+    // C258 / C341: 仅在目录与文件发现完整无 I/O 错误时清理过期条目；
+    // 刚失权不可判定的老条目（即使 written_at 满 31 天）不得误删（含 TIMING_SCOPE）。
+    if discovery_complete {
+        let expired = now_millis() - STALE_ENTRY_MILLIS;
+        for (key, stored) in &index {
+            if stored.written_at < expired {
+                store.remove(&scope, key);
+                stats.cache_deletions = stats.cache_deletions.saturating_add(1);
+            }
         }
-    }
-    let mut timing_index = store.index(TIMING_SCOPE);
-    for session in sessions.values() {
-        if let Some(native_db) = &session.native_db {
-            timing_index.remove(&path_key(native_db));
+        let mut timing_index = store.index(TIMING_SCOPE);
+        for session in sessions.values() {
+            if let Some(native_db) = &session.native_db {
+                timing_index.remove(&path_key(native_db));
+            }
         }
-    }
-    for (key, stored) in &timing_index {
-        if stored.written_at < expired {
-            store.remove(TIMING_SCOPE, key);
+        for (key, stored) in &timing_index {
+            if stored.written_at < expired {
+                store.remove(TIMING_SCOPE, key);
+            }
         }
     }
 
@@ -662,13 +677,24 @@ fn discover_sessions(
             return Ok(());
         }
     };
-    for entry in entries.flatten() {
+    for entry in entries {
         cancellation.check()?;
+        let Ok(entry) = entry else {
+            stats.io_errors = stats.io_errors.saturating_add(1);
+            continue;
+        };
         let session_id = match entry.file_name().to_str().map(str::to_owned) {
             Some(value) if valid_session_id(&value) => value,
             _ => continue,
         };
-        if !entry.file_type().map(|kind| kind.is_dir()).unwrap_or(false) {
+        let is_dir = match entry.file_type() {
+            Ok(kind) => kind.is_dir(),
+            Err(_) => {
+                stats.io_errors = stats.io_errors.saturating_add(1);
+                continue;
+            }
+        };
+        if !is_dir {
             continue;
         }
         stats.files_visited = stats.files_visited.saturating_add(1);
@@ -676,9 +702,22 @@ fn discover_sessions(
         let (canonical_transcript, metadata) = match regular_file(&transcript, 2) {
             Some(metadata) => (transcript, metadata),
             None => {
-                if !transcript.is_file() {
-                    stats.files_skipped = stats.files_skipped.saturating_add(1);
-                    continue;
+                // C341: 显式区分 NotFound（正常缺席）与权限/I/O 错误（不可判定），
+                // 不再用 !is_file() 把 EACCES 静默吞成 files_skipped。
+                match fs::metadata(&transcript) {
+                    Ok(meta) if !meta.is_file() => {
+                        stats.files_skipped = stats.files_skipped.saturating_add(1);
+                        continue;
+                    }
+                    Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+                        stats.files_skipped = stats.files_skipped.saturating_add(1);
+                        continue;
+                    }
+                    Err(_) => {
+                        stats.io_errors = stats.io_errors.saturating_add(1);
+                        continue;
+                    }
+                    Ok(_) => {}
                 }
                 let Ok(canonical) = fs::canonicalize(&transcript) else {
                     stats.io_errors = stats.io_errors.saturating_add(1);
@@ -698,7 +737,15 @@ fn discover_sessions(
         let native_db = root
             .parent()
             .map(|app| app.join("conversations").join(format!("{session_id}.db")))
-            .filter(|path| path.is_file());
+            .and_then(|path| match fs::metadata(&path) {
+                Ok(meta) if meta.is_file() => Some(path),
+                Ok(_) => None,
+                Err(error) if error.kind() == std::io::ErrorKind::NotFound => None,
+                Err(_) => {
+                    stats.io_errors = stats.io_errors.saturating_add(1);
+                    None
+                }
+            });
         discovered.push(DiscoveredSession {
             root_index,
             session_id,

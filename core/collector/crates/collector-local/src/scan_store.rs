@@ -156,9 +156,13 @@ fn remove_database(path: &Path) {
 }
 
 impl ScanStore {
+    pub(crate) fn store_path(cache_root: &Path) -> PathBuf {
+        cache_root.join(SCAN_STORE_FILE)
+    }
+
     /// 打开存储。损坏时删除重建并计一次 `cache_corruptions`; 其余失败按无缓存继续。
     pub(crate) fn open(cache_root: &Path, stats: &mut ScanStats) -> Self {
-        let path = cache_root.join(SCAN_STORE_FILE);
+        let path = Self::store_path(cache_root);
         let _guard = OPEN_GUARD.lock().unwrap_or_else(|error| error.into_inner());
         let connection = connect(&path).or_else(|error| {
             if !is_damage(&error) {

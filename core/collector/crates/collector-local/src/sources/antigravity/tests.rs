@@ -601,3 +601,179 @@ fn stale_entries_are_collected() {
     );
     let _ = fs::remove_dir_all(root);
 }
+
+/// C341: Antigravity 子目录权限 000 / 0444 不得静默吞为 files_skipped（必须记 io_errors > 0），
+/// 且 29 天 / 31 天 written_at 三类对照（可见、正常移走、刚失权不可判定）同时保护 scope 与 TIMING_SCOPE。
+#[cfg(unix)]
+#[test]
+fn c341_antigravity_permission_errors_not_swallowed_and_stale_eviction_matrix() {
+    use std::os::unix::fs::PermissionsExt;
+
+    struct ModeGuard<'a>(&'a Path);
+    impl Drop for ModeGuard<'_> {
+        fn drop(&mut self) {
+            let _ = fs::set_permissions(self.0, fs::Permissions::from_mode(0o755));
+        }
+    }
+
+    let make_native_db = |app_root: &Path, session_id: &str| {
+        let dir = app_root.join("conversations");
+        fs::create_dir_all(&dir).unwrap();
+        let db = dir.join(format!("{session_id}.db"));
+        let conn = rusqlite::Connection::open(&db).unwrap();
+        conn.execute_batch(
+            "CREATE TABLE steps (idx INTEGER, metadata TEXT);
+             INSERT INTO steps VALUES (1, '{\"startTime\":\"2026-11-19T08:00:00Z\",\"endTime\":\"2026-11-19T08:00:02Z\"}');",
+        )
+        .unwrap();
+        db
+    };
+
+    let age_store = |cache: &Path, days: i64| {
+        let aged = (now_millis() - days * 24 * 3600 * 1000).to_string();
+        ScanStore::execute_for_tests(
+            cache,
+            "UPDATE file SET written_at = CAST(CAST(?1 AS TEXT) AS INTEGER)",
+            aged.as_bytes(),
+        );
+    };
+
+    // 1. 权限 000 与 0444 对照：不静默吞错，不删 31 天 written_at 条目（含 TIMING_SCOPE）
+    for mode in [0o000_u32, 0o444_u32] {
+        let app = temp_dir(&format!("c341-ag-perm-{mode:o}"));
+        let brain = app.join("brain");
+        let cache = temp_dir(&format!("c341-ag-perm-cache-{mode:o}"));
+        let _transcript = write_transcript(&brain, "session-a", &[planner(1, 100, 10, 0)]);
+        let _native_db = make_native_db(&app, "session-a");
+
+        let cold = scan_antigravity_cached(
+            std::slice::from_ref(&brain),
+            &window(),
+            &cache,
+            &CancellationToken::new(),
+        )
+        .unwrap();
+        assert_eq!(cold.stats.io_errors, 0);
+        assert_eq!(cold.stats.cache_rebuilds, 1);
+        let rows_before = ScanStore::rows_for_tests(&cache);
+        assert!(
+            rows_before.iter().any(|(s, ..)| s == TIMING_SCOPE),
+            "冷扫须写入 TIMING_SCOPE 缓存"
+        );
+        assert!(
+            rows_before
+                .iter()
+                .any(|(s, ..)| s.starts_with("antigravity:")),
+            "冷扫须写入 transcript 缓存"
+        );
+
+        // 将所有缓存条目 written_at 设为 31 天前，然后令会话子目录失权
+        age_store(&cache, 31);
+        let session_dir = brain.join("session-a");
+        fs::set_permissions(&session_dir, fs::Permissions::from_mode(mode)).unwrap();
+        let _guard = ModeGuard(&session_dir);
+
+        let denied = scan_antigravity_cached(
+            std::slice::from_ref(&brain),
+            &window(),
+            &cache,
+            &CancellationToken::new(),
+        )
+        .unwrap();
+        assert!(
+            denied.stats.io_errors > 0,
+            "mode {mode:o} 下不得静默吞错 (io_errors={})",
+            denied.stats.io_errors
+        );
+        assert_eq!(
+            denied.stats.files_skipped, 0,
+            "mode {mode:o} 下权限拒绝不得归为 files_skipped"
+        );
+        assert_eq!(
+            denied.stats.cache_deletions, 0,
+            "mode {mode:o} 下 31 天不可判定条目刚失权当轮不得误删"
+        );
+        let rows_after_denied = ScanStore::rows_for_tests(&cache);
+        assert_eq!(
+            rows_after_denied.len(),
+            rows_before.len(),
+            "mode {mode:o} 下 scope 与 TIMING_SCOPE 均须完整保留"
+        );
+
+        // 恢复权限后应直接命中旧缓存零重建
+        drop(_guard);
+        let recovered = scan_antigravity_cached(
+            std::slice::from_ref(&brain),
+            &window(),
+            &cache,
+            &CancellationToken::new(),
+        )
+        .unwrap();
+        assert_eq!(recovered.stats.io_errors, 0);
+        assert_eq!(recovered.stats.cache_rebuilds, 0);
+        assert!(recovered.stats.cache_hits >= 1);
+
+        let _ = fs::remove_dir_all(&app);
+        let _ = fs::remove_dir_all(&cache);
+    }
+
+    // 2. 29 天 vs 31 天 written_at：可见不删、正常移走 29 天不删 / 31 天删（含 TIMING_SCOPE）
+    let app = temp_dir("c341-ag-age");
+    let brain = app.join("brain");
+    let cache = temp_dir("c341-ag-age-cache");
+    let transcript = write_transcript(&brain, "session-b", &[planner(1, 100, 10, 0)]);
+    let native_db = make_native_db(&app, "session-b");
+    let _ = scan_antigravity_cached(
+        std::slice::from_ref(&brain),
+        &window(),
+        &cache,
+        &CancellationToken::new(),
+    )
+    .unwrap();
+
+    // 31 天仍可见 -> 不删
+    age_store(&cache, 31);
+    let visible_31 = scan_antigravity_cached(
+        std::slice::from_ref(&brain),
+        &window(),
+        &cache,
+        &CancellationToken::new(),
+    )
+    .unwrap();
+    assert_eq!(visible_31.stats.cache_deletions, 0);
+    assert_eq!(ScanStore::rows_for_tests(&cache).len(), 2);
+
+    // 正常移走 + 29 天 -> 不删
+    fs::remove_file(&transcript).unwrap();
+    fs::remove_file(&native_db).unwrap();
+    age_store(&cache, 29);
+    let removed_29 = scan_antigravity_cached(
+        std::slice::from_ref(&brain),
+        &window(),
+        &cache,
+        &CancellationToken::new(),
+    )
+    .unwrap();
+    assert_eq!(removed_29.stats.io_errors, 0);
+    assert_eq!(removed_29.stats.cache_deletions, 0);
+    assert_eq!(ScanStore::rows_for_tests(&cache).len(), 2);
+
+    // 正常移走 + 31 天 -> scope 与 TIMING_SCOPE 一并清理
+    age_store(&cache, 31);
+    let removed_31 = scan_antigravity_cached(
+        std::slice::from_ref(&brain),
+        &window(),
+        &cache,
+        &CancellationToken::new(),
+    )
+    .unwrap();
+    assert_eq!(removed_31.stats.io_errors, 0);
+    assert_eq!(removed_31.stats.cache_deletions, 1);
+    assert!(
+        ScanStore::rows_for_tests(&cache).is_empty(),
+        "正常移走且满 31 天后 scope 与 TIMING_SCOPE 均应清理"
+    );
+
+    let _ = fs::remove_dir_all(&app);
+    let _ = fs::remove_dir_all(&cache);
+}

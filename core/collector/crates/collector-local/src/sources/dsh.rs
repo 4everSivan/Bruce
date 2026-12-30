@@ -135,16 +135,24 @@ fn scan_dsh(
     cancellation: &CancellationToken,
 ) -> Result<SourceScan, SourceScanError> {
     cancellation.check()?;
-    // 未安装 / 从未使用 dsh: 源不存在即空结果, 不产生 I/O 故障。
-    if !sessions_root.exists() {
-        return Ok(SourceScan::empty(window));
-    }
-    if !sessions_root.is_dir() {
-        return Err(io::Error::new(
-            io::ErrorKind::NotADirectory,
-            "dsh sessions root is not a directory",
-        )
-        .into());
+    // 未安装 / 从未使用 dsh: 源确认不存在即空结果；权限/状态不明计 io_errors 且不删缓存 (C341)。
+    match fs::metadata(sessions_root) {
+        Ok(metadata) if !metadata.is_dir() => {
+            return Err(io::Error::new(
+                io::ErrorKind::NotADirectory,
+                "dsh sessions root is not a directory",
+            )
+            .into());
+        }
+        Ok(_) => {}
+        Err(error) if error.kind() == io::ErrorKind::NotFound => {
+            return Ok(SourceScan::empty(window));
+        }
+        Err(_) => {
+            let mut empty = SourceScan::empty(window);
+            empty.stats.io_errors = 1;
+            return Ok(empty);
+        }
     }
 
     let mut stats = ScanStats::default();
@@ -163,6 +171,8 @@ fn scan_dsh(
         0,
     )?;
     cancellation.check()?;
+    // C341: 遍历存在权限/属性读取失败时跳过无法确认的差集删除。
+    let discovery_complete = stats.io_errors == 0;
     // 遍历顺序由文件系统给出; 排序让去重取舍与 payload 顺序在机器之间稳定。
     candidates.sort_by(|left, right| left.path.cmp(&right.path));
 
@@ -269,11 +279,13 @@ fn scan_dsh(
         aggregator.absorb(&entry.payload);
     }
 
-    // 已删除 / 已移出窗口的条目在此清理; 活写兜底沿用的陈旧条目已取出, 不在其中。
-    for key in previous.keys() {
-        stats.cache_deletions = stats.cache_deletions.saturating_add(1);
-        if let Some(store) = store.as_mut() {
-            store.remove(&scope, key);
+    // 已删除 / 已移出窗口的条目仅在遍历完整无 I/O 错误时清理 (C341)。
+    if discovery_complete {
+        for key in previous.keys() {
+            stats.cache_deletions = stats.cache_deletions.saturating_add(1);
+            if let Some(store) = store.as_mut() {
+                store.remove(&scope, key);
+            }
         }
     }
     cancellation.check()?;
