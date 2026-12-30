@@ -67,12 +67,17 @@ fn request_log_path(context: &RunContext<'_>) -> Option<PathBuf> {
     ))
 }
 
-/// C340 (P0-04): 在本轮 `persist_request_logs()` 写入前，只读加载跨时刻流式观测单元的
-/// 既有请求级证据（含对应影子自然日附近 48 小时窗内的其他请求），供历史台账精确核销旧版重复入账。
+/// C340 (P0-04): 在本轮 `persist_request_logs()` 写入前，只读加载跨时刻流式观测单元及
+/// 挂起待核销单元的既有请求级证据（含对应影子自然日附近 48 小时窗内的其他请求）。
+///
+/// 严格区分「升级前原始旧日志」与「升级后新建日志」：仅当 `request_log_sync.mapping < REQUEST_LOG_MAPPING_VERSION`
+/// （或无 `request_log_sync` 记录）时才视为有效原始历史证据；升级后由新版生成的日志一律忽略，
+/// 杜绝无证据轮次落盘的新日志在后续轮次误触发影子冲减。
 pub(crate) fn load_prior_request_evidence(
     context: &RunContext<'_>,
     agent_id: &str,
     units: &[ContributionUnit],
+    pending_scope: &[(String, String)],
 ) -> Vec<PriorRequestEvidence> {
     let mut keys = Vec::new();
     let mut min_ts = i64::MAX;
@@ -89,6 +94,16 @@ pub(crate) fn load_prior_request_evidence(
             max_ts = max_ts.max(ts);
         }
     }
+    for (unit_key, shadow_date) in pending_scope {
+        if let Some(req_key) = unit_key.strip_prefix("k:") {
+            keys.push(req_key.to_owned());
+        }
+        if let Some(dt) = collector_domain::parse_rfc3339_utc(&format!("{shadow_date}T12:00:00Z")) {
+            let ts = dt.timestamp_millis();
+            min_ts = min_ts.min(ts);
+            max_ts = max_ts.max(ts);
+        }
+    }
     if keys.is_empty() || min_ts > max_ts {
         return Vec::new();
     }
@@ -98,6 +113,15 @@ pub(crate) fn load_prior_request_evidence(
     let Ok(store) = RequestLogStore::open_read_only(&path) else {
         return Vec::new();
     };
+    // 严格拒绝升级后由新版写入的 request_log，仅接受原始旧版日志作为历史证据。
+    if store
+        .agent_sync_mapping(agent_id)
+        .ok()
+        .flatten()
+        .is_some_and(|mapping| mapping >= REQUEST_LOG_MAPPING_VERSION)
+    {
+        return Vec::new();
+    }
     // 前后各扩展 48 小时覆盖任意旧时区偏移下的同日全部请求行。
     const MARGIN_MS: i64 = 48 * 3600 * 1000;
     let Ok(rows) = store.prior_requests_for_reconcile(
@@ -338,7 +362,7 @@ fn request_log_entry(
 /// 计价与模型解析的代码变化已由 [`request_log_pricing_fingerprint`] 的探针自动覆盖;
 /// 只有改动映射 (如 status_code / fidelity / 延迟口径) 而计价结果不变时, 才需要手动递增。
 /// 5 = C317 起版本随请求日志库保存 (此前 1–4 记在 `.replay.json`)。
-const REQUEST_LOG_MAPPING_VERSION: u64 = 5;
+const REQUEST_LOG_MAPPING_VERSION: u64 = 6;
 
 /// 计价探针 (模型名, 发生时刻 ms, input, cache_creation_1h): 覆盖精确命中、大小写 /
 /// 厂商前缀 / 日期后缀归一、峰谷时段、长上下文分档、1h 缓存写与未知模型。

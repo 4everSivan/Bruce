@@ -5,8 +5,10 @@
 /// v3 (T51): `agent_state.timezone` 与 `needs_timezone_rebase` 记录 IANA 时区与重基标记;
 /// v4 (C340): 增量增加 `agent_unit` 与 `agent_legacy_*` 表以按贡献身份守恒、去重与跨时区无损重投影;
 /// v5 (C340): 补齐已有 v4 台账的 `agent_state.legacy_timezone` 增量升级，并新增 `agent_legacy_hour*`
-/// 以在 v3 同区升级时无损保留已有的可信今日逐小时归属。
-pub(crate) const SCHEMA_VERSION: i64 = 5;
+/// 以在 v3 同区升级时无损保留已有的可信今日逐小时归属;
+/// v6 (C340): 新增 `agent_legacy_reconcile` 持久化各请求单元已核销日期、金额及待核销状态，
+/// 保证顺序无关、幂等及原始证据恢复后可收敛。
+pub(crate) const SCHEMA_VERSION: i64 = 6;
 /// C199 之前的口径视为版本 1: v1 → v2 迁移把既有 agent 记为 1, 升级本身不触发修正。
 pub const BASELINE_DERIVATION_VERSION: u32 = 1;
 pub(crate) const HOURS_PER_DAY: usize = 24;
@@ -140,6 +142,17 @@ CREATE TABLE IF NOT EXISTS agent_legacy_hour_model (
     bucket_json TEXT NOT NULL,
     PRIMARY KEY (agent_id, date, hour, model)
 );
+CREATE TABLE IF NOT EXISTS agent_legacy_reconcile (
+    agent_id TEXT NOT NULL,
+    unit_key TEXT NOT NULL,
+    model TEXT NOT NULL,
+    primary_date TEXT NOT NULL,
+    primary_bucket_json TEXT NOT NULL,
+    shadow_date TEXT,
+    shadow_bucket_json TEXT,
+    pending_shadow INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY (agent_id, unit_key)
+);
 CREATE INDEX IF NOT EXISTS idx_agent_unit_agent ON agent_unit (agent_id);
 "#;
 
@@ -201,6 +214,21 @@ CREATE TABLE IF NOT EXISTS agent_legacy_hour_model (
     total INTEGER NOT NULL,
     bucket_json TEXT NOT NULL,
     PRIMARY KEY (agent_id, date, hour, model)
+);
+"#;
+
+/// C340 (P0-04): v5 → v6 增量建表，持久化各贡献单元已核销日期、金额与待核销状态。
+pub(crate) const SCHEMA_V6_TABLES_SQL: &str = r#"
+CREATE TABLE IF NOT EXISTS agent_legacy_reconcile (
+    agent_id TEXT NOT NULL,
+    unit_key TEXT NOT NULL,
+    model TEXT NOT NULL,
+    primary_date TEXT NOT NULL,
+    primary_bucket_json TEXT NOT NULL,
+    shadow_date TEXT,
+    shadow_bucket_json TEXT,
+    pending_shadow INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY (agent_id, unit_key)
 );
 "#;
 

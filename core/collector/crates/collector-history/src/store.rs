@@ -3,7 +3,7 @@
 use crate::error::HistoryError;
 use crate::schema::{
     BASELINE_DERIVATION_VERSION, SCHEMA_SQL, SCHEMA_V4_TABLES_SQL, SCHEMA_V5_TABLES_SQL,
-    SCHEMA_VERSION,
+    SCHEMA_V6_TABLES_SQL, SCHEMA_VERSION,
 };
 use collector_domain::parse_rfc3339_offset_seconds;
 use collector_sqlite::{
@@ -47,6 +47,25 @@ impl HistoryStore {
         Ok(found != 0)
     }
 
+    /// C340 (P0-04): 返回当前仍处于 `pending_shadow = 1` 的 `(unit_key, shadow_date)` 列表，
+    /// 供应用层在原始 `request_log` 恢复后按需重新拉取请求级证据并完成收敛。
+    pub fn pending_legacy_reconcile_scope(
+        &self,
+        agent_id: &str,
+    ) -> Result<Vec<(String, String)>, HistoryError> {
+        let mut stmt = self.connection.prepare(
+            "SELECT unit_key, shadow_date
+             FROM agent_legacy_reconcile
+             WHERE agent_id = ?1 AND pending_shadow != 0 AND shadow_date IS NOT NULL",
+        )?;
+        let rows = stmt.query_map(params![agent_id], |row| Ok((row.get(0)?, row.get(1)?)))?;
+        let mut out = Vec::new();
+        for row in rows {
+            out.push(row?);
+        }
+        Ok(out)
+    }
+
     /// 在单一 `BEGIN IMMEDIATE` RAII 事务内重读 `user_version` 并完成建表或 v1/v2→v3 迁移，
     /// 杜绝并发首开时的 TOCTOU 重复 `ALTER TABLE`（C286）。
     pub(crate) fn ensure_schema(&self) -> Result<(), HistoryError> {
@@ -62,15 +81,22 @@ impl HistoryStore {
                     migrate_to_v3(tx, version)?;
                     migrate_to_v4(tx)?;
                     migrate_to_v5(tx)?;
+                    migrate_to_v6(tx)?;
                     Ok((SCHEMA_VERSION, ()))
                 }
                 3 => {
                     migrate_to_v4(tx)?;
                     migrate_to_v5(tx)?;
+                    migrate_to_v6(tx)?;
                     Ok((SCHEMA_VERSION, ()))
                 }
                 4 => {
                     migrate_to_v5(tx)?;
+                    migrate_to_v6(tx)?;
+                    Ok((SCHEMA_VERSION, ()))
+                }
+                5 => {
+                    migrate_to_v6(tx)?;
                     Ok((SCHEMA_VERSION, ()))
                 }
                 SCHEMA_VERSION => Ok((SCHEMA_VERSION, ())),
@@ -182,5 +208,11 @@ fn migrate_to_v5(tx: &Transaction<'_>) -> Result<(), HistoryError> {
          FROM agent_hour_model hm
          WHERE NOT EXISTS (SELECT 1 FROM agent_unit u WHERE u.agent_id = hm.agent_id);",
     )?;
+    Ok(())
+}
+
+/// C340 (P0-04): v5 → v6 增量建表 `agent_legacy_reconcile`，保留全部既有历史与核销记录。
+fn migrate_to_v6(tx: &Transaction<'_>) -> Result<(), HistoryError> {
+    tx.execute_batch(SCHEMA_V6_TABLES_SQL)?;
     Ok(())
 }

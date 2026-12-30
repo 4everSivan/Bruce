@@ -8,7 +8,7 @@ use collector_domain::{
     date_of_millis_in_tz, CollectionWindow, TokenBucket, TokenTally, UsageContribution,
 };
 use rusqlite::{params, Transaction};
-use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 /// C340 (P0-04): 本轮 `request_log` 更新之前读取的请求级既有入账证据，
 /// 用于严格判定旧版跨日/跨月重复入账，替代基于聚合数量的启发式猜测。
@@ -35,6 +35,18 @@ struct ReconcilableDelta {
     model: String,
     delta: TokenBucket,
     observation_points: Vec<(i64, TokenBucket)>,
+}
+
+/// C340 (P0-04): 持久化每个贡献单元对旧版 `agent_legacy_*` 的核销状态，
+/// 明确记录已核销主日期/金额、跨日影子日期/金额与是否待原始证据收敛。
+#[derive(Debug, Clone)]
+struct LegacyReconcileRow {
+    model: String,
+    primary_date: String,
+    primary_bucket: TokenBucket,
+    shadow_date: Option<String>,
+    shadow_bucket: Option<TokenBucket>,
+    pending_shadow: bool,
 }
 
 pub(crate) fn agent_has_units(
@@ -71,17 +83,19 @@ pub(crate) fn merge_units_and_project(
     let v2_multi_offset_self_heal =
         stored_needs_rebase && stored_timezone.is_none() && scan_complete;
 
-    // 1. 读取当前库内该 agent 已有全部贡献单元与无源遗留保底（含今日可信小时残量, P1-02）。
+    // 1. 读取当前库内该 agent 已有全部贡献单元、无源遗留保底（含今日可信小时残量）及核销状态。
     let mut existing_units = load_existing_units(transaction, agent_id)?;
     let (mut legacy_days, mut legacy_day_models, mut legacy_month_models) =
         load_legacy(transaction, agent_id)?;
     let (mut legacy_hours, mut legacy_hour_models) =
         load_legacy_hours(transaction, agent_id, &window.today)?;
+    let mut reconcile_map = load_legacy_reconcile(transaction, agent_id)?;
 
     // 2. C199 口径升版一次性修正：仅在来源完整可见时清掉窗口内旧单元与旧遗留保底。
     let mut units_changed = false;
     let mut legacy_changed = false;
     let mut legacy_hours_changed = false;
+    let mut reconcile_changed = false;
     if version_correcting && scan_complete {
         if let (Some(first), Some(last)) = (window.day_list.first(), window.day_list.last()) {
             let mut to_delete = Vec::new();
@@ -303,39 +317,122 @@ pub(crate) fn merge_units_and_project(
                 .iter()
                 .map(|row| (row.request_key.as_str(), row))
                 .collect();
-            let mut deducted_shadow_keys: HashSet<&str> = HashSet::new();
+            let has_legacy_evidence = !prior_requests.is_empty();
+
+            // Phase 1（顺序无关）: 先完成本轮全部新单元/正向增量的主日期核销并写入 reconcile_map。
+            // 对跨日多时刻单元仅按 `legacy_date` 当日观测上界（且旧版单次仅写影子日时为 0）冲减，
+            // 严禁把跨日增长额误扣到同日起始的独立失源历史 (C340 P0-04)。
             for item in &newly_reconcilable {
-                if subtract_legacy_entry(
-                    &mut legacy_days,
-                    &mut legacy_day_models,
-                    &mut legacy_month_models,
-                    &item.legacy_date,
-                    &item.model,
-                    &item.delta,
-                ) {
-                    legacy_changed = true;
-                }
-                if same_tz_for_legacy && item.legacy_date == window.today {
-                    if let Some(hour) = window.hour_of_millis(item.timestamp_millis) {
-                        if subtract_legacy_hour(
-                            &mut legacy_hours,
-                            &mut legacy_hour_models,
-                            hour as u8,
-                            &item.model,
-                            &item.delta,
-                        ) {
-                            legacy_hours_changed = true;
+                let (legacy_date_max, shadow_date) = if !item.observation_points.is_empty() {
+                    partition_observation_points(
+                        &item.observation_points,
+                        &item.legacy_date,
+                        legacy_tz,
+                        window,
+                    )
+                } else {
+                    (None, None)
+                };
+                let prev = item
+                    .unit_key
+                    .strip_prefix("k:")
+                    .and_then(|req_key| prior_by_key.get(req_key).copied());
+                let prev_date =
+                    prev.and_then(|row| legacy_date_for(row.occurred_at, legacy_tz, window));
+
+                let primary_deduct = if let Some(ref s_date) = shadow_date {
+                    if prev_date.as_deref() == Some(s_date.as_str()) {
+                        // 旧版单次扫描仅将该请求记入 shadow_date，未写入 legacy_date
+                        TokenBucket::default()
+                    } else if let Some(mut day_max) = legacy_date_max {
+                        attach_single_rate_class(&mut day_max, &item.delta);
+                        if let Some(prev_row) = prev {
+                            field_min_bucket(&day_max, &prev_row.bucket)
+                        } else {
+                            day_max
+                        }
+                    } else {
+                        item.delta.clone()
+                    }
+                } else if let Some(prev_row) = prev {
+                    let mut capped = field_min_bucket(&item.delta, &prev_row.bucket);
+                    attach_single_rate_class(&mut capped, &item.delta);
+                    capped
+                } else {
+                    item.delta.clone()
+                };
+
+                if primary_deduct.total > 0 {
+                    if subtract_legacy_entry(
+                        &mut legacy_days,
+                        &mut legacy_day_models,
+                        &mut legacy_month_models,
+                        &item.legacy_date,
+                        &item.model,
+                        &primary_deduct,
+                    ) {
+                        legacy_changed = true;
+                    }
+                    if same_tz_for_legacy && item.legacy_date == window.today {
+                        if let Some(hour) = window.hour_of_millis(item.timestamp_millis) {
+                            if subtract_legacy_hour(
+                                &mut legacy_hours,
+                                &mut legacy_hour_models,
+                                hour as u8,
+                                &item.model,
+                                &primary_deduct,
+                            ) {
+                                legacy_hours_changed = true;
+                            }
                         }
                     }
                 }
-                if !item.observation_points.is_empty() && !prior_requests.is_empty() {
-                    if let Some((shadow_date, exact_deduct, req_key)) = resolve_shadow_deduction(
-                        item,
+
+                reconcile_map
+                    .entry(item.unit_key.clone())
+                    .and_modify(|existing| {
+                        existing.primary_bucket.merge(&primary_deduct);
+                        if existing.shadow_date.is_none() && shadow_date.is_some() {
+                            existing.shadow_date = shadow_date.clone();
+                            existing.pending_shadow = true;
+                        }
+                    })
+                    .or_insert_with(|| LegacyReconcileRow {
+                        model: item.model.clone(),
+                        primary_date: item.legacy_date.clone(),
+                        primary_bucket: primary_deduct,
+                        shadow_date: shadow_date.clone(),
+                        shadow_bucket: None,
+                        pending_shadow: shadow_date.is_some(),
+                    });
+                reconcile_changed = true;
+            }
+
+            // Phase 2（顺序无关 + 证据恢复可收敛）: 仅当具备更新前原始 `request_log` 证据时，
+            // 按确定性键序逐一对所有 `pending_shadow == true` 的单元（含历史轮挂起项）核销影子日。
+            if has_legacy_evidence {
+                let pending_keys: Vec<String> = reconcile_map
+                    .iter()
+                    .filter(|(_, rec)| rec.pending_shadow && rec.shadow_date.is_some())
+                    .map(|(k, _)| k.clone())
+                    .collect();
+                for unit_key in pending_keys {
+                    let Some(rec_snapshot) = reconcile_map.get(&unit_key).cloned() else {
+                        continue;
+                    };
+                    let unit_bucket = existing_units
+                        .get(&unit_key)
+                        .map(|(_, _, b)| b)
+                        .unwrap_or(&rec_snapshot.primary_bucket);
+                    if let Some((shadow_date, exact_deduct)) = resolve_shadow_deduction(
+                        &unit_key,
+                        &rec_snapshot,
+                        unit_bucket,
                         legacy_tz,
                         window,
                         prior_requests,
                         &prior_by_key,
-                        &deducted_shadow_keys,
+                        &reconcile_map,
                         &legacy_days,
                         &legacy_day_models,
                         &legacy_month_models,
@@ -345,12 +442,20 @@ pub(crate) fn merge_units_and_project(
                             &mut legacy_day_models,
                             &mut legacy_month_models,
                             &shadow_date,
-                            &item.model,
+                            &rec_snapshot.model,
                             &exact_deduct,
                         ) {
                             legacy_changed = true;
-                            deducted_shadow_keys.insert(req_key);
                         }
+                        if let Some(rec) = reconcile_map.get_mut(&unit_key) {
+                            rec.shadow_bucket = Some(exact_deduct);
+                            rec.pending_shadow = false;
+                            reconcile_changed = true;
+                        }
+                    } else if let Some(rec) = reconcile_map.get_mut(&unit_key) {
+                        // 已校验真实原始旧日志并确认无重复入账，结清待核销状态。
+                        rec.pending_shadow = false;
+                        reconcile_changed = true;
                     }
                 }
             }
@@ -373,6 +478,9 @@ pub(crate) fn merge_units_and_project(
                 &legacy_hours,
                 &legacy_hour_models,
             )?;
+        }
+        if reconcile_changed {
+            save_legacy_reconcile(transaction, agent_id, &reconcile_map)?;
         }
     }
 
@@ -557,31 +665,63 @@ fn bucket_covers(candidate: &TokenBucket, existing: &TokenBucket) -> bool {
         && candidate.cache_creation_1h >= existing.cache_creation_1h
 }
 
-/// C340 (P0-04): 基于更新前 `request_log` 的请求级身份证据精确核验旧版跨日/跨月重复入账。
+/// 在旧时区下将多时刻观测点归组，返回 `(legacy_date 当日字段上界, 最晚跨日 shadow_date)`。
+fn partition_observation_points(
+    observation_points: &[(i64, TokenBucket)],
+    primary_date: &str,
+    legacy_tz: Option<&str>,
+    window: &CollectionWindow,
+) -> (Option<TokenBucket>, Option<String>) {
+    let mut legacy_date_max = TokenBucket::default();
+    let mut has_primary = false;
+    let mut latest_shadow: Option<(i64, String)> = None;
+    for (obs_ts, obs_bucket) in observation_points {
+        let Some(obs_date) = legacy_date_for(*obs_ts, legacy_tz, window) else {
+            continue;
+        };
+        if obs_date == primary_date {
+            field_max_bucket(&mut legacy_date_max, obs_bucket);
+            has_primary = true;
+        } else if latest_shadow.as_ref().is_none_or(|(ts, _)| *obs_ts >= *ts) {
+            latest_shadow = Some((*obs_ts, obs_date));
+        }
+    }
+    (
+        has_primary.then_some(legacy_date_max),
+        latest_shadow
+            .map(|(_, date)| date)
+            .filter(|d| d != primary_date),
+    )
+}
+
+/// C340 (P0-04): 基于更新前原始 `request_log` 证据与持久化 `reconcile_map` 精确核销跨日影子贡献。
 ///
-/// 两条充分必要请求级证明（二选一）：
-/// 1. `prev.occurred_at` 在旧时区直接落在 `shadow_date`（旧版单次扫描即见跨日行，直接归属该日）；
-/// 2. `prev.occurred_at` 落在 `legacy_date` 且 `prev.bucket` 严格超出该请求在 `legacy_date` 当日
-///    的全部观测上界 `legacy_date_max`（数学上证明旧版必然已扫描并合并过 `shadow_date` 的增长行）。
-///
-/// 辅助校验：扣除 `shadow_date` 上其他独立请求在 `request_log` 中已确认的贡献后，剩余未解释
-/// 遗留桶与旧月桶仍须完整覆盖 `prev.bucket`；且冲减额严格取 `prev.bucket`（旧版实际写入额），
-/// 防止后续再次增长时超额扣减独立历史。证据不足时返回 `None`，严禁破坏可信历史。
+/// 1. 两条充分必要请求级证明（二选一）：
+///    - `prev.occurred_at` 在旧时区直接落在 `shadow_date`；
+///    - `prev.occurred_at` 落在 `primary_date` 且 `prev.bucket` 严格超出 `primary_bucket`（起始日上界）。
+/// 2. 顺序无关的守恒辅助校验：计算 `shadow_date` 上其他独立请求在 `request_log` 中**尚未核销**的残余
+///    贡献（扣除其已在 `reconcile_map` 中核销的金额），确保剩余未解释遗留桶与旧月桶完整覆盖 `prev.bucket`。
 #[allow(clippy::too_many_arguments)]
-fn resolve_shadow_deduction<'a>(
-    item: &ReconcilableDelta,
+fn resolve_shadow_deduction(
+    unit_key: &str,
+    rec: &LegacyReconcileRow,
+    unit_bucket: &TokenBucket,
     legacy_tz: Option<&str>,
     window: &CollectionWindow,
     prior_requests: &[PriorRequestEvidence],
-    prior_by_key: &HashMap<&'a str, &'a PriorRequestEvidence>,
-    deducted_shadow_keys: &HashSet<&str>,
+    prior_by_key: &HashMap<&str, &PriorRequestEvidence>,
+    reconcile_map: &BTreeMap<String, LegacyReconcileRow>,
     legacy_days: &BTreeMap<String, (TokenBucket, String)>,
     legacy_day_models: &BTreeMap<String, BTreeMap<String, TokenBucket>>,
     legacy_month_models: &BTreeMap<String, BTreeMap<String, TokenBucket>>,
-) -> Option<(String, TokenBucket, &'a str)> {
-    let req_key = item.unit_key.strip_prefix("k:")?;
+) -> Option<(String, TokenBucket)> {
+    let shadow_date = rec.shadow_date.as_ref()?;
+    if shadow_date == &rec.primary_date {
+        return None;
+    }
+    let req_key = unit_key.strip_prefix("k:")?;
     let prev = *prior_by_key.get(req_key)?;
-    if prev.model.as_deref().unwrap_or("unknown") != item.model {
+    if prev.model.as_deref().unwrap_or("unknown") != rec.model {
         return None;
     }
     if prev.bucket.total == 0 {
@@ -589,74 +729,45 @@ fn resolve_shadow_deduction<'a>(
     }
     let prev_date = legacy_date_for(prev.occurred_at, legacy_tz, window)?;
 
-    // 在旧时区下将多时刻观测点归组，计算 `legacy_date` 当日字段上界与最晚跨日 `shadow_date`。
-    let mut legacy_date_max = TokenBucket::default();
-    let mut latest_shadow: Option<(i64, String)> = None;
-    for (obs_ts, obs_bucket) in &item.observation_points {
-        let Some(obs_date) = legacy_date_for(*obs_ts, legacy_tz, window) else {
-            continue;
-        };
-        if obs_date == item.legacy_date {
-            field_max_bucket(&mut legacy_date_max, obs_bucket);
-        } else if latest_shadow.as_ref().is_none_or(|(ts, _)| *obs_ts >= *ts) {
-            latest_shadow = Some((*obs_ts, obs_date));
-        }
-    }
-    let (_, shadow_date) = latest_shadow?;
-    if shadow_date == item.legacy_date {
-        return None;
-    }
-
-    // 请求级正例证明：直接归属 shadow_date，或在 legacy_date 之后确已合并过跨日增长。
-    let proven_by_direct_date = prev_date == shadow_date;
+    let proven_by_direct_date = prev_date == *shadow_date;
     let proven_by_cross_day_growth =
-        prev_date == item.legacy_date && !bucket_covers(&legacy_date_max, &prev.bucket);
+        prev_date == rec.primary_date && !bucket_covers(&rec.primary_bucket, &prev.bucket);
     if !proven_by_direct_date && !proven_by_cross_day_growth {
         return None;
     }
 
-    // 构造精确冲减桶（取旧版 request_log 实际记录额，并同步保留对应单一分档标记）。
     let mut deduct_bucket = prev.bucket.clone();
-    if item.delta.rate_splits.len() == 1 && deduct_bucket.input >= item.delta.input {
-        if let Some(class) = item.delta.rate_splits.keys().next() {
-            deduct_bucket.rate_splits.insert(
-                class.clone(),
-                TokenTally {
-                    input: deduct_bucket.input,
-                    output: deduct_bucket.output,
-                    cache_read: deduct_bucket.cache_read,
-                    cache_creation: deduct_bucket.cache_creation,
-                    cache_creation_1h: deduct_bucket.cache_creation_1h,
-                },
-            );
-        }
-    }
+    attach_single_rate_class(&mut deduct_bucket, unit_bucket);
 
-    // 辅助校验：排除 shadow_date 上其他已知独立请求在 request_log 中的贡献，确保绝不误扣独立历史。
-    let (legacy_day, _) = legacy_days.get(&shadow_date)?;
+    let (legacy_day, _) = legacy_days.get(shadow_date)?;
     let legacy_day_model = legacy_day_models
-        .get(&shadow_date)
-        .and_then(|map| map.get(&item.model))?;
+        .get(shadow_date)
+        .and_then(|map| map.get(&rec.model))?;
     let shadow_month = &shadow_date[..7];
     let legacy_month_model = legacy_month_models
         .get(shadow_month)
-        .and_then(|map| map.get(&item.model))?;
+        .and_then(|map| map.get(&rec.model))?;
 
     let mut other_day_all = TokenBucket::default();
     let mut other_day_model = TokenBucket::default();
     for row in prior_requests {
-        if row.request_key == prev.request_key
-            || deducted_shadow_keys.contains(row.request_key.as_str())
-        {
+        if row.request_key == prev.request_key {
             continue;
         }
         if legacy_date_for(row.occurred_at, legacy_tz, window).as_deref()
-            == Some(shadow_date.as_str())
+            != Some(shadow_date.as_str())
         {
-            other_day_all.merge(&row.bucket);
-            if row.model.as_deref().unwrap_or("unknown") == item.model {
-                other_day_model.merge(&row.bucket);
-            }
+            continue;
+        }
+        // 减去该独立请求在 shadow_date 上已通过 Phase 1 / Phase 2 核销的金额，消除顺序依赖。
+        let already = reconciled_amount_on_date(reconcile_map, &row.request_key, shadow_date);
+        let remaining = sub_bucket(&row.bucket, &already);
+        if remaining.total == 0 {
+            continue;
+        }
+        other_day_all.merge(&remaining);
+        if row.model.as_deref().unwrap_or("unknown") == rec.model {
+            other_day_model.merge(&remaining);
         }
     }
     let unexplained_day = sub_bucket(legacy_day, &other_day_all);
@@ -668,7 +779,141 @@ fn resolve_shadow_deduction<'a>(
         return None;
     }
 
-    Some((shadow_date, deduct_bucket, prev.request_key.as_str()))
+    Some((shadow_date.clone(), deduct_bucket))
+}
+
+fn reconciled_amount_on_date(
+    reconcile_map: &BTreeMap<String, LegacyReconcileRow>,
+    request_key: &str,
+    date: &str,
+) -> TokenBucket {
+    let key = format!("k:{request_key}");
+    let Some(rec) = reconcile_map.get(&key) else {
+        return TokenBucket::default();
+    };
+    let mut total = TokenBucket::default();
+    if rec.primary_date == date {
+        total.merge(&rec.primary_bucket);
+    }
+    if rec.shadow_date.as_deref() == Some(date) {
+        if let Some(shadow_bucket) = &rec.shadow_bucket {
+            total.merge(shadow_bucket);
+        }
+    }
+    total
+}
+
+fn attach_single_rate_class(target: &mut TokenBucket, reference: &TokenBucket) {
+    if reference.rate_splits.len() == 1 && target.input >= reference.input {
+        if let Some(class) = reference.rate_splits.keys().next() {
+            target.rate_splits.insert(
+                class.clone(),
+                TokenTally {
+                    input: target.input,
+                    output: target.output,
+                    cache_read: target.cache_read,
+                    cache_creation: target.cache_creation,
+                    cache_creation_1h: target.cache_creation_1h,
+                },
+            );
+        }
+    }
+}
+
+fn field_min_bucket(a: &TokenBucket, b: &TokenBucket) -> TokenBucket {
+    let input = a.input.min(b.input);
+    let output = a.output.min(b.output);
+    let cache_read = a.cache_read.min(b.cache_read);
+    let cache_creation = a.cache_creation.min(b.cache_creation);
+    let cache_creation_1h = a
+        .cache_creation_1h
+        .min(b.cache_creation_1h)
+        .min(cache_creation);
+    let total = input
+        .saturating_add(output)
+        .saturating_add(cache_read)
+        .saturating_add(cache_creation);
+    TokenBucket {
+        input,
+        output,
+        cache_read,
+        cache_creation,
+        cache_creation_1h,
+        total,
+        rate_splits: BTreeMap::new(),
+    }
+}
+
+fn load_legacy_reconcile(
+    transaction: &Transaction<'_>,
+    agent_id: &str,
+) -> Result<BTreeMap<String, LegacyReconcileRow>, HistoryError> {
+    let mut map = BTreeMap::new();
+    let mut stmt = transaction.prepare(
+        "SELECT unit_key, model, primary_date, primary_bucket_json,
+                shadow_date, shadow_bucket_json, pending_shadow
+         FROM agent_legacy_reconcile
+         WHERE agent_id = ?1",
+    )?;
+    let mut rows = stmt.query(params![agent_id])?;
+    while let Some(row) = rows.next()? {
+        let unit_key: String = row.get(0)?;
+        let model: String = row.get(1)?;
+        let primary_date: String = row.get(2)?;
+        let primary_raw: String = row.get(3)?;
+        let shadow_date: Option<String> = row.get(4)?;
+        let shadow_raw: Option<String> = row.get(5)?;
+        let pending_shadow: i64 = row.get(6)?;
+        let primary_bucket: TokenBucket = serde_json::from_str(&primary_raw)?;
+        let shadow_bucket = shadow_raw
+            .as_deref()
+            .map(serde_json::from_str::<TokenBucket>)
+            .transpose()?;
+        map.insert(
+            unit_key,
+            LegacyReconcileRow {
+                model,
+                primary_date,
+                primary_bucket,
+                shadow_date,
+                shadow_bucket,
+                pending_shadow: pending_shadow != 0,
+            },
+        );
+    }
+    Ok(map)
+}
+
+fn save_legacy_reconcile(
+    transaction: &Transaction<'_>,
+    agent_id: &str,
+    map: &BTreeMap<String, LegacyReconcileRow>,
+) -> Result<(), HistoryError> {
+    transaction.execute(
+        "DELETE FROM agent_legacy_reconcile WHERE agent_id = ?1",
+        params![agent_id],
+    )?;
+    for (unit_key, rec) in map {
+        let primary_json = encode_bucket(&rec.primary_bucket)?;
+        let shadow_json = rec.shadow_bucket.as_ref().map(encode_bucket).transpose()?;
+        transaction.execute(
+            "INSERT INTO agent_legacy_reconcile
+                 (agent_id, unit_key, model, primary_date, primary_bucket_json,
+                  shadow_date, shadow_bucket_json, pending_shadow)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
+            params![
+                agent_id,
+                unit_key,
+                rec.model,
+                rec.primary_date,
+                primary_json,
+                rec.shadow_date,
+                shadow_json,
+                i64::from(rec.pending_shadow),
+            ],
+        )?;
+    }
+    Ok(())
 }
 
 fn field_max_bucket(target: &mut TokenBucket, other: &TokenBucket) {
