@@ -5,7 +5,7 @@
   "version": "0.22.0",
   "created": "2026-12-30",
   "type": "Enhancement",
-  "status": "verified",
+  "status": "closed",
   "branch": "update_agent_usage_card",
   "is_hotfix": false,
   "handoff": {
@@ -122,27 +122,26 @@
   },
   "sync": {
     "design_pinned": false,
-    "commit": "",
+    "commit": "278e8f41",
     "tag": ""
   },
   "seal": {
     "contract": 1,
-    "status": "verified",
+    "status": "closed",
     "at": "2026-12-30",
     "rejections": 0,
-    "digest": "018bedc495ee1b287f1ba83a5deac90c406742ecbaeb721828b21778d0be0677"
+    "digest": "ec33477c2064f9a8da7ca6eee352e6ae99ea4325830d1de460b193b6c42f35f9"
   },
   "gate": {
     "tool": "adflow-verify",
     "version": "1.11.0",
     "ran_at": "2026-12-30",
     "exit_code": 0,
-    "from_status": "in_progress",
-    "target_status": "verified",
+    "from_status": "verified",
+    "target_status": "closed",
     "signed_quote": "确认",
     "signed_rejection_count": 0,
-    "input_digest": "849f4ce74025cd24c731ec703e5fdbda5fd97c21fc2a7bc1c6555b7e7b060f4e",
-    "snapshot": "bf84edf30116c4ff7c52e6ddc5f639a2a9ccea9d01005264775ef79fe81f9631"
-  },
-  "owner": "agent"
+    "input_digest": "3792aea659a8884661d9da84c04cbf777b0386ffcdba9ce874d9f452074b1be4",
+    "snapshot": "bcba9d48a52b637565cf77d2bd55302cb3e8e3abd4626cb7cde91446193e7b3e"
+  }
 }
