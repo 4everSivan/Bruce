@@ -21,7 +21,7 @@ _SCRIPT_DIR = str(Path(__file__).resolve().parent)
 if _SCRIPT_DIR not in sys.path:
     sys.path.insert(0, _SCRIPT_DIR)
 
-VERSION = "1.12.0"
+VERSION = "1.13.0"
 
 from adflow.catalog import CHECKS, check_catalog, report, summarize  # noqa: E402
 from adflow.core import (  # noqa: E402

@@ -4,82 +4,92 @@
 
 ## 1. 简介
 
-C 卡承载缺陷修复、功能回调、参数或契约调整及重构，记录原因、前后差异、影响范围和验证证据。阶段能力建设按 [T 任务轨](../task/README.md) 执行。
+C 卡用于跟踪缺陷修复、功能回调、参数或接口调整以及代码重构，完整记录变更原因、前后差异、影响范围和验证证据。阶段性的新能力建设请使用 [T 任务轨](../task/README.md)。
 
-日常直接使用本项目的模板和工具。共同路径、授权、校验结果与修复边界见 [文档中心](../../README.md)。
+日常直接使用本项目的模板与校验工具即可。路径约定、操作授权、校验退出码与修复上限见 [文档中心](../../README.md)。
 
-## 2. 索引
+## 2. 目录导航
 
 | 入口 | 用途 | 维护时机 |
 |---|---|---|
-| [变更卡模板](../../standards/change-template.json) | 由 A6 生成真实 C 卡 | 建卡时替换示例字段 |
-| [index.json](index.json) | `cards` 保存活跃卡路由，`topics` 关联设计主题 | 建卡、转状态、闭环时；归档时移出本批次登记 |
-| [设计中心](../design/README.md) | 定位具体设计正文与主题 | 建卡前及规则回写时 |
-| [待办池](../todo/README.md) | 接收尚未入轨事项 | 建卡登记后移出对应行 |
-| [归档库](../../archive/README.md) | 本批次发布封箱；历史卡经批次总账或 `--topic` 查询 | 卡片 `closed` 或 `cancelled` 且满足发布条件后 |
+| [变更卡模板](../../standards/change-template.json) | 由 A6 计划生成标准 C 卡 | 建卡时自动填充并替换示例字段 |
+| [index.json](index.json) | `cards` 登记活跃卡，`topics` 关联设计主题 | 建卡、状态流转与闭环时更新；归档时迁出本批次条目 |
+| [设计中心](../design/README.md) | 查找具体设计正文与主题锚点 | 建卡前与回写设计规则时 |
+| [待办池](../todo/README.md) | 暂存尚未建卡的问题与想法 | 建卡登记后同步移出对应行 |
+| [归档库](../../archive/README.md) | 发版封箱；历史卡通过批次总账或 `--topic` 查询 | 卡片 `closed` 或 `cancelled` 且满足发版条件后 |
 
 ## 3. 建卡与状态规则
 
-明确的直接需求无需先写待办再删除。运行 `scripts/adflow-verify --scaffold new-card --plan --track change --design-topic <主题> --title <标题> --card-version <批次> --branch <分支> [--todo <待办行文本>] --json`，按[写入与交接](../../README.md#建卡)核对并落盘，禁止手抄模板或手写登记。命令由 Agent 执行，人类只需用自然语言提出需求。
+目标明确的需求可以直接建卡，不必先写入待办再删除。建卡由 Agent 在项目根目录运行以下命令生成只读计划，人类只需用自然语言提出需求：
 
-卡号由计划给出（口径同 `--next-id change`），覆盖现行总账、归档、本机其他工作树和本地/远端跟踪分支中的最大编号，跨版本不重置，但不是原子预占。合入主干前须在合并结果上校验（见 [AGENTS.md](../../../AGENTS.md) 五.1），撞号先修正卡号及引用，不得覆盖另一事项。
+```bash
+scripts/adflow-verify --scaffold new-card --plan --track change --design-topic <主题> --title <标题> --card-version <批次> --branch <分支> [--todo <待办行文本>] --json
+```
 
-| 字段组 | 建卡时写什么 | 收口时补什么 |
+具体核对与落盘步骤见 [写入与交接](../../README.md#建卡)，不要手工复制模板或手改总账。
+
+计划给出的卡号（计算口径同 `--next-id change`）会综合现行总账、归档库、本机其他工作树及本地/远端跟踪分支的最大编号，跨版本递增且不重置，但不构成原子预占。合入主干前须在合并结果上重新校验（见 [AGENTS.md](../../../AGENTS.md) 第五节）；若发生撞号，先修正卡号及相关引用，不能覆盖已有事项。
+
+### 字段填写说明
+
+| 字段组 | 建卡时填写 | 收口时补充 |
 |---|---|---|
-| 身份与上下文 | `id`、`title`、真实发布批次 `version`、执行分支 `branch` | 与总账保持一致 |
-| `target` / `design` | 模块、具体设计正文及匹配主题，是否改变设计规则；设计版本由工具填写 | 必要时回写正文及 `rule_diff` |
-| `why` / `changes` / `not_doing` | 原因、前后差异和影响，以及不做什么 | 以实际修复校正描述 |
-| `symptom` / `reproduce` / `root_cause` | 仅缺陷：现象与来源、复现、根因 | 补 `regression_test` |
-| `implements` / `related` | 规则编号、相关卡，没有则删去 | — |
-| `verification` | 预定义各项 `true_if`，可选 `false_if`，结果先留 `null` | 真实 `evidence`、`run_id`、结果（接受的缺口写 `gap`）、人工原话、`signoff` 与 `signoff_run_id` |
-| `sync` / `gate` | 保留模板默认值 | 真实提交、回写情况及工具记录的门禁结果 |
+| 基本信息 | `id`、`title`、真实发布批次 `version`、执行分支 `branch` | 保持与总账一致 |
+| `target` / `design` | 所属模块、具体设计正文路径、匹配主题，以及是否修改设计规则（设计版本由工具自动记录） | 规则变化时回写正文并填写 `rule_diff` |
+| `why` / `changes` / `not_doing` | 变更原因、前后行为差异、影响面与不做范围 | 按实际实现校正描述 |
+| `symptom` / `reproduce` / `root_cause` | 仅缺陷类填写：现象与来源、复现步骤、根因分析 | 补充 `regression_test` |
+| `implements` / `related` | 对应规则编号、关联卡号；不适用时删去 | — |
+| `verification` | 预先写清各项 `true_if`（可选 `false_if`），结果先留 `null` | 填写实际 `evidence`、`run_id`、单项结果（已知缺口填 `gap`）、用户原话、`signoff` 与 `signoff_run_id` |
+| `sync` / `gate` | 保留模板默认值 | 填写实际提交、回写状态及校验工具写入的门禁结果 |
 
-`target.design_doc` 使用项目根目录相对路径，指向具体设计正文，不能指向 README；主题与正文的 `<!-- @topic: TopicName -->` 一致。命令使用必要路径不违反源码影响范围脱钩规则。
+`target.design_doc` 必须使用项目根目录相对路径，指向包含匹配 `<!-- @topic: TopicName -->` 锚点的具体设计正文，不能指向 README。执行命令中出现必要路径不违反源码范围解耦约束。
+
+### 状态定义
 
 | 状态 | 含义 |
 |---|---|
-| `draft` / `pending` | 正在定义或等待执行 |
-| `in_progress` | 正在修复与取证 |
-| `rejected` | 人工明确驳回，保留审计并同卡返工 |
-| `verified` | 业务核验与人工确认完成，目标状态预检通过 |
-| `closed` | 实现已提交，必要设计回写及 CHANGELOG 记账完成，关闭预检通过；按确认范围合入 |
-| `cancelled` | 用户决定不再推进，保留卡号、理由与原话 |
+| `draft` / `pending` | 正在定义范围或等待开始 |
+| `in_progress` | 正在修复并收集验证证据 |
+| `rejected` | 人工明确驳回，保留记录并在原卡返工 |
+| `verified` | 业务验证与人工确认已完成，且目标预检通过 |
+| `closed` | 实现已提交，必要的设计回写与 CHANGELOG 已完成，关闭预检通过，可按确认范围合入 |
+| `cancelled` | 用户决定不再推进，保留卡号、理由与确认原话 |
 
 ### 轻量卡
 
-微型和轻量 C 不改设计、非抢修，一项实测即可验证。轻量用 `--light` 建卡，例如文案、注释或依赖的补丁版本，省去设计挂接与单独签收。拿不准时用标准 C 卡。
+不修改设计规则、非紧急抢修、且一项实测即可验证的小改动（如文案调整、注释修正或依赖补丁升级），可使用微型或轻量模式。建卡时加上 `--light` 即可省去设计挂接与单独签收；拿不准影响范围时，一律使用标准 C 卡。
 
-轻量卡只记 `why`、`changes`（改动前后）、一项 `verification.checks`、`run_id` 与 `sync.commit`。流程为建卡、领取、实现并提交、实测后用 `--checkpoint` 绑定、`--to closed --sync`（内置预检并返回回执），不经过 `verified`。用户要求先看结果时，绑定后停下来呈报回执，确认后再关闭。CHANGELOG 如需登记，在实测前写好。分支上自动关闭不额外授予合入权限，主干直写推送另须授权。
-
-关闭时工具按领取以来本卡的提交核对范围，越界报 `LIGHT_SCOPE`：改动了设计正文就取消本卡另建标准 C 卡；超过 100 行（不计 CHANGELOG 与锁文件，同分支未签收的轻量卡合并计算）须请用户看过回执后确认。凡有确认，都记录 `user_quote`、`signoff` 与 `signoff_run_id`。
+- **记录范围**：轻量卡只需填写 `why`、`changes`（改动前后）、一项 `verification.checks`、`run_id` 与 `sync.commit`。
+- **执行流程**：建卡 → 领取 → 实现并提交 → 实测后用 `--checkpoint` 绑定 → 执行 `--to closed --sync` 直接关闭（不经过 `verified`）。若用户要求先查看结果，绑定后先呈报回执，待确认后再关闭。若需要登记 CHANGELOG，请在实测前写好。分支上自动关闭不代表获得合入权限，主干直写与推送仍需对应授权。
+- **越界检查**：关闭时工具会核对自领取以来的提交范围，越界时提示 `LIGHT_SCOPE`：若改动了设计正文，须取消本卡并改建标准 C 卡；若改动超过 100 行（不含 CHANGELOG 与锁文件，同分支未签收的轻量卡合并计算），须由用户看过回执后确认。凡涉及人工确认，均须记录 `user_quote`、`signoff` 与 `signoff_run_id`。
 
 ## 4. 执行与收口
 
-绑定实测、人工确认、已知缺口与收口条件的规则见[写入与交接](../../README.md#5-写入与交接)，此处只列顺序。
+实测绑定、人工确认、已知缺口与收口条件的细则见 [写入与交接](../../README.md#5-写入与交接)，日常按以下顺序推进：
 
-1. **建卡登记**：按计划生成卡片，动手前写好目标和各项 `true_if`，可选 `false_if`。
-2. **重现与修复**：按 `reproduce` 重现问题。若已修复，保存证据并跳过重复编码，仍执行后续核验；否则修复并补针对性回归。旧卡的 `precheck` 照旧执行。
-3. **实测与确认**：逐项比对验收条件，记录命令、实际输出及 `local-YYYYMMDD-HHMMSS` 或纯数字 `run_id`，随即绑定实测。取回执呈报并请求确认，人工明确确认后摘录真实 `user_quote`、`signoff` 与 `signoff_run_id`，填写总结果 `result`，不得用测试输出代替确认。
-4. **同步 `verified`**：预检 Exit 0 且核对验收后同步，再取回执。
-5. **回写与提交**：仍在本卡分支上，设计规则变化时回写正文，更新根目录 CHANGELOG 的 `[Unreleased]` 条目及总账主题关联，如实更新 `sync.design_pinned`。`sync.commit` 保留实测实现提交。
-6. **同步 `closed`**：用 `--resume` 核对 `closure_matches=true` 后预检并同步，再取回执。`sync.tag` 收口时留空，发版归档时填写（见 [归档库](../../archive/README.md)）。
-7. **合入**：提交已关闭的卡片与总账，验收通过范围在合并结果上全量验证后合入（见 [AGENTS.md](../../../AGENTS.md) 五.1）。
+1. **建卡登记**：通过计划生成卡片，动手修改前先写清目标及各项 `true_if`（可选 `false_if`）。
+2. **重现与修复**：按 `reproduce` 复现问题。若确认问题已不存在，保留核查证据并跳过重复编码，但仍须走完后续核验；否则完成修复并补充针对性回归测试。旧卡中的 `precheck` 照常执行。
+3. **实测与确认**：逐项核对验收条件，记录命令、实际输出及 `local-YYYYMMDD-HHMMSS` 或纯数字格式的 `run_id`，随即绑定实测。生成回执呈报给用户，获得明确确认后摘录真实 `user_quote`、`signoff` 与 `signoff_run_id`，并填写总结果 `result`，不得用测试日志代替人工确认。
+4. **同步 `verified`**：目标预检通过（Exit 0）且确认验收无误后同步状态，并再次获取回执。
+5. **回写与提交**：继续在本卡分支上处理收尾——若设计规则有变动则回写设计正文，按 [CHANGELOG 编写规范](../../archive/README.md#7-changelog-编写规范) 更新根目录 `CHANGELOG.md` 的 `[Unreleased]` 条目，核对总账主题关联并如实更新 `sync.design_pinned`。`sync.commit` 保持为实测对应的实现提交。
+6. **同步 `closed`**：运行 `--resume` 确认 `closure_matches=true` 后，执行预检并同步关闭，再取一次回执。`sync.tag` 在收口时留空，发版归档时统一填写（见 [归档库](../../archive/README.md)）。
+7. **合入主干**：提交已关闭的卡片与总账，在合并结果上运行全量校验通过后再合入（见 [AGENTS.md](../../../AGENTS.md) 第五节）。
 
-以 `C001` 为例，命令均在项目根目录运行：
+以 `C001` 为例，常用命令如下（均在项目根目录执行）：
 
 ```bash
-scripts/adflow-verify --card C001 --to verified --sync    # 内置预检、同步并返回回执（可先 --record）
-scripts/adflow-verify --card C001 --to closed --sync      # 核对 sync.commit 与 closure_matches 后收口
-scripts/adflow-verify --card C001 --receipt               # 可选：只读重取回执
+scripts/adflow-verify --card C001 --to verified --sync    # 预检、同步状态并返回回执（也可先 --record）
+scripts/adflow-verify --card C001 --to closed --sync      # 核对 sync.commit 与 closure_matches 后关闭
+scripts/adflow-verify --card C001 --receipt               # 只读重新获取回执
 ```
 
-结构通过仍需人工核对业务证据。失败处理沿用 [共同校验规则](../../README.md#4-校验与收口)，不手改 gate 消除失败。
+结构校验通过仍需人工核对业务证据。失败处理遵循 [校验与收口](../../README.md#4-校验与收口)，禁止手动修改 `gate` 绕过检查。
 
-**驳回**：人工明确驳回后，同步卡片与索引为 `rejected`，在 `rejections` 追加日期、`reason` 和返工动作，清空旧的 `user_quote`、`signoff` 与 `sync.commit`（残留或沿用旧原话会报 `SIGNOFF_STALE`），取回执确认驳回已登记。继续同卡修复，用新流水重新取证并取得新的人工确认，然后直接预检并同步 `verified`，不占新号或退回 todo。
+### 特殊情况处理
 
-**取消**：用户决定不再推进时，按[写入与交接](../../README.md#收口与合入)取消，不删卡、不改写为 `closed`。
-
-**Hotfix**：S1/P0 故障可在明确授权范围内先修后补，保留 `is_hotfix: true`。本卡的 `HOTFIX_OPEN` 允许领取、交接与交还，Exit 6 时检查 `updated`。故障恢复后 24 小时内补齐卡片、核验、必要设计回写与 CHANGELOG。紧急性不扩大部署、推送或代签权限。
+- **驳回**：用户明确驳回后，将卡片与总账同步为 `rejected`，在 `rejections` 中追加日期、`reason` 和返工计划，清空旧的 `user_quote`、`signoff` 与 `sync.commit`（残留或沿用旧原话会触发 `SIGNOFF_STALE`），再取回执确认已登记。返工完成后用新流水号重新取证并获取新一轮确认，直接预检并同步 `verified`，不要新开卡号或退回待办池。
+- **取消**：用户决定不再推进时，按 [收口与合入](../../README.md#收口与合入) 执行取消，不要直接删除卡片，也不要改写成 `closed`。
+- **紧急修复（Hotfix）**：遇到 S1/P0 故障时，可在明确授权范围内先修后补，卡片保留 `is_hotfix: true`。本卡处于 `HOTFIX_OPEN` 时仍允许领取、交接与交还，返回 Exit 6 时核对 `updated`。故障恢复后须在 24 小时内补齐卡片、验证证据、必要设计回写与 CHANGELOG；紧急性不扩大部署、推送或代签权限。
 
 ---
 
