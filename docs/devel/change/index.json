@@ -1,7 +1,7 @@
 {
   "$schema": "adflow-change-index-v1",
   "version": "1.0",
-  "updated_at": "2026-12-29",
+  "updated_at": "2026-12-30",
   "topics": {
     "SystemOverview": {
       "design_doc": "docs/devel/design/00-系统总体设计.md",
@@ -124,7 +124,7 @@
       "topic": "PricingEngine"
     },
     "C334": {
-      "status": "in_progress",
+      "status": "verified",
       "title": "macOS 仪表盘 Agent 用量卡重构：全主题无框原色图标、S2 纯明暗选卡、Top-10 模型用量与速度及 C295 动效",
       "version": "0.22.0",
       "branch": "dashboard_agent_usage_card",

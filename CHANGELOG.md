@@ -6,6 +6,7 @@
 ## [Unreleased]
 
 ### Changed
+- **重构 macOS 仪表盘 Agent 用量卡与纯本地刷新短退避（[C334](docs/devel/change/C334.json)）**：按 design/03 规则 36，四套主题（Nothing / 原生 / 石墨 / 松绿）统一使用与设置中心一致的无框原色 Agent 与模型厂商图标（去外层彩色环、Nothing 绿色与字母占位）；顶栏改为 S2 纯明暗图标选择条加单条 `1pt` 直线分隔线，身份行右侧接入与 Token 卡同款的「模型用量 →」设置页跳转入口；3-KPI 改为 `KPIColumnsLayout`（`15pt/11pt`、`1:1.22:84pt`）并移除命中率底部绿线；下方去除工作区项目分布、Agent 排行与 Token 构成，全盘与单 Agent 统一展示 M1 最多 10 种模型的单行列表（厂商图标 + 用量 + 无 `≈` 输出速度）；采集端将 `todayModels` 上限扩至 10 并从当日 `request-log.sqlite` 按同源达标门槛回填可选 `speedOutput` / `speedLatencyMs`（避开快照敏感键 `token` 拦截）；收紧今日暂无与无数据极简空态，全卡数值与柱条复用 C295 `AnimatedUsageMetric` 原位动效；纯本地 Agent 刷新（`localUsageOnly`）改用独立 `5s → 10s → 20s → 30s` 短退避并在自动重试期间保持本地限定，同时在发布与采集失败路径记录系统错误日志。
 - **更新模型价格表至 2026-12-29（[C333](docs/devel/change/C333.json)）**：按 design/04 规则 0 将 `config/pricing-catalog.json` 升至 `2026-12-29.1`（126 条 / 117 listed）并同步生成 macOS 内置价卡，补全本机未定价的 `gpt-6.3-astra`（含 `>272K` 长上下文与 `[1.25, 2]` 缓存写倍率）、`glm-5.4`、`kimi-k3.2-flash`（`[1, 2]` 缓存写倍率）、`gpt-5.5`（含 `>272K` 长上下文）与 `hy4`（自动覆盖 `hy4-free`），并新增 `kimi-k3.1-pro` / `kimi-k3.1-pro-highspeed`、`gemini-helium`（配 `gemini-4-helium` 别名归并）、`qwen4-max`、`hy4-flash`、`grok-4.7`（含 `>200K` 长上下文）、`minimax-m4` 与 `mimo-v2.6-pro` / `mimo-v2.6-flash`。
 
 ### Fixed

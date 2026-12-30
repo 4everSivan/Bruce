@@ -5,7 +5,7 @@
   "version": "0.22.0",
   "created": "2026-12-29",
   "type": "Enhancement",
-  "status": "in_progress",
+  "status": "verified",
   "branch": "dashboard_agent_usage_card",
   "is_hotfix": false,
   "handoff": {
@@ -36,7 +36,8 @@
     "retired_run_ids": [
       "local-20261229-230610",
       "local-20261229-231308"
-    ]
+    ],
+    "accepted": "6c65479d17ea1a628567ca04363e4f2644d4ff691d4e1f7ac1358e35d8f7fc2e"
   },
   "target": {
     "module": "macOS 仪表盘 Agent 用量卡与采集聚合链路（HourlyLineCard / AgentBrandBadge / DashboardThemePalette / UsageMapping / UsageMetricAnimator / collector-aggregate / collector-application）",
@@ -91,16 +92,16 @@
   "design": {
     "modified": true,
     "rule_diff": {
-      "before": "design/03 规则 36（T60）规定 Agent 用量卡采用相连文件夹页签（原生真彩带外环、其余主题圆角系列色实底）、身份行右侧显示较昨日与省费、3-KPI 为 17pt 含缓存命中率底绿线、下方包含全部页 Agent 排行与 2×2 项目胶囊及单 Agent 页 Token 构成/Top-3 模型/项目胶囊、空态含虚线方框与长说明；design/04 规则 11 规定无框原色规格仅用于设置中心配置页",
-      "after": "design/03 规则 36 修订为 S2 + M1 + 极简空态规格：全主题 Agent 与模型厂商图标统一对齐无框原色样式（与配置页一致）；顶栏改为 S2 纯明暗图标条 + 单条 1pt 直线分隔线；身份行右侧改为「模型用量 →」设置页深链；3-KPI 统一精调字号与列宽并移除命中率底绿线；下方移除项目分布/Agent 排行/Token 构成，统一展示最多 10 种模型的单行列表（14pt 厂商图标 + 模型名 + 占比条 + 用量 + 无 ≈ 输出速度）；空态收敛为今日暂无同构态与无数据 24 格静默基线态；全卡数值与柱条复用 C295 AnimatedUsageMetric 原位更新动效。design/04 规则 11 同步放开仪表盘 Agent/模型品牌徽章的无框原色复用边界"
+      "before": "design/03 规则 36（T60）规定 Agent 用量卡采用相连文件夹页签（原生真彩带外环、其余主题圆角系列色实底）、身份行右侧显示较昨日与省费、3-KPI 为 17pt 含缓存命中率底绿线、下方包含全部页 Agent 排行与 2×2 项目胶囊及单 Agent 页 Token 构成/Top-3 模型/项目胶囊、空态含虚线方框与长说明",
+      "after": "design/03 规则 36 修订为 S2 + M1 + 极简空态规格：全主题 Agent 与模型厂商图标统一对齐无框原色样式（与 design/04 规则 11 设置页徽章一致）；顶栏改为 S2 纯明暗图标条 + 单条 1pt 直线分隔线；身份行右侧改为「模型用量 →」设置页深链；3-KPI 精调 15pt/11pt 与 1:1.22:84pt 比例并移除命中率底绿线；下方移除项目分布/Agent 排行/Token 构成，统一展示最多 10 种模型的单行列表（14pt 厂商图标 + 模型名 + 占比条 + 用量 + 无 ≈ 输出速度，采集端 todayModels 新增 speedOutput/speedLatencyMs 且避开敏感键 token 拦截）；纯本地 Agent 刷新采用 5s→30s 独立短退避并保持 localUsageOnly；空态收敛为今日暂无同构态与无数据 24 格静默基线态；全卡数值与柱条复用 C295 AnimatedUsageMetric 原位更新动效"
     }
   },
   "verification": {
-    "result": null,
+    "result": true,
     "run_id": "local-20261229-233706",
-    "user_quote": "",
-    "signoff": "",
-    "signoff_run_id": "",
+    "user_quote": "确认验收",
+    "signoff": "sivan (AI代签)",
+    "signoff_run_id": "local-20261229-233706",
     "checks": [
       {
         "item": "全量自动化验证与视觉基线回归",
@@ -138,13 +139,23 @@
     "tag": ""
   },
   "seal": {
-    "contract": 1
+    "contract": 1,
+    "status": "verified",
+    "at": "2026-12-30",
+    "rejections": 0,
+    "digest": "a8d60a4493cb7ea013b573f1c0e90bf0bd9a23b13d665d10b0d87354d17c8c7f"
   },
   "gate": {
     "tool": "adflow-verify",
     "version": "1.11.0",
-    "ran_at": "",
-    "exit_code": null
+    "ran_at": "2026-12-30",
+    "exit_code": 0,
+    "from_status": "in_progress",
+    "target_status": "verified",
+    "signed_quote": "确认验收",
+    "signed_rejection_count": 0,
+    "input_digest": "41e6aa3d4c2d8e263cd4c4b9493c97a45a8cd594663a37cbdc59cac99ecabe03",
+    "snapshot": "d6abe9f320c4f23cba80ee42de359a156526c258c1821c96ed1a10fc7c20f645"
   },
   "owner": "antigravity"
 }
