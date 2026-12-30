@@ -541,10 +541,27 @@ pub struct UsageContributionBuilder {
     hour_models_today: BTreeMap<u8, BTreeMap<String, TokenBucket>>,
     requests: RequestRowCollector,
     units: Vec<ContributionUnit>,
+    /// C342: 构造期不可变绑定的活动价卡分档索引，杜绝同 builder 跨表缓存串味 (P1-02)。
+    tier_rules: crate::pricing::TierRuleIndex,
+    /// C342: 模型名 → 预索引分档规则的局部正/负向缓存，每样本实时判断时间戳与输入长度。
+    tier_cache: HashMap<String, Option<crate::pricing::TierRule>>,
 }
 
 impl UsageContributionBuilder {
     pub fn new(window: CollectionWindow) -> Self {
+        Self::with_tier_index(window, crate::pricing::builtin_tier_index())
+    }
+
+    /// C342 (P1-02): 在构造期将活动 `PricingTable` 的分档规则不可变绑定至本 builder，
+    /// 生命周期内仅按该活动表解析分档，从类型层面禁止跨表串味。
+    pub fn with_pricing(window: CollectionWindow, pricing: &PricingTable) -> Self {
+        Self::with_tier_index(window, pricing.tier_index())
+    }
+
+    fn with_tier_index(
+        window: CollectionWindow,
+        tier_rules: crate::pricing::TierRuleIndex,
+    ) -> Self {
         let requests = RequestRowCollector::new(window.now.timestamp_millis());
         Self {
             window,
@@ -559,6 +576,8 @@ impl UsageContributionBuilder {
             hour_models_today: BTreeMap::new(),
             requests,
             units: Vec::new(),
+            tier_rules,
+            tier_cache: HashMap::new(),
         }
     }
 
@@ -579,22 +598,32 @@ impl UsageContributionBuilder {
         std::mem::replace(&mut self.requests, empty).finish()
     }
 
+    fn classify_model(&mut self, model: &str, timestamp_millis: i64, input: u64) -> Option<&'static str> {
+        let tier_rule = if let Some(&cached) = self.tier_cache.get(model) {
+            cached
+        } else {
+            let resolved = self.tier_rules.resolve(model);
+            self.tier_cache.insert(model.to_owned(), resolved);
+            resolved
+        };
+        tier_rule.and_then(|rule| rule.classify(timestamp_millis, input))
+    }
+
     /// C340: 记录一条带稳定身份的原子贡献样本，供历史台账按身份精确守恒与跨时区重投影。
     pub fn record_unit(
         &mut self,
         key: String,
         sample: UsageSample<'_>,
         shadow_dates: Vec<String>,
-        pricing: &PricingTable,
     ) -> bool {
-        if !self.record(sample, pricing) {
+        if !self.record(sample) {
             return false;
         }
         let model = sample
             .model
             .filter(|value| !value.is_empty())
             .unwrap_or("unknown");
-        let rate_class = pricing.rate_class(model, sample.timestamp_millis, sample.input);
+        let rate_class = self.classify_model(model, sample.timestamp_millis, sample.input);
         let mut bucket = TokenBucket::default();
         bucket.add_sample_classified(&sample, rate_class);
         self.units.push(ContributionUnit {
@@ -607,7 +636,7 @@ impl UsageContributionBuilder {
         true
     }
 
-    pub fn record(&mut self, sample: UsageSample<'_>, pricing: &PricingTable) -> bool {
+    pub fn record(&mut self, sample: UsageSample<'_>) -> bool {
         let Some(day_index) = self.window.day_index_of_millis(sample.timestamp_millis) else {
             return false;
         };
@@ -615,7 +644,7 @@ impl UsageContributionBuilder {
             .model
             .filter(|value| !value.is_empty())
             .unwrap_or("unknown");
-        let rate_class = pricing.rate_class(model, sample.timestamp_millis, sample.input);
+        let rate_class = self.classify_model(model, sample.timestamp_millis, sample.input);
         self.by_day
             .entry(day_index)
             .or_default()
@@ -623,59 +652,77 @@ impl UsageContributionBuilder {
         // 自然月 × 模型聚合覆盖全部样本 (不只今日), 供用量卡模型分档统计.
         if let Some(date) = self.window.day_list.get(day_index) {
             let month = &date[..7];
-            self.models_by_month
-                .entry(month.to_owned())
-                .or_default()
-                .entry(model.to_owned())
-                .or_default()
-                .add_sample_classified(&sample, rate_class);
-            // 日期 × 模型只保留最近 DETAIL_DAYS 天 (C070)
-            if day_index + DETAIL_DAYS >= self.window.day_list.len() {
-                self.models_by_day
-                    .entry(date.clone())
-                    .or_default()
+            let month_map = if let Some(existing) = self.models_by_month.get_mut(month) {
+                existing
+            } else {
+                self.models_by_month.entry(month.to_owned()).or_default()
+            };
+            if let Some(bucket) = month_map.get_mut(model) {
+                bucket.add_sample_classified(&sample, rate_class);
+            } else {
+                month_map
                     .entry(model.to_owned())
                     .or_default()
                     .add_sample_classified(&sample, rate_class);
+            }
+            // 日期 × 模型只保留最近 DETAIL_DAYS 天 (C070)
+            if day_index + DETAIL_DAYS >= self.window.day_list.len() {
+                let day_map = if let Some(existing) = self.models_by_day.get_mut(date.as_str()) {
+                    existing
+                } else {
+                    self.models_by_day.entry(date.clone()).or_default()
+                };
+                if let Some(bucket) = day_map.get_mut(model) {
+                    bucket.add_sample_classified(&sample, rate_class);
+                } else {
+                    day_map
+                        .entry(model.to_owned())
+                        .or_default()
+                        .add_sample_classified(&sample, rate_class);
+                }
             }
         }
         if day_index + 1 != self.window.day_list.len() {
             return true;
         }
-        if !self.models_today.contains_key(model) {
+        if let Some(bucket) = self.models_today.get_mut(model) {
+            bucket.add_sample_classified(&sample, rate_class);
+        } else {
             self.model_order.push(model.to_owned());
-        }
-        self.models_today
-            .entry(model.to_owned())
-            .or_default()
-            .add_sample_classified(&sample, rate_class);
-        if let Some(hour) = self.window.hour_of_millis(sample.timestamp_millis) {
-            self.hours[hour] = self.hours[hour].saturating_add(
-                sample
-                    .input
-                    .saturating_add(sample.output)
-                    .saturating_add(sample.cache_read)
-                    .saturating_add(sample.cache_creation),
-            );
-            self.hour_models_today
-                .entry(hour as u8)
-                .or_default()
+            self.models_today
                 .entry(model.to_owned())
                 .or_default()
                 .add_sample_classified(&sample, rate_class);
         }
-        if let Some(project) = sample.project.filter(|value| !value.is_empty()) {
-            if !self.projects_today.contains_key(project) {
-                self.project_order.push(project.to_owned());
+        if let Some(hour) = self.window.hour_of_millis(sample.timestamp_millis) {
+            let sample_total = sample
+                .input
+                .saturating_add(sample.output)
+                .saturating_add(sample.cache_read)
+                .saturating_add(sample.cache_creation);
+            self.hours[hour] = self.hours[hour].saturating_add(sample_total);
+            let hour_map = self.hour_models_today.entry(hour as u8).or_default();
+            if let Some(bucket) = hour_map.get_mut(model) {
+                bucket.add_sample_classified(&sample, rate_class);
+            } else {
+                hour_map
+                    .entry(model.to_owned())
+                    .or_default()
+                    .add_sample_classified(&sample, rate_class);
             }
-            let entry = self.projects_today.entry(project.to_owned()).or_default();
-            *entry = entry.saturating_add(
-                sample
-                    .input
-                    .saturating_add(sample.output)
-                    .saturating_add(sample.cache_read)
-                    .saturating_add(sample.cache_creation),
-            );
+        }
+        if let Some(project) = sample.project.filter(|value| !value.is_empty()) {
+            let sample_total = sample
+                .input
+                .saturating_add(sample.output)
+                .saturating_add(sample.cache_read)
+                .saturating_add(sample.cache_creation);
+            if let Some(entry) = self.projects_today.get_mut(project) {
+                *entry = entry.saturating_add(sample_total);
+            } else {
+                self.project_order.push(project.to_owned());
+                self.projects_today.insert(project.to_owned(), sample_total);
+            }
         }
         true
     }
@@ -1464,5 +1511,78 @@ mod cache_root_tests {
             super::windows_cache_root(std::path::Path::new("C:\\Users\\dev"), Some("   ")),
             expected
         );
+    }
+
+    /// C342 R11 (P1-02): `UsageContributionBuilder::with_pricing` 在构造期不可变绑定活动价卡，
+    /// 256k / 128k / 撤档 / 重新加档四组活动表均按绑定规则精确分类，杜绝跨表串味。
+    #[test]
+    fn c342_builder_binds_active_pricing_tier_rules_without_cross_table_leakage() {
+        use crate::pricing::{CatalogModel, LongContextPricing};
+        use crate::{CollectionWindow, PricingTable, UsageContributionBuilder, UsageSample};
+        use serde_json::json;
+        use std::collections::HashMap;
+
+        let ctx: serde_json::Map<String, serde_json::Value> = serde_json::from_value(json!({
+            "now": "2026-07-28T12:00:00Z",
+            "timezone": "UTC",
+            "days": 1
+        }))
+        .unwrap();
+        let window = CollectionWindow::from_context(&ctx).unwrap();
+        let ts = window.now.timestamp_millis() - 60_000;
+        let sample = UsageSample {
+            timestamp_millis: ts,
+            model: Some("qwen3.7-plus"),
+            input: 200_000,
+            output: 1_000,
+            cache_read: 0,
+            cache_creation: 0,
+            cache_creation_1h: 0,
+            project: None,
+        };
+        let table_with = |threshold: Option<u64>| {
+            PricingTable::with_catalog(
+                &[CatalogModel {
+                    model: "qwen3.7-plus".to_owned(),
+                    display_name: "Qwen3.7 Plus".to_owned(),
+                    vendor: "Alibaba".to_owned(),
+                    input: 0.40,
+                    output: 1.60,
+                    cache_read: Some(0.04),
+                    cache_write: None,
+                    note: "R11".to_owned(),
+                    listed: true,
+                    alias_of: None,
+                    peak: None,
+                    long_context: threshold.map(|t| LongContextPricing {
+                        threshold: t,
+                        input: 1.20,
+                        output: 4.80,
+                        cache_read: Some(0.12),
+                    }),
+                }],
+                HashMap::new(),
+            )
+        };
+
+        for (label, threshold, expected_long) in [
+            ("256k", Some(256_000), 0_u64),
+            ("128k", Some(128_000), 400_000_u64),
+            ("no_tier", None, 0_u64),
+            ("re_added_128k", Some(128_000), 400_000_u64),
+        ] {
+            let table = table_with(threshold);
+            let mut builder = UsageContributionBuilder::with_pricing(window.clone(), &table);
+            assert!(builder.record(sample));
+            assert!(builder.record(sample));
+            let long_input = builder
+                .contribution()
+                .by_day
+                .values()
+                .filter_map(|b| b.rate_splits.get("long"))
+                .map(|s| s.input)
+                .sum::<u64>();
+            assert_eq!(long_input, expected_long, "R11 {label}");
+        }
     }
 }

@@ -195,7 +195,7 @@
       "topic": "TokenUsage"
     },
     "C342": {
-      "status": "draft",
+      "status": "in_progress",
       "title": "优化 finalize_with_pricing 模型解析缓存与 record() 分档匹配分配热点",
       "version": "0.22.0",
       "branch": "perf/C342-pricing-resolve-and-record-alloc",
