@@ -92,16 +92,17 @@ struct AgentUsageWorkbenchView: View {
         }
     }
 
-    // MARK: - 4 格核心 KPI 磁贴
+    // MARK: - 4 格核心 KPI 磁贴 (C344 3B: 非对称主次层级, 总 Token 主卡 1.45× 视觉焦点)
 
     private func kpiTilesGrid(_ kpi: AnalyticsKPISummary) -> some View {
-        HStack(spacing: 10) {
+        AsymmetricKPIStripLayout(heroWeight: 1.45, spacing: 12) {
             kpiTile(
                 title: "总 Token",
                 value: kpi.totalTokensText,
                 sub: "\(kpi.equivalentMText) Tokens",
                 tag: timeRange.displayName,
-                color: SettingsDemoTokens.accent
+                color: SettingsDemoTokens.accent,
+                isHero: true
             )
 
             kpiTile(
@@ -117,7 +118,7 @@ struct AgentUsageWorkbenchView: View {
                 value: kpi.cacheHitRateText,
                 sub: kpi.cacheSavedCostText,
                 tag: "已省",
-                color: Color(hex: "10B981")
+                color: SettingsDemoTokens.ok
             )
 
             kpiTile(
@@ -125,7 +126,7 @@ struct AgentUsageWorkbenchView: View {
                 value: "\(kpi.activeAgentsCount) 个",
                 sub: kpi.topAgentText,
                 tag: "全域",
-                color: Color(hex: "8B5CF6")
+                color: SettingsDemoTokens.tokenOutput
             )
         }
     }
@@ -135,42 +136,59 @@ struct AgentUsageWorkbenchView: View {
         value: String,
         sub: String,
         tag: String,
-        color: Color
+        color: Color,
+        isHero: Bool = false
     ) -> some View {
-        VStack(alignment: .leading, spacing: 3) {
+        VStack(alignment: .leading, spacing: 4) {
             HStack {
                 Text(title)
-                    .font(.system(size: 11, weight: .semibold))
-                    .foregroundStyle(SettingsDemoTokens.text2)
+                    .font(.system(size: 11.5, weight: .semibold))
+                    .foregroundStyle(isHero ? SettingsDemoTokens.text : SettingsDemoTokens.text2)
                 Spacer()
                 Text(tag)
-                    .font(.system(size: 9.5, weight: .medium))
+                    .font(.system(size: 10, weight: .medium))
                     .foregroundStyle(color)
-                    .padding(.horizontal, 4)
-                    .padding(.vertical, 1)
+                    .padding(.horizontal, 6)
+                    .padding(.vertical, 2)
                     .background(
                         color.opacity(0.12),
-                        in: RoundedRectangle(cornerRadius: 3, style: .continuous)
+                        in: RoundedRectangle(cornerRadius: 4, style: .continuous)
                     )
             }
 
             Text(value)
-                .font(.system(size: 18, weight: .bold, design: .monospaced))
-                .foregroundStyle(SettingsDemoTokens.text)
+                .font(.system(size: isHero ? 22 : 18, weight: .bold, design: .monospaced))
+                .monospacedDigit()
+                .foregroundStyle(isHero ? color : SettingsDemoTokens.text)
+                .lineLimit(1)
+                .minimumScaleFactor(0.85)
 
             Text(sub)
-                .font(.system(size: 10.5))
+                .font(.system(size: 11))
                 .foregroundStyle(SettingsDemoTokens.text3)
                 .lineLimit(1)
         }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 10)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(SettingsDemoTokens.surface)
-        .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+        .padding(.horizontal, 14)
+        .padding(.vertical, 12)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+        .background {
+            if isHero {
+                LinearGradient(
+                    colors: [color.opacity(0.11), SettingsDemoTokens.surface],
+                    startPoint: .topLeading,
+                    endPoint: .bottomTrailing
+                )
+            } else {
+                SettingsDemoTokens.surface
+            }
+        }
+        .clipShape(RoundedRectangle(cornerRadius: SettingsDemoTokens.radiusCard, style: .continuous))
         .overlay(
-            RoundedRectangle(cornerRadius: 8, style: .continuous)
-                .strokeBorder(SettingsDemoTokens.separator, lineWidth: 1)
+            RoundedRectangle(cornerRadius: SettingsDemoTokens.radiusCard, style: .continuous)
+                .strokeBorder(
+                    isHero ? color.opacity(0.28) : SettingsDemoTokens.separator,
+                    lineWidth: 1
+                )
         )
     }
 
@@ -208,9 +226,9 @@ struct AgentUsageWorkbenchView: View {
 
         return FluentCard {
             VStack(alignment: .leading, spacing: 0) {
-                // 单行折叠摘要条 (去除冗余次要描述, 让图标与计数自解释)
+                // 单行折叠摘要条 (去除冗余次要描述, 让图标与计数自解释; 4B: 就绪启用呼吸脉冲)
                 HStack(spacing: 10) {
-                    FluentStatusDot(level: hasIssues ? .warn : .ok)
+                    FluentStatusDot(level: hasIssues ? .warn : .ok, pulsing: !hasIssues)
 
                     Text(summaryHeadline)
                         .font(.system(size: 12.5, weight: .semibold))
@@ -531,5 +549,54 @@ private struct DualColumnSplitLayout: Layout {
             anchor: .topLeading,
             proposal: ProposedViewSize(width: rightWidth, height: lockedHeight)
         )
+    }
+}
+
+// MARK: - 非对称主次 KPI 横向布局 (C344 3B: 首卡权重 heroWeight, 其余均分且全行严格等高)
+
+private struct AsymmetricKPIStripLayout: Layout {
+    let heroWeight: CGFloat
+    let spacing: CGFloat
+
+    private func widths(totalWidth: CGFloat, count: Int) -> [CGFloat] {
+        guard count > 0 else { return [] }
+        if count == 1 { return [totalWidth] }
+        let usable = max(0, totalWidth - spacing * CGFloat(count - 1))
+        let totalWeight = heroWeight + CGFloat(count - 1)
+        let heroW = (usable * (heroWeight / totalWeight)).rounded(.down)
+        let restCount = count - 1
+        let restUsable = max(0, usable - heroW)
+        let baseW = (restUsable / CGFloat(restCount)).rounded(.down)
+        var result = [heroW]
+        for idx in 0..<restCount {
+            if idx == restCount - 1 {
+                result.append(max(0, restUsable - baseW * CGFloat(restCount - 1)))
+            } else {
+                result.append(baseW)
+            }
+        }
+        return result
+    }
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let totalWidth = proposal.width ?? 800
+        let colWidths = widths(totalWidth: totalWidth, count: subviews.count)
+        let maxHeight = zip(subviews, colWidths).reduce(CGFloat(0)) { current, pair in
+            max(current, pair.0.sizeThatFits(ProposedViewSize(width: pair.1, height: nil)).height)
+        }
+        return CGSize(width: totalWidth, height: maxHeight)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        let colWidths = widths(totalWidth: bounds.width, count: subviews.count)
+        var x = bounds.minX
+        for (subview, width) in zip(subviews, colWidths) {
+            subview.place(
+                at: CGPoint(x: x, y: bounds.minY),
+                anchor: .topLeading,
+                proposal: ProposedViewSize(width: width, height: bounds.height)
+            )
+            x += width + spacing
+        }
     }
 }

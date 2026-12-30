@@ -4,41 +4,29 @@ import BruceOnboardingCore
 import SwiftUI
 
 extension SettingsView {
-    // MARK: - 订阅服务面板 (C288: 方案 A3 左右分栏三态单选工作台)
+    // MARK: - 订阅服务工作区 (C344: 去除二级左栏与外层大框, 满宽直出详情/添加/出口校验)
 
     var subscriptionPane: some View {
-        HStack(spacing: 0) {
-            subscriptionLeftRail
-            Rectangle()
-                .fill(SettingsDemoTokens.separator)
-                .frame(width: 1)
-            subscriptionRightPane
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(SettingsDemoTokens.surface)
-        .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: 8, style: .continuous)
-                .strokeBorder(SettingsDemoTokens.separator, lineWidth: 1)
-        )
-        .overlay {
-            if let confirmation = subscriptionMainConfirmation {
-                SubscriptionConfirmationOverlay(
-                    request: confirmation,
-                    busy: confirmationBusy(confirmation),
-                    onCancel: { subscriptionMainConfirmation = nil },
-                    onConfirm: { performMainConfirmation(confirmation) }
-                )
+        subscriptionRightPane
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            .overlay {
+                if let confirmation = subscriptionMainConfirmation {
+                    SubscriptionConfirmationOverlay(
+                        request: confirmation,
+                        busy: confirmationBusy(confirmation),
+                        onCancel: { subscriptionMainConfirmation = nil },
+                        onConfirm: { performMainConfirmation(confirmation) }
+                    )
+                }
             }
-        }
-        .onAppear {
-            coordinator.refreshOfficialLocalAvailability()
-            reconcileSubscriptionSelection(preferInitial: true)
-        }
-        .onChange(of: visibleSubscriptionProviders) { _, _ in
-            reconcileSubscriptionSelection(preferInitial: false)
-        }
-        .accessibilityElement(children: .contain)
+            .onAppear {
+                coordinator.refreshOfficialLocalAvailability()
+                reconcileSubscriptionSelection(preferInitial: true)
+            }
+            .onChange(of: visibleSubscriptionProviders) { _, _ in
+                reconcileSubscriptionSelection(preferInitial: false)
+            }
+            .accessibilityElement(children: .contain)
     }
 
     // MARK: - Provider 集合与选中态协调
@@ -71,7 +59,7 @@ extension SettingsView {
         }
     }
 
-    private func reconcileSubscriptionSelection(preferInitial: Bool) {
+    func reconcileSubscriptionSelection(preferInitial: Bool) {
         if preferInitial {
             if case .provider(let id) = subscriptionRailSelection,
                visibleSubscriptionProviders.contains(id) {
@@ -89,247 +77,6 @@ extension SettingsView {
             subscriptionRailSelection,
             visibleProviders: visibleSubscriptionProviders
         )
-    }
-
-    // MARK: - 左栏 (服务列表 + 居中空态 + 底部「添加服务」/ 分隔线 /「出口校验」)
-
-    private var subscriptionLeftRail: some View {
-        VStack(spacing: 0) {
-            if visibleSubscriptionProviders.isEmpty {
-                railEmptyState
-            } else {
-                ScrollView {
-                    VStack(spacing: 2) {
-                        ForEach(visibleSubscriptionProviders, id: \.self) { id in
-                            subscriptionRailServiceItem(id)
-                        }
-                    }
-                    .padding(.horizontal, 6)
-                    .padding(.vertical, 7)
-                }
-            }
-
-            // 左栏底部固定入口: 添加服务 + 分隔线 + 出口校验
-            VStack(spacing: 2) {
-                railAddServiceEntry
-
-                Rectangle()
-                    .fill(SettingsDemoTokens.separator)
-                    .frame(height: 1)
-                    .padding(.horizontal, 4)
-                    .padding(.vertical, 3)
-
-                railEgressEntry
-            }
-            .padding(6)
-            .overlay(alignment: .top) {
-                SettingsDemoTokens.separator.frame(height: 1)
-            }
-        }
-        .frame(width: 214)
-        .frame(maxHeight: .infinity)
-        .background(SettingsDemoTokens.surfaceSoft)
-    }
-
-    private var railEmptyState: some View {
-        VStack(spacing: 8) {
-            ZStack {
-                RoundedRectangle(cornerRadius: 9, style: .continuous)
-                    .fill(SettingsDemoTokens.window)
-                    .frame(width: 32, height: 32)
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 9, style: .continuous)
-                            .strokeBorder(
-                                SettingsDemoTokens.borderStrong,
-                                style: StrokeStyle(lineWidth: 1, dash: [3, 2])
-                            )
-                    )
-                Image(systemName: "square.3.layers.3d")
-                    .font(.system(size: 13.5, weight: .regular))
-                    .foregroundStyle(SettingsDemoTokens.text3)
-            }
-            .opacity(0.85)
-            .accessibilityHidden(true)
-
-            Text("暂无服务")
-                .font(.system(size: 11.5))
-                .foregroundStyle(SettingsDemoTokens.text3)
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-    }
-
-    private func subscriptionRailServiceItem(_ id: SubscriptionProviderID) -> some View {
-        let isSelected = subscriptionRailSelection == .provider(id)
-        let accounts = accountItems(for: id)
-        let egressState = egressState(for: id)
-        let hasWarn = accounts.contains { $0.authorizationState != .connected || $0.storageBlocked }
-        let dotLevel: FluentStatusDot.Level = egressState.isFailed
-            ? .warn
-            : (accounts.isEmpty ? .off : (hasWarn ? .warn : .ok))
-
-        return Button {
-            subscriptionRailSelection = .provider(id)
-            showsRoutePopover = false
-        } label: {
-            HStack(spacing: 9) {
-                ProviderBrandBadge(providerID: id.rawValue, name: id.displayName, size: 24)
-                    .modifier(SettingsProviderCornerBadgeModifier(egressState: egressState, badgeDiameter: 12))
-                Text(id.displayName)
-                    .font(.system(size: 12.5, weight: isSelected ? .semibold : .medium))
-                    .foregroundStyle(SettingsDemoTokens.text)
-                    .lineLimit(1)
-                Spacer(minLength: 4)
-                HStack(spacing: 5) {
-                    if accounts.count > 1 {
-                        Text("\(accounts.count)")
-                            .font(.system(size: 10.5))
-                            .foregroundStyle(SettingsDemoTokens.text3)
-                    }
-                    FluentStatusDot(level: dotLevel)
-                }
-            }
-            .padding(.horizontal, 9)
-            .padding(.vertical, 7)
-            .background(
-                RoundedRectangle(cornerRadius: 6, style: .continuous)
-                    .fill(isSelected ? SettingsDemoTokens.railSelected : Color.clear)
-            )
-            .overlay(
-                RoundedRectangle(cornerRadius: 6, style: .continuous)
-                    .strokeBorder(
-                        isSelected ? SettingsDemoTokens.railSelectedBorder : Color.clear,
-                        lineWidth: 1
-                    )
-            )
-            .contentShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
-        }
-        .buttonStyle(.plain)
-        .accessibilityAddTraits(isSelected ? .isSelected : [])
-    }
-
-    private var railAddServiceEntry: some View {
-        let isSelected = subscriptionRailSelection == .addService
-        let preview = Array(unconfiguredSubscriptionProviders.prefix(3))
-        let cutoutBg = isSelected ? SettingsDemoTokens.railSelected : SettingsDemoTokens.surfaceSoft
-
-        return Button {
-            addServiceSearchQuery = ""
-            subscriptionRailSelection = .addService
-            showsRoutePopover = false
-        } label: {
-            HStack(spacing: 8) {
-                ZStack {
-                    RoundedRectangle(cornerRadius: 5, style: .continuous)
-                        .fill(SettingsDemoTokens.accent.opacity(0.14))
-                        .frame(width: 22, height: 22)
-                    Image(systemName: "plus")
-                        .font(.system(size: 11.5, weight: .semibold))
-                        .foregroundStyle(SettingsDemoTokens.accent)
-                }
-                Text("添加服务")
-                    .font(.system(size: 12.5, weight: isSelected ? .semibold : .medium))
-                    .foregroundStyle(SettingsDemoTokens.text)
-                    .lineLimit(1)
-                Spacer(minLength: 4)
-                if !preview.isEmpty {
-                    HStack(spacing: -5) {
-                        ForEach(preview, id: \.self) { pid in
-                            ProviderBrandBadge(providerID: pid.rawValue, name: pid.displayName, size: 16)
-                                .background(
-                                    RoundedRectangle(cornerRadius: 5, style: .continuous)
-                                        .fill(cutoutBg)
-                                        .padding(-1.5)
-                                )
-                        }
-                    }
-                    .accessibilityHidden(true)
-                }
-            }
-            .padding(.horizontal, 9)
-            .padding(.vertical, 7)
-            .background(
-                RoundedRectangle(cornerRadius: 6, style: .continuous)
-                    .fill(isSelected ? SettingsDemoTokens.railSelected : Color.clear)
-            )
-            .overlay(
-                RoundedRectangle(cornerRadius: 6, style: .continuous)
-                    .strokeBorder(
-                        isSelected ? SettingsDemoTokens.railSelectedBorder : Color.clear,
-                        lineWidth: 1
-                    )
-            )
-            .contentShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
-        }
-        .buttonStyle(.plain)
-        .accessibilityAddTraits(isSelected ? .isSelected : [])
-    }
-
-    private var railEgressEntry: some View {
-        let isSelected = subscriptionRailSelection == .egress
-        let groups = coordinator.egressGroups.groups
-        let cutoutBg = isSelected ? SettingsDemoTokens.railSelected : SettingsDemoTokens.surfaceSoft
-
-        return Button {
-            subscriptionRailSelection = .egress
-            showsRoutePopover = false
-        } label: {
-            HStack(spacing: 8) {
-                ZStack {
-                    RoundedRectangle(cornerRadius: 5, style: .continuous)
-                        .fill(SettingsDemoTokens.accent.opacity(0.14))
-                        .frame(width: 22, height: 22)
-                    Image(systemName: "shield")
-                        .font(.system(size: 11.5, weight: .medium))
-                        .foregroundStyle(SettingsDemoTokens.accent)
-                }
-                Text("出口校验")
-                    .font(.system(size: 12.5, weight: isSelected ? .semibold : .medium))
-                    .foregroundStyle(SettingsDemoTokens.text)
-                    .lineLimit(1)
-                Spacer(minLength: 4)
-                if !groups.isEmpty {
-                    HStack(spacing: 4) {
-                        HStack(spacing: -4) {
-                            ForEach(Array(groups.prefix(3)), id: \.country) { group in
-                                let failed = channelIsFailed(group)
-                                EgressCircularFlagWithStatusView(
-                                    countryCode: group.country,
-                                    diameter: 15,
-                                    hasIssue: failed
-                                )
-                                .background(
-                                    Circle()
-                                        .fill(cutoutBg)
-                                        .padding(-1.5)
-                                )
-                            }
-                        }
-                        if groups.count > 3 {
-                            Text("+\(groups.count - 3)")
-                                .font(.system(size: 10))
-                                .foregroundStyle(SettingsDemoTokens.text3)
-                        }
-                    }
-                    .accessibilityHidden(true)
-                }
-            }
-            .padding(.horizontal, 9)
-            .padding(.vertical, 7)
-            .background(
-                RoundedRectangle(cornerRadius: 6, style: .continuous)
-                    .fill(isSelected ? SettingsDemoTokens.railSelected : Color.clear)
-            )
-            .overlay(
-                RoundedRectangle(cornerRadius: 6, style: .continuous)
-                    .strokeBorder(
-                        isSelected ? SettingsDemoTokens.railSelectedBorder : Color.clear,
-                        lineWidth: 1
-                    )
-            )
-            .contentShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
-        }
-        .buttonStyle(.plain)
-        .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 
     // MARK: - 右侧三态互斥工作区
@@ -354,8 +101,6 @@ extension SettingsView {
                 }
             }
         }
-        .padding(.horizontal, 18)
-        .padding(.vertical, 16)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
     }
 
@@ -572,7 +317,8 @@ extension SettingsView {
                 }
 
                 ScrollView {
-                    VStack(spacing: 7) {
+                    VStack(spacing: 12) {
+                        // C344 3A: 每个账号为独立 12pt 卡片, 内部额度窗口采用无嵌套细线分栏 + 4pt 进度条
                         ForEach(accounts) { account in
                             accountRowCard(
                                 provider: id,
@@ -683,7 +429,7 @@ extension SettingsView {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
-    // MARK: 账号卡片 (含账号级套餐标签 + 纯文字额度描述)
+    // MARK: 账号卡片 (C344 3A: 独立 12pt 卡片 + 顶行状态与操作 + 细线分栏进度条额度区)
 
     private func accountRowCard(
         provider: SubscriptionProviderID,
@@ -724,9 +470,11 @@ extension SettingsView {
             return rawDigest
         }()
         let poolRows = digest?.poolRows ?? []
+        let hasQuotaSection = digest.map { !$0.isEmpty } ?? false
         let healthy = codebuddyPresentation?.accountIsConnected
             ?? (account.authorizationState == .connected && !account.storageBlocked)
         let statusText = accountStatusNote(provider: provider, account: account)
+        let showsStatusText = !healthy || !hasQuotaSection || statusText != "已连接"
         let isActiveGoogleOne = provider == .googleOne
             && coordinator.isGoogleOneActiveAccount(accountID: account.accountID)
         let isSwitchingGoogleOne = provider == .googleOne
@@ -734,33 +482,21 @@ extension SettingsView {
         let anyGoogleOneSwitching = provider == .googleOne
             && model.googleOneSwitchingAccountID != nil
 
-        return HStack(spacing: 10) {
-            ZStack {
-                Circle()
-                    .fill(
-                        isActiveGoogleOne
-                            ? SettingsDemoTokens.ok.opacity(0.14)
-                            : SettingsDemoTokens.surfaceHover
-                    )
-                    .frame(width: 24, height: 24)
-                Image(systemName: "person")
-                    .font(.system(size: 11.5, weight: .medium))
-                    .foregroundStyle(isActiveGoogleOne ? SettingsDemoTokens.ok : SettingsDemoTokens.text2)
-            }
-            .accessibilityHidden(true)
-
-            VStack(alignment: .leading, spacing: poolRows.isEmpty ? 2.5 : 6) {
-                HStack(spacing: 6) {
+        return VStack(alignment: .leading, spacing: 12) {
+            // 顶行: 状态脉冲点 + 账号名 + 套餐/活跃标签 + 状态说明 | 右侧切换/重授权/编辑/移除
+            HStack(spacing: 8) {
+                HStack(spacing: 8) {
+                    FluentStatusDot(level: healthy ? .ok : .warn, pulsing: healthy)
                     Text(shortName)
-                        .font(.system(size: 12.5, weight: isActiveGoogleOne ? .semibold : .medium))
+                        .font(.system(size: 13, weight: .semibold))
                         .foregroundStyle(SettingsDemoTokens.text)
                         .lineLimit(1)
                     if isActiveGoogleOne {
                         Text("使用中")
-                            .font(.system(size: 10, weight: .semibold))
+                            .font(.system(size: 10.5, weight: .semibold))
                             .foregroundStyle(SettingsDemoTokens.ok)
                             .padding(.horizontal, 6)
-                            .padding(.vertical, 1.5)
+                            .padding(.vertical, 2)
                             .background(
                                 Capsule().fill(SettingsDemoTokens.ok.opacity(0.14))
                             )
@@ -768,141 +504,240 @@ extension SettingsView {
                     if let plan, !plan.isEmpty {
                         SubscriptionPlanTag(text: plan)
                     }
-                    if !poolRows.isEmpty {
-                        ViewThatFits(in: .horizontal) {
-                            HStack(spacing: 6) {
-                                accountStatus(healthy: healthy, text: statusText)
-                            }
-                            FluentStatusDot(level: healthy ? .ok : .warn)
-                                .accessibilityLabel(statusText)
-                        }
-                        .layoutPriority(-1)
-                        .help(statusText)
-                        if digest?.isStaleSnapshot == true {
-                            Text("快照")
-                                .font(.system(size: 10.5))
-                                .foregroundStyle(SettingsDemoTokens.text2)
-                                .fixedSize()
-                        }
+                    if showsStatusText {
+                        Text(statusText)
+                            .font(.system(size: 11.5))
+                            .foregroundStyle(healthy ? SettingsDemoTokens.text2 : SettingsDemoTokens.warn)
+                            .lineLimit(1)
+                    }
+                    if digest?.isStaleSnapshot == true {
+                        Text("快照")
+                            .font(.system(size: 10.5))
+                            .foregroundStyle(SettingsDemoTokens.text3)
+                            .fixedSize()
                     }
                 }
+                .frame(maxWidth: .infinity, alignment: .leading)
 
-                if !poolRows.isEmpty, let digest {
-                    GoogleOneQuotaSummary(rows: poolRows)
-                        .help(digest.tooltip)
-                } else {
-                    HStack(spacing: 6) {
-                        accountStatus(healthy: healthy, text: statusText)
-                        if let digest, !digest.isEmpty {
-                            Rectangle()
-                                .fill(SettingsDemoTokens.separator)
-                                .frame(width: 1, height: 10)
-                            accountQuotaInlineView(digest)
+                HStack(spacing: 4) {
+                    if provider == .googleOne && !isActiveGoogleOne && !account.needsReauthorization {
+                        if isSwitchingGoogleOne {
+                            ProgressView()
+                                .controlSize(.mini)
+                                .scaleEffect(0.8)
+                                .frame(width: 36, height: 22)
+                        } else {
+                            Button("切换") {
+                                coordinator.switchGoogleOneAccount(accountID: account.accountID) { result in
+                                    if case .success(let switchedName) = result {
+                                        model.postSettingsToast("已切换至 \(switchedName)", tone: .ok)
+                                    }
+                                }
+                            }
+                            .fluentButton(.plain)
+                            .disabled(busy || anyGoogleOneSwitching)
+                            .accessibilityLabel("切换到账号 \(shortName)")
+                        }
+                    }
+
+                    if account.needsReauthorization {
+                        if provider == .googleOne {
+                            Button("重新授权") {
+                                accountSheetMode = .editAccount(
+                                    provider: provider, accountID: account.accountID, displayName: account.displayName
+                                )
+                                coordinator.loginGoogleOne(expectedID: account.accountID)
+                            }
+                            .fluentButton(.plain)
+                            .disabled(busy)
+                        } else if provider == .codex {
+                            Button("重新授权") {
+                                coordinator.loginCodexNewAccount()
+                            }
+                            .fluentButton(.plain)
+                            .disabled(busy)
+                        } else if provider == .grokBot {
+                            Button("重新授权") {
+                                coordinator.loginGrokBotNewAccount()
+                            }
+                            .fluentButton(.plain)
+                            .disabled(busy)
+                        }
+                    }
+
+                    FluentGhostIconButton(
+                        systemName: "pencil",
+                        iconSize: 13,
+                        isDisabled: busy,
+                        helpText: "查看与编辑账号配置",
+                        accessibilityLabelText: "配置账号 \(shortName)"
+                    ) {
+                        if account.isVirtualLocalCLI {
+                            openAddAccountSheet(for: provider)
+                        } else {
+                            accountSheetMode = .editAccount(
+                                provider: provider,
+                                accountID: account.accountID,
+                                displayName: account.displayName
+                            )
+                        }
+                    }
+
+                    if !account.isVirtualLocalCLI {
+                        FluentGhostIconButton(
+                            systemName: "trash",
+                            iconSize: 13,
+                            isDestructive: true,
+                            isDisabled: busy,
+                            helpText: "移除账号",
+                            accessibilityLabelText: "移除账号 \(shortName)"
+                        ) {
+                            subscriptionMainConfirmation = .removeAccount(
+                                provider: provider,
+                                accountID: account.accountID,
+                                displayName: shortName
+                            )
                         }
                     }
                 }
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
 
-            HStack(spacing: 3) {
-                if provider == .googleOne && !isActiveGoogleOne && !account.needsReauthorization {
-                    if isSwitchingGoogleOne {
-                        ProgressView()
-                            .controlSize(.mini)
-                            .scaleEffect(0.8)
-                            .frame(width: 36, height: 22)
-                    } else {
-                        Button("切换") {
-                            coordinator.switchGoogleOneAccount(accountID: account.accountID) { result in
-                                if case .success(let switchedName) = result {
-                                    model.postSettingsToast("已切换至 \(switchedName)", tone: .ok)
-                                }
-                            }
-                        }
-                        .fluentButton(.plain)
-                        .disabled(busy || anyGoogleOneSwitching)
-                        .accessibilityLabel("切换到账号 \(shortName)")
-                    }
-                }
+            // 下半额度区 (3A 无嵌套细线分栏: 顶 1pt 细线 + 纵 1pt 细线分栏 + 4pt 胶囊进度条)
+            if let digest, !digest.isEmpty {
+                SettingsDemoTokens.separator.frame(height: 1)
 
-                if account.needsReauthorization {
-                    if provider == .googleOne {
-                        Button("重新授权") {
-                            accountSheetMode = .editAccount(
-                                provider: provider, accountID: account.accountID, displayName: account.displayName
-                            )
-                            coordinator.loginGoogleOne(expectedID: account.accountID)
-                        }
-                        .fluentButton(.plain)
-                        .disabled(busy)
-                    } else if provider == .codex {
-                        Button("重新授权") {
-                            coordinator.loginCodexNewAccount()
-                        }
-                        .fluentButton(.plain)
-                        .disabled(busy)
-                    } else if provider == .grokBot {
-                        Button("重新授权") {
-                            coordinator.loginGrokBotNewAccount()
-                        }
-                        .fluentButton(.plain)
-                        .disabled(busy)
+                if !poolRows.isEmpty {
+                    accountDualPoolQuotaColumns(poolRows)
+                        .help(digest.tooltip)
+                } else if let balanceText = digest.balanceText {
+                    HStack(alignment: .firstTextBaseline) {
+                        Text("可用余额")
+                            .font(.system(size: 12))
+                            .foregroundStyle(SettingsDemoTokens.text2)
+                        Spacer(minLength: 8)
+                        Text(balanceText)
+                            .font(.system(size: 15, weight: .semibold, design: .monospaced))
+                            .monospacedDigit()
+                            .foregroundStyle(SettingsDemoTokens.text)
                     }
-                }
-
-                FluentGhostIconButton(
-                    systemName: "pencil",
-                    iconSize: 13,
-                    isDisabled: busy,
-                    helpText: "查看与编辑账号配置",
-                    accessibilityLabelText: "配置账号 \(shortName)"
-                ) {
-                    if account.isVirtualLocalCLI {
-                        openAddAccountSheet(for: provider)
-                    } else {
-                        accountSheetMode = .editAccount(
-                            provider: provider,
-                            accountID: account.accountID,
-                            displayName: account.displayName
-                        )
-                    }
-                }
-
-                if !account.isVirtualLocalCLI {
-                    FluentGhostIconButton(
-                        systemName: "trash",
-                        iconSize: 13,
-                        isDestructive: true,
-                        isDisabled: busy,
-                        helpText: "移除账号",
-                        accessibilityLabelText: "移除账号 \(shortName)"
-                    ) {
-                        subscriptionMainConfirmation = .removeAccount(
-                            provider: provider,
-                            accountID: account.accountID,
-                            displayName: shortName
-                        )
-                    }
+                    .help(digest.tooltip)
+                } else if !digest.windows.isEmpty {
+                    accountQuotaWindowColumns(digest.windows)
+                        .help(digest.tooltip)
                 }
             }
         }
-        .padding(.horizontal, 11)
-        .padding(.vertical, 9)
+        .padding(.horizontal, 16)
+        .padding(.vertical, 14)
+        .frame(maxWidth: .infinity, alignment: .leading)
         .background(
             isActiveGoogleOne
-                ? SettingsDemoTokens.ok.opacity(0.06)
-                : SettingsDemoTokens.window
+                ? SettingsDemoTokens.ok.opacity(0.05)
+                : SettingsDemoTokens.surface
         )
-        .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
+        .clipShape(RoundedRectangle(cornerRadius: SettingsDemoTokens.radiusCard, style: .continuous))
         .overlay(
-            RoundedRectangle(cornerRadius: 6, style: .continuous)
+            RoundedRectangle(cornerRadius: SettingsDemoTokens.radiusCard, style: .continuous)
                 .strokeBorder(
                     isActiveGoogleOne
-                        ? SettingsDemoTokens.ok.opacity(0.55)
+                        ? SettingsDemoTokens.ok.opacity(0.35)
                         : SettingsDemoTokens.separator,
                     lineWidth: 1
                 )
         )
+    }
+
+    /// 3A 无嵌套细线分栏额度窗口列 (5h / 7d 等, 每列含标题+百分比、4pt 进度条、重置时间).
+    private func accountQuotaWindowColumns(_ windows: [AccountQuotaWindowDigest]) -> some View {
+        HStack(alignment: .top, spacing: 0) {
+            ForEach(Array(windows.enumerated()), id: \.offset) { index, window in
+                if index > 0 {
+                    Rectangle()
+                        .fill(SettingsDemoTokens.separator)
+                        .frame(width: 1)
+                        .padding(.vertical, 2)
+                }
+                accountQuotaWindowCell(window)
+                    .padding(.leading, index > 0 ? 16 : 0)
+                    .padding(.trailing, index < windows.count - 1 ? 16 : 0)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+        }
+        .fixedSize(horizontal: false, vertical: true)
+    }
+
+    private func accountQuotaWindowCell(_ window: AccountQuotaWindowDigest) -> some View {
+        let ratio = min(1.0, max(0.0, Double(window.usedPercent) / 100.0))
+        let fillColor: Color = switch window.level {
+        case .normal: SettingsDemoTokens.accent
+        case .warning: SettingsDemoTokens.warn
+        case .critical: SettingsDemoTokens.danger
+        }
+        return VStack(alignment: .leading, spacing: 7) {
+            HStack(alignment: .firstTextBaseline, spacing: 6) {
+                Text(window.label)
+                    .font(.system(size: 12))
+                    .foregroundStyle(SettingsDemoTokens.text2)
+                    .lineLimit(1)
+                Spacer(minLength: 4)
+                Text("\(window.usedPercent)%")
+                    .font(.system(size: 12.5, weight: .semibold, design: .monospaced))
+                    .monospacedDigit()
+                    .foregroundStyle(window.level.settingsColor)
+            }
+
+            GeometryReader { proxy in
+                ZStack(alignment: .leading) {
+                    Capsule().fill(SettingsDemoTokens.surfaceHover)
+                    if ratio > 0 {
+                        Capsule()
+                            .fill(fillColor)
+                            .frame(width: max(4, proxy.size.width * ratio))
+                    }
+                }
+            }
+            .frame(height: 4)
+
+            if let reset = window.resetText, !reset.isEmpty {
+                Text(reset)
+                    .font(.system(size: 11, design: .monospaced))
+                    .foregroundStyle(SettingsDemoTokens.text3)
+                    .lineLimit(1)
+            }
+        }
+    }
+
+    /// Google One 双池 (Gemini | Claude & GPT) 无嵌套细线分栏呈现.
+    private func accountDualPoolQuotaColumns(_ rows: [AccountQuotaDigest.PoolRow]) -> some View {
+        HStack(alignment: .top, spacing: 0) {
+            ForEach(Array(rows.enumerated()), id: \.element.title) { index, row in
+                if index > 0 {
+                    Rectangle()
+                        .fill(SettingsDemoTokens.separator)
+                        .frame(width: 1)
+                        .padding(.vertical, 2)
+                }
+                VStack(alignment: .leading, spacing: 8) {
+                    Text(row.title)
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundStyle(SettingsDemoTokens.text)
+                    HStack(alignment: .top, spacing: 14) {
+                        if let fiveHour = row.fiveHour {
+                            accountQuotaWindowCell(fiveHour)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                        }
+                        if let weekly = row.weekly {
+                            accountQuotaWindowCell(weekly)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                        }
+                    }
+                }
+                .padding(.leading, index > 0 ? 16 : 0)
+                .padding(.trailing, index < rows.count - 1 ? 16 : 0)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+        }
+        .fixedSize(horizontal: false, vertical: true)
     }
 
     /// T63 S2: 本机 Antigravity 已登录但未收录的账号以虚线边框账号卡置于已有账号下方 (无顶部横幅).
@@ -953,12 +788,12 @@ extension SettingsView {
                 .disabled(busy)
             }
         }
-        .padding(.horizontal, 11)
-        .padding(.vertical, 9)
+        .padding(.horizontal, 16)
+        .padding(.vertical, 12)
         .background(SettingsDemoTokens.surfaceSoft.opacity(0.5))
-        .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
+        .clipShape(RoundedRectangle(cornerRadius: SettingsDemoTokens.radiusCard, style: .continuous))
         .overlay(
-            RoundedRectangle(cornerRadius: 6, style: .continuous)
+            RoundedRectangle(cornerRadius: SettingsDemoTokens.radiusCard, style: .continuous)
                 .strokeBorder(
                     SettingsDemoTokens.borderStrong,
                     style: StrokeStyle(lineWidth: 1, dash: [4, 3])
@@ -966,53 +801,6 @@ extension SettingsView {
         )
         .accessibilityElement(children: .contain)
         .accessibilityLabel("发现未收录本机账号 \(credential.email)")
-    }
-
-    @ViewBuilder
-    private func accountStatus(healthy: Bool, text: String) -> some View {
-        FluentStatusDot(level: healthy ? .ok : .warn)
-        Text(text)
-            .font(.system(size: 11))
-            .foregroundStyle(healthy ? SettingsDemoTokens.ok : SettingsDemoTokens.warn)
-            .fixedSize()
-    }
-
-    @ViewBuilder
-    private func accountQuotaInlineView(_ digest: AccountQuotaDigest) -> some View {
-        HStack(spacing: 5) {
-            if let balanceText = digest.balanceText {
-                HStack(spacing: 3) {
-                    Text("余额")
-                        .foregroundStyle(SettingsDemoTokens.text2)
-                    Text(balanceText)
-                        .fontWeight(.medium)
-                        .foregroundStyle(SettingsDemoTokens.text)
-                }
-            } else {
-                ForEach(Array(digest.windows.enumerated()), id: \.offset) { index, window in
-                    if index > 0 {
-                        Text("·")
-                            .foregroundStyle(SettingsDemoTokens.text3)
-                    }
-                    HStack(spacing: 2) {
-                        Text("\(window.label) 已用")
-                            .foregroundStyle(SettingsDemoTokens.text2)
-                        Text("\(window.usedPercent)%")
-                            .fontWeight(.medium)
-                            .foregroundStyle(window.level.settingsColor)
-                    }
-                }
-                if digest.isStaleSnapshot {
-                    Text("快照")
-                        .font(.system(size: 10.5))
-                        .foregroundStyle(SettingsDemoTokens.text3)
-                }
-            }
-        }
-        .font(.system(size: 11).monospacedDigit())
-        .lineLimit(1)
-        .truncationMode(.tail)
-        .help(digest.tooltip)
     }
 
     private func accountStatusNote(
@@ -1094,7 +882,7 @@ extension SettingsView {
         return []
     }
 
-    private func egressState(for id: SubscriptionProviderID) -> SubscriptionServiceEgressState {
+    func egressState(for id: SubscriptionProviderID) -> SubscriptionServiceEgressState {
         SubscriptionSettingsPolicy.serviceEgressState(
             for: id,
             groups: coordinator.egressGroups,

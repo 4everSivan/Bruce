@@ -6,14 +6,14 @@ import SwiftUI
 extension SettingsView {
     // MARK: - 基础配置面板 (C293: 对称 50/50 严密对齐 2×2 Bento 网格)
 
-    private static let topRowCardHeight: CGFloat = 292
-    private static let bottomRowHeight: CGFloat = 43
+    private static let topRowCardHeight: CGFloat = 296
+    private static let bottomRowHeight: CGFloat = 46
 
-    /// 基础配置偏好: 上排「外观 / 菜单栏」等高齐平, 下排「运行与快捷键 / 授权与隐私」4×43pt 等高贯通.
+    /// 基础配置偏好: 上排「外观 / 菜单栏」等高齐平, 下排「运行与快捷键 / 授权与隐私」4×46pt 等高贯通.
     var generalPane: some View {
         VStack(alignment: .leading, spacing: 16) {
             // ROW 1: 外观 ｜ 菜单栏
-            HStack(alignment: .top, spacing: 14) {
+            HStack(alignment: .top, spacing: 16) {
                 appearanceColumn
                     .frame(maxWidth: .infinity)
                 menuBarColumn
@@ -21,7 +21,7 @@ extension SettingsView {
             }
 
             // ROW 2: 运行与快捷键 ｜ 授权与隐私
-            HStack(alignment: .top, spacing: 14) {
+            HStack(alignment: .top, spacing: 16) {
                 runtimeAndShortcutsColumn
                     .frame(maxWidth: .infinity)
                 privacyAndConsentColumn
@@ -304,7 +304,10 @@ extension SettingsView {
                 // 授权状态 + 按需 ⓘ 范围弹层 + 撤销/确认主按钮
                 HStack(alignment: .center, spacing: 8) {
                     HStack(spacing: 6) {
-                        FluentStatusDot(level: coordinator.consentConfirmed ? .ok : .warn)
+                        FluentStatusDot(
+                            level: coordinator.consentConfirmed ? .ok : .warn,
+                            pulsing: coordinator.consentConfirmed
+                        )
                         Text(coordinator.consentConfirmed ? "已授权" : "未授权")
                             .font(.system(size: 12, weight: .medium))
                             .foregroundStyle(
@@ -315,13 +318,10 @@ extension SettingsView {
                         Button {
                             showsConsentScopePopover.toggle()
                         } label: {
-                            Text("i")
-                                .font(.system(size: 10, weight: .semibold, design: .serif))
+                            Image(systemName: "info.circle")
+                                .font(.system(size: 13, weight: .regular))
                                 .foregroundStyle(SettingsDemoTokens.text3)
-                                .frame(width: 16, height: 16)
-                                .overlay(
-                                    Circle().strokeBorder(SettingsDemoTokens.separator, lineWidth: 1)
-                                )
+                                .frame(width: 20, height: 20)
                                 .contentShape(Circle())
                         }
                         .buttonStyle(.plain)

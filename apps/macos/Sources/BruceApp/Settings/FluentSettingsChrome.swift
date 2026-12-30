@@ -1,57 +1,66 @@
 import SwiftUI
 
-// MARK: - Fluent 平面 token (1:1 取自 _adflow_backup/original_docs/design/settings-layout-demo.html)
+// MARK: - Apple 原生克制平面 token (12pt 柔圆角 / 极弱描边 / 色差分层)
 
-/// 设置窗口 Fluent 平面配色; 不使用 macOS 材质/语义色, 保证任何主题下都是
-/// 纯平面表面, 并与未来 WinUI 迁移共享同一套 token.
+/// 设置窗口共享平面配色与圆角令牌; 保持纯平面色差分层与极弱描边,
+/// 统一强调整个设置中心（含更新卡与价格卡）的强调色与语义色阶.
 enum SettingsDemoTokens {
-    /// 最深层底色 (picker 轨道等): dark #1B1B1B / light #EFEFEF.
-    static let bg = Color.adaptive(light: Color(hex: "EFEFEF"), dark: Color(hex: "1B1B1B"))
-    /// 窗口内容底: dark #242424 / light #FAFAFA.
-    static let window = Color.adaptive(light: Color(hex: "FAFAFA"), dark: Color(hex: "242424"))
-    /// 侧栏底: dark #1F1F1F / light #F3F3F3.
-    static let nav = Color.adaptive(light: Color(hex: "F3F3F3"), dark: Color(hex: "1F1F1F"))
-    /// 卡片/按钮面: dark #2C2C2C / light #FFFFFF.
-    static let surface = Color.adaptive(light: Color(hex: "FFFFFF"), dark: Color(hex: "2C2C2C"))
-    /// 分栏左栏柔和底面: dark #272727 / light #F7F7F7.
-    static let surfaceSoft = Color.adaptive(light: Color(hex: "F7F7F7"), dark: Color(hex: "272727"))
-    /// 悬停/选中浅底: dark #333333 / light #F0F0F0.
-    static let surfaceHover = Color.adaptive(light: Color(hex: "F0F0F0"), dark: Color(hex: "333333"))
-    /// 内部分栏选中态底面与细描边 (无左竖线高亮条, C288).
-    static let railSelected = Color.adaptive(light: Color(hex: "EAECEF"), dark: Color(hex: "353538"))
-    static let railSelectedBorder = Color.adaptive(light: Color.black.opacity(0.07), dark: Color.white.opacity(0.08))
-    /// 分隔线/卡片描边: dark #3A3A3A / light #E2E2E2.
-    static let separator = Color.adaptive(light: Color(hex: "E2E2E2"), dark: Color(hex: "3A3A3A"))
-    /// 按钮描边: dark #4A4A4A / light #CFCFCF.
-    static let borderStrong = Color.adaptive(light: Color(hex: "CFCFCF"), dark: Color(hex: "4A4A4A"))
-    /// 正文/次级/三级文字.
-    static let text = Color.adaptive(light: Color(hex: "1B1B1B"), dark: Color(hex: "F2F2F2"))
-    static let text2 = Color.adaptive(light: Color(hex: "5C5C5C"), dark: Color(hex: "A8A8A8"))
-    static let text3 = Color.adaptive(light: Color(hex: "9A9A9A"), dark: Color(hex: "6E6E6E"))
-    /// 分段选择器高对比度与高亮浮岛体系 (C112: 彻底解决背景对比微弱难识别缺陷).
-    static let segTrack = Color.adaptive(light: Color(hex: "EAECEF"), dark: Color(hex: "17191E"))
-    static let segSelectedBg = Color.adaptive(light: Color(hex: "FFFFFF"), dark: Color(hex: "343946"))
-    static let segSelectedBorder = Color.adaptive(light: Color.black.opacity(0.08), dark: Color.white.opacity(0.14))
-    static let segSelectedText = Color.adaptive(light: Color(hex: "0F172A"), dark: Color(hex: "FFFFFF"))
-    /// 侧栏未选中文字/图标 (C307 S3): 浅色加深保可读, 深色沿用柔和灰阶.
-    static let navText = Color.adaptive(light: Color(hex: "474E58"), dark: Color(hex: "B7B7B7"))
-    static let navIcon = Color.adaptive(light: Color(hex: "5D6672"), dark: Color(hex: "9F9F9F"))
-    /// 侧栏选中态 (C307 S3 淡蓝强调): accent 10%/18% 淡底 + 淡描边 + accent 文字/图标; 不再使用左缘竖线.
-    static let navActiveText = Color.adaptive(light: Color(hex: "0B5CBB"), dark: Color(hex: "9CCBFF"))
+    /// 统一 3 级圆角: 控件 8pt / 卡片 12pt / 窗口与弹层 16pt.
+    static let radiusControl: CGFloat = 8
+    static let radiusCard: CGFloat = 12
+    static let radiusModal: CGFloat = 16
+
+    /// 最深层底色 (嵌套槽/输入框/轨道): dark #18181A / light #ECECEF.
+    static let bg = Color.adaptive(light: Color(hex: "ECECEF"), dark: Color(hex: "18181A"))
+    /// 窗口内容底: dark #1E1E1E / light #F5F5F7.
+    static let window = Color.adaptive(light: Color(hex: "F5F5F7"), dark: Color(hex: "1E1E1E"))
+    /// 侧栏底: dark #252527 / light #ECECEF.
+    static let nav = Color.adaptive(light: Color(hex: "ECECEF"), dark: Color(hex: "252527"))
+    /// 卡片/按钮面: dark #29292B / light #FFFFFF.
+    static let surface = Color.adaptive(light: Color(hex: "FFFFFF"), dark: Color(hex: "29292B"))
+    /// 次级柔和底面 (状态槽/底注): dark #232325 / light #F5F5F7.
+    static let surfaceSoft = Color.adaptive(light: Color(hex: "F5F5F7"), dark: Color(hex: "232325"))
+    /// 悬停/选中浅底: dark #323235 / light #E8E8EC.
+    static let surfaceHover = Color.adaptive(light: Color(hex: "E8E8EC"), dark: Color(hex: "323235"))
+    /// 内部分栏选中态底面与细描边.
+    static let railSelected = Color.adaptive(light: Color(hex: "E5E5EA"), dark: Color(hex: "343438"))
+    static let railSelectedBorder = Color.adaptive(light: Color.black.opacity(0.06), dark: Color.white.opacity(0.08))
+    /// 极弱分隔线/卡片描边 (Apple 原生克制色差分层).
+    static let separator = Color.adaptive(light: Color.black.opacity(0.065), dark: Color.white.opacity(0.075))
+    /// 按钮描边.
+    static let borderStrong = Color.adaptive(light: Color.black.opacity(0.13), dark: Color.white.opacity(0.14))
+    /// 正文/次级/三级文字 (三级文字达到 WCAG AA 可读性).
+    static let text = Color.adaptive(light: Color(hex: "111827"), dark: Color(hex: "F5F5F7"))
+    static let text2 = Color.adaptive(light: Color(hex: "4B5563"), dark: Color(hex: "A1A1A6"))
+    static let text3 = Color.adaptive(light: Color(hex: "6B7280"), dark: Color(hex: "7E7E85"))
+    /// 分段选择器高对比度与高亮浮岛体系.
+    static let segTrack = Color.adaptive(light: Color(hex: "E7E7EC"), dark: Color(hex: "171719"))
+    static let segSelectedBg = Color.adaptive(light: Color(hex: "FFFFFF"), dark: Color(hex: "35353A"))
+    static let segSelectedBorder = Color.adaptive(light: Color.black.opacity(0.06), dark: Color.white.opacity(0.10))
+    static let segSelectedText = Color.adaptive(light: Color(hex: "111827"), dark: Color(hex: "FFFFFF"))
+    /// 侧栏未选中文字/图标.
+    static let navText = Color.adaptive(light: Color(hex: "474E58"), dark: Color(hex: "B8B8BE"))
+    static let navIcon = Color.adaptive(light: Color(hex: "5D6672"), dark: Color(hex: "9A9AA2"))
+    /// 侧栏选中态 (Apple 原生克制强调底 + 细描边).
+    static let navActiveText = Color.adaptive(light: Color(hex: "007AFF"), dark: Color(hex: "409CFF"))
     static let navActiveFill = Color.adaptive(
-        light: Color(hex: "0B5CBB").opacity(0.10),
-        dark: Color(hex: "4C9CFF").opacity(0.18)
+        light: Color(hex: "007AFF").opacity(0.10),
+        dark: Color(hex: "0A84FF").opacity(0.16)
     )
     static let navActiveBorder = Color.adaptive(
-        light: Color(hex: "0B5CBB").opacity(0.30),
-        dark: Color(hex: "4C9CFF").opacity(0.38)
+        light: Color(hex: "007AFF").opacity(0.24),
+        dark: Color(hex: "0A84FF").opacity(0.32)
     )
-    /// accent: dark #4C9CFF / light #0B5CBB.
-    static let accent = Color.adaptive(light: Color(hex: "0B5CBB"), dark: Color(hex: "4C9CFF"))
-    /// 状态横幅: ok 绿 / warn 黄, 13% 透明度铺底.
-    static let ok = Color(hex: "4A9E5C")
-    static let warn = Color(hex: "D4A843")
-    static let danger = Color(hex: "E5534B")
+    /// 统一主强调色: dark #0A84FF / light #007AFF.
+    static let accent = Color.adaptive(light: Color(hex: "007AFF"), dark: Color(hex: "0A84FF"))
+    /// 统一语义状态色 (浅/深双套自适应).
+    static let ok = Color.adaptive(light: Color(hex: "1E8E4E"), dark: Color(hex: "3FB968"))
+    static let warn = Color.adaptive(light: Color(hex: "B4690E"), dark: Color(hex: "E5A93B"))
+    static let danger = Color.adaptive(light: Color(hex: "D93830"), dark: Color(hex: "F06058"))
+    /// Token 构成微条三色 (4A: Input / Cache Read / Output).
+    static let tokenInput = Color.adaptive(light: Color(hex: "007AFF"), dark: Color(hex: "4C9CFF"))
+    static let tokenCache = ok
+    static let tokenOutput = Color.adaptive(light: Color(hex: "7C3AED"), dark: Color(hex: "A78BFA"))
     /// 1:1 仪表盘 IssueBadge 橙底深墨告警色 (C288 / C284).
     static let issueBadge = Color.adaptive(light: Color(hex: "EB7A0C"), dark: Color(hex: "FF9F0A"))
     static let issueInk = Color(hex: "2B1600")
@@ -75,7 +84,7 @@ struct SettingsModalScrim: View {
 
 // MARK: - 卡片 (demo .card)
 
-/// demo 卡片: surface 底 + 1px 边框 + 8px 圆角, 行间 1px 分隔;
+/// 卡片: surface 底 + 极弱 1px 描边 + 12pt 柔圆角;
 /// 行内边距由 FluentRow 承担, 容器本身零内边距.
 struct FluentCard<Content: View>: View {
     private let content: Content
@@ -90,9 +99,9 @@ struct FluentCard<Content: View>: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(SettingsDemoTokens.surface)
-        .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+        .clipShape(RoundedRectangle(cornerRadius: SettingsDemoTokens.radiusCard, style: .continuous))
         .overlay(
-            RoundedRectangle(cornerRadius: 8, style: .continuous)
+            RoundedRectangle(cornerRadius: SettingsDemoTokens.radiusCard, style: .continuous)
                 .strokeBorder(SettingsDemoTokens.separator, lineWidth: 1)
         )
     }
@@ -176,26 +185,27 @@ struct FluentCardSlot<Content: View>: View {
 
 // MARK: - 分段选择器 (demo .picker)
 
-/// demo 分段选择器: 柔和轨道 + 6px 圆角; 选中项高对比纯白/明亮浮岛 + 0.8px 细描边 + 软阴影 (C112).
+/// 分段选择器: 柔和轨道 + 8pt 柔圆角; 选中项高对比浮岛通过 matchedGeometryEffect 弹簧滑动 (Emil 动效).
 struct FluentSegmentedPicker<Selection: Hashable>: View {
     let options: [(title: String, tag: Selection)]
     @Binding var selection: Selection
     var accessibilityHintText: String? = nil
-    var horizontalPadding: CGFloat = 9
-    var verticalPadding: CGFloat = 3.5
+    var horizontalPadding: CGFloat = 10
+    var verticalPadding: CGFloat = 4
     @Environment(\.motionSuppressed) private var motionSuppressed
+    @Namespace private var thumbNamespace
 
     var body: some View {
         HStack(spacing: 2) {
             ForEach(options, id: \.tag) { option in
                 let isOn = selection == option.tag
                 Button {
-                    withAnimation(motionSuppressed ? nil : .spring(response: 0.22, dampingFraction: 0.85)) {
+                    withAnimation(motionSuppressed ? nil : .spring(response: 0.26, dampingFraction: 0.82)) {
                         selection = option.tag
                     }
                 } label: {
                     Text(option.title)
-                        .font(.system(size: 11.5, weight: isOn ? .semibold : .medium))
+                        .font(.system(size: 12, weight: isOn ? .semibold : .medium))
                         .lineLimit(1)
                         .fixedSize(horizontal: true, vertical: false)
                         .foregroundStyle(
@@ -205,13 +215,14 @@ struct FluentSegmentedPicker<Selection: Hashable>: View {
                         .padding(.vertical, verticalPadding)
                         .background {
                             if isOn {
-                                RoundedRectangle(cornerRadius: 4, style: .continuous)
+                                RoundedRectangle(cornerRadius: 6, style: .continuous)
                                     .fill(SettingsDemoTokens.segSelectedBg)
                                     .overlay(
-                                        RoundedRectangle(cornerRadius: 4, style: .continuous)
+                                        RoundedRectangle(cornerRadius: 6, style: .continuous)
                                             .strokeBorder(SettingsDemoTokens.segSelectedBorder, lineWidth: 0.8)
                                     )
                                     .shadow(color: Color.black.opacity(0.10), radius: 2, x: 0, y: 1)
+                                    .matchedGeometryEffect(id: "segThumb", in: thumbNamespace)
                             }
                         }
                         .contentShape(Rectangle())
@@ -220,49 +231,54 @@ struct FluentSegmentedPicker<Selection: Hashable>: View {
                 .accessibilityAddTraits(isOn ? .isSelected : [])
             }
         }
-        .padding(2)
+        .padding(3)
         .background(SettingsDemoTokens.segTrack)
-        .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
+        .clipShape(RoundedRectangle(cornerRadius: SettingsDemoTokens.radiusControl, style: .continuous))
         .overlay(
-            RoundedRectangle(cornerRadius: 6, style: .continuous)
+            RoundedRectangle(cornerRadius: SettingsDemoTokens.radiusControl, style: .continuous)
                 .strokeBorder(SettingsDemoTokens.separator, lineWidth: 1)
         )
         .accessibilityHint(accessibilityHintText ?? "")
     }
 }
 
-// MARK: - 按钮 (demo .btn / .btn.primary / .btn.danger / .btn.link)
+// MARK: - 按钮 (8pt 柔圆角 + Emil 物理按压 scale 0.96)
 
 enum FluentButtonRole {
     case plain, primary, danger, link
 }
 
-/// demo 按钮: 12px 字, 5/12 内边距, 5px 圆角; plain = surface 底 + 描边,
-/// primary = accent 实底白字, danger = 红字 (保留底与描边),
-/// link = 无底无框零内边距的灰字 (按下转正文色).
-/// C155: 非 link 角色统一 64pt 最小宽度并居中, 短标签按钮 (配置 / 管理 / 预览) 等宽对齐.
+/// 按钮: 12px 字, 8pt 柔圆角; 按压时 0.96 物理微缩回弹 (尊重 motionSuppressed);
+/// C155: 非 link 角色统一 64pt 最小宽度并居中, 短标签按钮等宽对齐.
 struct FluentButtonStyle: SwiftUI.ButtonStyle {
     /// 按钮最小占位宽度: 2~4 个汉字的行内操作共用同一尺寸, 行尾控件成列对齐.
     static let minimumWidth: CGFloat = 64
 
     let role: FluentButtonRole
     @Environment(\.isEnabled) private var isEnabled
+    @Environment(\.motionSuppressed) private var motionSuppressed
 
     func makeBody(configuration: Configuration) -> some View {
         let padded = role != .link
+        let pressed = configuration.isPressed && isEnabled
         return configuration.label
-            .font(.system(size: 12))
-            .foregroundStyle(foreground(isPressed: configuration.isPressed))
+            .font(.system(size: 12, weight: role == .primary ? .semibold : .medium))
+            .foregroundStyle(foreground(isPressed: pressed))
             .padding(.horizontal, padded ? 12 : 0)
-            .padding(.vertical, padded ? 5 : 0)
+            .padding(.vertical, padded ? 6 : 0)
             .frame(minWidth: padded ? Self.minimumWidth : 0)
-            .background(background(isPressed: configuration.isPressed))
-            .clipShape(RoundedRectangle(cornerRadius: 5, style: .continuous))
+            .background(background(isPressed: pressed))
+            .clipShape(RoundedRectangle(cornerRadius: SettingsDemoTokens.radiusControl, style: .continuous))
             .overlay(
-                RoundedRectangle(cornerRadius: 5, style: .continuous)
+                RoundedRectangle(cornerRadius: SettingsDemoTokens.radiusControl, style: .continuous)
                     .strokeBorder(border, lineWidth: 1)
             )
             .contentShape(Rectangle())
+            .scaleEffect(padded && pressed && !motionSuppressed ? 0.96 : 1.0)
+            .animation(
+                motionSuppressed ? nil : .spring(response: 0.22, dampingFraction: 0.72),
+                value: pressed
+            )
             .opacity(isEnabled ? 1 : 0.45)
     }
 
@@ -303,7 +319,7 @@ extension View {
     }
 }
 
-// MARK: - 状态点 (demo .statusdot)
+// MARK: - 状态点 (支持 4B 实时探针/通道呼吸脉冲态, 严守 motionSuppressed)
 
 struct FluentStatusDot: View {
     enum Level {
@@ -320,12 +336,37 @@ struct FluentStatusDot: View {
     }
 
     let level: Level
+    var pulsing: Bool = false
+    @Environment(\.motionSuppressed) private var motionSuppressed
+    @State private var pulseActive = false
+
+    private var shouldPulse: Bool {
+        pulsing && level == .ok && !motionSuppressed
+    }
 
     var body: some View {
-        Circle()
-            .fill(level.color)
-            .frame(width: 6.5, height: 6.5)
-            .accessibilityHidden(true)
+        ZStack {
+            if shouldPulse {
+                Circle()
+                    .fill(level.color.opacity(pulseActive ? 0.0 : 0.42))
+                    .frame(width: 7, height: 7)
+                    .scaleEffect(pulseActive ? 2.2 : 1.0)
+                    .onAppear {
+                        pulseActive = false
+                        withAnimation(.easeOut(duration: 1.9).repeatForever(autoreverses: false)) {
+                            pulseActive = true
+                        }
+                    }
+                    .onDisappear {
+                        pulseActive = false
+                    }
+            }
+            Circle()
+                .fill(level.color)
+                .frame(width: 7, height: 7)
+        }
+        .frame(width: 8, height: 8)
+        .accessibilityHidden(true)
     }
 }
 

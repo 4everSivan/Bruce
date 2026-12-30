@@ -4,18 +4,14 @@ import SwiftUI
 
 // MARK: - 维护页「软件更新」卡 (07-软件更新 §4.2 R3 / R4, 方案 B)
 
-/// demo PART U 新增 token; 其余取自 SettingsDemoTokens.
+/// 复用统一 SettingsDemoTokens 强调色与语义绿, 消除局部卡片硬编码色值分裂.
 private enum UpdateCardTokens {
-    /// --accent #0a84ff（版本流箭头、更新说明链接、进度条填充）.
-    static let accent = Color(hex: "0A84FF")
-    /// --meter-track rgba(255,255,255,.12).
+    static let accent = SettingsDemoTokens.accent
     static let meterTrack = Color.adaptive(
         light: Color.black.opacity(0.10),
         dark: Color.white.opacity(0.12)
     )
-    /// .ok-tick #5ec273.
-    static let okTick = Color(hex: "5EC273")
-    /// .ver-flow .from 删除线 rgba(255,255,255,.35).
+    static let okTick = SettingsDemoTokens.ok
     static let strikethrough = Color.adaptive(
         light: Color.black.opacity(0.35),
         dark: Color.white.opacity(0.35)

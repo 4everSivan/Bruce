@@ -19,7 +19,8 @@
       "design_doc": "docs/devel/design/04-设置中心与价格校准交互.md",
       "changes": [
         "C329",
-        "C333"
+        "C333",
+        "C344"
       ]
     },
     "WindowsCompat": {
@@ -209,6 +210,14 @@
       "branch": "chore/C343-collector-cleanup-and-observability",
       "file": "docs/devel/change/C343.json",
       "topic": "TokenUsage"
+    },
+    "C344": {
+      "status": "closed",
+      "title": "macOS 设置中心 Apple 原生克制视觉升级、左侧导航扁平化与工作台细节打磨",
+      "version": "0.22.0",
+      "branch": "redesign_settings_page_demo",
+      "file": "docs/devel/change/C344.json",
+      "topic": "PricingEngine"
     }
   }
 }

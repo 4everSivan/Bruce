@@ -6,7 +6,7 @@ import SwiftUI
 // MARK: - 维护页「模型价格表」卡 (09-模型价格表远端同步 §4.2 R5, 布局 1)
 
 private enum PricingCardTokens {
-    static let okTick = Color(hex: "5EC273")
+    static let okTick = SettingsDemoTokens.ok
 }
 
 /// 三行 (自动同步 / 当前价格表 / 同步价格表) + 底部状态区 (pricing-sync-stage).

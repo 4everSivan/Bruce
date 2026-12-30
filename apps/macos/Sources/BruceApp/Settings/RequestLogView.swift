@@ -1,3 +1,4 @@
+import AppKit
 import BruceAppCore
 import SwiftUI
 
@@ -248,9 +249,9 @@ struct RequestLogView: View {
             summaryMetric("平均每请求", RequestLogFormat.tokens(data.avgTokens))
         }
         .frame(height: 54)
-        .background(SettingsDemoTokens.surface, in: RoundedRectangle(cornerRadius: 8))
+        .background(SettingsDemoTokens.surface, in: RoundedRectangle(cornerRadius: SettingsDemoTokens.radiusCard, style: .continuous))
         .overlay(
-            RoundedRectangle(cornerRadius: 8)
+            RoundedRectangle(cornerRadius: SettingsDemoTokens.radiusCard, style: .continuous)
                 .strokeBorder(SettingsDemoTokens.separator, lineWidth: 1)
         )
     }
@@ -353,12 +354,12 @@ struct RequestLogView: View {
         }
         .frame(maxWidth: .infinity)
         .frame(height: 430)
-        .background(SettingsDemoTokens.surface, in: RoundedRectangle(cornerRadius: 8))
+        .background(SettingsDemoTokens.surface, in: RoundedRectangle(cornerRadius: SettingsDemoTokens.radiusCard, style: .continuous))
         .overlay(
-            RoundedRectangle(cornerRadius: 8)
+            RoundedRectangle(cornerRadius: SettingsDemoTokens.radiusCard, style: .continuous)
                 .strokeBorder(SettingsDemoTokens.separator, lineWidth: 1)
         )
-        .clipShape(RoundedRectangle(cornerRadius: 8))
+        .clipShape(RoundedRectangle(cornerRadius: SettingsDemoTokens.radiusCard, style: .continuous))
     }
 
     private var tableHeader: some View {
@@ -390,63 +391,16 @@ struct RequestLogView: View {
     }
 
     private func tableRow(_ entry: RequestLogEntryModel) -> some View {
-        HStack(spacing: 6) {
-            Text(RequestLogFormat.time(entry.occurredAt))
-                .font(.system(size: 10.5, design: .monospaced))
-                .foregroundStyle(SettingsDemoTokens.text2)
-                .frame(width: 92, alignment: .leading)
-            HStack(spacing: 8) {
-                AgentBrandBadge(
-                    asset: AgentBrandPalette.asset(forAgent: entry.agentId),
-                    seriesHex: PanelAgentColor.resolve(agentID: entry.agentId).hex,
-                    size: AgentBrandBadge.configurationSize,
-                    followsTheme: false,
-                    fallbackMonogram: "?",
-                    frameless: true
-                )
-                Text(RequestLogViewModel.agentName(entry.agentId))
-                    .font(.system(size: 11.5))
-                    .lineLimit(1)
+        RequestLogEntryRow(
+            entry: entry,
+            highlighted: model.highlightedEntryIDs.contains(entry.id),
+            onSelect: { model.selectedEntry = entry },
+            onCopyModel: { modelName in
+                NSPasteboard.general.clearContents()
+                NSPasteboard.general.setString(modelName, forType: .string)
+                appModel.postSettingsToast("已复制模型名：\(modelName)", tone: .ok)
             }
-            .frame(width: 104, alignment: .leading)
-            Text(entry.displayModel)
-                .font(.system(size: 10.6, design: .monospaced))
-                .foregroundStyle(SettingsDemoTokens.text)
-                .lineLimit(1)
-                .frame(width: 128, alignment: .leading)
-            numberCell(entry.input, width: 60)
-            numberCell(entry.output, width: 52)
-            numberCell(entry.cacheRead, width: 66)
-            Text(RequestLogFormat.rowCost(entry.costUsd))
-                .font(.system(size: 10.6, design: .monospaced))
-                .monospacedDigit()
-                .foregroundStyle(entry.costUsd == nil ? SettingsDemoTokens.text3 : SettingsDemoTokens.text)
-                .frame(width: 62, alignment: .trailing)
-            Text(entry.speedText)
-                .font(.system(size: 10.4, design: .monospaced))
-                .monospacedDigit()
-                .foregroundStyle(entry.speedTokensPerSecond == nil ? SettingsDemoTokens.text3 : SettingsDemoTokens.text2)
-                .lineLimit(1)
-                .frame(width: 58, alignment: .trailing)
-            Text(entry.project ?? "—")
-                .font(.system(size: 10))
-                .foregroundStyle(SettingsDemoTokens.text2)
-                .lineLimit(1)
-                .frame(maxWidth: .infinity, alignment: .leading)
-        }
-        .padding(.horizontal, 14)
-        .frame(height: 34)
-        .contentShape(Rectangle())
-        .onTapGesture { model.selectedEntry = entry }
-        .hoverHighlight(highlighted: model.highlightedEntryIDs.contains(entry.id))
-    }
-
-    private func numberCell(_ value: UInt64, width: CGFloat) -> some View {
-        Text(RequestLogFormat.count(value))
-            .font(.system(size: 10.6, design: .monospaced))
-            .monospacedDigit()
-            .foregroundStyle(SettingsDemoTokens.text2)
-            .frame(width: width, alignment: .trailing)
+        )
     }
 
     /// C287: 与明细表 9 列宽和 34pt 行高 1:1 对齐的骨架屏 (300ms 门槛显现, 1.2s 扫光, 到达后原位 40ms 逐行替换).
@@ -570,35 +524,118 @@ struct RequestLogView: View {
     }
 }
 
-// MARK: - Row hover
+// MARK: - 请求明细行 (C344 3C 扫描线降噪 + 悬停快捷复制)
 
-private struct RequestLogRowHover: ViewModifier {
+private struct RequestLogEntryRow: View {
+    let entry: RequestLogEntryModel
     let highlighted: Bool
+    let onSelect: () -> Void
+    let onCopyModel: (String) -> Void
+
     @State private var hovering = false
 
-    func body(content: Content) -> some View {
-        content
-            .background(
-                hovering
-                    ? SettingsDemoTokens.surfaceHover
-                    : (highlighted ? SettingsDemoTokens.accent.opacity(0.16) : Color.clear)
-            )
-            .overlay(alignment: .leading) {
-                if highlighted {
-                    RoundedRectangle(cornerRadius: 1.5, style: .continuous)
-                        .fill(SettingsDemoTokens.accent)
-                        .frame(width: 2)
-                        .padding(.vertical, 4)
-                        .allowsHitTesting(false)
+    var body: some View {
+        HStack(spacing: 6) {
+            Text(RequestLogFormat.time(entry.occurredAt))
+                .font(.system(size: 10.5, design: .monospaced))
+                .foregroundStyle(SettingsDemoTokens.text3)
+                .frame(width: 92, alignment: .leading)
+
+            HStack(spacing: 8) {
+                AgentBrandBadge(
+                    asset: AgentBrandPalette.asset(forAgent: entry.agentId),
+                    seriesHex: PanelAgentColor.resolve(agentID: entry.agentId).hex,
+                    size: AgentBrandBadge.configurationSize,
+                    followsTheme: false,
+                    fallbackMonogram: "?",
+                    frameless: true
+                )
+                Text(RequestLogViewModel.agentName(entry.agentId))
+                    .font(.system(size: 11.5))
+                    .foregroundStyle(SettingsDemoTokens.text)
+                    .lineLimit(1)
+            }
+            .frame(width: 104, alignment: .leading)
+
+            HStack(spacing: 4) {
+                Text(entry.displayModel)
+                    .font(.system(size: 10.6, design: .monospaced))
+                    .foregroundStyle(SettingsDemoTokens.text)
+                    .lineLimit(1)
+                if hovering {
+                    Button {
+                        onCopyModel(entry.displayModel)
+                    } label: {
+                        Image(systemName: "doc.on.doc")
+                            .font(.system(size: 9.5, weight: .medium))
+                            .foregroundStyle(SettingsDemoTokens.text2)
+                            .frame(width: 16, height: 16)
+                            .background(
+                                SettingsDemoTokens.surface,
+                                in: RoundedRectangle(cornerRadius: 4, style: .continuous)
+                            )
+                            .overlay(
+                                RoundedRectangle(cornerRadius: 4, style: .continuous)
+                                    .strokeBorder(SettingsDemoTokens.separator, lineWidth: 1)
+                            )
+                    }
+                    .buttonStyle(.plain)
+                    .help("复制模型名")
+                    .accessibilityLabel("复制模型名 \(entry.displayModel)")
                 }
             }
-            .animation(.easeOut(duration: 0.8), value: highlighted)
-            .onHover { hovering = $0 }
-    }
-}
+            .frame(width: 128, alignment: .leading)
 
-private extension View {
-    func hoverHighlight(highlighted: Bool = false) -> some View {
-        modifier(RequestLogRowHover(highlighted: highlighted))
+            numberCell(entry.input, width: 60)
+            numberCell(entry.output, width: 52)
+            numberCell(entry.cacheRead, width: 66)
+
+            Text(RequestLogFormat.rowCost(entry.costUsd))
+                .font(.system(size: 10.8, weight: entry.costUsd == nil ? .regular : .semibold, design: .monospaced))
+                .monospacedDigit()
+                .foregroundStyle(entry.costUsd == nil ? SettingsDemoTokens.text3 : SettingsDemoTokens.text)
+                .frame(width: 62, alignment: .trailing)
+
+            Text(entry.speedText)
+                .font(.system(size: 10.4, design: .monospaced))
+                .monospacedDigit()
+                .foregroundStyle(SettingsDemoTokens.text3)
+                .lineLimit(1)
+                .frame(width: 58, alignment: .trailing)
+
+            Text(entry.project ?? "—")
+                .font(.system(size: 10))
+                .foregroundStyle(SettingsDemoTokens.text3)
+                .lineLimit(1)
+                .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .padding(.horizontal, 14)
+        .frame(height: 34)
+        .background(
+            hovering
+                ? SettingsDemoTokens.surfaceHover
+                : (highlighted ? SettingsDemoTokens.accent.opacity(0.16) : Color.clear)
+        )
+        .overlay(alignment: .leading) {
+            if highlighted {
+                RoundedRectangle(cornerRadius: 1.5, style: .continuous)
+                    .fill(SettingsDemoTokens.accent)
+                    .frame(width: 2)
+                    .padding(.vertical, 4)
+                    .allowsHitTesting(false)
+            }
+        }
+        .animation(.easeOut(duration: 0.8), value: highlighted)
+        .contentShape(Rectangle())
+        .onHover { hovering = $0 }
+        .onTapGesture(perform: onSelect)
+    }
+
+    private func numberCell(_ value: UInt64, width: CGFloat) -> some View {
+        Text(RequestLogFormat.count(value))
+            .font(.system(size: 10.6, design: .monospaced))
+            .monospacedDigit()
+            .foregroundStyle(SettingsDemoTokens.text3)
+            .frame(width: width, alignment: .trailing)
     }
 }

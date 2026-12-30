@@ -42,25 +42,25 @@ struct SettingsWindowMetricsHarness {
         print("SettingsWindowMetrics tests passed: 9")
     }
 
-    /// 默认 1000pt 内容宽度: 侧栏 176pt, 右侧面板保持 823pt.
+    /// 默认 1000pt 内容宽度 (C344): 侧栏 200pt (20%), 右侧面板保持 799pt, 默认高度 696pt.
     private static func defaultSize() throws {
         let width = SettingsWindowMetrics.defaultContentWidth
         try expect(width == 1000, "默认内容宽度应保持 1000pt, 实际 \(width)")
         try expect(
-            SettingsWindowMetrics.defaultContentHeight == 680,
-            "默认内容高度应保持 680pt"
+            SettingsWindowMetrics.defaultContentHeight == 696,
+            "默认内容高度应为 696pt (基础配置一屏完整展示)"
         )
         try expect(
-            SettingsWindowMetrics.sidebarWidth(forContentWidth: width) == 176,
-            "1000pt 下侧栏应为 176pt, 实际 \(SettingsWindowMetrics.sidebarWidth(forContentWidth: width))"
+            SettingsWindowMetrics.sidebarWidth(forContentWidth: width) == 200,
+            "1000pt 下侧栏应为 200pt, 实际 \(SettingsWindowMetrics.sidebarWidth(forContentWidth: width))"
         )
         try expect(
-            SettingsWindowMetrics.paneWidth(forContentWidth: width) == 823,
-            "1000pt 下右侧面板应为 823pt, 实际 \(SettingsWindowMetrics.paneWidth(forContentWidth: width))"
+            SettingsWindowMetrics.paneWidth(forContentWidth: width) == 799,
+            "1000pt 下右侧面板应为 799pt, 实际 \(SettingsWindowMetrics.paneWidth(forContentWidth: width))"
         )
     }
 
-    /// 任意支持宽度下侧栏占比都锁定在 17.6% (±1px 取整误差).
+    /// 任意支持宽度下侧栏占比都锁定在 20% (±0.5px 取整误差).
     private static func lockedRatio() throws {
         for width in [980, 1000, 1040, 1160, 1280, 1440, 1680, 2048] as [CGFloat] {
             let sidebar = SettingsWindowMetrics.sidebarWidth(forContentWidth: width)
@@ -75,18 +75,18 @@ struct SettingsWindowMetricsHarness {
             )
         }
         // 逐点核对取整结果, 防止比例常数被静默改动.
-        try expect(SettingsWindowMetrics.sidebarWidth(forContentWidth: 1040) == 183, "1040pt 侧栏应为 183pt")
-        try expect(SettingsWindowMetrics.sidebarWidth(forContentWidth: 1200) == 211, "1200pt 侧栏应为 211pt")
-        try expect(SettingsWindowMetrics.sidebarWidth(forContentWidth: 1500) == 264, "1500pt 侧栏应为 264pt")
+        try expect(SettingsWindowMetrics.sidebarWidth(forContentWidth: 1040) == 208, "1040pt 侧栏应为 208pt")
+        try expect(SettingsWindowMetrics.sidebarWidth(forContentWidth: 1200) == 240, "1200pt 侧栏应为 240pt")
+        try expect(SettingsWindowMetrics.sidebarWidth(forContentWidth: 1500) == 300, "1500pt 侧栏应为 300pt")
     }
 
-    /// 同样是 1040pt 窗口, 侧栏必须比旧固定值 216pt 明显收窄, 右侧面板相应变宽.
+    /// 同样是 1040pt 窗口, 侧栏必须窄于旧固定值 216pt, 右侧面板相应更宽.
     private static func narrowerThanLegacy() throws {
         let sidebar = SettingsWindowMetrics.sidebarWidth(forContentWidth: 1040)
         try expect(sidebar < 216, "1040pt 下侧栏应窄于旧的固定 216pt, 实际 \(sidebar)")
         try expect(
-            SettingsWindowMetrics.paneWidth(forContentWidth: 1040) > 823,
-            "收窄侧栏后 1040pt 窗口的右侧面板应宽于 823pt"
+            SettingsWindowMetrics.paneWidth(forContentWidth: 1040) > 799,
+            "1040pt 窗口的右侧面板应宽于 1000pt 下的 799pt"
         )
     }
 

@@ -56,6 +56,9 @@ struct SettingsView: View {
     @State var menuBarIconOnlyOptimistic: Bool?
     @State var menuBarIconOnlyFailure: OptimisticRowFailure?
     @State var menuBarIconOnlyRetryTarget: Bool?
+    /// C344: 左侧扁平化订阅服务列表独立滚动控制与悬停状态 (极细悬浮滚动条 + 上下边缘渐隐).
+    @State var sidebarScrollController = SlimOverlayScrollController()
+    @State var sidebarListHovered = false
     /// 统一悬浮胶囊状态 (C111 / C287: 零抖动、4s倒计时、四语义 tone、Tab切换自动失效)
     @State private var activeToast: FeedbackToastNotification?
 
@@ -73,26 +76,23 @@ struct SettingsView: View {
                     .frame(maxHeight: .infinity)
                 Group {
                     if category == .subscription {
-                        VStack(alignment: .leading, spacing: 14) {
-                            paneTitle(category.title)
-                            subscriptionPane
-                        }
-                        .padding(.horizontal, 24)
-                        .padding(.vertical, 18)
-                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                        subscriptionPane
+                            .padding(.horizontal, 24)
+                            .padding(.vertical, 20)
+                            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
                     } else if category == .modelPricing {
                         modelPricingPane
                             .padding(.horizontal, 24)
-                            .padding(.vertical, 18)
+                            .padding(.vertical, 20)
                             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
                     } else {
                         ScrollView {
-                            VStack(alignment: .leading, spacing: 14) {
+                            VStack(alignment: .leading, spacing: 16) {
                                 paneTitle(category.title)
                                 paneContent
                             }
                             .padding(.horizontal, 24)
-                            .padding(.vertical, 18)
+                            .padding(.vertical, 20)
                             .frame(maxWidth: .infinity, alignment: .leading)
                         }
                     }
@@ -170,6 +170,7 @@ struct SettingsView: View {
             consumeRequestedCategory()
             presentKeychainAccessGuideIfNeeded()
             coordinator.refreshLaunchAtLoginStatus()
+            coordinator.refreshOfficialLocalAvailability()
             if let initialToast = model.settingsToast {
                 activeToast = initialToast
             } else if let initialError = model.settingsErrorMessage {

@@ -487,7 +487,7 @@ private struct EgressChannelCardView: View {
                         .font(.system(size: 13, weight: .semibold))
                         .foregroundStyle(SettingsDemoTokens.text)
                     HStack(spacing: 5) {
-                        FluentStatusDot(level: dotLevel)
+                        FluentStatusDot(level: dotLevel, pulsing: dotLevel == .ok)
                         Text(statusPresentation.text)
                             .font(.system(size: 11))
                             .foregroundStyle(statusTextColor)
@@ -586,12 +586,12 @@ private struct EgressChannelCardView: View {
                 }
             }
         }
-        .padding(.horizontal, 13)
-        .padding(.vertical, 11)
-        .background(SettingsDemoTokens.window)
-        .clipShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
+        .padding(.horizontal, 16)
+        .padding(.vertical, 12)
+        .background(SettingsDemoTokens.surface)
+        .clipShape(RoundedRectangle(cornerRadius: SettingsDemoTokens.radiusCard, style: .continuous))
         .overlay(
-            RoundedRectangle(cornerRadius: 7, style: .continuous)
+            RoundedRectangle(cornerRadius: SettingsDemoTokens.radiusCard, style: .continuous)
                 .strokeBorder(
                     statusPresentation.isFailed
                         ? SettingsDemoTokens.issueBadge.opacity(0.45)
