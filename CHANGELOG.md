@@ -5,6 +5,9 @@
 
 ## [Unreleased]
 
+### Changed
+- **调整 macOS 设置页「模型用量」排行卡片标题并统一时间切片（[C332](docs/devel/change/C332.json)）**：按 design/06 §4.4，右侧 `CanonicalModelAnalyticsCard` 标题由「模型用量排行」改为「用量排行」，移除卡片内「本月 / 近 3 月 / 近 6 月」独立周期分段选择器（保持 24pt 单行顶栏与左侧「时序趋势」齐平），改为直接复用工作台顶部 5 档时间切片（今日 / 近 7 天 / 近 30 天 / 本月 / 全部历史）对应的 `snapshot.models`，与 KPI、时序趋势、Agent 表现及 CSV 导出保持同口径联动；同步清理不再使用的 `WorkbenchModelRankingPeriod`、`WorkbenchAnalytics.modelRanking` 与 `AppModel.analyticsModelRanking`，并保留多来源「N ▾」展开下钻、L1 等高双栏与极细悬浮滚动条。
+
 ### Fixed
 - **系统维护页发现新版本时整页高度抖动（[C329](docs/devel/change/C329.json)）**：按 design/04 规则 15 / design/07 R4 / design/09 R4，`FluentCardSlot` 改为固定 64pt 高度（上下内边距 8pt、内容区 48pt、溢出裁切）；软件更新卡「发现新版本」改为固定槽内两行紧凑横幅（标题 + 版本流 + 包体尺寸成组、动作行右端「更新说明」popover 展示完整说明，不再内联展开撑高），失败/待重启/跳过与模型价格表失败态均在槽内紧凑排版；卡片恒 232pt，右侧模型价格表卡与下排数据/诊断不再联动跳动。
 - **浅色模式下设置页确认弹窗压暗页面（[C330](docs/devel/change/C330.json)）**：按 design/02 规则 19，新增共享自适应遮罩 `SettingsDemoTokens.modalScrim` / `SettingsModalScrim`（浅色 14% 黑、深色沿用 38% 黑）；订阅服务主页面与添加账号弹窗内确认层统一复用，不再写死 38% 黑遮罩，浅色下页面由 `#9B9B9B` 深灰回到 `#D7D7D7` 轻遮罩；原生 sheet / confirmationDialog / popover 保持系统外观不变。

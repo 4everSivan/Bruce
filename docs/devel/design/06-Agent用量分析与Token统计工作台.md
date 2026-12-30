@@ -2,7 +2,7 @@
 
 <!-- @topic: AgentAnalytics -->
 > **文档ID**: DESIGN-ANALYTICS ｜ **状态**: 现行基线
-> **最后更新**: 2026-12-29 ｜ **所属总体**: [00-系统总体设计.md](00-系统总体设计.md) ｜ **对应 Topic**: `AgentAnalytics`
+> **最后更新**: 2026-12-30 ｜ **所属总体**: [00-系统总体设计.md](00-系统总体设计.md) ｜ **对应 Topic**: `AgentAnalytics`
 
 ---
 
@@ -40,7 +40,7 @@
    - 提供「已合并」与「原始渠道名」一键切换对照。
 4. **多 Agent 主从对比与联动详情（C309 修订，仅 macOS）**：
    - macOS「Agent 表现」采用**固定高度左主选择列表（232pt）+ 右常驻详情板（主体高 252pt）**双栏主从布局，替代逐行手风琴展开，切换选中或刷新周期时外卡高度恒定；左行展示 18pt 无框品牌徽章、名称、等宽 Token 总量与系列色份额条 + 占比，选中项使用 `railSelected` 圆角浅底（无左竖线）；右栏依次呈现「总 Token / 费用 / 份额」基线对齐等宽数字（无文字标签）、与下方模型行同源色同序的 Top 3 模型份额堆叠条（悬停色段与模型行双向高亮，超出 Top 3 余量留轨道底色）+ 一行纯文字「输入 / 输出 / 缓存」汇总（无颜色方块图例）、Top 3 模型行（18pt 厂商徽章 + 模型名 + 份额细条 + % + Token）与今日 Top 工程双列等宽网格（仅 `range == today` 且 `topProjects` 非空时渲染，`projects` 字段）；
-   - **左栏滚动与极细悬浮滚动条（C309 返工补充）**：左栏经 AppKit 桥接切 `overlay` 并永久关闭原生 scroller（`hasVerticalScroller = false`，0pt 布局占位），与「模型用量排行」共用 `SlimOverlayScrollSupport`（3.5pt 极细胶囊滑块 + 12pt 隐形命中槽，默认隐藏，仅悬停卡片或拖拽时淡入并遵守 `motionSuppressed`）；悬停 Agent 表现卡片且左栏确实可滚动（`contentHeight > viewportHeight + 1`）时，本地滚轮监听将纵向滚轮直接转发给左栏 `NSScrollView.scrollWheel` 原生处理并吞掉原事件（保留触控板惯性与方向，不吞修饰键与横向滑动），阻断外层设置页跟着滚动；左栏装得下无需滚动时不拦截，页面照常滚动。监听随 `.onAppear`/`.onDisappear` 安装与移除，闭包弱引用控制器、不捕获过期 SwiftUI 值副本；
+   - **左栏滚动与极细悬浮滚动条（C309 返工补充）**：左栏经 AppKit 桥接切 `overlay` 并永久关闭原生 scroller（`hasVerticalScroller = false`，0pt 布局占位），与「用量排行」共用 `SlimOverlayScrollSupport`（3.5pt 极细胶囊滑块 + 12pt 隐形命中槽，默认隐藏，仅悬停卡片或拖拽时淡入并遵守 `motionSuppressed`）；悬停 Agent 表现卡片且左栏确实可滚动（`contentHeight > viewportHeight + 1`）时，本地滚轮监听将纵向滚轮直接转发给左栏 `NSScrollView.scrollWheel` 原生处理并吞掉原事件（保留触控板惯性与方向，不吞修饰键与横向滑动），阻断外层设置页跟着滚动；左栏装得下无需滚动时不拦截，页面照常滚动。监听随 `.onAppear`/`.onDisappear` 安装与移除，闭包弱引用控制器、不捕获过期 SwiftUI 值副本；
    - **去噪与异常例外**：去除卡头「N 个活跃」胶囊、行内 `ok` 状态胶囊、`note` 副标题、80pt 自归一彩条、蓝圆按钮与 emoji 小标题 / chip 壳；`history` 保留无边框「历史」小字（T26）并将徽章去色淡化，`note` 含跳过/损坏/未记录时仅显示 5pt 琥珀圆点并在 hover tooltip 展示原文；费用缺失显示 `—`；默认选中第一名，周期切换后原选中 ID 不存在时回退首个。
 5. **Token 构成四象限与 24 小时密度**：
    - 明确拆解 Prompt Input、Model Output、Cache Read、Cache Creation；
@@ -210,20 +210,20 @@ C070 前工作台多处数值为估算 (今日逐小时固定按 42/18/40 拆输
 - 尺寸收敛：Agent 表现主列表行首与详情板模型行品牌徽章均为 18pt（C309 起移除 chip 下钻壳与手风琴展开）、归并模型行 18pt；时序趋势卡片自 C290 起全维度移除图例条，改由图内悬浮用量卡色点直接映射各曲线，彻底消除多行折行导致的高度跳动。
 - 2026-12-24 由 T47 实施并完成验收（completed）。
 
-### 4.4 模型用量排行双栏融合与探针折叠摘要（L1 + S3 · T55 / C290，macOS）
+### 4.4 用量排行双栏融合与探针折叠摘要（L1 + S3 · T55 / C290 / C332，macOS）
 
-- **定稿来源**：2026-12-25 交互原型确认：从菜单栏 Token 用量卡移出的模型用量排行不再以第二张独立卡片堆叠，而是与本页既有 `CanonicalModelAnalyticsCard` 融合升级，同时将底部 12 行纵向探针卡片大幅精简；C290 进一步将双卡顶栏统一收敛为单行 24pt 齐平版式并锁定全状态零抖动高度。
+- **定稿来源**：2026-12-25 交互原型确认：从菜单栏 Token 用量卡移出的模型用量排行不再以第二张独立卡片堆叠，而是与本页既有 `CanonicalModelAnalyticsCard` 融合升级，同时将底部 12 行纵向探针卡片大幅精简；C290 进一步将双卡顶栏统一收敛为单行 24pt 齐平版式并锁定全状态零抖动高度；C332 将右侧卡片标题精简为「用量排行」并移除卡片内独立周期切换，统一跟随顶部时间切片。
 - **L1 黄金双栏融合（`AgentUsageWorkbenchView` + `CanonicalModelAnalyticsCard` + `TimelineChartCard`）**：
-  - 4 格核心 KPI 下方改为首屏等高双栏主区（左 ~57% `TimelineChartCard` 决定行高，右 ~43% 升级版 `CanonicalModelAnalyticsCard`「模型用量排行」严格锁定同高并采用内部垂直滚动，避免「展开全部」或展开多渠道撑破双栏结构），无需滚动外页即可同屏对照趋势与模型排行；列表滚动区永久压制原生粗滚动条（`scrollerStyle = .overlay` + `hasVerticalScroller = false` 零占位），并在右侧留白槽以 `3.5pt` 极细悬浮胶囊滑块仅在悬停卡片且可滚动时淡入（支持拖拽），显隐全程零布局抖动伸缩；
+  - 4 格核心 KPI 下方改为首屏等高双栏主区（左 ~57% `TimelineChartCard` 决定行高，右 ~43% 升级版 `CanonicalModelAnalyticsCard`「用量排行」严格锁定同高并采用内部垂直滚动，避免「展开全部」或展开多渠道撑破双栏结构），无需滚动外页即可同屏对照趋势与模型排行；列表滚动区永久压制原生粗滚动条（`scrollerStyle = .overlay` + `hasVerticalScroller = false` 零占位），并在右侧留白槽以 `3.5pt` 极细悬浮胶囊滑块仅在悬停卡片且可滚动时淡入（支持拖拽），显隐全程零布局抖动伸缩；
   - `TimelineChartCard` 在双栏窄宽下全面做零抖动适配（C290）：头部收敛为单行 `24pt` 齐平顶栏（标题 + 定宽缩放条 `[- 1.0x +]` + 紧凑 4 维度分段器，在 980pt 最小窗宽下零换行零截断）；移除折线/面积开关（固定 `.monotone` 面积图）、全维度图例条与底部条，将释放空间回补给恒高 `276pt` 绘区（空态同锁 `276pt`、`minimapIndicator` 以 overlay 叠放），全维度/缩放/空态切换 0pt 高度变化；绘区右上角叠放均值微标并配合图内紧凑悬浮用量卡提供完整无截断明细；
-  - 「模型用量排行」卡移除「合并 / 原始」切换，将 `WorkbenchModelRankingPeriod` 三档独立周期（`本月` / `近 3 月` / `近 6 月`，不含「同步上方」）上移至单行 `24pt` 顶栏右侧与左侧卡片齐平，在不改动 `AnalyticsTimeRange.allCases`（守护 `PanelParityHarness` 对拍基线）的前提下，通过 `WorkbenchAnalytics.modelRanking(artifact:period:)` 完整承接原 Token 卡的月度/多月排行能力（真实读取 `monthModels`，旧 artifact 缺明细时按 `modelMonths` 退化展示纯 Token 排行且不估算费用）；
+  - 「用量排行」卡（C290 移除「合并 / 原始」切换，C332 精简标题并移除卡片内独立周期切换与 `WorkbenchModelRankingPeriod` / `WorkbenchAnalytics.modelRanking` / `AppModel.analyticsModelRanking`）：单行 `24pt` 顶栏左侧仅展示「用量排行」并与左侧「时序趋势」顶栏齐平，不再提供卡片内周期分段器；排行数据统一复用顶部 5 档时间切片（`今日` / `近 7 天` / `近 30 天` / `本月` / `全部历史`）对应的 `WorkbenchAnalytics.make(artifact:range:).models`，在不改动 `AnalyticsTimeRange.allCases`（守护 `PanelParityHarness` 对拍基线）的前提下与 KPI、时序趋势、Agent 表现及 CSV 导出保持同口径联动；`scrollContentVersion` 随模型列表与展开状态更新，确保切换时间切片后极细悬浮滚动条及时重算；
   - 去除冗余次要徽章与描述（如卡头「N 款」胶囊与「渠道」字样），排行行以「名次徽章（#1/#2/#3 主题色阶）+ 18pt 品牌徽章 + 模型名 + 极简多渠道计数指示 + 份额色条 + Token/占比/费用」自解释，始终展示归并视图并保留点击多渠道行「`N ▾`」在固定高度滚动区内直接展开/收起原始来源树。
 - **S3 折叠摘要条（`SessionProbeCompactFooter`）**：
   - 取代原 12 行纵向 `FluentRow` 探针列表（~560pt → 收起态 ~44pt / 展开态 ~165pt）；
   - 常态收起为极简单行摘要栏：状态灯 + `会话来源` + 至多 6 个就绪来源的 18pt 叠层品牌图标 + 紧凑比例 `N/M` + `详情 ▾` 与 `重新检查` 按钮（不堆砌冗余次要描述）；
   - 任一探针为未授权、Rust Collector 不可用或存在可见告警时，自动高亮琥珀提示并自动展开，不掩盖异常；
   - 展开后在分隔线下方以 **3 列紧凑微格矩阵**展示全部会话源（保留未安装置灰项，含 18pt 品牌图标、来源名与状态点/状态词），并附告警条。
-- **交付**：`T55`。
+- **交付**：`T55` / `C290` / `C332`。
 
 ---
 
