@@ -11,7 +11,8 @@
       "design_doc": "docs/devel/design/03-菜单栏状态与多风格原生渲染.md",
       "changes": [
         "C331",
-        "C334"
+        "C334",
+        "C336"
       ]
     },
     "PricingEngine": {
@@ -140,6 +141,14 @@
       "branch": "update_agent_usage_card",
       "file": "docs/devel/change/C335.json",
       "topic": "OfficialWebsite"
+    },
+    "C336": {
+      "status": "closed",
+      "title": "统一四套主题 Token 用量卡右侧仅显示估算金额",
+      "version": "0.22.0",
+      "branch": "main",
+      "file": "docs/devel/change/C336.json",
+      "topic": "MenuBarIndicator"
     }
   }
 }

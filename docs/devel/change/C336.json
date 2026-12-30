@@ -1,0 +1,150 @@
+{
+  "workflow": 2,
+  "$schema": "adflow-change-card-v1",
+  "id": "C336",
+  "title": "统一四套主题 Token 用量卡右侧仅显示估算金额",
+  "version": "0.22.0",
+  "created": "2026-12-30",
+  "type": "BugFix",
+  "status": "closed",
+  "branch": "main",
+  "is_hotfix": false,
+  "discussion": "75c9e9a8a47ec0a3aa4f052cbb8d9f5213ab37af12bd95fc547abbb561360613",
+  "handoff": {
+    "tested": {
+      "snapshot": "7cde7bee9085fd011d670180cdab036719bd95c5d9f5689cdc1c40ff469569a7",
+      "run_id": "local-20261230-125609",
+      "checks": "1e49f7fa3cdf1e2adce2a31225707af2f0eae078a7f7967f02dfad31f6b43e44",
+      "head": "966866ac7f4affee2421b55ed439108d09dd940d"
+    },
+    "next_action": "用户已确认验收并接受缺 rg 导致的 verify-local.sh 缺口，回写 design/03 与 CHANGELOG 后同步 closed",
+    "blockers": [],
+    "unverified": [
+      "本机未安装 ripgrep (rg)，scripts/verify-local.sh 与 scripts/check-collector-fixtures.sh 中依赖 rg 的扫描步未运行（用户已接受）",
+      "macOS 实机菜单栏面板中四套主题 Token 用量卡目视确认（离线 VisualBaseline 渲染图已核对）"
+    ],
+    "ruled_out": [
+      "Nothing 主题出现意外改动 — VisualBaselineHarnessTests 对比显示 Nothing 0 像素差异",
+      "collapsedSummary 数据契约或设置中心省费受影响 — PanelViewModelHarness、PanelParityHarness、MonthlyBillingHarness 与 51 项 Node 契约测试全绿"
+    ],
+    "pending_decisions": [],
+    "checkpoint": {
+      "branch": "main",
+      "head": "966866ac7f4affee2421b55ed439108d09dd940d",
+      "snapshot": "7cde7bee9085fd011d670180cdab036719bd95c5d9f5689cdc1c40ff469569a7"
+    },
+    "accepted": "967cc0474a502a749fcffffb31767a2d8bae58ee26f7c25427890fd555c6154b"
+  },
+  "target": {
+    "module": "macOS 仪表盘 Token 用量卡（UsageHeroCard）",
+    "design_doc": "docs/devel/design/03-菜单栏状态与多风格原生渲染.md",
+    "design_topic": "MenuBarIndicator",
+    "design_version": {
+      "commit": "d115facb44cf2644f0b8378acd21712157ec27cd",
+      "date": "2026-12-30"
+    }
+  },
+  "related": [
+    {
+      "id": "T55",
+      "reason": "T55 为非 Nothing 主题引入了 H1 右侧双行环比/省费胶囊，导致与 Nothing 主题右侧信息不一致"
+    },
+    {
+      "id": "C295",
+      "reason": "C295 保留了非 Nothing H1 右侧环比/省费胶囊并接入原位更新动效"
+    }
+  ],
+  "why": "不同主题下 Token 用量卡右侧信息不匹配：Nothing 主题仅显示估算金额，而原生、石墨、松绿三套主题额外显示了较昨日环比与缓存省费胶囊（↓N% · 省 ¥...）。按用户确认，统一四套主题右侧仅保留估算金额，与 Nothing 主题保持一致。",
+  "not_doing": [
+    "不删改 UsageHeroViewModel.collapsedSummary 数据契约与 Rust/Swift 对拍协议，保持 PanelViewModelHarness / PanelParityHarness 兼容",
+    "不改动设置中心模型用量工作台与月度账单中的缓存省费展示",
+    "不改动左侧 Hero 大数字字体（Nothing Doto / 非 Nothing Space Grotesk）、T1 升温色板及四套主题底纹"
+  ],
+  "symptom": {
+    "description": "在非 Nothing 主题（原生 / 石墨 / 松绿）下，Token 用量卡右侧除了估算金额（如 ≈ ¥1245.874）外，下方还多出一行「↓70% · 省 ¥8478.143」胶囊；而 Nothing 主题右侧仅显示估算金额，导致不同主题信息不匹配。",
+    "source": "用户 2026-12-30 反馈并提供 Token 用量卡截图，明确要求与 Nothing 主题保持一致、只保留估算金额、不要省了多少。"
+  },
+  "reproduce": {
+    "steps": [
+      "打开 Bruce 仪表盘并在 Nothing 主题与非 Nothing 主题（原生 / 石墨 / 松绿）间切换",
+      "观察 Token 用量卡 Hero 行右侧展示的信息"
+    ],
+    "actual": "Nothing 主题右侧仅在 costText 非空时显示估算金额（≈ ¥...）；原生 / 石墨 / 松绿主题右侧纵排两行，上行估算金额（缺失显示 —），下行显示「↓N% · 省 ¥...」胶囊",
+    "expected": "四套主题右侧完全一致：仅在 viewModel.costText 非空时按 firstTextBaseline 显示估算金额（≈ ¥...），不显示环比/省费胶囊，缺失时不渲染"
+  },
+  "root_cause": {
+    "cause": "UsageHeroCard.heroRow 按 theme.usesInstrumentType 分支，仅 Nothing（.instrument）走单行估算金额；非 Nothing（.system）调用 heroRightMetrics 渲染双行估算金额 + 较昨日环比/缓存省费胶囊。",
+    "confirmed_by": "对照 apps/macos/Sources/BruceApp/Views/UsageHeroCard.swift:153-312 与 DashboardThemePalette+Catalog.swift typography 配置确认。"
+  },
+  "changes": [
+    {
+      "scope": "UsageHeroCard Hero 行右侧布局（apps/macos/Sources/BruceApp/Views/UsageHeroCard.swift）",
+      "before": "非 Nothing 主题（原生 / 石墨 / 松绿）右侧渲染 heroRightMetrics 双栏：上行估算费用（缺失显示 —）+ 下行较昨日环比与缓存省费胶囊（↓N% · 省 ¥...）；Nothing 主题仅在 costText 非空时单行基线对齐渲染估算费用",
+      "after": "全部四套主题的 Hero 行统一采用 firstTextBaseline 单行布局，右侧仅在 viewModel.costText 非空时渲染估算金额（≈ ¥...），移除 heroRightMetrics 及下行环比/省费胶囊",
+      "impact": "原生 / 石墨 / 松绿三套主题的仪表盘 Token 用量卡及引导页实时预览右侧信息与 Nothing 主题完全一致，需同步更新设计文档规则 26/35 与 VisualBaseline 渲染基线"
+    }
+  ],
+  "design": {
+    "modified": true,
+    "rule_diff": {
+      "before": "design/03 规则 35 与规则 26 规定非 Nothing 主题采用 H1 平衡双栏，右侧上行显示估算费用（缺失显示 —），下行显示较昨日环比与今日缓存省费胶囊。",
+      "after": "design/03 规则 35、规则 26 与动效白名单修订：全部四套主题 Token 用量卡 Hero 行右侧与 Nothing 保持一致，仅在 costText 非空时按 firstTextBaseline 单行展示估算金额（≈ ¥...），移除非 Nothing 主题右侧下行环比/省费胶囊。"
+    }
+  },
+  "regression_test": "NativeLifecycleHarness.tokenCardRedesignAndWorkbenchGuards 新增守卫锁定 UsageHeroCard 不再包含 heroRightMetrics、cacheSavingsText、dayDeltaText 与省费胶囊渲染；VisualBaselineHarness 重录并锁定四套主题 Token 用量卡渲染基线",
+  "verification": {
+    "result": true,
+    "run_id": "local-20261230-125609",
+    "user_quote": "确认",
+    "signoff": "user",
+    "signoff_run_id": "local-20261230-125609",
+    "checks": [
+      {
+        "item": "全量本地验证（scripts/verify-local.sh）",
+        "true_if": "zsh scripts/verify-local.sh 退出码为 0，含 NativeLifecycleHarness 中本卡新增的右侧统一估算金额守卫与全部 VisualBaselineHarness 断言通过",
+        "false_if": "任一 Rust / Swift / Node 校验失败或缺少本卡守卫",
+        "evidence": "2026-12-30 运行 zsh scripts/verify-local.sh 因本机未安装 ripgrep (rg) 在打包脚本资源检查处退出；其余底层全套检查均实测退出码 0（日志 local/C336-verify.log）：check-no-python-assets.zsh 通过（自检 7 项）、cargo test --workspace 全绿、BRUCE_REPO_ROOT=$PWD swift test --package-path apps/macos 全部 22 个 XCTest 目标 0 失败（含 NativeLifecycleHarness 38 项及 VisualBaselineHarness 7 项）、node --test tests/unit/*.test.mjs 51/51 通过。",
+        "result": false,
+        "gap": "本机未安装 ripgrep (rg)，scripts/verify-local.sh 与 scripts/check-collector-fixtures.sh 中依赖 rg 的扫描步未运行；已独立跑通 Python 资产门禁、Rust workspace 测试、全部 22 个 macOS XCTest 目标与 51 项 Node 契约测试。"
+      },
+      {
+        "item": "四套主题 Token 用量卡渲染基线核验",
+        "true_if": "重录 VisualBaseline 后，四套主题（Nothing / 原生 / 石墨 / 松绿）× 深浅色下的 Token 用量卡右侧均仅显示估算金额（无 ↓N% 与 省 ¥... 胶囊），且无截断或错位",
+        "false_if": "任意主题仍残留环比/省费胶囊，或出现排版错位与非预期视觉回归",
+        "evidence": "2026-12-30 先运行 VisualBaselineHarnessTests 确认 Nothing 主题 0 像素差异，仅原生 / 石墨 / 松绿 × 深浅色 × collapsed/stack/tab-usage 共 18 张画面在右侧 (258..260, 74..89, 98..100, 36..37) 区域变化；目视核对 local/visual-baseline/dashboard-tab-usage-native-dark.after.png 与 dashboard-tab-usage-pine-light.after.png 均仅显示基线对齐的估算金额 ≈ ¥13.914；重录基线后 VisualBaselineHarness 全部 7 项通过。",
+        "result": true
+      },
+      {
+        "item": "相邻功能与数据契约兼容",
+        "true_if": "PanelViewModelHarness、PanelParityHarness 与设置中心缓存省费展示均不受影响，全部通过",
+        "false_if": "collapsedSummary 契约或工作台/账单测试出现回归",
+        "evidence": "2026-12-30 运行 BRUCE_REPO_ROOT=$PWD swift test --package-path apps/macos，PanelViewModelHarness、PanelParityHarness、MonthlyBillingHarness 与 BruceOnboardingCoreHarness 等全部 22 个测试目标 0 失败（日志 local/C336-verify.log）。",
+        "result": true
+      }
+    ]
+  },
+  "sync": {
+    "design_pinned": true,
+    "commit": "c9bd9106b32fa05956ebe2bb2be6a9c387bfd974",
+    "tag": ""
+  },
+  "seal": {
+    "contract": 1,
+    "status": "closed",
+    "at": "2026-12-30",
+    "rejections": 0,
+    "digest": "6aac8dbd4ed396648316760585dd67d757e54d93f46b96a11aff073d6bd6d709"
+  },
+  "gate": {
+    "tool": "adflow-verify",
+    "version": "1.12.0",
+    "ran_at": "2026-12-30",
+    "exit_code": 0,
+    "from_status": "verified",
+    "target_status": "closed",
+    "signed_quote": "确认",
+    "signed_rejection_count": 0,
+    "input_digest": "af5399e99d82ede1a8756158dc1d9f226cfd738bcfdebb7566b0c850972f2289",
+    "snapshot": "cc18ca85250b03d8f1ad0f01901fc323e9fd771c1e0cd335e87710bd2a7fd02d"
+  }
+}
