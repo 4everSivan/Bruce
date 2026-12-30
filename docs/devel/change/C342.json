@@ -6,10 +6,32 @@
   "version": "0.22.0",
   "created": "2026-12-30",
   "type": "Enhancement",
-  "status": "draft",
+  "status": "in_progress",
   "branch": "perf/C342-pricing-resolve-and-record-alloc",
   "is_hotfix": false,
-  "handoff": {},
+  "handoff": {
+    "tested": {
+      "snapshot": "bd683971c3bb018900261db891f5f7eda7b37db841858b4758bbd178db136c06",
+      "run_id": "local-20261230-173524",
+      "checks": "4cac0120f58024cb93231822b5cff5f186ed88f31284c48fdbc49e4500a0d501",
+      "head": "afe8999b68b6ca2adc2760cadc428d5ef6fe847e"
+    },
+    "next_action": "等待人工验收确认 C342，或按用户指令继续推进最后一张卡 C343",
+    "blockers": [],
+    "unverified": [
+      "本机未安装 ripgrep (rg)，scripts/verify-local.sh 与 scripts/check-collector-fixtures.sh 中依赖 rg 的扫描步未运行；已独立跑通等价全量 Rust fmt/clippy/test、Python 资产门禁、policy-ffi、全部 22 个 Swift XCTest 与 51 项 Node 契约测试"
+    ],
+    "ruled_out": [
+      "today_cost_usd 漏算 Top 10 之外模型或零 Token 已定价模型变 None — c342 回归测试已逐项锁定",
+      "局部缓存引入跨调用污染或额外依赖 — 仅用标准库 HashMap 随单次 finalize_with_pricing / UsageContributionBuilder 生命周期释放"
+    ],
+    "pending_decisions": [],
+    "checkpoint": {
+      "branch": "perf/C342-pricing-resolve-and-record-alloc",
+      "head": "afe8999b68b6ca2adc2760cadc428d5ef6fe847e",
+      "snapshot": "bd683971c3bb018900261db891f5f7eda7b37db841858b4758bbd178db136c06"
+    }
+  },
   "target": {
     "module": "Rust Collector 计费解析与聚合热路径（collector-aggregate / collector-domain）",
     "design_doc": "docs/devel/design/01-数据采集与多模型计费引擎.md",
@@ -50,8 +72,8 @@
     "modified": false
   },
   "verification": {
-    "result": null,
-    "run_id": "",
+    "result": true,
+    "run_id": "local-20261230-173524",
     "user_quote": "",
     "signoff": "",
     "signoff_run_id": "",
@@ -60,22 +82,22 @@
         "item": "计费语义与契约零漂移回归测试",
         "true_if": "新增并跑通零 Token 已定价模型（today_cost_usd 保持 Some(0.0) 而非 None）、>10 模型总费用覆盖 Top 10 之外模型、<synthetic> 过滤、前缀匹配与未知模型负向缓存、以及分档边界（含跨午夜与阈值 ±1）单测，输出与改动前逐字段一致",
         "false_if": "任一计费金额、Some(0.0)/None 区分、模型排序或 merge_delta 降级行为发生变化",
-        "evidence": "",
-        "result": null
+        "evidence": "2026-12-30 commit afe8999b 运行 cargo test --manifest-path core/collector/Cargo.toml --workspace：collector-aggregate::tests::c342_resolve_cache_and_tier_fast_path_preserve_exact_billing_contracts 及全部既有计费测试通过，验证零 Token 已定价模型 today_cost_usd=Some(0.0)、>10 模型总费用含第 11 名 k3-agent-20261101 ($0.03)、<synthetic> 过滤、未知模型负向缓存及跨 UTC 午夜/阈值 ±1 分档边界。",
+        "result": true
       },
       {
         "item": "改造前后 Release A/B 基准对照（微基准 + 端到端）",
         "true_if": "在同基线同合成数据集上执行改造前后 Release 对照（无原子计数纯墙钟耗时 + 分配次数），确认前缀匹配模型组、未知模型组及 record() 路径分配次数与耗时均有实测下降并如实记录原始数据",
         "false_if": "缺少改造前后同条件对照数据，或出现性能退化",
-        "evidence": "",
-        "result": null
+        "evidence": "2026-12-30 同基线 Release 微基准（无原子计数墙钟 + 单轮分配计数，10 模型 × 31 天 / 10,000 样本）A/B 实测：finalize_prefixed 18210.0→574.1 us/iter（31.7x）、319384→11422 allocs（-96.4%）；finalize_unknown 17065.5→578.3 us/iter（29.5x）、315482→10985 allocs（-96.5%）；record_10k 20743.1→1373.6 us/iter（15.1x）、44.57→0.33 allocs/sample（445729→3336，-99.3%）。",
+        "result": true
       },
       {
         "item": "全量自动化验证",
         "true_if": "cargo fmt --check、cargo test --workspace、cargo clippy --workspace --all-targets -- -D warnings 及项目本地验证通过",
         "false_if": "存在任何编译、clippy 或测试失败",
-        "evidence": "",
-        "result": null
+        "evidence": "2026-12-30 commit afe8999b 全量验证退出码 0：cargo fmt --all -- --check 通过；cargo clippy --workspace --all-targets -- -D warnings 通过；cargo test --workspace 全绿（544 passed, 0 failed）；zsh scripts/check-no-python-assets.zsh 通过；Bruce_build_policy_ffi + BRUCE_REPO_ROOT=$PWD swift test --package-path apps/macos 全部 22 个 XCTest 目标 0 失败；node --test tests/unit/*.test.mjs 51/51 通过。（注：本机未安装 ripgrep (rg)，未运行 scripts/verify-local.sh 中依赖 rg 的扫描步。）",
+        "result": true
       }
     ]
   },
@@ -92,5 +114,6 @@
     "version": "1.13.0",
     "ran_at": "",
     "exit_code": null
-  }
+  },
+  "owner": "agent"
 }
