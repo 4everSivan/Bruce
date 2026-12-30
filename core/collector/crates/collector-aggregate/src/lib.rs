@@ -268,7 +268,7 @@ impl UsageAccumulator {
             model_months,
             today_models,
             projects,
-            hours: contribution.hours.clone(),
+            hours: contribution.hours,
             today_cost_usd,
             daily_models,
             month_models,

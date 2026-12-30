@@ -33,7 +33,7 @@ use std::path::{Path, PathBuf};
 const JSONL_CACHE_PARSER_VERSION: u32 = 2;
 /// Grok 独立的解析口径版本 (C194): Grok 口径变化只重建 Grok 条目, 不连带 Claude 等来源;
 /// v3 (C194): 优先取消息级时间, 追加时已有观测保留原时间。C199 据此修正台账已落库的多计。
-pub const GROK_PARSER_VERSION: u32 = 3;
+pub(crate) const GROK_PARSER_VERSION: u32 = 3;
 const JSONL_CACHE_AGGREGATION_VERSION: u32 = 2;
 
 pub(super) fn jsonl_cache_config<'a>(
@@ -817,7 +817,7 @@ impl ClaudeTimingState {
         if is_first_block {
             draft.first_block_seen = true;
             draft.first_parent = parent;
-            draft.request_ref = request_ref.clone();
+            draft.request_ref = request_ref;
             draft.first_output_ms = first_output;
         } else {
             if draft.first_parent.is_none() {

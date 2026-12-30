@@ -12,9 +12,6 @@ pub const UPDATE_ACCOUNT_ID_MAX: usize = 256;
 
 const UPDATE_CREDENTIAL_FIELDS: &[&str] = &["access_token", "expiry", "id_token", "refresh_token"];
 
-pub const CLAUDE_KEYCHAIN_SERVICE: &str = "Claude Code-credentials";
-pub const DEFAULT_CREDENTIAL_FILE_BYTES: usize = 4 * 1024 * 1024;
-
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CredentialValidationError {
     pub diagnostic: Diagnostic,
@@ -39,6 +36,13 @@ pub fn validate_credential_updates(
             "credentialUpdates 必须是数组",
         )
     })?;
+    validate_credential_updates_slice(values)
+}
+
+/// C343: 直接校验借用切片，避免调用方先 `to_vec()` 再包装 `Value::Array` 的双重克隆。
+pub fn validate_credential_updates_slice(
+    values: &[Value],
+) -> Result<Vec<Value>, CredentialValidationError> {
     let mut validated = Vec::with_capacity(values.len());
     for update in values {
         let object = update.as_object().ok_or_else(|| {
@@ -126,6 +130,13 @@ pub fn validate_credential_challenges(
             "credentialChallenges 必须是数组",
         )
     })?;
+    validate_credential_challenges_slice(values)
+}
+
+/// C343: 直接校验借用切片，避免双重克隆。
+pub fn validate_credential_challenges_slice(
+    values: &[Value],
+) -> Result<Vec<Value>, CredentialValidationError> {
     let mut validated = Vec::with_capacity(values.len());
     for challenge in values {
         let object = challenge.as_object().ok_or_else(|| {

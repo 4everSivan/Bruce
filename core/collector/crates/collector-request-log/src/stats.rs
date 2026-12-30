@@ -11,7 +11,7 @@ use std::collections::HashMap;
 /// (design/17 §4.2.3): trimmed `pricing_model` first, then trimmed `model`,
 /// then trimmed `raw_model`, all ASCII-lowercased. Empty input yields `None`
 /// so the row still belongs to the `null` ("未标注模型") group.
-pub fn effective_model_key(
+pub(crate) fn effective_model_key(
     pricing_model: Option<&str>,
     model: Option<&str>,
     raw_model: Option<&str>,
@@ -26,7 +26,7 @@ pub fn effective_model_key(
 
 /// One filtered row passed to the accumulator. Borrowed fields are copied into
 /// group keys only when needed; the accumulator owns its grouping state.
-pub struct StatsObservation<'a> {
+pub(crate) struct StatsObservation<'a> {
     pub agent_id: &'a str,
     pub provider_id: Option<&'a str>,
     pub pricing_model: Option<&'a str>,
@@ -222,7 +222,7 @@ impl ModelStatRow {
 
 /// Summary fields that are additive with provider/model totals.
 #[derive(Debug, Clone, Copy, Default, PartialEq)]
-pub struct RequestLogSummaryStats {
+pub(crate) struct RequestLogSummaryStats {
     pub total: u64,
     pub tokens: u64,
     pub cost_usd: f64,
@@ -235,7 +235,7 @@ pub struct RequestLogSummaryStats {
 /// bucket, one model bucket and the summary counters, which by construction
 /// preserves `sum(providers) == sum(models) == summary` for additive fields.
 #[derive(Debug, Default)]
-pub struct RequestLogStatsAccumulator {
+pub(crate) struct RequestLogStatsAccumulator {
     total: u64,
     tokens: u64,
     cost_usd: f64,
@@ -246,11 +246,11 @@ pub struct RequestLogStatsAccumulator {
 }
 
 impl RequestLogStatsAccumulator {
-    pub fn new() -> Self {
+    pub(crate) fn new() -> Self {
         Self::default()
     }
 
-    pub fn observe(&mut self, row: StatsObservation<'_>) {
+    pub(crate) fn observe(&mut self, row: StatsObservation<'_>) {
         let tokens = row
             .input
             .saturating_add(row.output)
@@ -277,7 +277,7 @@ impl RequestLogStatsAccumulator {
             .observe(&row, tokens);
     }
 
-    pub fn finish(self) -> (RequestLogSummaryStats, RequestLogStats) {
+    pub(crate) fn finish(self) -> (RequestLogSummaryStats, RequestLogStats) {
         let summary = RequestLogSummaryStats {
             total: self.total,
             tokens: self.tokens,

@@ -4,11 +4,12 @@
 //! 把「能否采用远端价卡」收敛为一次判定: schema/字段/模型数合法且不早于内置基线。
 //! 不做网络 / 文件 I/O; 输入输出为 JSON `Value`。
 
+#[cfg(test)]
 use std::cmp::Ordering;
 
-use collector_domain::pricing::{
-    compare_updated_at, is_valid_updated_at, CatalogFile, CatalogValidationError,
-};
+#[cfg(test)]
+use collector_domain::pricing::compare_updated_at;
+use collector_domain::pricing::{is_valid_updated_at, CatalogFile, CatalogValidationError};
 use serde_json::Value;
 
 /// 采用远端价卡与内置基线的判定结果。
@@ -63,12 +64,14 @@ pub fn validate_catalog(raw: &Value, builtin_updated_at: &str) -> CatalogDecisio
 }
 
 /// 两份价卡版本比较 (同日支持 `.N` 修订号); 供 Diff / 跳过重复下载判定。
-pub fn compare_catalog_versions(a: &str, b: &str) -> Ordering {
+#[cfg(test)]
+pub(crate) fn compare_catalog_versions(a: &str, b: &str) -> Ordering {
     compare_updated_at(a, b)
 }
 
 /// `candidate` 是否严格新于 `current` (用于避免无变化时重复落盘)。
-pub fn is_newer_catalog(candidate: &str, current: &str) -> bool {
+#[cfg(test)]
+pub(crate) fn is_newer_catalog(candidate: &str, current: &str) -> bool {
     compare_updated_at(candidate, current) == Ordering::Greater
 }
 

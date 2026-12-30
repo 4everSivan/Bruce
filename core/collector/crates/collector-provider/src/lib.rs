@@ -32,9 +32,8 @@ pub use codebuddy::{
 };
 pub use google_one::{google_one_account_key, parse_google_one_quota_summary, GoogleOneProvider};
 pub use grok_bot::{
-    grok_bot_account_key, grok_bot_pkce_s256_digest, grok_bot_session_cookie,
-    is_valid_grok_bot_account, parse_grok_bot_jwt, parse_grok_bot_usage_response, GrokBotJwtClaims,
-    GrokBotProvider, GROK_BOT_AUTH_POLL_URL, GROK_BOT_LOGIN_URL, GROK_BOT_MAX_ACCOUNT_BYTES,
+    grok_bot_session_cookie, is_valid_grok_bot_account, parse_grok_bot_jwt,
+    parse_grok_bot_usage_response, GrokBotJwtClaims, GrokBotProvider, GROK_BOT_MAX_ACCOUNT_BYTES,
     GROK_BOT_OAUTH_CLIENT_ID, GROK_BOT_OAUTH_TOKEN_URL, GROK_BOT_USAGE_URL,
 };
 pub use protobuf::parse_grok_usage;
@@ -62,184 +61,7 @@ use std::time::Duration;
 pub const MAX_PROVIDER_ACCOUNT_ID_BYTES: usize = 256;
 pub const MAX_PROVIDER_DISPLAY_NAME_BYTES: usize = 256;
 
-const CATALOG_SPECS: &[CatalogSpec] = &[
-    CatalogSpec {
-        provider: "opencode-go",
-        prefix: "opencode_go_",
-        display_prefix: "OpenCode",
-        app: "opencode-go",
-        credential_field: "opencodeGoQuotaAccounts",
-        direct_credential_field: None,
-        missing_credential_source: None,
-        unwraps_oauth_payload: true,
-        local_client_state: false,
-    },
-    CatalogSpec {
-        provider: "kimi",
-        prefix: "kimi_coding_",
-        display_prefix: "Kimi",
-        app: "kimi",
-        credential_field: "kimiQuotaAccounts",
-        direct_credential_field: None,
-        missing_credential_source: None,
-        unwraps_oauth_payload: false,
-        local_client_state: false,
-    },
-    CatalogSpec {
-        provider: "deepseek",
-        prefix: "deepseek_",
-        display_prefix: "DeepSeek",
-        app: "deepseek",
-        credential_field: "deepseekQuotaAccounts",
-        direct_credential_field: None,
-        missing_credential_source: None,
-        unwraps_oauth_payload: false,
-        local_client_state: false,
-    },
-    CatalogSpec {
-        provider: "zhipu",
-        prefix: "zhipu_",
-        display_prefix: "Z.ai",
-        app: "zhipu",
-        credential_field: "zhipuQuotaAccounts",
-        direct_credential_field: None,
-        missing_credential_source: None,
-        unwraps_oauth_payload: false,
-        local_client_state: false,
-    },
-    CatalogSpec {
-        provider: "volcengine",
-        prefix: "volcengine_",
-        display_prefix: "火山引擎",
-        app: "volcengine",
-        credential_field: "volcengineQuotaAccounts",
-        direct_credential_field: None,
-        missing_credential_source: None,
-        unwraps_oauth_payload: false,
-        local_client_state: false,
-    },
-    CatalogSpec {
-        provider: "claude",
-        prefix: "claude_",
-        display_prefix: "Claude",
-        app: "claude",
-        credential_field: "claudeQuotaAccounts",
-        direct_credential_field: Some("claudeOAuth"),
-        missing_credential_source: Some("Swift 注入"),
-        unwraps_oauth_payload: true,
-        local_client_state: false,
-    },
-    CatalogSpec {
-        provider: "grok",
-        prefix: "grok_",
-        display_prefix: "Grok",
-        app: "grok",
-        credential_field: "grokQuotaAccounts",
-        direct_credential_field: Some("grokOAuth"),
-        missing_credential_source: Some("Swift 注入"),
-        unwraps_oauth_payload: true,
-        local_client_state: false,
-    },
-    CatalogSpec {
-        provider: "stepfun",
-        prefix: "stepfun_",
-        display_prefix: "StepFun",
-        app: "stepfun",
-        credential_field: "stepfunQuotaAccounts",
-        direct_credential_field: None,
-        missing_credential_source: None,
-        unwraps_oauth_payload: false,
-        local_client_state: false,
-    },
-    CatalogSpec {
-        provider: "jev",
-        prefix: "jev_",
-        display_prefix: "Jev",
-        app: "jev",
-        credential_field: "jevQuotaAccounts",
-        direct_credential_field: None,
-        missing_credential_source: None,
-        unwraps_oauth_payload: false,
-        local_client_state: false,
-    },
-    CatalogSpec {
-        provider: "grok-bot",
-        prefix: "grokbot_",
-        display_prefix: "Grok Bot",
-        app: "grok-bot",
-        credential_field: "grokBotQuotaAccounts",
-        direct_credential_field: None,
-        missing_credential_source: None,
-        unwraps_oauth_payload: false,
-        local_client_state: false,
-    },
-    CatalogSpec {
-        provider: "cline",
-        prefix: "cline_",
-        display_prefix: "Cline",
-        app: "cline",
-        credential_field: "clineQuotaAccounts",
-        direct_credential_field: None,
-        missing_credential_source: None,
-        unwraps_oauth_payload: false,
-        local_client_state: false,
-    },
-    CatalogSpec {
-        provider: "ollama",
-        prefix: "ollama_",
-        display_prefix: "Ollama",
-        app: "ollama",
-        credential_field: "ollamaQuotaAccounts",
-        direct_credential_field: None,
-        missing_credential_source: None,
-        unwraps_oauth_payload: false,
-        local_client_state: false,
-    },
-    CatalogSpec {
-        provider: "google-one",
-        prefix: "google_one_",
-        display_prefix: "Google One AI",
-        app: "google-one",
-        credential_field: "googleOneQuotaAccounts",
-        direct_credential_field: None,
-        missing_credential_source: None,
-        unwraps_oauth_payload: false,
-        local_client_state: false,
-    },
-    CatalogSpec {
-        provider: "codebuddy",
-        prefix: "codebuddy_",
-        display_prefix: "CodeBuddy",
-        app: "codebuddy",
-        credential_field: "codebuddyQuotaAccounts",
-        direct_credential_field: None,
-        missing_credential_source: None,
-        unwraps_oauth_payload: false,
-        local_client_state: false,
-    },
-];
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-struct CatalogSpec {
-    provider: &'static str,
-    prefix: &'static str,
-    display_prefix: &'static str,
-    app: &'static str,
-    /// 凭据字段名 (C049): 与 prefix/app 同源定义, 供 collector-application
-    /// 派生而不复写字符串 —— 三处手工映射表曾各自维护且无编译期约束。
-    credential_field: &'static str,
-    /// 官方直通凭据字段 (C048): 当启用了官方本地凭证但无账号条目时读取的字段。
-    direct_credential_field: Option<&'static str>,
-    /// 缺失凭据来源提示 (C048): 声明式判定 CREDENTIAL_MISSING, 消除编排层按 app 名分支。
-    missing_credential_source: Option<&'static str>,
-    /// 账号条目是否内嵌 `oauth` 子对象需解包 (C048)。
-    unwraps_oauth_payload: bool,
-    /// 是否读取官方客户端本机状态 (T39): 编排层为账号条目注入数据目录 `data_dir`,
-    /// 应用传入的同名字段一律被覆盖。
-    local_client_state: bool,
-}
-
-/// 目录表对外只读投影 (C049 / C048): 前缀 / app / 凭据字段与凭据需求的唯一事实源。
+/// 目录表对外只读投影 (C049 / C048 / C343): 前缀 / app / 凭据字段与凭据需求的唯一事实源。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct CatalogEntry {
     pub provider: &'static str,
@@ -250,30 +72,159 @@ pub struct CatalogEntry {
     pub direct_credential_field: Option<&'static str>,
     pub missing_credential_source: Option<&'static str>,
     pub unwraps_oauth_payload: bool,
-    pub local_client_state: bool,
 }
 
-/// 返回目录表全部条目 (顺序即定义顺序)。
-pub fn catalog_entries() -> Vec<CatalogEntry> {
-    CATALOG_SPECS
-        .iter()
-        .map(|spec| CatalogEntry {
-            provider: spec.provider,
-            prefix: spec.prefix,
-            display_prefix: spec.display_prefix,
-            app: spec.app,
-            credential_field: spec.credential_field,
-            direct_credential_field: spec.direct_credential_field,
-            missing_credential_source: spec.missing_credential_source,
-            unwraps_oauth_payload: spec.unwraps_oauth_payload,
-            local_client_state: spec.local_client_state,
-        })
-        .collect()
+pub const CATALOG: &[CatalogEntry] = &[
+    CatalogEntry {
+        provider: "opencode-go",
+        prefix: "opencode_go_",
+        display_prefix: "OpenCode",
+        app: "opencode-go",
+        credential_field: "opencodeGoQuotaAccounts",
+        direct_credential_field: None,
+        missing_credential_source: None,
+        unwraps_oauth_payload: true,
+    },
+    CatalogEntry {
+        provider: "kimi",
+        prefix: "kimi_coding_",
+        display_prefix: "Kimi",
+        app: "kimi",
+        credential_field: "kimiQuotaAccounts",
+        direct_credential_field: None,
+        missing_credential_source: None,
+        unwraps_oauth_payload: false,
+    },
+    CatalogEntry {
+        provider: "deepseek",
+        prefix: "deepseek_",
+        display_prefix: "DeepSeek",
+        app: "deepseek",
+        credential_field: "deepseekQuotaAccounts",
+        direct_credential_field: None,
+        missing_credential_source: None,
+        unwraps_oauth_payload: false,
+    },
+    CatalogEntry {
+        provider: "zhipu",
+        prefix: "zhipu_",
+        display_prefix: "Z.ai",
+        app: "zhipu",
+        credential_field: "zhipuQuotaAccounts",
+        direct_credential_field: None,
+        missing_credential_source: None,
+        unwraps_oauth_payload: false,
+    },
+    CatalogEntry {
+        provider: "volcengine",
+        prefix: "volcengine_",
+        display_prefix: "火山引擎",
+        app: "volcengine",
+        credential_field: "volcengineQuotaAccounts",
+        direct_credential_field: None,
+        missing_credential_source: None,
+        unwraps_oauth_payload: false,
+    },
+    CatalogEntry {
+        provider: "claude",
+        prefix: "claude_",
+        display_prefix: "Claude",
+        app: "claude",
+        credential_field: "claudeQuotaAccounts",
+        direct_credential_field: Some("claudeOAuth"),
+        missing_credential_source: Some("Swift 注入"),
+        unwraps_oauth_payload: true,
+    },
+    CatalogEntry {
+        provider: "grok",
+        prefix: "grok_",
+        display_prefix: "Grok",
+        app: "grok",
+        credential_field: "grokQuotaAccounts",
+        direct_credential_field: Some("grokOAuth"),
+        missing_credential_source: Some("Swift 注入"),
+        unwraps_oauth_payload: true,
+    },
+    CatalogEntry {
+        provider: "stepfun",
+        prefix: "stepfun_",
+        display_prefix: "StepFun",
+        app: "stepfun",
+        credential_field: "stepfunQuotaAccounts",
+        direct_credential_field: None,
+        missing_credential_source: None,
+        unwraps_oauth_payload: false,
+    },
+    CatalogEntry {
+        provider: "jev",
+        prefix: "jev_",
+        display_prefix: "Jev",
+        app: "jev",
+        credential_field: "jevQuotaAccounts",
+        direct_credential_field: None,
+        missing_credential_source: None,
+        unwraps_oauth_payload: false,
+    },
+    CatalogEntry {
+        provider: "grok-bot",
+        prefix: "grokbot_",
+        display_prefix: "Grok Bot",
+        app: "grok-bot",
+        credential_field: "grokBotQuotaAccounts",
+        direct_credential_field: None,
+        missing_credential_source: None,
+        unwraps_oauth_payload: false,
+    },
+    CatalogEntry {
+        provider: "cline",
+        prefix: "cline_",
+        display_prefix: "Cline",
+        app: "cline",
+        credential_field: "clineQuotaAccounts",
+        direct_credential_field: None,
+        missing_credential_source: None,
+        unwraps_oauth_payload: false,
+    },
+    CatalogEntry {
+        provider: "ollama",
+        prefix: "ollama_",
+        display_prefix: "Ollama",
+        app: "ollama",
+        credential_field: "ollamaQuotaAccounts",
+        direct_credential_field: None,
+        missing_credential_source: None,
+        unwraps_oauth_payload: false,
+    },
+    CatalogEntry {
+        provider: "google-one",
+        prefix: "google_one_",
+        display_prefix: "Google One AI",
+        app: "google-one",
+        credential_field: "googleOneQuotaAccounts",
+        direct_credential_field: None,
+        missing_credential_source: None,
+        unwraps_oauth_payload: false,
+    },
+    CatalogEntry {
+        provider: "codebuddy",
+        prefix: "codebuddy_",
+        display_prefix: "CodeBuddy",
+        app: "codebuddy",
+        credential_field: "codebuddyQuotaAccounts",
+        direct_credential_field: None,
+        missing_credential_source: None,
+        unwraps_oauth_payload: false,
+    },
+];
+
+/// 返回目录表全部条目 (顺序即定义顺序，零堆分配静态切片)。
+pub const fn catalog_entries() -> &'static [CatalogEntry] {
+    CATALOG
 }
 
 /// 按 app ID 查询目录表条目 (C048)。
 pub fn catalog_entry_for_app(app: &str) -> Option<CatalogEntry> {
-    catalog_entries().into_iter().find(|entry| entry.app == app)
+    CATALOG.iter().copied().find(|entry| entry.app == app)
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -323,7 +274,7 @@ pub fn resolve_service_catalog(
     input: &CatalogInput,
 ) -> Result<Vec<ServiceDescriptor>, CatalogError> {
     let mut services = Vec::new();
-    for spec in CATALOG_SPECS {
+    for spec in CATALOG {
         let mut accounts = input
             .accounts
             .get(spec.provider)
@@ -1253,12 +1204,6 @@ pub(crate) fn provider_headers(entries: &[(&str, String)]) -> BTreeMap<String, S
         .iter()
         .map(|(key, value)| ((*key).to_owned(), value.clone()))
         .collect()
-}
-
-/// 读取官方客户端本机状态的 provider (目录表 `local_client_state`) 的平台默认数据目录。
-/// T40 起 Grok Bot 改走在线 OAuth 查额，当前无启用 `local_client_state` 的 provider。
-pub fn local_client_data_dir(_app: &str, _home: &std::path::Path) -> Option<std::path::PathBuf> {
-    None
 }
 
 /// Return the read-only quota adapter for a stable provider app ID.

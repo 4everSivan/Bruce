@@ -309,8 +309,3 @@ pub fn builtin_catalog() -> &'static [CatalogModel] {
 pub fn builtin_updated_at() -> &'static str {
     &builtin_catalog_file().updated_at
 }
-
-/// 全部内置价卡行, 顺序即设置页展示顺序 (C108, T19)。
-pub fn catalog() -> &'static [CatalogModel] {
-    builtin_catalog()
-}

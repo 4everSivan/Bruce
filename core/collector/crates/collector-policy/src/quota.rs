@@ -283,16 +283,6 @@ fn services(artifact: Option<&Value>) -> &[Value] {
         .map_or(&[], Vec::as_slice)
 }
 
-/// 本轮发出过 429 的 provider (status error / partial 且判定为限流)。
-pub fn rate_limited_providers_in(artifact: Option<&Value>) -> BTreeSet<String> {
-    services(artifact)
-        .iter()
-        .filter(|service| matches!(status(service), "error" | "partial"))
-        .filter(|service| is_rate_limited(service))
-        .map(|service| provider_id(service).to_owned())
-        .collect()
-}
-
 fn is_cooling(services: &[&Value], now_ms: i64) -> bool {
     services
         .iter()

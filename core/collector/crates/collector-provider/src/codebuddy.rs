@@ -561,7 +561,7 @@ impl QuotaProvider for CodeBuddyProvider {
             ("X-Domain", domain),
             ("Accept", "application/json".to_owned()),
             ("Content-Type", "application/json".to_owned()),
-            ("Accept-Language", credentials.accept_language.clone()),
+            ("Accept-Language", credentials.accept_language),
         ]);
         // 通用 auth_error 会合并 401/403 文案。此处保留响应，按计费接口语义分类。
         let post = |path: &str, body| {

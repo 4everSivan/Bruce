@@ -18,7 +18,7 @@ fn pricing_fingerprint_is_stable_and_sensitive() {
     assert_ne!(baseline, adjusted, "覆盖项必须改变指纹");
     assert_eq!(adjusted, PricingTable::new(overrides).fingerprint());
 
-    let mut catalog = catalog().to_vec();
+    let mut catalog = builtin_catalog().to_vec();
     catalog[0].input += 1.0;
     let customized = PricingTable::with_catalog(&catalog, HashMap::new()).fingerprint();
     assert_ne!(PricingTable::default().fingerprint(), customized);

@@ -169,9 +169,7 @@ name = "collector-billing"
 version = "0.1.0"
 dependencies = [
  "chrono",
- "chrono-tz",
  "collector-domain",
- "collector-secure-fs",
  "collector-sqlite",
  "rusqlite",
  "serde",
@@ -226,7 +224,6 @@ version = "0.1.0"
 dependencies = [
  "collector-domain",
  "collector-runtime",
- "collector-secure-fs",
  "collector-sqlite",
  "memchr",
  "rusqlite",

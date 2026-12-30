@@ -26,7 +26,9 @@ mod tests_support;
 
 use account::{build_account_plan, validate_account_request};
 use collector_aggregate::UsageAccumulator;
-use collector_credential::{validate_credential_challenges, validate_credential_updates};
+use collector_credential::{
+    validate_credential_challenges_slice, validate_credential_updates_slice,
+};
 use collector_domain::{
     AgentUsage, AgentUsageArtifact, BridgeRequest, CollectionWindow, Diagnostic,
     ModelPricingOverride, PricingTable, WindowError, AGENT_USAGE_MODULE,
@@ -67,10 +69,9 @@ pub fn validate_credential_outputs(
     updates: &[Value],
     challenges: &[Value],
 ) -> Result<(Vec<Value>, Vec<Value>), Diagnostic> {
-    let updates = validate_credential_updates(&Value::Array(updates.to_vec()))
-        .map_err(|error| error.diagnostic)?;
-    let challenges = validate_credential_challenges(&Value::Array(challenges.to_vec()))
-        .map_err(|error| error.diagnostic)?;
+    let updates = validate_credential_updates_slice(updates).map_err(|error| error.diagnostic)?;
+    let challenges =
+        validate_credential_challenges_slice(challenges).map_err(|error| error.diagnostic)?;
     Ok((updates, challenges))
 }
 

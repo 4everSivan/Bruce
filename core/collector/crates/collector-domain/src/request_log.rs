@@ -82,8 +82,9 @@ pub fn normalize_provider_id(raw: &str) -> Option<String> {
 /// and cross-copy dedupe (design/17 §4.2.2). Empty never overwrites a value;
 /// conflicting non-empty values pick the newer observation, then larger total
 /// tokens, then the lexicographically smaller provider id.
+#[cfg(test)]
 #[must_use]
-pub fn merge_provider_id(
+pub(crate) fn merge_provider_id(
     left: Option<&str>,
     right: Option<&str>,
     left_timestamp_millis: i64,

@@ -1,11 +1,10 @@
 use collector_domain::{BridgeRequest, Diagnostic};
 use collector_provider::{
-    catalog_entries, catalog_entry_for_app, codex_service_id, local_client_data_dir,
-    resolve_service_catalog, AccountDescriptor, CatalogEntry, CatalogInput, ServiceDescriptor,
+    catalog_entries, catalog_entry_for_app, codex_service_id, resolve_service_catalog,
+    AccountDescriptor, CatalogInput, ServiceDescriptor,
 };
 use serde_json::Value;
 use std::collections::{BTreeMap, BTreeSet};
-use std::path::{Path, PathBuf};
 
 const CODEX_QUOTA_ACCOUNT_MAX: usize = 64;
 const CODEX_QUOTA_ACCOUNT_ID_MAX: usize = 256;
@@ -47,7 +46,7 @@ fn enabled_official(credentials: &serde_json::Map<String, Value>) -> BTreeSet<St
         return enabled;
     };
     for entry in catalog_entries()
-        .into_iter()
+        .iter()
         .filter(|entry| entry.direct_credential_field.is_some())
     {
         if meta
@@ -69,6 +68,14 @@ fn account_protocol_error(code: &str, message: &str) -> Diagnostic {
 
 /// C048: 账户计划专属语义校验 (从 collector-bridge 下沉至 account 模块)。
 pub(crate) fn validate_account_request(request: &BridgeRequest) -> Result<(), Diagnostic> {
+    parse_codex_quota_accounts(request).map(|_| ())
+}
+
+type ParsedCodexAccounts<'a> = (&'a serde_json::Map<String, Value>, Vec<String>);
+
+fn parse_codex_quota_accounts(
+    request: &BridgeRequest,
+) -> Result<Option<ParsedCodexAccounts<'_>>, Diagnostic> {
     let accounts = request.credentials.get("codexQuotaAccounts");
     let order = request.context.get("codexQuotaAccountOrder");
     if let Some(retry_only) = request.context.get("quotaRetryOnly") {
@@ -86,7 +93,7 @@ pub(crate) fn validate_account_request(request: &BridgeRequest) -> Result<(), Di
                 "codexQuotaAccountOrder 必须携带 codexQuotaAccounts",
             ));
         }
-        return Ok(());
+        return Ok(None);
     };
     let Some(accounts) = accounts.as_object() else {
         return Err(account_protocol_error(
@@ -192,7 +199,7 @@ pub(crate) fn validate_account_request(request: &BridgeRequest) -> Result<(), Di
             "codexQuotaAccountOrder 与 codexQuotaAccounts 不一致",
         ));
     }
-    Ok(())
+    Ok(Some((accounts, order)))
 }
 
 pub(crate) fn build_account_plan(request: &BridgeRequest) -> Result<Vec<AccountPlan>, Diagnostic> {
@@ -230,11 +237,7 @@ pub(crate) fn build_account_plan(request: &BridgeRequest) -> Result<Vec<AccountP
                 .and_then(|prefix| service.id.strip_prefix(prefix))
                 .map(str::to_owned);
             AccountPlan {
-                credential: credential_for_service(
-                    &request.credentials,
-                    &request.context,
-                    &service,
-                ),
+                credential: credential_for_service(&request.credentials, &service),
                 account_id,
                 service,
             }
@@ -288,59 +291,9 @@ fn quota_skip_apps(
 pub(crate) fn build_codex_account_plans(
     request: &BridgeRequest,
 ) -> Result<Vec<AccountPlan>, Diagnostic> {
-    validate_account_request(request)?;
-    let Some(raw_accounts) = request.credentials.get("codexQuotaAccounts") else {
+    let Some((accounts, account_order)) = parse_codex_quota_accounts(request)? else {
         return Ok(Vec::new());
     };
-    let Some(accounts) = raw_accounts.as_object() else {
-        return Err(Diagnostic::new(
-            "BRIDGE_INVALID_REQUEST",
-            "security",
-            "credentials",
-            "codexQuotaAccounts 必须是 JSON object",
-            false,
-        ));
-    };
-    if accounts.is_empty() {
-        return Ok(Vec::new());
-    }
-    let Some(order) = request
-        .context
-        .get("codexQuotaAccountOrder")
-        .and_then(Value::as_array)
-    else {
-        return Err(Diagnostic::new(
-            "BRIDGE_INVALID_REQUEST",
-            "protocol",
-            "context",
-            "codexQuotaAccounts 必须携带 codexQuotaAccountOrder",
-            false,
-        ));
-    };
-    let account_order = order
-        .iter()
-        .map(|value| value.as_str().map(str::to_owned))
-        .collect::<Option<Vec<_>>>()
-        .ok_or_else(|| {
-            Diagnostic::new(
-                "BRIDGE_INVALID_REQUEST",
-                "protocol",
-                "context",
-                "codexQuotaAccountOrder 必须是字符串数组",
-                false,
-            )
-        })?;
-    let order_set = account_order.iter().collect::<BTreeSet<_>>();
-    let account_set = accounts.keys().collect::<BTreeSet<_>>();
-    if order_set.len() != account_order.len() || order_set != account_set {
-        return Err(Diagnostic::new(
-            "BRIDGE_INVALID_REQUEST",
-            "protocol",
-            "context",
-            "codexQuotaAccountOrder 与 codexQuotaAccounts 不一致",
-            false,
-        ));
-    }
     Ok(account_order
         .into_iter()
         .filter_map(|account_id| {
@@ -364,17 +317,13 @@ pub(crate) fn build_codex_account_plans(
 
 fn credential_for_service(
     credentials: &serde_json::Map<String, Value>,
-    context: &serde_json::Map<String, Value>,
     service: &ServiceDescriptor,
 ) -> Option<Value> {
     let entry = catalog_entry_for_app(&service.app)?;
     if let Some(account_id) = service.id.strip_prefix(entry.prefix) {
-        let mut payload = provider_accounts(credentials, entry.credential_field)?
+        let payload = provider_accounts(credentials, entry.credential_field)?
             .get(account_id)?
             .clone();
-        if entry.local_client_state {
-            inject_local_client_dir(&mut payload, context, &entry);
-        }
         if entry.unwraps_oauth_payload {
             return payload
                 .as_object()
@@ -386,45 +335,6 @@ fn credential_for_service(
     }
     let direct_field = entry.direct_credential_field?;
     credentials.get(direct_field).cloned()
-}
-
-/// T39: 读取官方客户端本机状态的 provider 由编排层注入数据目录 (design/02 规则 18):
-/// `context.paths.<prefix>data` 覆盖优先, 否则按 `context.home` 取平台默认; 两者皆无时
-/// 移除该字段, 由 provider 报未登录。应用传入的同名字段一律被覆盖, 不能指向任意路径。
-fn inject_local_client_dir(
-    payload: &mut Value,
-    context: &serde_json::Map<String, Value>,
-    entry: &CatalogEntry,
-) {
-    let Some(object) = payload.as_object_mut() else {
-        return;
-    };
-    let override_key = format!("{}data", entry.prefix);
-    let dir = context
-        .get("paths")
-        .and_then(Value::as_object)
-        .and_then(|paths| paths.get(&override_key))
-        .and_then(Value::as_str)
-        .filter(|path| !path.is_empty())
-        .map(PathBuf::from)
-        .or_else(|| {
-            context
-                .get("home")
-                .and_then(Value::as_str)
-                .filter(|home| !home.is_empty())
-                .and_then(|home| local_client_data_dir(entry.app, Path::new(home)))
-        });
-    match dir {
-        Some(dir) => {
-            object.insert(
-                "data_dir".to_owned(),
-                Value::String(dir.to_string_lossy().into_owned()),
-            );
-        }
-        None => {
-            object.remove("data_dir");
-        }
-    }
 }
 
 #[cfg(test)]

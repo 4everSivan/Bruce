@@ -11,7 +11,7 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 pub(crate) struct ProcessResourceSnapshot {
     user_cpu_ns: u64,
     system_cpu_ns: u64,
-    physical_footprint_bytes: u64,
+    peak_phys_footprint_bytes: u64,
     disk_read_bytes: u64,
 }
 
@@ -35,7 +35,8 @@ pub(crate) fn process_resource_snapshot() -> Option<ProcessResourceSnapshot> {
         // Apple Silicon 的 timebase 为 125/3，直接当纳秒会低报约 41.67 倍。
         user_cpu_ns: mach_ticks_to_nanos(usage.ri_user_time),
         system_cpu_ns: mach_ticks_to_nanos(usage.ri_system_time),
-        physical_footprint_bytes: usage.ri_phys_footprint,
+        // C343: 采样进程生命周期峰值物理足迹，与指标字段 peak_phys_footprint_bytes 严格匹配。
+        peak_phys_footprint_bytes: usage.ri_lifetime_max_phys_footprint,
         disk_read_bytes: usage.ri_diskio_bytesread,
     })
 }
@@ -66,7 +67,7 @@ pub(crate) fn process_resource_snapshot() -> Option<ProcessResourceSnapshot> {
     None
 }
 
-pub fn physical_disk_read_bytes() -> Option<u64> {
+pub(crate) fn physical_disk_read_bytes() -> Option<u64> {
     process_resource_snapshot().map(|usage| usage.disk_read_bytes)
 }
 
@@ -119,7 +120,7 @@ pub(crate) fn build_metrics_payload(
     json!({
         "cpu_user_ms": null,
         "cpu_system_ms": null,
-        "peak_rss_bytes": null,
+        "peak_phys_footprint_bytes": null,
         "disk_read_bytes": stats.bytes_read,
         "disk_read_scope": "logical_source_bytes",
         "physical_disk_read_bytes": null,
@@ -253,8 +254,8 @@ fn apply_resource_usage(
     };
     if let Some(end) = end {
         payload.insert(
-            "peak_rss_bytes".to_owned(),
-            serde_json::Value::from(end.physical_footprint_bytes),
+            "peak_phys_footprint_bytes".to_owned(),
+            serde_json::Value::from(end.peak_phys_footprint_bytes),
         );
         if let Some(start) = start {
             payload.insert(
@@ -374,6 +375,26 @@ mod tests {
             end.saturating_sub(start) >= 5_000_000,
             "20ms CPU 循环折算后应 >= 5ms, got {} ns",
             end.saturating_sub(start)
+        );
+    }
+
+    /// C343: 内存峰值指标字段名与底层采样语义对齐（peak_phys_footprint_bytes）。
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn peak_phys_footprint_metric_matches_resource_snapshot() {
+        let mut payload = build_metrics_payload(
+            &CollectionScanStats::default(),
+            &CollectionMetrics::default(),
+            &[],
+        );
+        assert!(payload.get("peak_phys_footprint_bytes").is_some());
+        assert!(payload.get("peak_rss_bytes").is_none());
+        let snap = super::process_resource_snapshot().expect("macos rusage snapshot");
+        assert!(snap.peak_phys_footprint_bytes > 0);
+        super::apply_resource_usage(&mut payload, Some(snap), Some(snap));
+        assert_eq!(
+            payload["peak_phys_footprint_bytes"].as_u64(),
+            Some(snap.peak_phys_footprint_bytes)
         );
     }
 }

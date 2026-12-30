@@ -45,7 +45,7 @@ pub(crate) struct RuntimeCounters {
 }
 
 impl RuntimeCounters {
-    pub fn snapshot(&self) -> CollectionMetrics {
+    pub(crate) fn snapshot(&self) -> CollectionMetrics {
         CollectionMetrics {
             http_request_count: self.http_request_count.load(Ordering::Acquire) as u64,
             credential_refresh_count: self.credential_refresh_count.load(Ordering::Acquire) as u64,
@@ -75,7 +75,7 @@ pub(crate) struct RunContext<'a> {
 }
 
 impl<'a> RunContext<'a> {
-    pub fn new(
+    pub(crate) fn new(
         request: &'a BridgeRequest,
         window: CollectionWindow,
         http: &'a dyn HttpClient,
@@ -106,7 +106,7 @@ impl<'a> RunContext<'a> {
         })
     }
 
-    pub fn capability_allowed(&self, name: &str) -> bool {
+    pub(crate) fn capability_allowed(&self, name: &str) -> bool {
         self.request
             .context
             .get("capabilities")
