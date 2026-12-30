@@ -1408,3 +1408,98 @@ fn model_speed_aggregates_filters_window_and_eligibility() {
     );
     assert!(!speeds.contains_key(&("claude-code".to_owned(), "claude-sonnet-4-6".to_owned())));
 }
+
+/// C340: 同键有效覆盖更新（含仅时间变化的有效修正）同步刷新 occurred_at，
+/// 跨峰时间与费用一致、跨 30 天截止点不再写 1 删 1；非覆盖旧观测不改写 occurred_at 与价格。
+#[test]
+fn c340_covering_update_refreshes_occurred_at_and_protects_non_covering_rows() {
+    let mut store = RequestLogStore::open_in_memory().unwrap();
+    let cutoff = 1_796_000_000_000_i64;
+    let old_ts = cutoff - 60_000; // 30 天截止点前 1 分钟
+    let new_ts = cutoff + 60_000; // 30 天截止点后 1 分钟
+    let peak_ts = cutoff + 3_600_000;
+
+    // 1. 初始写入（在旧时间、基础价）
+    let mut row = RequestLogEntry {
+        agent_id: "claude-code".to_owned(),
+        request_key: "k-c340".to_owned(),
+        occurred_at: old_ts,
+        model: Some("qwen3.7-plus".to_owned()),
+        raw_model: Some("qwen3.7-plus".to_owned()),
+        provider_id: None,
+        project: None,
+        input: 100_000,
+        output: 10_000,
+        cache_read: 0,
+        cache_creation: 0,
+        cache_creation_1h: 0,
+        cost_usd: Some(0.056),
+        pricing_model: Some("qwen3.7-plus".to_owned()),
+        status_code: 200,
+        fidelity: "exact".to_owned(),
+        latency_ms: None,
+        first_token_ms: None,
+        timing_source: None,
+    };
+    let out1 = store.merge(std::slice::from_ref(&row), 0).unwrap();
+    assert_eq!(out1.written, 1);
+
+    // 2. 仅时间变化的有效覆盖（跨 30 天截止点）：同步刷新 occurred_at，同轮写 1 删 0！
+    row.occurred_at = new_ts;
+    let out2 = store.merge(std::slice::from_ref(&row), cutoff).unwrap();
+    assert_eq!(out2.written, 1, "仅时间变化的有效覆盖必须触发更新");
+    assert_eq!(
+        out2.pruned, 0,
+        "刷新 occurred_at >= cutoff 后不得被同轮误删"
+    );
+    let page = store
+        .query(&RequestLogFilter {
+            start: 0,
+            end: i64::MAX,
+            page: 0,
+            page_size: 10,
+            ..Default::default()
+        })
+        .unwrap();
+    assert_eq!(page.entries.len(), 1);
+    assert_eq!(page.entries[0].occurred_at, new_ts);
+
+    // 3. 跨峰值有效覆盖（时间与费用同步刷新）
+    row.occurred_at = peak_ts;
+    row.cost_usd = Some(0.112);
+    let out3 = store.merge(std::slice::from_ref(&row), cutoff).unwrap();
+    assert_eq!(out3.written, 1);
+    let page = store
+        .query(&RequestLogFilter {
+            start: 0,
+            end: i64::MAX,
+            page: 0,
+            page_size: 10,
+            ..Default::default()
+        })
+        .unwrap();
+    assert_eq!(page.entries[0].occurred_at, peak_ts);
+    assert!((page.entries[0].cost_usd.unwrap() - 0.112).abs() < 1e-9);
+
+    // 4. 非覆盖旧观测（output 少于存量）：不得改写 occurred_at 与 cost_usd
+    let mut non_covering = row.clone();
+    non_covering.output = 5_000;
+    non_covering.occurred_at = old_ts;
+    non_covering.cost_usd = Some(0.010);
+    let out4 = store
+        .merge(std::slice::from_ref(&non_covering), cutoff)
+        .unwrap();
+    assert_eq!(out4.written, 0, "非覆盖旧观测不得改写 occurred_at 与价格");
+    assert_eq!(out4.pruned, 0);
+    let page = store
+        .query(&RequestLogFilter {
+            start: 0,
+            end: i64::MAX,
+            page: 0,
+            page_size: 10,
+            ..Default::default()
+        })
+        .unwrap();
+    assert_eq!(page.entries[0].occurred_at, peak_ts);
+    assert!((page.entries[0].cost_usd.unwrap() - 0.112).abs() < 1e-9);
+}

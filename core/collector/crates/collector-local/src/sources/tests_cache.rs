@@ -1552,7 +1552,8 @@ fn compact_dedupe_keys_and_streaming_keep_claude_aggregation_order() {
         ],
         "按去重键序聚合, 不是按出现顺序"
     );
-    assert_eq!(solo.contribution.hours[8..12], [20, 198, 170, 6]);
+    // C340: 同键流式追加锚定首见时间戳，避免跨午夜/跨月追加造成两月重复计账（合计仍为 394）。
+    assert_eq!(solo.contribution.hours[8..12], [190, 198, 0, 6]);
     assert_eq!(
         day_totals(&expected),
         [("2026-07-28", [2465, 829, 8000, 560])]

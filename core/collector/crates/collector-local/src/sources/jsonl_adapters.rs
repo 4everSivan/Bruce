@@ -224,23 +224,36 @@ impl JsonlAggregator for DedupedAggregator {
             };
             match self.rule {
                 DedupeRule::FieldMaxLastSeen => {
-                    let entry = self.best.entry(key).or_default();
-                    entry.input = entry.input.max(usage.input);
-                    entry.output = entry.output.max(usage.output);
-                    entry.cache_read = entry.cache_read.max(usage.cache_read);
-                    entry.cache_creation = entry.cache_creation.max(usage.cache_creation);
-                    entry.cache_creation_1h = entry.cache_creation_1h.max(usage.cache_creation_1h);
-                    entry.timestamp_millis = usage.timestamp_millis;
-                    entry.model = usage.model;
-                    entry.project = usage.project;
-                    entry.timing = super::timing::merge_optional_timing(entry.timing, usage.timing);
-                    merge_provider_candidate(
-                        entry,
-                        usage.provider,
-                        usage.provider_timestamp_millis,
-                        usage.provider_total_tokens,
-                        &self.names,
-                    );
+                    use std::collections::btree_map::Entry;
+                    match self.best.entry(key) {
+                        Entry::Vacant(slot) => {
+                            slot.insert(usage);
+                        }
+                        Entry::Occupied(mut slot) => {
+                            let entry = slot.get_mut();
+                            entry.input = entry.input.max(usage.input);
+                            entry.output = entry.output.max(usage.output);
+                            entry.cache_read = entry.cache_read.max(usage.cache_read);
+                            entry.cache_creation = entry.cache_creation.max(usage.cache_creation);
+                            entry.cache_creation_1h =
+                                entry.cache_creation_1h.max(usage.cache_creation_1h);
+                            // C340: 同键流式追加保持最早观测时间，确保跨午夜/跨月追加与
+                            // 一次完整冷扫归属同一自然日与自然月，不会在两月重复计账。
+                            entry.timestamp_millis =
+                                entry.timestamp_millis.min(usage.timestamp_millis);
+                            entry.model = usage.model;
+                            entry.project = usage.project;
+                            entry.timing =
+                                super::timing::merge_optional_timing(entry.timing, usage.timing);
+                            merge_provider_candidate(
+                                entry,
+                                usage.provider,
+                                usage.provider_timestamp_millis,
+                                usage.provider_total_tokens,
+                                &self.names,
+                            );
+                        }
+                    }
                 }
                 DedupeRule::LargestTotal => {
                     let replace = match self.best.get(&key) {

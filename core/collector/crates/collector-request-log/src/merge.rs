@@ -112,6 +112,10 @@ fn merge_sql() -> String {
             cost_usd, pricing_model, status_code, fidelity, latency_ms, first_token_ms, timing_source
         ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19)
         ON CONFLICT(agent_id, request_key) DO UPDATE SET
+            occurred_at = CASE
+                WHEN {COVERS} THEN excluded.occurred_at
+                ELSE request_log.occurred_at
+            END,
             input = MAX(request_log.input, excluded.input),
             output = MAX(request_log.output, excluded.output),
             cache_read = MAX(request_log.cache_read, excluded.cache_read),
@@ -163,7 +167,8 @@ fn merge_sql() -> String {
             OR excluded.cache_creation > request_log.cache_creation
             OR excluded.cache_creation_1h > request_log.cache_creation_1h
             OR (({COVERS})
-                AND (excluded.cost_usd IS NOT request_log.cost_usd
+                AND (excluded.occurred_at IS NOT request_log.occurred_at
+                    OR excluded.cost_usd IS NOT request_log.cost_usd
                     OR excluded.pricing_model IS NOT request_log.pricing_model))
             OR (request_log.cost_usd IS NULL AND excluded.cost_usd IS NOT NULL)
             OR (excluded.model IS NOT NULL AND excluded.model IS NOT request_log.model)
