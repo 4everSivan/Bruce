@@ -56,6 +56,23 @@ impl RequestLogStore {
         Ok(rows.collect::<Result<_, _>>()?)
     }
 
+    /// C340 (P0-04): 读取该来源最近一次写入 `request_log_sync` 的映射版本号；
+    /// 表或行不存在（旧库）返回 `None`，用于严格区分原始旧版证据与升级后新建日志。
+    pub fn agent_sync_mapping(&self, agent_id: &str) -> Result<Option<u64>, RequestLogError> {
+        if !self.has_table("request_log_sync")? {
+            return Ok(None);
+        }
+        let mapping: Option<i64> = self
+            .connection
+            .query_row(
+                "SELECT mapping FROM request_log_sync WHERE agent_id = ?1",
+                params![agent_id],
+                |row| row.get(0),
+            )
+            .optional()?;
+        Ok(mapping.and_then(|v| u64::try_from(v).ok()))
+    }
+
     /// 旧库没有 C315 / C317 的表; 只读查询须先确认。
     pub(crate) fn has_table(&self, name: &str) -> Result<bool, RequestLogError> {
         let found = self

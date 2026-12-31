@@ -282,6 +282,13 @@ impl CollectionWindow {
     }
 }
 
+/// 将 UTC 毫秒时间戳按指定 IANA 时区名投影为 `YYYY-MM-DD`（供历史台账按旧时区对账，C340）。
+pub fn date_of_millis_in_tz(timestamp_millis: i64, timezone_name: &str) -> Option<String> {
+    let tz = Tz::from_str(timezone_name).ok()?;
+    let value = Utc.timestamp_millis_opt(timestamp_millis).single()?;
+    Some(value.with_timezone(&tz).format("%Y-%m-%d").to_string())
+}
+
 fn parse_now(value: &str, timezone: Tz) -> Result<DateTime<FixedOffset>, WindowError> {
     parse_timestamp(value, timezone)
         .map(|value| value.fixed_offset())
@@ -491,9 +498,10 @@ pub struct ContributionUnit {
     pub timestamp_millis: i64,
     pub model: String,
     pub bucket: TokenBucket,
-    /// 多行流式追加时同一去重键在旧版规则下曾落入的其他自然日（供 v3→v4 升级纠偏，不碰无源历史）。
+    /// C340 (P0-04): 同键跨时刻流式观测点 `(timestamp_millis, bucket)`（仅当该键存在多个不同
+    /// 时间戳观测时非空），供历史台账按旧时区与请求级证据精确核验旧版跨日/跨月重复入账。
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub shadow_dates: Vec<String>,
+    pub observation_points: Vec<(i64, TokenBucket)>,
 }
 
 /// Derived, source-local aggregate persisted by the incremental cache. It
@@ -618,7 +626,7 @@ impl UsageContributionBuilder {
         &mut self,
         key: String,
         sample: UsageSample<'_>,
-        shadow_dates: Vec<String>,
+        observation_points: Vec<(i64, TokenBucket)>,
     ) -> bool {
         if !self.record(sample) {
             return false;
@@ -635,7 +643,7 @@ impl UsageContributionBuilder {
             timestamp_millis: sample.timestamp_millis,
             model: model.to_owned(),
             bucket,
-            shadow_dates,
+            observation_points,
         });
         true
     }

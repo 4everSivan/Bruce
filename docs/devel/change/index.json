@@ -180,7 +180,7 @@
       "topic": "TokenUsage"
     },
     "C340": {
-      "status": "in_progress",
+      "status": "closed",
       "title": "修复跨时区重基旧月丢失与跨日/跨 25h 多计、同区失源覆盖及同键跨月追加重复计账",
       "version": "0.22.0",
       "branch": "fix/C340-history-integrity-and-timezone-rebase",

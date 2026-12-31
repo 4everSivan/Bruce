@@ -5,7 +5,7 @@ use crate::bucket::{encode_bucket, ordered_models, saturating_i64};
 use crate::error::HistoryError;
 use crate::schema::{BASELINE_DERIVATION_VERSION, HOURS_PER_DAY, TEMP_CLEANUP_SQL};
 use crate::store::HistoryStore;
-use crate::unit_ledger;
+use crate::unit_ledger::{self, PriorRequestEvidence};
 use collector_domain::{
     parse_rfc3339_offset_seconds, CollectionWindow, TokenBucket, UsageContribution,
 };
@@ -36,6 +36,7 @@ struct StoredAgentState {
     derivation_version: i64,
     timezone: Option<String>,
     needs_timezone_rebase: bool,
+    legacy_timezone: Option<String>,
 }
 
 impl HistoryStore {
@@ -63,6 +64,7 @@ impl HistoryStore {
             None,
             None,
             true,
+            &[],
         )
     }
 
@@ -90,10 +92,11 @@ impl HistoryStore {
             None,
             None,
             true,
+            &[],
         )
     }
 
-    /// 按当前采集窗口与扫描完整性标记合并一轮扫描贡献 (C199 + T51 + C340)。
+    /// 按当前采集窗口、扫描完整性标记与更新前请求级证据合并一轮扫描贡献 (C199 + T51 + C340)。
     #[allow(clippy::too_many_arguments)]
     pub fn merge_window(
         &mut self,
@@ -104,6 +107,7 @@ impl HistoryStore {
         now: &str,
         derivation_version: u32,
         scan_complete: bool,
+        prior_requests: &[PriorRequestEvidence],
     ) -> Result<MergeStats, HistoryError> {
         self.merge_internal(
             agent_id,
@@ -116,6 +120,7 @@ impl HistoryStore {
             Some(&window.timezone_name),
             Some(window),
             scan_complete,
+            prior_requests,
         )
     }
 
@@ -132,6 +137,7 @@ impl HistoryStore {
         timezone_name: Option<&str>,
         window_opt: Option<&CollectionWindow>,
         scan_complete: bool,
+        prior_requests: &[PriorRequestEvidence],
     ) -> Result<MergeStats, HistoryError> {
         let transaction = self
             .connection
@@ -140,7 +146,7 @@ impl HistoryStore {
         let mut wrote_today = false;
         let stored_state: Option<StoredAgentState> = transaction
             .query_row(
-                "SELECT derivation_version, timezone, needs_timezone_rebase
+                "SELECT derivation_version, timezone, needs_timezone_rebase, legacy_timezone
                  FROM agent_state
                  WHERE agent_id = ?1",
                 params![agent_id],
@@ -150,6 +156,7 @@ impl HistoryStore {
                         derivation_version: row.get(0)?,
                         timezone: row.get(1)?,
                         needs_timezone_rebase: needs_rebase != 0,
+                        legacy_timezone: row.get(3)?,
                     })
                 },
             )
@@ -203,15 +210,28 @@ impl HistoryStore {
                 if !contribution.units.is_empty()
                     || unit_ledger::agent_has_units(&transaction, agent_id)?
                 {
-                    let today_models = unit_ledger::merge_units_and_project(
+                    let stored_tz = stored_state
+                        .as_ref()
+                        .and_then(|state| state.timezone.as_deref());
+                    let stored_legacy_tz = stored_state
+                        .as_ref()
+                        .and_then(|state| state.legacy_timezone.as_deref());
+                    let stored_needs_rebase = stored_state
+                        .as_ref()
+                        .is_some_and(|state| state.needs_timezone_rebase);
+                    let projection = unit_ledger::merge_units_and_project(
                         &transaction,
                         agent_id,
                         contribution,
                         window,
                         now,
+                        stored_tz,
+                        stored_legacy_tz,
+                        stored_needs_rebase,
                         version_correcting,
                         timezone_rebasing,
                         scan_complete,
+                        prior_requests,
                         &mut stats,
                     )?;
                     for table in [
@@ -233,13 +253,14 @@ impl HistoryStore {
                         }
                     }
                     write_today_tables(&transaction, agent_id, contribution, today)?;
-                    // 用台账投影后的今日模型覆盖 agent_today_model，保证同日部分失源不丢失旧模型。
-                    if !today_models.is_empty() {
+                    // C340 (P0-01 / P1-02): 用台账精确投影覆盖今日模型、逐小时总量与逐小时模型，
+                    // 保证同日部分失源下今日总量与逐小时汇总一致（不虚构无时间戳遗留历史的小时分布）。
+                    if !projection.today_models.is_empty() {
                         transaction.execute(
                             "DELETE FROM agent_today_model WHERE agent_id = ?1 AND date = ?2",
                             params![agent_id, today],
                         )?;
-                        let ordered = ordered_models(&today_models);
+                        let ordered = ordered_models(&projection.today_models);
                         for (ordinal, (model, bucket)) in ordered.into_iter().enumerate() {
                             transaction.execute(
                                 "INSERT INTO agent_today_model
@@ -256,13 +277,60 @@ impl HistoryStore {
                             )?;
                         }
                     }
+                    if projection.today_hours.iter().any(|&v| v > 0) {
+                        transaction.execute(
+                            "DELETE FROM agent_hour WHERE agent_id = ?1 AND date = ?2",
+                            params![agent_id, today],
+                        )?;
+                        for (hour, total) in projection.today_hours.iter().enumerate() {
+                            if *total == 0 {
+                                continue;
+                            }
+                            transaction.execute(
+                                "INSERT INTO agent_hour (agent_id, date, hour, total)
+                                 VALUES (?1, ?2, ?3, ?4)",
+                                params![agent_id, today, hour as i64, saturating_i64(*total)],
+                            )?;
+                        }
+                    }
+                    if !projection.today_hour_models.is_empty() {
+                        transaction.execute(
+                            "DELETE FROM agent_hour_model WHERE agent_id = ?1 AND date = ?2",
+                            params![agent_id, today],
+                        )?;
+                        for (hour, models) in &projection.today_hour_models {
+                            let ordered = ordered_models(models);
+                            for (ordinal, (model, bucket)) in ordered.into_iter().enumerate() {
+                                transaction.execute(
+                                    "INSERT INTO agent_hour_model
+                                         (agent_id, date, hour, model, ordinal, total, bucket_json)
+                                     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
+                                    params![
+                                        agent_id,
+                                        today,
+                                        i64::from(*hour),
+                                        model,
+                                        ordinal as i64,
+                                        saturating_i64(bucket.total),
+                                        encode_bucket(bucket)?,
+                                    ],
+                                )?;
+                            }
+                        }
+                    }
                     let version = i64::from(derivation_version);
+                    let needs_rebase_flag = i64::from(projection.has_unrebased_legacy);
+                    let next_legacy_tz = if projection.clear_legacy_timezone {
+                        None
+                    } else {
+                        stored_legacy_tz.or(stored_tz).map(str::to_owned)
+                    };
                     transaction.execute(
                         "INSERT INTO agent_state (
                              agent_id, last_scan_at, last_found_at,
-                             derivation_version, timezone, needs_timezone_rebase
+                             derivation_version, timezone, needs_timezone_rebase, legacy_timezone
                          )
-                         VALUES (?1, ?2, ?2, ?3, ?4, 0)
+                         VALUES (?1, ?2, ?2, ?3, ?4, ?5, ?6)
                          ON CONFLICT (agent_id) DO UPDATE SET
                              last_scan_at = excluded.last_scan_at,
                              last_found_at = excluded.last_found_at,
@@ -271,8 +339,16 @@ impl HistoryStore {
                                  excluded.derivation_version
                              ),
                              timezone = excluded.timezone,
-                             needs_timezone_rebase = 0",
-                        params![agent_id, now, version, window.timezone_name],
+                             needs_timezone_rebase = excluded.needs_timezone_rebase,
+                             legacy_timezone = excluded.legacy_timezone",
+                        params![
+                            agent_id,
+                            now,
+                            version,
+                            window.timezone_name,
+                            needs_rebase_flag,
+                            next_legacy_tz
+                        ],
                     )?;
                     for sql in TEMP_CLEANUP_SQL {
                         transaction.execute(sql, params![today])?;

@@ -965,6 +965,22 @@ fn c340_rework_r01_to_r09_end_to_end_conservation_matrix() {
         );
         std::fs::write(&file, format!("{nov}\n{dec}\n")).unwrap();
 
+        // 真实旧版 Collector 会同步写入 request-log.sqlite（mapping=5，保留首次 occurred_at=Nov30 与二次增长后的 100,500）
+        let probe_req = make_req(
+            &home,
+            &home.join("probe.sqlite"),
+            "2026-12-15T12:00:00Z",
+            "UTC",
+            182,
+        );
+        let _ = collect_agent_usage_with_dependencies(&probe_req, &empty_http()).unwrap();
+        let _ = std::fs::remove_file(home.join("probe.sqlite"));
+        {
+            let rconn = rusqlite::Connection::open(home.join("request-log.sqlite")).unwrap();
+            rconn
+                .execute("UPDATE request_log_sync SET mapping = 5", [])
+                .unwrap();
+        }
         // 构造真实 v3 双计旧库 + 一笔已无源文件的 10 月历史
         let conn = rusqlite::Connection::open(&db).unwrap();
         conn.execute_batch(
@@ -1231,6 +1247,1514 @@ fn c340_rework_r01_to_r09_end_to_end_conservation_matrix() {
             300_000,
             "R07 恢复 dec10 后必须保持 300k 零双计"
         );
+        std::fs::remove_dir_all(&home).ok();
+    }
+}
+
+/// C340 定向返工回归：覆盖 P0-01 ~ P0-06、P1-01、P1-02 及 5 次连续幂等复测。
+#[test]
+fn c340_rework_p0_01_to_p1_02_idempotent_legacy_codex_unkeyed_and_hours() {
+    let claude_line = |id: Option<&str>, ts: &str, model: &str, input: u64, output: u64| {
+        let mut msg = json!({
+            "model": model,
+            "usage": { "input_tokens": input, "output_tokens": output }
+        });
+        if let Some(id) = id {
+            msg["id"] = json!(id);
+        }
+        json!({
+            "type": "assistant",
+            "timestamp": ts,
+            "message": msg
+        })
+        .to_string()
+    };
+    let make_req =
+        |home: &std::path::Path, db: &std::path::Path, now: &str, tz: &str, days: u64| {
+            let mut req = history_request(home, db);
+            req.context.insert("now".to_owned(), json!(now));
+            req.context.insert("timezone".to_owned(), json!(tz));
+            req.context.insert("days".to_owned(), json!(days));
+            req
+        };
+    let month_sum = |agent: &serde_json::Value, month: &str| -> u64 {
+        agent["modelMonths"][month]
+            .as_object()
+            .map(|m| m.values().filter_map(|v| v.as_u64()).sum())
+            .unwrap_or(0)
+    };
+    let init_v3_db = |db: &std::path::Path, sql: &str| {
+        let conn = rusqlite::Connection::open(db).unwrap();
+        conn.execute_batch(
+            "BEGIN IMMEDIATE;
+             CREATE TABLE agent_day (agent_id TEXT NOT NULL, date TEXT NOT NULL, total INTEGER NOT NULL, bucket_json TEXT NOT NULL, updated_at TEXT NOT NULL, PRIMARY KEY (agent_id, date));
+             CREATE TABLE agent_day_model (agent_id TEXT NOT NULL, date TEXT NOT NULL, model TEXT NOT NULL, ordinal INTEGER NOT NULL, total INTEGER NOT NULL, bucket_json TEXT NOT NULL, PRIMARY KEY (agent_id, date, model));
+             CREATE TABLE agent_month_model (agent_id TEXT NOT NULL, month TEXT NOT NULL, model TEXT NOT NULL, ordinal INTEGER NOT NULL, total INTEGER NOT NULL, bucket_json TEXT NOT NULL, PRIMARY KEY (agent_id, month, model));
+             CREATE TABLE agent_today_model (agent_id TEXT NOT NULL, date TEXT NOT NULL, model TEXT NOT NULL, ordinal INTEGER NOT NULL, total INTEGER NOT NULL, bucket_json TEXT NOT NULL, PRIMARY KEY (agent_id, date, model));
+             CREATE TABLE agent_hour (agent_id TEXT NOT NULL, date TEXT NOT NULL, hour INTEGER NOT NULL, total INTEGER NOT NULL, PRIMARY KEY (agent_id, date, hour));
+             CREATE TABLE agent_hour_model (agent_id TEXT NOT NULL, date TEXT NOT NULL, hour INTEGER NOT NULL, model TEXT NOT NULL, ordinal INTEGER NOT NULL, total INTEGER NOT NULL, bucket_json TEXT NOT NULL, PRIMARY KEY (agent_id, date, hour, model));
+             CREATE TABLE agent_project (agent_id TEXT NOT NULL, date TEXT NOT NULL, project TEXT NOT NULL, ordinal INTEGER NOT NULL, total INTEGER NOT NULL, PRIMARY KEY (agent_id, date, project));
+             CREATE TABLE agent_state (agent_id TEXT PRIMARY KEY, last_scan_at TEXT, last_found_at TEXT, derivation_version INTEGER NOT NULL DEFAULT 1, timezone TEXT, needs_timezone_rebase INTEGER NOT NULL DEFAULT 0);
+             PRAGMA user_version = 3;
+             COMMIT;",
+        )
+        .unwrap();
+        conn.execute_batch(sql).unwrap();
+    };
+
+    // P0-01: 旧版 v3 同日两笔各 100k，升级前移走一笔，连续 5 次采集始终保持 200,000；恢复后仍 200,000
+    {
+        let home = history_test_home("c340-p0-01-repeat");
+        let proj = home.join("claude");
+        std::fs::create_dir_all(&proj).unwrap();
+        let db = home.join("usage-history.sqlite");
+        let l1 = claude_line(
+            Some("p01-a"),
+            "2026-12-10T03:00:00.000Z",
+            "qwen3.7-plus",
+            100_000,
+            0,
+        );
+        let l2 = claude_line(
+            Some("p01-b"),
+            "2026-12-10T04:00:00.000Z",
+            "qwen3.7-plus",
+            100_000,
+            0,
+        );
+        std::fs::write(proj.join("b.jsonl"), format!("{l2}\n")).unwrap();
+        init_v3_db(
+            &db,
+            "INSERT INTO agent_state VALUES ('claude-code','2026-12-10T12:00:00Z','2026-12-10T12:00:00Z',1,'UTC',0);
+             INSERT INTO agent_day VALUES ('claude-code','2026-12-10',200000,'{\"input\":200000,\"output\":0,\"cacheRead\":0,\"cacheCreation\":0,\"total\":200000}','2026-12-10T12:00:00Z');
+             INSERT INTO agent_day_model VALUES ('claude-code','2026-12-10','qwen3.7-plus',0,200000,'{\"input\":200000,\"output\":0,\"cacheRead\":0,\"cacheCreation\":0,\"total\":200000}');
+             INSERT INTO agent_month_model VALUES ('claude-code','2026-12','qwen3.7-plus',0,200000,'{\"input\":200000,\"output\":0,\"cacheRead\":0,\"cacheCreation\":0,\"total\":200000}');",
+        );
+        let req = make_req(&home, &db, "2026-12-20T12:00:00Z", "UTC", 30);
+        for round in 1..=5 {
+            let out = collect_agent_usage_with_dependencies(&req, &empty_http()).unwrap();
+            let claude = claude_agent(&out.artifact);
+            assert_eq!(daily_total(claude), 200_000, "P0-01 第 {round} 次日账退化");
+            assert_eq!(
+                month_sum(claude, "2026-12"),
+                200_000,
+                "P0-01 第 {round} 次月账退化"
+            );
+        }
+        // 恢复失源文件 -> 仍 200,000 且 legacy 残量清零
+        std::fs::write(proj.join("a.jsonl"), format!("{l1}\n")).unwrap();
+        let restored = collect_agent_usage_with_dependencies(&req, &empty_http()).unwrap();
+        assert_eq!(daily_total(claude_agent(&restored.artifact)), 200_000);
+        let conn = rusqlite::Connection::open(&db).unwrap();
+        let legacy_left: i64 = conn
+            .query_row(
+                "SELECT COUNT(*) FROM agent_legacy_day WHERE agent_id = 'claude-code'",
+                [],
+                |r| r.get(0),
+            )
+            .unwrap();
+        assert_eq!(legacy_left, 0, "P0-01 恢复后 legacy 残量应归零");
+        std::fs::remove_dir_all(&home).ok();
+    }
+
+    // P0-02: 旧版 300k long ($0.36) + 100k base ($0.04) = 400k / $0.40，升级前移走 300k，5 次采集恒为 400k / $0.40
+    {
+        let home = history_test_home("c340-p0-02-tier");
+        let proj = home.join("claude");
+        std::fs::create_dir_all(&proj).unwrap();
+        let db = home.join("usage-history.sqlite");
+        let base_line = claude_line(
+            Some("p02-base"),
+            "2026-12-10T04:00:00.000Z",
+            "qwen3.7-plus",
+            100_000,
+            0,
+        );
+        std::fs::write(proj.join("base.jsonl"), format!("{base_line}\n")).unwrap();
+        let bucket_json = r#"{"input":400000,"output":0,"cacheRead":0,"cacheCreation":0,"total":400000,"rateSplits":{"long":{"input":300000,"output":0,"cacheRead":0,"cacheCreation":0}}}"#;
+        init_v3_db(
+            &db,
+            &format!(
+                "INSERT INTO agent_state VALUES ('claude-code','2026-12-10T12:00:00Z','2026-12-10T12:00:00Z',1,'UTC',0);
+                 INSERT INTO agent_day VALUES ('claude-code','2026-12-10',400000,'{bucket_json}','2026-12-10T12:00:00Z');
+                 INSERT INTO agent_day_model VALUES ('claude-code','2026-12-10','qwen3.7-plus',0,400000,'{bucket_json}');
+                 INSERT INTO agent_month_model VALUES ('claude-code','2026-12','qwen3.7-plus',0,400000,'{bucket_json}');"
+            ),
+        );
+        let req = make_req(&home, &db, "2026-12-20T12:00:00Z", "UTC", 30);
+        for round in 1..=5 {
+            let out = collect_agent_usage_with_dependencies(&req, &empty_http()).unwrap();
+            let claude = claude_agent(&out.artifact);
+            assert_eq!(daily_total(claude), 400_000, "P0-02 第 {round} 次总量退化");
+            let cost = claude["monthModels"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|entry| entry["month"] == "2026-12" && entry["model"] == "qwen3.7-plus")
+                .and_then(|entry| entry["costUsd"].as_f64())
+                .unwrap();
+            assert!(
+                (cost - 0.40).abs() < 1e-6,
+                "P0-02 第 {round} 次长上下文分档费用丢失: got {cost}, expected 0.40"
+            );
+        }
+        std::fs::remove_dir_all(&home).ok();
+    }
+
+    // P0-03: v3 升级同时跨时区切换（UTC 10-31 20:00Z -> Asia/Taipei 11-01），含完整与部分失源双场景
+    {
+        // 3a. 完整 100k：零双计，10 月 0 / 11 月 100k / needs_timezone_rebase = 0
+        let home = history_test_home("c340-p0-03a");
+        let proj = home.join("claude");
+        std::fs::create_dir_all(&proj).unwrap();
+        let db = home.join("usage-history.sqlite");
+        let line = claude_line(
+            Some("p03-a"),
+            "2026-10-31T20:00:00.000Z",
+            "qwen3.7-plus",
+            100_000,
+            0,
+        );
+        std::fs::write(proj.join("a.jsonl"), format!("{line}\n")).unwrap();
+        init_v3_db(
+            &db,
+            "INSERT INTO agent_state VALUES ('claude-code','2026-10-31T23:00:00Z','2026-10-31T23:00:00Z',1,'UTC',0);
+             INSERT INTO agent_day VALUES ('claude-code','2026-10-31',100000,'{\"input\":100000,\"output\":0,\"cacheRead\":0,\"cacheCreation\":0,\"total\":100000}','2026-10-31T23:00:00Z');
+             INSERT INTO agent_day_model VALUES ('claude-code','2026-10-31','qwen3.7-plus',0,100000,'{\"input\":100000,\"output\":0,\"cacheRead\":0,\"cacheCreation\":0,\"total\":100000}');
+             INSERT INTO agent_month_model VALUES ('claude-code','2026-10','qwen3.7-plus',0,100000,'{\"input\":100000,\"output\":0,\"cacheRead\":0,\"cacheCreation\":0,\"total\":100000}');",
+        );
+        let req = make_req(&home, &db, "2026-11-15T12:00:00+08:00", "Asia/Taipei", 60);
+        for round in 1..=5 {
+            let out = collect_agent_usage_with_dependencies(&req, &empty_http()).unwrap();
+            let claude = claude_agent(&out.artifact);
+            assert_eq!(
+                month_sum(claude, "2026-10"),
+                0,
+                "P0-03a 第 {round} 次 10 月双计"
+            );
+            assert_eq!(
+                month_sum(claude, "2026-11"),
+                100_000,
+                "P0-03a 第 {round} 次 11 月应 100k"
+            );
+            assert_eq!(daily_total(claude), 100_000);
+        }
+        std::fs::remove_dir_all(&home).ok();
+
+        // 3b. 部分失源 200k（100k 失源 + 100k 可见）：保留 200k 且 needs_timezone_rebase=1，恢复后收敛且清 0
+        let home = history_test_home("c340-p0-03b");
+        let proj = home.join("claude");
+        std::fs::create_dir_all(&proj).unwrap();
+        let db = home.join("usage-history.sqlite");
+        let l_lost = claude_line(
+            Some("p03-lost"),
+            "2026-10-31T03:00:00.000Z",
+            "qwen3.7-plus",
+            100_000,
+            0,
+        );
+        let l_live = claude_line(
+            Some("p03-live"),
+            "2026-10-31T20:00:00.000Z",
+            "qwen3.7-plus",
+            100_000,
+            0,
+        );
+        std::fs::write(proj.join("live.jsonl"), format!("{l_live}\n")).unwrap();
+        init_v3_db(
+            &db,
+            "INSERT INTO agent_state VALUES ('claude-code','2026-10-31T23:00:00Z','2026-10-31T23:00:00Z',1,'UTC',0);
+             INSERT INTO agent_day VALUES ('claude-code','2026-10-31',200000,'{\"input\":200000,\"output\":0,\"cacheRead\":0,\"cacheCreation\":0,\"total\":200000}','2026-10-31T23:00:00Z');
+             INSERT INTO agent_day_model VALUES ('claude-code','2026-10-31','qwen3.7-plus',0,200000,'{\"input\":200000,\"output\":0,\"cacheRead\":0,\"cacheCreation\":0,\"total\":200000}');
+             INSERT INTO agent_month_model VALUES ('claude-code','2026-10','qwen3.7-plus',0,200000,'{\"input\":200000,\"output\":0,\"cacheRead\":0,\"cacheCreation\":0,\"total\":200000}');",
+        );
+        let req = make_req(&home, &db, "2026-11-15T12:00:00+08:00", "Asia/Taipei", 60);
+        let out = collect_agent_usage_with_dependencies(&req, &empty_http()).unwrap();
+        let claude = claude_agent(&out.artifact);
+        assert_eq!(daily_total(claude), 200_000, "P0-03b 不得丢失失源 100k");
+        let conn = rusqlite::Connection::open(&db).unwrap();
+        let needs_rebase: i64 = conn
+            .query_row(
+                "SELECT needs_timezone_rebase FROM agent_state WHERE agent_id = 'claude-code'",
+                [],
+                |r| r.get(0),
+            )
+            .unwrap();
+        assert_eq!(
+            needs_rebase, 1,
+            "P0-03b 未恢复遗留异时区数据须保持 needs_timezone_rebase=1"
+        );
+        drop(conn);
+
+        std::fs::write(proj.join("lost.jsonl"), format!("{l_lost}\n")).unwrap();
+        let rec = collect_agent_usage_with_dependencies(&req, &empty_http()).unwrap();
+        assert_eq!(daily_total(claude_agent(&rec.artifact)), 200_000);
+        let conn = rusqlite::Connection::open(&db).unwrap();
+        let needs_rebase_after: i64 = conn
+            .query_row(
+                "SELECT needs_timezone_rebase FROM agent_state WHERE agent_id = 'claude-code'",
+                [],
+                |r| r.get(0),
+            )
+            .unwrap();
+        assert_eq!(
+            needs_rebase_after, 0,
+            "P0-03b 恢复后须清零 needs_timezone_rebase"
+        );
+        std::fs::remove_dir_all(&home).ok();
+    }
+
+    // P0-04: (a) 跨月去重 + 60k 独立失源 5 次保持 160,500；(b) 同键 100,100 + 100,500 移走 100,500 后不退化
+    {
+        // 4a
+        let home = history_test_home("c340-p0-04a");
+        let proj = home.join("claude");
+        std::fs::create_dir_all(&proj).unwrap();
+        let db = home.join("usage-history.sqlite");
+        let nov = claude_line(
+            Some("p04-k"),
+            "2026-11-30T23:59:59.000Z",
+            "qwen3.7-plus",
+            100_000,
+            100,
+        );
+        let dec = claude_line(
+            Some("p04-k"),
+            "2026-12-01T00:00:01.000Z",
+            "qwen3.7-plus",
+            100_000,
+            500,
+        );
+        std::fs::write(proj.join("cross.jsonl"), format!("{nov}\n{dec}\n")).unwrap();
+        // 模拟真实旧版 Collector 同步落盘的 request-log.sqlite：p04-k 已增至 100,500，另有 Dec01 独立 60,000 请求
+        let probe_home = history_test_home("c340-p0-04a-probe");
+        let probe_proj = probe_home.join("claude");
+        std::fs::create_dir_all(&probe_proj).unwrap();
+        std::fs::write(probe_proj.join("cross.jsonl"), format!("{nov}\n{dec}\n")).unwrap();
+        std::fs::write(
+            probe_proj.join("lost60k.jsonl"),
+            format!(
+                "{}\n",
+                claude_line(
+                    Some("p04-lost-60k"),
+                    "2026-12-01T08:00:00.000Z",
+                    "qwen3.7-plus",
+                    60_000,
+                    0
+                )
+            ),
+        )
+        .unwrap();
+        let probe_req = make_req(
+            &probe_home,
+            &probe_home.join("probe.sqlite"),
+            "2026-12-15T12:00:00Z",
+            "UTC",
+            60,
+        );
+        let _ = collect_agent_usage_with_dependencies(&probe_req, &empty_http()).unwrap();
+        std::fs::copy(
+            probe_home.join("request-log.sqlite"),
+            home.join("request-log.sqlite"),
+        )
+        .unwrap();
+        {
+            let rconn = rusqlite::Connection::open(home.join("request-log.sqlite")).unwrap();
+            rconn
+                .execute("UPDATE request_log_sync SET mapping = 5", [])
+                .unwrap();
+        }
+        std::fs::remove_dir_all(&probe_home).ok();
+        init_v3_db(
+            &db,
+            "INSERT INTO agent_state VALUES ('claude-code','2026-12-02T12:00:00Z','2026-12-02T12:00:00Z',1,'UTC',0);
+             INSERT INTO agent_day VALUES ('claude-code','2026-11-30',100100,'{\"input\":100000,\"output\":100,\"cacheRead\":0,\"cacheCreation\":0,\"total\":100100}','2026-11-30T23:59:59Z');
+             INSERT INTO agent_day_model VALUES ('claude-code','2026-11-30','qwen3.7-plus',0,100100,'{\"input\":100000,\"output\":100,\"cacheRead\":0,\"cacheCreation\":0,\"total\":100100}');
+             INSERT INTO agent_month_model VALUES ('claude-code','2026-11','qwen3.7-plus',0,100100,'{\"input\":100000,\"output\":100,\"cacheRead\":0,\"cacheCreation\":0,\"total\":100100}');
+             INSERT INTO agent_day VALUES ('claude-code','2026-12-01',160500,'{\"input\":160000,\"output\":500,\"cacheRead\":0,\"cacheCreation\":0,\"total\":160500}','2026-12-01T12:00:00Z');
+             INSERT INTO agent_day_model VALUES ('claude-code','2026-12-01','qwen3.7-plus',0,160500,'{\"input\":160000,\"output\":500,\"cacheRead\":0,\"cacheCreation\":0,\"total\":160500}');
+             INSERT INTO agent_month_model VALUES ('claude-code','2026-12','qwen3.7-plus',0,160500,'{\"input\":160000,\"output\":500,\"cacheRead\":0,\"cacheCreation\":0,\"total\":160500}');",
+        );
+        let req = make_req(&home, &db, "2026-12-15T12:00:00Z", "UTC", 60);
+        for round in 1..=5 {
+            let out = collect_agent_usage_with_dependencies(&req, &empty_http()).unwrap();
+            let claude = claude_agent(&out.artifact);
+            assert_eq!(
+                daily_total(claude),
+                160_500,
+                "P0-04a 第 {round} 次误扣独立 60k"
+            );
+            assert_eq!(month_sum(claude, "2026-11"), 100_500);
+            assert_eq!(month_sum(claude, "2026-12"), 60_000);
+        }
+        std::fs::remove_dir_all(&home).ok();
+
+        // 4b: 同键 100,100 + 100,500 分两文件，移走 100,500 文件后历史与 request_log 均保持 100,500
+        let home = history_test_home("c340-p0-04b");
+        let proj = home.join("claude");
+        std::fs::create_dir_all(&proj).unwrap();
+        let db = home.join("usage-history.sqlite");
+        let req_db = home.join("request-log.sqlite");
+        let f_small = proj.join("small.jsonl");
+        let f_large = proj.join("large.jsonl");
+        std::fs::write(
+            &f_small,
+            format!(
+                "{}\n",
+                claude_line(
+                    Some("same-k"),
+                    "2026-12-10T03:00:00.000Z",
+                    "qwen3.7-plus",
+                    100_000,
+                    100
+                )
+            ),
+        )
+        .unwrap();
+        std::fs::write(
+            &f_large,
+            format!(
+                "{}\n",
+                claude_line(
+                    Some("same-k"),
+                    "2026-12-10T03:01:00.000Z",
+                    "qwen3.7-plus",
+                    100_000,
+                    500
+                )
+            ),
+        )
+        .unwrap();
+        let req = make_req(&home, &db, "2026-12-15T12:00:00Z", "UTC", 30);
+        let _ = collect_agent_usage_with_dependencies(&req, &empty_http()).unwrap();
+
+        std::fs::remove_file(&f_large).unwrap();
+        let out = collect_agent_usage_with_dependencies(&req, &empty_http()).unwrap();
+        assert_eq!(
+            daily_total(claude_agent(&out.artifact)),
+            100_500,
+            "P0-04b 部分失源不得令同键最大值退化"
+        );
+        let req_conn = rusqlite::Connection::open(&req_db).unwrap();
+        let req_tokens: i64 = req_conn
+            .query_row("SELECT input + output FROM request_log", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(req_tokens, 100_500);
+        std::fs::remove_dir_all(&home).ok();
+    }
+
+    // P0-05: 无稳定键贡献移走排序靠前文件，剩余文件下标变化不得重复入账（5 次保持 200,000）
+    {
+        let home = history_test_home("c340-p0-05-unkeyed");
+        let proj = home.join("claude");
+        std::fs::create_dir_all(&proj).unwrap();
+        let db = home.join("usage-history.sqlite");
+        let fa = proj.join("a.jsonl");
+        let fb = proj.join("b.jsonl");
+        std::fs::write(
+            &fa,
+            format!(
+                "{}\n",
+                claude_line(None, "2026-12-10T03:00:00.000Z", "qwen3.7-plus", 100_000, 0)
+            ),
+        )
+        .unwrap();
+        std::fs::write(
+            &fb,
+            format!(
+                "{}\n",
+                claude_line(None, "2026-12-10T04:00:00.000Z", "qwen3.7-plus", 100_000, 0)
+            ),
+        )
+        .unwrap();
+        let req = make_req(&home, &db, "2026-12-15T12:00:00Z", "UTC", 30);
+        let first = collect_agent_usage_with_dependencies(&req, &empty_http()).unwrap();
+        assert_eq!(daily_total(claude_agent(&first.artifact)), 200_000);
+
+        std::fs::remove_file(&fa).unwrap();
+        for round in 1..=5 {
+            let out = collect_agent_usage_with_dependencies(&req, &empty_http()).unwrap();
+            assert_eq!(
+                daily_total(claude_agent(&out.artifact)),
+                200_000,
+                "P0-05 第 {round} 次不得因枚举顺序变化重复入账"
+            );
+        }
+        std::fs::remove_dir_all(&home).ok();
+    }
+
+    // P0-06: Codex 两份各 100k，移走一份再新增 150k -> 日/月/request_log 均为 350,000 且 agent_unit 有 3 行
+    {
+        let home = history_test_home("c340-p0-06-codex");
+        let codex_dir = home.join("codex");
+        std::fs::create_dir_all(&codex_dir).unwrap();
+        let db = home.join("usage-history.sqlite");
+        let req_db = home.join("request-log.sqlite");
+        let codex_line = |ts: &str, input: u64| {
+            json!({
+                "timestamp": ts,
+                "type": "event_msg",
+                "payload": {
+                    "type": "token_count",
+                    "info": {
+                        "last_token_usage": {
+                            "input_tokens": input,
+                            "output_tokens": 0,
+                            "cached_input_tokens": 0
+                        }
+                    }
+                }
+            })
+            .to_string()
+        };
+        let f1 = codex_dir.join("rollout-1.jsonl");
+        let f2 = codex_dir.join("rollout-2.jsonl");
+        let f3 = codex_dir.join("rollout-3.jsonl");
+        std::fs::write(
+            &f1,
+            format!("{}\n", codex_line("2026-12-10T03:00:00.000Z", 100_000)),
+        )
+        .unwrap();
+        std::fs::write(
+            &f2,
+            format!("{}\n", codex_line("2026-12-10T04:00:00.000Z", 100_000)),
+        )
+        .unwrap();
+        let req = make_req(&home, &db, "2026-12-15T12:00:00Z", "UTC", 30);
+        let _ = collect_agent_usage_with_dependencies(&req, &empty_http()).unwrap();
+
+        std::fs::remove_file(&f1).unwrap();
+        std::fs::write(
+            &f3,
+            format!("{}\n", codex_line("2026-12-10T05:00:00.000Z", 150_000)),
+        )
+        .unwrap();
+        let out = collect_agent_usage_with_dependencies(&req, &empty_http()).unwrap();
+        let codex = out.artifact["agents"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|a| a["id"] == "codex")
+            .unwrap();
+        assert_eq!(
+            daily_total(codex),
+            350_000,
+            "P0-06 Codex 日账必须为 350,000"
+        );
+        assert_eq!(
+            month_sum(codex, "2026-12"),
+            350_000,
+            "P0-06 Codex 月账必须为 350,000"
+        );
+        let h_conn = rusqlite::Connection::open(&db).unwrap();
+        let unit_rows: i64 = h_conn
+            .query_row(
+                "SELECT COUNT(*) FROM agent_unit WHERE agent_id = 'codex'",
+                [],
+                |r| r.get(0),
+            )
+            .unwrap();
+        assert_eq!(unit_rows, 3, "P0-06 Codex agent_unit 应记录 3 行");
+        let rl_conn = rusqlite::Connection::open(&req_db).unwrap();
+        let rl_total: i64 = rl_conn
+            .query_row(
+                "SELECT COALESCE(SUM(input + output), 0) FROM request_log WHERE agent_id = 'codex'",
+                [],
+                |r| r.get(0),
+            )
+            .unwrap();
+        assert_eq!(
+            rl_total, 350_000,
+            "P0-06 Codex request_log 与历史台账必须同为 350,000"
+        );
+        std::fs::remove_dir_all(&home).ok();
+    }
+
+    // P1-02: 今日两笔各 100k（10 点与 11 点），移走 10 点文件后今日总量与逐小时汇总均为 200,000
+    {
+        let home = history_test_home("c340-p1-02-today-hours");
+        let proj = home.join("claude");
+        std::fs::create_dir_all(&proj).unwrap();
+        let db = home.join("usage-history.sqlite");
+        let f10 = proj.join("h10.jsonl");
+        let f11 = proj.join("h11.jsonl");
+        std::fs::write(
+            &f10,
+            format!(
+                "{}\n",
+                claude_line(
+                    Some("h10"),
+                    "2026-12-30T10:00:00.000Z",
+                    "qwen3.7-plus",
+                    100_000,
+                    0
+                )
+            ),
+        )
+        .unwrap();
+        std::fs::write(
+            &f11,
+            format!(
+                "{}\n",
+                claude_line(
+                    Some("h11"),
+                    "2026-12-30T11:00:00.000Z",
+                    "qwen3.7-plus",
+                    100_000,
+                    0
+                )
+            ),
+        )
+        .unwrap();
+        let req = make_req(&home, &db, "2026-12-30T12:00:00Z", "UTC", 30);
+        let _ = collect_agent_usage_with_dependencies(&req, &empty_http()).unwrap();
+
+        std::fs::remove_file(&f10).unwrap();
+        let out = collect_agent_usage_with_dependencies(&req, &empty_http()).unwrap();
+        let claude = claude_agent(&out.artifact);
+        assert_eq!(
+            claude["today"]["total"], 200_000,
+            "P1-02 今日总量应为 200,000"
+        );
+        let hours_sum: u64 = claude["hours"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter_map(|v| v.as_u64())
+            .sum();
+        assert_eq!(
+            hours_sum, 200_000,
+            "P1-02 逐小时汇总必须与今日总量 200,000 一致"
+        );
+        assert_eq!(claude["hours"][10], 100_000);
+        assert_eq!(claude["hours"][11], 100_000);
+        std::fs::remove_dir_all(&home).ok();
+    }
+
+    // P1-01: 目录权限 000 叠加切换时区 —— 区分「已有精确时间戳(agent_unit)」与「无时间戳 v3 遗留残量」
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        struct ModeGuard<'a>(&'a std::path::Path);
+        impl Drop for ModeGuard<'_> {
+            fn drop(&mut self) {
+                let _ = std::fs::set_permissions(self.0, std::fs::Permissions::from_mode(0o755));
+            }
+        }
+
+        // Case 1: 全部历史已在 agent_unit（含精确时间戳）-> 000 切区仍可精确重投影 150k 且 needs_timezone_rebase=0，恢复收敛 150k
+        let home = history_test_home("c340-p1-01-exact");
+        let proj = home.join("claude");
+        let sub_denied = proj.join("d1");
+        let sub_ok = proj.join("d2");
+        std::fs::create_dir_all(&sub_denied).unwrap();
+        std::fs::create_dir_all(&sub_ok).unwrap();
+        let db = home.join("usage-history.sqlite");
+        std::fs::write(
+            sub_denied.join("a.jsonl"),
+            format!(
+                "{}\n",
+                claude_line(
+                    Some("p11-a"),
+                    "2026-12-10T20:00:00.000Z",
+                    "qwen3.7-plus",
+                    100_000,
+                    0
+                )
+            ),
+        )
+        .unwrap();
+        std::fs::write(
+            sub_ok.join("b.jsonl"),
+            format!(
+                "{}\n",
+                claude_line(
+                    Some("p11-b"),
+                    "2026-12-11T03:00:00.000Z",
+                    "qwen3.7-plus",
+                    50_000,
+                    0
+                )
+            ),
+        )
+        .unwrap();
+        let _ = collect_agent_usage_with_dependencies(
+            &make_req(&home, &db, "2026-12-12T12:00:00Z", "UTC", 30),
+            &empty_http(),
+        )
+        .unwrap();
+
+        std::fs::set_permissions(&sub_denied, std::fs::Permissions::from_mode(0o000)).unwrap();
+        let guard = ModeGuard(&sub_denied);
+        let taipei_req = make_req(&home, &db, "2026-12-12T20:00:00+08:00", "Asia/Taipei", 30);
+        let out = collect_agent_usage_with_dependencies(&taipei_req, &empty_http()).unwrap();
+        assert_eq!(daily_total(claude_agent(&out.artifact)), 150_000);
+        let conn = rusqlite::Connection::open(&db).unwrap();
+        let needs_rebase: i64 = conn
+            .query_row(
+                "SELECT needs_timezone_rebase FROM agent_state WHERE agent_id = 'claude-code'",
+                [],
+                |r| r.get(0),
+            )
+            .unwrap();
+        assert_eq!(
+            needs_rebase, 0,
+            "P1-01 Case 1: agent_unit 含精确时间戳已完成重基"
+        );
+        drop(conn);
+        drop(guard);
+        let recovered = collect_agent_usage_with_dependencies(&taipei_req, &empty_http()).unwrap();
+        assert_eq!(daily_total(claude_agent(&recovered.artifact)), 150_000);
+        std::fs::remove_dir_all(&home).ok();
+
+        // Case 2: 含无时间戳 v3 遗留残量 -> 000 切区保留 150k 且 needs_timezone_rebase=1，恢复后收敛为 0
+        let home = history_test_home("c340-p1-01-legacy");
+        let proj = home.join("claude");
+        let sub_denied = proj.join("d1");
+        let sub_ok = proj.join("d2");
+        std::fs::create_dir_all(&sub_denied).unwrap();
+        std::fs::create_dir_all(&sub_ok).unwrap();
+        let db = home.join("usage-history.sqlite");
+        std::fs::write(
+            sub_denied.join("a.jsonl"),
+            format!(
+                "{}\n",
+                claude_line(
+                    Some("p11-la"),
+                    "2026-12-10T20:00:00.000Z",
+                    "qwen3.7-plus",
+                    100_000,
+                    0
+                )
+            ),
+        )
+        .unwrap();
+        std::fs::write(
+            sub_ok.join("b.jsonl"),
+            format!(
+                "{}\n",
+                claude_line(
+                    Some("p11-lb"),
+                    "2026-12-11T03:00:00.000Z",
+                    "qwen3.7-plus",
+                    50_000,
+                    0
+                )
+            ),
+        )
+        .unwrap();
+        init_v3_db(
+            &db,
+            "INSERT INTO agent_state VALUES ('claude-code','2026-12-12T12:00:00Z','2026-12-12T12:00:00Z',1,'UTC',0);
+             INSERT INTO agent_day VALUES ('claude-code','2026-12-10',100000,'{\"input\":100000,\"output\":0,\"cacheRead\":0,\"cacheCreation\":0,\"total\":100000}','2026-12-10T20:00:00Z');
+             INSERT INTO agent_day_model VALUES ('claude-code','2026-12-10','qwen3.7-plus',0,100000,'{\"input\":100000,\"output\":0,\"cacheRead\":0,\"cacheCreation\":0,\"total\":100000}');
+             INSERT INTO agent_day VALUES ('claude-code','2026-12-11',50000,'{\"input\":50000,\"output\":0,\"cacheRead\":0,\"cacheCreation\":0,\"total\":50000}','2026-12-11T03:00:00Z');
+             INSERT INTO agent_day_model VALUES ('claude-code','2026-12-11','qwen3.7-plus',0,50000,'{\"input\":50000,\"output\":0,\"cacheRead\":0,\"cacheCreation\":0,\"total\":50000}');
+             INSERT INTO agent_month_model VALUES ('claude-code','2026-12','qwen3.7-plus',0,150000,'{\"input\":150000,\"output\":0,\"cacheRead\":0,\"cacheCreation\":0,\"total\":150000}');",
+        );
+        std::fs::set_permissions(&sub_denied, std::fs::Permissions::from_mode(0o000)).unwrap();
+        let guard = ModeGuard(&sub_denied);
+        let taipei_req = make_req(&home, &db, "2026-12-12T20:00:00+08:00", "Asia/Taipei", 30);
+        let out = collect_agent_usage_with_dependencies(&taipei_req, &empty_http()).unwrap();
+        assert_eq!(daily_total(claude_agent(&out.artifact)), 150_000);
+        let conn = rusqlite::Connection::open(&db).unwrap();
+        let needs_rebase: i64 = conn
+            .query_row(
+                "SELECT needs_timezone_rebase FROM agent_state WHERE agent_id = 'claude-code'",
+                [],
+                |r| r.get(0),
+            )
+            .unwrap();
+        assert_eq!(
+            needs_rebase, 1,
+            "P1-01 Case 2: 未恢复遗留异时区数据必须保持 needs_timezone_rebase=1"
+        );
+        drop(conn);
+        drop(guard);
+        let recovered = collect_agent_usage_with_dependencies(&taipei_req, &empty_http()).unwrap();
+        assert_eq!(daily_total(claude_agent(&recovered.artifact)), 150_000);
+        let conn = rusqlite::Connection::open(&db).unwrap();
+        let needs_rebase_after: i64 = conn
+            .query_row(
+                "SELECT needs_timezone_rebase FROM agent_state WHERE agent_id = 'claude-code'",
+                [],
+                |r| r.get(0),
+            )
+            .unwrap();
+        assert_eq!(
+            needs_rebase_after, 0,
+            "P1-01 Case 2: 权限恢复后须清零 needs_timezone_rebase"
+        );
+        std::fs::remove_dir_all(&home).ok();
+    }
+}
+
+#[test]
+fn c340_rework_v4_to_v5_post_v3_cross_month_and_v3_hours_upgrade() {
+    let claude_line = |id: &str, ts: &str, model: &str, input: u64, output: u64| {
+        serde_json::json!({
+            "type": "assistant",
+            "timestamp": ts,
+            "message": {
+                "id": id,
+                "model": model,
+                "usage": { "input_tokens": input, "output_tokens": output }
+            }
+        })
+        .to_string()
+    };
+    let make_req =
+        |home: &std::path::Path, db: &std::path::Path, now: &str, tz: &str, days: u64| {
+            let mut req = history_request(home, db);
+            req.context.insert("now".to_owned(), json!(now));
+            req.context.insert("timezone".to_owned(), json!(tz));
+            req.context.insert("days".to_owned(), json!(days));
+            req
+        };
+    let claude_agent = |artifact: &serde_json::Value| -> serde_json::Value {
+        artifact["agents"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|a| a["id"] == "claude-code")
+            .unwrap()
+            .clone()
+    };
+    let daily_total = |agent: &serde_json::Value| -> u64 {
+        agent["daily"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter_map(|d| d["total"].as_u64())
+            .sum()
+    };
+    let month_sum = |agent: &serde_json::Value, month: &str| -> u64 {
+        agent["modelMonths"][month]
+            .as_object()
+            .map(|m| m.values().filter_map(|v| v.as_u64()).sum())
+            .unwrap_or(0)
+    };
+    let init_v3_db = |db: &std::path::Path, insert_sql: &str| {
+        let conn = rusqlite::Connection::open(db).unwrap();
+        conn.execute_batch(
+            "CREATE TABLE agent_day (agent_id TEXT NOT NULL, date TEXT NOT NULL, total INTEGER NOT NULL, bucket_json TEXT NOT NULL, updated_at TEXT NOT NULL, PRIMARY KEY (agent_id, date));
+             CREATE TABLE agent_day_model (agent_id TEXT NOT NULL, date TEXT NOT NULL, model TEXT NOT NULL, ordinal INTEGER NOT NULL, total INTEGER NOT NULL, bucket_json TEXT NOT NULL, PRIMARY KEY (agent_id, date, model));
+             CREATE TABLE agent_month_model (agent_id TEXT NOT NULL, month TEXT NOT NULL, model TEXT NOT NULL, ordinal INTEGER NOT NULL, total INTEGER NOT NULL, bucket_json TEXT NOT NULL, PRIMARY KEY (agent_id, month, model));
+             CREATE TABLE agent_today_model (agent_id TEXT NOT NULL, date TEXT NOT NULL, model TEXT NOT NULL, ordinal INTEGER NOT NULL, total INTEGER NOT NULL, bucket_json TEXT NOT NULL, PRIMARY KEY (agent_id, date, model));
+             CREATE TABLE agent_hour (agent_id TEXT NOT NULL, date TEXT NOT NULL, hour INTEGER NOT NULL, total INTEGER NOT NULL, PRIMARY KEY (agent_id, date, hour));
+             CREATE TABLE agent_hour_model (agent_id TEXT NOT NULL, date TEXT NOT NULL, hour INTEGER NOT NULL, model TEXT NOT NULL, ordinal INTEGER NOT NULL, total INTEGER NOT NULL, bucket_json TEXT NOT NULL, PRIMARY KEY (agent_id, date, hour, model));
+             CREATE TABLE agent_project (agent_id TEXT NOT NULL, date TEXT NOT NULL, project TEXT NOT NULL, ordinal INTEGER NOT NULL, total INTEGER NOT NULL, PRIMARY KEY (agent_id, date, project));
+             CREATE TABLE agent_state (agent_id TEXT PRIMARY KEY, last_scan_at TEXT, last_found_at TEXT, derivation_version INTEGER NOT NULL DEFAULT 1, timezone TEXT, needs_timezone_rebase INTEGER NOT NULL DEFAULT 0);
+             PRAGMA user_version = 3;",
+        )
+        .unwrap();
+        conn.execute_batch(insert_sql).unwrap();
+    };
+
+    // 1. P0-01 (v4 -> v5): 已有修复前 v4 台账（无 legacy_timezone 列、已含 agent_unit + agent_legacy_day）
+    //    连续 5 次采集不得报 LOCAL_HISTORY_STORE_UNAVAILABLE，始终保持 200,000 且 user_version=5
+    {
+        let home = history_test_home("c340-v4-to-v5-upgrade");
+        let proj = home.join("claude");
+        std::fs::create_dir_all(&proj).unwrap();
+        let db = home.join("usage-history.sqlite");
+        std::fs::write(
+            proj.join("b.jsonl"),
+            format!(
+                "{}\n",
+                claude_line(
+                    "msg-b",
+                    "2026-12-10T04:00:00.000Z",
+                    "qwen3.7-plus",
+                    100_000,
+                    0
+                )
+            ),
+        )
+        .unwrap();
+        // 先跑一次真实采集以拿到准确的 unit_key，然后构造修复前 v4 schema（缺 legacy_timezone 列）
+        let probe_db = home.join("probe.sqlite");
+        let probe_req = make_req(&home, &probe_db, "2026-12-20T12:00:00Z", "UTC", 30);
+        let _ = collect_agent_usage_with_dependencies(&probe_req, &empty_http()).unwrap();
+        let (unit_key, unit_ts, unit_json): (String, i64, String) = {
+            let conn = rusqlite::Connection::open(&probe_db).unwrap();
+            conn.query_row(
+                "SELECT unit_key, timestamp_millis, bucket_json FROM agent_unit WHERE agent_id = 'claude-code'",
+                [],
+                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+            )
+            .unwrap()
+        };
+        let conn = rusqlite::Connection::open(&db).unwrap();
+        conn.execute_batch(
+            "CREATE TABLE agent_day (agent_id TEXT NOT NULL, date TEXT NOT NULL, total INTEGER NOT NULL, bucket_json TEXT NOT NULL, updated_at TEXT NOT NULL, PRIMARY KEY (agent_id, date));
+             CREATE TABLE agent_day_model (agent_id TEXT NOT NULL, date TEXT NOT NULL, model TEXT NOT NULL, ordinal INTEGER NOT NULL, total INTEGER NOT NULL, bucket_json TEXT NOT NULL, PRIMARY KEY (agent_id, date, model));
+             CREATE TABLE agent_month_model (agent_id TEXT NOT NULL, month TEXT NOT NULL, model TEXT NOT NULL, ordinal INTEGER NOT NULL, total INTEGER NOT NULL, bucket_json TEXT NOT NULL, PRIMARY KEY (agent_id, month, model));
+             CREATE TABLE agent_today_model (agent_id TEXT NOT NULL, date TEXT NOT NULL, model TEXT NOT NULL, ordinal INTEGER NOT NULL, total INTEGER NOT NULL, bucket_json TEXT NOT NULL, PRIMARY KEY (agent_id, date, model));
+             CREATE TABLE agent_hour (agent_id TEXT NOT NULL, date TEXT NOT NULL, hour INTEGER NOT NULL, total INTEGER NOT NULL, PRIMARY KEY (agent_id, date, hour));
+             CREATE TABLE agent_hour_model (agent_id TEXT NOT NULL, date TEXT NOT NULL, hour INTEGER NOT NULL, model TEXT NOT NULL, ordinal INTEGER NOT NULL, total INTEGER NOT NULL, bucket_json TEXT NOT NULL, PRIMARY KEY (agent_id, date, hour, model));
+             CREATE TABLE agent_project (agent_id TEXT NOT NULL, date TEXT NOT NULL, project TEXT NOT NULL, ordinal INTEGER NOT NULL, total INTEGER NOT NULL, PRIMARY KEY (agent_id, date, project));
+             CREATE TABLE agent_state (agent_id TEXT PRIMARY KEY, last_scan_at TEXT, last_found_at TEXT, derivation_version INTEGER NOT NULL DEFAULT 1, timezone TEXT, needs_timezone_rebase INTEGER NOT NULL DEFAULT 0);
+             CREATE TABLE agent_unit (agent_id TEXT NOT NULL, unit_key TEXT NOT NULL, timestamp_millis INTEGER NOT NULL, model TEXT NOT NULL, total INTEGER NOT NULL, bucket_json TEXT NOT NULL, PRIMARY KEY (agent_id, unit_key));
+             CREATE TABLE agent_legacy_day (agent_id TEXT NOT NULL, date TEXT NOT NULL, total INTEGER NOT NULL, bucket_json TEXT NOT NULL, updated_at TEXT NOT NULL, PRIMARY KEY (agent_id, date));
+             CREATE TABLE agent_legacy_day_model (agent_id TEXT NOT NULL, date TEXT NOT NULL, model TEXT NOT NULL, ordinal INTEGER NOT NULL, total INTEGER NOT NULL, bucket_json TEXT NOT NULL, PRIMARY KEY (agent_id, date, model));
+             CREATE TABLE agent_legacy_month_model (agent_id TEXT NOT NULL, month TEXT NOT NULL, model TEXT NOT NULL, ordinal INTEGER NOT NULL, total INTEGER NOT NULL, bucket_json TEXT NOT NULL, PRIMARY KEY (agent_id, month, model));
+             PRAGMA user_version = 4;
+             INSERT INTO agent_state VALUES ('claude-code','2026-12-10T12:00:00Z','2026-12-10T12:00:00Z',1,'UTC',0);
+             INSERT INTO agent_day VALUES ('claude-code','2026-12-10',200000,'{\"input\":200000,\"output\":0,\"cacheRead\":0,\"cacheCreation\":0,\"total\":200000}','2026-12-10T12:00:00Z');
+             INSERT INTO agent_day_model VALUES ('claude-code','2026-12-10','qwen3.7-plus',0,200000,'{\"input\":200000,\"output\":0,\"cacheRead\":0,\"cacheCreation\":0,\"total\":200000}');
+             INSERT INTO agent_month_model VALUES ('claude-code','2026-12','qwen3.7-plus',0,200000,'{\"input\":200000,\"output\":0,\"cacheRead\":0,\"cacheCreation\":0,\"total\":200000}');
+             INSERT INTO agent_legacy_day VALUES ('claude-code','2026-12-10',100000,'{\"input\":100000,\"output\":0,\"cacheRead\":0,\"cacheCreation\":0,\"total\":100000}','2026-12-10T12:00:00Z');
+             INSERT INTO agent_legacy_day_model VALUES ('claude-code','2026-12-10','qwen3.7-plus',0,100000,'{\"input\":100000,\"output\":0,\"cacheRead\":0,\"cacheCreation\":0,\"total\":100000}');
+             INSERT INTO agent_legacy_month_model VALUES ('claude-code','2026-12','qwen3.7-plus',0,100000,'{\"input\":100000,\"output\":0,\"cacheRead\":0,\"cacheCreation\":0,\"total\":100000}');",
+        )
+        .unwrap();
+        conn.execute(
+            "INSERT INTO agent_unit (agent_id, unit_key, timestamp_millis, model, total, bucket_json) VALUES ('claude-code', ?1, ?2, 'qwen3.7-plus', 100000, ?3)",
+            rusqlite::params![unit_key, unit_ts, unit_json],
+        )
+        .unwrap();
+        drop(conn);
+
+        let req = make_req(&home, &db, "2026-12-20T12:00:00Z", "UTC", 30);
+        for run in 1..=5 {
+            let out = collect_agent_usage_with_dependencies(&req, &empty_http()).unwrap();
+            assert!(
+                !out.diagnostics
+                    .iter()
+                    .any(|d| d.code == "LOCAL_HISTORY_STORE_UNAVAILABLE"),
+                "v4->v5 run {run} must not fail with LOCAL_HISTORY_STORE_UNAVAILABLE: {:?}",
+                out.diagnostics
+            );
+            let claude = claude_agent(&out.artifact);
+            assert_eq!(daily_total(&claude), 200_000, "v4->v5 run {run} daily");
+            assert_eq!(
+                month_sum(&claude, "2026-12"),
+                200_000,
+                "v4->v5 run {run} month"
+            );
+        }
+        let conn = rusqlite::Connection::open(&db).unwrap();
+        let ver: i64 = conn
+            .query_row("PRAGMA user_version", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(ver, 6, "v4 DB must upgrade to user_version=6");
+        let legacy_tz: Option<String> = conn
+            .query_row(
+                "SELECT legacy_timezone FROM agent_state WHERE agent_id = 'claude-code'",
+                [],
+                |r| r.get(0),
+            )
+            .unwrap();
+        assert_eq!(legacy_tz.as_deref(), Some("UTC"));
+        std::fs::remove_dir_all(&home).ok();
+    }
+
+    // 2. P0-04 (post-v3 跨月追加边界): v3 库含 Nov30 ReqA (100,100) + Dec01 独立 ReqB (60,000)；
+    //    移走 ReqB 后向 ReqA 追加 Dec01 跨月记录（100,500），升级后 5 次均须保留 Nov=100,500, Dec=60,000, 合计 160,500；
+    //    恢复 ReqB 后仍为 160,500。
+    {
+        let home = history_test_home("c340-p0-04-post-v3-cross-month");
+        let proj = home.join("claude");
+        std::fs::create_dir_all(&proj).unwrap();
+        let db = home.join("usage-history.sqlite");
+        std::fs::write(
+            proj.join("a.jsonl"),
+            format!(
+                "{}\n{}\n",
+                claude_line(
+                    "req-cm",
+                    "2026-11-30T23:59:50.000Z",
+                    "qwen3.7-plus",
+                    100_000,
+                    100
+                ),
+                claude_line(
+                    "req-cm",
+                    "2026-12-01T00:05:00.000Z",
+                    "qwen3.7-plus",
+                    100_000,
+                    500
+                ),
+            ),
+        )
+        .unwrap();
+        init_v3_db(
+            &db,
+            "INSERT INTO agent_state VALUES ('claude-code','2026-12-01T12:00:00Z','2026-12-01T12:00:00Z',1,'UTC',0);
+             INSERT INTO agent_day VALUES ('claude-code','2026-11-30',100100,'{\"input\":100000,\"output\":100,\"cacheRead\":0,\"cacheCreation\":0,\"total\":100100}','2026-12-01T12:00:00Z');
+             INSERT INTO agent_day_model VALUES ('claude-code','2026-11-30','qwen3.7-plus',0,100100,'{\"input\":100000,\"output\":100,\"cacheRead\":0,\"cacheCreation\":0,\"total\":100100}');
+             INSERT INTO agent_month_model VALUES ('claude-code','2026-11','qwen3.7-plus',0,100100,'{\"input\":100000,\"output\":100,\"cacheRead\":0,\"cacheCreation\":0,\"total\":100100}');
+             INSERT INTO agent_day VALUES ('claude-code','2026-12-01',60000,'{\"input\":60000,\"output\":0,\"cacheRead\":0,\"cacheCreation\":0,\"total\":60000}','2026-12-01T12:00:00Z');
+             INSERT INTO agent_day_model VALUES ('claude-code','2026-12-01','qwen3.7-plus',0,60000,'{\"input\":60000,\"output\":0,\"cacheRead\":0,\"cacheCreation\":0,\"total\":60000}');
+             INSERT INTO agent_month_model VALUES ('claude-code','2026-12','qwen3.7-plus',0,60000,'{\"input\":60000,\"output\":0,\"cacheRead\":0,\"cacheCreation\":0,\"total\":60000}');",
+        );
+        let req = make_req(&home, &db, "2026-12-05T12:00:00Z", "UTC", 30);
+        for run in 1..=5 {
+            let out = collect_agent_usage_with_dependencies(&req, &empty_http()).unwrap();
+            let claude = claude_agent(&out.artifact);
+            assert_eq!(
+                month_sum(&claude, "2026-11"),
+                100_500,
+                "P0-04-post-v3 run {run} Nov"
+            );
+            assert_eq!(
+                month_sum(&claude, "2026-12"),
+                60_000,
+                "P0-04-post-v3 run {run} Dec"
+            );
+            assert_eq!(
+                daily_total(&claude),
+                160_500,
+                "P0-04-post-v3 run {run} total"
+            );
+        }
+        // 恢复独立 ReqB 后须收敛为 160,500（不双计）
+        std::fs::write(
+            proj.join("b.jsonl"),
+            format!(
+                "{}\n",
+                claude_line(
+                    "req-b",
+                    "2026-12-01T08:00:00.000Z",
+                    "qwen3.7-plus",
+                    60_000,
+                    0
+                )
+            ),
+        )
+        .unwrap();
+        let recovered = collect_agent_usage_with_dependencies(&req, &empty_http()).unwrap();
+        let claude = claude_agent(&recovered.artifact);
+        assert_eq!(month_sum(&claude, "2026-11"), 100_500);
+        assert_eq!(month_sum(&claude, "2026-12"), 60_000);
+        assert_eq!(daily_total(&claude), 160_500);
+        std::fs::remove_dir_all(&home).ok();
+    }
+
+    // 3. P1-02 (真实 v3 升级保留可信小时归属): v3 库含今日 03h (100k) 与 04h (100k)，升级前移走 03h 文件；
+    //    连续 5 次采集须保留 today=200k、h03=100k、h04=100k、hours_sum=200k；恢复 03h 后仍为 200k。
+    {
+        let home = history_test_home("c340-p1-02-v3-hours-upgrade");
+        let proj = home.join("claude");
+        std::fs::create_dir_all(&proj).unwrap();
+        let db = home.join("usage-history.sqlite");
+        std::fs::write(
+            proj.join("h04.jsonl"),
+            format!(
+                "{}\n",
+                claude_line(
+                    "h04",
+                    "2026-12-30T04:00:00.000Z",
+                    "qwen3.7-plus",
+                    100_000,
+                    0
+                )
+            ),
+        )
+        .unwrap();
+        init_v3_db(
+            &db,
+            "INSERT INTO agent_state VALUES ('claude-code','2026-12-30T05:00:00Z','2026-12-30T05:00:00Z',1,'UTC',0);
+             INSERT INTO agent_day VALUES ('claude-code','2026-12-30',200000,'{\"input\":200000,\"output\":0,\"cacheRead\":0,\"cacheCreation\":0,\"total\":200000}','2026-12-30T05:00:00Z');
+             INSERT INTO agent_day_model VALUES ('claude-code','2026-12-30','qwen3.7-plus',0,200000,'{\"input\":200000,\"output\":0,\"cacheRead\":0,\"cacheCreation\":0,\"total\":200000}');
+             INSERT INTO agent_month_model VALUES ('claude-code','2026-12','qwen3.7-plus',0,200000,'{\"input\":200000,\"output\":0,\"cacheRead\":0,\"cacheCreation\":0,\"total\":200000}');
+             INSERT INTO agent_hour VALUES ('claude-code','2026-12-30',3,100000);
+             INSERT INTO agent_hour VALUES ('claude-code','2026-12-30',4,100000);
+             INSERT INTO agent_hour_model VALUES ('claude-code','2026-12-30',3,'qwen3.7-plus',0,100000,'{\"input\":100000,\"output\":0,\"cacheRead\":0,\"cacheCreation\":0,\"total\":100000}');
+             INSERT INTO agent_hour_model VALUES ('claude-code','2026-12-30',4,'qwen3.7-plus',0,100000,'{\"input\":100000,\"output\":0,\"cacheRead\":0,\"cacheCreation\":0,\"total\":100000}');",
+        );
+        let req = make_req(&home, &db, "2026-12-30T12:00:00Z", "UTC", 30);
+        for run in 1..=5 {
+            let out = collect_agent_usage_with_dependencies(&req, &empty_http()).unwrap();
+            let claude = claude_agent(&out.artifact);
+            assert_eq!(
+                claude["today"]["total"], 200_000,
+                "P1-02-v3 run {run} today"
+            );
+            assert_eq!(claude["hours"][3], 100_000, "P1-02-v3 run {run} h03");
+            assert_eq!(claude["hours"][4], 100_000, "P1-02-v3 run {run} h04");
+            let hours_sum: u64 = claude["hours"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .filter_map(|v| v.as_u64())
+                .sum();
+            assert_eq!(hours_sum, 200_000, "P1-02-v3 run {run} hours sum");
+        }
+        // 恢复 03h 文件后不得双计
+        std::fs::write(
+            proj.join("h03.jsonl"),
+            format!(
+                "{}\n",
+                claude_line(
+                    "h03",
+                    "2026-12-30T03:00:00.000Z",
+                    "qwen3.7-plus",
+                    100_000,
+                    0
+                )
+            ),
+        )
+        .unwrap();
+        let recovered = collect_agent_usage_with_dependencies(&req, &empty_http()).unwrap();
+        let claude = claude_agent(&recovered.artifact);
+        assert_eq!(claude["today"]["total"], 200_000);
+        assert_eq!(claude["hours"][3], 100_000);
+        assert_eq!(claude["hours"][4], 100_000);
+        let hours_sum: u64 = claude["hours"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter_map(|v| v.as_u64())
+            .sum();
+        assert_eq!(hours_sum, 200_000);
+        std::fs::remove_dir_all(&home).ok();
+    }
+}
+
+/// C340 (P0-04 / P2-01): 基于更新前 request_log 请求级证据的 R1–R9 跨月对账矩阵。
+/// 验证：完全相同的历史聚合数据（R1 vs R4、R2 vs R5）依据请求级证据做出相反的精确决策；
+/// 部分增长后只扣旧版实际写入额（R6）；单次扫描直接跨日（R7）；无证据时严禁破坏历史（R8）；
+/// 以及同步跨时区升级（R9）。全部场景连续执行 5 次并验证源文件恢复收敛。
+#[test]
+fn c340_p0_04_request_evidence_r1_to_r9_matrix() {
+    let claude_line = |id: &str, ts: &str, input: u64, output: u64| {
+        json!({
+            "type": "assistant",
+            "timestamp": ts,
+            "message": {
+                "id": id,
+                "model": "qwen3.7-plus",
+                "usage": { "input_tokens": input, "output_tokens": output }
+            }
+        })
+        .to_string()
+    };
+    let make_req =
+        |home: &std::path::Path, db: &std::path::Path, now: &str, tz: &str, days: u64| {
+            let mut req = history_request(home, db);
+            req.context.insert("now".to_owned(), json!(now));
+            req.context.insert("timezone".to_owned(), json!(tz));
+            req.context.insert("days".to_owned(), json!(days));
+            req
+        };
+    let claude_agent = |artifact: &serde_json::Value| -> serde_json::Value {
+        artifact["agents"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|a| a["id"] == "claude-code")
+            .unwrap()
+            .clone()
+    };
+    let daily_total = |agent: &serde_json::Value| -> u64 {
+        agent["daily"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter_map(|d| d["total"].as_u64())
+            .sum()
+    };
+    let month_sum = |agent: &serde_json::Value, month: &str| -> u64 {
+        agent["modelMonths"][month]
+            .as_object()
+            .map(|m| m.values().filter_map(|v| v.as_u64()).sum())
+            .unwrap_or(0)
+    };
+    let seed_v3_history = |db: &std::path::Path, tz: &str, rows_sql: &str| {
+        let conn = rusqlite::Connection::open(db).unwrap();
+        conn.execute_batch(&format!(
+            "CREATE TABLE agent_day (agent_id TEXT NOT NULL, date TEXT NOT NULL, total INTEGER NOT NULL, bucket_json TEXT NOT NULL, updated_at TEXT NOT NULL, PRIMARY KEY (agent_id, date));
+             CREATE TABLE agent_day_model (agent_id TEXT NOT NULL, date TEXT NOT NULL, model TEXT NOT NULL, ordinal INTEGER NOT NULL, total INTEGER NOT NULL, bucket_json TEXT NOT NULL, PRIMARY KEY (agent_id, date, model));
+             CREATE TABLE agent_month_model (agent_id TEXT NOT NULL, month TEXT NOT NULL, model TEXT NOT NULL, ordinal INTEGER NOT NULL, total INTEGER NOT NULL, bucket_json TEXT NOT NULL, PRIMARY KEY (agent_id, month, model));
+             CREATE TABLE agent_today_model (agent_id TEXT NOT NULL, date TEXT NOT NULL, model TEXT NOT NULL, ordinal INTEGER NOT NULL, total INTEGER NOT NULL, bucket_json TEXT NOT NULL, PRIMARY KEY (agent_id, date, model));
+             CREATE TABLE agent_hour (agent_id TEXT NOT NULL, date TEXT NOT NULL, hour INTEGER NOT NULL, total INTEGER NOT NULL, PRIMARY KEY (agent_id, date, hour));
+             CREATE TABLE agent_hour_model (agent_id TEXT NOT NULL, date TEXT NOT NULL, hour INTEGER NOT NULL, model TEXT NOT NULL, ordinal INTEGER NOT NULL, total INTEGER NOT NULL, bucket_json TEXT NOT NULL, PRIMARY KEY (agent_id, date, hour, model));
+             CREATE TABLE agent_project (agent_id TEXT NOT NULL, date TEXT NOT NULL, project TEXT NOT NULL, ordinal INTEGER NOT NULL, total INTEGER NOT NULL, PRIMARY KEY (agent_id, date, project));
+             CREATE TABLE agent_state (agent_id TEXT PRIMARY KEY, last_scan_at TEXT, last_found_at TEXT, derivation_version INTEGER NOT NULL DEFAULT 1, timezone TEXT, needs_timezone_rebase INTEGER NOT NULL DEFAULT 0);
+             INSERT INTO agent_state VALUES ('claude-code','2026-12-01T12:00:00Z','2026-12-01T12:00:00Z',1,'{tz}',0);
+             {rows_sql}
+             PRAGMA user_version = 3;"
+        ))
+        .unwrap();
+    };
+    let seed_request_log_from_lines = |target_req_db: &std::path::Path, lines: &[String]| {
+        let tmp = history_test_home("c340-req-seed");
+        let proj = tmp.join("claude");
+        std::fs::create_dir_all(&proj).unwrap();
+        std::fs::write(proj.join("seed.jsonl"), format!("{}\n", lines.join("\n"))).unwrap();
+        let req = make_req(
+            &tmp,
+            &tmp.join("h.sqlite"),
+            "2026-12-05T12:00:00Z",
+            "UTC",
+            60,
+        );
+        let _ = collect_agent_usage_with_dependencies(&req, &empty_http()).unwrap();
+        std::fs::copy(tmp.join("request-log.sqlite"), target_req_db).unwrap();
+        {
+            let rconn = rusqlite::Connection::open(target_req_db).unwrap();
+            rconn
+                .execute("UPDATE request_log_sync SET mapping = 5", [])
+                .unwrap();
+        }
+        std::fs::remove_dir_all(&tmp).ok();
+    };
+
+    let nov_a = claude_line("req-A", "2026-11-30T23:59:50.000Z", 100_000, 100);
+    let dec_a_300 = claude_line("req-A", "2026-12-01T00:02:00.000Z", 100_000, 300);
+    let dec_a_500 = claude_line("req-A", "2026-12-01T00:05:00.000Z", 100_000, 500);
+    let dec_b_100500 = claude_line("req-B", "2026-12-01T00:05:00.000Z", 100_000, 500);
+    let dec_b_160500 = claude_line("req-B", "2026-12-01T08:00:00.000Z", 160_000, 500);
+    let dec_b_60000 = claude_line("req-B", "2026-12-01T08:00:00.000Z", 60_000, 0);
+
+    // R4: 与 R1 完全相同的历史聚合 (Nov=100,100, Dec=100,500)，但 Dec 100,500 是独立失源的 req-B，
+    //     旧版 request_log 中 req-A 仅 100,100 且 req-B 在 Dec01=100,500 -> 5 次均必须保留 201,000
+    {
+        let home = history_test_home("c340-matrix-r4");
+        let proj = home.join("claude");
+        std::fs::create_dir_all(&proj).unwrap();
+        let db = home.join("usage-history.sqlite");
+        std::fs::write(proj.join("a.jsonl"), format!("{nov_a}\n{dec_a_500}\n")).unwrap();
+        seed_request_log_from_lines(
+            &home.join("request-log.sqlite"),
+            &[nov_a.clone(), dec_b_100500.clone()],
+        );
+        seed_v3_history(
+            &db,
+            "UTC",
+            "INSERT INTO agent_day VALUES ('claude-code','2026-11-30',100100,'{\"input\":100000,\"output\":100,\"cacheRead\":0,\"cacheCreation\":0,\"total\":100100}','2026-12-01T12:00:00Z');
+             INSERT INTO agent_day_model VALUES ('claude-code','2026-11-30','qwen3.7-plus',0,100100,'{\"input\":100000,\"output\":100,\"cacheRead\":0,\"cacheCreation\":0,\"total\":100100}');
+             INSERT INTO agent_month_model VALUES ('claude-code','2026-11','qwen3.7-plus',0,100100,'{\"input\":100000,\"output\":100,\"cacheRead\":0,\"cacheCreation\":0,\"total\":100100}');
+             INSERT INTO agent_day VALUES ('claude-code','2026-12-01',100500,'{\"input\":100000,\"output\":500,\"cacheRead\":0,\"cacheCreation\":0,\"total\":100500}','2026-12-01T12:00:00Z');
+             INSERT INTO agent_day_model VALUES ('claude-code','2026-12-01','qwen3.7-plus',0,100500,'{\"input\":100000,\"output\":500,\"cacheRead\":0,\"cacheCreation\":0,\"total\":100500}');
+             INSERT INTO agent_month_model VALUES ('claude-code','2026-12','qwen3.7-plus',0,100500,'{\"input\":100000,\"output\":500,\"cacheRead\":0,\"cacheCreation\":0,\"total\":100500}');",
+        );
+        let req = make_req(&home, &db, "2026-12-05T12:00:00Z", "UTC", 60);
+        for run in 1..=5 {
+            let out = collect_agent_usage_with_dependencies(&req, &empty_http()).unwrap();
+            let claude = claude_agent(&out.artifact);
+            assert_eq!(month_sum(&claude, "2026-11"), 100_500, "R4 run {run} Nov");
+            assert_eq!(month_sum(&claude, "2026-12"), 100_500, "R4 run {run} Dec");
+            assert_eq!(daily_total(&claude), 201_000, "R4 run {run} total");
+        }
+        std::fs::write(proj.join("b.jsonl"), format!("{dec_b_100500}\n")).unwrap();
+        let rec = collect_agent_usage_with_dependencies(&req, &empty_http()).unwrap();
+        assert_eq!(daily_total(&claude_agent(&rec.artifact)), 201_000);
+        std::fs::remove_dir_all(&home).ok();
+    }
+
+    // R5: 与 R2 完全相同的历史聚合 (Nov=100,100, Dec=160,500)，但 Dec 160,500 是独立失源 req-B -> 5 次保留 261,000
+    {
+        let home = history_test_home("c340-matrix-r5");
+        let proj = home.join("claude");
+        std::fs::create_dir_all(&proj).unwrap();
+        let db = home.join("usage-history.sqlite");
+        std::fs::write(proj.join("a.jsonl"), format!("{nov_a}\n{dec_a_500}\n")).unwrap();
+        seed_request_log_from_lines(
+            &home.join("request-log.sqlite"),
+            &[nov_a.clone(), dec_b_160500.clone()],
+        );
+        seed_v3_history(
+            &db,
+            "UTC",
+            "INSERT INTO agent_day VALUES ('claude-code','2026-11-30',100100,'{\"input\":100000,\"output\":100,\"cacheRead\":0,\"cacheCreation\":0,\"total\":100100}','2026-12-01T12:00:00Z');
+             INSERT INTO agent_day_model VALUES ('claude-code','2026-11-30','qwen3.7-plus',0,100100,'{\"input\":100000,\"output\":100,\"cacheRead\":0,\"cacheCreation\":0,\"total\":100100}');
+             INSERT INTO agent_month_model VALUES ('claude-code','2026-11','qwen3.7-plus',0,100100,'{\"input\":100000,\"output\":100,\"cacheRead\":0,\"cacheCreation\":0,\"total\":100100}');
+             INSERT INTO agent_day VALUES ('claude-code','2026-12-01',160500,'{\"input\":160000,\"output\":500,\"cacheRead\":0,\"cacheCreation\":0,\"total\":160500}','2026-12-01T12:00:00Z');
+             INSERT INTO agent_day_model VALUES ('claude-code','2026-12-01','qwen3.7-plus',0,160500,'{\"input\":160000,\"output\":500,\"cacheRead\":0,\"cacheCreation\":0,\"total\":160500}');
+             INSERT INTO agent_month_model VALUES ('claude-code','2026-12','qwen3.7-plus',0,160500,'{\"input\":160000,\"output\":500,\"cacheRead\":0,\"cacheCreation\":0,\"total\":160500}');",
+        );
+        let req = make_req(&home, &db, "2026-12-05T12:00:00Z", "UTC", 60);
+        for run in 1..=5 {
+            let out = collect_agent_usage_with_dependencies(&req, &empty_http()).unwrap();
+            let claude = claude_agent(&out.artifact);
+            assert_eq!(month_sum(&claude, "2026-11"), 100_500, "R5 run {run} Nov");
+            assert_eq!(month_sum(&claude, "2026-12"), 160_500, "R5 run {run} Dec");
+            assert_eq!(daily_total(&claude), 261_000, "R5 run {run} total");
+        }
+        std::fs::remove_dir_all(&home).ok();
+    }
+
+    // R6: 旧版双计额为 100,300 (+ 60k 独立失源 = 160,300)，升级前再增至 100,500 -> 仅精确扣减 100,300，Dec 保持 60,000
+    {
+        let home = history_test_home("c340-matrix-r6");
+        let proj = home.join("claude");
+        std::fs::create_dir_all(&proj).unwrap();
+        let db = home.join("usage-history.sqlite");
+        std::fs::write(
+            proj.join("a.jsonl"),
+            format!("{nov_a}\n{dec_a_300}\n{dec_a_500}\n"),
+        )
+        .unwrap();
+        seed_request_log_from_lines(
+            &home.join("request-log.sqlite"),
+            &[nov_a.clone(), dec_a_300.clone(), dec_b_60000.clone()],
+        );
+        seed_v3_history(
+            &db,
+            "UTC",
+            "INSERT INTO agent_day VALUES ('claude-code','2026-11-30',100100,'{\"input\":100000,\"output\":100,\"cacheRead\":0,\"cacheCreation\":0,\"total\":100100}','2026-12-01T12:00:00Z');
+             INSERT INTO agent_day_model VALUES ('claude-code','2026-11-30','qwen3.7-plus',0,100100,'{\"input\":100000,\"output\":100,\"cacheRead\":0,\"cacheCreation\":0,\"total\":100100}');
+             INSERT INTO agent_month_model VALUES ('claude-code','2026-11','qwen3.7-plus',0,100100,'{\"input\":100000,\"output\":100,\"cacheRead\":0,\"cacheCreation\":0,\"total\":100100}');
+             INSERT INTO agent_day VALUES ('claude-code','2026-12-01',160300,'{\"input\":160000,\"output\":300,\"cacheRead\":0,\"cacheCreation\":0,\"total\":160300}','2026-12-01T12:00:00Z');
+             INSERT INTO agent_day_model VALUES ('claude-code','2026-12-01','qwen3.7-plus',0,160300,'{\"input\":160000,\"output\":300,\"cacheRead\":0,\"cacheCreation\":0,\"total\":160300}');
+             INSERT INTO agent_month_model VALUES ('claude-code','2026-12','qwen3.7-plus',0,160300,'{\"input\":160000,\"output\":300,\"cacheRead\":0,\"cacheCreation\":0,\"total\":160300}');",
+        );
+        let req = make_req(&home, &db, "2026-12-05T12:00:00Z", "UTC", 60);
+        for run in 1..=5 {
+            let out = collect_agent_usage_with_dependencies(&req, &empty_http()).unwrap();
+            let claude = claude_agent(&out.artifact);
+            assert_eq!(month_sum(&claude, "2026-11"), 100_500, "R6 run {run} Nov");
+            assert_eq!(month_sum(&claude, "2026-12"), 60_000, "R6 run {run} Dec");
+            assert_eq!(daily_total(&claude), 160_500, "R6 run {run} total");
+        }
+        std::fs::remove_dir_all(&home).ok();
+    }
+
+    // R7: 旧版单次扫描直接将跨日请求记入 Dec01（request_log occurred_at=Dec01）-> 升级纠偏至 Nov=100,500, Dec=0
+    {
+        let home = history_test_home("c340-matrix-r7");
+        let proj = home.join("claude");
+        std::fs::create_dir_all(&proj).unwrap();
+        let db = home.join("usage-history.sqlite");
+        std::fs::write(proj.join("a.jsonl"), format!("{nov_a}\n{dec_a_500}\n")).unwrap();
+        seed_request_log_from_lines(
+            &home.join("request-log.sqlite"),
+            std::slice::from_ref(&dec_a_500),
+        );
+        seed_v3_history(
+            &db,
+            "UTC",
+            "INSERT INTO agent_day VALUES ('claude-code','2026-12-01',100500,'{\"input\":100000,\"output\":500,\"cacheRead\":0,\"cacheCreation\":0,\"total\":100500}','2026-12-01T12:00:00Z');
+             INSERT INTO agent_day_model VALUES ('claude-code','2026-12-01','qwen3.7-plus',0,100500,'{\"input\":100000,\"output\":500,\"cacheRead\":0,\"cacheCreation\":0,\"total\":100500}');
+             INSERT INTO agent_month_model VALUES ('claude-code','2026-12','qwen3.7-plus',0,100500,'{\"input\":100000,\"output\":500,\"cacheRead\":0,\"cacheCreation\":0,\"total\":100500}');",
+        );
+        let req = make_req(&home, &db, "2026-12-05T12:00:00Z", "UTC", 60);
+        for run in 1..=5 {
+            let out = collect_agent_usage_with_dependencies(&req, &empty_http()).unwrap();
+            let claude = claude_agent(&out.artifact);
+            assert_eq!(month_sum(&claude, "2026-11"), 100_500, "R7 run {run} Nov");
+            assert_eq!(month_sum(&claude, "2026-12"), 0, "R7 run {run} Dec");
+            assert_eq!(daily_total(&claude), 100_500, "R7 run {run} total");
+        }
+        std::fs::remove_dir_all(&home).ok();
+    }
+
+    // R8: request_log.sqlite 缺失（无请求级证据）-> 严禁盲扣 Dec01 可信历史，5 次稳定保守留存 201,000
+    {
+        let home = history_test_home("c340-matrix-r8");
+        let proj = home.join("claude");
+        std::fs::create_dir_all(&proj).unwrap();
+        let db = home.join("usage-history.sqlite");
+        std::fs::write(proj.join("a.jsonl"), format!("{nov_a}\n{dec_a_500}\n")).unwrap();
+        seed_v3_history(
+            &db,
+            "UTC",
+            "INSERT INTO agent_day VALUES ('claude-code','2026-11-30',100100,'{\"input\":100000,\"output\":100,\"cacheRead\":0,\"cacheCreation\":0,\"total\":100100}','2026-12-01T12:00:00Z');
+             INSERT INTO agent_day_model VALUES ('claude-code','2026-11-30','qwen3.7-plus',0,100100,'{\"input\":100000,\"output\":100,\"cacheRead\":0,\"cacheCreation\":0,\"total\":100100}');
+             INSERT INTO agent_month_model VALUES ('claude-code','2026-11','qwen3.7-plus',0,100100,'{\"input\":100000,\"output\":100,\"cacheRead\":0,\"cacheCreation\":0,\"total\":100100}');
+             INSERT INTO agent_day VALUES ('claude-code','2026-12-01',100500,'{\"input\":100000,\"output\":500,\"cacheRead\":0,\"cacheCreation\":0,\"total\":100500}','2026-12-01T12:00:00Z');
+             INSERT INTO agent_day_model VALUES ('claude-code','2026-12-01','qwen3.7-plus',0,100500,'{\"input\":100000,\"output\":500,\"cacheRead\":0,\"cacheCreation\":0,\"total\":100500}');
+             INSERT INTO agent_month_model VALUES ('claude-code','2026-12','qwen3.7-plus',0,100500,'{\"input\":100000,\"output\":500,\"cacheRead\":0,\"cacheCreation\":0,\"total\":100500}');",
+        );
+        let req = make_req(&home, &db, "2026-12-05T12:00:00Z", "UTC", 60);
+        for run in 1..=5 {
+            let out = collect_agent_usage_with_dependencies(&req, &empty_http()).unwrap();
+            let claude = claude_agent(&out.artifact);
+            assert_eq!(month_sum(&claude, "2026-11"), 100_500, "R8 run {run} Nov");
+            assert_eq!(month_sum(&claude, "2026-12"), 100_500, "R8 run {run} Dec");
+            assert_eq!(daily_total(&claude), 201_000, "R8 run {run} total");
+        }
+        std::fs::remove_dir_all(&home).ok();
+    }
+
+    // R9: 旧版 UTC 双计 + 失源 60k，升级同时切换 Asia/Taipei -> 精确冲减 100,500、保留 60k 与 rebase=1，恢复后清零
+    {
+        let home = history_test_home("c340-matrix-r9");
+        let proj = home.join("claude");
+        std::fs::create_dir_all(&proj).unwrap();
+        let db = home.join("usage-history.sqlite");
+        std::fs::write(proj.join("a.jsonl"), format!("{nov_a}\n{dec_a_500}\n")).unwrap();
+        seed_request_log_from_lines(
+            &home.join("request-log.sqlite"),
+            &[nov_a.clone(), dec_a_500.clone(), dec_b_60000.clone()],
+        );
+        seed_v3_history(
+            &db,
+            "UTC",
+            "INSERT INTO agent_day VALUES ('claude-code','2026-11-30',100100,'{\"input\":100000,\"output\":100,\"cacheRead\":0,\"cacheCreation\":0,\"total\":100100}','2026-12-01T12:00:00Z');
+             INSERT INTO agent_day_model VALUES ('claude-code','2026-11-30','qwen3.7-plus',0,100100,'{\"input\":100000,\"output\":100,\"cacheRead\":0,\"cacheCreation\":0,\"total\":100100}');
+             INSERT INTO agent_month_model VALUES ('claude-code','2026-11','qwen3.7-plus',0,100100,'{\"input\":100000,\"output\":100,\"cacheRead\":0,\"cacheCreation\":0,\"total\":100100}');
+             INSERT INTO agent_day VALUES ('claude-code','2026-12-01',160500,'{\"input\":160000,\"output\":500,\"cacheRead\":0,\"cacheCreation\":0,\"total\":160500}','2026-12-01T12:00:00Z');
+             INSERT INTO agent_day_model VALUES ('claude-code','2026-12-01','qwen3.7-plus',0,160500,'{\"input\":160000,\"output\":500,\"cacheRead\":0,\"cacheCreation\":0,\"total\":160500}');
+             INSERT INTO agent_month_model VALUES ('claude-code','2026-12','qwen3.7-plus',0,160500,'{\"input\":160000,\"output\":500,\"cacheRead\":0,\"cacheCreation\":0,\"total\":160500}');",
+        );
+        let req = make_req(&home, &db, "2026-12-05T20:00:00+08:00", "Asia/Taipei", 60);
+        for run in 1..=5 {
+            let out = collect_agent_usage_with_dependencies(&req, &empty_http()).unwrap();
+            let claude = claude_agent(&out.artifact);
+            assert_eq!(month_sum(&claude, "2026-11"), 0, "R9 run {run} Nov");
+            assert_eq!(month_sum(&claude, "2026-12"), 160_500, "R9 run {run} Dec");
+            assert_eq!(daily_total(&claude), 160_500, "R9 run {run} total");
+        }
+        std::fs::write(proj.join("b.jsonl"), format!("{dec_b_60000}\n")).unwrap();
+        let rec = collect_agent_usage_with_dependencies(&req, &empty_http()).unwrap();
+        assert_eq!(daily_total(&claude_agent(&rec.artifact)), 160_500);
+        let conn = rusqlite::Connection::open(&db).unwrap();
+        let rebase: i64 = conn
+            .query_row(
+                "SELECT needs_timezone_rebase FROM agent_state WHERE agent_id = 'claude-code'",
+                [],
+                |r| r.get(0),
+            )
+            .unwrap();
+        assert_eq!(rebase, 0, "R9 恢复 B 后须清零 needs_timezone_rebase");
+        std::fs::remove_dir_all(&home).ok();
+    }
+
+    // R10 (顺序无关): 独立请求 B=60k 与跨月请求 A(50k->55k) 同在场，两组键序互换均须得 115,000（非 170,000）
+    for (label, id_a, id_b) in [
+        ("R10a", "req-A-order-1", "req-B-order-0"),
+        ("R10b", "req-A-order-2", "req-B-order-9"),
+    ] {
+        let home = history_test_home(&format!("c340-matrix-{label}"));
+        let proj = home.join("claude");
+        std::fs::create_dir_all(&proj).unwrap();
+        let db = home.join("usage-history.sqlite");
+        let a_nov = claude_line(id_a, "2026-11-30T23:59:50.000Z", 50_000, 0);
+        let a_dec = claude_line(id_a, "2026-12-01T00:05:00.000Z", 55_000, 0);
+        let b_dec = claude_line(id_b, "2026-12-01T08:00:00.000Z", 60_000, 0);
+        std::fs::write(proj.join("a.jsonl"), format!("{a_nov}\n{a_dec}\n")).unwrap();
+        std::fs::write(proj.join("b.jsonl"), format!("{b_dec}\n")).unwrap();
+        seed_request_log_from_lines(&home.join("request-log.sqlite"), &[a_nov, a_dec, b_dec]);
+        seed_v3_history(
+            &db,
+            "UTC",
+            "INSERT INTO agent_day VALUES ('claude-code','2026-11-30',50000,'{\"input\":50000,\"output\":0,\"cacheRead\":0,\"cacheCreation\":0,\"total\":50000}','2026-12-01T12:00:00Z');
+             INSERT INTO agent_day_model VALUES ('claude-code','2026-11-30','qwen3.7-plus',0,50000,'{\"input\":50000,\"output\":0,\"cacheRead\":0,\"cacheCreation\":0,\"total\":50000}');
+             INSERT INTO agent_month_model VALUES ('claude-code','2026-11','qwen3.7-plus',0,50000,'{\"input\":50000,\"output\":0,\"cacheRead\":0,\"cacheCreation\":0,\"total\":50000}');
+             INSERT INTO agent_day VALUES ('claude-code','2026-12-01',115000,'{\"input\":115000,\"output\":0,\"cacheRead\":0,\"cacheCreation\":0,\"total\":115000}','2026-12-01T12:00:00Z');
+             INSERT INTO agent_day_model VALUES ('claude-code','2026-12-01','qwen3.7-plus',0,115000,'{\"input\":115000,\"output\":0,\"cacheRead\":0,\"cacheCreation\":0,\"total\":115000}');
+             INSERT INTO agent_month_model VALUES ('claude-code','2026-12','qwen3.7-plus',0,115000,'{\"input\":115000,\"output\":0,\"cacheRead\":0,\"cacheCreation\":0,\"total\":115000}');",
+        );
+        let req = make_req(&home, &db, "2026-12-05T12:00:00Z", "UTC", 60);
+        for run in 1..=5 {
+            let out = collect_agent_usage_with_dependencies(&req, &empty_http()).unwrap();
+            let claude = claude_agent(&out.artifact);
+            assert_eq!(
+                month_sum(&claude, "2026-11"),
+                55_000,
+                "{label} run {run} Nov"
+            );
+            assert_eq!(
+                month_sum(&claude, "2026-12"),
+                60_000,
+                "{label} run {run} Dec"
+            );
+            assert_eq!(daily_total(&claude), 115_000, "{label} run {run} total");
+        }
+        std::fs::remove_dir_all(&home).ok();
+    }
+
+    // R11a (证据暂缺后恢复收敛) + R11b (负例：升级后新建日志不得误触发，恢复后仍保留独立历史)
+    {
+        let home = history_test_home("c340-matrix-r11a");
+        let proj = home.join("claude");
+        std::fs::create_dir_all(&proj).unwrap();
+        let db = home.join("usage-history.sqlite");
+        std::fs::write(proj.join("a.jsonl"), format!("{nov_a}\n{dec_a_500}\n")).unwrap();
+        let bak_req_db = home.join("orig-request-log.sqlite");
+        seed_request_log_from_lines(&bak_req_db, &[nov_a.clone(), dec_a_500.clone()]);
+        seed_v3_history(
+            &db,
+            "UTC",
+            "INSERT INTO agent_day VALUES ('claude-code','2026-11-30',100100,'{\"input\":100000,\"output\":100,\"cacheRead\":0,\"cacheCreation\":0,\"total\":100100}','2026-12-01T12:00:00Z');
+             INSERT INTO agent_day_model VALUES ('claude-code','2026-11-30','qwen3.7-plus',0,100100,'{\"input\":100000,\"output\":100,\"cacheRead\":0,\"cacheCreation\":0,\"total\":100100}');
+             INSERT INTO agent_month_model VALUES ('claude-code','2026-11','qwen3.7-plus',0,100100,'{\"input\":100000,\"output\":100,\"cacheRead\":0,\"cacheCreation\":0,\"total\":100100}');
+             INSERT INTO agent_day VALUES ('claude-code','2026-12-01',100500,'{\"input\":100000,\"output\":500,\"cacheRead\":0,\"cacheCreation\":0,\"total\":100500}','2026-12-01T12:00:00Z');
+             INSERT INTO agent_day_model VALUES ('claude-code','2026-12-01','qwen3.7-plus',0,100500,'{\"input\":100000,\"output\":500,\"cacheRead\":0,\"cacheCreation\":0,\"total\":100500}');
+             INSERT INTO agent_month_model VALUES ('claude-code','2026-12','qwen3.7-plus',0,100500,'{\"input\":100000,\"output\":500,\"cacheRead\":0,\"cacheCreation\":0,\"total\":100500}');",
+        );
+        let req = make_req(&home, &db, "2026-12-05T12:00:00Z", "UTC", 60);
+        // 缺少原始日志连跑 2 次：第 1 次会生成 mapping=6 的新日志，第 2 次绝不可被新日志误导
+        for run in 1..=2 {
+            let out = collect_agent_usage_with_dependencies(&req, &empty_http()).unwrap();
+            assert_eq!(
+                daily_total(&claude_agent(&out.artifact)),
+                201_000,
+                "R11a missing run {run}"
+            );
+        }
+        // 恢复原始 mapping=5 日志后，连跑 5 次收敛为 100,500
+        for suffix in ["", "-wal", "-shm"] {
+            let _ = std::fs::remove_file(home.join(format!("request-log.sqlite{suffix}")));
+        }
+        std::fs::copy(&bak_req_db, home.join("request-log.sqlite")).unwrap();
+        for run in 1..=5 {
+            let out = collect_agent_usage_with_dependencies(&req, &empty_http()).unwrap();
+            let claude = claude_agent(&out.artifact);
+            assert_eq!(
+                month_sum(&claude, "2026-11"),
+                100_500,
+                "R11a restored run {run} Nov"
+            );
+            assert_eq!(
+                month_sum(&claude, "2026-12"),
+                0,
+                "R11a restored run {run} Dec"
+            );
+            assert_eq!(
+                daily_total(&claude),
+                100_500,
+                "R11a restored run {run} total"
+            );
+        }
+        std::fs::remove_dir_all(&home).ok();
+    }
+
+    // R12 (同起始日独立失源 B=60k + 跨月增长 A 50k->55k): 5 次保持 115,000（绝不误扣 5,000），恢复 B 后仍 115,000
+    {
+        let home = history_test_home("c340-matrix-r12");
+        let proj = home.join("claude");
+        std::fs::create_dir_all(&proj).unwrap();
+        let db = home.join("usage-history.sqlite");
+        let a_nov = claude_line("req-A-r12", "2026-11-30T23:59:50.000Z", 50_000, 0);
+        let a_dec = claude_line("req-A-r12", "2026-12-01T00:05:00.000Z", 55_000, 0);
+        let b_nov = claude_line("req-B-r12", "2026-11-30T10:00:00.000Z", 60_000, 0);
+        std::fs::write(proj.join("a.jsonl"), format!("{a_nov}\n{a_dec}\n")).unwrap();
+        seed_request_log_from_lines(
+            &home.join("request-log.sqlite"),
+            &[a_nov, a_dec, b_nov.clone()],
+        );
+        seed_v3_history(
+            &db,
+            "UTC",
+            "INSERT INTO agent_day VALUES ('claude-code','2026-11-30',110000,'{\"input\":110000,\"output\":0,\"cacheRead\":0,\"cacheCreation\":0,\"total\":110000}','2026-12-01T12:00:00Z');
+             INSERT INTO agent_day_model VALUES ('claude-code','2026-11-30','qwen3.7-plus',0,110000,'{\"input\":110000,\"output\":0,\"cacheRead\":0,\"cacheCreation\":0,\"total\":110000}');
+             INSERT INTO agent_month_model VALUES ('claude-code','2026-11','qwen3.7-plus',0,110000,'{\"input\":110000,\"output\":0,\"cacheRead\":0,\"cacheCreation\":0,\"total\":110000}');
+             INSERT INTO agent_day VALUES ('claude-code','2026-12-01',55000,'{\"input\":55000,\"output\":0,\"cacheRead\":0,\"cacheCreation\":0,\"total\":55000}','2026-12-01T12:00:00Z');
+             INSERT INTO agent_day_model VALUES ('claude-code','2026-12-01','qwen3.7-plus',0,55000,'{\"input\":55000,\"output\":0,\"cacheRead\":0,\"cacheCreation\":0,\"total\":55000}');
+             INSERT INTO agent_month_model VALUES ('claude-code','2026-12','qwen3.7-plus',0,55000,'{\"input\":55000,\"output\":0,\"cacheRead\":0,\"cacheCreation\":0,\"total\":55000}');",
+        );
+        let req = make_req(&home, &db, "2026-12-05T12:00:00Z", "UTC", 60);
+        for run in 1..=5 {
+            let out = collect_agent_usage_with_dependencies(&req, &empty_http()).unwrap();
+            let claude = claude_agent(&out.artifact);
+            assert_eq!(month_sum(&claude, "2026-11"), 115_000, "R12 run {run} Nov");
+            assert_eq!(month_sum(&claude, "2026-12"), 0, "R12 run {run} Dec");
+            assert_eq!(daily_total(&claude), 115_000, "R12 run {run} total");
+        }
+        std::fs::write(proj.join("b.jsonl"), format!("{b_nov}\n")).unwrap();
+        for run in 1..=5 {
+            let out = collect_agent_usage_with_dependencies(&req, &empty_http()).unwrap();
+            assert_eq!(
+                daily_total(&claude_agent(&out.artifact)),
+                115_000,
+                "R12 recovery run {run}"
+            );
+        }
         std::fs::remove_dir_all(&home).ok();
     }
 }

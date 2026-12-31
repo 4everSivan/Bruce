@@ -24,3 +24,4 @@ pub use merge::MergeStats;
 pub use query::StoredWindow;
 pub use schema::BASELINE_DERIVATION_VERSION;
 pub use store::HistoryStore;
+pub use unit_ledger::PriorRequestEvidence;

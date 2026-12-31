@@ -1136,8 +1136,17 @@ fn scan_selected_codex(
         if diverged {
             stats.conflict_session_groups = stats.conflict_session_groups.saturating_add(1);
         }
-        for (observation, provider_id) in merged {
-            let _ = builder.record(observation.sample());
+        let group_key = group
+            .first()
+            .map(|candidate| codex_path_key(&candidate.path))
+            .unwrap_or_default();
+        for (seq, (observation, provider_id)) in merged.into_iter().enumerate() {
+            // C340 (P0-06): Codex 同步产出稳定贡献单元，使历史台账与 request_log 同源守恒。
+            let unit_key = match &observation.dedupe_key {
+                Some(key) => format!("cx:{key}"),
+                None => format!("cx:{group_key}:{seq}"),
+            };
+            let _ = builder.record_unit(unit_key, observation.sample(), Vec::new());
             if !builder.keeps_request(observation.timestamp_millis) {
                 continue;
             }
@@ -1368,8 +1377,17 @@ pub(super) fn scan_codex_cached_with_budget<'a>(
         if diverged {
             stats.conflict_session_groups = stats.conflict_session_groups.saturating_add(1);
         }
-        for (observation, provider_id) in merged {
-            let _ = builder.record(observation.sample());
+        let group_key = group
+            .first()
+            .map(|candidate| codex_path_key(&candidate.path))
+            .unwrap_or_default();
+        for (seq, (observation, provider_id)) in merged.into_iter().enumerate() {
+            // C340 (P0-06): Codex 同步产出稳定贡献单元，使历史台账与 request_log 同源守恒。
+            let unit_key = match &observation.dedupe_key {
+                Some(key) => format!("cx:{key}"),
+                None => format!("cx:{group_key}:{seq}"),
+            };
+            let _ = builder.record_unit(unit_key, observation.sample(), Vec::new());
             if !builder.keeps_request(observation.timestamp_millis) {
                 continue;
             }

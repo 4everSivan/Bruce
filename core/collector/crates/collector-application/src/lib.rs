@@ -549,6 +549,29 @@ fn collect_local_usage(context: &RunContext<'_>) -> Result<LocalCollection, Diag
                     .notice
                     .as_deref()
                     .is_some_and(|note| note.contains("单行上限"));
+            let prior_requests = if store.agent_has_legacy(&id).unwrap_or(false) {
+                let pending_scope = store
+                    .pending_legacy_reconcile_scope(&id)
+                    .unwrap_or_default();
+                if !pending_scope.is_empty()
+                    || source
+                        .contribution
+                        .units
+                        .iter()
+                        .any(|unit| !unit.observation_points.is_empty())
+                {
+                    request_log::load_prior_request_evidence(
+                        context,
+                        &id,
+                        &source.contribution.units,
+                        &pending_scope,
+                    )
+                } else {
+                    Vec::new()
+                }
+            } else {
+                Vec::new()
+            };
             let merged = store.merge_window(
                 &id,
                 &source.contribution,
@@ -557,6 +580,7 @@ fn collect_local_usage(context: &RunContext<'_>) -> Result<LocalCollection, Diag
                 &context.captured_at,
                 collector_local::source_derivation_version(&id),
                 scan_complete,
+                &prior_requests,
             );
             match merged {
                 Ok(stats) => {

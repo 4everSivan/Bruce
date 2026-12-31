@@ -247,6 +247,7 @@ fn v2_multi_offset_migration_self_heals_once_on_first_found_run() {
             &taipei.generated_at(),
             BASELINE_DERIVATION_VERSION,
             true,
+            &[],
         )
         .unwrap();
     assert!(stats.timezone_rebased, "多偏移老库首轮必须触发自愈重基");
@@ -274,6 +275,7 @@ fn v2_multi_offset_migration_self_heals_once_on_first_found_run() {
             &taipei.generated_at(),
             BASELINE_DERIVATION_VERSION,
             true,
+            &[],
         )
         .unwrap();
     assert!(!second.timezone_rebased);
@@ -337,6 +339,7 @@ fn v2_single_offset_backfills_on_match_and_rebases_on_mismatch() {
             &taipei.generated_at(),
             BASELINE_DERIVATION_VERSION,
             true,
+            &[],
         )
         .unwrap();
     assert!(!same_stats.timezone_rebased, "同偏移单区老库不得触发重基");
@@ -365,6 +368,7 @@ fn v2_single_offset_backfills_on_match_and_rebases_on_mismatch() {
             &ny.generated_at(),
             BASELINE_DERIVATION_VERSION,
             true,
+            &[],
         )
         .unwrap();
     assert!(diff_stats.timezone_rebased, "异偏移老库必须触发重基");
@@ -406,6 +410,7 @@ fn westward_and_eastward_round_trip_rebases_without_stuck_high_water_or_inflatio
             &taipei_morning.generated_at(),
             BASELINE_DERIVATION_VERSION,
             true,
+            &[],
         )
         .unwrap();
     assert!(!first.timezone_rebased);
@@ -427,6 +432,7 @@ fn westward_and_eastward_round_trip_rebases_without_stuck_high_water_or_inflatio
             &ny_evening.generated_at(),
             BASELINE_DERIVATION_VERSION,
             true,
+            &[],
         )
         .unwrap();
     assert!(rebased_west.timezone_rebased);
@@ -464,6 +470,7 @@ fn westward_and_eastward_round_trip_rebases_without_stuck_high_water_or_inflatio
             &ny_next_day.generated_at(),
             BASELINE_DERIVATION_VERSION,
             true,
+            &[],
         )
         .unwrap();
     assert!(!same_ny.timezone_rebased);
@@ -493,6 +500,7 @@ fn westward_and_eastward_round_trip_rebases_without_stuck_high_water_or_inflatio
             &taipei_afternoon.generated_at(),
             BASELINE_DERIVATION_VERSION,
             true,
+            &[],
         )
         .unwrap();
     assert!(rebased_east.timezone_rebased);
@@ -521,6 +529,7 @@ fn westward_and_eastward_round_trip_rebases_without_stuck_high_water_or_inflatio
             &taipei_afternoon.generated_at(),
             BASELINE_DERIVATION_VERSION,
             true,
+            &[],
         )
         .unwrap();
     assert!(!mono.timezone_rebased);
@@ -544,6 +553,7 @@ fn same_iana_timezone_dst_transition_does_not_trigger_rebase() {
             &winter.generated_at(),
             BASELINE_DERIVATION_VERSION,
             true,
+            &[],
         )
         .unwrap();
     assert!(!first.timezone_rebased);
@@ -561,6 +571,7 @@ fn same_iana_timezone_dst_transition_does_not_trigger_rebase() {
             &summer.generated_at(),
             BASELINE_DERIVATION_VERSION,
             true,
+            &[],
         )
         .unwrap();
     assert!(!second.timezone_rebased, "同 IANA 时区夏令时不得误触发重基");
@@ -580,6 +591,7 @@ fn same_iana_timezone_dst_transition_does_not_trigger_rebase() {
             &fall_back.generated_at(),
             BASELINE_DERIVATION_VERSION,
             true,
+            &[],
         )
         .unwrap();
     assert!(!third.timezone_rebased, "回拨冬令时同样不得触发重基");
@@ -609,6 +621,7 @@ fn unfound_source_in_other_timezone_keeps_calendar_history_and_isolates_today_ta
             &taipei.generated_at(),
             BASELINE_DERIVATION_VERSION,
             true,
+            &[],
         )
         .unwrap();
 
@@ -623,6 +636,7 @@ fn unfound_source_in_other_timezone_keeps_calendar_history_and_isolates_today_ta
             &ny.generated_at(),
             BASELINE_DERIVATION_VERSION,
             true,
+            &[],
         )
         .unwrap();
     assert!(!stats.timezone_rebased);
@@ -715,6 +729,7 @@ fn pending_migration_rebase_isolates_today_tables_while_source_is_unfound() {
             &taipei.generated_at(),
             BASELINE_DERIVATION_VERSION,
             true,
+            &[],
         )
         .unwrap();
     assert!(!stats.timezone_rebased);
@@ -749,6 +764,7 @@ fn westward_month_boundary_rebase_purges_future_month_rows() {
             &taipei_dec1.generated_at(),
             BASELINE_DERIVATION_VERSION,
             true,
+            &[],
         )
         .unwrap();
     assert_eq!(agent_month_total(&store, AGENT, "2026-12"), 500);
@@ -765,6 +781,7 @@ fn westward_month_boundary_rebase_purges_future_month_rows() {
             &ny_nov30.generated_at(),
             BASELINE_DERIVATION_VERSION,
             true,
+            &[],
         )
         .unwrap();
     assert!(stats.timezone_rebased);
@@ -859,6 +876,7 @@ fn rebase_keeps_days_the_source_can_no_longer_read() {
                 &window.generated_at(),
                 BASELINE_DERIVATION_VERSION,
                 true,
+                &[],
             )
             .unwrap()
     };
@@ -935,6 +953,7 @@ fn rebase_distinguishes_partial_loss_from_shifted_usage() {
                 &window.generated_at(),
                 BASELINE_DERIVATION_VERSION,
                 true,
+                &[],
             )
             .unwrap();
     }
@@ -988,7 +1007,7 @@ fn c340_timezone_rebase_matrix_over_31d_prior_detail_25h_cross_day_and_today_exc
             ],
         );
         store
-            .merge_window(AGENT, &full, true, &utc, &utc.generated_at(), 1, true)
+            .merge_window(AGENT, &full, true, &utc, &utc.generated_at(), 1, true, &[])
             .unwrap();
         let partial = build(
             &taipei,
@@ -1006,6 +1025,7 @@ fn c340_timezone_rebase_matrix_over_31d_prior_detail_25h_cross_day_and_today_exc
                 &taipei.generated_at(),
                 1,
                 true,
+                &[],
             )
             .unwrap();
         assert_eq!(agent_month_total(&store, AGENT, "2026-10"), 150_000);
@@ -1020,6 +1040,7 @@ fn c340_timezone_rebase_matrix_over_31d_prior_detail_25h_cross_day_and_today_exc
                 &taipei.generated_at(),
                 1,
                 true,
+                &[],
             )
             .unwrap();
         assert_eq!(agent_month_total(&store, AGENT, "2026-10"), 150_000);
@@ -1047,6 +1068,7 @@ fn c340_timezone_rebase_matrix_over_31d_prior_detail_25h_cross_day_and_today_exc
                 &oct_utc.generated_at(),
                 1,
                 true,
+                &[],
             )
             .unwrap();
         let dec_taipei = window_in_tz("Asia/Taipei", "2026-12-30T20:00:00+08:00", 182);
@@ -1063,6 +1085,7 @@ fn c340_timezone_rebase_matrix_over_31d_prior_detail_25h_cross_day_and_today_exc
                 &dec_taipei.generated_at(),
                 1,
                 true,
+                &[],
             )
             .unwrap();
         assert_eq!(agent_month_total(&store, AGENT, "2026-10"), 150_000);
@@ -1078,7 +1101,16 @@ fn c340_timezone_rebase_matrix_over_31d_prior_detail_25h_cross_day_and_today_exc
         let c_pago = build(&pago, &event);
         let c_kiri = build(&kiritimati, &event);
         store
-            .merge_window(AGENT, &c_pago, true, &pago, &pago.generated_at(), 1, true)
+            .merge_window(
+                AGENT,
+                &c_pago,
+                true,
+                &pago,
+                &pago.generated_at(),
+                1,
+                true,
+                &[],
+            )
             .unwrap();
         assert_eq!(agent_days(&store, AGENT)["2026-12-11"], 100_000);
 
@@ -1091,6 +1123,7 @@ fn c340_timezone_rebase_matrix_over_31d_prior_detail_25h_cross_day_and_today_exc
                 &kiritimati.generated_at(),
                 1,
                 true,
+                &[],
             )
             .unwrap();
 
@@ -1103,6 +1136,7 @@ fn c340_timezone_rebase_matrix_over_31d_prior_detail_25h_cross_day_and_today_exc
             &kiritimati.generated_at(),
             1,
             true,
+            &[],
         )
         .unwrap();
         assert_eq!(agent_days(&store, AGENT), agent_days(&cold, AGENT));
@@ -1121,7 +1155,7 @@ fn c340_timezone_rebase_matrix_over_31d_prior_detail_25h_cross_day_and_today_exc
         ];
         let c_utc = build(&utc, &full_events);
         store
-            .merge_window(AGENT, &c_utc, true, &utc, &utc.generated_at(), 1, true)
+            .merge_window(AGENT, &c_utc, true, &utc, &utc.generated_at(), 1, true, &[])
             .unwrap();
         assert_eq!(agent_month_total(&store, AGENT, "2026-12"), 150_000);
 
@@ -1135,6 +1169,7 @@ fn c340_timezone_rebase_matrix_over_31d_prior_detail_25h_cross_day_and_today_exc
                 &taipei.generated_at(),
                 1,
                 true,
+                &[],
             )
             .unwrap();
         let days_during_loss = agent_days(&store, AGENT);
@@ -1153,6 +1188,7 @@ fn c340_timezone_rebase_matrix_over_31d_prior_detail_25h_cross_day_and_today_exc
                 &taipei.generated_at(),
                 1,
                 true,
+                &[],
             )
             .unwrap();
         let mut cold = HistoryStore::open_in_memory().unwrap();
@@ -1164,6 +1200,7 @@ fn c340_timezone_rebase_matrix_over_31d_prior_detail_25h_cross_day_and_today_exc
             &taipei.generated_at(),
             1,
             true,
+            &[],
         )
         .unwrap();
         assert_eq!(agent_days(&store, AGENT), agent_days(&cold, AGENT));
@@ -1191,6 +1228,7 @@ fn c340_timezone_rebase_matrix_over_31d_prior_detail_25h_cross_day_and_today_exc
                 &utc.generated_at(),
                 1,
                 true,
+                &[],
             )
             .unwrap();
         store
@@ -1202,6 +1240,7 @@ fn c340_timezone_rebase_matrix_over_31d_prior_detail_25h_cross_day_and_today_exc
                 &taipei.generated_at(),
                 1,
                 true,
+                &[],
             )
             .unwrap();
         assert_eq!(agent_month_total(&store, AGENT, "2026-12"), 50_000);
@@ -1214,6 +1253,7 @@ fn c340_timezone_rebase_matrix_over_31d_prior_detail_25h_cross_day_and_today_exc
                 &taipei.generated_at(),
                 1,
                 true,
+                &[],
             )
             .unwrap();
         assert_eq!(agent_month_total(&store, AGENT, "2026-12"), 150_000);

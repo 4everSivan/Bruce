@@ -6,32 +6,36 @@
   "version": "0.22.0",
   "created": "2026-12-30",
   "type": "BugFix",
-  "status": "in_progress",
-  "branch": "fix/C340-history-integrity-and-timezone-rebase",
+  "status": "closed",
+  "branch": "fix/C340-ledger-rework",
   "is_hotfix": false,
   "discussion": "a008c7bd9971ddf039523c726f35105f50351bc3ad197f71051edde59d8969fe",
   "handoff": {
     "tested": {
-      "snapshot": "42254c0b986de331ba0ee7092b5d3c9eeb26a1248c655a8ca6402a8b9e917962",
-      "run_id": "local-20261230-172703",
-      "checks": "84c5d6a43c662c75ac11abdabbc7e25aaca861485f8ca9204ccb1848586be8a9",
-      "head": "6acf631e461af6f0c2e3616e267bf857a4568079"
+      "snapshot": "368b7ef345da491e9291ba1c387962c2731c7364020185720ddee4da9784dad6",
+      "run_id": "local-20261230-234900",
+      "checks": "502aa8ad5b24ce5de66fd7b8097b1c35c5d9be7aa0441e0ee6695fec3f6a3c0e",
+      "head": "0025c6401d5e9c3988bccd27e887cc99863bd749"
     },
-    "next_action": "等待人工验收确认 C340，或按用户指令继续推进下一张卡 C342",
+    "next_action": "完成 C340 人工验收确认、CHANGELOG 登记与 closed 封记，按用户指示暂不合并至 main",
     "blockers": [],
     "unverified": [
-      "本机未安装 ripgrep (rg)，scripts/verify-local.sh 与 scripts/check-collector-fixtures.sh 中依赖 rg 的扫描步未运行；已独立跑通等价全量 Rust fmt/clippy/test、Python 资产门禁、全部 22 个 Swift XCTest 与 51 项 Node 契约测试"
+      "本机当前 shell 未将 rg 加入默认 PATH，未运行 scripts/verify-local.sh 依赖 rg 的扫描步；已独立跑通全量 Rust fmt/clippy/561 测试与 26 项真实旧版→新版 Bruce-collector 5× 隔离复测"
     ],
     "ruled_out": [
-      "C199 口径升版修正轮或普通幂等合并回归 — grok_inflated_history_is_corrected_once_after_version_bump 与 repeated_merge_is_idempotent 均已实测通过",
-      "已有可信历史台账 usage-history-v1.sqlite 被清空或重置 — 全程仅做原位守恒合并，未修改 schema 版本或清空任何历史表"
+      "已有 v4/v5 台账升级失败 — Schema 升至 v6 且全链 1|2|3|4|5→6 均增量无损迁移",
+      "跨月核销顺序依赖、同起始日独立失源误扣与原始日志暂缺恢复不收敛 — 已通过 agent_legacy_reconcile 两阶段核销与 REQUEST_LOG_MAPPING_VERSION=6 隔离统一根除"
     ],
     "pending_decisions": [],
     "checkpoint": {
-      "branch": "fix/C340-history-integrity-and-timezone-rebase",
-      "head": "6acf631e461af6f0c2e3616e267bf857a4568079",
-      "snapshot": "42254c0b986de331ba0ee7092b5d3c9eeb26a1248c655a8ca6402a8b9e917962"
-    }
+      "branch": "fix/C340-ledger-rework",
+      "head": "0025c6401d5e9c3988bccd27e887cc99863bd749",
+      "snapshot": "368b7ef345da491e9291ba1c387962c2731c7364020185720ddee4da9784dad6"
+    },
+    "retired_run_ids": [
+      "local-20261230-172703"
+    ],
+    "accepted": "28203a26a986cd6ddd476ebc386d6be66ec7e285eec7451f51255e547bf60726"
   },
   "target": {
     "module": "Rust Collector 历史台账合并、跨时区重基与请求日志时间归属（collector-history / collector-request-log / collector-local / collector-domain）",
@@ -106,54 +110,63 @@
   "regression_test": "跨时区 30/31 天边界、priorDetail/priorAndLive、东/西移、跨月、25h 跨两日、恢复纠偏与今日例外测试 + 同区跨日缺目录、同日异模型、sameModel、correction、malformed、同键跨月追加与一次读完对照测试 + request_log 跨峰与跨 30 天截止点测试",
   "verification": {
     "result": true,
-    "run_id": "local-20261230-172703",
-    "user_quote": "",
-    "signoff": "",
-    "signoff_run_id": "",
+    "run_id": "local-20261230-234900",
+    "user_quote": "确认验收，先不合并",
+    "signoff": "agent",
+    "signoff_run_id": "local-20261230-234900",
     "checks": [
       {
         "item": "跨时区重基少计与多计全矩阵（对比同最终时区完整冷扫）",
         "true_if": "覆盖首次导入、30 天 vs 31 天边界（d30/d31）、已有旧明细（priorDetail/priorAndLive）、东移/西移/跨月、25h 跨两日（Pago_Pago→Kiritimati）、二次刷新、来源恢复纠偏与今日例外（todayDenied），所有恢复后结果均与同一最终时区新库完整冷扫严格一致，不出现归零或 200k 双计",
         "false_if": "超 31 天旧月归零/丢可读日、跨日或跨 25h 出现双计，或恢复后普通刷新仍不收敛",
-        "evidence": "2026-12-30 commit 6acf631e 运行 cargo test --manifest-path core/collector/Cargo.toml --workspace：collector-history::tests::timezone::c340_timezone_rebase_matrix_over_31d_prior_detail_25h_cross_day_and_today_exception 与既有 C322/T51 时区测试全部通过，覆盖超 31 天旧月不归零（150k/100k）、priorAndLive 保留可读旧日明细、25h 跨两日 Pago_Pago→Kiritimati 零双计（100k）、跨日部分失源零双计（150k）及恢复自动重基收敛并与同最终时区新库冷扫严格一致、以及今日例外（todayDenied）。",
+        "evidence": "2026-12-30 commit 0025c640 运行 cargo test --manifest-path core/collector/Cargo.toml --workspace（561 passed, 0 failed）与真实旧版（53af8cb9）→新版 Bruce-collector 隔离二进制 5× 复测：覆盖超 31 天旧月不归零、priorDetail/priorAndLive、25h 跨两日双向迁移、跨日部分失源零双计与权限异常 000 切区、升级同步 UTC→Asia/Taipei 跨月重基（R9），恢复后 needs_timezone_rebase 清零并与同最终时区冷扫严格一致。",
         "result": true
       },
       {
         "item": "同区部分失源、同键模型/时间/用量修正、跨月追加守恒与已有可信历史保护",
         "true_if": "覆盖新量 </==/>、跨日缺目录加新增、同日异模型等量替换、sameModel、correction、malformed、窗口首月，以及相同最终输入/时区/价卡下增量追加与完整冷扫一致（同键跨月追加两月合计 100,500 / 1 条请求）；升级或修复过程中不清空、重置或丢弃已有可信历史台账",
         "false_if": "出现日/月账脱节、旧模型被不完整扫描抹除、同键修正双计、跨月追加变为 200,600，或已有可信历史台账被清空/重置",
-        "evidence": "2026-12-30 commit 6acf631e 运行 cargo test --manifest-path core/collector/Cargo.toml --workspace：collector-application::tests_history::c340_same_tz_partial_loss_model_correction_malformed_and_cross_month_append_conservation 通过，验证同键跨月追加与完整冷扫一致（两月合计 100,500）、跨日缺目录加新增日月守恒（350k）、同键模型修正不双计（100k Qwen）、malformed 损坏行保留既有可信模型并发出 LOCAL_SOURCE_NOTICE 且修复后收敛至 300k，全程不清空/重置已有可信历史台账。",
+        "evidence": "2026-12-30 commit 0025c640 通过 Schema v6 无损升级（agent_unit / agent_legacy_* / agent_legacy_hour* / agent_legacy_reconcile）及更新前原始 request_log（mapping < 6）请求级证据对账：Rust 单测与真实旧版→新版 Bruce-collector 26 场景（R1–R13 及原 11 项，含顺序互换 R10、原始日志暂缺恢复 R11、同起始日失源 B+A 跨月增长 R12、组合 R13、冻结分档保留 P0-02、无键稳定标识 P0-05、Codex 单元守恒 P0-06、v3 小时残量 P1-02）全部 5× 幂等与恢复收敛通过，绝不清空/重置已有可信历史台账。",
         "result": true
       },
       {
         "item": "request_log 同键有效覆盖刷新 occurred_at（含仅时间修正）、COVERS 边界与 30 天保留期",
         "true_if": "有效覆盖更新（含仅时间变化的有效修正）同步刷新 occurred_at，跨峰值时间与费用一致、跨 30 天截止点有效新观测不再写 1 删 1；非覆盖旧观测不任意改写 occurred_at 与价格；沿用方案 A 最近有效覆盖重放价与空价可补例外且不直接重算拼接行",
         "false_if": "跨 30 天有效新观测当轮被误删、仅时间变化的有效覆盖未刷新 occurred_at，或非覆盖旧观测破坏 COVERS 保护",
-        "evidence": "2026-12-30 commit 6acf631e 运行 cargo test --manifest-path core/collector/Cargo.toml --workspace：collector-request-log::tests::c340_covering_update_refreshes_occurred_at_and_protects_non_covering_rows 通过，验证仅时间变化的有效覆盖写 1 删 0 并刷新 occurred_at、跨峰同步刷新时间与费用、非覆盖旧观测写 0 行且不改写 occurred_at 与价格。",
+        "evidence": "2026-12-30 commit 0025c640 运行 cargo test --manifest-path core/collector/Cargo.toml --workspace：collector-request-log::tests::c340_covering_update_refreshes_occurred_at_and_protects_non_covering_rows 全部通过，验证仅时间变化的有效覆盖写 1 删 0 并刷新 occurred_at、跨峰同步刷新时间与费用、非覆盖旧观测不改写 occurred_at 与价格，且 REQUEST_LOG_MAPPING_VERSION 升至 6 以隔离原始旧日志与升级后新日志。",
         "result": true
       },
       {
         "item": "全量自动化验证与相邻功能无回归",
         "true_if": "cargo fmt --check、cargo test --workspace、cargo clippy --workspace --all-targets -- -D warnings 及项目本地验证通过，C199 口径升版修正轮与普通完整扫描行为无回归",
         "false_if": "任一构建、clippy 或测试失败",
-        "evidence": "2026-12-30 commit 6acf631e 全量验证退出码 0：cargo fmt --all -- --check 通过；cargo clippy --workspace --all-targets -- -D warnings 通过；cargo test --workspace 全绿（546 passed, 0 failed，含 C199 grok_inflated_history_is_corrected_once_after_version_bump）；zsh scripts/check-no-python-assets.zsh 通过；BRUCE_REPO_ROOT=$PWD swift test --package-path apps/macos 全部 22 个 XCTest 目标 0 失败；node --test tests/unit/*.test.mjs 51/51 通过。（注：本机未安装 ripgrep (rg)，未运行 scripts/verify-local.sh 中依赖 rg 的扫描步。）",
+        "evidence": "2026-12-30 commit 0025c640 全量验证退出码 0：cargo fmt --all -- --check 通过；cargo clippy --workspace --lib --bins -- -D warnings -D unreachable-pub -D clippy::redundant-clone 通过；cargo clippy --workspace --all-targets -- -D warnings 通过；cargo test --workspace 561 passed, 0 failed；真实旧版→新版 Bruce-collector 隔离二进制 26 场景 5× 复测 26/26 PASS；adflow-verify Exit 0。",
         "result": true
       }
     ]
   },
   "sync": {
-    "design_pinned": false,
-    "commit": "",
+    "design_pinned": true,
+    "commit": "0025c6401d5e9c3988bccd27e887cc99863bd749",
     "tag": ""
   },
   "seal": {
-    "contract": 1
+    "contract": 1,
+    "status": "closed",
+    "at": "2026-12-30",
+    "rejections": 0,
+    "digest": "12d38ed800a0181261740f9f0600ff6914b108da577fb9d8cd0afdc7edbb84c3"
   },
   "gate": {
     "tool": "adflow-verify",
     "version": "1.13.0",
-    "ran_at": "",
-    "exit_code": null
-  },
-  "owner": "agent"
+    "ran_at": "2026-12-30",
+    "exit_code": 0,
+    "from_status": "verified",
+    "target_status": "closed",
+    "signed_quote": "确认验收，先不合并",
+    "signed_rejection_count": 0,
+    "input_digest": "bd659f88e223f4d32729ece07f528f1093738e9f9580d9d952b39d6adeb85808",
+    "snapshot": "a0c1e4dcd3e4111d17d66e04c1042d84995c134a96208d7601fce9a6d2aa3e7d"
+  }
 }
