@@ -868,7 +868,7 @@ struct WelcomeOnboardingView: View {
                             set: { coordinator.setMenuBarIconOnly($0) }
                         )
                     )
-                    .toggleStyle(.switch)
+                    .fluentSwitch()
                     .labelsHidden()
                 }
                 preferenceRow("快捷键", divided: true) {
@@ -921,7 +921,7 @@ struct WelcomeOnboardingView: View {
                                 set: { coordinator.setLaunchAtLogin(enabled: $0) }
                             )
                         )
-                        .toggleStyle(.switch)
+                        .fluentSwitch()
                         .labelsHidden()
                     }
                 }

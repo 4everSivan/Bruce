@@ -69,7 +69,7 @@ struct PricingCatalogSyncCard: View {
                         )
                     )
                     .labelsHidden()
-                    .toggleStyle(.switch)
+                    .fluentSwitch()
                 }
                 .help(PricingCopy.autoSyncSubtitle)
 
