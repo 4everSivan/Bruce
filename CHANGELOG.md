@@ -16,6 +16,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **更新模型价格表至 2026-12-29**：补齐多款新增及本机未定价模型（如 GPT-6.3 Astra、GLM-5.4、Kimi K3.2 等）的计费与长上下文倍率（[C333](docs/devel/change/C333.json)）。
 - **同步官网看板与设置页渲染素材**：按最新 Agent 用量卡、用量排行与订阅卡样式重跑渲染管线，保持官网展示与客户端一致（[C335](docs/devel/change/C335.json)）。
 
+### Removed
+- **移除 CC Switch 订阅导入与环境扫描**：所有订阅不再允许从 CC Switch 导入或发现账号（火山引擎仅支持手动配置 AK/SK，Codex 仅支持设备码登录与官方 CLI 发现），本机环境扫描收敛为 10 项纯 Agent 会话源，并同步清理应用文案与文档描述（[C346](docs/devel/change/C346.json)）。
+
 ### Fixed
 - **修复本地用量历史台账跨时区重基、部分失源与跨月追加重复计账**：引入无损增量贡献单元台账与请求级证据核销机制，确保跨超 24 小时时区切换、会话文件部分丢失、同键跨月流式追加及请求日志时间修正下历史用量与费用严格守恒且不丢失已有可信历史（[C340](docs/devel/change/C340.json)）。
 - **统一四套主题 Token 用量卡右侧展示**：原生、石墨、松绿主题与 Nothing 对齐为单行估算金额，避免版式拥挤（[C336](docs/devel/change/C336.json)）。

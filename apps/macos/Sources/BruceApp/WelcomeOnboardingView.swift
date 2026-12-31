@@ -569,14 +569,6 @@ struct WelcomeOnboardingView: View {
                 sourceHint: "~/.codex/auth.json",
                 action: { completion in coordinator.importCodexFromLocalCLI(completion: completion) }
             ))
-        } else if coordinator.codexCCAccountsFileExists() {
-            items.append(DiscoveredLocalCredential(
-                id: "codex-cc",
-                provider: .codex,
-                title: "Codex (CC Switch)",
-                sourceHint: "CC Switch 账号池",
-                action: { completion in coordinator.importCodexFromCCSwitch(completion: completion) }
-            ))
         }
         if model.claudeLocalAvailable {
             items.append(DiscoveredLocalCredential(
@@ -594,15 +586,6 @@ struct WelcomeOnboardingView: View {
                 title: "Grok CLI",
                 sourceHint: "~/.grok",
                 action: { completion in coordinator.importGrokFromLocal(completion: completion) }
-            ))
-        }
-        if coordinator.ccSwitchDatabaseExists() {
-            items.append(DiscoveredLocalCredential(
-                id: "volcengine-cc",
-                provider: .volcengine,
-                title: "火山引擎",
-                sourceHint: "~/.cc-switch/cc-switch.db",
-                action: { completion in coordinator.importVolcengineFromCCSwitch(completion: completion) }
             ))
         }
         return items
@@ -1064,7 +1047,7 @@ private struct WelcomeStaggeredSourceRow: View {
                         height: AgentBrandBadge.configurationSize
                     )
                     .overlay(
-                        Text("CC")
+                        Text(String(source.name.prefix(2)).uppercased())
                             .font(.system(size: 8.5, weight: .bold, design: .monospaced))
                             .foregroundStyle(Color(hex: source.brandHex))
                     )

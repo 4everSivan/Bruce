@@ -1,48 +1,9 @@
 import Foundation
 @testable import BruceOnboardingCore
 
-// MARK: - Import pure logic / CC Switch volc / device code
+// MARK: - Import pure logic / device code
 
 extension BruceOnboardingCoreHarness {
-    // MARK: - 订阅凭证导入纯逻辑 (全部临时目录 fixture, 禁真实主目录)
-
-    /// 与 Rust Collector 的火山引擎 secret 解码规则对齐: 非 base64 立即停止,
-    /// 只保留原始候选. "notbase64!" 去掉非字母表字符后长度 % 4 == 1, 必然解码失败.
-    static func volcDecoderStopsWhenNotBase64() throws {
-        let candidates = VolcengineSecretDecoder.decodeCandidates("notbase64!")
-        try coreExpect(candidates == ["notbase64!"], "非 base64 必须只保留 raw, got \(candidates)")
-    }
-
-    /// 一次编码与两次编码都要完整展开候选链.
-    static func volcDecoderSingleAndDoubleEncoded() throws {
-        let plain = "sk-real-secret-0001"
-        let single = Data(plain.utf8).base64EncodedString()
-        let double = Data(single.utf8).base64EncodedString()
-        try coreExpect(
-            VolcengineSecretDecoder.decodeCandidates(single) == [single, plain],
-            "一次编码候选链不符"
-        )
-        try coreExpect(
-            VolcengineSecretDecoder.decodeCandidates(double) == [double, single, plain],
-            "两次编码候选链不符"
-        )
-    }
-
-    /// 导入 Keychain 取最深成功解码; 不可解码时保留 raw.
-    static func volcFullyDecodedPicksDeepestCandidate() throws {
-        let plain = "sk-real-secret-0002"
-        let double = Data(Data(plain.utf8).base64EncodedString().utf8)
-            .base64EncodedString()
-        try coreExpect(
-            VolcengineSecretDecoder.fullyDecoded(double) == plain,
-            "两次编码必须解到原文"
-        )
-        try coreExpect(
-            VolcengineSecretDecoder.fullyDecoded("notbase64!") == "notbase64!",
-            "不可解码必须保留 raw"
-        )
-    }
-
     static func verifierKimiAPIKeyMappings() throws {
         try coreExpect(
             ProviderConnectionVerifier.verifyKimiAPIKey("fixture-kimi-key") == .ok,
@@ -54,94 +15,6 @@ extension BruceOnboardingCoreHarness {
         try coreExpect(empty.contains("为空"), "空 key 原因不符: \(empty)")
         guard case .failed = ProviderConnectionVerifier.verifyKimiAPIKey("has space key") else {
             throw CoreTestFailure.expectation("含空白的 API key 必须 failed")
-        }
-    }
-
-    // MARK: - CC Switch 火山导入 (临时目录 fixture, 禁写入)
-
-    /// 构造带火山 provider 行的 CC Switch fixture 数据库.
-    static func createVolcCCSwitchFixture(
-        at dbURL: URL, metaJSON: String
-    ) throws {
-        try createSQLiteFixture(at: dbURL, sql: """
-            CREATE TABLE providers (
-                id TEXT, name TEXT, app_type TEXT,
-                settings_config TEXT, meta TEXT, is_current INTEGER
-            );
-            INSERT INTO providers VALUES (
-                'p1', '火山Codingplan', 'ark', '{}', '\(metaJSON)', 1);
-            """)
-    }
-
-    /// 只读导入: AK 原样, SK 按 _volc_decode_secret 解码; 数据库字节不得变化.
-    static func ccSwitchVolcImportReadsFixtureDatabase() async throws {
-        let tempDir = makeTempDir("ccvolc-ok")
-        try FileManager.default.createDirectory(at: tempDir, withIntermediateDirectories: true)
-        defer { try? FileManager.default.removeItem(at: tempDir) }
-        let dbURL = tempDir.appendingPathComponent("cc-switch.db")
-        let plainSK = "sk-real-secret-0003"
-        let encodedSK = Data(plainSK.utf8).base64EncodedString()
-        try createVolcCCSwitchFixture(
-            at: dbURL,
-            metaJSON: "{\"usage_script\": {\"accessKeyId\": \"AKLTfixture0000\", \"secretAccessKey\": \"\(encodedSK)\"}}"
-        )
-        let bytesBefore = try Data(contentsOf: dbURL)
-
-        let importer = CCSwitchVolcengineImporter()
-        let result = await importer.importCredentials(databaseURL: dbURL)
-        guard case .success(let credentials) = result else {
-            throw CoreTestFailure.expectation("导入必须成功, got \(result)")
-        }
-        try coreExpect(
-            credentials.accessKey == "AKLTfixture0000",
-            "AK 不符: \(credentials.accessKey)"
-        )
-        try coreExpect(
-            credentials.secretKey == plainSK,
-            "SK 必须解码, got \(credentials.secretKey)"
-        )
-
-        // 只读红线: 数据库文件不得被修改
-        let bytesAfter = try Data(contentsOf: dbURL)
-        try coreExpect(bytesBefore == bytesAfter, "导入不得修改 CC Switch 数据库")
-    }
-
-    /// CC 中无火山 provider 行时必须给出可诊断错误, 不静默为空.
-    static func ccSwitchVolcImportMissingProviderRow() async throws {
-        let tempDir = makeTempDir("ccvolc-norow")
-        try FileManager.default.createDirectory(at: tempDir, withIntermediateDirectories: true)
-        defer { try? FileManager.default.removeItem(at: tempDir) }
-        let dbURL = tempDir.appendingPathComponent("cc-switch.db")
-        try createSQLiteFixture(at: dbURL, sql: """
-            CREATE TABLE providers (
-                id TEXT, name TEXT, app_type TEXT,
-                settings_config TEXT, meta TEXT, is_current INTEGER
-            );
-            INSERT INTO providers VALUES ('p2', 'DeepSeek', 'ds', '{}', '{}', 1);
-            """)
-
-        let importer = CCSwitchVolcengineImporter()
-        let result = await importer.importCredentials(databaseURL: dbURL)
-        guard case .failure(let error) = result else {
-            throw CoreTestFailure.expectation("无火山行必须失败")
-        }
-        guard case .providerRowNotFound = error else {
-            throw CoreTestFailure.expectation(
-                "必须 providerRowNotFound, got \(error)"
-            )
-        }
-    }
-
-    static func ccSwitchVolcImportMissingFile() async throws {
-        let importer = CCSwitchVolcengineImporter()
-        let result = await importer.importCredentials(
-            databaseURL: URL(fileURLWithPath: "/nonexistent/cc-\(UUID().uuidString).db")
-        )
-        guard case .failure(let error) = result else {
-            throw CoreTestFailure.expectation("文件缺失必须失败")
-        }
-        guard case .fileNotFound = error else {
-            throw CoreTestFailure.expectation("必须 fileNotFound, got \(error)")
         }
     }
 

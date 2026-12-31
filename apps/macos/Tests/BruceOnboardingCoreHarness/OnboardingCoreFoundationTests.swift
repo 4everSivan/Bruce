@@ -108,7 +108,6 @@ extension BruceOnboardingCoreHarness {
         ]
         let result = evaluator.evaluateAgentUsage(
             sessionSources: sessions,
-            ccSwitchStatus: .available,
             collectorRuntime: .rustAvailable
         )
         try coreExpect(result.readiness == .ready, "agent should be ready")
@@ -122,7 +121,6 @@ extension BruceOnboardingCoreHarness {
         ]
         let result = evaluator.evaluateAgentUsage(
             sessionSources: sessions,
-            ccSwitchStatus: .missing,
             collectorRuntime: .rustAvailable
         )
         try coreExpect(result.readiness == .partial, "agent should be partial")
@@ -135,7 +133,6 @@ extension BruceOnboardingCoreHarness {
             sessionSources: [
                 DependencyProbe(kind: .sessionDirectory, status: .available, detail: "Codex")
             ],
-            ccSwitchStatus: .missing,
             collectorRuntime: .rustAvailable
         )
         try coreExpect(result.readiness == .ready, "Rust runtime should be sufficient")
@@ -147,7 +144,6 @@ extension BruceOnboardingCoreHarness {
             sessionSources: [
                 DependencyProbe(kind: .sessionDirectory, status: .available, detail: "Codex")
             ],
-            ccSwitchStatus: .missing,
             collectorRuntime: .rustUnavailable
         )
         try coreExpect(result.readiness == .missingDependency, "missing Rust should block readiness")
@@ -161,7 +157,6 @@ extension BruceOnboardingCoreHarness {
         let evaluator = ReadinessEvaluator()
         let result = evaluator.evaluateAgentUsage(
             sessionSources: [],
-            ccSwitchStatus: .missing,
             collectorRuntime: .rustUnavailable
         )
         try coreExpect(result.readiness == .missingDependency, "should be missingDependency")
@@ -178,20 +173,9 @@ extension BruceOnboardingCoreHarness {
         ]
         let result = evaluator.evaluateAgentUsage(
             sessionSources: sessions,
-            ccSwitchStatus: .missing,
             collectorRuntime: .rustAvailable
         )
         try coreExpect(result.readiness == .missingDependency, "should be missingDependency without sessions")
-    }
-
-    static func evaluatorAgentCcSwitchAloneNotReady() throws {
-        let evaluator = ReadinessEvaluator()
-        let result = evaluator.evaluateAgentUsage(
-            sessionSources: [],
-            ccSwitchStatus: .available,
-            collectorRuntime: .rustAvailable
-        )
-        try coreExpect(result.readiness == .missingDependency, "CC Switch alone should not make ready")
     }
 
     // MARK: - Config store
@@ -377,17 +361,6 @@ extension BruceOnboardingCoreHarness {
         let intactB = try store.loadCredential(forAccount: "account-b")
         try coreExpect(deletedA == nil, "account A should be nil")
         try coreExpect(intactB == "value-b", "account B should be intact")
-    }
-
-    // MARK: - Schema profiles
-
-    static func ccSwitchProfileHasExpectedTables() throws {
-        let profile = SQLiteSchemaProfile.ccSwitch
-        try coreExpect(profile.tables["providers"] != nil, "providers table missing")
-        try coreExpect(profile.tables["model_pricing"] != nil, "model_pricing table missing")
-        try coreExpect(profile.tables["providers"]?.contains("id") == true, "id column missing")
-        try coreExpect(profile.tables["providers"]?.contains("settings_config") == true, "settings_config missing")
-        try coreExpect(profile.tables["model_pricing"]?.contains("model_id") == true, "model_id missing")
     }
 
 }

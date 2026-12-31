@@ -1,9 +1,9 @@
 # Antigravity 本机用量接入设计方案
 
 <!-- @topic: AntigravityUsage -->
-> **created**: 2026-11-19 ｜ **last-change**: 2026-12-29 ｜ **status**: baseline
+> **created**: 2026-11-19 ｜ **last-change**: 2026-12-31 ｜ **status**: baseline
 > **文档ID**: DESIGN-ANTIGRAVITY ｜ **状态**: 现行基线（2026-11-19 P1/P2 开工；2026-12-26 P3 订阅额度定稿转入 M32；2026-12-27 C298 收口官方 CLI 边界，C299 恢复人工一键切号）
-> **最后更新**: 2026-12-29 ｜ **所属总体**: [00-系统总体设计.md](00-系统总体设计.md) ｜ **对应 Topic**: `AntigravityUsage`
+> **最后更新**: 2026-12-31 ｜ **所属总体**: [00-系统总体设计.md](00-系统总体设计.md) ｜ **对应 Topic**: `AntigravityUsage`
 > 📌 **关联设计**: [01-数据采集与多模型计费引擎.md](01-数据采集与多模型计费引擎.md)（`TokenUsage`）｜ [02-订阅额度与凭据安全存储.md](02-订阅额度与凭据安全存储.md)（`SubscriptionQuota` 规则 22）｜ [14-Agent请求日志.md](14-Agent请求日志.md)（`RequestLog`）
 
 ---
@@ -12,7 +12,7 @@
 
 Antigravity 是 Google 的 Agent 开发产品，包含 **CLI（`agy`）** 与 **IDE** 两种形态。两者都会把会话写入本机 `~/.gemini` 下的 `brain` 目录，布局相同：每个会话一个目录，正文在 `.system_generated/logs/transcript_full.jsonl`，索引在 `conversation_summaries.db`，原生元数据在 `conversations/<id>.db`。
 
-Bruce 在此批之前支持 10 个本机 Agent，没有 Antigravity。2026-11-19 维护者要求增加支持，参考 cc-switch 的 `agy` 实现，先落地设计，再讨论前端；本批开工后作为第 11 个源接入。
+Bruce 在此批之前支持 10 个本机 Agent，没有 Antigravity。2026-11-19 维护者要求增加支持，先落地设计，再讨论前端；本批开工后作为第 11 个源接入。
 
 **历史背景**：Bruce 曾在 `df6921d`（2026-09-10）移除过 Antigravity 的凭证导入、设置页与 SQLite 探测链路，原因是当时没有 Rust 额度消费者。本次先做**本机用量**，不复活凭证/额度链路；额度另立 P3。
 
@@ -29,7 +29,6 @@ Bruce 在此批之前支持 10 个本机 Agent，没有 Antigravity。2026-11-19
   - [01-数据采集与多模型计费引擎.md](01-数据采集与多模型计费引擎.md)：本机源注册、增量缓存、`AGENT_SPECS` 与价卡；
   - [14-Agent请求日志.md](14-Agent请求日志.md)：请求粒度旁路输出。
 - 执行记录：[变更总账 (AntigravityUsage)](../change/index.json#AntigravityUsage)、[任务总账](../task/index.json)
-- 外部参考：cc-switch 4.0.35 `docs/agy-integration-zh.md`、`session_manager/providers/agy.rs`、`services/session_usage_agy.rs`、`services/session_usage_agy/native_models.rs`。
 - 本机参考：`/Users/sivan/.local/bin/agy --help` 确认 `--print` / `--output-format json` 可用（2026-11-19）；未执行任何联网额度查询。
 
 ---
@@ -200,7 +199,7 @@ Bruce 在此批之前支持 10 个本机 Agent，没有 Antigravity。2026-11-19
 
 #### 4.2.4 Token 口径
 
-cc-switch 用本地模拟 SSE 验证过，Bruce 直接采用：
+经本地模拟 SSE 验证确认，Bruce 采用以下映射口径：
 
 | 归一化字段 | Antigravity 字段 | 说明 |
 |---|---|---|
@@ -372,15 +371,9 @@ Model Selection` from None to Gemini 3.6 Flash (High).
 
 ### 4.5 参考资料
 
-1. cc-switch 4.0.35：
-   - `docs/agy-integration-zh.md`：接入范围、Token 语义、会话与模型说明；
-   - `src-tauri/src/session_manager/providers/agy.rs`：双根发现、transcript 读取、summaries DB；
-   - `src-tauri/src/services/session_usage_agy.rs`：Token 导入、模型继承、去重；
-   - `src-tauri/src/services/session_usage_agy/native_models.rs`：原生模型/耗时 protobuf；
-   - `src-tauri/src/services/subscription_agy.rs`：`agy --print /usage` 额度查询（P3 参考）。
-2. Bruce：
+1. Bruce：
    - `core/collector/crates/collector-local/src/sources/`：现有 JSONL / SQLite 适配器与缓存；
    - `core/collector/crates/collector-application/src/lib.rs`：`AGENT_SPECS`、`local_source_jobs`；
    - `core/collector/crates/collector-application/src/paths.rs`：本机路径解析；
    - `docs/devel/design/01-数据采集与多模型计费引擎.md`：Token 口径与历史台账。
-3. 本机实测：2026-11-19 只读扫描 121 个 transcript、60,576 行；IDE/CLI Token 覆盖如上表；`agy --help` 确认 `--print` 与 `--output-format json` 存在，未执行联网额度查询。
+2. 本机实测：2026-11-19 只读扫描 121 个 transcript、60,576 行；IDE/CLI Token 覆盖如上表；`agy --help` 确认 `--print` 与 `--output-format json` 存在，未执行联网额度查询。

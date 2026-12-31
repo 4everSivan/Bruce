@@ -75,7 +75,6 @@ final class SubscriptionService {
     /// 启动阶段是否允许读取 Bruce 自有 Keychain.
     /// 未配置时只发布配置文件中的非敏感状态, 禁止任何凭证迁移/摘要读取.
     var keychainAccessConfigured: Bool
-    let ccSwitchImporter = CCSwitchVolcengineImporter()
     /// ProviderAccountStore 实例缓存, 避免 11 处重复创建和 Keychain 读取.
     var accountStoreCache: [SubscriptionProviderID: ProviderAccountStore] = [:]
     /// 状态变更时通知 Coordinator 转发 objectWillChange (Settings 观察 Coordinator).
@@ -980,20 +979,12 @@ final class SubscriptionService {
         localProbe.codexCLIAuthFileExists()
     }
 
-    func codexCCAccountsFileExists() -> Bool {
-        localProbe.codexCCAccountsFileExists()
-    }
-
-    func ccSwitchDatabaseExists() -> Bool {
-        localProbe.ccSwitchDatabaseExists()
-    }
-
     // MARK: - Claude / Grok 本机登录态检测 (实时只读, 不导入不回写)
 
     /// 刷新 Claude / Grok 本机登录态可用性, 结果写入 model 供设置页渲染,
     /// 并经 `credentialConfigured` 重算 configured (应用 Keychain 优先于本机).
     /// C059: Claude 走统一读取序 (Keychain 静默 → 凭证文件), refreshPending/expired
-    /// 均计为「检测到登录态」(过期也照常试一把, 与 cc-switch 一致);
+    /// 均计为「检测到登录态」(过期也照常试一把);
     /// 读取含 Keychain 尝试, 统一放后台队列 (子进程 waitUntilExit 会泵 runloop,
     /// 避免视图事务重入)。
     func refreshOfficialLocalAvailability() {

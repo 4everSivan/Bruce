@@ -108,7 +108,7 @@ test("UT-settings_copy-002: 设置源码保留清理后关键短文案", () => {
         "订阅额度最快 3 分钟查询一次",
         "仅读取已开启来源，不保存凭证",
         "⌘1 用量 · ⌘2 订阅 · ⌘3 Agent 用量",
-        "只读扫描本机会话目录与 CC Switch 数据库",
+        "只读扫描本机会话目录",
         "查询已启用订阅的云端额度：",
       ],
     ],
@@ -435,4 +435,28 @@ test("UT-settings_copy-013: 方案 C 紧凑圆角开关与侧栏正常态无绿�
   assert.ok(providerRow.includes("if let dotLevel"), "侧栏订阅行应仅在存在问题/未配置状态时渲染 FluentStatusDot");
   assert.ok(!providerRow.includes("? .warn : .ok") && !providerRow.includes("pulsing: dotLevel == .ok"), "侧栏订阅行正常态不得渲染绿点或脉冲");
   assert.ok(providerRow.includes("egress.isFailed || hasWarn"), "出口失败或账号异常/凭据阻断仍须保留问题态圆点");
+});
+
+test("UT-settings_copy-014: 订阅导入与本机扫描契约仅保留官方 CLI 与纯 Agent 会话源 (C346)", () => {
+  const general = read("apps/macos/Sources/BruceApp/SettingsView+GeneralPane.swift");
+  const sheet = read("apps/macos/Sources/BruceApp/Settings/ProviderConfigSheet.swift");
+  const fields = read("apps/macos/Sources/BruceApp/Settings/SubscriptionAccountFields.swift");
+  const welcome = read("apps/macos/Sources/BruceApp/WelcomeOnboardingView.swift");
+  const scanner = read("apps/macos/Sources/BruceOnboardingCore/LocalDependencyScanner.swift");
+  const models = read("apps/macos/Sources/BruceOnboardingCore/CodexCredentialModels.swift");
+
+  assert.ok(general.includes('"只读扫描本机会话目录"'), "基础配置授权文案应仅声明只读扫描本机会话目录");
+  assert.ok(!general.includes("只读扫描本机会话目录与"), "基础配置授权文案不得附带外部工具数据库描述");
+  assert.ok(
+    sheet.includes("仅删除 Bruce 本地保存的该账号凭证，不会修改 CLI 或第三方服务上的账号。"),
+    "移除账号确认语应保持面向 CLI 与第三方服务的准确表述"
+  );
+  assert.ok(!fields.includes("onImportRequest"), "添加账号表单不应保留第三方导入确认回调");
+  assert.ok(fields.includes("coordinator.codexCLIAuthFileExists()"), "Codex 官方 CLI 本机导入入口应保留");
+  assert.ok(fields.includes("coordinator.importClaudeFromLocal"), "Claude 官方 CLI 本机导入入口应保留");
+  assert.ok(fields.includes("coordinator.importGrokFromLocal"), "Grok 官方 CLI 本机导入入口应保留");
+  assert.ok(welcome.includes('id: "codex-cli"') && welcome.includes('id: "claude-local"') && welcome.includes('id: "grok-local"'), "欢迎向导应保留官方 CLI 本机快导");
+  assert.ok(!welcome.includes("volcengine-cc") && !welcome.includes("codex-cc"), "欢迎向导不应保留已移除的第三方导入项");
+  assert.ok(!scanner.includes("sqliteDatabases") && !scanner.includes("SQLiteSchemaProbe"), "本机扫描器不应残留外部 SQLite schema 探测死代码");
+  assert.ok(models.includes("case Bruce") && models.includes("case localDiscovery"), "CodexCredentialOrigin 应仅包含 Bruce 与 localDiscovery");
 });

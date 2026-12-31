@@ -532,7 +532,7 @@ enum CodexTokenManagerTests {
             refreshToken: "rt",
             accessTokenExpiresAt: fixedNow.addingTimeInterval(30),
             authorizationState: .connected,
-            credentialOrigin: .legacyCCSwitchDiscovery,
+            credentialOrigin: .localDiscovery,
             updatedAt: fixedNow
         ))
         let fake = FakeOAuthClient { _, _ in
@@ -554,7 +554,7 @@ enum CodexTokenManagerTests {
         guard record?.displayName == "Codex · user" else {
             throw CodexTestFailure.expectation("显示名退化: \(record?.displayName ?? "nil")")
         }
-        guard record?.credentialOrigin == .legacyCCSwitchDiscovery else {
+        guard record?.credentialOrigin == .localDiscovery else {
             throw CodexTestFailure.expectation("凭证来源被覆盖")
         }
     }
@@ -751,7 +751,7 @@ enum CodexTokenManagerTests {
             refreshToken: "rt",
             accessTokenExpiresAt: fixedNow.addingTimeInterval(30),
             authorizationState: .connected,
-            credentialOrigin: .legacyCCSwitchDiscovery,
+            credentialOrigin: .localDiscovery,
             updatedAt: fixedNow
         ))
         let fake = FakeOAuthClient { _, _ in
@@ -770,7 +770,7 @@ enum CodexTokenManagerTests {
         guard record?.email == "keeper@example.test" else {
             throw CodexTestFailure.expectation("邮箱丢失: \(record?.email ?? "nil")")
         }
-        guard record?.credentialOrigin == .legacyCCSwitchDiscovery else {
+        guard record?.credentialOrigin == .localDiscovery else {
             throw CodexTestFailure.expectation("origin 被覆盖: \(String(describing: record?.credentialOrigin))")
         }
         guard record?.accessToken == "at-new",
@@ -1128,7 +1128,7 @@ enum CodexTokenManagerTests {
             accountID: "acc-1",
             email: "u@example.com",
             authorizationState: .needsReauthorization,
-            credentialOrigin: .legacyCCSwitchDiscovery,
+            credentialOrigin: .localDiscovery,
             updatedAt: fixedNow
         ))
         let fake = FakeOAuthClient { _, _ in
@@ -1204,7 +1204,7 @@ enum CodexTokenManagerTests {
             refreshToken: "rt",
             accessTokenExpiresAt: fixedNow.addingTimeInterval(3600),
             authorizationState: .connected,
-            credentialOrigin: .legacyCCSwitchDiscovery,
+            credentialOrigin: .localDiscovery,
             updatedAt: fixedNow
         ))
         let faulty = FaultyStore(inner: memory)
@@ -1223,7 +1223,7 @@ enum CodexTokenManagerTests {
         let record = try baseStore.loadRecord(for: "acc-1")
         guard record?.authorizationState == .needsReauthorization,
               record?.email == "user@example.com",
-              record?.credentialOrigin == .legacyCCSwitchDiscovery,
+              record?.credentialOrigin == .localDiscovery,
               record?.accessToken == nil,
               record?.refreshToken == nil else {
             throw CodexTestFailure.expectation(
@@ -1350,7 +1350,7 @@ enum CodexTokenManagerTests {
             refreshToken: "rt",
             accessTokenExpiresAt: fixedNow.addingTimeInterval(3600),
             authorizationState: .connected,
-            credentialOrigin: .legacyCCSwitchDiscovery,
+            credentialOrigin: .localDiscovery,
             updatedAt: fixedNow
         ))
         let faulty = FaultyStore(inner: memory)
@@ -1376,7 +1376,7 @@ enum CodexTokenManagerTests {
         }
         let record = try baseStore.loadRecord(for: "acc-1")
         guard record?.email == "user@example.com",
-              record?.credentialOrigin == .legacyCCSwitchDiscovery,
+              record?.credentialOrigin == .localDiscovery,
               record?.accessToken == "at-new",
               record?.refreshToken == "rt-new" else {
             throw CodexTestFailure.expectation("刷新保存必须使用已缓存的原始元数据")
@@ -1398,7 +1398,7 @@ enum CodexTokenManagerTests {
             refreshToken: "rt",
             accessTokenExpiresAt: fixedNow.addingTimeInterval(3600),
             authorizationState: .connected,
-            credentialOrigin: .legacyCCSwitchDiscovery,
+            credentialOrigin: .localDiscovery,
             updatedAt: fixedNow
         ))
         let faulty = FaultyStore(inner: memory)
@@ -1427,7 +1427,7 @@ enum CodexTokenManagerTests {
         }
         let record = try store.loadRecord(for: "acc-1")
         guard record?.email == "user@example.com",
-              record?.credentialOrigin == .legacyCCSwitchDiscovery,
+              record?.credentialOrigin == .localDiscovery,
               record?.accessToken == "at-new",
               record?.refreshToken == "rt-new" else {
             throw CodexTestFailure.expectation("元数据必须保留, 新 token 必须写入")

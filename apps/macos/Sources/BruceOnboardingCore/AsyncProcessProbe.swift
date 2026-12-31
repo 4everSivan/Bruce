@@ -3,7 +3,7 @@ import Foundation
 // MARK: - ProcessProbeResult
 
 /// 进程探测的结构化结果. 原始 stdout/stderr 不进入日志或 Artifact;
-/// stderr 摘要仅供调用方内部分类 (例如判断 SQLite locked), 不做对外展示.
+/// stderr 摘要仅供调用方内部分类 (例如区分命令错误类型), 不做对外展示.
 public enum ProcessProbeResult: Equatable, Sendable {
     case success(output: String)
     /// 非零退出. stderrSummary 为有上限的 stderr 摘要, 可能为 nil.

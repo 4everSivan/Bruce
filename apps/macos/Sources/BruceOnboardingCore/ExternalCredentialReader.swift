@@ -42,7 +42,7 @@ public struct SystemExternalCredentialReader: ExternalCredentialReader, Sendable
     ) throws -> String? {
         switch source {
         case .claudeCLI:
-            // 对齐 cc-switch: 每次读取无条件尝试 /usr/bin/security 外部进程静默读取,
+            // 每次读取无条件尝试 /usr/bin/security 外部进程静默读取,
             // 避免进程内 SecItemCopyMatching 在 Ad-hoc/非官方签名 App 触碰外部 Keychain 项时
             // 引发 macOS SecurityAgent 侵入式密码授权弹窗 (项目红线);
             // 失败时静默回退至 ~/.claude/.credentials.json 与 ~/.claude.json.
@@ -75,8 +75,8 @@ public struct SystemExternalCredentialReader: ExternalCredentialReader, Sendable
         }
     }
 
-    /// Claude CLI 外部 Keychain 项的无条件静默读取 (对照 cc-switch
-    /// `security find-generic-password -s "Claude Code-credentials" -w`).
+    /// Claude CLI 外部 Keychain 项的无条件静默读取
+    /// (`security find-generic-password -s "Claude Code-credentials" -w`).
     /// - 通过 /usr/bin/security 执行读取, 绝不唤起 SecurityAgent 系统密码弹窗;
     /// - 条目不存在 / 被系统拦截 (非 0 退出码): 静默返回 nil 走文件回退;
     /// - 拦截时不 markBlocked — 外部条目是可选来源, 不得污染 Bruce 自有存储策略。

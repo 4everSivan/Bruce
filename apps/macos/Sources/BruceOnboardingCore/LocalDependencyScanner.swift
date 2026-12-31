@@ -15,26 +15,10 @@ public struct LocalDependencyScanPaths: Sendable {
         }
     }
 
-    /// SQLite 数据库候选: schema profile 和文件 URL.
-    public struct SQLiteDatabase: Sendable {
-        public let profile: SQLiteSchemaProfile
-        public let url: URL
-
-        public init(profile: SQLiteSchemaProfile, url: URL) {
-            self.profile = profile
-            self.url = url
-        }
-    }
-
     public var sessionDirectories: [SessionDirectory]
-    public var sqliteDatabases: [SQLiteDatabase]
 
-    public init(
-        sessionDirectories: [SessionDirectory] = [],
-        sqliteDatabases: [SQLiteDatabase] = []
-    ) {
+    public init(sessionDirectories: [SessionDirectory] = []) {
         self.sessionDirectories = sessionDirectories
-        self.sqliteDatabases = sqliteDatabases
     }
 
     /// 基于显式传入的 home 目录构造标准候选集合.
@@ -96,12 +80,6 @@ public struct LocalDependencyScanPaths: Sendable {
                     displayName: "Antigravity IDE",
                     url: home.appendingPathComponent(".gemini/antigravity/brain")
                 ),
-            ],
-            sqliteDatabases: [
-                SQLiteDatabase(
-                    profile: .ccSwitch,
-                    url: home.appendingPathComponent(".cc-switch/cc-switch.db")
-                ),
             ]
         )
     }
@@ -110,39 +88,29 @@ public struct LocalDependencyScanPaths: Sendable {
 // MARK: - LocalDependencyScanner
 
 /// 异步, 非 MainActor 的本机只读扫描服务.
-/// 扫描会话目录存在性, 以及 SQLite schema 兼容性.
+/// 扫描各 Agent 会话目录与会话文件的存在性.
 /// 不检查 gh 登录态 (属于 ProviderConnectionVerifier), 不发出任何网络请求.
 public struct LocalDependencyScanner: Sendable {
     private let paths: LocalDependencyScanPaths
-    private let sqliteProbe: SQLiteSchemaProbe
 
-    public init(
-        paths: LocalDependencyScanPaths,
-        sqliteProbe: SQLiteSchemaProbe = SQLiteSchemaProbe()
-    ) {
+    public init(paths: LocalDependencyScanPaths) {
         self.paths = paths
-        self.sqliteProbe = sqliteProbe
     }
 
     /// 执行完整本机扫描, 返回所有探测项.
     public func scan() async -> [DependencyProbe] {
-        var probes: [DependencyProbe] = []
-        probes.append(contentsOf: scanSessionDirectories())
-        for database in paths.sqliteDatabases {
-            probes.append(await scanSQLite(database))
-        }
-        return probes
+        scanSessionDirectories()
     }
 
     /// 扫描会话目录存在性, 只读.
-    /// opencode 会话源是 db 文件而非目录, 按文件存在性判断.
+    /// opencode / zcode 会话源是 db 文件而非目录, 按文件存在性判断.
     public func scanSessionDirectories() -> [DependencyProbe] {
         paths.sessionDirectories.map { candidate in
             var isDirectory: ObjCBool = false
             let fm = FileManager.default
             let exists = fm.fileExists(atPath: candidate.url.path, isDirectory: &isDirectory)
                 && isDirectory.boolValue
-                // opencode 会话库是文件: 文件存在即视为可用
+                // opencode / zcode 会话库是文件: 文件存在即视为可用
                 || (!isDirectory.boolValue && fm.fileExists(atPath: candidate.url.path))
             return DependencyProbe(
                 kind: .sessionDirectory,
@@ -150,36 +118,5 @@ public struct LocalDependencyScanner: Sendable {
                 detail: candidate.displayName
             )
         }
-    }
-
-    /// 扫描单个 SQLite 数据库的 schema 兼容性.
-    public func scanSQLite(
-        _ database: LocalDependencyScanPaths.SQLiteDatabase
-    ) async -> DependencyProbe {
-        let result = await sqliteProbe.probe(
-            fileURL: database.url,
-            profile: database.profile,
-            fileManager: .default
-        )
-        let status: LocalDependencyStatus
-        switch result {
-        case .available:
-            status = .available
-        case .missing:
-            status = .missing
-        case .locked:
-            status = .locked
-        case .incompatible:
-            status = .incompatible
-        case .corrupted:
-            status = .corrupted
-        case .timedOut:
-            status = .timedOut
-        }
-        return DependencyProbe(
-            kind: .sqliteDatabase,
-            status: status,
-            detail: database.profile.displayName
-        )
     }
 }

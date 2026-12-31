@@ -127,175 +127,9 @@ extension BruceOnboardingCoreHarness {
         )
     }
 
-    // MARK: - SQLiteSchemaProbe (临时目录 fixture, 不读真实数据库)
-
-    /// 用 /usr/bin/sqlite3 在临时目录构造 fixture 数据库.
-    static func createSQLiteFixture(at url: URL, sql: String) throws {
-        let process = Process()
-        process.executableURL = URL(fileURLWithPath: "/usr/bin/sqlite3")
-        process.arguments = [url.path, sql]
-        try process.run()
-        process.waitUntilExit()
-        guard process.terminationStatus == 0 else {
-            throw CoreTestFailure.expectation(
-                "fixture creation failed: \(process.terminationStatus)"
-            )
-        }
-    }
-
-    static let ccSwitchFixtureSQL = """
-        CREATE TABLE providers (
-            id TEXT, name TEXT, app_type TEXT,
-            settings_config TEXT, meta TEXT, is_current INTEGER
-        );
-        CREATE TABLE model_pricing (
-            model_id TEXT,
-            input_cost_per_million REAL,
-            output_cost_per_million REAL,
-            cache_read_cost_per_million REAL,
-            cache_creation_cost_per_million REAL
-        );
-        """
-
     static func makeTempDir(_ label: String) -> URL {
         FileManager.default.temporaryDirectory
             .appendingPathComponent("Bruce-\(label)-\(UUID().uuidString)")
-    }
-
-    static func sqliteProbeAvailableForValidSchema() async throws {
-        let tempDir = makeTempDir("sqlite-ok")
-        try FileManager.default.createDirectory(at: tempDir, withIntermediateDirectories: true)
-        defer { try? FileManager.default.removeItem(at: tempDir) }
-        let dbURL = tempDir.appendingPathComponent("cc-switch.db")
-        try createSQLiteFixture(at: dbURL, sql: ccSwitchFixtureSQL)
-        let bytesBefore = try Data(contentsOf: dbURL)
-
-        let probe = SQLiteSchemaProbe()
-        let result = await probe.probe(fileURL: dbURL, profile: .ccSwitch)
-        try coreExpect(result == .available, "should be available, got \(result)")
-
-        // 只读探测不得修改数据库文件
-        let bytesAfter = try Data(contentsOf: dbURL)
-        try coreExpect(bytesBefore == bytesAfter, "probe must not modify the database")
-    }
-
-    static func sqliteProbeMissingPath() async throws {
-        let probe = SQLiteSchemaProbe()
-        let result = await probe.probe(
-            fileURL: URL(fileURLWithPath: "/nonexistent/db-\(UUID().uuidString).db"),
-            profile: .ccSwitch
-        )
-        try coreExpect(result == .missing, "should be missing, got \(result)")
-    }
-
-    static func sqliteProbeIncompatibleWhenMissingTable() async throws {
-        let tempDir = makeTempDir("sqlite-notable")
-        try FileManager.default.createDirectory(at: tempDir, withIntermediateDirectories: true)
-        defer { try? FileManager.default.removeItem(at: tempDir) }
-        let dbURL = tempDir.appendingPathComponent("partial.db")
-        try createSQLiteFixture(at: dbURL, sql: """
-            CREATE TABLE providers (
-                id TEXT, name TEXT, app_type TEXT,
-                settings_config TEXT, meta TEXT, is_current INTEGER
-            );
-            """)
-
-        let probe = SQLiteSchemaProbe()
-        let result = await probe.probe(fileURL: dbURL, profile: .ccSwitch)
-        try coreExpect(result == .incompatible, "should be incompatible, got \(result)")
-    }
-
-    static func sqliteProbeIncompatibleWhenMissingColumn() async throws {
-        let tempDir = makeTempDir("sqlite-nocol")
-        try FileManager.default.createDirectory(at: tempDir, withIntermediateDirectories: true)
-        defer { try? FileManager.default.removeItem(at: tempDir) }
-        let dbURL = tempDir.appendingPathComponent("nocol.db")
-        try createSQLiteFixture(at: dbURL, sql: """
-            CREATE TABLE providers (id TEXT, name TEXT);
-            CREATE TABLE model_pricing (
-                model_id TEXT,
-                input_cost_per_million REAL,
-                output_cost_per_million REAL,
-                cache_read_cost_per_million REAL,
-                cache_creation_cost_per_million REAL
-            );
-            """)
-
-        let probe = SQLiteSchemaProbe()
-        let result = await probe.probe(fileURL: dbURL, profile: .ccSwitch)
-        try coreExpect(result == .incompatible, "should be incompatible, got \(result)")
-    }
-
-    /// 列名互为子串的误判陷阱: 表里有 meta_extra, 但契约要求 meta.
-    /// 旧的 contains 判断会误判为兼容, 逐行精确解析必须拒绝.
-    static func sqliteProbeRejectsSubstringColumnTrap() async throws {
-        let tempDir = makeTempDir("sqlite-trap")
-        try FileManager.default.createDirectory(at: tempDir, withIntermediateDirectories: true)
-        defer { try? FileManager.default.removeItem(at: tempDir) }
-        let dbURL = tempDir.appendingPathComponent("trap.db")
-        try createSQLiteFixture(at: dbURL, sql:
-            "CREATE TABLE trap (id TEXT, meta_extra TEXT);")
-
-        let profile = SQLiteSchemaProfile(
-            displayName: "Trap",
-            tables: ["trap": ["id", "meta"]]
-        )
-        let probe = SQLiteSchemaProbe()
-        let result = await probe.probe(fileURL: dbURL, profile: profile)
-        try coreExpect(
-            result == .incompatible,
-            "substring column must be rejected, got \(result)"
-        )
-    }
-
-    static func sqliteProbeCorruptedForGarbageFile() async throws {
-        let tempDir = makeTempDir("sqlite-corrupt")
-        try FileManager.default.createDirectory(at: tempDir, withIntermediateDirectories: true)
-        defer { try? FileManager.default.removeItem(at: tempDir) }
-        let dbURL = tempDir.appendingPathComponent("garbage.db")
-        var garbage = Data()
-        for _ in 0..<256 {
-            garbage.append(contentsOf: [UInt8](repeating: 0xAB, count: 16))
-        }
-        try garbage.write(to: dbURL)
-
-        let probe = SQLiteSchemaProbe()
-        let result = await probe.probe(fileURL: dbURL, profile: .ccSwitch)
-        try coreExpect(result == .corrupted, "should be corrupted, got \(result)")
-    }
-
-    /// locked 判定单元测试: 以 stderr 消息为准, 不把任意非零退出当锁定.
-    /// 真实的并发锁定场景依赖时序, 无法确定性构造, 这里只验证分类逻辑.
-    static func sqliteLockedDetectionUsesStderr() throws {
-        try coreExpect(
-            SQLiteSchemaProbe.isLocked(stderrSummary: "Error: database is locked"),
-            "locked message should map to locked"
-        )
-        try coreExpect(
-            SQLiteSchemaProbe.isLocked(stderrSummary: "Error: database is busy"),
-            "busy message should map to locked"
-        )
-        try coreExpect(
-            !SQLiteSchemaProbe.isLocked(stderrSummary: "Error: no such table: foo"),
-            "other errors must not map to locked"
-        )
-        try coreExpect(
-            !SQLiteSchemaProbe.isLocked(stderrSummary: nil),
-            "nil stderr must not map to locked"
-        )
-    }
-
-    static func sqliteTableInfoParsesColumnNames() throws {
-        let output = """
-            0|id|INTEGER|0||1
-            1|name|TEXT|1||0
-            2|meta|TEXT|0||0
-            """
-        let names = SQLiteSchemaProbe.tableInfoColumnNames(output)
-        try coreExpect(names == ["id", "name", "meta"], "parse mismatch: \(names)")
-        try coreExpect(
-            !names.contains("nam"), "substring must not match"
-        )
     }
 
     // MARK: - Keychain (独立测试 service, 不触碰正式凭证)
@@ -469,24 +303,19 @@ extension BruceOnboardingCoreHarness {
         return url.path
     }
 
-    static func scannerFindsSessionsAndSQLite() async throws {
+    static func scannerFindsSessions() async throws {
         let tempDir = makeTempDir("scanner-ok")
         try FileManager.default.createDirectory(at: tempDir, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: tempDir) }
 
         let sessionDir = tempDir.appendingPathComponent("sessions")
         try FileManager.default.createDirectory(at: sessionDir, withIntermediateDirectories: true)
-        let dbURL = tempDir.appendingPathComponent("cc-switch.db")
-        try createSQLiteFixture(at: dbURL, sql: ccSwitchFixtureSQL)
 
         let paths = LocalDependencyScanPaths(
             sessionDirectories: [
                 .init(displayName: "Kimi Code CLI", url: sessionDir),
                 .init(displayName: "Claude Code",
                       url: tempDir.appendingPathComponent("absent")),
-            ],
-            sqliteDatabases: [
-                .init(profile: .ccSwitch, url: dbURL),
             ]
         )
         let scanner = LocalDependencyScanner(paths: paths)
@@ -502,9 +331,6 @@ extension BruceOnboardingCoreHarness {
             sessions.first { $0.detail == "Claude Code" }?.status == .missing,
             "Claude session dir should be missing"
         )
-        let sqlite = probes.first { $0.kind == .sqliteDatabase }
-        try coreExpect(sqlite?.status == .available, "sqlite should be available")
-        try coreExpect(sqlite?.detail == "CC Switch", "sqlite detail should be display name")
     }
 
     static func standardPathsIncludePiSessions() throws {

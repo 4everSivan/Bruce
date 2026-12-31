@@ -327,45 +327,7 @@ extension BruceOnboardingCoreHarness {
         )
     }
 
-    /// 2. CC Switch 发现只保存账号元数据, 状态为 needsReauthorization.
-    static func ccSwitchDiscoveryKeepsMetadataOnly() async throws {
-        let memory = InMemoryCredentialStore()
-        let store = CodexCredentialStore(store: memory)
-        let json = """
-            {"accounts": {
-              "acct-a": {"email": "a@example.com",
-                         "refresh_token": "rt-a", "access_token": "at-a"},
-              "acct-b": {"email": "b@example.com",
-                         "refresh_token": "rt-b", "access_token": "at-b"}
-            }}
-            """
-        let discovered = try CodexDiscovery.fromCCSwitchAccountsJSON(json)
-        try coreExpect(discovered.count == 2, "CC Switch 账号数不符")
-        try coreExpect(
-            discovered.allSatisfy { $0.authorizationState == .needsReauthorization },
-            "发现账号必须为 needsReauthorization"
-        )
-        try coreExpect(
-            discovered.allSatisfy { $0.credentialOrigin == .legacyCCSwitchDiscovery },
-            "发现账号来源必须为 legacyCCSwitchDiscovery"
-        )
-        try store.saveDiscoveredAccounts(discovered, now: Date(timeIntervalSince1970: 1_752_000_000))
-        let record = try store.loadRecord(for: "acct-a")
-        try coreExpect(record != nil, "记录必须存在")
-        try coreExpect(record?.email == "a@example.com", "email 不符")
-        try coreExpect(record?.accessToken == nil, "不得保存 access token")
-        try coreExpect(record?.refreshToken == nil, "不得保存 refresh token")
-        try coreExpect(record?.authorizationState == .needsReauthorization, "状态不符")
-        // 旧整体账号库键不得写入
-        let legacy = try memory.loadCredential(
-            forAccount: SubscriptionCredentialAccount.codexAccounts
-        )
-        try coreExpect(legacy == nil, "发现不得写旧整体账号库")
-        let index = try store.loadIndex()
-        try coreExpect(index.accounts.count == 2, "索引账号数不符")
-    }
-
-    /// 3. Codex CLI 发现同样只保存元数据, 不导入 token.
+    /// 2. Codex CLI 发现只保存元数据, 不导入 token.
     static func cliDiscoveryKeepsMetadataOnly() throws {
         let memory = InMemoryCredentialStore()
         let store = CodexCredentialStore(store: memory)
@@ -385,7 +347,7 @@ extension BruceOnboardingCoreHarness {
             "CLI 发现账号必须为 needsReauthorization"
         )
         try coreExpect(
-            discovered.allSatisfy { $0.credentialOrigin == .legacyCCSwitchDiscovery },
+            discovered.allSatisfy { $0.credentialOrigin == .localDiscovery },
             "CLI 发现来源不符"
         )
         try store.saveDiscoveredAccounts(discovered, now: Date(timeIntervalSince1970: 1_752_000_000))
@@ -401,7 +363,7 @@ extension BruceOnboardingCoreHarness {
         try coreExpect(legacy == nil, "CLI 发现不得写旧整体账号库")
     }
 
-    /// 4. “发现”不会修改被读取文件的内容哈希、大小和修改时间.
+    /// 3. “发现”不会修改被读取文件的内容哈希、大小和修改时间.
     static func discoveryNeverWritesSourceFiles() async throws {
         let tempDir = FileManager.default.temporaryDirectory
             .appendingPathComponent("Bruce-discovery-\(UUID().uuidString)", isDirectory: true)
@@ -409,14 +371,6 @@ extension BruceOnboardingCoreHarness {
             at: tempDir, withIntermediateDirectories: true
         )
         defer { try? FileManager.default.removeItem(at: tempDir) }
-        let ccURL = tempDir.appendingPathComponent("codex_oauth_auth.json")
-        let ccJSON = """
-            {"accounts": {
-              "acct-a": {"email": "a@example.com",
-                         "refresh_token": "rt-a", "access_token": "at-a"}
-            }}
-            """
-        try Data(ccJSON.utf8).write(to: ccURL)
         let cliURL = tempDir.appendingPathComponent("auth.json")
         let cliJSON = """
             {"tokens": {
@@ -427,25 +381,19 @@ extension BruceOnboardingCoreHarness {
             """
         try Data(cliJSON.utf8).write(to: cliURL)
 
-        let ccBefore = try snapshot(of: ccURL)
         let cliBefore = try snapshot(of: cliURL)
         let memory = InMemoryCredentialStore()
         let store = CodexCredentialStore(store: memory)
-        // 与设置页两个"发现"按钮同样的步骤: 读文件文本 → 解析 → 只存账号元数据.
+        // 与设置页“从本机导入”按钮同样的步骤: 读文件文本 → 解析 → 只存账号元数据.
         let now = Date(timeIntervalSince1970: 1_752_000_000)
-        try store.saveDiscoveredAccounts(
-            CodexDiscovery.fromCCSwitchAccountsJSON(String(contentsOf: ccURL, encoding: .utf8)), now: now
-        )
         try store.saveDiscoveredAccounts(
             CodexDiscovery.fromCLIAuthJSON(String(contentsOf: cliURL, encoding: .utf8)), now: now
         )
         let found = Set(try store.loadIndex().accounts.map(\.accountID))
         try coreExpect(
-            found == ["acct-a", "acct-c"], "两处来源的账号都应被发现"
+            found == ["acct-c"], "CLI 来源的账号应被发现"
         )
-        let ccAfter = try snapshot(of: ccURL)
         let cliAfter = try snapshot(of: cliURL)
-        try coreExpect(ccAfter == ccBefore, "CC Switch 文件被修改")
         try coreExpect(cliAfter == cliBefore, "CLI 认证文件被修改")
     }
 
@@ -468,7 +416,7 @@ extension BruceOnboardingCoreHarness {
             [CodexDiscovery.Account(
                 accountID: "acct-a", email: "a@example.com",
                 authorizationState: .needsReauthorization,
-                credentialOrigin: .legacyCCSwitchDiscovery
+                credentialOrigin: .localDiscovery
             )],
             now: now
         )

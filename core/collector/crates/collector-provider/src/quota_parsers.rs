@@ -698,7 +698,7 @@ fn claude_window_key(key: &str) -> &str {
     }
 }
 
-/// 已知档位输出序 (对照 cc-switch KNOWN_TIERS 排序); 未知窗口返回 len 稳定排后。
+/// 已知档位输出序 (`CLAUDE_TIERS` 顺序); 未知窗口返回 len 稳定排后。
 fn claude_tier_rank(key: &str) -> usize {
     CLAUDE_TIERS
         .iter()
@@ -849,7 +849,7 @@ fn cline_plan_name(payload: &Value) -> Option<String> {
 }
 
 /// Parse the Claude OAuth usage response (`/api/oauth/usage`).
-/// 对照 cc-switch `parse_claude_quota` (farion1231/cc-switch, 2026-10-18) 对齐口径:
+/// 解析口径:
 /// - 顶层旧版窗口取 `utilization`/`resets_at`, 单条脏数据 (utilization 非数值) 逐窗口跳过,
 ///   不再让整卡报错;
 /// - `limits[]` 承载模型专属周限额: 仅收 `kind=weekly_scoped` + `group=weekly` 且
@@ -914,7 +914,7 @@ pub fn parse_claude_usage(payload: &Value) -> Result<Option<Value>, ProviderErro
             let Some(percent) = limit.get("percent").and_then(Value::as_f64) else {
                 continue;
             };
-            // resets_at 仅收字符串或 null (cc-switch 反序列化同口径), 数值形态整行跳过;
+            // resets_at 仅收字符串或 null, 数值形态整行跳过;
             // 校验必须先于去重插入, 否则被跳过的行会占掉该档位的"首条"名额。
             let resets_at = match limit.get("resets_at") {
                 None | Some(Value::Null) => None,

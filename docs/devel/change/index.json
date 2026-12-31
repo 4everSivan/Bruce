@@ -31,7 +31,8 @@
     "SubscriptionQuota": {
       "design_doc": "docs/devel/design/02-订阅额度与凭据安全存储.md",
       "changes": [
-        "C330"
+        "C330",
+        "C346"
       ]
     },
     "TokenUsage": {
@@ -227,6 +228,14 @@
       "branch": "fix/C345-settings-switch-and-sidebar-dot",
       "file": "docs/devel/change/C345.json",
       "topic": "PricingEngine"
+    },
+    "C346": {
+      "status": "closed",
+      "title": "完全移除 CC Switch 订阅导入与环境扫描业务并彻底清理相关描述",
+      "version": "0.22.0",
+      "branch": "remove_cc_switch_subscriptions",
+      "file": "docs/devel/change/C346.json",
+      "topic": "SubscriptionQuota"
     }
   }
 }

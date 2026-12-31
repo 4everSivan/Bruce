@@ -134,7 +134,7 @@ struct LocalIntegrationHarness {
         )
         try integrationExpect(
             record.authorizationState == .needsReauthorization
-                && record.credentialOrigin == .legacyCCSwitchDiscovery,
+                && record.credentialOrigin == .localDiscovery,
             "迁移记录状态/来源不符"
         )
         try integrationExpect(

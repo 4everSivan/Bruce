@@ -119,7 +119,7 @@ enum DeviceFlowHTTP {
 
 // MARK: - CodexPKCE
 
-/// RFC 7636 PKCE 生成. CC Switch 设备码流程中 code_verifier 由服务端
+/// RFC 7636 PKCE 生成. OpenAI 设备码流程中 code_verifier 由服务端
 /// 在轮询响应下发, 本地生成仅作为服务端缺省时的回落.
 public enum CodexPKCE {
     /// 生成 code_verifier: 32 随机字节做 base64url (43 字符, 无填充).
@@ -188,7 +188,7 @@ public enum CodexIDTokenParser {
 
 // MARK: - CodexDeviceFlow
 
-/// Codex 设备码登录 (与 CC Switch 提取的事实对齐):
+/// Codex 设备码登录 (OpenAI 官方 Device Auth 协议):
 /// 1. POST /api/accounts/deviceauth/usercode 得 device_auth_id + user_code;
 /// 2. 用户在 https://auth.openai.com/codex/device 输入 user_code;
 /// 3. 轮询 POST /api/accounts/deviceauth/token 得 authorization_code + code_verifier;

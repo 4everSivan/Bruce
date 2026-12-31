@@ -67,7 +67,6 @@ struct WelcomeInlineProviderForm: View {
                 SubscriptionAccountFields(
                     id: provider,
                     draft: $draft,
-                    onImportRequest: importAccounts,
                     onImported: { onConnected(provider) }
                 )
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -95,17 +94,6 @@ struct WelcomeInlineProviderForm: View {
             if provider == .grokBot, stage == .succeeded {
                 onConnected(.grokBot)
             }
-        }
-    }
-
-    private func importAccounts(_ request: ProviderConfigConfirmation) {
-        switch request {
-        case .importVolcengineFromCCSwitch:
-            coordinator.importVolcengineFromCCSwitch { if $0 { onConnected(.volcengine) } }
-        case .discoverCodexFromCCSwitch:
-            coordinator.importCodexFromCCSwitch { if $0 { onConnected(.codex) } }
-        case .removeService, .removeAccount:
-            break
         }
     }
 

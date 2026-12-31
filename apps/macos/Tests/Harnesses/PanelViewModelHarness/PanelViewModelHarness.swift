@@ -815,10 +815,10 @@ struct PanelViewModelHarness {
     private static func subscriptionIsNilWhenAllPlaceholders() throws {
         let placeholders = [
             makeService(
-                id: "cc_switch_providers",
-                name: "CC Switch 云端额度",
+                id: "cloud_quota_providers",
+                name: "云端订阅额度",
                 status: "partial",
-                app: "cc-switch",
+                app: "cloud-quota",
                 note: "未授权 externalQuotas 能力, 已跳过云端额度查询"
             ),
             makeService(

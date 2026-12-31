@@ -1,6 +1,6 @@
 {
   "id": "claude_refresh_pending",
-  "description": "C059: accessToken expired but refreshToken alive -> refreshPending (run CLI once to recover), cc-switch parity",
+  "description": "C059: accessToken expired but refreshToken alive -> refreshPending (run CLI once to recover)",
   "now_ts": 1786000000,
   "provider": "claude",
   "expires_value": 1785900000,

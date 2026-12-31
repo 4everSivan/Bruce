@@ -20,9 +20,8 @@ struct SettingsView: View {
     @State var category = SettingsCategory.general
     @State var diagnosticsPreview = ""
     @State var showsDiagnosticsPreview = false
-    // 订阅服务配置弹窗编辑草稿与确认层状态 (C278 / C288: 关闭弹窗时整体复位)
+    // 订阅服务配置弹窗编辑草稿与重命名状态 (C278 / C288: 关闭弹窗时整体复位)
     @State var configDrafts: [SubscriptionProviderID: ProviderConfigDraft] = [:]
-    @State var configConfirmation: ProviderConfigConfirmation?
     @State var configRenameRequest: AccountRenameRequest?
     /// C288: 「订阅服务」左栏三态单选 (服务详情 / 添加服务 / 出口校验), 统一驱动右侧工作区.
     @State var subscriptionRailSelection: SubscriptionRailSelection = .provider(.claude)

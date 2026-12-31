@@ -512,7 +512,7 @@ Bruce 设计 15 §4.2.12 当前 P3 方案是调用本机 `agy --print /usage --o
 | 编号 | 类型 | 简介 | 规则演进 |
 |---|---|---|---|
 | 本调研 | Draft | Antigravity-Manager 额度获取与账号切换流程梳理 | 2026-12-16 新建待评审草稿；不改动现有设计基线 |
-| 增量复核 | Draft | 补充 `Antigravity-Manager` v5.0.8 (`0d7ccaf6`) 与 `cc-switch` (`edb2bfd3`) 对比：2.40+ 统一会话槽 `gemini:antigravity-unified`、`X-Aicode-Account-Track: consumer` 头、`agy >= 1.5.28` `--no-browser` 探测与零弹窗 `/usr/bin/security -i` 切号范式 | 2026-12-26 正式采纳并定稿写入 `design/02` 规则 22、`design/03` 规则 32 与 `design/15` §3.1/§4.2.12（M32），本调研继续保留为参考草稿 |
+| 增量复核 | Draft | 补充 `Antigravity-Manager` v5.0.8 (`0d7ccaf6`) 复核：2.40+ 统一会话槽 `gemini:antigravity-unified`、`X-Aicode-Account-Track: consumer` 头、`agy >= 1.5.28` `--no-browser` 探测与零弹窗 `/usr/bin/security -i` 切号范式 | 2026-12-26 正式采纳并定稿写入 `design/02` 规则 22、`design/03` 规则 32 与 `design/15` §3.1/§4.2.12（M32），本调研继续保留为参考草稿 |
 
 ### 4.8 决策记录
 

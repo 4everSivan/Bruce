@@ -1,0 +1,137 @@
+{
+  "workflow": 2,
+  "$schema": "adflow-change-card-v1",
+  "id": "C346",
+  "title": "完全移除 CC Switch 订阅导入与环境扫描业务并彻底清理相关描述",
+  "version": "0.22.0",
+  "created": "2026-12-31",
+  "type": "Enhancement",
+  "status": "closed",
+  "branch": "remove_cc_switch_subscriptions",
+  "is_hotfix": false,
+  "handoff": {
+    "owner": "agent",
+    "tested": {
+      "snapshot": "543fde821e8190b0f4d6fc1dd394d98e3dcabaf2a4b8825737d7f88b1bc76fb6",
+      "run_id": "local-20261231-094320",
+      "checks": "bee4e000f052278eb66c1469940a82fef254a5fffb6bd4f64a318b9b2a4b7636",
+      "head": "7972be37cab7da61b0abf89302927abc41d2b5e4"
+    },
+    "next_action": "请维护者核对改动与回执并确认验收，通过后推进 C346 verified → CHANGELOG 回写 → closed → 合入本地主干",
+    "blockers": [],
+    "unverified": [
+      "本机未安装 ripgrep (rg)，scripts/check-collector-fixtures.sh 与 scripts/check-bundle-resources.zsh（及完整 scripts/verify-local.sh 封装脚本）中依赖 rg 的步骤未运行；已独立跑通其余全部 Rust/Swift/Node/生成产物/总账/官网/Python 门禁，并以 plutil -p 校验全量 fixture JSON 语法",
+      "未在真机图形界面交互点击设置中心与首次启动欢迎向导（已由 VisualBaselineHarness 离屏渲染基线与 NativeLifecycleHarness / UT-settings_copy-013 覆盖）"
+    ],
+    "ruled_out": [
+      "火山引擎手动 AK/SK 配置受移除 Swift VolcengineSecretDecoder 影响 — Rust collector-provider 的 VolcEngineProvider 仍保留 volc_secret_candidates 多候选解码且单测全过",
+      "官方 CLI 本机导入与 OpenCode/ZCode 本机会话采集受影响 — Codex CLI (~/.codex/auth.json)、Claude CLI、Grok CLI、CodeBuddy CLI、Google One CLI 以及 OpenCode/ZCode 会话采集全部保留并通过全量 XCTest 与 Rust 测试",
+      "设置中心删除账号/服务确认弹层遮罩回归 — SubscriptionConfirmationOverlay 仍复用于设置页删除确认且 UT-settings_modal_scrim 通过",
+      "BruceOnboardingCoreHarness 中 grokCLIImporterReadsFixture 失败 — 根因为原有测试将硬编码 2026-12-31T00:00:00Z 与实时 Date() 比较在今日到期，改为固定时钟后全量 22 个 Harness 0 失败"
+    ],
+    "pending_decisions": [],
+    "checkpoint": {
+      "branch": "remove_cc_switch_subscriptions",
+      "head": "7972be37cab7da61b0abf89302927abc41d2b5e4",
+      "snapshot": "543fde821e8190b0f4d6fc1dd394d98e3dcabaf2a4b8825737d7f88b1bc76fb6"
+    },
+    "accepted": "26a6c763499b84f1e28e5098666fd920ba360da03de3a5d3f73969edf709efb3"
+  },
+  "target": {
+    "module": "macOS 订阅凭据导入、本机环境扫描与引导流程、Rust Collector 注释及现行文档体系（BruceOnboardingCore / BruceAppCore / BruceApp / collector-provider / collector-application / docs）",
+    "design_doc": "docs/devel/design/02-订阅额度与凭据安全存储.md",
+    "design_topic": "SubscriptionQuota",
+    "design_version": {
+      "commit": "a21a47efd7d87cd0eb60f8ca169924235db95697",
+      "date": "2026-12-31"
+    }
+  },
+  "why": "按维护者明确要求，完全移除 CC Switch 在本项目中的订阅导入与环境扫描业务流程，所有订阅不再允许从 CC Switch 导入，并彻底清理源码、测试、用户可见文案与现行文档中的相关描述。",
+  "not_doing": [
+    "不移除官方 CLI 本机通道（Codex CLI、Claude CLI、Grok CLI、CodeBuddy CLI、Google One / Antigravity CLI）与手动 API Key / AK-SK 录入及粘贴导入能力",
+    "不移除 OpenCode 与 ZCode 本机会话 SQLite 只读采集及 mode=ro 约束",
+    "不改写只读历史归档区、已封记卡片、历史版本 CHANGELOG 条目以及 km 状态目录"
+  ],
+  "changes": [
+    {
+      "scope": "订阅凭据导入与账号发现业务流程（BruceOnboardingCore / BruceApp）",
+      "before": "允许从 CC Switch 数据库导入火山引擎 AK/SK 并从 CC Switch 账号库发现 Codex 账号元数据；设置页与欢迎向导 Step 2 均提供对应导入入口及确认弹层；CodexCredentialOrigin 使用 legacyCCSwitchDiscovery 枚举值",
+      "after": "完全移除火山引擎 CC Switch 导入器、解码辅助与错误枚举，完全移除 Codex CC Switch 账号库发现解析与导入入口及确认弹层（同步移除 AddSubscriptionAccountSheet 仅服务于第三方导入的确认层）；CodexCredentialOrigin 枚举更名为 localDiscovery 且严格仅接受 Bruce 与 localDiscovery，不做旧字段兼容",
+      "impact": "火山引擎仅支持手动输入 AK/SK 配置；Codex 仅支持设备码登录与官方 Codex CLI 本机发现；存量带旧来源字段的 Codex 索引需重新授权"
+    },
+    {
+      "scope": "本机环境扫描、就绪度评估与欢迎向导 Step 1（BruceOnboardingCore / BruceAppCore / BruceApp）",
+      "before": "本机扫描默认探测 CC Switch SQLite 数据库并由 SQLiteSchemaProbe 校验表结构，ReadinessEvaluator 接收 ccSwitchStatus 并输出 CC Switch 告警，欢迎向导 Step 1 将 CC Switch 列为第 11 项探测源且未知来源回退徽章硬编码 CC",
+      "after": "删除不再有调用方的 SQLiteSchemaProbe、SQLiteDatabase 扫描通道、DependencyProbe.Kind.sqliteDatabase 与 isDatabase；ReadinessEvaluator 仅评估本机会话源与 Collector 运行时；欢迎向导 Step 1 收敛为 10 项纯 Agent 本机会话源并将未知来源回退徽章改为通用首字母缩写",
+      "impact": "环境扫描与欢迎向导不再触碰 CC Switch 数据库或展示其状态"
+    },
+    {
+      "scope": "用户可见文案、源码注释、测试夹具、确定性时钟修复与现行文档体系",
+      "before": "基础配置授权范围、移除账号确认语、欢迎向导文案 fixture、README、已发布知识库、现行设计文档及 Swift/Rust 源码与测试注释中仍保留 CC Switch 描述或对比引用；Grok fixture 导入测试将硬编码 2026-12-31T00:00:00Z 与实时 Date() 比较导致跨日失效",
+      "after": "彻底清理所有用户可见文案、README、测试夹具、单测契约、Swift/Rust 源码与测试注释、已发布知识库正文及现行设计文档（design/00/02/10/14/15/16/17/README）中的 CC Switch 描述，将 Grok fixture 测试改为确定性固定时钟，并补充 CodexCredentialOrigin 严格解码与源码契约回归测试",
+      "impact": "全仓库活跃代码、测试与现行文档零 CC Switch 业务与描述残留，原有功能测试全绿"
+    }
+  ],
+  "design": {
+    "modified": true,
+    "rule_diff": {
+      "before": "design/02（FR-4 / 架构图 / 确认层 / §7.1）、design/10（Step 1 扫描与 Step 2 本机快导）及 design/00（原则 2）将 CC Switch 数据库与账号池纳入本机扫描及火山引擎/Codex 订阅导入通道，并在多篇现行设计中留有外部参考对比描述",
+      "after": "完全移除 CC Switch 数据库扫描、火山引擎与 Codex 的 CC Switch 导入入口及确认层规则，Step 1 收敛为 10 项纯 Agent 本机会话源，外部 SQLite 只读约束仅面向 OpenCode/ZCode 等本机会话库，并全面清理现行设计文档与已发布知识库中的相关引用"
+    }
+  },
+  "verification": {
+    "result": true,
+    "run_id": "local-20261231-094320",
+    "user_quote": "确认验收，安全的合并到本地主分支",
+    "signoff": "sivan (AI代签)",
+    "signoff_run_id": "local-20261231-094320",
+    "checks": [
+      {
+        "item": "Rust 与 Swift 构建、全部 XCTest 与顶层 Node 契约测试",
+        "true_if": "Rust fmt/test/clippy、Swift 全量 22 个 Harness XCTest、顶层 Node 契约测试、品牌/价卡/总账/官网同步及禁 Python 资产门禁全部通过，退出码为 0",
+        "false_if": "存在任意编译错误、测试失败、断言回归或门禁退出码非 0",
+        "evidence": "2026-12-31 run_id=local-20261231-094320: cargo fmt --all -- --check、cargo test --workspace (561 passed, 0 failed)、cargo clippy --all-targets -- -D warnings 与 collector-policy-ffi 构建全部 Exit 0；swift build --build-tests 与 BRUCE_REPO_ROOT=$PWD swift test --package-path apps/macos 全部 22 个 Harness testTarget 通过 (0 failures，含 BruceOnboardingCoreHarness/CodexCredentialStore 29 项、NativeLifecycleHarness 38 项、LocalIntegrationHarness 2 项、CollectorRunnerHarness 31 项及 VisualBaselineHarness)；node --test tests/unit/*.test.mjs 53/53 通过（含更新后的 UT-settings_modal_scrim 与新增 UT-settings_copy-013）；Python 资产门禁、Widget 性能(5/5)、品牌图形/注册表/价卡/Coding Plan 生成检查、变更总账与官网同步均 Exit 0；全部 fixture JSON 经 plutil -p 校验通过（注：本机未安装 ripgrep (rg)，依赖 rg 的 scripts/check-collector-fixtures.sh 与 scripts/check-bundle-resources.zsh 未运行）。",
+        "result": true
+      },
+      {
+        "item": "CC Switch 业务流程与相关描述彻底清理核查",
+        "true_if": "活跃代码、测试、配置、README、已发布知识库及现行设计文档正文（除本卡 L2 讨论锚点、只读归档、已封记卡片、历史 CHANGELOG 与 km 状态目录外）检索 cc-switch / cc_switch / cc switch / ccswitch 为 0 命中，且无任何导入或探测入口残留",
+        "false_if": "上述活跃范围内仍残留任何 CC Switch 导入逻辑、探测入口、枚举名、UI 文案、源码注释或文档描述",
+        "evidence": "2026-12-31 run_id=local-20261231-094320: git grep -i -n -E 'cc[-_ ]?switch|ccswitch|SQLiteSchema|VolcengineSecretDecoder|legacyCCSwitch|codex_oauth_auth' 排除 docs/archive、docs/official/.staging、docs/official/.cards、CHANGELOG.md 与 docs/devel/{change,task} 后，源码、测试、配置、资产、README、docs/official 正文与全部设计文档正文均 0 命中（仅 design/02 第 4 行受治理绑定的 @grill 讨论记录及 u_settings_copy.test.mjs 第 409 行负向断言除外）。",
+        "result": true
+      },
+      {
+        "item": "相邻能力回归核验（官方 CLI 导入、手动凭据配置与本机 Agent 会话扫描）",
+        "true_if": "Codex 设备码登录与官方 CLI 发现（使用 localDiscovery 来源且拒绝旧来源值）、Claude/Grok/CodeBuddy/Google One 本机 CLI 通道、火山引擎手动 AK/SK 配置与 10 项纯 Agent 本机扫描行为正常且测试全绿",
+        "false_if": "官方 CLI 导入、手动配置、Codex localDiscovery 严格解码或 10 项本机 Agent 扫描出现功能缺损或行为回归",
+        "evidence": "2026-12-31 run_id=local-20261231-094320: BruceOnboardingCoreHarness 覆盖 Codex 设备码与官方 CLI 发现、CodexCredentialStore 29 项（含新增 credentialOriginAcceptsOnlyBruceAndLocalDiscovery 严格解码校验）、Claude/Grok/CodeBuddy/Google One 本机通道、火山引擎凭证校验及 LocalDependencyScanner 10 项纯 Agent 扫描；NativeLifecycleHarness 38 项、CollectorRunnerHarness 31 项、LocalIntegrationHarness 2 项、PanelViewModelHarness、RefreshSchedulerHarness、SubscriptionCredentialsHarness、SubscriptionRefreshControlHarness、VisualBaselineHarness 与 Rust collector-provider（含 VolcEngineProvider 候选密钥与全部 14 家 Provider 解析器）全部通过。",
+        "result": true
+      }
+    ]
+  },
+  "sync": {
+    "design_pinned": true,
+    "commit": "7972be37cab7da61b0abf89302927abc41d2b5e4",
+    "tag": ""
+  },
+  "seal": {
+    "contract": 1,
+    "status": "closed",
+    "at": "2026-12-31",
+    "rejections": 0,
+    "digest": "6dedc6a389359fdaf16192b6c1004a4f8db4059e4f2ca275828358148763d897"
+  },
+  "gate": {
+    "tool": "adflow-verify",
+    "version": "1.13.0",
+    "ran_at": "2026-12-31",
+    "exit_code": 0,
+    "from_status": "verified",
+    "target_status": "closed",
+    "signed_quote": "确认验收，安全的合并到本地主分支",
+    "signed_rejection_count": 0,
+    "input_digest": "b2ad98a472a0d7d6bfd21482746014d5c2d465637142327f8845a490ed17cb0f",
+    "snapshot": "18bde5fa145730c9fa0522bda7440fe2f28b6583439a24457bc311cb25056572"
+  },
+  "discussion": "e23c0e0f1e6fb8fae3fafaffbe663685423a69f30938d459e16bb0c8f8dde1bb"
+}

@@ -1,6 +1,6 @@
 # 系统设计中心 (design/)
 
-> **created**: 2026-09-23 ｜ **last-change**: 2026-12-29 ｜ **status**: active
+> **created**: 2026-09-23 ｜ **last-change**: 2026-12-31 ｜ **status**: active
 
 ## 1. 简介
 
@@ -45,7 +45,7 @@
 
 | 文档 | 对应 Topic | 文档 ID | 来源 | 状态 | 最后更新 |
 |---|---|---|---|---|---|
-| [16-Antigravity-Manager调研.md](16-Antigravity-Manager调研.md) | `AntigravityManagerQuota` | `RESEARCH-ANTIGRAVITY-MANAGER` | 外部开源项目 Antigravity-Manager v5.0.6/v5.0.8 与 cc-switch 源码静态调研（核心方案已转入 M32） | 草稿 | 2026-12-26 |
+| [16-Antigravity-Manager调研.md](16-Antigravity-Manager调研.md) | `AntigravityManagerQuota` | `RESEARCH-ANTIGRAVITY-MANAGER` | 外部开源项目 Antigravity-Manager v5.0.6/v5.0.8 源码静态调研（核心方案已转入 M32） | 草稿 | 2026-12-31 |
 
 新方向于此登记后由人机协同推进评审并转入现行基线。
 

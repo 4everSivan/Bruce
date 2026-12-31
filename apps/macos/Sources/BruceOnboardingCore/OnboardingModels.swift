@@ -125,7 +125,6 @@ public struct ModuleReadinessResult: Equatable, Sendable {
 public struct DependencyProbe: Equatable, Sendable {
     public enum Kind: String, Sendable {
         case sessionDirectory
-        case sqliteDatabase
     }
 
     public let kind: Kind
