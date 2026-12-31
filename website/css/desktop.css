@@ -77,6 +77,37 @@
   pointer-events: none;
 }
 
+.topbar__actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.topbar__link {
+  display: inline-flex;
+  align-items: center;
+  height: 32px;
+  padding: 0 11px;
+  border-radius: 999px;
+  color: var(--fg-soft);
+  font: 500 13px/1 var(--sans);
+  white-space: nowrap;
+  transition: background-color 180ms ease, color 180ms ease, box-shadow 180ms ease;
+}
+
+.topbar__link:hover {
+  color: var(--fg);
+  background: var(--profile-hover-bg);
+  box-shadow: var(--profile-hover-shadow);
+}
+
+.topbar__sep {
+  width: 1px;
+  height: 14px;
+  margin: 0 3px;
+  background: var(--topbar-sep);
+}
+
 .topbar__profile {
   display: grid;
   place-items: center;

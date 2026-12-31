@@ -60,6 +60,9 @@
   --btn-bg: var(--ink);
   --btn-fg: var(--paper-raise);
   --btn-hover: var(--green-deep);
+  --soon-bg: rgba(249, 247, 242, 0.56);
+  --soon-border: rgba(22, 21, 15, 0.16);
+  --topbar-sep: rgba(22, 21, 15, 0.12);
   --glass-bg: rgba(249, 247, 242, 0.56);
   --glass-shadow:
     0 0 0 0.5px rgba(22, 21, 15, 0.1),
@@ -114,6 +117,9 @@
     --btn-bg: var(--night-ink);
     --btn-fg: var(--night);
     --btn-hover: var(--night-green);
+    --soon-bg: rgba(239, 236, 227, 0.08);
+    --soon-border: rgba(239, 236, 227, 0.22);
+    --topbar-sep: rgba(239, 236, 227, 0.14);
     --glass-bg: rgba(26, 29, 25, 0.54);
     --glass-shadow:
       0 0 0 0.5px rgba(239, 236, 227, 0.14),
@@ -153,6 +159,9 @@
   --btn-bg: var(--night-ink);
   --btn-fg: var(--night);
   --btn-hover: var(--night-green);
+  --soon-bg: rgba(239, 236, 227, 0.08);
+  --soon-border: rgba(239, 236, 227, 0.22);
+  --topbar-sep: rgba(239, 236, 227, 0.14);
   --glass-bg: rgba(26, 29, 25, 0.54);
   --glass-shadow:
     0 0 0 0.5px rgba(239, 236, 227, 0.14),
@@ -206,6 +215,9 @@ body {
   --btn-bg: var(--night-ink);
   --btn-fg: var(--night);
   --btn-hover: var(--night-green);
+  --soon-bg: rgba(239, 236, 227, 0.08);
+  --soon-border: rgba(239, 236, 227, 0.22);
+  --topbar-sep: rgba(239, 236, 227, 0.14);
   color: var(--fg);
 }
 
@@ -279,12 +291,21 @@ h2 b {
   color: var(--paper-raise);
 }
 
+.downloads {
+  display: inline-grid;
+  grid-auto-flow: column;
+  grid-auto-columns: 1fr;
+  align-items: stretch;
+  gap: 12px;
+}
+
 .download {
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   gap: 10px;
   height: 50px;
-  padding: 0 24px;
+  padding: 0 22px;
   border-radius: 8px;
   background: var(--btn-bg);
   color: var(--btn-fg);
@@ -295,6 +316,7 @@ h2 b {
 }
 
 .download svg {
+  flex: none;
   width: 18px;
   height: 18px;
   fill: currentColor;
@@ -306,4 +328,53 @@ h2 b {
 
 .download:active {
   transform: scale(0.97);
+}
+
+.download--soon {
+  position: relative;
+  overflow: hidden;
+  background: var(--soon-bg);
+  color: var(--fg);
+  box-shadow: inset 0 0 0 1px var(--soon-border);
+  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
+  cursor: default;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.download--soon:hover {
+  background: var(--soon-bg);
+}
+
+.download--soon:active {
+  transform: none;
+}
+
+.download__face {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  transition: opacity 200ms ease, transform 220ms var(--rise);
+}
+
+.download__face--hover {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  transform: translateY(6px);
+  color: var(--fg-soft);
+}
+
+.download--soon:hover .download__face--idle,
+.download--soon:focus-visible .download__face--idle {
+  opacity: 0;
+  transform: translateY(-6px);
+}
+
+.download--soon:hover .download__face--hover,
+.download--soon:focus-visible .download__face--hover {
+  opacity: 1;
+  transform: none;
 }

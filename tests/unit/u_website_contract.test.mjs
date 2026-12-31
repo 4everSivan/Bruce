@@ -117,20 +117,27 @@ test("UT-website_contract-001: 11 种本机工具与 14 家订阅的名录、图
 // @case: UT-website_contract-002
 // @feature: FP-website_contract-02
 // @scenario: boundary
-test("UT-website_contract-002: 标题、关键元素与下载地址完整，且只提供 macOS", () => {
+test("UT-website_contract-002: 标题、关键元素与下载地址完整，仅提供 macOS 下载并列展示 Windows 预告", () => {
   assert.deepEqual(headlines, local.headlines, "八章标题应与设计一致");
   for (const id of local.required_ids) assert.ok(html.includes(`id="${id}"`), `index.html 缺少元素 ${id}`);
 
   const downloads = [...html.matchAll(/<a class="download"[^>]*href="([^"]+)"[^>]*>([\s\S]*?)<\/a>/g)];
-  assert.equal(downloads.length, 2, "开头与页脚各有一个下载按钮");
+  assert.equal(downloads.length, 2, "开头与页脚各有一个 macOS 下载按钮");
   for (const [, href, label] of downloads) {
     assert.equal(href, local.download_url);
     assert.equal(textOf(label), local.download_label);
   }
+  const windowsSoon = [...html.matchAll(/<span class="download download--soon"[^>]*>([\s\S]*?)<\/span><\/span>/g)];
+  assert.equal(windowsSoon.length, 2, "开头与页脚 macOS 下载右侧各有一个下载 Windows 版（悬停 Coming soon）预告");
+  for (const [, markup] of windowsSoon) {
+    assert.ok(markup.includes('href="#windows"'), "Windows 预告应带 Windows 图标");
+    assert.ok(markup.includes("下载 Windows 版") && markup.includes("Coming soon"), "Windows 预告应写明下载 Windows 版且悬停提示 Coming soon");
+    assert.ok(!markup.includes("正在路上"), "Windows 预告不应保留已移除的「正在路上」文案");
+  }
   assert.deepEqual([...new Set(html.match(/\{\{[^{}]*\}\}/g))], ["{{VERSION}}"], "唯一占位符应为 {{VERSION}}");
 
   const unsupported = new RegExp(local.unsupported_platform_pattern);
-  for (const file of ["index.html", "js/data.js"]) assert.doesNotMatch(read(file), unsupported, `${file} 不应提及尚未支持的平台`);
+  for (const file of ["index.html", "js/data.js"]) assert.doesNotMatch(read(file), unsupported, `${file} 不应包含未发布的安装包或托盘文案`);
 });
 
 // @case: UT-website_contract-003
@@ -185,12 +192,14 @@ test("UT-website_contract-004: 动效强制播放，且不引用任何外部脚�
 // @case: UT-website_contract-005
 // @feature: FP-website_contract-05
 // @scenario: normal
-test("UT-website_contract-005: 极简双端顶栏与页脚署名契约，首页隐藏顶栏 Bruce 字标且全站英文使用 Times New Roman", () => {
+test("UT-website_contract-005: 极简顶栏右侧含更新日志/历史版本/GitHub 项目主页，首页隐藏顶栏 Bruce 字标且全站英文使用 Times New Roman", () => {
   const topbar = html.slice(html.indexOf("<header"), html.indexOf("</header>"));
   assert.ok(topbar.includes('class="topbar is-home"'), "首帧停在首页时顶栏应默认带 is-home 类以隐藏 Bruce 字标");
   assert.ok(topbar.includes('class="topbar__wordmark"'), "顶栏左侧应保留 Bruce 字标并在离开首页后重新显示");
   assert.ok(!topbar.includes('id="menus"') && !existsSync(join(siteRoot, "js/menu.js")), "顶栏已清空看板/账目/数据源导航且不残留 menu.js");
-  assert.ok(topbar.includes(`href="${local.author_site_url}"`), "顶栏右侧 GitHub 图标应链接个人 GitHub Pages");
+  assert.ok(topbar.includes(`href="${local.repo_url}/blob/main/CHANGELOG.md"`), "顶栏右侧应提供更新日志链接");
+  assert.ok(topbar.includes(`href="${local.repo_url}/releases"`), "顶栏右侧应提供历史版本链接");
+  assert.ok(topbar.includes(`href="${local.repo_url}"`), "顶栏右侧 GitHub 图标应链接 GitHub 项目主页");
   assert.ok(!topbar.includes("下载"), "顶栏不应放置下载按钮");
   assert.ok(!topbar.includes('id="status"') && !topbar.includes('id="clock"') && !topbar.includes('class="sys"'), "顶栏不应保留仿 macOS 系统托盘或状态数值胶囊");
   const base = read("css/base.css");
@@ -198,7 +207,8 @@ test("UT-website_contract-005: 极简双端顶栏与页脚署名契约，首页�
   const hero = html.slice(html.indexOf('class="say say--hero"'), html.indexOf("</section>"));
   assert.ok(hero.includes("本地 Token、订阅、Agent 用量监控"), "首页副标题应为「本地 Token、订阅、Agent 用量监控」");
   const footer = html.slice(html.indexOf("<footer"), html.indexOf("</footer>"));
-  assert.ok(footer.includes(`href="${local.author_site_url}"`), "页脚应链接个人站点");
+  assert.ok(footer.includes(`<a href="${local.author_site_url}">Sivan</a>`), "页脚应链接个人站点且 Sivan 首字母大写");
+  assert.match(footer, /<a href="https:\/\/4eversivan\.github\.io\/">Sivan<\/a>\s*<\/nav>/, "页脚 Sivan 应位于右侧链接最末位");
   for (const tool of ["ad-flow", "test-anything", "knowledge-map"]) {
     assert.ok(footer.includes(`href="https://github.com/4everSivan/${tool}">${tool}</a>`), `页脚应包含 ${tool} 仓库链接`);
   }

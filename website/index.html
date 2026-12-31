@@ -16,7 +16,7 @@
 <script type="module" src="js/main.js"></script>
 </head>
 <body>
-<svg hidden><symbol id="apple" viewBox="0 0 24 24"><path d="M12.152 6.896c-.948 0-2.415-1.078-3.96-1.04-2.04.027-3.91 1.183-4.961 3.014-2.117 3.675-.546 9.103 1.519 12.09 1.013 1.454 2.208 3.09 3.792 3.039 1.52-.065 2.09-.987 3.935-.987 1.831 0 2.35.987 3.96.948 1.637-.026 2.676-1.48 3.676-2.948 1.156-1.688 1.636-3.325 1.662-3.415-.039-.013-3.182-1.221-3.22-4.857-.026-3.04 2.48-4.494 2.597-4.559-1.429-2.09-3.623-2.324-4.39-2.376-2-.156-3.675 1.09-4.61 1.09zM15.53 3.83c.843-1.012 1.4-2.427 1.245-3.83-1.207.052-2.662.805-3.532 1.818-.78.896-1.454 2.338-1.273 3.714 1.338.104 2.715-.688 3.559-1.701"/></symbol></svg>
+<svg hidden><symbol id="apple" viewBox="0 0 24 24"><path d="M12.152 6.896c-.948 0-2.415-1.078-3.96-1.04-2.04.027-3.91 1.183-4.961 3.014-2.117 3.675-.546 9.103 1.519 12.09 1.013 1.454 2.208 3.09 3.792 3.039 1.52-.065 2.09-.987 3.935-.987 1.831 0 2.35.987 3.96.948 1.637-.026 2.676-1.48 3.676-2.948 1.156-1.688 1.636-3.325 1.662-3.415-.039-.013-3.182-1.221-3.22-4.857-.026-3.04 2.48-4.494 2.597-4.559-1.429-2.09-3.623-2.324-4.39-2.376-2-.156-3.675 1.09-4.61 1.09zM15.53 3.83c.843-1.012 1.4-2.427 1.245-3.83-1.207.052-2.662.805-3.532 1.818-.78.896-1.454 2.338-1.273 3.714 1.338.104 2.715-.688 3.559-1.701"/></symbol><symbol id="windows" viewBox="0 0 24 24"><path d="M2 2h9.2v9.2H2V2Zm10.8 0H22v9.2h-9.2V2ZM2 12.8h9.2V22H2v-9.2Zm10.8 0H22V22h-9.2v-9.2Z"/></symbol></svg>
 <canvas class="wallpaper" id="wallpaper" aria-hidden="true"></canvas>
 
 <header class="topbar is-home" id="topbar">
@@ -25,9 +25,14 @@
       <img src="assets/bruce-icon.png" alt="">
       <span class="topbar__wordmark" aria-hidden="true">Bruce</span>
     </button>
-    <a class="topbar__profile" href="https://4eversivan.github.io/" target="_blank" rel="noopener" aria-label="访问 sivan 的 GitHub Pages" title="sivan">
-      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 .5C5.65.5.5 5.65.5 12c0 5.08 3.29 9.39 7.86 10.91.58.11.79-.25.79-.56 0-.28-.01-1.01-.02-1.99-3.2.7-3.87-1.54-3.87-1.54-.52-1.33-1.28-1.69-1.28-1.69-1.04-.71.08-.7.08-.7 1.15.08 1.76 1.18 1.76 1.18 1.03 1.76 2.69 1.25 3.35.96.1-.74.4-1.25.73-1.54-2.55-.29-5.24-1.28-5.24-5.68 0-1.26.45-2.28 1.18-3.09-.12-.29-.51-1.46.11-3.04 0 0 .97-.31 3.16 1.18.92-.26 1.9-.38 2.88-.39.98.01 1.96.13 2.88.39 2.19-1.49 3.16-1.18 3.16-1.18.62 1.58.23 2.75.11 3.04.74.81 1.18 1.83 1.18 3.09 0 4.41-2.69 5.39-5.26 5.67.41.36.78 1.06.78 2.14 0 1.55-.01 2.79-.01 3.17 0 .31.21.68.8.56A11.51 11.51 0 0 0 23.5 12C23.5 5.65 18.35.5 12 .5Z"/></svg>
-    </a>
+    <div class="topbar__actions">
+      <a class="topbar__link" href="https://github.com/4everSivan/Bruce/blob/main/CHANGELOG.md" target="_blank" rel="noopener">更新日志</a>
+      <a class="topbar__link" href="https://github.com/4everSivan/Bruce/releases" target="_blank" rel="noopener">历史版本</a>
+      <span class="topbar__sep" aria-hidden="true"></span>
+      <a class="topbar__profile" href="https://github.com/4everSivan/Bruce" target="_blank" rel="noopener" aria-label="访问 Bruce GitHub 项目主页" title="GitHub">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 .5C5.65.5.5 5.65.5 12c0 5.08 3.29 9.39 7.86 10.91.58.11.79-.25.79-.56 0-.28-.01-1.01-.02-1.99-3.2.7-3.87-1.54-3.87-1.54-.52-1.33-1.28-1.69-1.28-1.69-1.04-.71.08-.7.08-.7 1.15.08 1.76 1.18 1.76 1.18 1.03 1.76 2.69 1.25 3.35.96.1-.74.4-1.25.73-1.54-2.55-.29-5.24-1.28-5.24-5.68 0-1.26.45-2.28 1.18-3.09-.12-.29-.51-1.46.11-3.04 0 0 .97-.31 3.16 1.18.92-.26 1.9-.38 2.88-.39.98.01 1.96.13 2.88.39 2.19-1.49 3.16-1.18 3.16-1.18.62 1.58.23 2.75.11 3.04.74.81 1.18 1.83 1.18 3.09 0 4.41-2.69 5.39-5.26 5.67.41.36.78 1.06.78 2.14 0 1.55-.01 2.79-.01 3.17 0 .31.21.68.8.56A11.51 11.51 0 0 0 23.5 12C23.5 5.65 18.35.5 12 .5Z"/></svg>
+      </a>
+    </div>
   </div>
 </header>
 
@@ -44,7 +49,10 @@
     <section class="say say--hero">
       <h1><span class="ln"><span><b>Bruce</b></span></span></h1>
       <p data-rise>本地 Token、订阅、Agent 用量监控</p>
-      <a class="download" data-rise href="https://github.com/4everSivan/Bruce/releases/download/v{{VERSION}}/Bruce-{{VERSION}}.dmg"><svg aria-hidden="true"><use href="#apple"/></svg>下载 macOS 版</a>
+      <div class="downloads" data-rise>
+        <a class="download" href="https://github.com/4everSivan/Bruce/releases/download/v{{VERSION}}/Bruce-{{VERSION}}.dmg"><svg aria-hidden="true"><use href="#apple"/></svg>下载 macOS 版</a>
+        <span class="download download--soon" role="status" aria-disabled="true" tabindex="0"><span class="download__face download__face--idle"><svg aria-hidden="true"><use href="#windows"/></svg>下载 Windows 版</span><span class="download__face download__face--hover" aria-hidden="true">Coming soon</span></span>
+      </div>
     </section>
     <section class="say">
       <h2><span class="ln"><span>四套风格</span></span><span class="ln"><span><b>各成一格</b></span></span></h2>
@@ -75,7 +83,10 @@
     <footer class="foot is-dark" id="foot">
       <div class="foot__main">
         <h2>数据本地保留，<b>隐私只归你的 Mac</b></h2>
-        <a class="download" href="https://github.com/4everSivan/Bruce/releases/download/v{{VERSION}}/Bruce-{{VERSION}}.dmg"><svg aria-hidden="true"><use href="#apple"/></svg>下载 macOS 版</a>
+        <div class="downloads">
+          <a class="download" href="https://github.com/4everSivan/Bruce/releases/download/v{{VERSION}}/Bruce-{{VERSION}}.dmg"><svg aria-hidden="true"><use href="#apple"/></svg>下载 macOS 版</a>
+          <span class="download download--soon" role="status" aria-disabled="true" tabindex="0"><span class="download__face download__face--idle"><svg aria-hidden="true"><use href="#windows"/></svg>下载 Windows 版</span><span class="download__face download__face--hover" aria-hidden="true">Coming soon</span></span>
+        </div>
       </div>
       <p>支持 macOS 14 及以上。安装包尚未签名，首次打开请在「系统设置 › 隐私与安全性」中点「仍要打开」。画面中的数据为示例。</p>
       <div class="foot__end">
@@ -84,8 +95,8 @@
           <a href="https://github.com/4everSivan/Bruce/blob/main/CHANGELOG.md">更新日志</a>
           <a href="https://github.com/4everSivan/Bruce/releases">历史版本</a>
           <a href="https://github.com/4everSivan/Bruce">源码</a>
-          <a href="https://4eversivan.github.io/">sivan</a>
           <a href="https://linux.do/">LINUX DO</a>
+          <a href="https://4eversivan.github.io/">Sivan</a>
         </nav>
       </div>
     </footer>
