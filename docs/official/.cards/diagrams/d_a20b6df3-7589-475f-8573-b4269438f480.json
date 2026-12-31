@@ -68,14 +68,6 @@
       ]
     },
     {
-      "id": "widget",
-      "label": "桌面小组件\n由外部宿主供数",
-      "role": "external",
-      "evidence_refs": [
-        "widget"
-      ]
-    },
-    {
       "id": "providers",
       "label": "订阅服务商接口",
       "role": "external",
@@ -194,12 +186,6 @@
       "locator": "collect_agent_usage",
       "kind": "static_implementation",
       "supports": "并行执行本机扫描与额度查询并写入本机数据库"
-    },
-    "widget": {
-      "path": "apps/widget/index.html",
-      "locator": "DaimonWidget",
-      "kind": "static_implementation",
-      "supports": "由宿主事件提供数据"
     }
   }
 }

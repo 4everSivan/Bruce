@@ -68,7 +68,6 @@
       "apps/macos/Sources/BruceOnboardingCore/SubscriptionCredentialImport.swift",
       "apps/macos/Sources/BruceOnboardingCore/ThemeResolution.swift",
       "apps/macos/Sources/BruceOnboardingCore/WelcomeGate.swift",
-      "apps/widget/index.html",
       "config/coding-plans.json",
       "config/pricing-catalog.json",
       "core/collector/crates/collector-aggregate/src/lib.rs",
@@ -128,7 +127,6 @@
       "docs/official/Antigravity接入设计.md",
       "docs/official/Bruce设计文档.md",
       "docs/official/README.md",
-      "docs/official/Widget设计.md",
       "docs/official/macOS原生应用设计.md",
       "docs/official/刷新生命周期设计.md",
       "docs/official/官方网站设计.md",
@@ -234,7 +232,6 @@
         "apps/macos/Sources/BruceAppCore/RefreshExecutionPipeline.swift",
         "apps/macos/Sources/BruceAppCore/RefreshScheduler.swift",
         "apps/macos/Sources/BruceOnboardingCore/PolicyFFITransport.swift",
-        "apps/widget/index.html",
         "core/collector/crates/collector-application/src/lib.rs",
         "docs/devel/design/00-系统总体设计.md",
         "docs/devel/design/01-数据采集与多模型计费引擎.md",
@@ -267,7 +264,7 @@
       "verified_in": "3e4bd458-4df2-49ea-bdca-cf7a06495c54",
       "content_hash": {
         "algorithm": "sha256",
-        "value": "eabaadd6aab644159a0872f479717eea4caed76ad8c00868400d369a8c3027fa"
+        "value": "84323fd791dcfa99b47c5dbd573f8c4963ae84ccce68ad87eade62a4d4882aed"
       }
     },
     "README.md": {
@@ -277,23 +274,7 @@
       "verified_in": "3e4bd458-4df2-49ea-bdca-cf7a06495c54",
       "content_hash": {
         "algorithm": "sha256",
-        "value": "7a95caa54d504ad57c1c138d6b0a8f86c17cb63a5cdf5dec149435f4a48be9f3"
-      }
-    },
-    "Widget设计.md": {
-      "source_paths": [
-        "apps/widget/index.html"
-      ],
-      "card_ids": [
-        "k_4df7935b-560a-4dae-bd4b-a15bb1598015"
-      ],
-      "figure_ids": [
-        "d_77bfab74-6bf8-40a9-9e21-ee14a4f36e36"
-      ],
-      "verified_in": "3e4bd458-4df2-49ea-bdca-cf7a06495c54",
-      "content_hash": {
-        "algorithm": "sha256",
-        "value": "83ed5805b2d4d7bb39143cfafaa6951de771dfa73cc7af34baac6df697d23846"
+        "value": "2a5886c6b6f16e8d40c1f675402194ee1205df844447fb53a36ac2d97435ad0a"
       }
     },
     "macOS原生应用设计.md": {
@@ -415,7 +396,6 @@
         "apps/macos/Sources/BruceAppCore/RefreshScheduler.swift",
         "apps/macos/Sources/BruceAppCore/WorkbenchAnalytics.swift",
         "apps/macos/Sources/BruceOnboardingCore/PolicyFFITransport.swift",
-        "apps/widget/index.html",
         "config/coding-plans.json",
         "core/collector/crates/collector-aggregate/src/lib.rs",
         "core/collector/crates/collector-application/src/egress.rs",
@@ -445,7 +425,6 @@
         "k_2d2834af-6729-4556-aea8-bf46fefc2e9f",
         "k_4946a527-e50e-4c5e-88c3-020ab7bd06f7",
         "k_4b4b55a7-3376-4d6a-8b85-d52e99c726b0",
-        "k_4df7935b-560a-4dae-bd4b-a15bb1598015",
         "k_5ffd7ed6-34f6-46fb-b4db-e061bdb4a36d",
         "k_728bc136-ad01-4b2d-932b-82b191603778",
         "k_7fd110f8-bb21-4c74-912c-c9297513c53b",
@@ -461,7 +440,7 @@
       "verified_in": "3e4bd458-4df2-49ea-bdca-cf7a06495c54",
       "content_hash": {
         "algorithm": "sha256",
-        "value": "200b143e4df4fccef43367338cdd1e71462efd7b7d948fad01c2aceaeb47a1f4"
+        "value": "ba0fc8fd5db7a8c67698a8228d37dfb89c59a4d1ba818c2d73646de14bf7cca8"
       }
     },
     "构建验证与发布.md": {
@@ -485,7 +464,7 @@
       "verified_in": "3e4bd458-4df2-49ea-bdca-cf7a06495c54",
       "content_hash": {
         "algorithm": "sha256",
-        "value": "0ba3ba9017aa609df6b2cccd49604f27f4e328655af237105e57d087e7dea0b0"
+        "value": "2170e41610450c4eabc97846e836a427e497710d3f7a0c5d26a073a6b2b4a06e"
       }
     },
     "模型价格表远端同步设计.md": {
@@ -773,17 +752,6 @@
       "content_hash": {
         "algorithm": "sha256",
         "value": "956697c3c31ac67a202773f824ca2fc75c75d000f3f6f2650a47049da42481d0"
-      }
-    },
-    "k_4df7935b-560a-4dae-bd4b-a15bb1598015": {
-      "path": ".cards/k_4df7935b-560a-4dae-bd4b-a15bb1598015.json",
-      "source_paths": [
-        "apps/widget/index.html"
-      ],
-      "verified_in": "3e4bd458-4df2-49ea-bdca-cf7a06495c54",
-      "content_hash": {
-        "algorithm": "sha256",
-        "value": "7edf33ff5475762464da190635937637a1ccaa32dcb167f8c9f582d23701928d"
       }
     },
     "k_5ffd7ed6-34f6-46fb-b4db-e061bdb4a36d": {
@@ -1245,28 +1213,6 @@
         }
       }
     },
-    "d_77bfab74-6bf8-40a9-9e21-ee14a4f36e36": {
-      "svg_path": "docs/assets/km/widget-lifecycle.svg",
-      "semantic_path": "docs/official/.cards/diagrams/d_77bfab74-6bf8-40a9-9e21-ee14a4f36e36.json",
-      "owner_article": "Widget设计.md",
-      "article_paths": [
-        "Widget设计.md"
-      ],
-      "source_paths": [
-        "apps/widget/index.html"
-      ],
-      "verified_in": "3e4bd458-4df2-49ea-bdca-cf7a06495c54",
-      "content_hashes": {
-        "svg": {
-          "algorithm": "sha256",
-          "value": "519051b2cdae7abab02f89b2c254ce4fde06ac08414c201229b102de28c9eb29"
-        },
-        "semantic": {
-          "algorithm": "sha256",
-          "value": "b18c28cd18b693f0a02658f91987fd228008ed8beeef39f43a74b2412ce38bf1"
-        }
-      }
-    },
     "d_7f1dffad-5e43-460b-9d30-c9c70bb943de": {
       "svg_path": "docs/assets/km/settings-activation.svg",
       "semantic_path": "docs/official/.cards/diagrams/d_7f1dffad-5e43-460b-9d30-c9c70bb943de.json",
@@ -1419,18 +1365,17 @@
         "apps/macos/Sources/BruceApp/BruceApp.swift",
         "apps/macos/Sources/BruceAppCore/CollectorRunner.swift",
         "apps/macos/Sources/BruceOnboardingCore/PolicyFFITransport.swift",
-        "apps/widget/index.html",
         "core/collector/crates/collector-application/src/lib.rs"
       ],
       "verified_in": "3e4bd458-4df2-49ea-bdca-cf7a06495c54",
       "content_hashes": {
         "svg": {
           "algorithm": "sha256",
-          "value": "5ac7e4e75cf05d1f19c1417f046639be92904a1192e51a84d35ae613bb1d89b0"
+          "value": "53454119683e10387099885e9d0e623b227854e491d599620c765556851c2ffb"
         },
         "semantic": {
           "algorithm": "sha256",
-          "value": "008edf72e67a808ea401b488a59b2fefa8f05ea5e3122f8047037baeb9251531"
+          "value": "aa26064dd0f9c285ddcf6527863b1e34c5c53980e47e1a46f4cd8b417ad0d7dd"
         }
       }
     },
@@ -1710,7 +1655,7 @@
       "last_read_in": "64d8315a-9e62-4ae2-80ca-e69790de8aee",
       "content_hash": {
         "algorithm": "sha256",
-        "value": "9476db7d8cd650c7b6af00666cd27cba437e8954c76eea4eb898d1e17e265525"
+        "value": "6125cbdeeb8b27933d9e07cbf3fd4ddb87d21f4cecdca10bde37f5568d40d4ef"
       }
     },
     "CHANGELOG.md": {
@@ -1737,7 +1682,7 @@
       "last_read_in": "64d8315a-9e62-4ae2-80ca-e69790de8aee",
       "content_hash": {
         "algorithm": "sha256",
-        "value": "52ae8514e9b6e02b77c6b7e92544f5ed09e44cac33ac1ec80d52577a85e7c189"
+        "value": "fcc9d5f3638f5671d39c0cbb4f24b7baec196abc9dd8edbd8f6e69cc49e51ffe"
       }
     },
     "VERSION": {
@@ -3123,7 +3068,7 @@
       "last_read_in": "64d8315a-9e62-4ae2-80ca-e69790de8aee",
       "content_hash": {
         "algorithm": "sha256",
-        "value": "f6f06e9ab7b364e7359b2abab78aaad70690f04ea8bc555b18067fbfd9a57ae9"
+        "value": "093cc2893d97cf2f849c41ee5ca0a4606d017ef90eddd389d6bcbe8e53d8bda7"
       }
     },
     "apps/macos/Tests/Harnesses/NativeLifecycleHarness/NativeLifecycleHarness.swift": {
@@ -3286,15 +3231,6 @@
       "content_hash": {
         "algorithm": "sha256",
         "value": "04f8131202fe579059f016695128a8643428b59965c7f4c1ca44abcc42f35443"
-      }
-    },
-    "apps/widget/index.html": {
-      "kind": "config",
-      "available": true,
-      "last_read_in": "3e4bd458-4df2-49ea-bdca-cf7a06495c54",
-      "content_hash": {
-        "algorithm": "sha256",
-        "value": "f54f633a1f8ff4ec6e59876791355334bce949e57ba1ccfef24bd8039203fe06"
       }
     },
     "apps/win/src-tauri/src/runtime_core.rs": {
@@ -4401,7 +4337,7 @@
       "last_read_in": "3e4bd458-4df2-49ea-bdca-cf7a06495c54",
       "content_hash": {
         "algorithm": "sha256",
-        "value": "cab4426505d6a0058602ea105f047fce03bbb17a847d3f39cb15b02de56b0733"
+        "value": "7a8900a6f60b422348629022c2b64173a3cec17ea05d6f83304b0e317c57daab"
       }
     },
     "docs/devel/design/01-数据采集与多模型计费引擎.md": {
@@ -4410,7 +4346,7 @@
       "last_read_in": "3e4bd458-4df2-49ea-bdca-cf7a06495c54",
       "content_hash": {
         "algorithm": "sha256",
-        "value": "c902f20be20b75e751a7c5d8c31eecbfa5baa69ebe7fc413b14b2820f8adf698"
+        "value": "4ea2481c3dcda2df8c699be525d60ed34b9032aede33abb3bbfc9d4a70a40057"
       }
     },
     "docs/devel/design/02-订阅额度与凭据安全存储.md": {
@@ -4428,7 +4364,7 @@
       "last_read_in": "3e4bd458-4df2-49ea-bdca-cf7a06495c54",
       "content_hash": {
         "algorithm": "sha256",
-        "value": "00723e0e1dafc76a8428bb15d7b19b3eb7d5330358d4794c6a11dfd91319057a"
+        "value": "62c746e91ca7f7bda2d03235588e514f8bc3d19be2215c03aed43f2e3a37ead5"
       }
     },
     "docs/devel/design/04-设置中心与价格校准交互.md": {
@@ -4572,7 +4508,7 @@
       "last_read_in": "3e4bd458-4df2-49ea-bdca-cf7a06495c54",
       "content_hash": {
         "algorithm": "sha256",
-        "value": "35f422eeffe7ca24a5cf5c270fab645123075720e38acaf1d68636260f03546a"
+        "value": "0be7d713358267f5536f3b889954707d8a43a891ccb46d9a49ee409602439f4e"
       }
     },
     "docs/devel/index.json": {
@@ -4842,7 +4778,7 @@
       "last_read_in": "3e4bd458-4df2-49ea-bdca-cf7a06495c54",
       "content_hash": {
         "algorithm": "sha256",
-        "value": "10e44b5d9194a964580f3da6d9a42f9e831c3a0227031134be785631585c8d2c"
+        "value": "0f770126509907604058c34a78248220e06f93c4b7dfaa4949d1b5fa12c41711"
       }
     },
     "scripts/verify-rust.sh": {
@@ -4852,15 +4788,6 @@
       "content_hash": {
         "algorithm": "sha256",
         "value": "97cdbe15ea7a60d715cb3e06426c3b373fecaffa48aadbdd13af549ca35fd14d"
-      }
-    },
-    "scripts/widget-performance-harness.mjs": {
-      "kind": "code",
-      "available": true,
-      "last_read_in": "64d8315a-9e62-4ae2-80ca-e69790de8aee",
-      "content_hash": {
-        "algorithm": "sha256",
-        "value": "2170a92951ece055d201a91c4cda6fad0d414348450e745e3fd12848472a361d"
       }
     },
     "tests/fixtures/artifacts/agent-usage/empty.json": {
@@ -5041,42 +4968,6 @@
       "content_hash": {
         "algorithm": "sha256",
         "value": "eb52c5b5aafbc3c99404fdabd0f5b9c9ec382aaf9d5ed69f620691a371a9b995"
-      }
-    },
-    "tests/visual/README.md": {
-      "kind": "document",
-      "available": true,
-      "last_read_in": "64d8315a-9e62-4ae2-80ca-e69790de8aee",
-      "content_hash": {
-        "algorithm": "sha256",
-        "value": "cff3a11362722aa544b986399bebece1d10dcd22efc4af1f81ac57acea311fae"
-      }
-    },
-    "tests/visual/baselines/agent-usage-valid.jpg": {
-      "kind": "config",
-      "available": true,
-      "last_read_in": "64d8315a-9e62-4ae2-80ca-e69790de8aee",
-      "content_hash": {
-        "algorithm": "sha256",
-        "value": "32eb9571f6a49cf823f450f828677936cc53c05981ca722e2990be1f4fe589c0"
-      }
-    },
-    "tests/visual/host-bootstrap.js": {
-      "kind": "code",
-      "available": true,
-      "last_read_in": "64d8315a-9e62-4ae2-80ca-e69790de8aee",
-      "content_hash": {
-        "algorithm": "sha256",
-        "value": "a4eefd6a82758efa2e1607c93d950a1d4ac14cbccbdacc89a8d9d70a5a37bcb9"
-      }
-    },
-    "tests/visual/widget_harness.html": {
-      "kind": "config",
-      "available": true,
-      "last_read_in": "64d8315a-9e62-4ae2-80ca-e69790de8aee",
-      "content_hash": {
-        "algorithm": "sha256",
-        "value": "fc197992e074b986e68daec4c700e4ae6efabde596df28b840a8841326e78011"
       }
     },
     "website/index.html": {

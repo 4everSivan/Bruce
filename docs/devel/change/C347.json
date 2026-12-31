@@ -1,0 +1,143 @@
+{
+  "workflow": 2,
+  "$schema": "adflow-change-card-v1",
+  "id": "C347",
+  "title": "彻底移除闲置 Web Widget 页面及其测试夹具与全仓文档引用",
+  "version": "0.22.0",
+  "created": "2026-12-31",
+  "type": "Refactor",
+  "status": "closed",
+  "branch": "remove_unused_widget_page",
+  "is_hotfix": false,
+  "handoff": {
+    "tested": {
+      "snapshot": "6a50559040c88375bbeb9f3304e41111098bda8bf7db496e28f769d90e082131",
+      "run_id": "local-20261231-094200",
+      "checks": "33aff00d94cce516a45d8d49f73fb45b5b2ac05ff4fac3d5884686174590f024",
+      "head": "4c3ae19f46ae4879509efb8dd86870c00a7c0b4c"
+    },
+    "next_action": "用户已确认验收，按指示完成 C347 verified → CHANGELOG 登记 → closed 封记，暂不合并到本地主分支",
+    "blockers": [],
+    "unverified": [
+      "本机未安装 ripgrep (rg)，scripts/verify-local.sh 中依赖 rg 的 check-bundle-resources.zsh 与 check-collector-fixtures.sh 未运行",
+      "BruceOnboardingCoreHarnessTests 因既有 Grok fixture 硬编码 expires_at=2026-12-31T00:00:00Z 过 UTC 零点失效（与 C347 无关，其余 21/22 Swift XCTest 目标含 LocalIntegrationHarnessTests 全过）"
+    ],
+    "ruled_out": [
+      "核对 core/collector 中 daimon_kimi_sessions 路径与测试属于 Kimi Work 本机会话采集而非 Web Widget，已完整保留且 561/561 通过",
+      "核对 LocalIntegrationHarnessTests 与 VisualBaselineHarnessTests 均在删除 apps/widget 与 tests/visual 后通过，无隐藏跨依赖"
+    ],
+    "pending_decisions": [],
+    "checkpoint": {
+      "branch": "remove_unused_widget_page",
+      "head": "4c3ae19f46ae4879509efb8dd86870c00a7c0b4c",
+      "snapshot": "6a50559040c88375bbeb9f3304e41111098bda8bf7db496e28f769d90e082131"
+    },
+    "accepted": "2a9c4fbc382688d3949bb66e2b61ba088a2777c6cbbbaa62c23e53f45d0a290b"
+  },
+  "target": {
+    "module": "apps/widget（移除）、scripts/widget-performance-harness.mjs（移除）、scripts/verify-local.sh、apps/macos LocalIntegrationHarness、tests/visual（移除）、AGENTS.md、README.md、docs/devel/design（00/01/03）、docs/official 与 docs/assets/km",
+    "design_doc": "docs/devel/design/00-系统总体设计.md",
+    "design_topic": "SystemOverview",
+    "design_version": {
+      "commit": "9f0f2ef835c673e9ce91dc8adace5e613f8f00ed",
+      "date": "2026-12-31"
+    }
+  },
+  "related": [
+    {
+      "id": "C001",
+      "reason": "Monorepo 重构时将早期 WKWebView 遗留的 agent-usage/widget/index.html 迁入 apps/widget/index.html"
+    },
+    {
+      "id": "C021",
+      "reason": "为 apps/widget/index.html 增加 scripts/widget-performance-harness.mjs 并接入 verify-local.sh"
+    },
+    {
+      "id": "C325",
+      "reason": "移除 Windows 端后文档与 docs/official 知识库同步清理先例"
+    }
+  ],
+  "why": "apps/widget/index.html 是早期 WKWebView 架构拆除后遗留的独立单文件 HTML 页面，当前 macOS 应用、Collector、打包与发布链路对其均为零引用；此前因设计文档保留其名义定位且被自证测试与验证脚本引用而多次绕过死代码审计。用户确认不再需要该页面，需彻底删除文件、配套测试夹具与全仓现行文档引用。",
+  "not_doing": [
+    "不改动 core/collector 中 Kimi Work 本机会话扫描逻辑与路径常量（daimon_kimi_sessions / daimon-share 目录属于 Kimi Work 本机数据源，与 Web Widget 无关）",
+    "不修改 docs/archive/ 下已归档只读历史卡片、活跃已封记卡片（C334/C339）的历史实测证据文本，以及设计文档变更历史表中既有的历史记录行（如 C001/C124）",
+    "不删除 docs/official/.staging/、docs/assets/km/.staging/ 与 docs/official/.cards/runs/ 中的历史运行快照目录（遵循 C267/C325/C327 既有知识库快照保留口径）"
+  ],
+  "changes": [
+    {
+      "scope": "移除闲置 Web Widget 文件与全部配套测试夹具",
+      "before": "仓库保留 apps/widget/index.html、scripts/widget-performance-harness.mjs，以及 tests/visual/ 下仅供 Widget 预览的 widget_harness.html、host-bootstrap.js、README.md 与 baselines/agent-usage-valid.jpg；verify-local.sh 调用 widget-performance-harness.mjs；LocalIntegrationHarness.swift 读取 apps/widget/index.html 检查假密钥未写入",
+      "after": "彻底删除 apps/widget/、scripts/widget-performance-harness.mjs 与 tests/visual/；移除 scripts/verify-local.sh 中的 Widget 性能检查调用及 LocalIntegrationHarness.swift 中的 apps/widget/index.html 扫描段",
+      "impact": "本地验证脚本、LocalIntegrationHarness 与仓库目录结构不再包含任何 Widget 文件或死测试"
+    },
+    {
+      "scope": "同步清理项目规则、README、现行设计基线与知识库文档/图示/清单",
+      "before": "AGENTS.md、README.md、tests/docs/README.md、design/00、design/01、design/03 §6.1 及 docs/official/{README,Bruce设计文档,Widget设计,术语表,构建验证与发布}.md、docs/assets/km/{widget-lifecycle,system-architecture}.svg、docs/official/.cards/{manifest.json,k_4df7935b*,diagrams/d_77bfab74*,diagrams/d_a20b6df3*} 仍引用 apps/widget、Widget、DaimonWidget 或 tests/visual",
+      "after": "移除上述全部现行文档、SVG 图示与知识库状态清单中的 Widget / DaimonWidget / tests/visual 引用，删除 docs/official/Widget设计.md、docs/assets/km/widget-lifecycle.svg 及对应卡片/图语义清单并重算 manifest.json 哈希",
+      "impact": "现行项目规范、设计基线与知识库与实际 macOS-only 产品形态完全一致，消除死文档误导"
+    }
+  ],
+  "design": {
+    "modified": true,
+    "rule_diff": {
+      "before": "design/00 §3.1 将 Web 小组件 (apps/widget) 列为应用呈现层并列交付面；design/01 §1 应用层包含 Web Widget；design/03 §6.1 保留 Daimon / Kimi Blueprint Web Widget 嵌入式组件契约",
+      "after": "design/00 §3.1 应用呈现层仅保留 macOS 原生常驻应用 (apps/macos)；design/01 §1 应用层收敛为 macOS App；design/03 移除 §6.1 Web Widget 嵌入式组件契约并将原 §6.2 焦点管理与关闭策略顺延为 §6.1"
+    }
+  },
+  "verification": {
+    "result": true,
+    "run_id": "local-20261231-094200",
+    "user_quote": "确认验收，暂不合并到本地主分支",
+    "signoff": "sivan (AI代签)",
+    "signoff_run_id": "local-20261231-094200",
+    "checks": [
+      {
+        "item": "目标文件彻底删除与全仓现行引用零残留扫描",
+        "true_if": "apps/widget/、scripts/widget-performance-harness.mjs、tests/visual/、docs/official/Widget设计.md、docs/assets/km/widget-lifecycle.svg 及对应 km 卡片/图语义文件均已不存在；在排除 docs/archive/、_adflow_backup/、历史 km 快照目录、历史卡片证据文本及设计变更历史行后，全仓扫描 apps/widget、DaimonWidget、KimiPixelField、widget-performance-harness、widget-lifecycle、widget_harness、host-bootstrap、tests/visual、Widget设计、桌面小组件、Web Widget 均为 0 命中",
+        "false_if": "上述任一待删文件仍存在，或任何现行源码、测试、脚本、配置、规则、设计正文或正式知识库文档中仍残留对已删 Widget 的引用",
+        "evidence": "2026-12-31 run_id=local-20261231-094200：7 处目标文件/目录均已删除（apps/widget、scripts/widget-performance-harness.mjs、tests/visual、docs/official/Widget设计.md、docs/assets/km/widget-lifecycle.svg、docs/official/.cards/k_4df7935b-560a-4dae-bd4b-a15bb1598015.json、docs/official/.cards/diagrams/d_77bfab74-6bf8-40a9-9e21-ee14a4f36e36.json）；全仓 git grep 复核 AGENTS.md、README.md、apps/、core/、scripts/、tests/、website/、.github/、docs/guide/、docs/devel/design 现行规则与 docs/official/*.md 均 0 残留命中（仅保留 design/00 的 C347 @grill 与演进表、design/02 C124 与 design/03 C001 既有历史行，以及只读历史归档与 km 历史运行记录）",
+        "result": true
+      },
+      {
+        "item": "Swift 构建与全部 macOS XCTest（含 LocalIntegrationHarness）及 Rust / Node 契约与资产校验",
+        "true_if": "Rust fmt/clippy/test 全绿、Python 资产门禁通过、Swift build 与全部 22 个 macOS XCTest 目标（含修改后的 LocalIntegrationHarnessTests）通过、品牌/价卡/套餐/变更总账/官网同步/CI 依赖/发布流水线检查及全部顶层 Node 契约测试均退出码 0",
+        "false_if": "存在任意编译错误、测试失败、总账不一致或契约脚本报错",
+        "evidence": "2026-12-31 run_id=local-20261231-094200：Rust cargo fmt --check、cargo clippy --workspace --all-targets -- -D warnings 与 cargo test --workspace 全绿（561 passed, 0 failed）；zsh scripts/check-no-python-assets.zsh（7 项自检 + 11 项白名单）、全部打包/验证脚本 zsh -n 语法检查、check-ci-tool-deps、check-release-pipeline、gen-provider-glyphs/brand-registry/pricing-catalog/coding-plans --check、check-change-ledger、check-site-sync 及 node --test tests/unit/*.test.mjs（52/52）均退出码 0；zsh scripts/build-policy-ffi.sh 与 swift build --build-tests 成功；swift test 21/22 目标通过（含修改后的 LocalIntegrationHarnessTests 0.192s 通过及 VisualBaselineHarnessTests 4 主题全过），仅 BruceOnboardingCoreHarnessTests 1 项既有与本卡无关的用例失败：OnboardingClaudeGrokAndConfiguredRuleTests.swift:197-205 硬编码 expires_at=2026-12-31T00:00:00Z 并与真实系统时间 Date()（2026-12-31T01:41Z）比对导致到期失败；另本机未安装 ripgrep (rg)，未运行 check-bundle-resources.zsh 与 check-collector-fixtures.sh",
+        "gap": "1) 既有用例 BruceOnboardingCoreHarness/OnboardingClaudeGrokAndConfiguredRuleTests.swift:197-205 硬编码 expires_at=2026-12-31T00:00:00Z，今日过 UTC 零点后自然失效，与 C347 无关；其余 21/22 目标（含本次改动的 LocalIntegrationHarnessTests）全部通过；2) 本机未安装 ripgrep (rg)，scripts/verify-local.sh 中依赖 rg 的两项扫描未运行（同 C336/C339/C343 环境缺口）",
+        "result": false
+      },
+      {
+        "item": "Kimi Work 本机会话采集（daimon_kimi_sessions）与文档/知识库一致性未受损",
+        "true_if": "core/collector 中 daimon_kimi_sessions 相关路径与测试保持原样且全部通过；docs/official/.cards/manifest.json 语法有效、无悬空路径且已更新文档/图示 SHA-256 与磁盘文件逐一匹配；docs/assets/km/system-architecture.svg XML 合法且节点 ID 与语义清单一致",
+        "false_if": "误删 Kimi Work 会话采集逻辑或导致其单测失败，或 manifest.json / SVG 存在悬空引用、格式错误或哈希不匹配",
+        "evidence": "2026-12-31 run_id=local-20261231-094200：core/collector 零改动且 cargo test --workspace 561/561（含 tests_local daimon_kimi_sessions 用例）全过；xmllint --noout docs/assets/km/system-architecture.svg 通过；Node 校验确认 system-architecture.svg 与 d_a20b6df3 语义清单 8 节点/7 关系完全一致、docs/official/{README,Bruce设计文档,术语表,构建验证与发布}.md 全部目录锚点与相对链接可达，manifest.json 对应文档与图示 SHA-256 全部匹配且无 Widget 悬空条目",
+        "result": true
+      }
+    ]
+  },
+  "sync": {
+    "design_pinned": true,
+    "commit": "4c3ae19f46ae4879509efb8dd86870c00a7c0b4c",
+    "tag": ""
+  },
+  "seal": {
+    "contract": 1,
+    "status": "closed",
+    "at": "2026-12-31",
+    "rejections": 0,
+    "digest": "8519c3cb88897fc955267bc5532d9d8aa67a1c6d47fa83d4fa5c23177161d358"
+  },
+  "gate": {
+    "tool": "adflow-verify",
+    "version": "1.13.0",
+    "ran_at": "2026-12-31",
+    "exit_code": 0,
+    "from_status": "verified",
+    "target_status": "closed",
+    "signed_quote": "确认验收，暂不合并到本地主分支",
+    "signed_rejection_count": 0,
+    "input_digest": "d03f409e0b2100c1886b76b4f61fc57bc0c4d1237f4b3801ee7c54f70aa161e4",
+    "snapshot": "5432b4b9feaea715a128a0a97293233427876df0eb7be7495cc112bb59088aa1"
+  },
+  "discussion": "3317d2c4abe03de487d6f05318372ed1cf25c904247f91feefb81df53cac2c84"
+}

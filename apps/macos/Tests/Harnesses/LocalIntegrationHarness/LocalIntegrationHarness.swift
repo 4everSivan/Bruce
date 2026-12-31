@@ -322,19 +322,6 @@ struct LocalIntegrationHarness {
             )
         }
 
-        let widgetFiles = [
-            repository.appendingPathComponent(
-                "apps/widget/index.html"
-            ),
-        ]
-        for widget in widgetFiles {
-            let source = try String(contentsOf: widget, encoding: .utf8)
-            try integrationExpect(
-                !source.contains(secret),
-                "fixture credential leaked into Widget source"
-            )
-        }
-
         scheduler.stop()
         restartedScheduler.stop()
         try FileManager.default.removeItem(at: root)

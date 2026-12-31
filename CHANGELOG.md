@@ -17,6 +17,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **同步官网看板与设置页渲染素材**：按最新 Agent 用量卡、用量排行与订阅卡样式重跑渲染管线，保持官网展示与客户端一致（[C335](docs/devel/change/C335.json)）。
 
 ### Removed
+- **移除闲置 Web Widget 页面及配套夹具**：彻底删除早期 WKWebView 遗留的 `apps/widget/` 单文件页面、性能与视觉预览夹具并同步清理全部现行文档与知识库引用，收敛为纯 macOS 原生应用形态（[C347](docs/devel/change/C347.json)）。
 - **移除 CC Switch 订阅导入与环境扫描**：所有订阅不再允许从 CC Switch 导入或发现账号（火山引擎仅支持手动配置 AK/SK，Codex 仅支持设备码登录与官方 CLI 发现），本机环境扫描收敛为 10 项纯 Agent 会话源，并同步清理应用文案与文档描述（[C346](docs/devel/change/C346.json)）。
 
 ### Fixed

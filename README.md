@@ -43,7 +43,7 @@ Bruce 把本机 AI Agent 的 token 用量、成本估算和订阅额度集中到
 | 本机会话（11 种） | Claude Code、Codex（含 Orca 内置会话）、Kimi Work / Kimi Code、Grok、OpenCode、Pi、ZCode、CodeBuddy、Antigravity、DeepSeek Harness (dsh) |
 | 订阅额度（14 家） | Claude、ChatGPT（Codex 多账号）、Kimi、DeepSeek、火山引擎、Z.ai（智谱 GLM）、Grok、Grok Bot、OpenCode、阶跃星辰 StepFun、Cline / ClinePass、Ollama、Google One AI、CodeBuddy |
 
-> Cline 的 5 小时 / 7 天 / 30 天三窗口直读服务端权威端点，不在本地为窗口建模。`apps/widget/` 下的单文件 Widget 仅服务 Daimon / Kimi Work Blueprint 场景，不属于 App 组成部分。
+> Cline 的 5 小时 / 7 天 / 30 天三窗口直读服务端权威端点，不在本地为窗口建模。
 
 ## 界面预览
 
@@ -108,20 +108,19 @@ macOS 菜单栏应用 (LSUIElement, 最低 macOS 14)
             └─ 原生状态项 + AppKit/SwiftUI 看板 (Nothing / 原生 / 石墨 / 松绿)
 ```
 
-原生层按 Onboarding 结果与用户授权决定允许启动的模块，由 Scheduler 为每个模块创建受控任务，经 Bridge 的 stdin 传入最小 context 与凭证；Collector 返回 `{"artifact": ...}`，Bridge 校验 schema、错误语义与凭证更新后由 ArtifactStore 原子保存最后成功快照，同一份 Artifact 分别映射为面板 view model（SwiftUI 卡片）与 `DaimonWidget.data.main`（Widget 场景）。可测试业务逻辑位于 `BruceAppCore` library target，`BruceApp` executable 只保留入口、界面装配与 `Views/` 卡片组件；Collector 另保留独立 CLI 入口，用于开发与故障排查。
+原生层按 Onboarding 结果与用户授权决定允许启动的模块，由 Scheduler 为每个模块创建受控任务，经 Bridge 的 stdin 传入最小 context 与凭证；Collector 返回 `{"artifact": ...}`，Bridge 校验 schema、错误语义与凭证更新后由 ArtifactStore 原子保存最后成功快照，再由 `PanelViewModelMapper` 映射为面板 view model（SwiftUI 卡片）。可测试业务逻辑位于 `BruceAppCore` library target，`BruceApp` executable 只保留入口、界面装配与 `Views/` 卡片组件；Collector 另保留独立 CLI 入口，用于开发与故障排查。
 
 ```text
 Bruce/
 ├── apps/
-│   ├── macos/                   # SwiftPM 原生菜单栏应用
-│   │   ├── Sources/BruceApp/             # 入口、状态项、设置中心、Views/ 卡片
-│   │   ├── Sources/BruceAppCore/         # AppModel、调度、PanelViewModel 映射
-│   │   ├── Sources/BruceOnboardingCore/  # 扫描、授权、Gate、凭证、主题解析
-│   │   ├── Sources/BruceGlassSurfaceCore/# 主题色板与系统玻璃材质
-│   │   ├── Sources/BrucePolicyFFI/       # 共享策略 Rust 静态库的 C 接口
-│   │   ├── Assets/                       # 应用图标、字体与 Agent 图标
-│   │   └── Tests/                        # 22 个 XCTest 测试目标
-│   └── widget/                  # Daimon / Kimi Blueprint 单文件 Widget
+│   └── macos/                   # SwiftPM 原生菜单栏应用
+│       ├── Sources/BruceApp/             # 入口、状态项、设置中心、Views/ 卡片
+│       ├── Sources/BruceAppCore/         # AppModel、调度、PanelViewModel 映射
+│       ├── Sources/BruceOnboardingCore/  # 扫描、授权、Gate、凭证、主题解析
+│       ├── Sources/BruceGlassSurfaceCore/# 主题色板与系统玻璃材质
+│       ├── Sources/BrucePolicyFFI/       # 共享策略 Rust 静态库的 C 接口
+│       ├── Assets/                       # 应用图标、字体与 Agent 图标
+│       └── Tests/                        # 22 个 XCTest 测试目标
 ├── core/collector/              # Rust Collector workspace (15 个 crate + Bruce-collector 二进制 + schemas)
 ├── config/                      # 模型价格表、Coding Plan 目录与品牌注册表
 ├── website/                     # 官网源码
@@ -131,7 +130,7 @@ Bruce/
 └── local/                       # 构建产物、打包输出与运行数据（不入库）
 ```
 
-关键入口：应用 `apps/macos/Sources/BruceApp/BruceApp.swift`；卡片组件 `apps/macos/Sources/BruceApp/Views/`；Collector `core/collector/bin/Bruce-collector/src/main.rs`；协议字段参考 `core/collector/schemas/`（运行时强制力在 collector-bridge 的白名单与 `BRIDGE_SCHEMA_VERSION` 比对）；Widget 源文件 `apps/widget/index.html`。
+关键入口：应用 `apps/macos/Sources/BruceApp/BruceApp.swift`；卡片组件 `apps/macos/Sources/BruceApp/Views/`；Collector `core/collector/bin/Bruce-collector/src/main.rs`；协议字段参考 `core/collector/schemas/`（运行时强制力在 collector-bridge 的白名单与 `BRIDGE_SCHEMA_VERSION` 比对）。
 
 ## 数据与隐私
 
@@ -165,7 +164,7 @@ zsh scripts/verify-local.sh   # 标准全量验证（推荐入口）
 zsh scripts/verify-rust.sh    # 仅 Rust：fixture 扫描 + fmt + test + clippy
 ```
 
-`verify-local.sh` 覆盖 Rust 的 fmt / test / clippy、fixture 语法与敏感信息扫描、发布流水线契约、Swift 构建与全部 XCTest（含看板与设置页的渲染基线）、Widget 动画性能、官网与仓库事实源同步、顶层 Node 契约测试，以及价格表、套餐目录与品牌图形等生成产物的一致性校验。集成测试只在临时 HOME 中运行 Collector，不访问真实账号、凭证或第三方数据库。
+`verify-local.sh` 覆盖 Rust 的 fmt / test / clippy、fixture 语法与敏感信息扫描、发布流水线契约、Swift 构建与全部 XCTest（含看板与设置页的渲染基线）、官网与仓库事实源同步、顶层 Node 契约测试，以及价格表、套餐目录与品牌图形等生成产物的一致性校验。集成测试只在临时 HOME 中运行 Collector，不访问真实账号、凭证或第三方数据库。
 
 按需运行子集：
 

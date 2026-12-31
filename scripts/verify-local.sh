@@ -62,9 +62,6 @@ swift build --package-path "$BRUCE_SWIFT_PACKAGE" --build-tests
 echo "运行全部 Swift 测试 (C270: 原 20 个 Harness executableTarget 已迁移为 testTarget)"
 BRUCE_REPO_ROOT="$BRUCE_REPO_ROOT" swift test --package-path "$BRUCE_SWIFT_PACKAGE"
 
-echo "运行 Widget 像素动画性能 Harness"
-node "$BRUCE_REPO_ROOT/scripts/widget-performance-harness.mjs"
-
 echo "校验 Provider 品牌图形产物与源文件一致"
 node "$BRUCE_REPO_ROOT/scripts/gen-provider-glyphs.mjs" --check
 
