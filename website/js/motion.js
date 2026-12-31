@@ -13,11 +13,11 @@ export const EASE = {
 export const RISE = "cubic-bezier(0.2, 0.8, 0.2, 1)";
 
 /**
- * 画布与状态项共用的状态，逐帧重画时读取：
+ * 画布使用的动画状态，逐帧重画时读取：
  * open 面板展开程度；focus 滚动所在的卡片；dim 压暗未聚焦的卡片；wipe / fade 换外观进度；
- * block 出口拦截；spin 状态项旋转圈数；token / plan / agent 三张卡片各自播放到第几帧。
+ * block 出口拦截；token / plan / agent 三张卡片各自播放到第几帧。
  */
-export const V = { open: 0, focus: 0, dim: 0, wipe: 1, fade: 1, block: 0, spin: 0, token: 0, plan: 0, agent: 0 };
+export const V = { open: 0, focus: 0, dim: 0, wipe: 1, fade: 1, block: 0, token: 0, plan: 0, agent: 0 };
 
 const tweens = new Map();
 const painters = [];

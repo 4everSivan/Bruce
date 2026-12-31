@@ -48,6 +48,7 @@ const PATCHES = {
       ["MonthlyBillingStore(transport: FixedBilling())", "MonthlyBillingStore(transport: try SiteBilling(sample: artifacts))"],
       ['SemanticVersion("1.0.0")', `SemanticVersion("${appVersion}")`],
       ['try configuration.egressGroups.assign(.claude, to: "SG")', 'try configuration.egressGroups.assign(.claude, to: "SG")\n        try assignEgress(&configuration.egressGroups)'],
+      ['            model.setProviderAccountSummaries(accounts, for: provider)\n        }', '            model.setProviderAccountSummaries(accounts, for: provider)\n        }\n        Self.populateExtraAccounts(on: model)'],
     ].reduce(edit, text);
     text = drop(file, text, "    /// 固定价格与套餐目录", "    private static func configuration(");
     text = drop(file, text, "    /// 仓库内的工作台样例", "}\n\n// MARK: - 替身");

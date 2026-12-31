@@ -1,6 +1,6 @@
 # `website_contract` 模块测试计划
 
-> **module**: website_contract ｜ **type**: module_plan ｜ **updated_at**: 2026-12-29 ｜ **status**: active
+> **module**: website_contract ｜ **type**: module_plan ｜ **updated_at**: 2026-12-31 ｜ **status**: active
 
 ## 1. 功能点 ↔ 用例 ID ↔ 源码符号 双向追溯矩阵
 
@@ -10,7 +10,7 @@
 | `FP-website_contract-02` | `UT-website_contract-002` | `u_` | `boundary` | `website/index.html` | `tests/unit/u_website_contract.test.mjs` | P0 | `active` |
 | `FP-website_contract-03` | `UT-website_contract-003` | `u_` | `normal` | `website/assets/panel/manifest.json` | `tests/unit/u_website_contract.test.mjs` | P0 | `active` |
 | `FP-website_contract-04` | `UT-website_contract-004` | `u_` | `boundary` | `website/{index.html,css,js}` | `tests/unit/u_website_contract.test.mjs` | P1 | `active` |
-| `FP-website_contract-05` | `UT-website_contract-005` | `u_` | `normal` | `website/js/menu.js`、`index.html :: footer` | `tests/unit/u_website_contract.test.mjs` | P1 | `active` |
+| `FP-website_contract-05` | `UT-website_contract-005` | `u_` | `normal` | `website/index.html`、`website/css/base.css` | `tests/unit/u_website_contract.test.mjs` | P1 | `active` |
 | `FP-website_contract-06` | `UT-website_contract-006` | `u_` | `boundary` | `website/assets/fonts/song.woff2` | `tests/unit/u_website_contract.test.mjs` | P0 | `active` |
 | `FP-website_contract-07` | `UT-website_contract-007` | `u_` | `boundary` | `css/{chapters,desktop}.css`、`js/{chapters,scroll,panel}.js` | `tests/unit/u_website_contract.test.mjs` | P1 | `active` |
 | `FP-website_contract-08` | `UT-website_contract-008` | `u_` | `exception` | `scripts/build-site.mjs` | `tests/unit/u_website_contract.test.mjs` | P0 | `active` |

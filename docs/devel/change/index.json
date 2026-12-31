@@ -80,7 +80,8 @@
     "OfficialWebsite": {
       "design_doc": "docs/devel/design/13-官方网站.md",
       "changes": [
-        "C335"
+        "C335",
+        "C349"
       ]
     },
     "RequestLog": {
@@ -256,6 +257,14 @@
       "branch": "fix/C348-request-log-highlight-style",
       "file": "docs/devel/change/C348.json",
       "topic": "RequestLog"
+    },
+    "C349": {
+      "status": "closed",
+      "title": "更新官网设置窗口与看板素材，升级悬浮玻璃胶囊顶栏、优化仪表盘间距、即时呈现出口泄漏并补齐页脚署名",
+      "version": "0.22.0",
+      "branch": "feat/C349-update-website-settings",
+      "file": "docs/devel/change/C349.json",
+      "topic": "OfficialWebsite"
     }
   }
 }

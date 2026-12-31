@@ -81,7 +81,12 @@ const batches = [
   { clock: finalClock, sample: finalSample, scenes: LOOKS.map((look) => ({ name: nameOf("blocked", look), ...look, blocked: true })) },
   {
     clock: finalClock, sample: finalSample,
-    scenes: Object.entries(WINDOWS).map(([name, window]) => ({ name: `window-${name}`, style: "nothing", mode: "light", window })),
+    scenes: Object.entries(WINDOWS).flatMap(([name, window]) => MODES.map((mode) => ({
+      name: mode === "light" ? `window-${name}` : `window-${name}-dark`,
+      style: "nothing",
+      mode,
+      window,
+    }))),
   },
 ];
 const planFile = join(work, "plan.json");
@@ -156,7 +161,10 @@ for (const dir of Object.values(outputs)) {
 }
 const jobs = [
   ...crops.map(({ from, name, top, tall }) => ["-q", "86", "-crop", "0", top, WIDTH, tall, join(png, `${from}.png`), "-o", join(outputs.panel, `${name}.webp`)]),
-  ...Object.keys(WINDOWS).map((name) => ["-q", "88", join(png, `window-${name}.png`), "-o", join(outputs.windows, `${name}.webp`)]),
+  ...Object.keys(WINDOWS).flatMap((name) => MODES.map((mode) => {
+    const suffix = mode === "light" ? "" : "-dark";
+    return ["-q", "88", join(png, `window-${name}${suffix}.png`), "-o", join(outputs.windows, `${name}${suffix}.webp`)];
+  })),
 ];
 const exec = promisify(execFile);
 await Promise.all(Array.from({ length: Math.min(4, availableParallelism()) }, async () => {
@@ -183,7 +191,7 @@ const sizeOf = (dir) => readdirSync(dir, { withFileTypes: true, recursive: true 
   .filter((entry) => entry.isFile()).reduce((sum, entry) => sum + statSync(join(entry.parentPath, entry.name)).size, 0);
 const total = sizeOf(assets);
 console.log(`panel    ${readdirSync(outputs.panel).length} 个文件, ${(sizeOf(outputs.panel) / 1e6).toFixed(2)} MB`);
-console.log(`windows  ${Object.keys(WINDOWS).length} 个文件, ${(sizeOf(outputs.windows) / 1e6).toFixed(2)} MB`);
+console.log(`windows  ${Object.keys(WINDOWS).length * MODES.length} 个文件, ${(sizeOf(outputs.windows) / 1e6).toFixed(2)} MB`);
 console.log(`标题数字  用量峰值 ${manifest.peakHour} 时, 缓存命中 ${manifest.cacheHitPercent}%`);
 if (total > BUDGET) fail(`${relative(repo, assets)} 共 ${(total / 1e6).toFixed(2)} MB，超过 ${BUDGET / 1e6} MB`);
 console.log(`ok: 素材共 ${(total / 1e6).toFixed(2)} MB`);

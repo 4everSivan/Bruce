@@ -1,5 +1,38 @@
 /* 变量、字体与全页通用元素。 */
 
+/* 全站拉丁字符统一使用 Times New Roman，与中文思源宋体 / 系统无衬线形成克制混排。 */
+@font-face {
+  font-family: "Bruce Latin";
+  src: local("Times New Roman"), local("TimesNewRomanPSMT"), local("Times");
+  font-weight: 400 600;
+  size-adjust: 104%;
+  unicode-range: U+0020-007E, U+00A0-00FF;
+}
+
+@font-face {
+  font-family: "Bruce Latin";
+  src: local("Times New Roman Bold"), local("TimesNewRomanPS-BoldMT"), local("Times Bold"), local("Times New Roman");
+  font-weight: 700 900;
+  size-adjust: 104%;
+  unicode-range: U+0020-007E, U+00A0-00FF;
+}
+
+@font-face {
+  font-family: "Bruce Latin Sans";
+  src: local("Times New Roman"), local("TimesNewRomanPSMT"), local("Times");
+  font-weight: 400 600;
+  size-adjust: 106%;
+  unicode-range: U+0020-007E, U+00A0-00FF;
+}
+
+@font-face {
+  font-family: "Bruce Latin Sans";
+  src: local("Times New Roman Bold"), local("TimesNewRomanPS-BoldMT"), local("Times Bold"), local("Times New Roman");
+  font-weight: 700 900;
+  size-adjust: 106%;
+  unicode-range: U+0020-007E, U+00A0-00FF;
+}
+
 @font-face {
   font-family: "Bruce Song";
   src: url("../assets/fonts/song.woff2") format("woff2");
@@ -18,18 +51,143 @@
   --night-ink-soft: rgba(239, 236, 227, 0.74);
   --night-green: #8ec094;
 
-  --serif: "Bruce Song", "Songti SC", "Noto Serif CJK SC", serif;
-  --sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", sans-serif;
+  /* 语义色板：默认浅色，随系统 prefers-color-scheme 或手动 data-mode 自动切换 */
+  --bg: var(--paper);
+  --fg: var(--ink);
+  --fg-soft: var(--ink-soft);
+  --accent: var(--ink);
+  --focus-ring: var(--green);
+  --btn-bg: var(--ink);
+  --btn-fg: var(--paper-raise);
+  --btn-hover: var(--green-deep);
+  --soon-bg: rgba(249, 247, 242, 0.56);
+  --soon-border: rgba(22, 21, 15, 0.16);
+  --topbar-sep: rgba(22, 21, 15, 0.12);
+  --glass-bg: rgba(249, 247, 242, 0.56);
+  --glass-shadow:
+    0 0 0 0.5px rgba(22, 21, 15, 0.1),
+    inset 0 1px 0 rgba(255, 255, 255, 0.78),
+    0 12px 32px -12px rgba(22, 21, 15, 0.14);
+  --profile-hover-fg: var(--ink);
+  --profile-hover-bg: rgba(255, 255, 255, 0.68);
+  --profile-hover-shadow:
+    0 0 0 0.5px rgba(22, 21, 15, 0.08),
+    0 2px 8px rgba(22, 21, 15, 0.06);
+  --panel-shadow:
+    0 0 0 0.5px rgba(22, 21, 15, 0.2),
+    0 30px 80px -16px rgba(22, 21, 15, 0.42),
+    0 8px 22px -8px rgba(22, 21, 15, 0.22);
+  --window-bg: #fafafa;
+  --window-shadow:
+    0 0 0 0.5px rgba(22, 21, 15, 0.24),
+    0 18px 44px -14px rgba(22, 21, 15, 0.3);
+  --window-front-shadow:
+    0 0 0 0.5px rgba(22, 21, 15, 0.28),
+    0 44px 96px -26px rgba(22, 21, 15, 0.56),
+    0 12px 30px -10px rgba(22, 21, 15, 0.24);
+  --window-dot: #d5d5d3;
+  --window-dot-ring: #fff;
+  --tile-ring: inset 0 0 0 0.5px rgba(22, 21, 15, 0.14);
+  --tile-full-ring: none;
+  --foot-border: transparent;
+
+  --serif: "Bruce Latin", "Bruce Song", "Times New Roman", "Songti SC", "Noto Serif CJK SC", serif;
+  --sans: "Bruce Latin Sans", -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", sans-serif;
   --mono: "SF Mono", ui-monospace, Menlo, monospace;
   --rise: cubic-bezier(0.2, 0.8, 0.2, 1);
 
-  --bar: 30px;
-  /* 全页左右边距：由 panel.js 按面板右缘实测写入 */
-  --m: 176px;
+  /* 悬浮玻璃胶囊顶栏总占位：距顶 14px + 胶囊 50px */
+  --bar: 64px;
+  /* 全页左右边距：首帧即按稳定舞台宽度（窄屏 108px、宽屏 1140px 版心）计算，避免加载抖动 */
+  --m: max(108px, calc((100vw - 1140px) / 2));
   /* 标题与面板之间至少留 40px，面板宽 380px */
   --beside-panel: calc(100vw - 2 * var(--m) - 420px);
-  --h1: min(clamp(76px, calc(var(--beside-panel) / 5.9), 156px), calc((100vh - 370px) / 3.5));
-  --h2: clamp(46px, calc(var(--beside-panel) / 9.4), 112px);
+  --h1: clamp(92px, calc(var(--beside-panel) / 4.4), 160px);
+  --h2: clamp(46px, calc(var(--beside-panel) / 7.5), 112px);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-mode="light"]) {
+    color-scheme: dark;
+    --bg: var(--night);
+    --fg: var(--night-ink);
+    --fg-soft: var(--night-ink-soft);
+    --accent: var(--night-green);
+    --focus-ring: var(--night-green);
+    --btn-bg: var(--night-ink);
+    --btn-fg: var(--night);
+    --btn-hover: var(--night-green);
+    --soon-bg: rgba(239, 236, 227, 0.08);
+    --soon-border: rgba(239, 236, 227, 0.22);
+    --topbar-sep: rgba(239, 236, 227, 0.14);
+    --glass-bg: rgba(26, 29, 25, 0.54);
+    --glass-shadow:
+      0 0 0 0.5px rgba(239, 236, 227, 0.14),
+      inset 0 1px 0 rgba(255, 255, 255, 0.12),
+      0 14px 36px -12px rgba(0, 0, 0, 0.52);
+    --profile-hover-fg: var(--night-green);
+    --profile-hover-bg: rgba(255, 255, 255, 0.12);
+    --profile-hover-shadow:
+      0 0 0 0.5px rgba(255, 255, 255, 0.14),
+      0 2px 10px rgba(0, 0, 0, 0.24);
+    --panel-shadow:
+      0 0 0 0.5px rgba(255, 255, 255, 0.2),
+      0 30px 80px -10px #000;
+    --window-bg: #1e1e1e;
+    --window-shadow:
+      0 0 0 0.5px rgba(255, 255, 255, 0.14),
+      0 18px 44px -14px rgba(0, 0, 0, 0.65);
+    --window-front-shadow:
+      0 0 0 0.5px rgba(255, 255, 255, 0.2),
+      0 44px 96px -26px rgba(0, 0, 0, 0.85),
+      0 12px 30px -10px rgba(0, 0, 0, 0.55);
+    --window-dot: #4c4c4e;
+    --window-dot-ring: #1e1e1e;
+    --tile-ring: inset 0 0 0 0.5px rgba(239, 236, 227, 0.22), 0 10px 24px -12px rgba(0, 0, 0, 0.55);
+    --tile-full-ring: 0 0 0 0.5px rgba(239, 236, 227, 0.16), 0 10px 24px -12px rgba(0, 0, 0, 0.55);
+    --foot-border: rgba(239, 236, 227, 0.14);
+  }
+}
+
+:root[data-mode="dark"] {
+  color-scheme: dark;
+  --bg: var(--night);
+  --fg: var(--night-ink);
+  --fg-soft: var(--night-ink-soft);
+  --accent: var(--night-green);
+  --focus-ring: var(--night-green);
+  --btn-bg: var(--night-ink);
+  --btn-fg: var(--night);
+  --btn-hover: var(--night-green);
+  --soon-bg: rgba(239, 236, 227, 0.08);
+  --soon-border: rgba(239, 236, 227, 0.22);
+  --topbar-sep: rgba(239, 236, 227, 0.14);
+  --glass-bg: rgba(26, 29, 25, 0.54);
+  --glass-shadow:
+    0 0 0 0.5px rgba(239, 236, 227, 0.14),
+    inset 0 1px 0 rgba(255, 255, 255, 0.12),
+    0 14px 36px -12px rgba(0, 0, 0, 0.52);
+  --profile-hover-fg: var(--night-green);
+  --profile-hover-bg: rgba(255, 255, 255, 0.12);
+  --profile-hover-shadow:
+    0 0 0 0.5px rgba(255, 255, 255, 0.14),
+    0 2px 10px rgba(0, 0, 0, 0.24);
+  --panel-shadow:
+    0 0 0 0.5px rgba(255, 255, 255, 0.2),
+    0 30px 80px -10px #000;
+  --window-bg: #1e1e1e;
+  --window-shadow:
+    0 0 0 0.5px rgba(255, 255, 255, 0.14),
+    0 18px 44px -14px rgba(0, 0, 0, 0.65);
+  --window-front-shadow:
+    0 0 0 0.5px rgba(255, 255, 255, 0.2),
+    0 44px 96px -26px rgba(0, 0, 0, 0.85),
+    0 12px 30px -10px rgba(0, 0, 0, 0.55);
+  --window-dot: #4c4c4e;
+  --window-dot-ring: #1e1e1e;
+  --tile-ring: inset 0 0 0 0.5px rgba(239, 236, 227, 0.22), 0 10px 24px -12px rgba(0, 0, 0, 0.55);
+  --tile-full-ring: 0 0 0 0.5px rgba(239, 236, 227, 0.16), 0 10px 24px -12px rgba(0, 0, 0, 0.55);
+  --foot-border: rgba(239, 236, 227, 0.14);
 }
 
 *,
@@ -41,25 +199,26 @@
 body {
   margin: 0;
   min-width: 1180px;
-  background: var(--paper);
-  color: var(--ink);
+  background: var(--bg);
+  color: var(--fg);
   font: 400 17px/1.75 var(--sans);
   -webkit-font-smoothing: antialiased;
-  transition: color 700ms;
+  transition: background-color 700ms, color 700ms;
 }
 
-/* 夜间：出口校验一章的整页，以及深绿底的页脚 */
+/* 深色局部容器（深绿底页脚）在浅色模式下也保持浅字浅按钮 */
 .is-dark {
-  color: var(--night-ink);
-}
-
-body.is-dark {
-  background: var(--night);
-}
-
-/* 滚动条常显时，轨道也随整页入夜 */
-:root:has(body.is-dark) {
-  color-scheme: dark;
+  --fg: var(--night-ink);
+  --fg-soft: var(--night-ink-soft);
+  --accent: var(--night-green);
+  --focus-ring: var(--night-green);
+  --btn-bg: var(--night-ink);
+  --btn-fg: var(--night);
+  --btn-hover: var(--night-green);
+  --soon-bg: rgba(239, 236, 227, 0.08);
+  --soon-border: rgba(239, 236, 227, 0.22);
+  --topbar-sep: rgba(239, 236, 227, 0.14);
+  color: var(--fg);
 }
 
 img,
@@ -107,7 +266,8 @@ h2 {
 
 h1 {
   font-size: var(--h1);
-  line-height: 1.16;
+  line-height: 1.06;
+  letter-spacing: -0.025em;
 }
 
 h2 {
@@ -121,13 +281,9 @@ h2 b {
 }
 
 :focus-visible {
-  outline: 2px solid var(--green);
+  outline: 2px solid var(--focus-ring);
   outline-offset: 3px;
   border-radius: 6px;
-}
-
-.is-dark :focus-visible {
-  outline-color: var(--night-green);
 }
 
 ::selection {
@@ -135,40 +291,90 @@ h2 b {
   color: var(--paper-raise);
 }
 
+.downloads {
+  display: inline-grid;
+  grid-auto-flow: column;
+  grid-auto-columns: 1fr;
+  align-items: stretch;
+  gap: 12px;
+}
+
 .download {
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   gap: 10px;
   height: 50px;
-  padding: 0 24px;
+  padding: 0 22px;
   border-radius: 8px;
-  background: var(--ink);
-  color: var(--paper-raise);
+  background: var(--btn-bg);
+  color: var(--btn-fg);
   font-size: 16px;
   font-weight: 500;
   white-space: nowrap;
-  transition: background-color 200ms, transform 200ms;
+  transition: background-color 200ms, color 200ms, transform 200ms;
 }
 
 .download svg {
+  flex: none;
   width: 18px;
   height: 18px;
   fill: currentColor;
 }
 
 .download:hover {
-  background: var(--green-deep);
+  background: var(--btn-hover);
 }
 
 .download:active {
   transform: scale(0.97);
 }
 
-.is-dark .download {
-  background: var(--night-ink);
-  color: var(--night);
+.download--soon {
+  position: relative;
+  overflow: hidden;
+  background: var(--soon-bg);
+  color: var(--fg);
+  box-shadow: inset 0 0 0 1px var(--soon-border);
+  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
+  cursor: default;
+  user-select: none;
+  -webkit-user-select: none;
 }
 
-.is-dark .download:hover {
-  background: var(--night-green);
+.download--soon:hover {
+  background: var(--soon-bg);
+}
+
+.download--soon:active {
+  transform: none;
+}
+
+.download__face {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  transition: opacity 200ms ease, transform 220ms var(--rise);
+}
+
+.download__face--hover {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  transform: translateY(6px);
+  color: var(--fg-soft);
+}
+
+.download--soon:hover .download__face--idle,
+.download--soon:focus-visible .download__face--idle {
+  opacity: 0;
+  transform: translateY(-6px);
+}
+
+.download--soon:hover .download__face--hover,
+.download--soon:focus-visible .download__face--hover {
+  opacity: 1;
+  transform: none;
 }

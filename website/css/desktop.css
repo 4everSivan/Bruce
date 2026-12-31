@@ -1,4 +1,4 @@
-/* 桌面：壁纸、菜单栏、下拉菜单、面板与设置窗口。 */
+/* 桌面：壁纸、极简悬浮玻璃胶囊顶栏、面板与设置窗口。 */
 
 /* ---------- 壁纸 ---------- */
 .wallpaper {
@@ -7,224 +7,148 @@
   z-index: -1;
   width: 100%;
   height: 100%;
-  background: var(--paper);
+  background: var(--bg);
 }
 
-/* ---------- 菜单栏 ---------- */
-.bar {
+/* ---------- 悬浮玻璃胶囊顶栏（方案 A · 极简双端） ---------- */
+/* 顶栏宽度直接由纯 CSS 锁定（最小左右边距 108px + 最大版心 1140px），首帧零抖动，不依赖脚本写 --m */
+.topbar {
   position: fixed;
   inset: 0 0 auto;
   z-index: 50;
-  display: flex;
-  align-items: center;
   min-width: 1180px;
-  height: var(--bar);
-  padding: 0 8px;
-  font: 400 13px/1 var(--sans);
-  cursor: default;
+  padding: 14px 108px 0;
+  font: 400 14px/1 var(--sans);
   user-select: none;
   -webkit-user-select: none;
-}
-
-/* 菜单栏本身透明，只在底下加一层向下淡出的模糊，与系统一致 */
-.bar::before {
-  content: "";
-  position: absolute;
-  inset: 0 0 -16px;
-  z-index: -1;
   pointer-events: none;
-  -webkit-backdrop-filter: blur(16px);
-  backdrop-filter: blur(16px);
-  -webkit-mask: linear-gradient(#000 50%, transparent);
-  mask: linear-gradient(#000 50%, transparent);
 }
 
-.bar__menus {
-  display: flex;
-  margin-right: auto;
-}
-
-.bar button,
-.sys {
+.topbar__inner {
   display: flex;
   align-items: center;
-  height: 24px;
-  border-radius: 12px;
-  cursor: default;
-  white-space: nowrap;
+  justify-content: space-between;
+  width: 100%;
+  max-width: 1140px;
+  margin: 0 auto;
+  height: 50px;
+  padding: 0 10px 0 14px;
+  border-radius: 16px;
+  corner-shape: superellipse(1.25);
+  background: var(--glass-bg);
+  -webkit-backdrop-filter: blur(24px) saturate(1.75);
+  backdrop-filter: blur(24px) saturate(1.75);
+  box-shadow: var(--glass-shadow);
+  pointer-events: auto;
+  transition: background-color 360ms ease, box-shadow 360ms ease;
 }
 
-.bar [aria-expanded="true"] {
-  background: rgba(22, 21, 15, 0.12);
+.topbar__brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  height: 34px;
+  padding: 0 6px 0 4px;
+  border-radius: 10px;
+  cursor: pointer;
+  transition: opacity 180ms ease;
 }
 
-.is-dark .bar [aria-expanded="true"] {
-  background: rgba(255, 255, 255, 0.2);
+.topbar__brand:hover {
+  opacity: 0.78;
 }
 
-.title {
+.topbar__brand img {
+  width: 22px;
+  height: 22px;
+  border-radius: 5px;
+}
+
+.topbar__wordmark {
+  font: 700 17px/1 var(--serif);
+  letter-spacing: -0.01em;
+  transition: opacity 260ms ease, transform 260ms var(--rise);
+}
+
+/* 停在首页时大标题已展示 Bruce，顶栏隐藏 Bruce 字标，离首页后平滑浮现 */
+.topbar.is-home .topbar__wordmark {
+  opacity: 0;
+  transform: translateX(-6px);
+  pointer-events: none;
+}
+
+.topbar__actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.topbar__link {
+  display: inline-flex;
+  align-items: center;
+  height: 32px;
   padding: 0 11px;
+  border-radius: 999px;
+  color: var(--fg-soft);
+  font: 500 13px/1 var(--sans);
+  white-space: nowrap;
+  transition: background-color 180ms ease, color 180ms ease, box-shadow 180ms ease;
 }
 
-.title--app {
-  font-weight: 700;
+.topbar__link:hover {
+  color: var(--fg);
+  background: var(--profile-hover-bg);
+  box-shadow: var(--profile-hover-shadow);
 }
 
-.title--logo {
-  padding: 0 10px 0 11px;
-}
-
-.title--logo img {
-  width: 17px;
-  height: 17px;
-}
-
-.sys {
-  padding: 0 9px;
-  font-variant-numeric: tabular-nums;
-}
-
-.sys svg {
+.topbar__sep {
+  width: 1px;
   height: 14px;
+  margin: 0 3px;
+  background: var(--topbar-sep);
+}
+
+.topbar__profile {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  color: var(--fg-soft);
+  transition: background-color 180ms ease, color 180ms ease, box-shadow 180ms ease, transform 160ms ease;
+}
+
+.topbar__profile svg {
+  width: 18px;
+  height: 18px;
   fill: currentColor;
 }
 
-.sys--line svg {
-  fill: none;
-  stroke: currentColor;
-  stroke-width: 1.7;
-  stroke-linecap: round;
+.topbar__profile:hover {
+  color: var(--profile-hover-fg);
+  background: var(--profile-hover-bg);
+  box-shadow: var(--profile-hover-shadow);
 }
 
-.sys--clock {
-  padding: 0 8px 0 7px;
-  white-space: pre;
+.topbar__profile:active {
+  transform: scale(0.95);
 }
 
-.ime {
-  display: grid;
-  place-items: center;
-  width: 16px;
-  height: 16px;
-  border-radius: 4px;
-  background: var(--ink);
-  color: var(--paper-raise);
-  font: 600 10.5px/1 var(--sans);
-}
-
-.is-dark .ime {
-  background: var(--night-ink);
-  color: var(--night);
-}
-
-.bar .status {
-  font: 600 12.5px/1 var(--mono);
-}
-
-.status svg {
-  flex: none;
-  width: 26px;
-  height: 22px;
-  margin-right: -1px;
-  overflow: visible;
-}
-
-.status em {
-  font-style: normal;
-  opacity: 0.38;
-}
-
-/* ---------- 下拉菜单 ---------- */
-.menu {
-  position: fixed;
-  top: calc(var(--bar) + 1px);
-  z-index: 60;
-  min-width: 200px;
-  padding: 5px;
-  border-radius: 13px;
-  background: rgba(250, 249, 245, 0.74);
-  box-shadow:
-    0 0 0 0.5px rgba(22, 21, 15, 0.2),
-    inset 0 0 0 0.5px rgba(255, 255, 255, 0.65),
-    0 12px 36px rgba(22, 21, 15, 0.22);
-  color: var(--ink);
-  font: 400 13px/1 var(--sans);
-  -webkit-backdrop-filter: blur(34px) saturate(1.9);
-  backdrop-filter: blur(34px) saturate(1.9);
-  user-select: none;
-  -webkit-user-select: none;
-}
-
-.menu a,
-.menu button {
-  position: relative;
-  display: flex;
-  align-items: center;
-  width: 100%;
-  height: 24px;
-  padding: 0 11px 0 26px;
-  border-radius: 8px;
-  cursor: default;
-  white-space: nowrap;
-}
-
-.menu [aria-checked="true"]::before {
-  content: "✓";
-  position: absolute;
-  left: 10px;
-  font-size: 11px;
-  font-weight: 600;
-}
-
-.menu .is-hot {
-  outline: 0;
-  background: var(--green);
-  color: #fff;
-}
-
-.menu hr {
-  height: 1px;
-  margin: 5px 11px;
-  border: 0;
-  background: rgba(22, 21, 15, 0.12);
-}
-
-.is-dark .menu {
-  background: rgba(44, 46, 40, 0.74);
-  box-shadow:
-    0 0 0 0.5px #000,
-    inset 0 0 0 0.5px rgba(255, 255, 255, 0.2),
-    0 12px 36px rgba(0, 0, 0, 0.5);
-  color: var(--night-ink);
-}
-
-.is-dark .menu hr {
-  background: rgba(255, 255, 255, 0.14);
-}
-
-/* ---------- 面板：居中挂在状态项下方，高度恒定 ---------- */
+/* ---------- 面板：对齐版心右缘，高度恒定 ---------- */
 .panel {
   position: fixed;
-  top: calc(var(--bar) + 6px);
+  top: calc(var(--bar) + 12px);
   z-index: 40;
   width: 380px;
   overflow: hidden;
   visibility: hidden;
   border-radius: 16px;
-  box-shadow:
-    0 0 0 0.5px rgba(22, 21, 15, 0.2),
-    0 30px 80px -16px rgba(22, 21, 15, 0.42),
-    0 8px 22px -8px rgba(22, 21, 15, 0.22);
+  box-shadow: var(--panel-shadow);
+  transition: box-shadow 360ms ease;
 }
 
 .panel[data-theme="nothing"] {
   border-radius: 12px;
-}
-
-.is-dark .panel {
-  box-shadow:
-    0 0 0 0.5px rgba(255, 255, 255, 0.2),
-    0 30px 80px -10px #000;
 }
 
 .panel canvas {
@@ -263,22 +187,17 @@
   width: var(--w);
   overflow: hidden;
   visibility: hidden;
-  border-radius: 1.35% / 1.9%;
-  background: #fafafa;
-  box-shadow:
-    0 0 0 0.5px rgba(22, 21, 15, 0.24),
-    0 18px 44px -14px rgba(22, 21, 15, 0.3);
-  transition: box-shadow 260ms;
+  border-radius: 1.35% / 1.85%;
+  background: var(--window-bg);
+  box-shadow: var(--window-shadow);
+  transition: box-shadow 260ms, background-color 360ms ease;
   touch-action: none;
   user-select: none;
   -webkit-user-select: none;
 }
 
 .window.is-front {
-  box-shadow:
-    0 0 0 0.5px rgba(22, 21, 15, 0.28),
-    0 44px 96px -26px rgba(22, 21, 15, 0.56),
-    0 12px 30px -10px rgba(22, 21, 15, 0.24);
+  box-shadow: var(--window-front-shadow);
 }
 
 .window img {
@@ -291,7 +210,7 @@
 .window i,
 .window button {
   position: absolute;
-  top: 1.23%;
+  top: 1.13%;
   left: 0.85%;
   width: 1.5%;
   aspect-ratio: 1;
@@ -299,10 +218,10 @@
 }
 
 .window i {
-  background: #d5d5d3;
-  box-shadow: 0 0 0 1.5px #fff;
+  background: var(--window-dot);
+  box-shadow: 0 0 0 1.5px var(--window-dot-ring);
   pointer-events: none;
-  transition: opacity 180ms;
+  transition: opacity 180ms, background-color 260ms, box-shadow 260ms;
 }
 
 .window i:nth-of-type(2) {
