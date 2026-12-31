@@ -385,3 +385,54 @@ test("UT-settings_copy-012: 设置中心 Apple 原生克制视觉、扁平导航
   assert.ok(reqLog.includes("NSPasteboard.general.setString") && !reqLog.includes("TokenCompositionMiniBar"), "3C：请求日志行应保留悬停复制模型名且不含模型名下彩色微条");
   assert.ok(general.includes('Image(systemName: "info.circle")') && !general.includes('Text("i")'), "基础配置授权说明应使用标准 info.circle 图标");
 });
+
+test("UT-settings_copy-013: 方案 C 紧凑圆角开关与侧栏正常态无绿点契约 (C345)", () => {
+  const chrome = read("apps/macos/Sources/BruceApp/Settings/FluentSettingsChrome.swift");
+  const sidebar = read("apps/macos/Sources/BruceApp/SettingsView+Sidebar.swift");
+  const general = read("apps/macos/Sources/BruceApp/SettingsView+GeneralPane.swift");
+  const updateCard = read("apps/macos/Sources/BruceApp/Settings/SoftwareUpdateCard.swift");
+  const pricingCard = read("apps/macos/Sources/BruceApp/Settings/PricingCatalogSyncCard.swift");
+  const welcome = read("apps/macos/Sources/BruceApp/WelcomeOnboardingView.swift");
+
+  // 1. FluentSwitchToggleStyle 规格与同心圆角、动效门控
+  assert.ok(chrome.includes("struct FluentSwitchToggleStyle: ToggleStyle"), "应定义自定义 FluentSwitchToggleStyle");
+  assert.ok(chrome.includes("func fluentSwitch() -> some View"), "View 应提供 fluentSwitch() 便捷扩展");
+  assert.ok(
+    chrome.includes("static let trackWidth: CGFloat = 34")
+      && chrome.includes("static let trackHeight: CGFloat = 19")
+      && chrome.includes("static let trackCornerRadius: CGFloat = 6")
+      && chrome.includes("static let inset: CGFloat = 2.5")
+      && chrome.includes("static let knobWidth: CGFloat = 15")
+      && chrome.includes("static let knobHeight: CGFloat = 14")
+      && chrome.includes("static let knobCornerRadius: CGFloat = 3.5"),
+    "方案 C 开关须保持 34×19pt 紧凑规格与 6pt/3.5pt 同心圆角"
+  );
+  assert.ok(
+    chrome.includes("switchTrackActiveBorder") && chrome.includes("switchKnobOff") && chrome.includes("switchNotchOff"),
+    "方案 C 开关应使用明暗自适应令牌"
+  );
+  assert.ok(
+    chrome.includes("0.95 : 1.0") && chrome.includes("motionSuppressed ? nil : .spring("),
+    "方案 C 开关须支持按压微缩且严守 motionSuppressed"
+  );
+
+  // 2. 设置中心全部 5 处与首次引导 2 处均切换为 fluentSwitch，不得残留 .toggleStyle(.switch)
+  for (const [name, src] of [
+    ["SettingsView+GeneralPane", general],
+    ["SoftwareUpdateCard", updateCard],
+    ["PricingCatalogSyncCard", pricingCard],
+    ["WelcomeOnboardingView", welcome],
+  ]) {
+    assert.ok(!src.includes(".toggleStyle(.switch)"), `${name} 不得残留系统原生 .toggleStyle(.switch)`);
+    assert.ok(src.includes(".fluentSwitch()"), `${name} 应接入 .fluentSwitch()`);
+  }
+
+  // 3. 侧栏订阅列表正常状态不渲染绿点，问题/未配置状态仍保留
+  const providerRowStart = sidebar.indexOf("private func sidebarProviderRow(");
+  const providerRowEnd = sidebar.indexOf("// MARK: - 底部锚定区", providerRowStart);
+  const providerRow = sidebar.slice(providerRowStart, providerRowEnd);
+  assert.ok(providerRow.includes("FluentStatusDot.Level?"), "侧栏订阅行 dotLevel 应为可选类型以支持正常态静默");
+  assert.ok(providerRow.includes("if let dotLevel"), "侧栏订阅行应仅在存在问题/未配置状态时渲染 FluentStatusDot");
+  assert.ok(!providerRow.includes("? .warn : .ok") && !providerRow.includes("pulsing: dotLevel == .ok"), "侧栏订阅行正常态不得渲染绿点或脉冲");
+  assert.ok(providerRow.includes("egress.isFailed || hasWarn"), "出口失败或账号异常/凭据阻断仍须保留问题态圆点");
+});

@@ -172,9 +172,10 @@ extension SettingsView {
         let accounts = accountItems(for: id)
         let egress = egressState(for: id)
         let hasWarn = accounts.contains { $0.authorizationState != .connected || $0.storageBlocked }
-        let dotLevel: FluentStatusDot.Level = egress.isFailed
+        // C345: 侧栏订阅列表正常状态静默无绿点, 仅异常/未配置状态保留右侧状态点提示.
+        let dotLevel: FluentStatusDot.Level? = egress.isFailed || hasWarn
             ? .warn
-            : (accounts.isEmpty ? .off : (hasWarn ? .warn : .ok))
+            : (accounts.isEmpty ? .off : nil)
 
         return Button {
             category = .subscription
@@ -189,7 +190,9 @@ extension SettingsView {
                     .foregroundStyle(isSelected ? SettingsDemoTokens.navActiveText : SettingsDemoTokens.navText)
                     .lineLimit(1)
                 Spacer(minLength: 4)
-                FluentStatusDot(level: dotLevel, pulsing: dotLevel == .ok)
+                if let dotLevel {
+                    FluentStatusDot(level: dotLevel)
+                }
             }
             .padding(.horizontal, 10)
             .frame(height: 34)

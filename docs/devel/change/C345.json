@@ -1,0 +1,133 @@
+{
+  "workflow": 2,
+  "$schema": "adflow-change-card-v1",
+  "id": "C345",
+  "title": "macOS 设置页开关升级为方案 C 连续圆角机械拨钮并移除侧栏正常态绿点",
+  "version": "0.22.0",
+  "created": "2026-12-31",
+  "type": "Enhancement",
+  "status": "closed",
+  "branch": "fix/C345-settings-switch-and-sidebar-dot",
+  "is_hotfix": false,
+  "handoff": {
+    "tested": {
+      "snapshot": "086805abebfbf05c4eb8c3c2f9ce5ac0a403395fbde6b48eac06423dc6f9fc34",
+      "run_id": "local-20261231-092753",
+      "checks": "bb14b65552489be29e21c1948707589c7d78c33cdf0da0fcc56df91ddc301324",
+      "head": "2f79b822d278da4ab1c38b5aab7f564acf660056"
+    },
+    "next_action": "用户已确认验收，推进 C345 verified → 回写设计与 CHANGELOG → closed → 合入本地 main 并清理本卡分支",
+    "blockers": [],
+    "unverified": [],
+    "ruled_out": [
+      "菜单栏仪表盘回归 — VisualBaselineHarness 四主题×深浅色全部 dashboard-* 画面零像素变化",
+      "非开关设置页意外变动 — 差异图确认仅侧栏坐标 (172,115,8,116) 处 4 颗正常态绿点发生 208px 变化",
+      "BruceOnboardingCoreHarness 失败是否由 C345 引起 — 已定位至 OnboardingClaudeGrokAndConfiguredRuleTests.swift:197-205 硬编码 expires_at=2026-12-31T00:00:00Z 与实时 Date() 比较，与 C345 零关联"
+    ],
+    "pending_decisions": [],
+    "checkpoint": {
+      "branch": "fix/C345-settings-switch-and-sidebar-dot",
+      "head": "2f79b822d278da4ab1c38b5aab7f564acf660056",
+      "snapshot": "086805abebfbf05c4eb8c3c2f9ce5ac0a403395fbde6b48eac06423dc6f9fc34"
+    },
+    "accepted": "796355933aef6342f17a763a8dd1c709ab49e79838a18cf72749b90c1abb3923"
+  },
+  "target": {
+    "module": "macOS 设置中心与引导共享控件（FluentSettingsChrome / SettingsView+GeneralPane / SettingsView+Sidebar / SoftwareUpdateCard / PricingCatalogSyncCard / WelcomeOnboardingView）",
+    "design_doc": "docs/devel/design/04-设置中心与价格校准交互.md",
+    "design_topic": "PricingEngine",
+    "design_version": {
+      "commit": "0fcaf64ba50b0b3200aa82ffb63b95f3f1ff445c",
+      "date": "2026-12-30"
+    }
+  },
+  "related": [
+    {
+      "id": "C344",
+      "reason": "C344 将设置中心升级为 Apple 原生克制平面视觉并引入扁平侧栏订阅列表；本卡补齐开关视觉统一度并清理侧栏正常态绿点噪点"
+    }
+  ],
+  "why": "设置页已统一采用 C344 平面色差分层与连续圆角体系，但原生 .toggleStyle(.switch) 尺寸偏大、深色下灰拨片与高饱和亮边突兀，同时左侧订阅列表全部正常服务右侧展示绿色脉冲点造成持续视觉噪点；经交互 Demo 对比，用户选定方案 C（连续圆角机械拨钮，控制紧凑尺寸与全页协调）并要求侧栏正常态隐藏绿点、仅保留异常/问题态提示。",
+  "not_doing": [
+    "不改动任何业务逻辑、采集调度、乐观更新失败回滚重试、开机自启动与凭据读写行为",
+    "不改动菜单栏仪表盘弹窗及 4 套主题样式",
+    "不改动设置页其它区域的健康状态点（如订阅账号卡内状态点、基础配置底栏授权状态点、出口校验通道状态点与模型用量探针就绪点）"
+  ],
+  "changes": [
+    {
+      "scope": "自定义开关样式 FluentSwitchToggleStyle 与尺寸规格（FluentSettingsChrome + 全部 7 处 Switch 接入）",
+      "before": "设置中心 5 处开关与首次启动引导 2 处开关直接使用系统 .toggleStyle(.switch)（约 38×22pt 厚重胶囊、深色下拨片发灰且带刺眼亮蓝边），与 40–46pt 行高及连续圆角分段器/按钮不协调",
+      "after": "新增方案 C 连续圆角机械拨钮 FluentSwitchToggleStyle（.fluentSwitch()）：精控尺寸 34×19pt、外槽 6pt 连续圆角与内滑块 15×14pt / 3.5pt 同心圆角（6 - 2.5 = 3.5pt）、中心微刻线、OFF 复用 segTrack/中性浮岛、ON 切换 accent 与细描边；支持悬停描边、按压 0.95 微缩与 Emil 弹簧回弹，严守 motionSuppressed 与 isEnabled 降透明；统一替换设置中心全部 5 处开关及共享同套 FluentCard 的首次引导 2 处开关",
+      "impact": "基础配置（仅显示图标 / 开机自启动 / 模型用量）、系统维护（自动检查更新 / 自动同步价格表）与首次引导偏好卡"
+    },
+    {
+      "scope": "左侧订阅服务列表状态点降噪（SettingsView+Sidebar）",
+      "before": "sidebarProviderRow 对所有已添加服务恒定渲染 FluentStatusDot，正常已连接服务在右侧持续显示绿色呼吸脉冲点",
+      "after": "sidebarProviderRow 在正常健康状态（非出口失败、非账号异常/存储阻断且已有账号）下不渲染绿点；出口校验失败、账号异常/存储阻断（.warn）与未配置账号（.off）仍保留右侧状态点提示",
+      "impact": "设置中心左侧扁平订阅服务列表"
+    }
+  ],
+  "design": {
+    "modified": true,
+    "rule_diff": {
+      "before": "design/04 §5.1 规则 16：开关沿用系统默认 .toggleStyle(.switch)；侧栏订阅列表健康服务右侧显示呼吸脉冲绿点",
+      "after": "design/04 §5.1 规则 16：设置开关统一采用 34×19pt 方案 C 连续圆角机械拨钮 FluentSwitchToggleStyle（严守 motionSuppressed）；侧栏订阅列表正常态静默无绿点，仅异常/未配置态保留右侧状态点"
+    }
+  },
+  "verification": {
+    "result": true,
+    "run_id": "local-20261231-092753",
+    "user_quote": "确认验收，合并所有分支，清理所有分支",
+    "signoff": "sivan (AI代签)",
+    "signoff_run_id": "local-20261231-092753",
+    "checks": [
+      {
+        "item": "macOS 构建与 XCTest 及 Node 契约回归测试",
+        "true_if": "swift test --package-path apps/macos 全量通过（含更新后的视觉基线），node --test tests/unit/*.test.mjs 全量通过（含新增 C345 源码契约测试），Python 资产门禁通过，退出码均为 0",
+        "false_if": "存在编译报错、测试失败或未覆盖本次开关与侧栏状态点契约",
+        "evidence": "2026-12-31 run_id=local-20261231-092753: cargo build --manifest-path core/collector/Cargo.toml --bin Bruce-collector Exit 0; BRUCE_REPO_ROOT=$PWD swift test --package-path apps/macos --parallel 中 21/22 个目标通过（含 VisualBaselineHarness 4 主题×深浅色全部基线、SettingsWindowMetricsHarness、NativeLifecycleHarness 等），仅 BruceOnboardingCoreHarness 失败于既有时间炸弹 OnboardingClaudeGrokAndConfiguredRuleTests.swift:197-205（硬编码 expires_at=\"2026-12-31T00:00:00Z\" 对比实时 Date()）；node --test tests/unit/*.test.mjs 53/53 通过（含 UT-settings_copy-013）；zsh scripts/check-no-python-assets.zsh 通过；node scripts/check-change-ledger.mjs 通过",
+        "gap": "既有单测 BruceOnboardingCoreHarness (OnboardingClaudeGrokAndConfiguredRuleTests.swift:197) 硬编码 2026-12-31T00:00:00Z 过期时间并以当前系统时间校验，因今日已过 UTC 零点导致无关基线失败；C345 严守改动边界未顺手改动该单测，需用户确认是否接受该已知缺口或另建卡修复",
+        "result": false
+      },
+      {
+        "item": "方案 C 开关尺寸、双色模式与交互状态核验",
+        "true_if": "设置中心全部 5 处及首次引导 2 处开关均改用 FluentSwitchToggleStyle（34×19pt 同心圆角机械拨钮），深浅色下 ON/OFF 与同卡按钮、CLI 胶囊、分段器比例协调，且遵守 motionSuppressed",
+        "false_if": "仍残留 .toggleStyle(.switch)，或尺寸过大/裁切/深浅色对比度不足",
+        "evidence": "2026-12-31 run_id=local-20261231-092753: UT-settings_copy-013 断言 34×19pt/6pt/3.5pt 同心圆角规格、自适应令牌、0.95 按压微缩与 motionSuppressed 门控，且 4 处源码文件零残留 .toggleStyle(.switch)；目视核对 VisualBaselineHarness 离屏实机渲染 settings-general-nothing-dark.after.png、settings-general-nothing-light.after.png 与 settings-maintenance-nothing-dark.after.png，深/浅色下 ON/OFF 清晰且与同卡按钮、CLI 胶囊和分段器比例协调",
+        "result": true
+      },
+      {
+        "item": "侧栏订阅列表正常态无绿点、问题态保留与相邻区域无回归",
+        "true_if": "VisualBaselineHarness 渲染核对显示正常服务（Kimi/智谱/DeepSeek/火山）右侧无绿点，异常服务（Claude 含需重新授权账号）仍保留琥珀预警点；全部 dashboard-* 看板基线零像素变化，订阅账号卡/授权底栏/出口通道状态点保持不变",
+        "false_if": "正常服务仍显示绿点、问题服务丢失提示点，或看板/其他页面发生意外像素变化",
+        "evidence": "2026-12-31 run_id=local-20261231-092753: 重录前 VisualBaselineHarness 像素比对确认 local/visual-baseline/dashboard-*.diff.png 为 0 张（四主题×深浅色看板零像素回归），其余非开关页仅在侧栏坐标 (172,115,8,116) 发生 208px 预期变化；目视核对 settings-general-nothing-dark.after.png 与 settings-subscription-nothing-dark.after.png，Kimi/Z.ai/DeepSeek/火山引擎正常态无绿点，Claude 异常态保留琥珀点，账号卡内状态点与授权底栏绿点保持不变",
+        "result": true
+      }
+    ]
+  },
+  "sync": {
+    "design_pinned": true,
+    "commit": "2f79b822d278da4ab1c38b5aab7f564acf660056",
+    "tag": ""
+  },
+  "seal": {
+    "contract": 1,
+    "status": "closed",
+    "at": "2026-12-31",
+    "rejections": 0,
+    "digest": "e60fd3a7cbefd354d8c6810879884437792312b99586d81c18eb01aaf2ad11cc"
+  },
+  "gate": {
+    "tool": "adflow-verify",
+    "version": "1.13.0",
+    "ran_at": "2026-12-31",
+    "exit_code": 0,
+    "from_status": "verified",
+    "target_status": "closed",
+    "signed_quote": "确认验收，合并所有分支，清理所有分支",
+    "signed_rejection_count": 0,
+    "input_digest": "b1032ed2c143c23873aa43bef7d3e885df4faf913c7c70920e1a72e755ea9037",
+    "snapshot": "64587fbffd1fec18fb95b1dca3e6985d46cd8de96fe9e851a1d5c0c5b5dbce9f"
+  },
+  "discussion": "e4c91474c4e24fe9526f6a44cd2bf640dafd91c03aa29be89b84765516207331"
+}

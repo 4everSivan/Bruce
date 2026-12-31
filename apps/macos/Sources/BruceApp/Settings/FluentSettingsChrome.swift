@@ -38,6 +38,20 @@ enum SettingsDemoTokens {
     static let segSelectedBg = Color.adaptive(light: Color(hex: "FFFFFF"), dark: Color(hex: "35353A"))
     static let segSelectedBorder = Color.adaptive(light: Color.black.opacity(0.06), dark: Color.white.opacity(0.10))
     static let segSelectedText = Color.adaptive(light: Color(hex: "111827"), dark: Color(hex: "FFFFFF"))
+    /// 方案 C 连续圆角机械拨钮令牌 (C345: 34×19pt 同心圆角, 与分段器/按钮几何一致).
+    static let switchTrackActiveBorder = Color.adaptive(
+        light: Color(hex: "007AFF").opacity(0.40),
+        dark: Color(hex: "0A84FF").opacity(0.46)
+    )
+    static let switchKnobOff = Color.adaptive(light: Color(hex: "FFFFFF"), dark: Color(hex: "3A3A40"))
+    static let switchKnobOffBorder = Color.adaptive(
+        light: Color.black.opacity(0.09),
+        dark: Color.white.opacity(0.12)
+    )
+    static let switchNotchOff = Color.adaptive(
+        light: Color.black.opacity(0.18),
+        dark: Color.white.opacity(0.24)
+    )
     /// 侧栏未选中文字/图标.
     static let navText = Color.adaptive(light: Color(hex: "474E58"), dark: Color(hex: "B8B8BE"))
     static let navIcon = Color.adaptive(light: Color(hex: "5D6672"), dark: Color(hex: "9A9AA2"))
@@ -316,6 +330,131 @@ struct FluentButtonStyle: SwiftUI.ButtonStyle {
 extension View {
     func fluentButton(_ role: FluentButtonRole = .plain) -> some View {
         buttonStyle(FluentButtonStyle(role: role))
+    }
+
+    func fluentSwitch() -> some View {
+        toggleStyle(FluentSwitchToggleStyle())
+    }
+}
+
+// MARK: - 开关 (C345: 方案 C 34×19pt 连续圆角机械拨钮, 与 8pt 分段器/按钮体系同源)
+
+/// 方案 C 连续圆角机械拨钮: 34×19pt 外槽 (6pt 连续圆角) + 15×14pt 拨钮 (3.5pt 同心圆角 = 6 - 2.5pt 内边距),
+/// 拨钮中心配精密微刻线; OFF 沿用 segTrack 凹槽与中性浮岛, ON 切换 accent 拨钮与淡蓝外槽描边;
+/// 悬停提亮描边、按压 0.95 物理微缩与 Emil 弹簧回弹均严格遵守 motionSuppressed.
+struct FluentSwitchToggleStyle: ToggleStyle {
+    static let trackWidth: CGFloat = 34
+    static let trackHeight: CGFloat = 19
+    static let trackCornerRadius: CGFloat = 6
+    static let inset: CGFloat = 2.5
+    static let knobWidth: CGFloat = 15
+    static let knobHeight: CGFloat = 14
+    static let knobCornerRadius: CGFloat = 3.5
+
+    func makeBody(configuration: Configuration) -> some View {
+        FluentSwitchBody(isOn: configuration.$isOn)
+    }
+}
+
+private struct FluentSwitchBody: View {
+    @Binding var isOn: Bool
+    @Environment(\.isEnabled) private var isEnabled
+    @Environment(\.motionSuppressed) private var motionSuppressed
+    @State private var isHovered = false
+
+    private var trackBorder: Color {
+        if isOn { return SettingsDemoTokens.switchTrackActiveBorder }
+        return isHovered && isEnabled ? SettingsDemoTokens.borderStrong : SettingsDemoTokens.separator
+    }
+
+    private var knobOffsetX: CGFloat {
+        isOn
+            ? FluentSwitchToggleStyle.trackWidth - FluentSwitchToggleStyle.inset - FluentSwitchToggleStyle.knobWidth
+            : FluentSwitchToggleStyle.inset
+    }
+
+    var body: some View {
+        Button {
+            withAnimation(motionSuppressed ? nil : .spring(response: 0.24, dampingFraction: 0.80)) {
+                isOn.toggle()
+            }
+        } label: {
+            EmptyView()
+        }
+        .buttonStyle(
+            FluentSwitchButtonStyle(
+                isOn: isOn,
+                trackBorder: trackBorder,
+                knobOffsetX: knobOffsetX,
+                isEnabled: isEnabled,
+                motionSuppressed: motionSuppressed
+            )
+        )
+        .onHover { isHovered = $0 }
+        .opacity(isEnabled ? 1 : 0.42)
+        .accessibilityValue(isOn ? "开启" : "关闭")
+    }
+}
+
+private struct FluentSwitchButtonStyle: SwiftUI.ButtonStyle {
+    let isOn: Bool
+    let trackBorder: Color
+    let knobOffsetX: CGFloat
+    let isEnabled: Bool
+    let motionSuppressed: Bool
+
+    func makeBody(configuration: Configuration) -> some View {
+        let pressed = configuration.isPressed && isEnabled
+        return ZStack(alignment: .leading) {
+            RoundedRectangle(cornerRadius: FluentSwitchToggleStyle.trackCornerRadius, style: .continuous)
+                .fill(SettingsDemoTokens.segTrack)
+                .overlay(
+                    RoundedRectangle(cornerRadius: FluentSwitchToggleStyle.trackCornerRadius, style: .continuous)
+                        .strokeBorder(trackBorder, lineWidth: 1)
+                )
+
+            RoundedRectangle(cornerRadius: FluentSwitchToggleStyle.knobCornerRadius, style: .continuous)
+                .fill(isOn ? SettingsDemoTokens.accent : SettingsDemoTokens.switchKnobOff)
+                .overlay {
+                    if !isOn {
+                        RoundedRectangle(cornerRadius: FluentSwitchToggleStyle.knobCornerRadius, style: .continuous)
+                            .strokeBorder(SettingsDemoTokens.switchKnobOffBorder, lineWidth: 0.8)
+                    }
+                }
+                .overlay {
+                    RoundedRectangle(cornerRadius: 0.75, style: .continuous)
+                        .fill(isOn ? Color.white.opacity(0.90) : SettingsDemoTokens.switchNotchOff)
+                        .frame(width: 1.5, height: isOn ? 6.5 : 5.5)
+                }
+                .frame(
+                    width: FluentSwitchToggleStyle.knobWidth,
+                    height: FluentSwitchToggleStyle.knobHeight
+                )
+                .shadow(
+                    color: Color.black.opacity(isOn ? 0.24 : 0.16),
+                    radius: isOn ? 2 : 1.5,
+                    x: 0,
+                    y: 1
+                )
+                .scaleEffect(pressed && !motionSuppressed ? 0.95 : 1.0)
+                .offset(x: knobOffsetX)
+                .animation(
+                    motionSuppressed ? nil : .spring(response: 0.24, dampingFraction: 0.80),
+                    value: isOn
+                )
+                .animation(
+                    motionSuppressed ? nil : .spring(response: 0.20, dampingFraction: 0.74),
+                    value: pressed
+                )
+        }
+        .frame(
+            width: FluentSwitchToggleStyle.trackWidth,
+            height: FluentSwitchToggleStyle.trackHeight,
+            alignment: .leading
+        )
+        .contentShape(
+            RoundedRectangle(cornerRadius: FluentSwitchToggleStyle.trackCornerRadius, style: .continuous)
+        )
     }
 }
 

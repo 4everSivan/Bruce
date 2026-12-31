@@ -133,7 +133,7 @@ struct SoftwareUpdateCard: View {
                         )
                     )
                     .labelsHidden()
-                    .toggleStyle(.switch)
+                    .fluentSwitch()
                 }
                 .help(UpdateCopy.autoCheckSubtitle)
                 FluentRow(

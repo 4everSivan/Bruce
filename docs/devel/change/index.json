@@ -1,7 +1,7 @@
 {
   "$schema": "adflow-change-index-v1",
   "version": "1.0",
-  "updated_at": "2026-12-30",
+  "updated_at": "2026-12-31",
   "topics": {
     "SystemOverview": {
       "design_doc": "docs/devel/design/00-系统总体设计.md",
@@ -20,7 +20,8 @@
       "changes": [
         "C329",
         "C333",
-        "C344"
+        "C344",
+        "C345"
       ]
     },
     "WindowsCompat": {
@@ -217,6 +218,14 @@
       "version": "0.22.0",
       "branch": "redesign_settings_page_demo",
       "file": "docs/devel/change/C344.json",
+      "topic": "PricingEngine"
+    },
+    "C345": {
+      "status": "closed",
+      "title": "macOS 设置页开关升级为方案 C 连续圆角机械拨钮并移除侧栏正常态绿点",
+      "version": "0.22.0",
+      "branch": "fix/C345-settings-switch-and-sidebar-dot",
+      "file": "docs/devel/change/C345.json",
       "topic": "PricingEngine"
     }
   }

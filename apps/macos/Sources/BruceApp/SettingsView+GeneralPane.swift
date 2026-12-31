@@ -135,7 +135,7 @@ extension SettingsView {
                         get: { menuBarIconOnlyOptimistic ?? coordinator.menuBarIconOnly },
                         set: { performOptimisticMenuBarIconOnly($0) }
                     ))
-                    .toggleStyle(.switch)
+                    .fluentSwitch()
                     .labelsHidden()
                 }
                 .optimisticRowFeedback(
@@ -215,7 +215,7 @@ extension SettingsView {
                             )
                         )
                         .labelsHidden()
-                        .toggleStyle(.switch)
+                        .fluentSwitch()
                     }
                 }
                 .optimisticRowFeedback(
@@ -258,7 +258,7 @@ extension SettingsView {
                 bentoRow("模型用量") {
                     Toggle("", isOn: moduleBinding(.agentUsage))
                         .labelsHidden()
-                        .toggleStyle(.switch)
+                        .fluentSwitch()
                 }
                 .help("只读扫描本机会话目录与 CC Switch 数据库")
 
