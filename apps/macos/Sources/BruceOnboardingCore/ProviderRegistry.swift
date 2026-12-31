@@ -103,7 +103,7 @@ public enum ConfiguredRuleEvaluator {
         case .claudeAppOrLocalProbe:
             if let raw = inputs.accountValues[SubscriptionCredentialAccount.claudeOAuth],
                !raw.isEmpty {
-                // C059: refreshPending (刷新令牌活着) 同样视为就绪, 与 cc-switch 一致.
+                // C059: refreshPending (刷新令牌活着) 同样视为就绪.
                 switch SubscriptionCredentialEvaluator.claudeStatus(
                     of: raw, now: inputs.now
                 ) {

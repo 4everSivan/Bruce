@@ -36,7 +36,7 @@ public enum CodexCredentialStoreError: Error, Equatable {
 
 // MARK: - CodexDiscovery
 
-/// 本机 Codex 账号发现 (CC Switch / CLI 认证文件), 只提取账号元数据,
+/// 本机 Codex CLI 认证文件账号发现, 只提取账号元数据,
 /// 不导入任何 token. 发现的账号一律 `needsReauthorization`, 由用户在
 /// Bruce 内重新授权后成为运行时凭证链.
 public enum CodexDiscovery {
@@ -56,28 +56,6 @@ public enum CodexDiscovery {
             self.email = email
             self.authorizationState = authorizationState
             self.credentialOrigin = credentialOrigin
-        }
-    }
-
-    /// 解析 CC Switch `codex_oauth_auth.json` 账号库: 只提取 accountID + email.
-    /// 结构非法时抛错 (fail-closed), 不静默伪装为空结果.
-    public static func fromCCSwitchAccountsJSON(
-        _ json: String
-    ) throws -> [Account] {
-        guard let data = json.data(using: .utf8),
-              let object = try? JSONSerialization.jsonObject(with: data),
-              let dict = object as? [String: Any],
-              let all = dict["accounts"] as? [String: Any] else {
-            throw CodexCredentialStoreError.decodingFailed
-        }
-        return all.sorted(by: { $0.key < $1.key }).map { accountID, entry in
-            let email = (entry as? [String: Any])?["email"] as? String ?? ""
-            return Account(
-                accountID: accountID,
-                email: email.isEmpty ? nil : email,
-                authorizationState: .needsReauthorization,
-                credentialOrigin: .legacyCCSwitchDiscovery
-            )
         }
     }
 
@@ -101,7 +79,7 @@ public enum CodexDiscovery {
             accountID: accountID,
             email: email.isEmpty ? nil : email,
             authorizationState: .needsReauthorization,
-            credentialOrigin: .legacyCCSwitchDiscovery
+            credentialOrigin: .localDiscovery
         )]
     }
 }
@@ -110,7 +88,7 @@ public enum CodexDiscovery {
 
 public extension CodexCredentialStore {
     /// 把发现的账号以 metadata-only 记录写入 (needsReauthorization,
-    /// legacyCCSwitchDiscovery). 已存在记录的账号保留原状, 不覆盖.
+    /// localDiscovery). 已存在记录的账号保留原状, 不覆盖.
     func saveDiscoveredAccounts(
         _ accounts: [CodexDiscovery.Account],
         now: Date
@@ -121,7 +99,7 @@ public extension CodexCredentialStore {
                 accountID: account.accountID,
                 email: account.email,
                 authorizationState: .needsReauthorization,
-                credentialOrigin: .legacyCCSwitchDiscovery,
+                credentialOrigin: .localDiscovery,
                 updatedAt: now
             ))
         }
@@ -552,7 +530,7 @@ public final class CodexCredentialStore: Sendable {
                 accountID: account.accountID,
                 email: account.email,
                 authorizationState: .needsReauthorization,
-                credentialOrigin: .legacyCCSwitchDiscovery,
+                credentialOrigin: .localDiscovery,
                 updatedAt: now
             )
             try store.saveCredential(

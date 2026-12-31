@@ -558,7 +558,7 @@ fn provider_parsers_preserve_quota_shapes_and_reset_units() {
     assert_eq!(extra["windowMode"], "unknown");
 }
 
-/// C058: limits[] weekly_scoped 模型专属周限额被解析 (对照 cc-switch 用例)。
+/// C058: limits[] weekly_scoped 模型专属周限额被解析。
 fn scoped_limit(model: &str, percent: Value, resets_at: Value, surface: Value) -> Value {
     json!({
         "kind": "weekly_scoped",

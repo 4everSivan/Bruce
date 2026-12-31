@@ -906,7 +906,6 @@ extension SettingsView {
 
     private func openAddAccountSheet(for id: SubscriptionProviderID) {
         configDrafts[id] = ProviderConfigDraft()
-        configConfirmation = nil
         accountSheetMode = .addAccount(id)
     }
 
@@ -923,7 +922,6 @@ extension SettingsView {
                 id: id,
                 kind: providerConfigKind(id),
                 draft: draft,
-                confirmation: $configConfirmation,
                 canSave: canSaveProviderConfig(id),
                 onSave: { completion in
                     saveProviderConfig(id, completion: completion)
@@ -986,7 +984,6 @@ extension SettingsView {
 
     func finalizeProviderConfigClose() {
         configDrafts.removeAll()
-        configConfirmation = nil
         configRenameRequest = nil
     }
 
@@ -998,10 +995,6 @@ extension SettingsView {
             return model.busySubscriptionProviders.contains(p)
         case .removeAccount(let p, _, _):
             return model.busySubscriptionProviders.contains(p)
-        case .importVolcengineFromCCSwitch:
-            return model.busySubscriptionProviders.contains(.volcengine)
-        case .discoverCodexFromCCSwitch:
-            return model.busySubscriptionProviders.contains(.codex)
         }
     }
 
@@ -1024,8 +1017,6 @@ extension SettingsView {
                     model.postSettingsToast("已移除「\(displayName)」", tone: .ok)
                 }
             }
-        case .importVolcengineFromCCSwitch, .discoverCodexFromCCSwitch:
-            subscriptionMainConfirmation = nil
         }
     }
 

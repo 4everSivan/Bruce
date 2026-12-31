@@ -34,19 +34,6 @@ struct LocalCredentialProbe: Sendable {
         )
     }
 
-    func codexCCAccountsFileExists() -> Bool {
-        FileManager.default.fileExists(
-            atPath: homeURL
-                .appendingPathComponent(".cc-switch/codex_oauth_auth.json").path
-        )
-    }
-
-    func ccSwitchDatabaseExists() -> Bool {
-        FileManager.default.fileExists(
-            atPath: homeURL.appendingPathComponent(".cc-switch/cc-switch.db").path
-        )
-    }
-
     // MARK: - Claude / Grok 本机登录态 (实时只读, 不导入不回写)
 
     /// 解析 ~/.grok/auth.json: OIDC/legacy 条目 key 非空且未过期视为可用
@@ -78,7 +65,7 @@ struct LocalCredentialProbe: Sendable {
 
     /// C059: 本机 Claude 登录态探测 (automatic 读取序: Keychain 静默 → 凭证文件).
     /// 返回 nil = 未读到可用形态 (无登录态 / 内容损坏); refreshPending 与 expired
-    /// 均计为「检测到登录态」(与 cc-switch 一致: 过期也照常试一把查询)。
+    /// 均计为「检测到登录态」(过期也照常试一把查询)。
     func claudeLocalCredentialStatus(now: Date = Date()) -> SubscriptionCredentialStatus? {
         guard let raw = (try? externalCredentialReader.read(
             source: .claudeCLI,
@@ -93,8 +80,8 @@ struct LocalCredentialProbe: Sendable {
         }
     }
 
-    /// C060: 「从本机导入」读取 (userInitiated: Keychain 静默优先 → 文件回退,
-    /// 与 cc-switch 读取序一致; 全程 UISkip 绝不弹窗; Keychain 读取无条件尝试)。
+    /// C060: 「从本机导入」读取 (userInitiated: Keychain 静默优先 → 文件回退;
+    /// 全程 UISkip 绝不弹窗; Keychain 读取无条件尝试)。
     func claudeLocalCredentialForImport() -> Result<String, SubscriptionImportError> {
         guard let raw = (try? externalCredentialReader.read(
             source: .claudeCLI,

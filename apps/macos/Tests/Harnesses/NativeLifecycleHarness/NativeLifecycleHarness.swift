@@ -2068,7 +2068,7 @@ struct NativeLifecycleHarness {
     private static func welcomeLocalSourceNormalizationAndPreviewBuilder() throws {
         // 1. 尚未扫描 (probes == nil) 不得伪造任何 .available
         let emptyNormalized = WelcomeLocalSourceNormalizer.normalize(probes: nil)
-        try expect(emptyNormalized.count == 11, "T61: 标准探测项应为 11 项 (含合并后的 Antigravity 与 CC Switch)")
+        try expect(emptyNormalized.count == 10, "C346: 标准探测项应为 10 项纯 Agent 本机会话源 (含合并后的 Antigravity)")
         try expect(
             WelcomeLocalSourceNormalizer.readyCount(in: emptyNormalized) == 0,
             "T61: 探针缺失时不得伪造就绪态"
@@ -2086,16 +2086,15 @@ struct NativeLifecycleHarness {
             DependencyProbe(kind: .sessionDirectory, status: .available, detail: "Claude Code"),
             DependencyProbe(kind: .sessionDirectory, status: .available, detail: "Antigravity CLI"),
             DependencyProbe(kind: .sessionDirectory, status: .missing, detail: "Antigravity IDE"),
-            DependencyProbe(kind: .sqliteDatabase, status: .available, detail: SQLiteSchemaProfile.ccSwitch.displayName),
         ])
-        try expect(cliOnly.count == 11, "T61: Antigravity CLI/IDE 双根必须合并为单条")
+        try expect(cliOnly.count == 10, "T61: Antigravity CLI/IDE 双根必须合并为单条")
         try expect(
             cliOnly.first(where: { $0.id == "antigravity" })?.isReady == true,
             "T61: Antigravity CLI 可用时合并项必须就绪"
         )
         try expect(
-            WelcomeLocalSourceNormalizer.readyCount(in: cliOnly) == 3,
-            "T61: Claude Code + Antigravity + CC Switch 应统计为 3 个就绪源"
+            WelcomeLocalSourceNormalizer.readyCount(in: cliOnly) == 2,
+            "C346: Claude Code + Antigravity 应统计为 2 个就绪源"
         )
 
         let ideOnly = WelcomeLocalSourceNormalizer.normalize(probes: [
@@ -2110,10 +2109,10 @@ struct NativeLifecycleHarness {
         // 3. 收起仅展示就绪, 展开将就绪置前避免顶部跳动
         let collapsed = WelcomeLocalSourceNormalizer.visibleItems(from: cliOnly, showAll: false)
         let expanded = WelcomeLocalSourceNormalizer.visibleItems(from: cliOnly, showAll: true)
-        try expect(collapsed.count == 3 && collapsed.allSatisfy(\.isReady), "T61: 默认收起仅展示就绪源")
+        try expect(collapsed.count == 2 && collapsed.allSatisfy(\.isReady), "T61: 默认收起仅展示就绪源")
         try expect(
-            expanded.count == 11 && Array(expanded.prefix(3)) == collapsed,
-            "T61: 展开全部时已就绪行必须固定在前且包含全部 11 项"
+            expanded.count == 10 && Array(expanded.prefix(2)) == collapsed,
+            "C346: 展开全部时已就绪行必须固定在前且包含全部 10 项"
         )
 
         // 4. 右侧活体看板预览构建: 待机态 -> 激活态 -> 已连服务商联动 -> 真实数据优先
@@ -2212,21 +2211,19 @@ struct NativeLifecycleHarness {
                 && accountFields.contains("SubscriptionProviderConfigCatalog.apiKeyFields(for: id)")
                 && accountFields.contains("SecureField(field.placeholder")
                 && accountFields.contains("coordinator.codexCLIAuthFileExists()")
-                && accountFields.contains("coordinator.codexCCAccountsFileExists()")
-                && accountFields.contains("onImportRequest(.discoverCodexFromCCSwitch)")
-                && accountFields.contains("onImportRequest(.importVolcengineFromCCSwitch)")
+                && !accountFields.contains("onImportRequest")
                 && accountFields.contains("coordinator.importClaudeFromLocal")
                 && accountFields.contains("coordinator.importGrokFromLocal")
                 && accountFields.contains("TextEditor(text: $draft.pasteText)")
                 && accountFields.contains("SubscriptionAccountAction(")
                 && accountFields.contains("SubscriptionInlineErrorView(provider: id)")
-                && agySheet.contains("SubscriptionConfirmationOverlay(")
+                && agySheet.contains("struct SubscriptionConfirmationOverlay")
                 && agySheet.contains("ViewThatFits(in: .vertical)")
                 && agySheet.contains(".disabled(busy || !canSave)")
                 && !agySheet.contains("private var standardSheet")
                 && !inlineForm.contains("private var apiKeyFieldsSection")
                 && !inlineForm.contains("private var localCLISection"),
-            "C304: 共用添加表单应保留受保护的密钥输入、条件导入、确认、手动粘贴及提交门禁，并移除各入口的重复表单实现"
+            "C304/C346: 共用添加表单应保留受保护的密钥输入、官方 CLI 导入、手动粘贴及提交门禁，并彻底移除第三方导入确认与重复表单实现"
         )
         let settingsMetrics = try source("Sources/BruceApp/SettingsView+MenuBarMetrics.swift")
 

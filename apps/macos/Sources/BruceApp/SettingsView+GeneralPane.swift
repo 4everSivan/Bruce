@@ -260,7 +260,7 @@ extension SettingsView {
                         .labelsHidden()
                         .toggleStyle(.switch)
                 }
-                .help("只读扫描本机会话目录与 CC Switch 数据库")
+                .help("只读扫描本机会话目录")
 
                 bentoRow("凭据存储", divided: true) {
                     HStack(spacing: 8) {
@@ -456,7 +456,7 @@ extension SettingsView {
             Text("当前授权范围")
                 .font(.system(size: 12, weight: .semibold))
                 .foregroundStyle(SettingsDemoTokens.text)
-            consentScopeLine("只读扫描本机会话目录与 CC Switch 数据库")
+            consentScopeLine("只读扫描本机会话目录")
             consentScopeLine("每 \(coordinator.refreshIntervalMinutes) 分钟自动刷新已授权模块")
             if enabledProviders.isEmpty {
                 consentScopeLine("未配置启用的订阅 Provider，不访问云端额度接口")

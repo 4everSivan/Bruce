@@ -31,7 +31,7 @@ final class SubscriptionRefreshControlHarnessTests: XCTestCase {
         let model = AppModel()
         let index = CodexAccountIndex(accounts: [
             .init(credentialKeyHash: "b", accountID: "b", email: "second@example.invalid",
-                  authorizationState: .needsReauthorization, credentialOrigin: .legacyCCSwitchDiscovery),
+                  authorizationState: .needsReauthorization, credentialOrigin: .localDiscovery),
             .init(credentialKeyHash: "a", accountID: "a", email: "first@example.invalid",
                   customName: " 工作 ", authorizationState: .connected, credentialOrigin: .Bruce)
         ])

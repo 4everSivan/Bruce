@@ -18,7 +18,7 @@ pub const CODEBUDDY_SUMMARY_PATH: &str = "/billing/meter/get-user-resource-summa
 pub const CODEBUDDY_FREE_PACKAGES_PATH: &str = "/billing/meter/get-user-resource-free-packages";
 pub const CODEBUDDY_PAID_PACKAGES_PATH: &str = "/billing/meter/get-user-resource-paid-packages";
 
-/// 免费类资源包代码 (对齐 cc-switch v4.0.64 `FREE_PACKAGE_CODES`).
+/// 免费类资源包代码 (`FREE_PACKAGE_CODES`).
 pub const CODEBUDDY_FREE_PACKAGE_CODES: &[&str] = &[
     "TCACA_code_001_PqouKr6QWV",
     "TCACA_code_008_cfWoLwvjU4",
@@ -33,7 +33,7 @@ pub const CODEBUDDY_FREE_PACKAGE_CODES: &[&str] = &[
     "TCACA_code_030_BjSt89qTvr",
 ];
 
-/// 付费类资源包代码 (对齐 cc-switch v4.0.64 `PAID_PACKAGE_CODES`).
+/// 付费类资源包代码 (`PAID_PACKAGE_CODES`).
 pub const CODEBUDDY_PAID_PACKAGE_CODES: &[&str] = &[
     "TCACA_code_002_AkiJS3ZHF5",
     "TCACA_code_005_maRGyrHhw1",

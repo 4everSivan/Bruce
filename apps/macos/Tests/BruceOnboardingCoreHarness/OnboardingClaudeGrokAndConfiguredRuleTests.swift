@@ -55,7 +55,7 @@ extension BruceOnboardingCoreHarness {
     }
 
     /// C060: 解析保留完整账号字段 (Keychain 实载荷含 subscriptionType/
-    /// rateLimitTier/scopes/refreshTokenExpiresAt), 与 cc-switch 保留原始凭证一致.
+    /// rateLimitTier/scopes/refreshTokenExpiresAt).
     static func claudePasteParserPreservesAccountFields() throws {
         let input = #"""
         {"claudeAiOauth":{"accessToken":"tok-a","expiresAt":1792356775306,
@@ -200,8 +200,9 @@ extension BruceOnboardingCoreHarness {
         guard case .success(let json) = result else {
             throw CoreTestFailure.expectation("Grok fixture 读取失败")
         }
+        let fixedNow = Date(timeIntervalSince1970: 1_752_000_000)
         try coreExpect(
-            SubscriptionCredentialEvaluator.grokStatus(of: json, now: Date()) == .valid,
+            SubscriptionCredentialEvaluator.grokStatus(of: json, now: fixedNow) == .valid,
             "Grok fixture 导入产物应 valid"
         )
     }

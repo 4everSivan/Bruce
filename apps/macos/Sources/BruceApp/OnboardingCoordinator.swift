@@ -285,10 +285,6 @@ final class OnboardingCoordinator: ObservableObject {
         }
     }
 
-    func importVolcengineFromCCSwitch(completion: @escaping (Bool) -> Void = { _ in }) {
-        subscriptions.importVolcengineFromCCSwitch(completion: completion)
-    }
-
     func importClaudeFromLocal(completion: @escaping (Bool) -> Void = { _ in }) {
         subscriptions.importClaudeFromLocal(completion: completion)
     }
@@ -364,10 +360,6 @@ final class OnboardingCoordinator: ObservableObject {
         subscriptions.importCodexFromLocalCLI(completion: completion)
     }
 
-    func importCodexFromCCSwitch(completion: @escaping (Bool) -> Void = { _ in }) {
-        subscriptions.importCodexFromCCSwitch(completion: completion)
-    }
-
     func loginCodexNewAccount() {
         subscriptions.loginCodexNewAccount()
     }
@@ -407,14 +399,6 @@ final class OnboardingCoordinator: ObservableObject {
 
     func codexCLIAuthFileExists() -> Bool {
         subscriptions.codexCLIAuthFileExists()
-    }
-
-    func codexCCAccountsFileExists() -> Bool {
-        subscriptions.codexCCAccountsFileExists()
-    }
-
-    func ccSwitchDatabaseExists() -> Bool {
-        subscriptions.ccSwitchDatabaseExists()
     }
 
     func refreshCodexAccountIndex() {
@@ -598,30 +582,14 @@ final class OnboardingCoordinator: ObservableObject {
         let probes = await activeScanner.scan()
 
         let sessionProbes = probes.filter { $0.kind == .sessionDirectory }
-        let ccSwitchStatus = sqliteResult(
-            from: probes, displayName: SQLiteSchemaProfile.ccSwitch.displayName
-        )
         let evaluator = ReadinessEvaluator()
 
         model.setModuleResult(evaluator.evaluateAgentUsage(
             sessionSources: sessionProbes,
-            ccSwitchStatus: ccSwitchStatus,
             collectorRuntime: collectorRuntime
         ))
 
         reconcileScheduler()
-    }
-
-    /// 扫描得到的 SQLite 状态与 evaluator 的入参类型互转 (rawValue 一致).
-    private func sqliteResult(
-        from probes: [DependencyProbe],
-        displayName: String
-    ) -> SQLiteSchemaProbeResult {
-        let probe = probes.first {
-            $0.kind == .sqliteDatabase && $0.detail == displayName
-        }
-        guard let status = probe?.status else { return .missing }
-        return SQLiteSchemaProbeResult(rawValue: status.rawValue) ?? .missing
     }
 
     /// 用户变更自动刷新间隔: 先持久化再通知 Scheduler 重启计时

@@ -17,7 +17,7 @@ public enum SubscriptionCredentialAccount {
     public static let zhipuAPIKey = "zhipu:api-key"
     /// 智谱推理 Base URL (国内站 open.bigmodel.cn 或国外站 api.z.ai)
     public static let zhipuBaseURL = "zhipu:base-url"
-    /// CC Switch 同构 JSON {"accounts": {id: {email, refresh_token, access_token, id_token}}}
+    /// 旧版多账号 JSON {"accounts": {id: {email, refresh_token, access_token, id_token}}}
     public static let codexAccounts = "codex:accounts"
     /// Codex 当前账号 id 字符串
     public static let codexActiveAccount = "codex:active-account"

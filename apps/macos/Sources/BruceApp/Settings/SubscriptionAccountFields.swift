@@ -2,14 +2,13 @@ import BruceAppCore
 import BruceOnboardingCore
 import SwiftUI
 
-/// 设置和引导共用的新增账号内容。外层负责导航、提交以及来自第三方的导入确认。
+/// 设置和引导共用的新增账号内容。外层负责导航与提交。
 struct SubscriptionAccountFields: View {
     @EnvironmentObject private var model: AppModel
     @EnvironmentObject private var coordinator: OnboardingCoordinator
 
     let id: SubscriptionProviderID
     @Binding var draft: ProviderConfigDraft
-    let onImportRequest: (ProviderConfigConfirmation) -> Void
     let onImported: () -> Void
 
     private var busy: Bool { model.busySubscriptionProviders.contains(id) }
@@ -21,15 +20,6 @@ struct SubscriptionAccountFields: View {
                 FluentCard {
                     VStack(alignment: .leading, spacing: 12) { apiKeyForm }
                         .padding(14)
-                }
-                if id == .volcengine && coordinator.ccSwitchDatabaseExists() {
-                    FluentCard {
-                        SubscriptionAccountAction(
-                            symbol: "square.and.arrow.down", title: "从 CC Switch 导入",
-                            detail: "读取已保存的火山引擎密钥", accessory: "chevron.right", primary: false
-                        ) { onImportRequest(.importVolcengineFromCCSwitch) }
-                    }
-                    .disabled(busy)
                 }
             case .localCLI:
                 localCLIForm
@@ -214,13 +204,6 @@ struct SubscriptionAccountFields: View {
                     ) {
                         coordinator.importCodexFromLocalCLI { if $0 { onImported() } }
                     }
-                }
-                if coordinator.codexCCAccountsFileExists() {
-                    SubscriptionAccountAction(
-                        symbol: "square.and.arrow.down", title: "从 CC Switch 导入",
-                        detail: "只导入账号信息，登录凭证需单独授权",
-                        accessory: "chevron.right", primary: false, divided: true
-                    ) { onImportRequest(.discoverCodexFromCCSwitch) }
                 }
             }
             .disabled(busy)

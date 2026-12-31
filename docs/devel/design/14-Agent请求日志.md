@@ -1,18 +1,18 @@
 # Agent 请求日志设计方案
 
 <!-- @topic: RequestLog -->
-> **created**: 2026-11-19 ｜ **last-change**: 2026-12-30 ｜ **status**: baseline
+> **created**: 2026-11-19 ｜ **last-change**: 2026-12-31 ｜ **status**: baseline
 > **文档ID**: DESIGN-REQUESTLOG ｜ **状态**: 现行基线（2026-11-19 维护者确认开工；2026-12-22 补充多源计时/速度与页面刷新由 T43 实现，2026-12-23 页面交互修订由 T47 实现，均已验收）
-> **最后更新**: 2026-12-30 ｜ **所属总体**: [00-系统总体设计.md](00-系统总体设计.md) ｜ **对应 Topic**: `RequestLog`
+> **最后更新**: 2026-12-31 ｜ **所属总体**: [00-系统总体设计.md](00-系统总体设计.md) ｜ **对应 Topic**: `RequestLog`
 > 📌 **关联设计**: [01-数据采集与多模型计费引擎.md](01-数据采集与多模型计费引擎.md)（观测、去重键与增量缓存）｜ [06-Agent用量分析与Token统计工作台.md](06-Agent用量分析与Token统计工作台.md)（工作台承载）｜ [15-Antigravity接入.md](15-Antigravity接入.md)（本机来源与 Token 口径）
 
 ---
 
 ## 1. 简介
 
-Bruce 现有用量链路只产出**聚合桶**（日 / 月 / 周 / 模型 / 小时 / 工程），回答「某天某模型用了多少 Token」，无法回答「具体哪一次请求、什么时间、用了哪个模型、花了多少、是否成功」。cc-switch 的「请求日志」把这个问题做成了请求粒度的用量台账：一行对应一次模型响应，保存 Token、费用、耗时与状态，不保存对话正文。
+Bruce 现有用量链路只产出**聚合桶**（日 / 月 / 周 / 模型 / 小时 / 工程），回答「某天某模型用了多少 Token」，无法回答「具体哪一次请求、什么时间、用了哪个模型、花了多少、是否成功」。本方案建立请求粒度的用量台账：一行对应一次模型响应，保存 Token、费用、耗时与状态，不保存对话正文。
 
-本方案为 Bruce 定义同类能力，但**不复刻 cc-switch 的本地代理**。Bruce 是只读监控工具，数据全部来自本机 Agent 已经落盘的会话记录；请求日志是聚合历史的**下钻视图**，不是替代品。
+Bruce 是只读监控工具，**不建设本地代理**，数据全部来自本机 Agent 已经落盘的会话记录；请求日志是聚合历史的**下钻视图**，不是替代品。
 
 **当前状态**：2026-11-19 维护者确认前端骨架并下达「开工」，本文转为现行基线；实现由 T34–T38 承接，代码交付与验收证据以任务卡为准。
 
@@ -32,7 +32,6 @@ Bruce 现有用量链路只产出**聚合桶**（日 / 月 / 周 / 模型 / 小�
   - [06-Agent用量分析与Token统计工作台.md](06-Agent用量分析与Token统计工作台.md)（`AgentAnalytics`）：设置中心工作台的前端承载；
   - [15-Antigravity接入.md](15-Antigravity接入.md)（`AntigravityUsage`）：新增本机来源与 Token 口径。
 - 执行记录：[变更总账 (RequestLog)](../change/index.json#RequestLog)、[任务总账](../task/index.json)
-- 外部参考：cc-switch 4.0.35 / 4.0.60（MIT）`src-tauri/src/database/schema.rs`、`services/session_usage*.rs`、`services/usage_stats.rs`、`database/dao/usage_rollup.rs`、`src/hooks/useUsageAutoRefresh.ts`、`src/hooks/useUsageEventBridge.ts`；仅借鉴数据模型与处理策略，不复制代码（2026-12-22 补充对照见 §4.6）。
 
 ---
 
@@ -61,7 +60,7 @@ Bruce 现有用量链路只产出**聚合桶**（日 / 月 / 周 / 模型 / 小�
 
 ### 3.3 非目标
 
-1. **不做代理记账**：不实现 cc-switch 的本地路由、转发、故障转移或 `proxy_request_logs` 的 `proxy` 数据源。
+1. **不做代理记账**：不实现本地路由、转发、故障转移或代理侧请求日志数据源。
 2. **不记录失败请求**：会话日志通常只保存成功响应；未落盘的 4xx/5xx、超时与流中断不在本能力范围内，UI 必须明示「不包含未落盘的失败请求」。
 3. **不一次性覆盖全部 Agent**：首批四源（Claude Code、Codex、Antigravity，C248 补入 ZCode）；其余 SQLite 源与无稳定 ID 的源放二期。范围以 `collector-domain::REQUEST_LOG_AGENT_IDS` 为唯一门槛（C249），见 §4.2.2。
 4. **不做请求内容检索**：没有全文搜索、没有 prompt 回放、没有对话预览。
@@ -275,7 +274,7 @@ CREATE INDEX idx_request_log_status_time ON request_log(status_code, occurred_at
 
 每日首轮的全量写入就是定期校准：当天库内行被手工删改不会立即修复，次日补回。
 
-不需要 cc-switch 式的 `session_usage_dedup` 墓碑表：写入前按 30 天截止过滤，旧行即使被重放也不会重新插入；主键本身保证幂等。
+不需要额外去重墓碑表：写入前按 30 天截止过滤，旧行即使被重放也不会重新插入；主键本身保证幂等。
 
 #### 4.2.5 保留与清理
 
@@ -382,7 +381,7 @@ Bridge 增加 `module = "request-log"`，与 `agent-usage` 并列；`context` �
 - **页面**：标题「请求日志」→ 筛选条 → 摘要条 → 范围说明 → 表格卡片（页签 + 表格 + 页脚）。
 - **筛选条（2026-12-23 修订）**：今日 / 近 7 天 / 近 30 天分段；Agent 行内单选胶囊（「全部」+ 当前时间范围内使用过的受支持 Agent 品牌图标；默认「全部」；点某图标只筛该 Agent，点「全部」不过滤 Agent；重复点击当前图标保持选中；切换范围后图标集合随该范围使用情况更新，若当前选中 Agent 不存在则回落「全部」；交互与数据口径见 §4.2.12）；模型下拉（单箭头）；刷新按钮。原「N 个 Agent ⌄」文字按钮 + 多选复选弹层及「今日有 Token 用量」默认勾选逻辑退役。
 - **摘要条**：请求数、Token 合计、已计价费用、平均每请求 Token；标注「仅本机会话记录」。
-- **表格列**：时间、Agent（品牌徽章，不使用色点）、模型（优先归一化模型，归一化失败回退原始标签如 `Orchestrator (Neon)`，模型用量与请求日志同口径；两者皆缺才显示「未标注模型」；Orchestrator 行维持不计价）、新鲜输入、输出、缓存读、费用、速度、工程；缓存写 / 耗时 / 状态默认隐藏（首版会话行均为 200，状态列无信息量）。速度按 cc-switch 会话日志估算口径：`output ÷ 总耗时`（含首字等待），仅 2xx、`output ≥ 200`、`总耗时 ≥ 1000ms` 且 `output × 1000 ≤ 10000 × 总耗时`（过滤异常突发计时）时展示，前缀 `≈`；无计时或未达门槛显示「—」。速度门槛与格式抽为独立策略类型并测试，不散落在视图中。
+- **表格列**：时间、Agent（品牌徽章，不使用色点）、模型（优先归一化模型，归一化失败回退原始标签如 `Orchestrator (Neon)`，模型用量与请求日志同口径；两者皆缺才显示「未标注模型」；Orchestrator 行维持不计价）、新鲜输入、输出、缓存读、费用、速度、工程；缓存写 / 耗时 / 状态默认隐藏（首版会话行均为 200，状态列无信息量）。速度按会话日志估算口径：`output ÷ 总耗时`（含首字等待），仅 2xx、`output ≥ 200`、`总耗时 ≥ 1000ms` 且 `output × 1000 ≤ 10000 × 总耗时`（过滤异常突发计时）时展示，前缀 `≈`；无计时或未达门槛显示「—」。速度门槛与格式抽为独立策略类型并测试，不散落在视图中。
 - **Agent 徽章**：配置页统一 18px 无框真彩档（无系列色外圈、无基底描边，仅保留图标本体，见 design/04 §5.1 规则 11）；请求日志的筛选胶囊、明细行、供应商/模型汇总行一致；Antigravity 使用官方 App 图标（指示性识别），缺素材时回退字标。
 - **详情 Sheet**：request id（可复制）、原始模型、计价模型（实际命中的价卡键；未命中价卡时显示「未计价」，原始标签见「模型」）、四象限 Token、费用、工程、时间、数据来源、保真度、速度 / 总耗时 / 首字；计时来源按 `timingSource` 显示（`native` →「原生计时」，`estimated` →「按会话日志时间戳估算」，空 →「未记录」），不再以是否存在耗时猜测来源。
 - **空态**：区分「还没有请求」「筛选无结果」「该 Agent 暂不支持逐请求明细」「请求库不可用」；Agent 单取下不再存在「还没有选中任何 Agent / 未选 Agent」状态。
@@ -668,13 +667,7 @@ struct RequestTiming {
 
 ### 4.6 参考资料
 
-1. cc-switch 4.0.35（MIT）：
-   - `src-tauri/src/database/schema.rs`：`proxy_request_logs` 表；
-   - `src-tauri/src/services/session_usage.rs`：会话导入、去重、30 天明细；
-   - `src-tauri/src/services/usage_stats.rs`：`get_request_logs` 筛选与分页；
-   - `src-tauri/src/database/dao/usage_rollup.rs`：30 天汇总/清理；
-   - `src-tauri/src/lib.rs`：启动同步 + 10 分钟兜底。
-2. Bruce 现有实现：
+1. Bruce 现有实现：
    - `core/collector/crates/collector-local/src/jsonl_cache.rs`：JSONL 观测与去重键；
    - `core/collector/crates/collector-local/src/sources/jsonl_adapters.rs`：Claude / CodeBuddy 观测聚合；
    - `core/collector/crates/collector-local/src/sources/codex.rs`：Codex 单次响应去重；
@@ -689,15 +682,8 @@ struct RequestTiming {
    - `core/collector/crates/collector-application/src/lib.rs`：按来源版本决定全量或跳过（`request_log.rs`）；
    - `core/collector/crates/collector-local/src/sources/antigravity.rs`：原生计时未缓存、每轮按 `wanted_steps` 重开 native 库；
    - `core/collector/crates/collector-local/src/sources/jsonl_adapters.rs`、`jsonl_cache.rs`、`codex.rs`、`sqlite_adapters.rs`：JSONL/Codex/ZCode 解析与缓存；
-3. 本机只读抽查（2026-11-19，仅结构，不落内容）：Claude 会话含 `message.id`、`requestId`、`usage`、`timestamp`；Codex 含 `token_count`；Antigravity IDE transcript 含 `input_tokens` / `cache_read_tokens` / `output_tokens`。
-4. cc-switch 4.0.60（2026-12-21 只读对照，仅借鉴策略，不复制代码、不留在仓库/系统）：
-   - `src-tauri/src/services/session_usage_agy.rs`、`session_usage_agy/native_models.rs`：Antigravity protobuf field 11/12 原生耗时/首字与回填；
-   - `src-tauri/src/services/session_usage_zcode.rs`：ZCode `model_usage.duration_ms` / `time_to_first_token_ms` 原生映射；
-   - `src-tauri/src/services/session_usage_codex.rs`：`RequestTimer` 事件时间状态机与旧版布局处理；
-   - `src-tauri/src/services/session_usage.rs`：Claude `api-request`/对话链起点、`thinkingDurationMs` 首字与有界回看（本设计改用适配器私有尾部上下文，不照搬向后 seek 回看）；
-   - `src-tauri/src/services/usage_stats.rs`、`src/components/usage/format.ts`：会话估算速度门槛（200 token / 1000 ms / 10,000 tok/s）与来源区分；
-   - `src-tauri/src/services/session_usage.rs`、`src-tauri/src/lib.rs`、`src/hooks/useUsageAutoRefresh.ts`、`src/hooks/useUsageEventBridge.ts`、`src/components/usage/UsageDashboard.tsx`：启动 + 10 分钟兜底同步、页面可见按 5/10/30/60 s（默认 60 s）同步、失焦暂停、单飞合并、`usage-log-recorded` 200 ms 防抖刷新。
-5. 本机只读抽查（2026-12-22，仅结构/计数，不落内容）：
+2. 本机只读抽查（2026-11-19，仅结构，不落内容）：Claude 会话含 `message.id`、`requestId`、`usage`、`timestamp`；Codex 含 `token_count`；Antigravity IDE transcript 含 `input_tokens` / `cache_read_tokens` / `output_tokens`。
+3. 本机只读抽查（2026-12-22，仅结构/计数，不落内容）：
    - ZCode `~/.zcode/cli/db/db.sqlite` `model_usage` 存在 `duration_ms`、`time_to_first_token_ms`；近 7 天 `completed` 14,911 行全部有 `duration_ms`，14,599 行有首字；
    - Claude 近期 JSONL 含 `api-request`（`id`/`timestamp`）与 assistant 行 `parentUuid`/`apiBlockIndex`/`requestRef`/`thinkingDurationMs`/`stop_reason`；
    - Codex 近期 rollout 含 `turn_context`、`response_item`（message/reasoning）、`event_msg`（`task_started`/`item_completed.started_at_ms`/`token_count`/`task_complete`）与 `token_usage_record`。

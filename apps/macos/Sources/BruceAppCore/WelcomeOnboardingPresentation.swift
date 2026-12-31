@@ -49,14 +49,13 @@ package enum WelcomeOnboardingPresentation {
 package struct WelcomeLocalSourceItem: Equatable, Sendable, Identifiable {
     package let id: String
     package let name: String
-    /// 对应 `AgentBrandPalette` 的 agentID; 非 Agent 数据源 (如 CC Switch) 为 nil.
+    /// 对应 `AgentBrandPalette` 的 agentID; 未知额外探针为 nil.
     package let agentID: String?
     package let brandHex: String
     package let pathHint: String
     /// 可选轻量角标 (如 Antigravity 的 "CLI · IDE").
     package let subBadge: String?
     package let isReady: Bool
-    package let isDatabase: Bool
 
     package init(
         id: String,
@@ -65,8 +64,7 @@ package struct WelcomeLocalSourceItem: Equatable, Sendable, Identifiable {
         brandHex: String,
         pathHint: String,
         subBadge: String? = nil,
-        isReady: Bool,
-        isDatabase: Bool = false
+        isReady: Bool
     ) {
         self.id = id
         self.name = name
@@ -75,7 +73,6 @@ package struct WelcomeLocalSourceItem: Equatable, Sendable, Identifiable {
         self.pathHint = pathHint
         self.subBadge = subBadge
         self.isReady = isReady
-        self.isDatabase = isDatabase
     }
 }
 
@@ -91,7 +88,6 @@ package enum WelcomeLocalSourceNormalizer {
         let brandHex: String
         let pathHint: String
         let subBadge: String?
-        let isDatabase: Bool
         let probeNames: Set<String>
     }
 
@@ -99,59 +95,53 @@ package enum WelcomeLocalSourceNormalizer {
         SourceDescriptor(
             id: "claude-code", name: "Claude Code", agentID: "claude-code",
             brandHex: "#D97757", pathHint: "~/.claude/projects", subBadge: nil,
-            isDatabase: false, probeNames: ["Claude Code"]
+            probeNames: ["Claude Code"]
         ),
         SourceDescriptor(
             id: "codex", name: "Codex CLI", agentID: "codex",
             brandHex: "#10A37F", pathHint: "~/.codex/sessions", subBadge: nil,
-            isDatabase: false, probeNames: ["Codex CLI"]
+            probeNames: ["Codex CLI"]
         ),
         SourceDescriptor(
             id: "antigravity", name: "Antigravity", agentID: "antigravity",
             brandHex: "#4F46E5", pathHint: "~/.gemini/antigravity{,-cli}/brain",
-            subBadge: "CLI · IDE", isDatabase: false,
+            subBadge: "CLI · IDE",
             probeNames: ["Antigravity CLI", "Antigravity IDE", "Antigravity"]
         ),
         SourceDescriptor(
             id: "kimi-code-cli", name: "Kimi Code CLI", agentID: "kimi-code-cli",
             brandHex: "#4C9CFF", pathHint: "~/.kimi-code/sessions", subBadge: nil,
-            isDatabase: false, probeNames: ["Kimi Code CLI"]
+            probeNames: ["Kimi Code CLI"]
         ),
         SourceDescriptor(
             id: "opencode", name: "OpenCode", agentID: "opencode",
             brandHex: "#A855F7", pathHint: "opencode.db (mode=ro)", subBadge: nil,
-            isDatabase: false, probeNames: ["OpenCode"]
+            probeNames: ["OpenCode"]
         ),
         SourceDescriptor(
             id: "kimi-work", name: "Kimi Work", agentID: "kimi-work",
             brandHex: "#4C9CFF", pathHint: "Application Support/kimi-desktop", subBadge: nil,
-            isDatabase: false, probeNames: ["Kimi Work"]
+            probeNames: ["Kimi Work"]
         ),
         SourceDescriptor(
             id: "zcode", name: "ZCode", agentID: "zcode",
             brandHex: "#6366F1", pathHint: "~/.zcode/cli/db/db.sqlite", subBadge: nil,
-            isDatabase: false, probeNames: ["ZCode"]
+            probeNames: ["ZCode"]
         ),
         SourceDescriptor(
             id: "codebuddy", name: "CodeBuddy", agentID: "codebuddy",
             brandHex: "#5B3DF5", pathHint: "~/.codebuddy/projects", subBadge: nil,
-            isDatabase: false, probeNames: ["CodeBuddy"]
+            probeNames: ["CodeBuddy"]
         ),
         SourceDescriptor(
             id: "dsh", name: "DSH", agentID: "dsh",
             brandHex: "#4D6BFE", pathHint: "~/.dsh/sessions", subBadge: nil,
-            isDatabase: false, probeNames: ["DSH"]
+            probeNames: ["DSH"]
         ),
         SourceDescriptor(
             id: "pi", name: "Pi", agentID: "pi",
             brandHex: "#EC4899", pathHint: "~/.pi/agent/sessions", subBadge: nil,
-            isDatabase: false, probeNames: ["Pi"]
-        ),
-        SourceDescriptor(
-            id: "cc-switch", name: "CC Switch", agentID: nil,
-            brandHex: "#0EA5E9", pathHint: "~/.cc-switch/cc-switch.db (mode=ro)", subBadge: nil,
-            isDatabase: true,
-            probeNames: [SQLiteSchemaProfile.ccSwitch.displayName, "CC Switch"]
+            probeNames: ["Pi"]
         ),
     ]
 
@@ -179,8 +169,7 @@ package enum WelcomeLocalSourceNormalizer {
                 brandHex: descriptor.brandHex,
                 pathHint: descriptor.pathHint,
                 subBadge: descriptor.subBadge,
-                isReady: isReady,
-                isDatabase: descriptor.isDatabase
+                isReady: isReady
             ))
         }
 
@@ -195,10 +184,9 @@ package enum WelcomeLocalSourceNormalizer {
                 name: detail,
                 agentID: nil,
                 brandHex: "#64748B",
-                pathHint: probe.kind == .sqliteDatabase ? "SQLite (mode=ro)" : "本机会话目录",
+                pathHint: "本机会话目录",
                 subBadge: nil,
-                isReady: probe.status == .available,
-                isDatabase: probe.kind == .sqliteDatabase
+                isReady: probe.status == .available
             ))
         }
 

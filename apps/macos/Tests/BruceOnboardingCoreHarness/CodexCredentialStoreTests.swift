@@ -35,7 +35,8 @@ enum CodexCredentialStoreTests {
         try emptyLegacyValueIsNotMissingData()
         try migrationPreservesUnrelatedV2Account()
         try orphanActiveCleanupVerifiesDeletion()
-        print("CodexCredentialStore tests passed: 28")
+        try credentialOriginAcceptsOnlyBruceAndLocalDiscovery()
+        print("CodexCredentialStore tests passed: 29")
     }
 
     private static func makeStore() -> (CodexCredentialStore, InMemoryCredentialStore) {
@@ -240,7 +241,7 @@ enum CodexCredentialStoreTests {
                 throw CodexTestFailure.expectation("迁移复制了 token")
             }
             guard record.authorizationState == .needsReauthorization,
-                  record.credentialOrigin == .legacyCCSwitchDiscovery else {
+                  record.credentialOrigin == .localDiscovery else {
                 throw CodexTestFailure.expectation("迁移记录状态/来源不符")
             }
         }
@@ -539,7 +540,7 @@ enum CodexCredentialStoreTests {
             accountID: "discovered-1",
             email: "user@example.com",
             authorizationState: .needsReauthorization,
-            credentialOrigin: .legacyCCSwitchDiscovery,
+            credentialOrigin: .localDiscovery,
             updatedAt: fixedNow
         ))
         let index = try store.loadIndex()
@@ -570,7 +571,7 @@ enum CodexCredentialStoreTests {
             accountID: "discovered-1",
             email: "user@example.com",
             authorizationState: .needsReauthorization,
-            credentialOrigin: .legacyCCSwitchDiscovery,
+            credentialOrigin: .localDiscovery,
             updatedAt: fixedNow
         ))
         guard try !store.hasConfiguredCredentials() else {
@@ -798,7 +799,7 @@ private static func indexCountEqualButAccountsDifferentFails() throws {
                     return "{\"schemaVersion\":2,\"accounts\":[{"
                         + "\"credentialKeyHash\":\"hash-x\",\"accountID\":\"acc-X\","
                         + "\"email\":null,\"authorizationState\":\"needsReauthorization\","
-                        + "\"credentialOrigin\":\"legacyCCSwitchDiscovery\"}],"
+                        + "\"credentialOrigin\":\"localDiscovery\"}],"
                         + "\"activeAccountID\":null,\"migrationCompletedAt\":1752000000.0}"
                 }
             }
@@ -1129,6 +1130,21 @@ private static func orphanActiveCleanupVerifiesDeletion() throws {
         )
     }
 }
+
+    // 29. C346: CodexCredentialOrigin 严格仅接受 Bruce 与 localDiscovery，拒绝已退役来源值
+    private static func credentialOriginAcceptsOnlyBruceAndLocalDiscovery() throws {
+        let decoder = JSONDecoder()
+        let bruce = try decoder.decode(CodexCredentialOrigin.self, from: Data("\"Bruce\"".utf8))
+        let local = try decoder.decode(CodexCredentialOrigin.self, from: Data("\"localDiscovery\"".utf8))
+        guard bruce == .Bruce, local == .localDiscovery else {
+            throw CodexTestFailure.expectation("有效来源解码结果不符")
+        }
+        for invalid in ["\"legacyDiscovery\"", "\"externalImport\"", "\"\""] {
+            if let decoded = try? decoder.decode(CodexCredentialOrigin.self, from: Data(invalid.utf8)) {
+                throw CodexTestFailure.expectation("非法来源 \(invalid) 应被拒绝，实际解码为 \(decoded)")
+            }
+        }
+    }
 }
 
 // MARK: - CodexTestFailure

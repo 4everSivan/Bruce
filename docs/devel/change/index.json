@@ -1,7 +1,7 @@
 {
   "$schema": "adflow-change-index-v1",
   "version": "1.0",
-  "updated_at": "2026-12-30",
+  "updated_at": "2026-12-31",
   "topics": {
     "SystemOverview": {
       "design_doc": "docs/devel/design/00-系统总体设计.md",
@@ -30,7 +30,8 @@
     "SubscriptionQuota": {
       "design_doc": "docs/devel/design/02-订阅额度与凭据安全存储.md",
       "changes": [
-        "C330"
+        "C330",
+        "C346"
       ]
     },
     "TokenUsage": {
@@ -218,6 +219,14 @@
       "branch": "redesign_settings_page_demo",
       "file": "docs/devel/change/C344.json",
       "topic": "PricingEngine"
+    },
+    "C346": {
+      "status": "in_progress",
+      "title": "完全移除 CC Switch 订阅导入与环境扫描业务并彻底清理相关描述",
+      "version": "0.22.0",
+      "branch": "remove_cc_switch_subscriptions",
+      "file": "docs/devel/change/C346.json",
+      "topic": "SubscriptionQuota"
     }
   }
 }

@@ -16,12 +16,10 @@ struct ProviderConfigDraft {
 
 // MARK: - ProviderConfigConfirmation
 
-/// 订阅服务页与弹窗内的统一模态确认请求 (C278 / C288).
+/// 订阅服务页的统一模态确认请求 (C278 / C288).
 enum ProviderConfigConfirmation: Identifiable {
     case removeService(SubscriptionProviderID)
     case removeAccount(provider: SubscriptionProviderID, accountID: String, displayName: String)
-    case importVolcengineFromCCSwitch
-    case discoverCodexFromCCSwitch
 
     var id: String {
         switch self {
@@ -29,10 +27,6 @@ enum ProviderConfigConfirmation: Identifiable {
             return "remove-service:\(provider.rawValue)"
         case .removeAccount(let provider, let accountID, _):
             return "remove-account:\(provider.rawValue):\(accountID)"
-        case .importVolcengineFromCCSwitch:
-            return "import-volcengine-ccswitch"
-        case .discoverCodexFromCCSwitch:
-            return "discover-codex-ccswitch"
         }
     }
 
@@ -42,10 +36,6 @@ enum ProviderConfigConfirmation: Identifiable {
             return "移除 \(provider.displayName) 服务？"
         case .removeAccount(_, _, let displayName):
             return "移除「\(displayName)」？"
-        case .importVolcengineFromCCSwitch:
-            return "从 CC Switch 导入火山引擎凭证？"
-        case .discoverCodexFromCCSwitch:
-            return "从 CC Switch 发现 Codex 账号？"
         }
     }
 
@@ -54,11 +44,7 @@ enum ProviderConfigConfirmation: Identifiable {
         case .removeService:
             return "将删除该服务的全部账号凭证并停止查询；重新添加需再次配置。"
         case .removeAccount:
-            return "仅删除 Bruce 本地保存的该账号凭证，不会修改 CC Switch、CLI 或第三方服务上的账号。"
-        case .importVolcengineFromCCSwitch:
-            return "只读访问 CC Switch 数据库，不会修改 CC Switch 的任何数据。"
-        case .discoverCodexFromCCSwitch:
-            return "只读发现账号元数据，不导入登录令牌，也不回写 CC Switch。"
+            return "仅删除 Bruce 本地保存的该账号凭证，不会修改 CLI 或第三方服务上的账号。"
         }
     }
 
@@ -68,10 +54,6 @@ enum ProviderConfigConfirmation: Identifiable {
             return "移除服务"
         case .removeAccount:
             return "移除账号"
-        case .importVolcengineFromCCSwitch:
-            return "导入"
-        case .discoverCodexFromCCSwitch:
-            return "发现账号"
         }
     }
 
@@ -79,8 +61,6 @@ enum ProviderConfigConfirmation: Identifiable {
         switch self {
         case .removeService, .removeAccount:
             return true
-        case .importVolcengineFromCCSwitch, .discoverCodexFromCCSwitch:
-            return false
         }
     }
 }
@@ -183,7 +163,6 @@ struct AddSubscriptionAccountSheet: View {
     let id: SubscriptionProviderID
     let kind: ProviderConfigKind
     @Binding var draft: ProviderConfigDraft
-    @Binding var confirmation: ProviderConfigConfirmation?
     let canSave: Bool
     let onSave: (@escaping (Bool) -> Void) -> Void
     let onClose: () -> Void
@@ -217,24 +196,12 @@ struct AddSubscriptionAccountSheet: View {
         .frame(maxHeight: 460)
         .fixedSize(horizontal: false, vertical: true)
         .background(SettingsDemoTokens.window)
-        .disabled(confirmation != nil)
-        .overlay {
-            if let confirmation {
-                SubscriptionConfirmationOverlay(
-                    request: confirmation, busy: busy,
-                    onCancel: { self.confirmation = nil },
-                    onConfirm: { performConfirmation(confirmation) }
-                )
-            }
-        }
-        .onExitCommand {
-            if confirmation != nil { confirmation = nil } else { onClose() }
-        }
+        .onExitCommand { onClose() }
     }
 
     private var fields: some View {
         SubscriptionAccountFields(
-            id: id, draft: $draft, onImportRequest: { confirmation = $0 }, onImported: onClose
+            id: id, draft: $draft, onImported: onClose
         )
         .padding(.horizontal, 16)
         .padding(.bottom, 16)
@@ -254,21 +221,6 @@ struct AddSubscriptionAccountSheet: View {
         }
         .padding(.horizontal, 18)
         .padding(.vertical, 13)
-    }
-
-    private func performConfirmation(_ request: ProviderConfigConfirmation) {
-        switch request {
-        case .importVolcengineFromCCSwitch:
-            coordinator.importVolcengineFromCCSwitch { success in
-                confirmation = nil
-                if success { onClose() }
-            }
-        case .discoverCodexFromCCSwitch:
-            confirmation = nil
-            coordinator.importCodexFromCCSwitch { if $0 { onClose() } }
-        case .removeService, .removeAccount:
-            confirmation = nil
-        }
     }
 }
 

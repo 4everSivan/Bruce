@@ -12,10 +12,6 @@ public enum SubscriptionImportError: Error, Equatable, CustomStringConvertible {
     case invalidJSON
     /// 缺少必需字段
     case missingField(String)
-    /// CC Switch SQLite 只读查询失败
-    case sqliteQueryFailed(String)
-    /// CC Switch 中不存在目标 provider 行
-    case providerRowNotFound(String)
 
     public var description: String {
         switch self {
@@ -27,10 +23,6 @@ public enum SubscriptionImportError: Error, Equatable, CustomStringConvertible {
             return "内容不是有效的 JSON 对象"
         case .missingField(let field):
             return "缺少必需字段 \(field)"
-        case .sqliteQueryFailed(let detail):
-            return "CC Switch 只读查询失败: \(detail)"
-        case .providerRowNotFound(let name):
-            return "CC Switch 中未找到 provider \(name)"
         }
     }
 }
@@ -106,124 +98,11 @@ public struct CodexCLIAuthAccount: Equatable, Sendable {
     }
 }
 
-// MARK: - VolcengineSecretDecoder
-
-/// 火山引擎 SK 解码: 从原始值出发做最多 2 次 base64 解码尝试,
-/// 收集全部候选.
-public enum VolcengineSecretDecoder {
-    /// 返回 [raw, dec1?, dec2?], 解码失败 (非 base64 或非 UTF-8) 即停止.
-    public static func decodeCandidates(_ raw: String) -> [String] {
-        var candidates = [raw]
-        var current = raw
-        for _ in 0..<2 {
-            guard let decodedData = Data(
-                base64Encoded: current, options: [.ignoreUnknownCharacters]
-            ), let decoded = String(data: decodedData, encoding: .utf8),
-              !decoded.isEmpty else {
-                break
-            }
-            candidates.append(decoded)
-            current = decoded
-        }
-        return candidates
-    }
-
-    /// 取最深的成功解码候选. CC Switch 存储的 SK 经过 base64 编码,
-    /// 导入 Keychain 时保存解码后的真实 SK; collector 运行时仍会对
-    /// 注入值重做一次候选尝试, 与 Rust Collector 语义兼容.
-    public static func fullyDecoded(_ raw: String) -> String {
-        decodeCandidates(raw).last ?? raw
-    }
-}
-
-// MARK: - CCSwitchVolcengineImporter
-
-/// 从 CC Switch 数据库只读导入火山引擎 AK/SK.
-/// 始终以 SQLite URI mode=ro 打开, 只执行 SELECT, 绝不写入.
-/// 读取 providers 表 name='火山Codingplan' 行的
-/// meta.usage_script.accessKeyId / secretAccessKey (回落 meta 顶层,
-/// 与 Rust Collector provider schema 一致).
-public struct CCSwitchVolcengineImporter: Sendable {
-    public static let providerName = "火山Codingplan"
-
-    private let sqlite3Path: String
-    private let timeout: TimeInterval
-
-    public init(sqlite3Path: String = "/usr/bin/sqlite3", timeout: TimeInterval = 8) {
-        self.sqlite3Path = sqlite3Path
-        self.timeout = timeout
-    }
-
-    /// 只读查询并返回解码后的 AK/SK. 数据库文件不被修改.
-    public func importCredentials(
-        databaseURL: URL,
-        fileManager: FileManager = .default
-    ) async -> Result<(accessKey: String, secretKey: String), SubscriptionImportError> {
-        guard fileManager.fileExists(atPath: databaseURL.path) else {
-            return .failure(.fileNotFound("CC Switch 数据库"))
-        }
-
-        let probe = AsyncProcessProbe(timeout: timeout)
-        let result = await probe.run(
-            executablePath: sqlite3Path,
-            arguments: [
-                "file:\(databaseURL.path)?mode=ro",
-                "SELECT meta FROM providers WHERE name='\(Self.providerName)' LIMIT 1;",
-            ]
-        )
-
-        let output: String
-        switch result {
-        case .success(let text):
-            output = text
-        case .timedOut:
-            return .failure(.sqliteQueryFailed("查询超时"))
-        case .cancelled:
-            return .failure(.sqliteQueryFailed("查询被取消"))
-        case .launchFailed:
-            return .failure(.sqliteQueryFailed("sqlite3 启动失败"))
-        case .nonZeroExit(_, let stderrSummary):
-            return .failure(.sqliteQueryFailed(stderrSummary ?? "未知错误"))
-        }
-
-        let metaJSON = output.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !metaJSON.isEmpty else {
-            return .failure(.providerRowNotFound(Self.providerName))
-        }
-        guard let data = metaJSON.data(using: .utf8),
-              let object = try? JSONSerialization.jsonObject(with: data),
-              let meta = object as? [String: Any] else {
-            return .failure(.invalidJSON)
-        }
-
-        let usageScript = meta["usage_script"] as? [String: Any] ?? [:]
-        let ak = (
-            usageScript["accessKeyId"] as? String
-                ?? meta["accessKeyId"] as? String ?? ""
-        ).trimmingCharacters(in: .whitespacesAndNewlines)
-        let rawSK = (
-            usageScript["secretAccessKey"] as? String
-                ?? meta["secretAccessKey"] as? String ?? ""
-        ).trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !ak.isEmpty else {
-            return .failure(.missingField("meta.usage_script.accessKeyId"))
-        }
-        guard !rawSK.isEmpty else {
-            return .failure(.missingField("meta.usage_script.secretAccessKey"))
-        }
-
-        return .success((
-            accessKey: ak,
-            secretKey: VolcengineSecretDecoder.fullyDecoded(rawSK)
-        ))
-    }
-}
-
 // MARK: - ClaudePasteParser
 
 /// Claude 引导粘贴解析 (Phase 2): 接受纯 token 或 `claudeAiOauth` 同构 JSON,
 /// 输出规范 `{"claudeAiOauth":{...}}` JSON 字符串.
-/// C060 (对照 cc-switch): 完整保留原 OAuth 条目全部字段
+/// C060: 完整保留原 OAuth 条目全部字段
 /// (refreshTokenExpiresAt / subscriptionType / rateLimitTier / scopes 等),
 /// 仅规范化包装键与 accessToken; 无过期信息的 token 存 expiresAt null ->
 /// 双方按"未知未过期"处理.

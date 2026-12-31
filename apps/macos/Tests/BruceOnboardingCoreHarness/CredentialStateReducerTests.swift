@@ -226,7 +226,7 @@ enum CredentialStateReducerTests {
     // MARK: needs reauth
 
     private static func applyNeedsReauthorizationClearsTokensAndBumpsRevision() throws {
-        let state = connectedState(revision: 2, email: "u@x.com", origin: .legacyCCSwitchDiscovery)
+        let state = connectedState(revision: 2, email: "u@x.com", origin: .localDiscovery)
         let applied = CredentialStateReducer.applyNeedsReauthorization(
             state: state,
             accountID: "acc-1",
@@ -243,7 +243,7 @@ enum CredentialStateReducerTests {
         )
         try reducerExpect(applied.state.email == "u@x.com", "保留 email")
         try reducerExpect(
-            applied.state.credentialOrigin == .legacyCCSwitchDiscovery,
+            applied.state.credentialOrigin == .localDiscovery,
             "保留 origin"
         )
         try reducerExpect(applied.state.pendingRecord != nil, "设置 pending")

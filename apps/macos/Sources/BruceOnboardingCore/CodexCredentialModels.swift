@@ -13,10 +13,10 @@ public enum CodexAuthorizationState: String, Codable, Sendable, Equatable {
 // MARK: - CodexCredentialOrigin
 
 /// 账号凭证来源. `Bruce` 表示 Bruce 内设备码登录产生的独立凭证链;
-/// `legacyCCSwitchDiscovery` 表示旧迁移只发现账号元数据, 不含 token.
+/// `localDiscovery` 表示本机 CLI 发现或旧版迁移只提取账号元数据, 不含 token.
 public enum CodexCredentialOrigin: String, Codable, Sendable, Equatable {
     case Bruce
-    case legacyCCSwitchDiscovery
+    case localDiscovery
 }
 
 // MARK: - CodexAccountRecord

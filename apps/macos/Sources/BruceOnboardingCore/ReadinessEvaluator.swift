@@ -9,13 +9,11 @@ public struct ReadinessEvaluator: Sendable {
 
     /// 评估 Agent 用量模块.
     /// Release 必要条件: Rust Collector 可执行且至少一个会话源可读.
-    /// CC Switch 是可选增强, 单独存在不能让模块 ready.
     public func evaluateAgentUsage(
         sessionSources: [DependencyProbe],
-        ccSwitchStatus: SQLiteSchemaProbeResult,
         collectorRuntime: CollectorRuntimeStatus = .rustUnavailable
     ) -> ModuleReadinessResult {
-        var probes = sessionSources
+        let probes = sessionSources
 
         var issues: [ScanIssue] = []
         var warnings: [String] = []
@@ -39,7 +37,7 @@ public struct ReadinessEvaluator: Sendable {
             )
         }
 
-        // 检查会话源 (排除 SQLite 数据库)
+        // 检查会话源
         let sessionProbes = sessionSources.filter { $0.kind == .sessionDirectory }
         let availableSessions = sessionProbes.filter { $0.status == .available }
 
@@ -65,14 +63,6 @@ public struct ReadinessEvaluator: Sendable {
             )
         }
 
-        // 添加 SQLite 探测结果
-        let ccSwitchProbe = DependencyProbe(
-            kind: .sqliteDatabase,
-            status: mapSQLiteStatus(ccSwitchStatus),
-            detail: SQLiteSchemaProfile.ccSwitch.displayName
-        )
-        probes.append(ccSwitchProbe)
-
         // 有部分会话源不可用 -> partial
         let hasUnavailableSessions = sessionProbes.contains { $0.status != .available }
         if hasUnavailableSessions {
@@ -81,10 +71,6 @@ public struct ReadinessEvaluator: Sendable {
             }
         }
 
-        // SQLite 状态作为 warning, 不阻塞
-        if ccSwitchStatus != .available && ccSwitchStatus != .missing {
-            warnings.append("CC Switch 数据库: \(ccSwitchStatus.rawValue)")
-        }
         let readiness: ModuleReadiness = hasUnavailableSessions ? .partial : .ready
         return ModuleReadinessResult(
             module: .agentUsage,
@@ -94,16 +80,5 @@ public struct ReadinessEvaluator: Sendable {
             warnings: warnings,
             issues: issues
         )
-    }
-
-    private func mapSQLiteStatus(_ result: SQLiteSchemaProbeResult) -> LocalDependencyStatus {
-        switch result {
-        case .available: return .available
-        case .missing: return .missing
-        case .locked: return .locked
-        case .incompatible: return .incompatible
-        case .corrupted: return .corrupted
-        case .timedOut: return .timedOut
-        }
     }
 }

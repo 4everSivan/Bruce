@@ -68,34 +68,6 @@ extension SubscriptionService {
         }
     }
 
-    /// 火山引擎从 CC Switch 导入 (用户在确认对话框同意后调用).
-    /// 只读 CC 数据库, 禁止任何写入.
-    func importVolcengineFromCCSwitch(completion: @escaping (Bool) -> Void = { _ in }) {
-        Task { @MainActor in
-            model.setBusySubscription(true, for: .volcengine)
-            defer { model.setBusySubscription(false, for: .volcengine) }
-            let databaseURL = homeURL
-            .appendingPathComponent(".cc-switch/cc-switch.db")
-            let result = await ccSwitchImporter.importCredentials(
-            databaseURL: databaseURL
-            )
-            switch result {
-                case .failure(let error):
-                model.setSettingsError(
-                    "从 CC Switch 导入火山引擎失败: \(error.description)",
-                    for: .volcengine
-                )
-                completion(false)
-                case .success(let credentials):
-                saveAndVerifyAPIKey(
-                    .volcengine,
-                    values: ["accessKey": credentials.accessKey, "secretKey": credentials.secretKey],
-                    completion: { completion($0 != nil) }
-                )
-            }
-        }
-    }
-
     // MARK: - Claude / Grok 手动导入 (Phase 2/3)
 
     /// 粘贴导入的统一入口; 其余服务没有粘贴方式.
@@ -111,8 +83,8 @@ extension SubscriptionService {
         }
     }
 
-    /// Claude: 从本机 CLI 登录态只读导入 (C059: Keychain 静默优先 → 凭证文件回退,
-    /// 与 cc-switch 读取序一致; 全程 UISkip 绝不弹窗).
+    /// Claude: 从本机 CLI 登录态只读导入 (C059: Keychain 静默优先 → 凭证文件回退;
+    /// 全程 UISkip 绝不弹窗).
     func importClaudeFromLocal(completion: @escaping (Bool) -> Void = { _ in }) {
         switch localProbe.claudeLocalCredentialForImport() {
             case .failure(let error):
@@ -152,7 +124,7 @@ extension SubscriptionService {
             return false
             case .valid, .refreshPending:
                 // refreshPending (C059): 访问令牌过期但刷新令牌还活着 — 照常入库验证
-                // (与 cc-switch「过期也试一把」一致), 查询失败自然落到 needsRelogin,
+                // (过期也先试一次查询), 查询失败自然落到 needsRelogin,
                 // UI 按「运行一次 Claude CLI 可恢复」提示而非要求重新登录.
                 // 多账号路径: 写入 ProviderAccountStore (upsert).
                 let access = Self.claudeAccessToken(from: json) ?? json
@@ -500,31 +472,6 @@ extension SubscriptionService {
             )
         } catch {
             model.setSettingsError("Codex 认证文件解析失败, 仅发现账号元数据", for: .codex)
-            completion(false)
-            return
-        }
-        finishCodexDiscoveryImport()
-        completion(true)
-    }
-
-    /// Codex: 从 CC Switch 账号库发现账号 (用户在确认对话框同意后调用).
-    /// 只读 `~/.cc-switch/codex_oauth_auth.json`, 不回写 CC.
-    /// 只保存账号元数据 (needsReauthorization), 不导入 token.
-    func importCodexFromCCSwitch(completion: @escaping (Bool) -> Void = { _ in }) {
-        let fileURL = homeURL.appendingPathComponent(
-        ".cc-switch/codex_oauth_auth.json"
-        )
-        guard let json = readCredentialFile(fileURL, usage: "CC Switch Codex 账号库") else {
-            completion(false)
-            return
-        }
-        do {
-            let accounts = try CodexDiscovery.fromCCSwitchAccountsJSON(json)
-            try codexStore.saveDiscoveredAccounts(
-            accounts, now: Date()
-            )
-        } catch {
-            model.setSettingsError("CC Switch Codex 账号库解析失败, 仅发现账号元数据", for: .codex)
             completion(false)
             return
         }

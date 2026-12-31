@@ -29,5 +29,5 @@ test("UT-settings_modal_scrim: 设置页自定义模态遮罩明暗自适应契�
 
   const pane = read("apps/macos/Sources/BruceApp/SettingsView+SubscriptionPane.swift");
   assert.ok(pane.includes("SubscriptionConfirmationOverlay("), "订阅服务主页面确认层应继续复用共享遮罩");
-  assert.ok(sheet.includes("SubscriptionConfirmationOverlay("), "添加账号弹窗内确认层应继续复用共享遮罩");
+  assert.ok(!sheet.includes("SubscriptionConfirmationOverlay("), "添加账号弹窗已移除外部导入确认层 (C346)");
 });
