@@ -1,0 +1,149 @@
+{
+  "workflow": 2,
+  "$schema": "adflow-change-card-v1",
+  "id": "C349",
+  "title": "更新官网设置窗口与看板素材，升级悬浮玻璃胶囊顶栏、优化仪表盘间距、即时呈现出口泄漏并补齐页脚署名",
+  "version": "0.22.0",
+  "created": "2026-12-31",
+  "type": "Enhancement",
+  "status": "in_progress",
+  "branch": "feat/C349-update-website-settings",
+  "is_hotfix": false,
+  "handoff": {
+    "tested": {
+      "snapshot": "9e52792bd5d70017817d363ea50b39db8b63f786c458c1123c9e87121497a68d",
+      "run_id": "local-20261231-111552",
+      "checks": "9d50fe83aaa70b2d8c96a3cb7c86e8b82894406e9709b333bc529ec99e324882",
+      "head": "f9caf50b3a71c88611b75f948ad10bf0f49f9dde"
+    },
+    "next_action": "请用户核对最终渲染画面、方案 A 悬浮玻璃顶栏、即时出口泄漏、页脚署名及回执并确认验收；确认后推进 C349 verified → 回写 design/13-官方网站.md 与 CHANGELOG.md → closed → 询问并按授权合入本地 main（不推送远端 main）",
+    "blockers": [],
+    "unverified": [
+      "内置 webview 浏览器不支持 prefers-reduced-motion 媒体模拟（源码已由 UT-website_contract-004 锁死不含 prefers-reduced-motion）",
+      "用户本机 Safari/Chrome 真机目视验收及是否合入本地 main 尚未确认（按 R7 推送即上线，暂不推送远端 main）"
+    ],
+    "ruled_out": [
+      "Codex 在 C345 侧栏下误显未配置灰点 — 确认为 SiteSample 未填充 model.codexAccountStatuses，补齐后 5 家健康订阅侧栏零灰点零绿点",
+      "1280/1440 下页脚折行与边距跳变 — 确认为旧 place() 依赖菜单栏时钟宽度且晚于首帧渲染导致 resize 后跳涨 131px，改为稳定舞台模型（MIN_MARGIN=108、MAX_STAGE=1140）后四分辨率全部零跳变、页脚稳稳单行",
+      "macOS 应用源码或渲染基线回归 — apps/macos 零改动，全量 verify-local.sh 22 个 Swift Harness 与 54 项 Node 契约全绿"
+    ],
+    "pending_decisions": [],
+    "checkpoint": {
+      "branch": "feat/C349-update-website-settings",
+      "head": "f9caf50b3a71c88611b75f948ad10bf0f49f9dde",
+      "snapshot": "9e52792bd5d70017817d363ea50b39db8b63f786c458c1123c9e87121497a68d"
+    }
+  },
+  "target": {
+    "module": "官方网站渲染管线、悬浮玻璃顶栏、布局样式、出口校验章节交互、页脚署名与渲染素材（site-render / website HTML, CSS & JS / panel & windows assets / website_contract tests / design screenshots）",
+    "design_doc": "docs/devel/design/13-官方网站.md",
+    "design_topic": "OfficialWebsite",
+    "design_version": {
+      "commit": "5b7c90fa1d6c00b58cb8b38a0bbd63838efbced4",
+      "date": "2026-12-31"
+    }
+  },
+  "related": [
+    {
+      "id": "C335",
+      "reason": "上一轮官网看板与设置窗口素材重渲，早于 C336、C344 与 C345"
+    },
+    {
+      "id": "C336",
+      "reason": "统一四套主题 Token 用量卡右侧仅显示估算金额，原生/石墨/松绿面板切片需同步重渲"
+    },
+    {
+      "id": "C344",
+      "reason": "macOS 设置中心升级为 Apple 原生克制视觉、20% 宽扁平单层侧栏、3B 非对称 KPI、3C 日志降噪及 1000×696 默认内容高度"
+    },
+    {
+      "id": "C345",
+      "reason": "设置页侧栏正常态订阅移除绿点、开关升级为方案 C 连续圆角机械拨钮"
+    }
+  ],
+  "why": "C344 与 C345 对 macOS 设置中心的视觉色板、扁平单层侧栏、默认窗口高度（680→696pt，含标题栏 712→728pt）与工作台细节完成了升级，C336 统一了四套主题 Token 用量卡右侧仅显示估算金额；同时经 A/B/C 交互 Demo 方案对比，用户确认将官网顶栏从仿 macOS 菜单栏改为方案 A 高斯模糊悬浮玻璃胶囊（去假系统图标、去状态数值胶囊、去顶栏下载按钮，右侧改用 GitHub 图标跳转个人 GitHub Pages），并将右侧仪表盘向左收拢拉近与标题间距、第 4 章出口校验即时显示出口 IP 泄漏、页脚底栏补充 ad-flow / test-anything / knowledge-map 驱动开发署名。",
+  "not_doing": [
+    "不改动 macOS 应用源码与业务逻辑（遵循 13-官方网站.md R3.1 应用源码不为官网改动）",
+    "不改动官网八章标题文案、11 工具 / 14 订阅名录与手势翻章规则",
+    "不推送远端 main（推送即触发 site.yml 上线，待发布节奏与人工确认后再处理）"
+  ],
+  "changes": [
+    {
+      "scope": "官网渲染管线设置窗口高度与 Codex 账号索引补全（scripts/site-render/{harness.mjs,swift/SiteExportTests.swift,swift/SiteSample.swift}）",
+      "before": "SiteExportTests.kind(of:) 硬编码设置窗口内容高度 height: 680（导出 2000×1424 图）；SiteSample 未填充 model.codexAccountStatuses，在新版扁平侧栏下 Codex 误显未配置灰点",
+      "after": "改用 SettingsWindowMetrics.defaultContentHeight（696pt，导出 2000×1456 图），并在 SiteSample.populateExtraAccounts 中填充已连接的 Codex 账号索引，使 5 家健康订阅在 C345 侧栏下均呈干净静默态",
+      "impact": "scripts/site-render 导出的 usage.webp / billing.webp / log.webp 尺寸与侧栏状态"
+    },
+    {
+      "scope": "顶栏改为方案 A 悬浮高斯模糊玻璃胶囊并退役仿 macOS 状态栏（website/index.html / website/css/{base,desktop,chapters,plain}.css / website/js/{menu,panel,controls,chapters,sources,main,motion}.js，移除 statusbar.js）",
+      "before": "顶栏模仿 30px macOS 系统菜单栏，含右侧假输入法/电池/Wi-Fi/搜索/控制中心/时钟与实时状态胶囊；下拉菜单按系统菜单模拟，窗口与面板顶部按 30px 顶栏计算",
+      "after": "改为距顶 14px、高 50px（--bar: 64px）、与 1140px 版心同宽的悬浮高斯模糊玻璃胶囊（日/夜双色磨砂材质 + 16px superellipse 圆角）：左 Bruce 品牌回首页、中 4 项精简导航（看板/账目/数据源/更多 + 同材质玻璃下拉与当前章自动高亮）、右 GitHub 图标按钮跳转 https://4eversivan.github.io/（顶栏无下载按钮）；彻底移除仿 macOS 假系统图标与 website/js/statusbar.js，同步适配面板/账目窗口/数据源垂直计算",
+      "impact": "官方网站顶栏视觉、导航交互、无脚本降级样式及契约测试夹具"
+    },
+    {
+      "scope": "账目窗口尺寸/遮罩同步、右侧仪表盘左移收拢、出口校验即时显示与页脚驱动开发署名（website/index.html / website/css/{base,desktop,chapters}.css / website/js/{panel,chapters}.js + 契约测试）",
+      "before": "index.html 设置窗 height=\"712\"、红绿灯遮罩与叠放系数 0.84 停留在旧高度；面板锚定右上角状态项导致宽屏间距达 460–650px+；第 4 章出口校验进入后需空等 1.5s 再转圈 1s 才显现出口泄漏；页脚底栏仅显示版权与右侧导航链接",
+      "after": "按 1000×728 实测像素更新窗口 height=\"728\"、圆角（1.35% / 1.85%）、红绿灯遮罩 top（1.13%）与叠放系数（0.856）；panel.js 改用稳定对称舞台模型（MIN_MARGIN=108、MAX_STAGE=1140）与 base.css --h2 /7.5 拉近标题与面板间距；chapters.js 第 4 章移除等待与转圈，预载后入夜同时立即 set(\"block\", 1) 呈现出口 IP 泄漏；页脚底栏增加 ad-flow / test-anything / knowledge-map 驱动开发链接与防折行样式；u_website_contract.test.mjs 补齐全部新契约守卫",
+      "impact": "官方网站全部 8 个章节的构图比例、信息传达效率与跨分辨率稳定性"
+    },
+    {
+      "scope": "重渲官网全部面板与设置窗口素材并同步设计文档截图（website/assets/{panel,windows} + docs/assets/screenshots/site-{hero,books,footer}.webp）",
+      "before": "website/assets/windows/{usage,billing,log}.webp 为 C344/C345 之前旧设置中心画面，非 Nothing 主题 token 切片仍含 C336 已移除的环比/省费胶囊，设计文档附录截图停留在旧版界面与仿 macOS 顶栏",
+      "after": "按 0.22.0 批次重跑 site-render 更新 12 张非 Nothing 主题 Token 卡切片与 3 张新版设置窗口图，并刷新 design/13 附录的 site-hero.webp / site-books.webp / site-footer.webp 截图",
+      "impact": "官方网站展示画面、README 预览图与 design/13 附录截图"
+    }
+  ],
+  "design": {
+    "modified": true,
+    "rule_diff": {
+      "before": "design/13 §3.2 第 4 章「整页入夜，刷新后 ChatGPT 被拦截」且页脚未含工具链署名；§3.4 为通栏 30px 仿 macOS 菜单栏（含状态项与系统图标）且面板固定挂在状态项下方不向版心收拢",
+      "after": "design/13 §3.2 第 4 章改为「整页入夜，直接显示 ChatGPT 出口 IP 泄漏被拦截状态」，页脚底栏补充 ad-flow / test-anything / knowledge-map 驱动开发署名；§3.4 顶栏改为方案 A 悬浮高斯模糊玻璃胶囊（距顶 14px、高 50px、与 1140px 版心同宽，左品牌、中 4 项精简导航、右个人 GitHub Pages 图标且无下载按钮与仿系统图标），面板与全页采用稳定对称舞台模型（MIN_MARGIN=108、MAX_STAGE=1140）保持标题与面板紧凑对称"
+    }
+  },
+  "verification": {
+    "result": null,
+    "run_id": "local-20261231-111552",
+    "user_quote": "",
+    "signoff": "",
+    "signoff_run_id": "",
+    "checks": [
+      {
+        "item": "官网渲染管线、素材体积预算与全量本地门禁",
+        "true_if": "site-render 完整渲染退出码 0（四套主题深浅色留白与逐帧对齐通过、素材总量 ≤ 6 MB），build-site、check-site-sync、u_website_contract / u_website_gesture（含玻璃顶栏、个人站点图标、窗口尺寸、舞台收拢、出口即时展示与页脚署名契约）及本地全量 verify-local.sh 全部通过且退出码为 0",
+        "false_if": "渲染报错、素材超 6 MB 或任一门禁/测试失败",
+        "evidence": "2026-12-31 run_id=local-20261231-111552：1) node scripts/site-render/render.mjs --app-version 0.22.0 退出码 0：panel 123 文件 4.14 MB + windows 3 文件 0.33 MB，素材总量 4.73 MB（≤ 6 MB），用量峰值 15 时、缓存命中 96.8%，4 套主题深浅色所有帧留白对齐全部通过；2) node scripts/build-site.mjs 输出 local/dist/site/（167 files, 4.81 MB, 0 占位符残留）、node scripts/check-site-sync.mjs 通过（版本 0.21.0，图标 20 个）；3) 注入本机 rg 16.0.0 至 PATH 运行 zsh scripts/verify-local.sh 退出码 0（耗时 2m49s，末行「Bruce 本地验证全部通过」）：Python 资产门禁、Bundle 清单、CI 依赖、发布流水线契约、53 份 fixture 敏感扫描、Rust fmt/test/clippy、共享策略库、Swift build + 全部 22 个 Harness testTarget、品牌/价卡/Coding Plan 生成检查、变更总账、官网同步与顶层 54/54 项 Node 契约测试（含更新后的 UT-website_contract-005 与 UT-website_contract-007）全绿。",
+        "result": true
+      },
+      {
+        "item": "新版设置窗口、看板素材与方案 A 玻璃顶栏目视核验",
+        "true_if": "目视复核重渲后的 usage.webp、billing.webp、log.webp（均为 2000×1456）：完整呈现 C344/C345 扁平单层侧栏（5 家健康订阅无绿点无灰点、底部 5 项系统导航与 12pt 间距 v0.22.0）、Apple 原生克制色板、3B 主 KPI 与 3C 日志降噪；非 Nothing 主题 token 切片右侧仅显示估算金额（C336）；方案 A 悬浮玻璃胶囊在日/夜双色下透出竹影、左品牌/中导航/右 GitHub 图标清晰平衡；design/13 附录截图同步刷新",
+        "false_if": "设置窗口仍为旧版样式/高度/误显状态点、Token 卡仍残留省费胶囊，或悬浮玻璃顶栏视觉错位/含残留假系统图标或下载按钮",
+        "evidence": "2026-12-31 逐张目视核验：1) usage.webp / billing.webp / log.webp 均为 2000×1456（与 SettingsWindowMetrics.defaultContentHeight=696 + 32pt 标题栏一致），左侧 20% 宽扁平单层侧栏含 [＋ 添加服务]+[🛡]、Claude/Codex/Kimi/Z.ai/DeepSeek 5 家健康订阅（补齐 Codex 账号索引后无灰点无绿点）、底部 5 项导航与 12pt 间距 v0.22.0，右侧呈 Apple 原生克制色板、12pt 圆角、3B 非对称主 KPI 与 3C 日志降噪；2) token-native-light-24.webp / token-pine-dark-24.webp 等 12 张非 Nothing 切片右侧仅保留估算金额 ≈ ¥434.642（已去除 C336 移除的环比/省费胶囊）；3) 方案 A 悬浮玻璃胶囊在白天宣纸竹影与第 4 章月光入夜下均呈高透磨砂玻璃，左 Bruce 标、中 4 项导航（当前章自动高亮）、右 GitHub 图标跳转 https://4eversivan.github.io/；4) docs/assets/screenshots/site-{hero,books,footer}.webp 已刷新为方案 A 最新截图（41K/39K/43K）。",
+        "result": true
+      },
+      {
+        "item": "官网构建产物多分辨率浏览器实测与交互回归",
+        "true_if": "通过 serve-site 服务 local/dist/site/ 并在 1280×680、1440×820、1728×857、1920×1000 实测：八章完整无横向溢出；方案 A 玻璃顶栏与版心左右对齐、不遮挡面板/标题、点击品牌回首页/导航下拉切主题与窗口/右 GitHub 图标指向 https://4eversivan.github.io/ 全部正常；进入第 4 章即刻呈现深色「出口 IP 泄漏」拦截卡片；第 6 章三个设置窗口无裁切、红绿灯遮罩严丝合缝、置前/拖动/关闭/菜单重开正常；第 8 章页脚底栏单行清晰展示 ad-flow / test-anything / knowledge-map 驱动开发链接；控制台错误 0",
+        "false_if": "任一验收分辨率溢出或截断、顶栏遮挡或链接错误、出口泄漏仍有等待延迟、红绿灯遮罩错位、页脚折行或出现控制台错误",
+        "evidence": "2026-12-31 通过 node scripts/serve-site.mjs 4319 服务 local/dist/site/ 在浏览器实测（宿主核实访问源 http://127.0.0.1:4319、控制台错误 0、未捕获异常 0、四视口均 0 横向溢出）：1) 1440×820（--m=143，.topbar__inner 1139×50 左右齐边，含 0 下载钮/0 仿系统图标，.topbar__profile 指向 https://4eversivan.github.io/）：Ch1 标题与面板间距 125.2px；Ch4 点击「看板→出口保护」后 ~650ms 即呈现深色玻璃与 ChatGPT「出口 IP 泄漏」卡片、间距 134.3px；Ch6 三窗（680×495）均在视口内（bottom≤771.9），后排灰点遮罩严丝合缝，验证置前/关闭/菜单重开/还原全通过；Ch8 页脚底栏单行（高 24.5px，左右富余 303.4px）含 ad-flow / test-anything / knowledge-map 真实仓库链接；2) 1280×680（--m=108，内容宽 1049）：Ch4 间距 120.9px，Ch6 三窗（527.8×384.2，bottom≤632.4）零裁切，Ch8 页脚单行富余 213.4px；3) 1728×857（--m=287，内容宽 1139）与 1920×1000（--m=383，内容宽 1139）：Ch4 间距稳定 134.3px，Ch6 三窗完全在视口内无溢出。",
+        "result": true
+      }
+    ]
+  },
+  "sync": {
+    "design_pinned": false,
+    "commit": "f9caf50b3a71c88611b75f948ad10bf0f49f9dde",
+    "tag": ""
+  },
+  "seal": {
+    "contract": 1
+  },
+  "gate": {
+    "tool": "adflow-verify",
+    "version": "1.13.0",
+    "ran_at": "",
+    "exit_code": null
+  },
+  "discussion": "47af8cd1b1dc607b0fa19addf97d40511b61da077c2fbeaee66a7802a6796989",
+  "owner": "agent"
+}
