@@ -6,12 +6,12 @@ import { THEMES } from "./data.js";
 import { set, to, wait, EASE } from "./motion.js";
 import { say } from "./headlines.js";
 import {
-  CARDS, closePanel, DEFAULT_THEME, dimOthers, finish, focusCard, hasPlayed, isOpen,
+  CARDS, closePanel, DEFAULT_THEME, dimOthers, finish, focusCard, hasPlayed, initMode, isOpen,
   loadBlocked, loadLook, openPanel, playCard, setSkin, skin,
 } from "./panel.js";
 import { enterTiles, leaveTiles, setFoot } from "./sources.js";
 import { setNight } from "./wallpaper.js";
-import { enterWindows, leaveWindows } from "./windows.js";
+import { enterWindows, leaveWindows, setWindowMode } from "./windows.js";
 
 export const CHAPTER = { hero: 0, themes: 1, plans: 2, egress: 3, agents: 4, books: 5, sources: 6, foot: 7 };
 export const LAST_CHAPTER = CHAPTER.foot;
@@ -21,8 +21,6 @@ const FOCUS = [0, 0, 1, 1, 2];
 /** 当前章，-1 表示尚未开始。 */
 export let step = -1;
 let direction = 1;
-/** 访客选择的深浅色；出口校验一章临时入夜，离开后恢复。 */
-let visitorMode = "light";
 /** 正在自动轮换主题。 */
 let touring = false;
 /** 访客已手动挑选主题，进入主题章时不再自动轮播覆盖。 */
@@ -86,14 +84,13 @@ const SCENES = [
     await at(750);
     playCard("plan", 2400);
   },
-  // 入夜并直接显示出口国家不符的拦截状态，不等待刷新倒计时
+  // 保持当前深浅色，直接显示出口国家不符的拦截状态，不等待刷新倒计时
   async (at) => {
     openPanel();
     dimOthers(true);
     finish("plan", 420);
-    await loadBlocked({ ...skin, mode: "dark" });
+    await loadBlocked(skin);
     await at(0);
-    setSkin({ mode: "dark" }, "fade", 520);
     set("block", 1);
   },
   async (at) => {
@@ -119,14 +116,7 @@ const leave = (from, next) => {
     touring = false;
     setSkin({ theme: DEFAULT_THEME }, "fade", 360);
   }
-  if (from === CHAPTER.egress) {
-    if (skin.mode === visitorMode) {
-      to("block", 0, 400);
-    } else {
-      setSkin({ mode: visitorMode }, "fade", 500);
-      set("block", 0);
-    }
-  }
+  if (from === CHAPTER.egress) to("block", 0, 400);
   if (from === CHAPTER.books) leaveWindows(direction);
   if (from >= CHAPTER.sources && next < CHAPTER.sources) leaveTiles(direction);
 };
@@ -135,12 +125,9 @@ export const enter = (next) => {
   if (next === step) return;
   const from = step;
   const focus = FOCUS[next];
-  const night = next === CHAPTER.egress;
   direction = next > from ? 1 : -1;
   step = next;
   stopTimeline();
-  document.body.classList.toggle("is-dark", night);
-  setNight(night);
   dispatchEvent(new CustomEvent("chapter", { detail: next }));
   leave(from, next);
   // 已翻过去的卡片，以及离开时还没播完的卡片，停到最终状态
@@ -157,6 +144,27 @@ export const enter = (next) => {
 export const focusedCard = () => CARDS[FOCUS[step] ?? 0];
 
 // ---------------------------------------------------------------- 外观
+const colorQuery = matchMedia("(prefers-color-scheme: dark)");
+
+const applyMode = (mode, { immediate = false, persist = false } = {}) => {
+  const dark = mode === "dark";
+  if (persist) document.documentElement.dataset.mode = mode;
+  else delete document.documentElement.dataset.mode;
+  document.body.classList.toggle("is-dark", dark);
+  setNight(dark, { immediate });
+  setWindowMode(mode);
+  if (immediate) initMode(mode);
+  else setSkin({ mode }, "fade", 520);
+};
+
+/** 启动时按系统深浅色就位，并持续监听系统外观切换。 */
+export const setupAppearance = () => {
+  applyMode(colorQuery.matches ? "dark" : "light", { immediate: true });
+  colorQuery.addEventListener("change", (event) => {
+    applyMode(event.matches ? "dark" : "light");
+  });
+};
+
 export const chooseTheme = (id) => {
   touring = false;
   themePinned = true;
@@ -165,8 +173,7 @@ export const chooseTheme = (id) => {
   if (step < CHAPTER.books && !isOpen()) openPanel();
 };
 export const toggleMode = () => {
-  visitorMode = skin.mode === "light" ? "dark" : "light";
-  setSkin({ mode: visitorMode });
+  applyMode(skin.mode === "light" ? "dark" : "light", { persist: true });
 };
 
 // ---------------------------------------------------------------- 窗口

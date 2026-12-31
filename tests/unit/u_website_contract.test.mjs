@@ -226,17 +226,26 @@ test("UT-website_contract-007: 样式与脚本共用的尺寸保持一致", () =
   assert.ok(chapters.includes(`${count - 1} * ${pitch}vh`), "滚动距离应等于章数 × 每章高度");
 
   const width = local.panel_width_px;
+  const base = read("css/base.css");
   const desktop = read("css/desktop.css");
+  assert.match(base, /--m:\s*max\(108px,\s*calc\(\(100vw - 1140px\) \/ 2\)\)/, "base.css 首帧应按舞台宽度计算 --m，避免加载抖动");
+  assert.match(base, /@media\s*\(prefers-color-scheme:\s*dark\)/, "base.css 应自动检测系统深色模式，避免首帧白闪");
   assert.match(desktop, new RegExp(`\\.panel \\{[^}]*width: ${width}px`));
+  assert.match(desktop, /\.topbar \{[^}]*padding:\s*14px 108px 0/, "顶栏左右留白应由纯 CSS 锁定，避免首次进入时长度抖动");
+  assert.match(desktop, /\.topbar__inner \{[^}]*max-width:\s*1140px/, "顶栏胶囊应直接锁定 1140px 最大宽度，首帧零抖动");
   assert.match(desktop, /\.topbar__inner \{[^}]*backdrop-filter:\s*blur\(/, "悬浮玻璃胶囊顶栏应启用高斯模糊玻璃效果");
   const panelSource = read("js/panel.js");
   assert.ok(panelSource.includes(`const WIDTH = ${width};`), `面板宽应为 ${width}px`);
-  assert.match(panelSource, /const MIN_MARGIN = \d+;/, "panel.js 应配置窄桌面最小对称边距");
-  assert.match(panelSource, /const MAX_STAGE = \d+;/, "panel.js 应配置宽屏最大舞台宽度");
+  assert.match(panelSource, /const MIN_MARGIN = 108;/, "panel.js 最小边距应与 CSS 108px 一致");
+  assert.match(panelSource, /const MAX_STAGE = 1140;/, "panel.js 最大舞台宽度应与 CSS 1140px 一致");
   const chaptersSource = read("js/chapters.js");
+  assert.match(chaptersSource, /matchMedia\("\(prefers-color-scheme: dark\)"\)/, "chapters.js 应自动监听系统深浅色切换");
   const egressBlock = chaptersSource.slice(chaptersSource.indexOf("await loadBlocked("), chaptersSource.indexOf("playCard(\"agent\""));
   assert.ok(egressBlock.includes('set("block", 1)'), "出口校验章应直接显示出口泄漏拦截态");
   assert.ok(!egressBlock.includes("spin()"), "出口校验章不应先等待刷新旋转再显示出口泄漏");
+  assert.ok(!egressBlock.includes('mode: "dark"'), "出口校验章应保持当前深浅色，不再强制切入深色模式");
+  const enterBlock = chaptersSource.slice(chaptersSource.indexOf("export const enter ="), chaptersSource.indexOf("export const focusedCard"));
+  assert.ok(!enterBlock.includes("CHAPTER.egress"), "切入出口校验章不应强制切换页面深浅色");
   const chooseBlock = chaptersSource.slice(chaptersSource.indexOf("export const chooseTheme"), chaptersSource.indexOf("export const toggleMode"));
   assert.ok(chooseBlock.includes("step < CHAPTER.books"), "非看板章切换主题不得强行在账目/数据源/页脚弹出面板");
   for (const [style, skin] of Object.entries(manifest.skins)) {
@@ -244,7 +253,7 @@ test("UT-website_contract-007: 样式与脚本共用的尺寸保持一致", () =
     assert.ok(skin.cuts.every((cut, i) => i === 0 || cut > skin.cuts[i - 1]), `${style} 的切口应递增`);
   }
 
-  // 设置窗口 2x WebP 像素尺寸应与 HTML 属性及账目章叠放高度系数一致
+  // 设置窗口浅色与深色 2x WebP 像素尺寸应与 HTML 属性及账目章叠放高度系数一致
   const windowTags = [...html.matchAll(/<div class="window"[^>]*><img src="(assets\/windows\/[^"]+)" width="(\d+)" height="(\d+)"/g)];
   assert.equal(windowTags.length, 3, "账目章应包含三个设置窗口");
   const stepRatio = Number(read("js/windows.js").match(/width \* (0\.\d+) \* slot/)[1]);
@@ -252,6 +261,9 @@ test("UT-website_contract-007: 样式与脚本共用的尺寸保持一致", () =
     const [logicalW, logicalH] = [Number(widthAttr), Number(heightAttr)];
     const [pixelW, pixelH] = webpDimensionsOf(readFileSync(join(siteRoot, source)));
     assert.deepEqual([pixelW, pixelH], [logicalW * 2, logicalH * 2], `${source} 2x 尺寸应与 HTML 属性一致`);
+    const darkSource = source.replace(/\.webp$/, "-dark.webp");
+    assert.ok(existsSync(join(siteRoot, darkSource)), `缺少深色设置窗口 ${darkSource}`);
+    assert.deepEqual(webpDimensionsOf(readFileSync(join(siteRoot, darkSource))), [logicalW * 2, logicalH * 2], `${darkSource} 2x 尺寸应与 HTML 属性一致`);
     const stackRatio = Number((logicalH / logicalW + stepRatio * 2).toFixed(3));
     assert.ok(chapters.includes(`/ ${stackRatio})`), `chapters.css 窗口宽度公式应使用叠放高度比 ${stackRatio}`);
     assert.ok(chapters.includes(`var(--w) * ${stackRatio}`), `chapters.css 桌面高度应使用叠放高度比 ${stackRatio}`);

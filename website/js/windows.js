@@ -158,6 +158,26 @@ const makeDraggable = (win) => {
   win.addEventListener("pointercancel", () => (grab = null));
 };
 
+/** 随整页深浅色切换设置窗口画面。 */
+export const setWindowMode = (mode) => {
+  const suffix = mode === "dark" ? "-dark" : "";
+  for (const win of windows) {
+    const img = win.querySelector("img");
+    const next = `assets/windows/${win.dataset.window}${suffix}.webp`;
+    if (img.getAttribute("src") !== next) img.src = next;
+  }
+};
+
+/** 后台预取另一套深浅色的设置窗口画面，切系统深浅色时无闪烁。 */
+export const preloadWindows = (mode) => {
+  const suffix = mode === "dark" ? "-dark" : "";
+  return Promise.all(windows.map((win) => {
+    const img = new Image();
+    img.src = `assets/windows/${win.dataset.window}${suffix}.webp`;
+    return img.decode().catch(() => {});
+  }));
+};
+
 export const setupWindows = () => {
   for (const win of windows) {
     win.insertAdjacentHTML("beforeend", '<i></i><i></i><i></i><button aria-label="关闭窗口"></button>');

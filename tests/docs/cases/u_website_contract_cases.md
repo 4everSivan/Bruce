@@ -92,14 +92,15 @@
 ### UT-website_contract-007: 样式与脚本共用的尺寸保持一致
 
 - **关联功能点**：`FP-website_contract-07`（样式与脚本共用的尺寸）
-- **目标符号**：`css/{chapters,desktop}.css`、`js/{chapters,scroll,panel}.js`
+- **目标符号**：`css/{base,chapters,desktop}.css`、`js/{chapters,scroll,panel}.js`
 - **场景类型**：`boundary`
-- **输入（Given / When）**：解析两侧常数
+- **输入（Given / When）**：解析两侧常数与关键守卫
 - **预期结果与断言（Then）**：
   1. 章数为 8，每章 80vh，与样式中的滚动距离一致
-  2. 面板宽 380px，悬浮玻璃胶囊顶栏启用高斯模糊，`panel.js` 配置最小对称边距与最大舞台宽；`chapters.js` 出口校验章直接显示拦截态不等待刷新旋转，且非看板章选主题不得强行弹出面板
-  3. 各主题切口递增并覆盖整张面板
-  4. 账目章 3 张设置窗口 2x WebP 像素尺寸与 `index.html` 的 `width`/`height` 一致，且 `chapters.css` 叠放高度比等于 `height / width + 2 × windows.js 阶梯比`
+  2. `base.css` 首帧即按舞台宽度计算 `--m` 并支持 `@media (prefers-color-scheme: dark)`；`desktop.css` 顶栏左右留白（108px）与胶囊最大宽（1140px）由纯 CSS 锁定且启用高斯模糊，与 `panel.js` 常量一致
+  3. `chapters.js` 监听 `prefers-color-scheme: dark` 切换整页深浅色；出口校验章直接显示拦截态不等待刷新旋转，且保持当前深浅色不强制入夜；非看板章选主题不得强行弹出面板
+  4. 各主题切口递增并覆盖整张面板
+  5. 账目章 3 张设置窗口的浅色与深色 2x WebP 像素尺寸均与 `index.html` 的 `width`/`height` 一致，且 `chapters.css` 叠放高度比等于 `height / width + 2 × windows.js 阶梯比`
 
 ### UT-website_contract-008: 构建注入版本号；`--strict` 在 Release 缺少 dmg 时失败
 

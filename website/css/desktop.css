@@ -7,16 +7,17 @@
   z-index: -1;
   width: 100%;
   height: 100%;
-  background: var(--paper);
+  background: var(--bg);
 }
 
 /* ---------- 悬浮玻璃胶囊顶栏（方案 A） ---------- */
+/* 顶栏宽度直接由纯 CSS 锁定（最小左右边距 108px + 最大版心 1140px），首帧零抖动，不依赖脚本写 --m */
 .topbar {
   position: fixed;
   inset: 0 0 auto;
   z-index: 50;
   min-width: 1180px;
-  padding: 14px var(--m) 0;
+  padding: 14px 108px 0;
   font: 400 14px/1 var(--sans);
   user-select: none;
   -webkit-user-select: none;
@@ -27,27 +28,19 @@
   display: grid;
   grid-template-columns: 1fr auto 1fr;
   align-items: center;
+  width: 100%;
+  max-width: 1140px;
+  margin: 0 auto;
   height: 50px;
   padding: 0 10px 0 14px;
   border-radius: 16px;
   corner-shape: superellipse(1.25);
-  background: rgba(249, 247, 242, 0.56);
+  background: var(--glass-bg);
   -webkit-backdrop-filter: blur(24px) saturate(1.75);
   backdrop-filter: blur(24px) saturate(1.75);
-  box-shadow:
-    0 0 0 0.5px rgba(22, 21, 15, 0.1),
-    inset 0 1px 0 rgba(255, 255, 255, 0.78),
-    0 12px 32px -12px rgba(22, 21, 15, 0.14);
+  box-shadow: var(--glass-shadow);
   pointer-events: auto;
   transition: background-color 360ms ease, box-shadow 360ms ease;
-}
-
-.is-dark .topbar__inner {
-  background: rgba(26, 29, 25, 0.54);
-  box-shadow:
-    0 0 0 0.5px rgba(239, 236, 227, 0.14),
-    inset 0 1px 0 rgba(255, 255, 255, 0.12),
-    0 14px 36px -12px rgba(0, 0, 0, 0.52);
 }
 
 .topbar__brand {
@@ -88,7 +81,7 @@
   height: 32px;
   padding: 0 13px;
   border-radius: 999px;
-  color: var(--ink-soft);
+  color: var(--fg-soft);
   font: 500 13.5px/1 var(--sans);
   cursor: pointer;
   white-space: nowrap;
@@ -96,17 +89,15 @@
 }
 
 .nav-item:hover {
-  color: var(--ink);
-  background: rgba(22, 21, 15, 0.06);
+  color: var(--fg);
+  background: var(--nav-hover-bg);
 }
 
 .nav-item[aria-expanded="true"],
 .nav-item.is-active {
-  color: var(--ink);
-  background: rgba(255, 255, 255, 0.68);
-  box-shadow:
-    0 0 0 0.5px rgba(22, 21, 15, 0.08),
-    0 2px 8px rgba(22, 21, 15, 0.06);
+  color: var(--fg);
+  background: var(--nav-active-bg);
+  box-shadow: var(--nav-active-shadow);
 }
 
 .nav-item__caret {
@@ -121,24 +112,6 @@
   opacity: 0.85;
 }
 
-.is-dark .nav-item {
-  color: var(--night-ink-soft);
-}
-
-.is-dark .nav-item:hover {
-  color: var(--night-ink);
-  background: rgba(255, 255, 255, 0.09);
-}
-
-.is-dark .nav-item[aria-expanded="true"],
-.is-dark .nav-item.is-active {
-  color: var(--night-ink);
-  background: rgba(255, 255, 255, 0.14);
-  box-shadow:
-    0 0 0 0.5px rgba(255, 255, 255, 0.14),
-    0 2px 10px rgba(0, 0, 0, 0.24);
-}
-
 .topbar__profile {
   justify-self: end;
   display: grid;
@@ -146,7 +119,7 @@
   width: 34px;
   height: 34px;
   border-radius: 10px;
-  color: var(--ink-soft);
+  color: var(--fg-soft);
   transition: background-color 180ms ease, color 180ms ease, box-shadow 180ms ease, transform 160ms ease;
 }
 
@@ -157,27 +130,13 @@
 }
 
 .topbar__profile:hover {
-  color: var(--ink);
-  background: rgba(255, 255, 255, 0.68);
-  box-shadow:
-    0 0 0 0.5px rgba(22, 21, 15, 0.08),
-    0 2px 8px rgba(22, 21, 15, 0.06);
+  color: var(--profile-hover-fg);
+  background: var(--profile-hover-bg);
+  box-shadow: var(--nav-active-shadow);
 }
 
 .topbar__profile:active {
   transform: scale(0.95);
-}
-
-.is-dark .topbar__profile {
-  color: var(--night-ink-soft);
-}
-
-.is-dark .topbar__profile:hover {
-  color: var(--night-green);
-  background: rgba(255, 255, 255, 0.12);
-  box-shadow:
-    0 0 0 0.5px rgba(255, 255, 255, 0.14),
-    0 2px 10px rgba(0, 0, 0, 0.24);
 }
 
 /* ---------- 下拉菜单（与悬浮顶栏同材质） ---------- */
@@ -188,12 +147,9 @@
   min-width: 196px;
   padding: 5px;
   border-radius: 14px;
-  background: rgba(250, 249, 245, 0.78);
-  box-shadow:
-    0 0 0 0.5px rgba(22, 21, 15, 0.12),
-    inset 0 1px 0 rgba(255, 255, 255, 0.75),
-    0 18px 44px -10px rgba(22, 21, 15, 0.22);
-  color: var(--ink);
+  background: var(--menu-bg);
+  box-shadow: var(--menu-shadow);
+  color: var(--fg);
   font: 400 13px/1 var(--sans);
   -webkit-backdrop-filter: blur(30px) saturate(1.8);
   backdrop-filter: blur(30px) saturate(1.8);
@@ -232,20 +188,7 @@
   height: 1px;
   margin: 5px 11px;
   border: 0;
-  background: rgba(22, 21, 15, 0.12);
-}
-
-.is-dark .menu {
-  background: rgba(30, 33, 29, 0.78);
-  box-shadow:
-    0 0 0 0.5px rgba(239, 236, 227, 0.14),
-    inset 0 1px 0 rgba(255, 255, 255, 0.1),
-    0 18px 44px -10px rgba(0, 0, 0, 0.58);
-  color: var(--night-ink);
-}
-
-.is-dark .menu hr {
-  background: rgba(255, 255, 255, 0.14);
+  background: var(--menu-sep);
 }
 
 /* ---------- 面板：对齐版心右缘，高度恒定 ---------- */
@@ -257,20 +200,12 @@
   overflow: hidden;
   visibility: hidden;
   border-radius: 16px;
-  box-shadow:
-    0 0 0 0.5px rgba(22, 21, 15, 0.2),
-    0 30px 80px -16px rgba(22, 21, 15, 0.42),
-    0 8px 22px -8px rgba(22, 21, 15, 0.22);
+  box-shadow: var(--panel-shadow);
+  transition: box-shadow 360ms ease;
 }
 
 .panel[data-theme="nothing"] {
   border-radius: 12px;
-}
-
-.is-dark .panel {
-  box-shadow:
-    0 0 0 0.5px rgba(255, 255, 255, 0.2),
-    0 30px 80px -10px #000;
 }
 
 .panel canvas {
@@ -310,21 +245,16 @@
   overflow: hidden;
   visibility: hidden;
   border-radius: 1.35% / 1.85%;
-  background: #fafafa;
-  box-shadow:
-    0 0 0 0.5px rgba(22, 21, 15, 0.24),
-    0 18px 44px -14px rgba(22, 21, 15, 0.3);
-  transition: box-shadow 260ms;
+  background: var(--window-bg);
+  box-shadow: var(--window-shadow);
+  transition: box-shadow 260ms, background-color 360ms ease;
   touch-action: none;
   user-select: none;
   -webkit-user-select: none;
 }
 
 .window.is-front {
-  box-shadow:
-    0 0 0 0.5px rgba(22, 21, 15, 0.28),
-    0 44px 96px -26px rgba(22, 21, 15, 0.56),
-    0 12px 30px -10px rgba(22, 21, 15, 0.24);
+  box-shadow: var(--window-front-shadow);
 }
 
 .window img {
@@ -345,10 +275,10 @@
 }
 
 .window i {
-  background: #d5d5d3;
-  box-shadow: 0 0 0 1.5px #fff;
+  background: var(--window-dot);
+  box-shadow: 0 0 0 1.5px var(--window-dot-ring);
   pointer-events: none;
-  transition: opacity 180ms;
+  transition: opacity 180ms, background-color 260ms, box-shadow 260ms;
 }
 
 .window i:nth-of-type(2) {

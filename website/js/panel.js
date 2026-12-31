@@ -20,8 +20,11 @@ const MIN_MARGIN = 108;
 /** 宽屏下整页内容的最大视觉宽度，面板随右缘向版心收拢，避免与标题距离过远。 */
 const MAX_STAGE = 1140;
 
-/** 当前外观。深浅色在出口校验一章会临时改变，访客的选择记在 chapters.js。 */
+/** 当前外观。默认跟随系统深浅色，可手动切换。 */
 export let skin = { theme: DEFAULT_THEME, mode: "light" };
+export const initMode = (mode) => {
+  skin = { ...skin, mode };
+};
 let previous = null;
 let height = 700;
 let dpr = 1;
@@ -269,16 +272,21 @@ export const replay = async (card) => {
   await to(card, lastOf(card), pace(card === "token" ? 5200 : 2600), EASE.line);
 };
 
-/** 按稳定舞台宽度计算全页左右对称边距与面板水平位置。 */
-export const place = () => {
-  dpr = Math.min(2, devicePixelRatio || 1);
+/** 同步全页对称左右边距与面板水平位置，可在清单就绪前立即调用。 */
+export const syncMargin = () => {
   const viewWidth = document.documentElement.clientWidth;
-  const margin = Math.max(MIN_MARGIN, Math.round((viewWidth - MAX_STAGE) / 2));
-  const left = clamp(viewWidth - margin - WIDTH, 8, innerWidth - WIDTH - 8);
-  const shortest = Math.min(...Object.values(manifest.skins).map((item) => item.height));
-  height = Math.min(shortest, Math.max(420, innerHeight - reservedOf()));
+  const margin = Math.max(MIN_MARGIN, (viewWidth - MAX_STAGE) / 2);
+  const left = clamp(Math.round(viewWidth - margin - WIDTH), 8, innerWidth - WIDTH - 8);
   panel.style.left = `${left}px`;
   document.documentElement.style.setProperty("--m", `${viewWidth - left - WIDTH}px`);
+};
+
+/** 按稳定舞台宽度计算全页左右对称边距与面板尺寸。 */
+export const place = () => {
+  dpr = Math.min(2, devicePixelRatio || 1);
+  syncMargin();
+  const shortest = Math.min(...Object.values(manifest.skins).map((item) => item.height));
+  height = Math.min(shortest, Math.max(420, innerHeight - reservedOf()));
   canvas.width = WIDTH * dpr;
   canvas.height = height * dpr;
   canvas.style.height = `${height}px`;

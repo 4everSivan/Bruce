@@ -1,30 +1,34 @@
-// 入口：先读素材清单，再依次就位菜单、面板与章节。
+// 入口：先同步系统深浅色与顶栏/边距，再读素材清单并依次就位面板与章节。
 
-import { step, CHAPTER } from "./chapters.js";
+import { step, CHAPTER, setupAppearance } from "./chapters.js";
 import { setupControls } from "./controls.js";
 import { loadManifest } from "./data.js";
 import { isMenuOpen, setupMenus } from "./menu.js";
-import { CARDS, DEFAULT_THEME, loadBlocked, loadCard, loadLook, place } from "./panel.js";
+import { CARDS, loadBlocked, loadCard, loadLook, place, skin, syncMargin } from "./panel.js";
 import { setupScroll } from "./scroll.js";
 import { setFoot, setupSources } from "./sources.js";
 import { startWallpaper } from "./wallpaper.js";
-import { setupWindows } from "./windows.js";
+import { preloadWindows, setupWindows } from "./windows.js";
 
-/** 先取当前要播放的画面，再预取出口校验一章的夜间画面，避免翻到时才等待。 */
+/** 先取当前外观要播放的画面与出口拦截态，再后台预取另一套深浅色外观，切系统深浅色时不卡顿。 */
 const preload = async () => {
   for (const card of CARDS) await loadCard(card);
-  const night = { theme: DEFAULT_THEME, mode: "dark" };
-  await loadLook(night);
-  loadBlocked(night);
+  await loadBlocked(skin);
+  const opposite = { theme: skin.theme, mode: skin.mode === "light" ? "dark" : "light" };
+  await loadLook(opposite);
+  loadBlocked(opposite);
+  preloadWindows(opposite.mode);
 };
 
 const start = async () => {
-  await loadManifest();
+  setupAppearance();
+  syncMargin();
   startWallpaper();
   setupMenus();
   setupControls();
   setupSources();
   setupWindows();
+  await loadManifest();
   place();
   setupScroll(isMenuOpen);
   addEventListener("resize", () => {

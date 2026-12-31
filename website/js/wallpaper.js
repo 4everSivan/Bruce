@@ -1,4 +1,4 @@
-// 壁纸「竹影」：窗光斜照在纸墙上，竹叶的影子缓缓摇动；出口校验一章换成月光。
+// 壁纸「竹影」：窗光斜照在纸墙上，竹叶的影子缓缓摇动；深色外观下换成月光。
 // 由 WebGL 着色器实时绘制，配色只用站点的纸、墨、绿。WebGL 不可用时露出纸色底。
 
 import { clamp } from "./motion.js";
@@ -203,7 +203,10 @@ const RESOLUTION = 0.75;
 const state = { night: 0, shift: 0 };
 const goal = { night: 0, shift: 0 };
 
-export const setNight = (on) => (goal.night = Number(on));
+export const setNight = (on, { immediate = false } = {}) => {
+  goal.night = Number(on);
+  if (immediate) state.night = goal.night;
+};
 /** 随章节横移窗光与竹影；position 为 0 到 1 的页面进度。 */
 export const drift = (position) => (goal.shift = position);
 

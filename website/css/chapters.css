@@ -36,19 +36,16 @@
 .say p {
   max-width: 27em;
   margin-top: 28px;
-  color: var(--ink-soft);
+  color: var(--fg-soft);
 }
 
 .say .download {
   margin-top: 38px;
 }
 
-.is-dark .say p {
-  color: var(--night-ink-soft);
-}
-
-.is-dark .say b {
-  color: var(--night-green);
+.say b {
+  color: var(--accent);
+  transition: color 700ms;
 }
 
 /* 标题逐行升起：外层裁切，内层位移。上下留白容得下字形，再用负外边距抵消 */
@@ -141,7 +138,8 @@
   height: 64px;
   overflow: hidden;
   border-radius: 15px;
-  box-shadow: inset 0 0 0 0.5px rgba(22, 21, 15, 0.14);
+  box-shadow: var(--tile-ring);
+  transition: box-shadow 360ms ease;
 }
 
 .tile img {
@@ -156,7 +154,7 @@
 
 /* 自带底板的彩色图标铺满；四周留有空边的再放大一点 */
 .tile--full {
-  box-shadow: none;
+  box-shadow: var(--tile-full-ring);
 }
 
 .tile--full img {
@@ -191,8 +189,9 @@
   padding: clamp(30px, 5vh, 46px) var(--m) 0;
   visibility: hidden;
   background: var(--green-deep);
+  border-top: 1px solid var(--foot-border);
   transform: translateY(101%);
-  transition: transform 820ms var(--rise), visibility 0s 820ms;
+  transition: transform 820ms var(--rise), visibility 0s 820ms, border-color 360ms ease;
 }
 
 .foot.is-up {

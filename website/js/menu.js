@@ -15,10 +15,6 @@ const pickTheme = (id) => {
   chooseTheme(id);
   if (step >= CHAPTER.books) goTo(CHAPTER.themes);
 };
-const pickMode = () => {
-  toggleMode();
-  if (step >= CHAPTER.books) goTo(CHAPTER.themes);
-};
 
 const NAVS = [
   {
@@ -30,7 +26,7 @@ const NAVS = [
       SEPARATOR,
       ...THEMES.map(({ id, name }) => choice(name, () => pickTheme(id), () => skin.theme === id)),
       SEPARATOR,
-      choice("深色外观", pickMode, () => skin.mode === "dark"),
+      choice("深色外观", toggleMode, () => skin.mode === "dark"),
     ],
   },
   {
