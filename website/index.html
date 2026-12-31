@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=1280">
-<title>Bruce：菜单栏里的 token 账本</title>
-<meta name="description" content="Bruce 常驻 macOS 菜单栏，读取 Claude Code、Codex 等 11 种工具的本机会话，算出每个模型用了多少 token、值多少钱，并联网查询 14 家订阅的剩余额度。没有服务器，数据留在本机。">
+<title>Bruce：本地 Token、订阅、Agent 用量监控</title>
+<meta name="description" content="Bruce 常驻 macOS 菜单栏，读取 Claude Code、Codex 等 11 种工具的本机会话，算出每个模型用了多少 Token、值多少钱，并联网查询 14 家订阅的剩余额度。数据本地保留，没有云端服务器。">
 <meta name="theme-color" content="#f2efe8" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#141410" media="(prefers-color-scheme: dark)">
 <link rel="icon" href="assets/bruce-icon.png">
@@ -19,13 +19,12 @@
 <svg hidden><symbol id="apple" viewBox="0 0 24 24"><path d="M12.152 6.896c-.948 0-2.415-1.078-3.96-1.04-2.04.027-3.91 1.183-4.961 3.014-2.117 3.675-.546 9.103 1.519 12.09 1.013 1.454 2.208 3.09 3.792 3.039 1.52-.065 2.09-.987 3.935-.987 1.831 0 2.35.987 3.96.948 1.637-.026 2.676-1.48 3.676-2.948 1.156-1.688 1.636-3.325 1.662-3.415-.039-.013-3.182-1.221-3.22-4.857-.026-3.04 2.48-4.494 2.597-4.559-1.429-2.09-3.623-2.324-4.39-2.376-2-.156-3.675 1.09-4.61 1.09zM15.53 3.83c.843-1.012 1.4-2.427 1.245-3.83-1.207.052-2.662.805-3.532 1.818-.78.896-1.454 2.338-1.273 3.714 1.338.104 2.715-.688 3.559-1.701"/></symbol></svg>
 <canvas class="wallpaper" id="wallpaper" aria-hidden="true"></canvas>
 
-<header class="topbar" id="topbar">
+<header class="topbar is-home" id="topbar">
   <div class="topbar__inner">
     <button class="topbar__brand" id="brand" type="button" aria-label="回到开头">
       <img src="assets/bruce-icon.png" alt="">
-      <span>Bruce</span>
+      <span class="topbar__wordmark" aria-hidden="true">Bruce</span>
     </button>
-    <nav class="topbar__nav" id="menus" aria-label="主导航"></nav>
     <a class="topbar__profile" href="https://4eversivan.github.io/" target="_blank" rel="noopener" aria-label="访问 sivan 的 GitHub Pages" title="sivan">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 .5C5.65.5.5 5.65.5 12c0 5.08 3.29 9.39 7.86 10.91.58.11.79-.25.79-.56 0-.28-.01-1.01-.02-1.99-3.2.7-3.87-1.54-3.87-1.54-.52-1.33-1.28-1.69-1.28-1.69-1.04-.71.08-.7.08-.7 1.15.08 1.76 1.18 1.76 1.18 1.03 1.76 2.69 1.25 3.35.96.1-.74.4-1.25.73-1.54-2.55-.29-5.24-1.28-5.24-5.68 0-1.26.45-2.28 1.18-3.09-.12-.29-.51-1.46.11-3.04 0 0 .97-.31 3.16 1.18.92-.26 1.9-.38 2.88-.39.98.01 1.96.13 2.88.39 2.19-1.49 3.16-1.18 3.16-1.18.62 1.58.23 2.75.11 3.04.74.81 1.18 1.83 1.18 3.09 0 4.41-2.69 5.39-5.26 5.67.41.36.78 1.06.78 2.14 0 1.55-.01 2.79-.01 3.17 0 .31.21.68.8.56A11.51 11.51 0 0 0 23.5 12C23.5 5.65 18.35.5 12 .5Z"/></svg>
     </a>
@@ -42,27 +41,27 @@
 
 <main class="story">
   <div class="stage">
-    <section class="say">
-      <h1><span class="ln"><span>大模型按</span></span><span class="ln"><span>token 收费</span></span><span class="ln"><span><b>你得有本账</b></span></span></h1>
-      <p data-rise>Bruce 读取 Claude Code、Codex 等工具的本机会话，<br>算出每个模型用了多少 token、值多少钱。</p>
+    <section class="say say--hero">
+      <h1><span class="ln"><span><b>Bruce</b></span></span></h1>
+      <p data-rise>本地 Token、订阅、Agent 用量监控</p>
       <a class="download" data-rise href="https://github.com/4everSivan/Bruce/releases/download/v{{VERSION}}/Bruce-{{VERSION}}.dmg"><svg aria-hidden="true"><use href="#apple"/></svg>下载 macOS 版</a>
     </section>
     <section class="say">
-      <h2><span class="ln"><span>菜单栏里</span></span><span class="ln"><span><b>养了只记账的狗</b></span></span></h2>
+      <h2><span class="ln"><span>四套风格</span></span><span class="ln"><span><b>各成一格</b></span></span></h2>
       <div class="themes" id="themes" data-rise role="group" aria-label="界面主题"></div>
     </section>
     <section class="say">
-      <h2><span class="ln"><span>别等报错</span></span><span class="ln"><span><b>才知道额度用完</b></span></span></h2>
+      <h2><span class="ln"><span>心流不断</span></span><span class="ln"><span><b>余量尽在掌握</b></span></span></h2>
     </section>
     <section class="say">
-      <h2><span class="ln"><span>出口换了国家</span></span><span class="ln"><span><b>Bruce 先停手</b></span></span></h2>
-      <p data-rise>可以给每家订阅指定出口国家，查额度之前先核对。<br>不符就中止这次请求，面板保留上次的结果。</p>
+      <h2><span class="ln"><span>IP 越界之前</span></span><span class="ln"><span><b>Bruce 先行熔断</b></span></span></h2>
+      <p data-rise>按订阅绑定出口国家，每次查询前自动校验；<br>一旦偏离即中止请求，守护账号安全。</p>
     </section>
     <section class="say">
-      <h2><span class="ln"><span>原来下午三点</span></span><span class="ln"><span><b>最费 token</b></span></span></h2>
+      <h2><span class="ln"><span>15:00 峰值毕现</span></span><span class="ln"><span><b>算力脉络分明</b></span></span></h2>
     </section>
     <section class="say say--wide books">
-      <h2><span class="ln"><span>缓存命中 96.8%，<b>不能按原价算</b></span></span></h2>
+      <h2><span class="ln"><span>用量、日志、花费，<b>尽数掌握在手</b></span></span></h2>
       <div class="books__desk" id="desk">
         <div class="window" data-window="log"><img src="assets/windows/log.webp" width="1000" height="728" alt="请求日志窗口" draggable="false"></div>
         <div class="window" data-window="billing"><img src="assets/windows/billing.webp" width="1000" height="728" alt="月度账单窗口" draggable="false"></div>
@@ -70,12 +69,12 @@
       </div>
     </section>
     <section class="say say--wide sources" id="sources">
-      <div><h2><span class="ln"><span>本机读 <b>11 种工具</b></span></span></h2><ul class="tiles" data-tiles="agents"></ul></div>
-      <div><h2><span class="ln"><span>联网查 <b>14 家订阅</b></span></span></h2><ul class="tiles" data-tiles="plans"></ul></div>
+      <div><h2><span class="ln"><span>本地汇聚 <b>11 种工具</b></span></span></h2><ul class="tiles" data-tiles="agents"></ul></div>
+      <div><h2><span class="ln"><span>实时洞察 <b>14 家订阅</b></span></span></h2><ul class="tiles" data-tiles="plans"></ul></div>
     </section>
     <footer class="foot is-dark" id="foot">
       <div class="foot__main">
-        <h2>Bruce 没有服务器，<b>想上传也没处传</b></h2>
+        <h2>数据本地保留，<b>隐私只归你的 Mac</b></h2>
         <a class="download" href="https://github.com/4everSivan/Bruce/releases/download/v{{VERSION}}/Bruce-{{VERSION}}.dmg"><svg aria-hidden="true"><use href="#apple"/></svg>下载 macOS 版</a>
       </div>
       <p>支持 macOS 14 及以上。安装包尚未签名，首次打开请在「系统设置 › 隐私与安全性」中点「仍要打开」。画面中的数据为示例。</p>

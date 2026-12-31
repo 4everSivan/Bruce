@@ -1,5 +1,38 @@
 /* 变量、字体与全页通用元素。 */
 
+/* 全站拉丁字符统一使用 Times New Roman，与中文思源宋体 / 系统无衬线形成克制混排。 */
+@font-face {
+  font-family: "Bruce Latin";
+  src: local("Times New Roman"), local("TimesNewRomanPSMT"), local("Times");
+  font-weight: 400 600;
+  size-adjust: 104%;
+  unicode-range: U+0020-007E, U+00A0-00FF;
+}
+
+@font-face {
+  font-family: "Bruce Latin";
+  src: local("Times New Roman Bold"), local("TimesNewRomanPS-BoldMT"), local("Times Bold"), local("Times New Roman");
+  font-weight: 700 900;
+  size-adjust: 104%;
+  unicode-range: U+0020-007E, U+00A0-00FF;
+}
+
+@font-face {
+  font-family: "Bruce Latin Sans";
+  src: local("Times New Roman"), local("TimesNewRomanPSMT"), local("Times");
+  font-weight: 400 600;
+  size-adjust: 106%;
+  unicode-range: U+0020-007E, U+00A0-00FF;
+}
+
+@font-face {
+  font-family: "Bruce Latin Sans";
+  src: local("Times New Roman Bold"), local("TimesNewRomanPS-BoldMT"), local("Times Bold"), local("Times New Roman");
+  font-weight: 700 900;
+  size-adjust: 106%;
+  unicode-range: U+0020-007E, U+00A0-00FF;
+}
+
 @font-face {
   font-family: "Bruce Song";
   src: url("../assets/fonts/song.woff2") format("woff2");
@@ -32,19 +65,11 @@
     0 0 0 0.5px rgba(22, 21, 15, 0.1),
     inset 0 1px 0 rgba(255, 255, 255, 0.78),
     0 12px 32px -12px rgba(22, 21, 15, 0.14);
-  --nav-hover-bg: rgba(22, 21, 15, 0.06);
-  --nav-active-bg: rgba(255, 255, 255, 0.68);
-  --nav-active-shadow:
-    0 0 0 0.5px rgba(22, 21, 15, 0.08),
-    0 2px 8px rgba(22, 21, 15, 0.06);
   --profile-hover-fg: var(--ink);
   --profile-hover-bg: rgba(255, 255, 255, 0.68);
-  --menu-bg: rgba(250, 249, 245, 0.78);
-  --menu-shadow:
-    0 0 0 0.5px rgba(22, 21, 15, 0.12),
-    inset 0 1px 0 rgba(255, 255, 255, 0.75),
-    0 18px 44px -10px rgba(22, 21, 15, 0.22);
-  --menu-sep: rgba(22, 21, 15, 0.12);
+  --profile-hover-shadow:
+    0 0 0 0.5px rgba(22, 21, 15, 0.08),
+    0 2px 8px rgba(22, 21, 15, 0.06);
   --panel-shadow:
     0 0 0 0.5px rgba(22, 21, 15, 0.2),
     0 30px 80px -16px rgba(22, 21, 15, 0.42),
@@ -63,8 +88,8 @@
   --tile-full-ring: none;
   --foot-border: transparent;
 
-  --serif: "Bruce Song", "Songti SC", "Noto Serif CJK SC", serif;
-  --sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", sans-serif;
+  --serif: "Bruce Latin", "Bruce Song", "Times New Roman", "Songti SC", "Noto Serif CJK SC", serif;
+  --sans: "Bruce Latin Sans", -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", sans-serif;
   --mono: "SF Mono", ui-monospace, Menlo, monospace;
   --rise: cubic-bezier(0.2, 0.8, 0.2, 1);
 
@@ -74,7 +99,7 @@
   --m: max(108px, calc((100vw - 1140px) / 2));
   /* 标题与面板之间至少留 40px，面板宽 380px */
   --beside-panel: calc(100vw - 2 * var(--m) - 420px);
-  --h1: min(clamp(76px, calc(var(--beside-panel) / 5.9), 156px), calc((100vh - 370px) / 3.5));
+  --h1: clamp(92px, calc(var(--beside-panel) / 4.4), 160px);
   --h2: clamp(46px, calc(var(--beside-panel) / 7.5), 112px);
 }
 
@@ -94,19 +119,11 @@
       0 0 0 0.5px rgba(239, 236, 227, 0.14),
       inset 0 1px 0 rgba(255, 255, 255, 0.12),
       0 14px 36px -12px rgba(0, 0, 0, 0.52);
-    --nav-hover-bg: rgba(255, 255, 255, 0.09);
-    --nav-active-bg: rgba(255, 255, 255, 0.14);
-    --nav-active-shadow:
-      0 0 0 0.5px rgba(255, 255, 255, 0.14),
-      0 2px 10px rgba(0, 0, 0, 0.24);
     --profile-hover-fg: var(--night-green);
     --profile-hover-bg: rgba(255, 255, 255, 0.12);
-    --menu-bg: rgba(30, 33, 29, 0.78);
-    --menu-shadow:
-      0 0 0 0.5px rgba(239, 236, 227, 0.14),
-      inset 0 1px 0 rgba(255, 255, 255, 0.1),
-      0 18px 44px -10px rgba(0, 0, 0, 0.58);
-    --menu-sep: rgba(255, 255, 255, 0.14);
+    --profile-hover-shadow:
+      0 0 0 0.5px rgba(255, 255, 255, 0.14),
+      0 2px 10px rgba(0, 0, 0, 0.24);
     --panel-shadow:
       0 0 0 0.5px rgba(255, 255, 255, 0.2),
       0 30px 80px -10px #000;
@@ -141,19 +158,11 @@
     0 0 0 0.5px rgba(239, 236, 227, 0.14),
     inset 0 1px 0 rgba(255, 255, 255, 0.12),
     0 14px 36px -12px rgba(0, 0, 0, 0.52);
-  --nav-hover-bg: rgba(255, 255, 255, 0.09);
-  --nav-active-bg: rgba(255, 255, 255, 0.14);
-  --nav-active-shadow:
-    0 0 0 0.5px rgba(255, 255, 255, 0.14),
-    0 2px 10px rgba(0, 0, 0, 0.24);
   --profile-hover-fg: var(--night-green);
   --profile-hover-bg: rgba(255, 255, 255, 0.12);
-  --menu-bg: rgba(30, 33, 29, 0.78);
-  --menu-shadow:
-    0 0 0 0.5px rgba(239, 236, 227, 0.14),
-    inset 0 1px 0 rgba(255, 255, 255, 0.1),
-    0 18px 44px -10px rgba(0, 0, 0, 0.58);
-  --menu-sep: rgba(255, 255, 255, 0.14);
+  --profile-hover-shadow:
+    0 0 0 0.5px rgba(255, 255, 255, 0.14),
+    0 2px 10px rgba(0, 0, 0, 0.24);
   --panel-shadow:
     0 0 0 0.5px rgba(255, 255, 255, 0.2),
     0 30px 80px -10px #000;
@@ -245,7 +254,8 @@ h2 {
 
 h1 {
   font-size: var(--h1);
-  line-height: 1.16;
+  line-height: 1.06;
+  letter-spacing: -0.025em;
 }
 
 h2 {

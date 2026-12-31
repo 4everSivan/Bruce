@@ -1,9 +1,8 @@
-// 入口：先同步系统深浅色与顶栏/边距，再读素材清单并依次就位面板与章节。
+// 入口：先同步系统深浅色与边距，再读素材清单并依次就位面板与章节。
 
 import { step, CHAPTER, setupAppearance } from "./chapters.js";
 import { setupControls } from "./controls.js";
 import { loadManifest } from "./data.js";
-import { isMenuOpen, setupMenus } from "./menu.js";
 import { CARDS, loadBlocked, loadCard, loadLook, place, skin, syncMargin } from "./panel.js";
 import { setupScroll } from "./scroll.js";
 import { setFoot, setupSources } from "./sources.js";
@@ -24,13 +23,12 @@ const start = async () => {
   setupAppearance();
   syncMargin();
   startWallpaper();
-  setupMenus();
   setupControls();
   setupSources();
   setupWindows();
   await loadManifest();
   place();
-  setupScroll(isMenuOpen);
+  setupScroll();
   addEventListener("resize", () => {
     place();
     if (step === CHAPTER.foot) setFoot(true);

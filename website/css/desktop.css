@@ -1,4 +1,4 @@
-/* 桌面：壁纸、悬浮玻璃胶囊顶栏、下拉菜单、面板与设置窗口。 */
+/* 桌面：壁纸、极简悬浮玻璃胶囊顶栏、面板与设置窗口。 */
 
 /* ---------- 壁纸 ---------- */
 .wallpaper {
@@ -10,7 +10,7 @@
   background: var(--bg);
 }
 
-/* ---------- 悬浮玻璃胶囊顶栏（方案 A） ---------- */
+/* ---------- 悬浮玻璃胶囊顶栏（方案 A · 极简双端） ---------- */
 /* 顶栏宽度直接由纯 CSS 锁定（最小左右边距 108px + 最大版心 1140px），首帧零抖动，不依赖脚本写 --m */
 .topbar {
   position: fixed;
@@ -25,9 +25,9 @@
 }
 
 .topbar__inner {
-  display: grid;
-  grid-template-columns: 1fr auto 1fr;
+  display: flex;
   align-items: center;
+  justify-content: space-between;
   width: 100%;
   max-width: 1140px;
   margin: 0 auto;
@@ -44,15 +44,12 @@
 }
 
 .topbar__brand {
-  justify-self: start;
   display: inline-flex;
   align-items: center;
   gap: 9px;
   height: 34px;
   padding: 0 6px 0 4px;
   border-radius: 10px;
-  font: 700 15px/1 var(--sans);
-  letter-spacing: -0.01em;
   cursor: pointer;
   transition: opacity 180ms ease;
 }
@@ -67,53 +64,20 @@
   border-radius: 5px;
 }
 
-.topbar__nav {
-  justify-self: center;
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
+.topbar__wordmark {
+  font: 700 17px/1 var(--serif);
+  letter-spacing: -0.01em;
+  transition: opacity 260ms ease, transform 260ms var(--rise);
 }
 
-.nav-item {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  height: 32px;
-  padding: 0 13px;
-  border-radius: 999px;
-  color: var(--fg-soft);
-  font: 500 13.5px/1 var(--sans);
-  cursor: pointer;
-  white-space: nowrap;
-  transition: background-color 180ms ease, color 180ms ease, box-shadow 180ms ease;
-}
-
-.nav-item:hover {
-  color: var(--fg);
-  background: var(--nav-hover-bg);
-}
-
-.nav-item[aria-expanded="true"],
-.nav-item.is-active {
-  color: var(--fg);
-  background: var(--nav-active-bg);
-  box-shadow: var(--nav-active-shadow);
-}
-
-.nav-item__caret {
-  width: 10px;
-  height: 10px;
-  opacity: 0.45;
-  transition: transform 180ms ease, opacity 180ms ease;
-}
-
-.nav-item[aria-expanded="true"] .nav-item__caret {
-  transform: rotate(180deg);
-  opacity: 0.85;
+/* 停在首页时大标题已展示 Bruce，顶栏隐藏 Bruce 字标，离首页后平滑浮现 */
+.topbar.is-home .topbar__wordmark {
+  opacity: 0;
+  transform: translateX(-6px);
+  pointer-events: none;
 }
 
 .topbar__profile {
-  justify-self: end;
   display: grid;
   place-items: center;
   width: 34px;
@@ -132,63 +96,11 @@
 .topbar__profile:hover {
   color: var(--profile-hover-fg);
   background: var(--profile-hover-bg);
-  box-shadow: var(--nav-active-shadow);
+  box-shadow: var(--profile-hover-shadow);
 }
 
 .topbar__profile:active {
   transform: scale(0.95);
-}
-
-/* ---------- 下拉菜单（与悬浮顶栏同材质） ---------- */
-.menu {
-  position: fixed;
-  top: calc(var(--bar) + 8px);
-  z-index: 60;
-  min-width: 196px;
-  padding: 5px;
-  border-radius: 14px;
-  background: var(--menu-bg);
-  box-shadow: var(--menu-shadow);
-  color: var(--fg);
-  font: 400 13px/1 var(--sans);
-  -webkit-backdrop-filter: blur(30px) saturate(1.8);
-  backdrop-filter: blur(30px) saturate(1.8);
-  user-select: none;
-  -webkit-user-select: none;
-}
-
-.menu a,
-.menu button {
-  position: relative;
-  display: flex;
-  align-items: center;
-  width: 100%;
-  height: 28px;
-  padding: 0 11px 0 26px;
-  border-radius: 9px;
-  cursor: pointer;
-  white-space: nowrap;
-}
-
-.menu [aria-checked="true"]::before {
-  content: "✓";
-  position: absolute;
-  left: 10px;
-  font-size: 11px;
-  font-weight: 600;
-}
-
-.menu .is-hot {
-  outline: 0;
-  background: var(--green);
-  color: #fff;
-}
-
-.menu hr {
-  height: 1px;
-  margin: 5px 11px;
-  border: 0;
-  background: var(--menu-sep);
 }
 
 /* ---------- 面板：对齐版心右缘，高度恒定 ---------- */

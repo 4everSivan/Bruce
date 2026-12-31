@@ -29,6 +29,7 @@ const ACTIONS = {
 };
 
 export const setupControls = () => {
+  document.getElementById("brand")?.addEventListener("click", () => goTo(CHAPTER.hero));
   const themes = document.getElementById("themes");
   themes.replaceChildren(...THEMES.map(({ id, name }) => {
     const button = document.createElement("button");
@@ -39,8 +40,7 @@ export const setupControls = () => {
   }));
   markTheme();
   panel.addEventListener("click", (event) => ACTIONS[event.target.closest("[data-do]")?.dataset.do]?.());
-  // 账目及以后各章面板本应收起；手动打开后，点外面即收起
   addEventListener("pointerdown", (event) => {
-    if (step >= CHAPTER.books && isOpen() && !event.target.closest("#panel, .menu, #menus")) closePanel();
+    if (step >= CHAPTER.books && isOpen() && !event.target.closest("#panel")) closePanel();
   });
 };

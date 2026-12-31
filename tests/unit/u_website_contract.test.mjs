@@ -110,8 +110,8 @@ test("UT-website_contract-001: 11 种本机工具与 14 家订阅的名录、图
     assert.equal(new Set(list.map((row) => row.name)).size, list.length, "同一面图标墙内不应重名");
     for (const row of list) assert.ok(existsSync(join(siteRoot, "assets", pathOf(row))), `${row.name} 缺少图标 ${pathOf(row)}`);
   }
-  assert.ok(headlines.includes(`本机读 ${AGENTS.length} 种工具`), "标题中的工具数应等于名录条数");
-  assert.ok(headlines.includes(`联网查 ${PLANS.length} 家订阅`), "标题中的订阅数应等于名录条数");
+  assert.ok(headlines.includes(`本地汇聚 ${AGENTS.length} 种工具`), "标题中的工具数应等于名录条数");
+  assert.ok(headlines.includes(`实时洞察 ${PLANS.length} 家订阅`), "标题中的订阅数应等于名录条数");
 });
 
 // @case: UT-website_contract-002
@@ -130,7 +130,7 @@ test("UT-website_contract-002: 标题、关键元素与下载地址完整，且�
   assert.deepEqual([...new Set(html.match(/\{\{[^{}]*\}\}/g))], ["{{VERSION}}"], "唯一占位符应为 {{VERSION}}");
 
   const unsupported = new RegExp(local.unsupported_platform_pattern);
-  for (const file of ["index.html", "js/data.js", "js/menu.js"]) assert.doesNotMatch(read(file), unsupported, `${file} 不应提及尚未支持的平台`);
+  for (const file of ["index.html", "js/data.js"]) assert.doesNotMatch(read(file), unsupported, `${file} 不应提及尚未支持的平台`);
 });
 
 // @case: UT-website_contract-003
@@ -138,12 +138,11 @@ test("UT-website_contract-002: 标题、关键元素与下载地址完整，且�
 // @scenario: normal
 test("UT-website_contract-003: 标题引用的数字与素材清单一致，各外观画面齐全且不超体积", () => {
   // Arrange
-  const hours = ["零", "一", "两", "三", "四", "五", "六", "七", "八", "九", "十", "十一"];
   const { peakHour, cacheHitPercent, usage, quota, clocks, skins } = manifest;
-  const peak = peakHour >= 13 ? `下午${hours[peakHour - 12]}点` : `上午${hours[peakHour]}点`;
+  const peak = `${String(peakHour).padStart(2, "0")}:00`;
   // Act + Assert
   assert.ok(headlines.some((text) => text.includes(peak)), `标题应写用量最高的小时「${peak}」`);
-  assert.ok(headlines.some((text) => text.includes(`${cacheHitPercent}%`)), `标题应写缓存命中率 ${cacheHitPercent}%`);
+  assert.ok(cacheHitPercent > 0 && cacheHitPercent <= 100, `清单应记录有效缓存命中率，实测 ${cacheHitPercent}`);
 
   assert.equal(usage.length, local.day_frames);
   assert.equal(clocks.length, local.day_frames);
@@ -186,14 +185,18 @@ test("UT-website_contract-004: 动效强制播放，且不引用任何外部脚�
 // @case: UT-website_contract-005
 // @feature: FP-website_contract-05
 // @scenario: normal
-test("UT-website_contract-005: 顶栏与页脚都提供个人 GitHub Pages 链接，顶栏仅含三项导航且页脚注明驱动开发工具链", () => {
-  const menuSource = read("js/menu.js");
-  const navTitles = [...menuSource.matchAll(/title:\s*"([^"]+)"/g)].map((m) => m[1]);
-  assert.deepEqual(navTitles, ["看板", "账目", "数据源"], "顶栏导航应精简为 看板 / 账目 / 数据源 三项");
+test("UT-website_contract-005: 极简双端顶栏与页脚署名契约，首页隐藏顶栏 Bruce 字标且全站英文使用 Times New Roman", () => {
   const topbar = html.slice(html.indexOf("<header"), html.indexOf("</header>"));
+  assert.ok(topbar.includes('class="topbar is-home"'), "首帧停在首页时顶栏应默认带 is-home 类以隐藏 Bruce 字标");
+  assert.ok(topbar.includes('class="topbar__wordmark"'), "顶栏左侧应保留 Bruce 字标并在离开首页后重新显示");
+  assert.ok(!topbar.includes('id="menus"') && !existsSync(join(siteRoot, "js/menu.js")), "顶栏已清空看板/账目/数据源导航且不残留 menu.js");
   assert.ok(topbar.includes(`href="${local.author_site_url}"`), "顶栏右侧 GitHub 图标应链接个人 GitHub Pages");
   assert.ok(!topbar.includes("下载"), "顶栏不应放置下载按钮");
   assert.ok(!topbar.includes('id="status"') && !topbar.includes('id="clock"') && !topbar.includes('class="sys"'), "顶栏不应保留仿 macOS 系统托盘或状态数值胶囊");
+  const base = read("css/base.css");
+  assert.match(base, /local\("Times New Roman"\)/, "base.css 应通过 @font-face 将全站拉丁字母映射到 Times New Roman");
+  const hero = html.slice(html.indexOf('class="say say--hero"'), html.indexOf("</section>"));
+  assert.ok(hero.includes("本地 Token、订阅、Agent 用量监控"), "首页副标题应为「本地 Token、订阅、Agent 用量监控」");
   const footer = html.slice(html.indexOf("<footer"), html.indexOf("</footer>"));
   assert.ok(footer.includes(`href="${local.author_site_url}"`), "页脚应链接个人站点");
   for (const tool of ["ad-flow", "test-anything", "knowledge-map"]) {

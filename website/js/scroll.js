@@ -53,21 +53,18 @@ const onKey = (event) => {
   if (!event.repeat) goBy(moves[event.key]);
 };
 
-/**
- * @param {() => boolean} isMenuOpen 菜单展开时滚轮不翻章，方向键归菜单使用
- */
-export const setupScroll = (isMenuOpen) => {
+export const setupScroll = () => {
   const recognize = createGesture();
   addEventListener("wheel", (event) => {
     // 双指缩放与左右滑返回照旧
     if (event.ctrlKey || Math.abs(event.deltaX) > Math.abs(event.deltaY)) return;
     event.preventDefault();
-    if (!event.deltaY || isMenuOpen()) return;
+    if (!event.deltaY) return;
     const unit = [1, 16, innerHeight][event.deltaMode];
     const turn = recognize(event.deltaY * unit, event.timeStamp);
     if (turn) goBy(turn);
   }, { passive: false });
-  addEventListener("keydown", (event) => isMenuOpen() || onKey(event));
+  addEventListener("keydown", onKey);
   addEventListener("touchstart", () => {
     gliding += 1;
     target = null;

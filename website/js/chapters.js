@@ -121,13 +121,19 @@ const leave = (from, next) => {
   if (from >= CHAPTER.sources && next < CHAPTER.sources) leaveTiles(direction);
 };
 
+const topbar = document.getElementById("topbar");
+const wordmark = topbar?.querySelector(".topbar__wordmark");
+
 export const enter = (next) => {
   if (next === step) return;
   const from = step;
   const focus = FOCUS[next];
+  const isHome = next === CHAPTER.hero;
   direction = next > from ? 1 : -1;
   step = next;
   stopTimeline();
+  topbar?.classList.toggle("is-home", isHome);
+  wordmark?.setAttribute("aria-hidden", String(isHome));
   dispatchEvent(new CustomEvent("chapter", { detail: next }));
   leave(from, next);
   // 已翻过去的卡片，以及离开时还没播完的卡片，停到最终状态

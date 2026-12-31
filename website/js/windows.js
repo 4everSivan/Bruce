@@ -8,6 +8,8 @@ const desk = document.getElementById("desk");
 const windows = [...desk.querySelectorAll(".window")];
 /** 由后到前，只含打开的窗口。 */
 let order = [];
+/** 当前是否停留在账目章，离开后不再自动复原已关闭窗口。 */
+let active = false;
 /** 每个打开的窗口占用的档位。 */
 const slots = new Map();
 const SLOTS = [0, 1, 2];
@@ -95,7 +97,14 @@ const close = (win) => {
   slots.delete(win);
   win.classList.remove("is-front");
   restack();
-  hideAfter(play(win, "grow", [{ opacity: 1, scale: 1 }, { opacity: 0, scale: 0.92 }], { duration: 190, easing: "ease-in" }), win);
+  const closing = play(win, "grow", [{ opacity: 1, scale: 1 }, { opacity: 0, scale: 0.92 }], { duration: 190, easing: "ease-in" });
+  hideAfter(closing, win);
+  // 全部关闭后若仍停留在账目章，自动轻柔复原三窗，避免无菜单重开而停留在空白页
+  if (order.length === 0) {
+    wait(360).then(() => {
+      if (active && order.length === 0) enterWindows(1, null);
+    });
+  }
 };
 
 /** 打开指定窗口；已打开则置前。 */
@@ -107,6 +116,7 @@ export const showWindow = (id) => {
 
 /** 入场：与文字同向升起，依次到位。front 指定最后到位、停在最前的窗口。 */
 export const enterWindows = async (direction, front, pause = wait) => {
+  active = true;
   order = [];
   slots.clear();
   const queue = [...windows].sort((a, b) => (a.dataset.window === front) - (b.dataset.window === front));
@@ -122,6 +132,7 @@ export const enterWindows = async (direction, front, pause = wait) => {
   }
 };
 export const leaveWindows = (direction) => {
+  active = false;
   const leaving = order;
   order = [];
   for (const win of leaving) {

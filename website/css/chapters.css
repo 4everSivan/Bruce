@@ -39,6 +39,12 @@
   color: var(--fg-soft);
 }
 
+.say--hero p {
+  margin-top: 18px;
+  font-size: 20px;
+  line-height: 1.65;
+}
+
 .say .download {
   margin-top: 38px;
 }
