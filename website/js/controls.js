@@ -5,7 +5,6 @@ import { THEMES } from "./data.js";
 import { wait } from "./motion.js";
 import { closePanel, isOpen, markTheme, openPanel, panel, replay } from "./panel.js";
 import { goTo } from "./scroll.js";
-import { status } from "./statusbar.js";
 import { showWindow } from "./windows.js";
 
 /** 前往账目一章并把指定窗口放到最前。 */
@@ -39,14 +38,9 @@ export const setupControls = () => {
     return button;
   }));
   markTheme();
-  status.addEventListener("click", () => {
-    stopTimeline();
-    if (isOpen()) closePanel();
-    else openPanel();
-  });
   panel.addEventListener("click", (event) => ACTIONS[event.target.closest("[data-do]")?.dataset.do]?.());
   // 账目及以后各章面板本应收起；手动打开后，点外面即收起
   addEventListener("pointerdown", (event) => {
-    if (step >= CHAPTER.books && isOpen() && !event.target.closest("#panel, #status, .menu, #menus")) closePanel();
+    if (step >= CHAPTER.books && isOpen() && !event.target.closest("#panel, .menu, #menus")) closePanel();
   });
 };

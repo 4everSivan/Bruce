@@ -14,7 +14,7 @@
 
 .say {
   position: absolute;
-  top: calc(var(--bar) + 6px);
+  top: calc(var(--bar) + 12px);
   bottom: 48px;
   left: var(--m);
   display: flex;
@@ -90,13 +90,14 @@
 /* 窗口宽度按「一屏放得下标题与整叠窗口」来定，三个档位由 windows.js 铺满左右边距 */
 .books {
   --h2: min(calc((100vw - 2 * var(--m)) / 16.05), 116px);
-  --w: clamp(540px, calc((100vh - 138px - 1.24 * var(--h2)) / 0.84), calc((100vw - 2 * var(--m)) * 0.66));
+  --books-gap: clamp(22px, 3vh, 36px);
+  --w: clamp(480px, calc((100vh - var(--bar) - 60px - var(--books-gap) - 1.24 * var(--h2)) / 0.856), calc((100vw - 2 * var(--m)) * 0.66));
 }
 
 .books__desk {
   position: relative;
-  height: calc(var(--w) * 0.84);
-  margin-top: 36px;
+  height: calc(var(--w) * 0.856);
+  margin-top: var(--books-gap);
 }
 
 /* ---------- 数据源 ---------- */
@@ -218,6 +219,7 @@
 }
 
 .foot__end {
+  gap: 24px;
   height: 60px;
   margin-top: clamp(24px, 4.4vh, 42px);
   border-top: 1px solid rgba(239, 236, 227, 0.16);
@@ -225,9 +227,26 @@
   font-size: 14px;
 }
 
+.foot__meta {
+  white-space: nowrap;
+}
+
+.foot__meta a {
+  text-decoration: underline;
+  text-decoration-color: rgba(239, 236, 227, 0.34);
+  text-underline-offset: 3px;
+  transition: color 180ms, text-decoration-color 180ms;
+}
+
+.foot__meta a:hover {
+  color: var(--night-green);
+  text-decoration-color: var(--night-green);
+}
+
 .foot nav {
   display: flex;
   gap: 28px;
+  white-space: nowrap;
 }
 
 .foot nav a:hover {

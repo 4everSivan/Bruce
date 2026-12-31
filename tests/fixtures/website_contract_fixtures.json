@@ -32,7 +32,7 @@
   "download_label": "下载 macOS 版",
   "unsupported_platform_pattern": "Windows|\\.exe|\\.msi|托盘",
   "author_site_url": "https://4eversivan.github.io/",
-  "required_ids": ["wallpaper", "menus", "status", "panel", "canvas", "themes", "desk", "sources", "foot"],
+  "required_ids": ["wallpaper", "topbar", "brand", "menus", "panel", "canvas", "themes", "desk", "sources", "foot"],
   "asset_budget_bytes": 6000000,
   "day_frames": 25,
   "plan_frames": 14,

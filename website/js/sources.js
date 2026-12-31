@@ -3,7 +3,7 @@
 import { AGENTS, PLANS } from "./data.js";
 import { animate, clamp } from "./motion.js";
 
-const BAR = 30;
+const barHeight = () => parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--bar")) || 64;
 const section = document.getElementById("sources");
 const foot = document.getElementById("foot");
 const LISTS = { agents: AGENTS, plans: PLANS };
@@ -61,8 +61,9 @@ export const setFoot = (up) => {
     for (const element of [section, ...groups]) element.style.transform = "";
     return;
   }
-  const room = innerHeight - foot.offsetHeight - BAR;
+  const bar = barHeight();
+  const room = innerHeight - foot.offsetHeight - bar;
   const tallest = Math.max(...groups.map((group) => group.offsetHeight));
-  section.style.transform = `translateY(${BAR + room / 2 - (section.offsetTop + section.offsetHeight / 2)}px)`;
+  section.style.transform = `translateY(${bar + room / 2 - (section.offsetTop + section.offsetHeight / 2)}px)`;
   for (const group of groups) group.style.transform = `scale(${clamp((room - 56) / tallest)})`;
 };

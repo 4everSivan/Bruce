@@ -27,6 +27,25 @@ const data = await import(`data:text/javascript;base64,${Buffer.from(read("js/da
 const textOf = (markup) => markup.replace(/<[^>]+>/g, "").trim();
 const headlines = [...html.matchAll(/<h([12])>([\s\S]*?)<\/h\1>/g)].map((match) => textOf(match[2]));
 
+/** 读取 WebP（VP8 / VP8L / VP8X）的像素宽高。 */
+const webpDimensionsOf = (buffer) => {
+  assert.equal(buffer.toString("ascii", 0, 4), "RIFF");
+  assert.equal(buffer.toString("ascii", 8, 12), "WEBP");
+  const chunk = buffer.toString("ascii", 12, 16);
+  if (chunk === "VP8X") {
+    return [
+      1 + (buffer[24] | (buffer[25] << 8) | (buffer[26] << 16)),
+      1 + (buffer[27] | (buffer[28] << 8) | (buffer[29] << 16)),
+    ];
+  }
+  if (chunk === "VP8 ") return [buffer.readUInt16LE(26) & 0x3fff, buffer.readUInt16LE(28) & 0x3fff];
+  if (chunk === "VP8L") {
+    const bits = buffer.readUInt32LE(21);
+    return [(bits & 0x3fff) + 1, ((bits >> 14) & 0x3fff) + 1];
+  }
+  assert.fail(`不支持的 WebP 块类型: ${chunk}`);
+};
+
 /** 读取 WOFF2 的字符表。cmap 不参与变换，解压后按表长累加即可定位。 */
 const charactersOf = (woff2) => {
   const tableCount = woff2.readUInt16BE(12);
@@ -167,10 +186,18 @@ test("UT-website_contract-004: 动效强制播放，且不引用任何外部脚�
 // @case: UT-website_contract-005
 // @feature: FP-website_contract-05
 // @scenario: normal
-test("UT-website_contract-005: 菜单与页脚都提供个人 GitHub Pages 链接", () => {
-  assert.ok(read("js/menu.js").includes(`"${local.author_site_url}"`), "作者菜单应链接个人站点");
+test("UT-website_contract-005: 顶栏、菜单与页脚都提供个人 GitHub Pages 链接，页脚注明驱动开发工具链", () => {
+  assert.ok(read("js/menu.js").includes(`"${local.author_site_url}"`), "更多菜单应链接个人站点");
+  const topbar = html.slice(html.indexOf("<header"), html.indexOf("</header>"));
+  assert.ok(topbar.includes(`href="${local.author_site_url}"`), "顶栏右侧 GitHub 图标应链接个人 GitHub Pages");
+  assert.ok(!topbar.includes("下载"), "顶栏不应放置下载按钮");
+  assert.ok(!topbar.includes('id="status"') && !topbar.includes('id="clock"') && !topbar.includes('class="sys"'), "顶栏不应保留仿 macOS 系统托盘或状态数值胶囊");
   const footer = html.slice(html.indexOf("<footer"), html.indexOf("</footer>"));
   assert.ok(footer.includes(`href="${local.author_site_url}"`), "页脚应链接个人站点");
+  for (const tool of ["ad-flow", "test-anything", "knowledge-map"]) {
+    assert.ok(footer.includes(`href="https://github.com/4everSivan/${tool}">${tool}</a>`), `页脚应包含 ${tool} 仓库链接`);
+  }
+  assert.ok(footer.includes("驱动开发"), "页脚应注明驱动开发");
 });
 
 // @case: UT-website_contract-006
@@ -197,11 +224,33 @@ test("UT-website_contract-007: 样式与脚本共用的尺寸保持一致", () =
   assert.ok(chapters.includes(`${count - 1} * ${pitch}vh`), "滚动距离应等于章数 × 每章高度");
 
   const width = local.panel_width_px;
-  assert.match(read("css/desktop.css"), new RegExp(`\\.panel \\{[^}]*width: ${width}px`));
-  assert.ok(read("js/panel.js").includes(`const WIDTH = ${width};`), `面板宽应为 ${width}px`);
+  const desktop = read("css/desktop.css");
+  assert.match(desktop, new RegExp(`\\.panel \\{[^}]*width: ${width}px`));
+  assert.match(desktop, /\.topbar__inner \{[^}]*backdrop-filter:\s*blur\(/, "悬浮玻璃胶囊顶栏应启用高斯模糊玻璃效果");
+  const panelSource = read("js/panel.js");
+  assert.ok(panelSource.includes(`const WIDTH = ${width};`), `面板宽应为 ${width}px`);
+  assert.match(panelSource, /const MIN_MARGIN = \d+;/, "panel.js 应配置窄桌面最小对称边距");
+  assert.match(panelSource, /const MAX_STAGE = \d+;/, "panel.js 应配置宽屏最大舞台宽度");
+  const chaptersSource = read("js/chapters.js");
+  const egressBlock = chaptersSource.slice(chaptersSource.indexOf("await loadBlocked("), chaptersSource.indexOf("playCard(\"agent\""));
+  assert.ok(egressBlock.includes('set("block", 1)'), "出口校验章应直接显示出口泄漏拦截态");
+  assert.ok(!egressBlock.includes("spin()"), "出口校验章不应先等待刷新旋转再显示出口泄漏");
   for (const [style, skin] of Object.entries(manifest.skins)) {
     assert.equal(skin.cuts.at(-1), skin.height, `${style} 的切图应覆盖整张面板`);
     assert.ok(skin.cuts.every((cut, i) => i === 0 || cut > skin.cuts[i - 1]), `${style} 的切口应递增`);
+  }
+
+  // 设置窗口 2x WebP 像素尺寸应与 HTML 属性及账目章叠放高度系数一致
+  const windowTags = [...html.matchAll(/<div class="window"[^>]*><img src="(assets\/windows\/[^"]+)" width="(\d+)" height="(\d+)"/g)];
+  assert.equal(windowTags.length, 3, "账目章应包含三个设置窗口");
+  const stepRatio = Number(read("js/windows.js").match(/width \* (0\.\d+) \* slot/)[1]);
+  for (const [, source, widthAttr, heightAttr] of windowTags) {
+    const [logicalW, logicalH] = [Number(widthAttr), Number(heightAttr)];
+    const [pixelW, pixelH] = webpDimensionsOf(readFileSync(join(siteRoot, source)));
+    assert.deepEqual([pixelW, pixelH], [logicalW * 2, logicalH * 2], `${source} 2x 尺寸应与 HTML 属性一致`);
+    const stackRatio = Number((logicalH / logicalW + stepRatio * 2).toFixed(3));
+    assert.ok(chapters.includes(`/ ${stackRatio})`), `chapters.css 窗口宽度公式应使用叠放高度比 ${stackRatio}`);
+    assert.ok(chapters.includes(`var(--w) * ${stackRatio}`), `chapters.css 桌面高度应使用叠放高度比 ${stackRatio}`);
   }
 });
 

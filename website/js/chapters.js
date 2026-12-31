@@ -7,7 +7,7 @@ import { set, to, wait, EASE } from "./motion.js";
 import { say } from "./headlines.js";
 import {
   CARDS, closePanel, DEFAULT_THEME, dimOthers, finish, focusCard, hasPlayed, isOpen,
-  loadBlocked, loadLook, openPanel, playCard, setSkin, skin, spin,
+  loadBlocked, loadLook, openPanel, playCard, setSkin, skin,
 } from "./panel.js";
 import { enterTiles, leaveTiles, setFoot } from "./sources.js";
 import { setNight } from "./wallpaper.js";
@@ -62,10 +62,6 @@ const SCENES = [
       await at(700);
     }
     await playCard("token", 6800);
-    for (;;) {
-      await at(9000);
-      await spin();
-    }
   },
   // 四套主题走一轮，回到默认即停
   async (at) => {
@@ -73,8 +69,6 @@ const SCENES = [
     dimOthers(false);
     finish("token", 1400);
     for (const theme of THEMES) loadLook({ ...skin, theme: theme.id });
-    await at(500);
-    await spin();
     await at(900);
     if (skin.theme !== DEFAULT_THEME) return; // 访客已自选主题
     touring = true;
@@ -90,17 +84,15 @@ const SCENES = [
     await at(750);
     playCard("plan", 2400);
   },
-  // 正常 → 刷新 → 出口国家不符，中止
+  // 入夜并直接显示出口国家不符的拦截状态，不等待刷新倒计时
   async (at) => {
     openPanel();
     dimOthers(true);
-    finish("plan", 900);
-    setSkin({ mode: "dark" }, "fade", 700);
-    loadBlocked({ ...skin, mode: "dark" });
-    await at(1500);
-    await spin();
+    finish("plan", 420);
+    await loadBlocked({ ...skin, mode: "dark" });
     await at(0);
-    to("block", 1, 460, EASE.inOut);
+    setSkin({ mode: "dark" }, "fade", 520);
+    set("block", 1);
   },
   async (at) => {
     openPanel();
@@ -145,9 +137,9 @@ export const enter = (next) => {
   direction = next > from ? 1 : -1;
   step = next;
   stopTimeline();
-  set("spin", 0);
   document.body.classList.toggle("is-dark", night);
   setNight(night);
+  dispatchEvent(new CustomEvent("chapter", { detail: next }));
   leave(from, next);
   // 已翻过去的卡片，以及离开时还没播完的卡片，停到最终状态
   CARDS.forEach((card, i) => {

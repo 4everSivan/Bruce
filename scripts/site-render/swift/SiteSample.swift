@@ -22,6 +22,21 @@ extension BaselineSample {
         (.deepseek, [.init(accountID: "d1", displayName: "默认", authorizationState: .connected)]),
     ]
 
+    /// Codex 账号列表由 `model.codexAccountStatuses` 单独驱动；未填充时新版扁平侧栏会误显未配置灰点。
+    static func populateExtraAccounts(on model: AppModel) {
+        let codex = accounts.first { $0.0 == .codex }?.1 ?? []
+        model.setCodexAccountIndex(codex.map { account in
+            CodexAccountStatus(
+                accountID: account.accountID,
+                displayName: account.displayName,
+                authorizationState: .connected,
+                credentialOrigin: .Bruce,
+                storageBlocked: false,
+                updatedAt: nil
+            )
+        })
+    }
+
     static func assignEgress(_ groups: inout EgressCountryGroups) throws {
         try groups.addCountry("JP")
         try groups.setProxyPort(7891, for: "JP")

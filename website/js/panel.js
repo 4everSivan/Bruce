@@ -5,7 +5,6 @@
 
 import { manifest, THEMES } from "./data.js";
 import { clamp, EASE, isMoving, mix, onFrame, repaint, set, to, V } from "./motion.js";
-import { settledWidth, status } from "./statusbar.js";
 
 export const CARDS = ["token", "plan", "agent"];
 export const DEFAULT_THEME = THEMES[0].id;
@@ -14,8 +13,12 @@ const canvas = document.getElementById("canvas");
 const ctx = canvas.getContext("2d");
 
 const WIDTH = 380;
-/** 菜单栏 30px，面板距菜单栏 6px，底部留 48px。 */
-const RESERVED = 30 + 6 + 48;
+/** 悬浮玻璃胶囊顶栏占位由 --bar 提供，面板距顶栏 12px，底部留 48px。 */
+const reservedOf = () => (parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--bar")) || 64) + 12 + 48;
+/** 窄桌面下全页最小左右边距，保证数据源图标墙与页脚底栏单行宽裕不拥挤。 */
+const MIN_MARGIN = 108;
+/** 宽屏下整页内容的最大视觉宽度，面板随右缘向版心收拢，避免与标题距离过远。 */
+const MAX_STAGE = 1140;
 
 /** 当前外观。深浅色在出口校验一章会临时改变，访客的选择记在 chapters.js。 */
 export let skin = { theme: DEFAULT_THEME, mode: "light" };
@@ -47,12 +50,15 @@ const extra = (kind, look) => {
 
 const framesOf = (card, look) => (isFull(look) ? Array.from({ length: lastOf(card) + 1 }, (_, i) => i) : [0, lastOf(card)]);
 export const loadCard = (card, look = skin) => Promise.all(framesOf(card, look).map((i) => load(frameName(card, look, i)).ready));
-/** 换外观前要就绪的画面：当前帧与末帧，换的途中卡片可能正好播到末尾。 */
-export const loadLook = (look = skin) => Promise.all(CARDS.flatMap((card) => {
-  const indexes = isFull(look) ? [Math.round(V[card]), lastOf(card)] : framesOf(card, look);
-  return indexes.map((i) => load(frameName(card, look, i)).ready);
-}));
-export const loadBlocked = (look) => ["blocked", "alarm"].forEach((kind) => load(extraName(kind, look)));
+/** 换外观前要就绪的画面：当前帧与末帧；若正处于出口拦截态则一并预载拦截与告警画面。 */
+export const loadLook = (look = skin) => Promise.all([
+  ...CARDS.flatMap((card) => {
+    const indexes = isFull(look) ? [Math.round(V[card]), lastOf(card)] : framesOf(card, look);
+    return indexes.map((i) => load(frameName(card, look, i)).ready);
+  }),
+  ...(V.block > 0 ? ["blocked", "alarm"].map((kind) => load(extraName(kind, look)).ready) : []),
+]);
+export const loadBlocked = (look) => Promise.all(["blocked", "alarm"].map((kind) => load(extraName(kind, look)).ready));
 
 /** 画面未就绪时用最近的已就绪画面，不留白。 */
 const nearest = (card, look, index) => {
@@ -222,13 +228,14 @@ export const setSkin = async (change, how = "wipe", ms = 620) => {
 };
 
 // ---------------------------------------------------------------- 开合与播放
-export const isOpen = () => status.getAttribute("aria-expanded") === "true";
+let opened = false;
+export const isOpen = () => opened;
 export const openPanel = () => {
-  status.setAttribute("aria-expanded", "true");
+  opened = true;
   return to("open", 1, 340);
 };
 export const closePanel = (ms = 190) => {
-  status.setAttribute("aria-expanded", "false");
+  opened = false;
   return to("open", 0, ms, EASE.inOut);
 };
 /** 面板收着时直接就位，打开着才滚动。 */
@@ -255,30 +262,23 @@ export const finish = (card, ms = 420) => {
 };
 export const hasPlayed = (card) => played.has(card);
 
-/** 状态项转圈表示刷新。被打断时返回 false。 */
-export const spin = async (turns = 1) => {
-  set("spin", 0.001);
-  const completed = await to("spin", turns, turns * 1000, EASE.line);
-  if (completed) set("spin", 0);
-  return completed;
-};
 export const replay = async (card) => {
   await loadCard(card);
-  if (!(await spin())) return;
   played.add(card);
   await to(card, 0, 420, EASE.inOut);
   await to(card, lastOf(card), pace(card === "token" ? 5200 : 2600), EASE.line);
 };
 
-/** 居中对齐状态项，高度只随窗口变化；同时写入全页左右边距。 */
+/** 按稳定舞台宽度计算全页左右对称边距与面板水平位置。 */
 export const place = () => {
   dpr = Math.min(2, devicePixelRatio || 1);
-  const center = status.getBoundingClientRect().right - settledWidth() / 2;
-  const left = clamp(Math.round(center - WIDTH / 2), 8, innerWidth - WIDTH - 8);
+  const viewWidth = document.documentElement.clientWidth;
+  const margin = Math.max(MIN_MARGIN, Math.round((viewWidth - MAX_STAGE) / 2));
+  const left = clamp(viewWidth - margin - WIDTH, 8, innerWidth - WIDTH - 8);
   const shortest = Math.min(...Object.values(manifest.skins).map((item) => item.height));
-  height = Math.min(shortest, Math.max(420, innerHeight - RESERVED));
+  height = Math.min(shortest, Math.max(420, innerHeight - reservedOf()));
   panel.style.left = `${left}px`;
-  document.documentElement.style.setProperty("--m", `${document.documentElement.clientWidth - left - WIDTH}px`);
+  document.documentElement.style.setProperty("--m", `${viewWidth - left - WIDTH}px`);
   canvas.width = WIDTH * dpr;
   canvas.height = height * dpr;
   canvas.style.height = `${height}px`;

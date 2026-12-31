@@ -102,7 +102,10 @@ final class SiteExportTests: XCTestCase {
         guard let window = scene.window else {
             return .dashboard(.stack, card: .usage, collapsed: false)
         }
-        return .settings(try XCTUnwrap(SettingsCategory(rawValue: window)), height: 680)
+        return .settings(
+            try XCTUnwrap(SettingsCategory(rawValue: window)),
+            height: SettingsWindowMetrics.defaultContentHeight
+        )
     }
 }
 

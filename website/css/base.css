@@ -23,13 +23,14 @@
   --mono: "SF Mono", ui-monospace, Menlo, monospace;
   --rise: cubic-bezier(0.2, 0.8, 0.2, 1);
 
-  --bar: 30px;
-  /* 全页左右边距：由 panel.js 按面板右缘实测写入 */
-  --m: 176px;
+  /* 悬浮玻璃胶囊顶栏总占位：距顶 14px + 胶囊 50px */
+  --bar: 64px;
+  /* 全页左右边距：由 panel.js 按稳定舞台宽度写入 */
+  --m: 143px;
   /* 标题与面板之间至少留 40px，面板宽 380px */
   --beside-panel: calc(100vw - 2 * var(--m) - 420px);
   --h1: min(clamp(76px, calc(var(--beside-panel) / 5.9), 156px), calc((100vh - 370px) / 3.5));
-  --h2: clamp(46px, calc(var(--beside-panel) / 9.4), 112px);
+  --h2: clamp(46px, calc(var(--beside-panel) / 7.5), 112px);
 }
 
 *,

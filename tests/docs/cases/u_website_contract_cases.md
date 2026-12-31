@@ -1,6 +1,6 @@
 # `website_contract` 模块单元测试规格 (`u_website_contract_cases`)
 
-> **module**: website_contract ｜ **type**: unit_cases ｜ **updated_at**: 2026-12-29 ｜ **status**: active
+> **module**: website_contract ｜ **type**: unit_cases ｜ **updated_at**: 2026-12-31 ｜ **status**: active
 
 ## 1. 单元测试用例总表
 
@@ -10,7 +10,7 @@
 | `UT-website_contract-002` | 标题、关键元素与下载地址完整，且只提供 macOS | `FP-website_contract-02` | `boundary` | `website/index.html` | `tests/unit/u_website_contract.test.mjs` | `active` |
 | `UT-website_contract-003` | 标题引用的数字与素材清单一致，各外观画面齐全且不超体积 | `FP-website_contract-03` | `normal` | `website/assets/panel/manifest.json` | `tests/unit/u_website_contract.test.mjs` | `active` |
 | `UT-website_contract-004` | 动效强制播放，且不引用任何外部脚本、样式、字体或图片 | `FP-website_contract-04` | `boundary` | `website/{index.html,css,js}` | `tests/unit/u_website_contract.test.mjs` | `active` |
-| `UT-website_contract-005` | 菜单与页脚都提供个人 GitHub Pages 链接 | `FP-website_contract-05` | `normal` | `website/js/menu.js`、`index.html :: footer` | `tests/unit/u_website_contract.test.mjs` | `active` |
+| `UT-website_contract-005` | 顶栏、菜单与页脚都提供个人 GitHub Pages 链接，页脚注明驱动开发工具链 | `FP-website_contract-05` | `normal` | `website/index.html`、`website/js/menu.js` | `tests/unit/u_website_contract.test.mjs` | `active` |
 | `UT-website_contract-006` | 标题字体覆盖全部标题与主题名用字 | `FP-website_contract-06` | `boundary` | `website/assets/fonts/song.woff2` | `tests/unit/u_website_contract.test.mjs` | `active` |
 | `UT-website_contract-007` | 样式与脚本共用的尺寸保持一致 | `FP-website_contract-07` | `boundary` | `css/{chapters,desktop}.css`、`js/{chapters,scroll,panel}.js` | `tests/unit/u_website_contract.test.mjs` | `active` |
 | `UT-website_contract-008` | 构建注入版本号；`--strict` 在 Release 缺少 dmg 时失败 | `FP-website_contract-08` | `exception` | `scripts/build-site.mjs` | `tests/unit/u_website_contract.test.mjs` | `active` |
@@ -66,14 +66,16 @@
   1. 不含 `prefers-reduced-motion`
   2. `url()`、`import`、`fetch` 与资源标签都不指向外部地址
 
-### UT-website_contract-005: 菜单与页脚都提供个人 GitHub Pages 链接
+### UT-website_contract-005: 顶栏、菜单与页脚都提供个人 GitHub Pages 链接，页脚注明驱动开发工具链
 
-- **关联功能点**：`FP-website_contract-05`（个人站点链接）
-- **目标符号**：`website/js/menu.js`、`index.html :: footer`
+- **关联功能点**：`FP-website_contract-05`（个人站点链接、极简玻璃顶栏与驱动开发致谢）
+- **目标符号**：`website/index.html`、`website/js/menu.js`
 - **场景类型**：`normal`
 - **输入（Given / When）**：只读源文件
 - **预期结果与断言（Then）**：
-  1. 两处都含 `author_site_url`
+  1. 顶栏右侧 GitHub 图标、更多菜单与页脚均含 `author_site_url`
+  2. 顶栏不含下载按钮、不含仿 macOS 系统托盘与实时状态胶囊
+  3. 页脚包含 `ad-flow`、`test-anything`、`knowledge-map` 仓库链接与「驱动开发」文案
 
 ### UT-website_contract-006: 标题字体覆盖全部标题与主题名用字
 
@@ -94,8 +96,9 @@
 - **输入（Given / When）**：解析两侧常数
 - **预期结果与断言（Then）**：
   1. 章数为 8，每章 80vh，与样式中的滚动距离一致
-  2. 面板宽 380px
+  2. 面板宽 380px，悬浮玻璃胶囊顶栏启用高斯模糊，`panel.js` 配置最小对称边距与最大舞台宽；`chapters.js` 出口校验章直接显示拦截态不等待刷新旋转
   3. 各主题切口递增并覆盖整张面板
+  4. 账目章 3 张设置窗口 2x WebP 像素尺寸与 `index.html` 的 `width`/`height` 一致，且 `chapters.css` 叠放高度比等于 `height / width + 2 × windows.js 阶梯比`
 
 ### UT-website_contract-008: 构建注入版本号；`--strict` 在 Release 缺少 dmg 时失败
 
