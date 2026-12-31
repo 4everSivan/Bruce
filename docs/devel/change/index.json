@@ -221,7 +221,7 @@
       "topic": "PricingEngine"
     },
     "C346": {
-      "status": "in_progress",
+      "status": "closed",
       "title": "完全移除 CC Switch 订阅导入与环境扫描业务并彻底清理相关描述",
       "version": "0.22.0",
       "branch": "remove_cc_switch_subscriptions",
