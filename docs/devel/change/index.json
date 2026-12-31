@@ -85,7 +85,9 @@
     },
     "RequestLog": {
       "design_doc": "docs/devel/design/14-Agent请求日志.md",
-      "changes": []
+      "changes": [
+        "C348"
+      ]
     },
     "AntigravityUsage": {
       "design_doc": "docs/devel/design/15-Antigravity接入.md",
@@ -246,6 +248,14 @@
       "branch": "remove_unused_widget_page",
       "file": "docs/devel/change/C347.json",
       "topic": "SystemOverview"
+    },
+    "C348": {
+      "status": "closed",
+      "title": "修复请求日志新刷新行蓝色高亮未填满与继承圆角问题",
+      "version": "0.22.0",
+      "branch": "fix/C348-request-log-highlight-style",
+      "file": "docs/devel/change/C348.json",
+      "topic": "RequestLog"
     }
   }
 }

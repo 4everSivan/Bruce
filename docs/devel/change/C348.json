@@ -1,0 +1,158 @@
+{
+  "workflow": 2,
+  "$schema": "adflow-change-card-v1",
+  "id": "C348",
+  "title": "修复请求日志新刷新行蓝色高亮未填满与继承圆角问题",
+  "version": "0.22.0",
+  "created": "2026-12-31",
+  "type": "BugFix",
+  "status": "closed",
+  "branch": "fix/C348-request-log-highlight-style",
+  "is_hotfix": false,
+  "handoff": {
+    "tested": {
+      "snapshot": "b804b7888b30561787558b3f831e06f92ff8a9ce6d92c541b92486064aabc11c",
+      "run_id": "local-20261231-102604",
+      "checks": "cd4c18911037d02994214569d2739c772f31fde94230d0c6e7e1942cd19705ba",
+      "head": "b71a6855337e5365feb524efc89d3cca00e92572"
+    },
+    "next_action": "用户已确认验收与合入本地主干，推进 C348 verified → 回写 CHANGELOG → closed → 合入本地 main 并清理本卡分支",
+    "blockers": [],
+    "unverified": [],
+    "ruled_out": [
+      "外层 tableCard 圆角误剪裁滚动行 — tableCard 内 ScrollView 夹在表头分隔线与页脚分隔线之间，行本身不触及卡片四角，实测确认为 macOS 26/27 SwiftUI 中未指定形状的 .background(Color) 自动继承外层 12pt 容器圆角所致",
+      "单加 .scrollIndicators(.hidden) 即可消除右侧 17pt 截断 — macOS 27.3.1 实测 .scrollIndicators(.hidden) 仍保留 scrollerStyle=0 与 17pt legacy 滚动条槽，必须通过 SlimOverlayScrollBridge KVO 强制 overlay 并关闭原生 scroller",
+      "VisualBaseline 回归 — 四主题×深浅色全部 7 项测试（含 settings-requestLog）0 像素意外差异"
+    ],
+    "pending_decisions": [],
+    "checkpoint": {
+      "branch": "fix/C348-request-log-highlight-style",
+      "head": "b71a6855337e5365feb524efc89d3cca00e92572",
+      "snapshot": "b804b7888b30561787558b3f831e06f92ff8a9ce6d92c541b92486064aabc11c"
+    },
+    "retired_run_ids": [
+      "local-20261231-101924"
+    ],
+    "accepted": "2b6b05d74844b08efb3f9ab5e8a947b6c44274aa17a9031cab6c31a4a3983845"
+  },
+  "target": {
+    "module": "macOS 设置中心请求日志明细表（RequestLogView / RequestLogEntryRow）",
+    "design_doc": "docs/devel/design/14-Agent请求日志.md",
+    "design_topic": "RequestLog",
+    "design_version": {
+      "commit": "7972be37cab7da61b0abf89302927abc41d2b5e4",
+      "date": "2026-12-31"
+    }
+  },
+  "related": [
+    {
+      "id": "C248",
+      "reason": "首次引入请求日志后台刷新行级蓝色高亮与左侧 2pt 圆角条样式"
+    },
+    {
+      "id": "C344",
+      "reason": "将 tableCard 升级为 12pt 连续圆角卡片并重构为 RequestLogEntryRow，在 macOS 27 SwiftUI 下放大了未指定形状的 .background 继承外层圆角问题"
+    }
+  ],
+  "why": "请求日志后台刷新出新行时，蓝色高亮行同时出现三处视觉缺陷：一是 .background(Color) 未显式指定 in: Rectangle()，在 macOS 26/27 SwiftUI 下自动继承外层 tableCard 的 12pt 连续圆角，使每行四角内收并与水平分隔线脱节；二是左侧蓝色强调条带有上下 4pt 内边距和 1.5pt 圆角，未能贴合撑满 34pt 行高且与行四角冲突；三是明细列表 ScrollView 未接入 SlimOverlayScrollBridge，在外接鼠标 legacy 滚动条模式下右侧被 17pt 槽位截断，导致高亮背景未能横向填满卡片全宽且与表头右侧不齐。",
+  "not_doing": [
+    "不改变请求日志后台刷新周期、1.8s 高亮停留与 0.8s 淡出节奏、分页逻辑及点击打开详情交互",
+    "不改变请求日志明细 9 列宽、34pt 行高、悬停复制模型名交互及配色色值（accent / surfaceHover）",
+    "不修改供应商汇总与模型汇总页签及设计正文规则"
+  ],
+  "symptom": {
+    "description": "设置中心「请求日志」页后台刷新出多条新请求后，高亮行呈现出带大圆角的独立蓝色条框：每行四角均有约 12pt 圆角与直分隔线间留出暗色三角空隙；左侧蓝色竖条上下各缺 4pt 未撑满行高；右侧在原生滚动条槽前截断约 17pt，未能横向填满整个表格行宽。",
+    "source": "用户 2026-12-31 提供请求日志页截图并反馈「调整请求日志中刚刷新出来的日志样式，这个蓝色条没有填充满，圆角不对。」"
+  },
+  "reproduce": {
+    "steps": [
+      "在 macOS 27.3.1（外接鼠标/legacy 滚动条）下打开 Bruce 设置中心 → 请求日志页，保持明细页签在第 1 页且行数超过可视高度",
+      "触发一次 Agent 新请求并等待前台观测刷新导入新行（highlightedEntryIDs 非空）",
+      "观察新刷新行的蓝色高亮底色、左侧蓝色强调条与右侧边缘填充情况"
+    ],
+    "actual": "高亮行底色自动继承外层 12pt 连续圆角（四角内收出现缝隙），左侧蓝色条上下各留 4pt 空白未撑满 34pt 行高，右侧因原生 legacy 滚动条占位 17pt 导致高亮底色与行分隔线均在 703/720pt 处截断。",
+    "expected": "高亮行底色与悬停底色均为 0pt 直角 Rectangle 铺满整行全宽（横向 100% 抵卡片左右边、无右侧 17pt 截断），左侧蓝色强调条以直边 Rectangle 垂直 100% 填满 34pt 行高并与淡出动效同步。"
+  },
+  "root_cause": {
+    "cause": "1) RequestLogEntryRow 使用 .background(color) 而未指定 in: Rectangle()，在 macOS 26/27 SwiftUI 中会继承祖先 tableCard 的 RoundedRectangle(cornerRadius: 12, style: .continuous) 容器形状；2) 左侧强调条使用 RoundedRectangle(cornerRadius: 1.5) + .padding(.vertical, 4)，上下各缩进 4pt 未占满 34pt 行高；3) 明细列表直接使用原生 ScrollView 而未挂载项目既有的 SlimOverlayScrollBridge + SlimOverlayScrollbar，在 legacy 滚动条模式下 clipView 宽度被减去 17pt。",
+    "confirmed_by": "在 macOS 27.3.1 (Build 26C91) 使用 SwiftUI 最小复现脚本逐一对照：.background(Color) 在外层 12pt 圆角容器内复现出完全一致的 12pt 圆角行底色，改为 .background(..., in: Rectangle()) 后恢复全直角；NSScrollView 在原生 ScrollView 下实测 scrollerStyle=0、clipFrame 宽 703 vs 卡片宽 720（差 17pt），挂载 overlay 桥接后实测 clipFrame == documentView == 卡片全宽。"
+  },
+  "changes": [
+    {
+      "scope": "请求日志明细行高亮与悬停背景形状（RequestLogEntryRow）",
+      "before": ".background(hovering ? SettingsDemoTokens.surfaceHover : (highlighted ? SettingsDemoTokens.accent.opacity(0.16) : Color.clear)) 未显式指定形状，在 macOS 26/27 继承外层 tableCard 的 12pt 圆角",
+      "after": "改为显式 .background(..., in: Rectangle()) 并配合 .frame(maxWidth: .infinity, alignment: .leading)，保证新行高亮与悬停态均为直角全宽铺满，彻底消除错误圆角",
+      "impact": "RequestLogView.swift 中的 RequestLogEntryRow（高亮与悬停两态，明暗外观一致生效）"
+    },
+    {
+      "scope": "请求日志新行左侧蓝色强调条（RequestLogEntryRow）",
+      "before": "overlay(alignment: .leading) 使用 RoundedRectangle(cornerRadius: 1.5, style: .continuous) + .frame(width: 2) + .padding(.vertical, 4)，上下各留 4pt 空隙且圆角与直边冲突",
+      "after": "改为全高直边 Rectangle().fill(SettingsDemoTokens.accent).frame(width: 3).opacity(highlighted ? 1 : 0).allowsHitTesting(false)，垂直 100% 填满 34pt 行高并与行底色同步 0.8s 淡出",
+      "impact": "RequestLogView.swift 中的 RequestLogEntryRow"
+    },
+    {
+      "scope": "请求日志明细表滚动容器（RequestLogView）",
+      "before": "使用原生 ScrollView { LazyVStack ... }，在外接鼠标 legacy 滚动条模式下右侧保留 17pt 槽位导致高亮行与分隔线无法横向填满且列与表头右缘不齐",
+      "after": "复用项目既有 SlimOverlayScrollController / SlimOverlayScrollBridge / SlimOverlayScrollbar 压制原生 legacy 滚动条占位，悬停时在右侧 14pt 内边距槽内展示 3.5pt 悬浮细滚动条，使明细行高亮横向 100% 填满表格宽度",
+      "impact": "RequestLogView.swift 明细表滚动区（沿用 CanonicalModelAnalyticsCard / AgentComparisonMatrixCard / SettingsView+Sidebar 统一机制，零布局抖动）"
+    }
+  ],
+  "design": {
+    "modified": false
+  },
+  "regression_test": "tests/unit/u_request_log_highlight_style.test.mjs 新增 UT-request_log_highlight_style 锁定 RequestLogEntryRow 显式 Rectangle 背景、全高无 padding 左侧强调条、以及明细列表挂载 SlimOverlayScrollBridge 与 SlimOverlayScrollbar 压制 legacy 滚动条占位",
+  "verification": {
+    "result": true,
+    "run_id": "local-20261231-102604",
+    "user_quote": "确认合并到本地主分支",
+    "signoff": "user",
+    "signoff_run_id": "local-20261231-102604",
+    "checks": [
+      {
+        "item": "回归与构建测试",
+        "true_if": "Swift 构建、BruceRequestLogHarnessTests、NativeLifecycleHarnessTests、VisualBaselineHarnessTests 及全部 Node 契约测试（含新增 UT-request_log_highlight_style）和 Python 资产门禁均通过",
+        "false_if": "上述任一测试或构建失败，或缺少新增回归契约测试",
+        "evidence": "2026-12-31 在干净工作树提交 b71a6855 上复测（run_id local-20261231-102604）：1) Bruce_build_policy_ffi 构建通过；2) zsh scripts/check-no-python-assets.zsh 通过（自检 7 项，ad-flow 白名单 11 项）；3) node scripts/check-change-ledger.mjs 通过（cards=20 topics=17）；4) node --test tests/unit/*.test.mjs 55/55 通过（含新增 UT-request_log_highlight_style）；5) BRUCE_REPO_ROOT=$PWD swift test --package-path apps/macos --filter \"BruceRequestLogHarness|NativeLifecycleHarness|VisualBaselineHarness\" --parallel 9/9 通过（含四主题×深浅色全部 VisualBaselineHarnessTests、ReorderInteractionTests×2、ProviderBehaviourTests）。",
+        "result": true
+      },
+      {
+        "item": "新刷新行直角全宽与左侧满高强调条实测",
+        "true_if": "在 macOS 27.3.1 渲染实测中，高亮行背景为直角 Rectangle 铺满左右全宽（clipFrame == 卡片全宽，无 12pt 错误圆角、无右侧 17pt 截断），左侧 3pt 蓝色条 100% 填满 34pt 行高且无上下留白",
+        "false_if": "高亮行仍出现错误圆角、左侧蓝条未撑满行高或右侧被 legacy 滚动条截断",
+        "evidence": "2026-12-31 在 macOS 27.3.1 (Build 26C91) 对照渲染复现与修复后深浅双色效果（同结构 12pt 圆角卡片 + 34pt 明细行 + SlimOverlayScrollBridge KVO）：修复前 .background(Color) 继承外层 12pt 圆角且原生 ScrollView 实测 scrollerStyle=0、clipFrame 宽 703/720pt（缺 17pt）；修复后实测 scrollerStyle=1、hasVerticalScroller=false、sv=720.0 == clip=720.0 == doc=720.0，6 条连续高亮行均为直角 Rectangle 100% 铺满左右全宽，左侧 3pt 蓝色直边条 100% 填满 34pt 行高，深色与浅色外观均无圆角溢漏与上下/右侧缝隙。",
+        "result": true
+      },
+      {
+        "item": "相邻功能与渲染基线无回归",
+        "true_if": "VisualBaselineHarness 四主题×深浅色全部既有画面零像素意外回归；请求日志筛选、三页签切换、分页、悬停复制模型名与点击详情 Sheet 行为未变",
+        "false_if": "VisualBaseline 出现非预期差异或既有请求日志交互回归",
+        "evidence": "BRUCE_REPO_ROOT=$PWD swift test --package-path apps/macos --filter VisualBaselineHarness --parallel 7/7 通过（含 settings-requestLog 全部四主题×浅深画面 0 像素回归）；BruceRequestLogHarnessTests 与 NativeLifecycleHarnessTests 通过；UT-settings_copy-012 校验悬停复制模型名与文案契约全部通过。",
+        "result": true
+      }
+    ]
+  },
+  "sync": {
+    "design_pinned": false,
+    "commit": "b71a6855337e5365feb524efc89d3cca00e92572",
+    "tag": ""
+  },
+  "seal": {
+    "contract": 1,
+    "status": "closed",
+    "at": "2026-12-31",
+    "rejections": 0,
+    "digest": "3f338a1b8e1e6a1349c51c72ab4dd6ca4b74ef9b4812f05aa176431aec0a8229"
+  },
+  "gate": {
+    "tool": "adflow-verify",
+    "version": "1.13.0",
+    "ran_at": "2026-12-31",
+    "exit_code": 0,
+    "from_status": "verified",
+    "target_status": "closed",
+    "signed_quote": "确认合并到本地主分支",
+    "signed_rejection_count": 0,
+    "input_digest": "5333067e8c4c6cd2d91efb9a7394c4b78fa0f03bb829ea612a3df3c748701450",
+    "snapshot": "4969e733093c6bbd77e0f8b67feb03cd2cc727b1226a66f9a10e7f866afe8fdd"
+  }
+}
