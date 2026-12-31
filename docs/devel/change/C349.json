@@ -11,12 +11,12 @@
   "is_hotfix": false,
   "handoff": {
     "tested": {
-      "snapshot": "82ac94d6d9b134943a661104290d3fadb27259f0ed087cfd6837e4e47f5de90e",
-      "run_id": "local-20261231-152555",
-      "checks": "a6035b3350e7142b8c981b4b1eb8d3cce39ba1787e491c726dbe845129147383",
-      "head": "6d288cada76f66b1079fcea9d9141215ce65445a"
+      "snapshot": "7305b01a6b70d719eeaa416fd4cd56f771e8de47ecef28167c18d3a42305170a",
+      "run_id": "local-20261231-153928",
+      "checks": "1097d62090963f5da6bd1bc72a28978bf7d2366e93967fcb8e78cf993a72bc68",
+      "head": "84abee90d2a28adde023410250c8e015f727cc1b"
     },
-    "next_action": "请用户在 http://127.0.0.1:4319/ 刷新复核极简双端顶栏、首页 Bruce 大标题与顶栏字标显隐、全站 Times New Roman 英文混排与八章新大标题，确认验收；确认后推进 C349 verified → 回写 design/13-官方网站.md 与 CHANGELOG.md → closed → 按授权合入本地 main（不推送远端 main）",
+    "next_action": "请用户在 http://127.0.0.1:4319/ 刷新复核等宽双下载按钮（Windows 悬停 Coming soon）、顶栏右侧更新日志/历史版本/GitHub 项目主页及页脚末位 Sivan，确认验收；确认后推进 C349 verified → 回写 design/13-官方网站.md 与 CHANGELOG.md → closed → 按授权合入本地 main（不推送远端 main）",
     "blockers": [],
     "unverified": [
       "内置 webview 浏览器不支持 emulateMedia 模拟实时切换 prefers-color-scheme 与 prefers-reduced-motion（已实测原生系统深色首次加载、面板日月键原地切整页深浅色及源码 matchMedia change 监听与零 prefers-reduced-motion 契约，建议用户本机切换 macOS 深浅色确认实时过渡）",
@@ -24,20 +24,21 @@
     ],
     "ruled_out": [
       "首次进入顶栏长度抖动 — 改为纯 CSS 锁定 108px 留白与 1140px 版心且 --m 首帧按稳定舞台计算，四分辨率 DCL→load→+1200ms 宽度差均为 0px",
+      "macOS 与 Windows 按钮宽度及图标大小不一致 — 改为 CSS Grid 等宽双栏（192.79×50px）、统一 18×18px 图标与 2..22 满幅 Windows 图标路径，悬停原地切 Coming soon 零位移",
       "去掉顶栏菜单后账目章全部关窗无法复原 — windows.js 在三窗全关且仍停留在账目章时 360ms 后自动复原，实测通过",
-      "改标题后字体缺字 — 已重跑 subset-font.mjs 生成 169 字 94 KB song.woff2 并通过 UT-website_contract-006 逐字校验",
       "macOS 应用源码或渲染基线回归 — apps/macos 零改动，全量 verify-local.sh 22 个 Swift Harness 与 54 项 Node 契约全绿"
     ],
     "pending_decisions": [],
     "checkpoint": {
       "branch": "feat/C349-update-website-settings",
-      "head": "6d288cada76f66b1079fcea9d9141215ce65445a",
-      "snapshot": "82ac94d6d9b134943a661104290d3fadb27259f0ed087cfd6837e4e47f5de90e"
+      "head": "84abee90d2a28adde023410250c8e015f727cc1b",
+      "snapshot": "7305b01a6b70d719eeaa416fd4cd56f771e8de47ecef28167c18d3a42305170a"
     },
     "retired_run_ids": [
       "local-20261231-111552",
       "local-20261231-112926",
-      "local-20261231-150532"
+      "local-20261231-150532",
+      "local-20261231-152555"
     ]
   },
   "target": {
@@ -83,13 +84,13 @@
     {
       "scope": "顶栏改为极简双端悬浮高斯模糊玻璃胶囊并退役菜单与仿 macOS 状态栏（website/index.html / website/css/{base,desktop,chapters,plain}.css / website/js/{panel,controls,chapters,sources,windows,scroll,main,motion}.js，移除 statusbar.js 与 menu.js）",
       "before": "顶栏模仿 30px macOS 系统菜单栏，含右侧假输入法/电池/Wi-Fi/搜索/控制中心/时钟与实时状态胶囊及中部导航下拉菜单，窗口与面板顶部按 30px 顶栏计算",
-      "after": "改为距顶 14px、高 50px（--bar: 64px）、由纯 CSS 锁定 108px 最小留白与 1140px 最大版心的极简悬浮高斯模糊玻璃胶囊（首帧零长度抖动，日/夜双色磨砂材质 + 16px superellipse 圆角）：清空看板/账目/数据源导航并移除 website/js/menu.js 与 statusbar.js；左 Bruce 图标与 Times New Roman 字标回首页（停在首页时隐藏 Bruce 字标仅留图标，离开首页后平滑浮现）、右 GitHub 图标按钮跳转 https://4eversivan.github.io/（顶栏无下载按钮）；账目章三窗全部关闭后自动轻柔复原",
+      "after": "改为距顶 14px、高 50px（--bar: 64px）、由纯 CSS 锁定 108px 最小留白与 1140px 最大版心的极简悬浮高斯模糊玻璃胶囊（首帧零长度抖动，日/夜双色磨砂材质 + 16px superellipse 圆角）：清空看板/账目/数据源导航并移除 website/js/menu.js 与 statusbar.js；左 Bruce 图标与 Times New Roman 字标回首页（停在首页时隐藏 Bruce 字标仅留图标，离开首页后平滑浮现）；右置「更新日志」「历史版本」与 GitHub 图标按钮跳转项目主页 https://github.com/4everSivan/Bruce（顶栏无下载按钮）；账目章三窗全部关闭后自动轻柔复原",
       "impact": "官方网站顶栏视觉、导航交互、无脚本降级样式及契约测试夹具"
     },
     {
       "scope": "重写八章大标题与全站 Times New Roman 英文混排、账目窗口双色同步、右侧仪表盘左移、出口校验保持原色即时显示、全页系统深浅色自适应与页脚署名（website/{index.html,css,js,assets/fonts/song.woff2} + 契约测试）",
       "before": "旧八章为口语化标题且拉丁字符沿用宋体/系统无衬线；index.html 设置窗 height=\"712\"、红绿灯遮罩与叠放系数 0.84 停留在旧高度；面板锚定右上角状态项导致宽屏间距过远；第 4 章出口校验强制入夜并空等转圈；页脚底栏未含驱动开发署名",
-      "after": "按用户选定的现代旗舰风方案重写八章标题（Ch1 Bruce + 本地 Token、订阅、Agent 用量监控；Ch2 四套风格/各成一格；Ch3 心流不断/余量尽在掌握；Ch4 IP 越界之前/Bruce 先行熔断；Ch5 15:00 峰值毕现/算力脉络分明；Ch6 用量、日志、花费，尽数掌握在手；Ch7 本地汇聚 11 种工具 / 实时洞察 14 家订阅；Ch8 数据本地保留，隐私只归你的 Mac），通过 @font-face unicode-range 让全站所有英文统一使用 Times New Roman 并重跑 subset-font.mjs 裁切 song.woff2（169 字 94 KB）；按 1000×728 实测像素更新窗口尺寸与红绿灯遮罩；base.css 首帧即按 max(108px, calc((100vw - 1140px) / 2)) 计算 --m 并与 panel.js（MIN_MARGIN=108、MAX_STAGE=1140）对齐；整页自动检测并实时跟随系统深浅色模式（含深色壁纸、玻璃顶栏、看板与深色设置窗口，支持手动覆盖）；第 4 章保持当前深浅色并立即呈现出口 IP 泄漏；页脚底栏补充 ad-flow / test-anything / knowledge-map 驱动开发链接；同步更新全部契约测试与夹具",
+      "after": "按用户选定的现代旗舰风方案重写八章标题（Ch1 Bruce + 本地 Token、订阅、Agent 用量监控；Ch2 四套风格/各成一格；Ch3 心流不断/余量尽在掌握；Ch4 IP 越界之前/Bruce 先行熔断；Ch5 15:00 峰值毕现/算力脉络分明；Ch6 用量、日志、花费，尽数掌握在手；Ch7 本地汇聚 11 种工具 / 实时洞察 14 家订阅；Ch8 数据本地保留，隐私只归你的 Mac），通过 @font-face unicode-range 让全站所有英文统一使用 Times New Roman 并重跑 subset-font.mjs 裁切 song.woff2（169 字 94 KB）；开头与页脚的 macOS 下载按钮右侧新增等宽等高、图标等大的「下载 Windows 版」预告按钮（触碰/聚焦原地切换为 Coming soon，零位移且无 Windows 安装包链接）；按 1000×728 实测像素更新窗口尺寸与红绿灯遮罩；base.css 首帧即按 max(108px, calc((100vw - 1140px) / 2)) 计算 --m 并与 panel.js（MIN_MARGIN=108、MAX_STAGE=1140）对齐；整页自动检测并实时跟随系统深浅色模式（含深色壁纸、玻璃顶栏、看板与深色设置窗口，支持手动覆盖）；第 4 章保持当前深浅色并立即呈现出口 IP 泄漏；页脚底栏补充 ad-flow / test-anything / knowledge-map 驱动开发链接，右侧末位展示首字母大写的 Sivan 个人主页链接；同步更新全部契约测试与夹具",
       "impact": "官方网站全部 8 个章节的构图比例、信息传达效率与跨分辨率稳定性"
     },
     {
@@ -103,42 +104,42 @@
     "modified": true,
     "rule_diff": {
       "before": "design/13 §3.2 第 4 章「整页入夜，刷新后 ChatGPT 被拦截」且页脚未含工具链署名；§3.4 为通栏 30px 仿 macOS 菜单栏（含状态项与系统图标）且面板固定挂在状态项下方不向版心收拢",
-      "after": "design/13 §3.2 重写八章标题为克制现代旗舰风格（Ch1 Bruce + 本地 Token、订阅、Agent 用量监控；Ch2–Ch8 同步更新），第 4 章保持当前深浅色并直接显示 ChatGPT 出口 IP 泄漏拦截态，整页自动检测并实时跟随系统深浅色模式（含深色壁纸、深色玻璃顶栏、深色看板与深色设置窗口），页脚底栏补充 ad-flow / test-anything / knowledge-map 驱动开发署名；§3.4 顶栏改为极简双端悬浮高斯模糊玻璃胶囊（距顶 14px、高 50px、纯 CSS 锁定 108px 留白与 1140px 版心杜绝首帧抖动，清空看板/账目/数据源导航，左 Bruce 图标与字标回首页且首页隐藏 Bruce 字标、右个人 GitHub Pages 图标且无下载按钮与仿系统图标），全站英文统一使用 Times New Roman 与思源宋体/系统中文混排，面板与全页采用稳定对称舞台模型（MIN_MARGIN=108、MAX_STAGE=1140）"
+      "after": "design/13 §3.1 R1.5 明确仅提供 macOS 下载，并在 macOS 下载右侧并列等宽「下载 Windows 版」预告（悬停显示 Coming soon，不提供 Windows 安装包链接）；§3.2 重写八章标题为克制现代旗舰风格（Ch1 Bruce + 本地 Token、订阅、Agent 用量监控；Ch2–Ch8 同步更新），第 4 章保持当前深浅色并直接显示 ChatGPT 出口 IP 泄漏拦截态，整页自动检测并实时跟随系统深浅色模式（含深色壁纸、深色玻璃顶栏、深色看板与深色设置窗口），页脚底栏补充 ad-flow / test-anything / knowledge-map 驱动开发署名并将 Sivan 置于右侧末位；§3.4 顶栏改为极简双端悬浮高斯模糊玻璃胶囊（距顶 14px、高 50px、纯 CSS 锁定 108px 留白与 1140px 版心杜绝首帧抖动，清空看板/账目/数据源导航，左 Bruce 图标与字标回首页且首页隐藏 Bruce 字标，右置更新日志、历史版本与 GitHub 项目主页图标且无下载按钮与仿系统图标），全站英文统一使用 Times New Roman 与思源宋体/系统中文混排，面板与全页采用稳定对称舞台模型（MIN_MARGIN=108、MAX_STAGE=1140）"
     }
   },
   "verification": {
     "result": null,
-    "run_id": "local-20261231-152555",
+    "run_id": "local-20261231-153928",
     "user_quote": "",
     "signoff": "",
     "signoff_run_id": "",
     "checks": [
       {
         "item": "官网渲染管线、素材体积预算与全量本地门禁",
-        "true_if": "site-render 完整渲染退出码 0（四套主题深浅色留白与逐帧对齐通过、浅深色设置窗口齐全、素材总量 ≤ 6 MB），subset-font 裁切 song.woff2 零缺字，build-site、check-site-sync、u_website_contract / u_website_gesture（含极简双端玻璃顶栏、首页隐藏 Bruce 字标、全站英文 Times New Roman、八章新标题、零抖动尺寸锁定、窗口双色尺寸、出口保持当前深浅色即时展示、系统深浅色自适应与页脚署名契约）及本地全量 verify-local.sh 全部通过且退出码为 0",
+        "true_if": "site-render 完整渲染退出码 0（四套主题深浅色留白与逐帧对齐通过、浅深色设置窗口齐全、素材总量 ≤ 6 MB），subset-font 裁切 song.woff2 零缺字，build-site、check-site-sync、u_website_contract / u_website_gesture（含极简顶栏右侧更新日志/历史版本/GitHub 项目主页、首页隐藏 Bruce 字标、等宽 Windows Coming soon 预告、全站英文 Times New Roman、八章新标题、零抖动尺寸锁定、窗口双色尺寸、出口保持当前深浅色即时展示、系统深浅色自适应与页脚署名/Sivan 排序契约）及本地全量 verify-local.sh 全部通过且退出码为 0",
         "false_if": "渲染或裁字报错、素材超 6 MB 或任一门禁/测试失败",
-        "evidence": "2026-12-31 run_id=local-20261231-152555：1) node scripts/site-render/render.mjs --app-version 0.22.0 退出码 0：panel 123 文件 4.14 MB + windows 6 文件（浅色 3 + 深色 3）0.63 MB，素材总量 5.02 MB（≤ 6 MB），用量峰值 15 时、缓存命中 96.8%；2) node scripts/site-render/subset-font.mjs 退出码 0，重裁 song.woff2（169 字，94 KB），UT-website_contract-006 核对零缺字；3) node scripts/build-site.mjs 输出 local/dist/site/（169 files, 5.10 MB, 0 占位符残留）、node scripts/check-site-sync.mjs 通过（版本 0.21.0，图标 20 个）；4) 注入本机 rg 16.0.0 至 PATH 重跑 zsh scripts/verify-local.sh 退出码 0（耗时 2m47s，末行「Bruce 本地验证全部通过」）：Python 资产门禁、Bundle 清单、CI 依赖、发布流水线契约、53 份 fixture 敏感扫描、Rust fmt/test/clippy、共享策略库、Swift build + 全部 22 个 Harness testTarget、品牌/价卡/Coding Plan 生成检查、变更总账、官网同步与顶层 54/54 项 Node 契约测试全绿。",
+        "evidence": "2026-12-31 run_id=local-20261231-153928：1) node scripts/site-render/render.mjs --app-version 0.22.0 退出码 0：panel 123 文件 4.14 MB + windows 6 文件（浅色 3 + 深色 3）0.63 MB，素材总量 5.02 MB（≤ 6 MB），用量峰值 15 时、缓存命中 96.8%；2) node scripts/site-render/subset-font.mjs 退出码 0，song.woff2（169 字，94 KB）零缺字；3) node scripts/build-site.mjs 输出 local/dist/site/（169 files, 5.10 MB, 0 占位符残留）、node scripts/check-site-sync.mjs 通过（版本 0.21.0，图标 20 个）；4) 注入本机 rg 16.0.0 至 PATH 重跑 zsh scripts/verify-local.sh 退出码 0（耗时 2m42s，末行「Bruce 本地验证全部通过」）：Python 资产门禁、Bundle 清单、CI 依赖、发布流水线契约、53 份 fixture 敏感扫描、Rust fmt/test/clippy、共享策略库、Swift build + 全部 22 个 Harness testTarget、品牌/价卡/Coding Plan 生成检查、变更总账、官网同步与顶层 54/54 项 Node 契约测试全绿。",
         "result": true
       },
       {
         "item": "新版设置窗口、看板素材、极简玻璃顶栏与八章排印目视核验",
-        "true_if": "目视复核浅深色 6 张设置窗口（2000×1456）完整呈现 C344/C345 样式；非 Nothing 主题 token 切片已去省费胶囊（C336）；极简悬浮玻璃胶囊首帧在首页隐藏 Bruce 字标（仅留图标与右侧 GitHub 图标），离开首页后平滑显示 Times New Roman Bruce；全站英文均呈 Times New Roman 与思源宋体/中文清晰混排，八章大标题构图平衡；design/13 附录截图同步刷新",
-        "false_if": "设置窗口仍为旧版样式/误显状态点、顶栏残留导航项或首页未藏 Bruce 字标、英文未切 Times New Roman 或标题与面板重叠",
-        "evidence": "2026-12-31 逐张目视核验 9 张新截图（暗色 Ch1/Ch2/Ch4/Ch5/Ch6/Ch8 + 浅色 Ch1/Ch6/Ch8）：1) Ch1 首页顶栏左侧仅显 Bruce 小图标（Bruce 字标隐藏），主标题 Bruce 以超大 Times New Roman Bold 呈现，副标题「本地 Token、订阅、Agent 用量监控」中 Token/Agent 为 Times New Roman，按钮中 macOS 为 Times New Roman；2) 切离首页至 Ch2–Ch8 后顶栏左侧 Bruce 字标以 Times New Roman 平滑浮现，点品牌回首页后重新隐藏；3) Ch2 四套风格/各成一格、Ch3 心流不断/余量尽在掌握、Ch4 IP 越界之前/Bruce 先行熔断、Ch5 15:00 峰值毕现/算力脉络分明、Ch6 用量、日志、花费，尽数掌握在手、Ch7 本地汇聚 11 种工具 / 实时洞察 14 家订阅、Ch8 数据本地保留，隐私只归你的 Mac 全部中英混排齐整、零重叠；4) 浅深色 6 张设置窗口（2000×1456，深色标题栏 #1e1e1e 与灰点遮罩无白边）与非 Nothing 12 张 Token 切片核验通过；5) docs/assets/screenshots/site-{hero,books,footer}.webp 已按最新极简顶栏与新标题刷新（1013×583，26K/38K/43K）。",
+        "true_if": "目视复核浅深色 6 张设置窗口（2000×1456）完整呈现 C344/C345 样式；非 Nothing 主题 token 切片已去省费胶囊（C336）；极简悬浮玻璃胶囊首帧在首页隐藏 Bruce 字标、右侧呈现更新日志/历史版本/GitHub 图标；开头与页脚的「下载 macOS 版」与「下载 Windows 版」等宽等高、图标一致且悬停平滑显示 Coming soon；全站英文呈 Times New Roman 与思源宋体/中文清晰混排，页脚最右为 Sivan；design/13 附录截图同步刷新",
+        "false_if": "设置窗口仍为旧版样式/误显状态点、顶栏链接错误或首页未藏 Bruce 字标、双按钮尺寸/图标不一致或残留「正在路上」、英文未切 Times New Roman 或标题与面板重叠",
+        "evidence": "2026-12-31 逐张目视核验最新暗/浅色截图（hero-soon-dark、hero-soon-hover-dark、hero-soon-light、books-equal-light、footer-soon-light 及前轮 Ch2/Ch4/Ch5）：1) 开头与页脚双按钮均为等宽等高（192.79×50px，Apple 与 Windows 图标均为 18×18px 且视觉体量一致），常态显示「下载 Windows 版」，悬停原地切换为居中 Times New Roman「Coming soon」（无「正在路上」）；2) 顶栏左侧首页隐藏 Bruce 字标、离首页平滑浮现，右侧清晰排布「更新日志」「历史版本」与 GitHub 图标（指向 https://github.com/4everSivan/Bruce）；3) 全站八章新标题与 Times New Roman 英文混排齐整零重叠，页脚右下链接按「更新日志 / 历史版本 / 源码 / LINUX DO / Sivan」单行收尾；4) 浅深色 6 张设置窗口与 12 张非 Nothing Token 切片核验通过；5) docs/assets/screenshots/site-{hero,books,footer}.webp 已按终版截图刷新（1013×583，28K/39K/44K）。",
         "result": true
       },
       {
         "item": "官网构建产物多分辨率浏览器实测与交互回归",
-        "true_if": "通过 serve-site 服务 local/dist/site/ 在 1280×680、1440×820、1728×857、1920×1000 实测：首帧进入至加载完成顶栏长度零抖动（delta=0px），#menus 不存在且首页隐藏 Bruce 字标、离开首页显示、点品牌回首页复隐藏；八章完整无横向溢出、标题与面板/按钮零重叠；进入第 4 章保持当前深浅色并即刻呈现「出口 IP 泄漏」；自动检测系统深色模式并在全 8 章联动壁纸/顶栏/看板/设置窗口，手动切面板日月按钮可原地切换整页；第 6 章三窗无裁切、全关闭后自动复原；第 8 章页脚底栏单行清晰展示驱动开发链接；控制台错误 0",
-        "false_if": "首次加载顶栏宽度发生抖动、任一分辨率溢出或标题重叠、首页未藏 Bruce 字标、出口保护强制切深色或延迟显示、窗口关闭后无法恢复、页脚折行或出现控制台错误",
-        "evidence": "2026-12-31 通过 node scripts/serve-site.mjs 4319 服务 local/dist/site/ 在浏览器实测（宿主核实访问源 http://127.0.0.1:4319、控制台错误 0、未捕获异常 0、零横向溢出）：1) 1440×820 首帧实测：#menus count=0，.topbar__inner 宽 1140（DCL→load→settled delta=0px），Ch1 #topbar 带 is-home 且 Bruce 字标不可见；翻至 Ch2–Ch8 后 is-home 移除且 Bruce 字标可见，点击 #brand 回到 Ch1 后恢复 is-home 与字标隐藏；2) 1440×820 Ch6 单行标题宽 1141、三张深色窗口全在视口内，依次关闭全部 3 窗后 600ms 内自动复原全部 3 窗；Ch8 页脚底栏单行（meta/nav 高 24.5px，间距 326.38px）；3) 点击面板底栏 [data-do=mode] 切至浅色模式后整页、看板与三张设置窗口同步切浅色；4) 1280×680 边界实测（htmlWidth=1265，0 溢出）：Ch1 标题距面板 292.58px、Ch4 距面板 71.65px、Ch5 距面板 96.37px、Ch6 三窗全在视口内（bottom≤632.43）且与标题零重叠、Ch8 页脚标题距下载钮 359.98px 且底栏单行（间距 234.38px）；前轮亦已验证 1728×857 与 1920×1000 顶栏零抖动（delta=0px）及浅色模式下第 4 章保持暖白竹影即时呈现出口 IP 泄漏。",
+        "true_if": "通过 serve-site 服务 local/dist/site/ 在 1280×680、1440×820、1728×857、1920×1000 实测：首帧进入至加载完成顶栏长度零抖动（delta=0px），#menus 不存在，首页隐藏 Bruce 字标/离首页显示，右侧更新日志/历史版本/GitHub 项目主页链接正确；开头与页脚双按钮宽度差 0px、图标同为 18×18px 且悬停 Coming soon 零位移；八章完整无横向溢出与重叠；进入第 4 章保持当前深浅色并即刻呈现「出口 IP 泄漏」；自动检测系统深色模式并在全 8 章联动壁纸/顶栏/看板/设置窗口；第 6 章三窗无裁切、全关闭后自动复原；第 8 章页脚底栏单行且最右为 Sivan；控制台错误 0",
+        "false_if": "首次加载顶栏宽度发生抖动、双按钮宽度或图标大小不等、悬停 Coming soon 位移或失效、任一分辨率溢出或重叠、出口保护强制切深色或延迟显示、窗口关闭后无法恢复或出现控制台错误",
+        "evidence": "2026-12-31 通过 node scripts/serve-site.mjs 4319 服务 local/dist/site/ 在浏览器实测（宿主核实访问源 http://127.0.0.1:4319、控制台错误 0、未捕获异常 0、零横向溢出）：1) 1440×820 双下载按钮与悬停实测：Ch1 与 Ch8 的 macOS / Windows 按钮均为 192.79×50px（widthDiff=0px, heightDiff=0px），两枚 SVG 图标同为 18×18px；悬停 Windows 按钮 300ms 后显示居中 Coming soon 且按钮尺寸变化 0px；2) 顶栏右侧实测：「更新日志」（CHANGELOG.md）、「历史版本」（releases）与 GitHub 图标（https://github.com/4everSivan/Bruce）排布齐整，.topbar__inner 宽 1140（DCL→load→settled delta=0px），Ch1 隐藏 Bruce 字标、Ch2–Ch8 显示；3) 页脚 <nav> 顺序实测为 [\"更新日志\", \"历史版本\", \"源码\", \"LINUX DO\", \"Sivan\"]（Sivan 大写位于最右 x=1249.20，链接 https://4eversivan.github.io/），底栏单行无折行；4) 1280×680 边界实测零溢出（Ch1 按钮距面板 286px+、Ch8 标题距双按钮 159px+、底栏单行富余 234px）；前轮亦已验证 Ch4 浅色保持原色即时呈现出口 IP 泄漏、Ch6 三窗全关自动复原、1728×857/1920×1000 零抖动及系统深色自适应全通。",
         "result": true
       }
     ]
   },
   "sync": {
     "design_pinned": false,
-    "commit": "6d288cada76f66b1079fcea9d9141215ce65445a",
+    "commit": "84abee90d2a28adde023410250c8e015f727cc1b",
     "tag": ""
   },
   "seal": {
