@@ -1,11 +1,13 @@
 {
   "$schema": "adflow-change-index-v1",
   "version": "1.0",
-  "updated_at": "2026-12-30",
+  "updated_at": "2026-12-31",
   "topics": {
     "SystemOverview": {
       "design_doc": "docs/devel/design/00-系统总体设计.md",
-      "changes": []
+      "changes": [
+        "C347"
+      ]
     },
     "MenuBarIndicator": {
       "design_doc": "docs/devel/design/03-菜单栏状态与多风格原生渲染.md",
@@ -218,6 +220,14 @@
       "branch": "redesign_settings_page_demo",
       "file": "docs/devel/change/C344.json",
       "topic": "PricingEngine"
+    },
+    "C347": {
+      "status": "in_progress",
+      "title": "彻底移除闲置 Web Widget 页面及其测试夹具与全仓文档引用",
+      "version": "0.22.0",
+      "branch": "remove_unused_widget_page",
+      "file": "docs/devel/change/C347.json",
+      "topic": "SystemOverview"
     }
   }
 }
