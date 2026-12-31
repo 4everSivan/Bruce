@@ -6,7 +6,7 @@
   "version": "0.22.0",
   "created": "2026-12-31",
   "type": "Refactor",
-  "status": "in_progress",
+  "status": "closed",
   "branch": "remove_unused_widget_page",
   "is_hotfix": false,
   "handoff": {
@@ -16,7 +16,7 @@
       "checks": "33aff00d94cce516a45d8d49f73fb45b5b2ac05ff4fac3d5884686174590f024",
       "head": "4c3ae19f46ae4879509efb8dd86870c00a7c0b4c"
     },
-    "next_action": "呈报 C347 实测回执与两项已知缺口，请用户确认验收或指示是否顺带处理历史 km 快照 / 另卡修复 Grok 测试日期硬编码",
+    "next_action": "用户已确认验收，按指示完成 C347 verified → CHANGELOG 登记 → closed 封记，暂不合并到本地主分支",
     "blockers": [],
     "unverified": [
       "本机未安装 ripgrep (rg)，scripts/verify-local.sh 中依赖 rg 的 check-bundle-resources.zsh 与 check-collector-fixtures.sh 未运行",
@@ -26,15 +26,13 @@
       "核对 core/collector 中 daimon_kimi_sessions 路径与测试属于 Kimi Work 本机会话采集而非 Web Widget，已完整保留且 561/561 通过",
       "核对 LocalIntegrationHarnessTests 与 VisualBaselineHarnessTests 均在删除 apps/widget 与 tests/visual 后通过，无隐藏跨依赖"
     ],
-    "pending_decisions": [
-      "确认是否接受两项与本卡无关的验证缺口并验收 C347（通过后将同步 verified、更新 CHANGELOG 并 closed）",
-      "确认历史 km 快照目录（docs/official/.staging/、docs/assets/km/.staging/、docs/official/.cards/runs/）及只读归档/历史行保持不动，或是否需要另行清理 .staging 历史候选稿"
-    ],
+    "pending_decisions": [],
     "checkpoint": {
       "branch": "remove_unused_widget_page",
       "head": "4c3ae19f46ae4879509efb8dd86870c00a7c0b4c",
       "snapshot": "6a50559040c88375bbeb9f3304e41111098bda8bf7db496e28f769d90e082131"
-    }
+    },
+    "accepted": "2a9c4fbc382688d3949bb66e2b61ba088a2777c6cbbbaa62c23e53f45d0a290b"
   },
   "target": {
     "module": "apps/widget（移除）、scripts/widget-performance-harness.mjs（移除）、scripts/verify-local.sh、apps/macos LocalIntegrationHarness、tests/visual（移除）、AGENTS.md、README.md、docs/devel/design（00/01/03）、docs/official 与 docs/assets/km",
@@ -87,11 +85,11 @@
     }
   },
   "verification": {
-    "result": null,
+    "result": true,
     "run_id": "local-20261231-094200",
-    "user_quote": "",
-    "signoff": "",
-    "signoff_run_id": "",
+    "user_quote": "确认验收，暂不合并到本地主分支",
+    "signoff": "sivan (AI代签)",
+    "signoff_run_id": "local-20261231-094200",
     "checks": [
       {
         "item": "目标文件彻底删除与全仓现行引用零残留扫描",
@@ -119,18 +117,27 @@
   },
   "sync": {
     "design_pinned": true,
-    "commit": "",
+    "commit": "4c3ae19f46ae4879509efb8dd86870c00a7c0b4c",
     "tag": ""
   },
   "seal": {
-    "contract": 1
+    "contract": 1,
+    "status": "closed",
+    "at": "2026-12-31",
+    "rejections": 0,
+    "digest": "8519c3cb88897fc955267bc5532d9d8aa67a1c6d47fa83d4fa5c23177161d358"
   },
   "gate": {
     "tool": "adflow-verify",
     "version": "1.13.0",
-    "ran_at": "",
-    "exit_code": null
+    "ran_at": "2026-12-31",
+    "exit_code": 0,
+    "from_status": "verified",
+    "target_status": "closed",
+    "signed_quote": "确认验收，暂不合并到本地主分支",
+    "signed_rejection_count": 0,
+    "input_digest": "d03f409e0b2100c1886b76b4f61fc57bc0c4d1237f4b3801ee7c54f70aa161e4",
+    "snapshot": "5432b4b9feaea715a128a0a97293233427876df0eb7be7495cc112bb59088aa1"
   },
-  "discussion": "3317d2c4abe03de487d6f05318372ed1cf25c904247f91feefb81df53cac2c84",
-  "owner": "agent"
+  "discussion": "3317d2c4abe03de487d6f05318372ed1cf25c904247f91feefb81df53cac2c84"
 }

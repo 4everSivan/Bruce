@@ -222,7 +222,7 @@
       "topic": "PricingEngine"
     },
     "C347": {
-      "status": "in_progress",
+      "status": "closed",
       "title": "彻底移除闲置 Web Widget 页面及其测试夹具与全仓文档引用",
       "version": "0.22.0",
       "branch": "remove_unused_widget_page",
