@@ -7,6 +7,7 @@ import SwiftUI
 struct RequestLogView: View {
     @EnvironmentObject private var appModel: AppModel
     @EnvironmentObject private var coordinator: OnboardingCoordinator
+    @Environment(\.motionSuppressed) private var motionSuppressed
     @StateObject private var model: RequestLogViewModel
     /// C287: 300ms 加载门槛 + 500ms 最短保持骨架门控 (后台静默刷新不触发).
     @StateObject private var skeletonGate = DelayedLoadingGateObserver(
@@ -17,6 +18,9 @@ struct RequestLogView: View {
     @State private var manualRefreshActive = false
     @State private var providerSort = RequestLogStatsSort()
     @State private var modelSort = RequestLogStatsSort()
+    /// C348: 压制外接鼠标下 17pt legacy 滚动条占位，使高亮行与分隔线横向 100% 填满卡片全宽。
+    @State private var entriesScrollController = SlimOverlayScrollController()
+    @State private var isHoveringEntriesList = false
 
     init(collectorURL: URL?) {
         _model = StateObject(wrappedValue: RequestLogViewModel(collectorURL: collectorURL))
@@ -317,17 +321,40 @@ struct RequestLogView: View {
                 } else if model.data.entries.isEmpty {
                     tableEmpty
                 } else {
-                    ScrollView {
-                        LazyVStack(spacing: 0) {
-                            ForEach(Array(model.data.entries.enumerated()), id: \.element.id) { index, entry in
-                                tableRow(entry)
-                                    .skeletonRowReveal(
-                                        index: index,
-                                        generation: skeletonGate.revealGeneration
-                                    )
-                                Divider().overlay(SettingsDemoTokens.separator.opacity(0.6))
+                    ScrollView(.vertical, showsIndicators: false) {
+                        VStack(spacing: 0) {
+                            SlimOverlayScrollBridge(
+                                controller: entriesScrollController,
+                                contentVersion: entriesScrollContentVersion
+                            )
+                            .frame(width: 0, height: 0)
+
+                            LazyVStack(spacing: 0) {
+                                ForEach(Array(model.data.entries.enumerated()), id: \.element.id) { index, entry in
+                                    tableRow(entry)
+                                        .skeletonRowReveal(
+                                            index: index,
+                                            generation: skeletonGate.revealGeneration
+                                        )
+                                    Divider().overlay(SettingsDemoTokens.separator.opacity(0.6))
+                                }
                             }
                         }
+                    }
+                    .scrollIndicators(.hidden)
+                    .overlay(alignment: .trailing) {
+                        SlimOverlayScrollbar(
+                            coordinateSpaceName: "RequestLogEntriesScrollbarTrack",
+                            metrics: entriesScrollController.metrics,
+                            isHostHovered: isHoveringEntriesList,
+                            motionSuppressed: motionSuppressed,
+                            onDragFraction: { fraction in
+                                entriesScrollController.scrollTo(fraction: fraction)
+                            }
+                        )
+                    }
+                    .onHover { hovering in
+                        isHoveringEntriesList = hovering
                     }
                 }
                 Divider().overlay(SettingsDemoTokens.separator)
@@ -388,6 +415,15 @@ struct RequestLogView: View {
             .foregroundStyle(SettingsDemoTokens.text3)
             .frame(width: width, alignment: alignment)
             .frame(maxWidth: width == nil ? .infinity : nil, alignment: alignment)
+    }
+
+    private var entriesScrollContentVersion: Int {
+        var hasher = Hasher()
+        hasher.combine(model.page)
+        hasher.combine(model.data.entries.count)
+        hasher.combine(model.data.entries.first?.id)
+        hasher.combine(model.data.entries.last?.id)
+        return hasher.finalize()
     }
 
     private func tableRow(_ entry: RequestLogEntryModel) -> some View {
@@ -610,20 +646,21 @@ private struct RequestLogEntryRow: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
         }
         .padding(.horizontal, 14)
+        .frame(maxWidth: .infinity, alignment: .leading)
         .frame(height: 34)
+        // C348: 显式指定 Rectangle 形状，避免 macOS 26/27 SwiftUI 继承外层 tableCard 的 12pt 圆角。
         .background(
             hovering
                 ? SettingsDemoTokens.surfaceHover
-                : (highlighted ? SettingsDemoTokens.accent.opacity(0.16) : Color.clear)
+                : (highlighted ? SettingsDemoTokens.accent.opacity(0.16) : Color.clear),
+            in: Rectangle()
         )
         .overlay(alignment: .leading) {
-            if highlighted {
-                RoundedRectangle(cornerRadius: 1.5, style: .continuous)
-                    .fill(SettingsDemoTokens.accent)
-                    .frame(width: 2)
-                    .padding(.vertical, 4)
-                    .allowsHitTesting(false)
-            }
+            Rectangle()
+                .fill(SettingsDemoTokens.accent)
+                .frame(width: 3)
+                .opacity(highlighted ? 1 : 0)
+                .allowsHitTesting(false)
         }
         .animation(.easeOut(duration: 0.8), value: highlighted)
         .contentShape(Rectangle())
