@@ -10,7 +10,31 @@
   "branch": "remove_cc_switch_subscriptions",
   "is_hotfix": false,
   "handoff": {
-    "owner": "agent"
+    "owner": "agent",
+    "tested": {
+      "snapshot": "543fde821e8190b0f4d6fc1dd394d98e3dcabaf2a4b8825737d7f88b1bc76fb6",
+      "run_id": "local-20261231-094320",
+      "checks": "bee4e000f052278eb66c1469940a82fef254a5fffb6bd4f64a318b9b2a4b7636",
+      "head": "7972be37cab7da61b0abf89302927abc41d2b5e4"
+    },
+    "next_action": "请维护者核对改动与回执并确认验收，通过后推进 C346 verified → CHANGELOG 回写 → closed → 合入本地主干",
+    "blockers": [],
+    "unverified": [
+      "本机未安装 ripgrep (rg)，scripts/check-collector-fixtures.sh 与 scripts/check-bundle-resources.zsh（及完整 scripts/verify-local.sh 封装脚本）中依赖 rg 的步骤未运行；已独立跑通其余全部 Rust/Swift/Node/生成产物/总账/官网/Python 门禁，并以 plutil -p 校验全量 fixture JSON 语法",
+      "未在真机图形界面交互点击设置中心与首次启动欢迎向导（已由 VisualBaselineHarness 离屏渲染基线与 NativeLifecycleHarness / UT-settings_copy-013 覆盖）"
+    ],
+    "ruled_out": [
+      "火山引擎手动 AK/SK 配置受移除 Swift VolcengineSecretDecoder 影响 — Rust collector-provider 的 VolcEngineProvider 仍保留 volc_secret_candidates 多候选解码且单测全过",
+      "官方 CLI 本机导入与 OpenCode/ZCode 本机会话采集受影响 — Codex CLI (~/.codex/auth.json)、Claude CLI、Grok CLI、CodeBuddy CLI、Google One CLI 以及 OpenCode/ZCode 会话采集全部保留并通过全量 XCTest 与 Rust 测试",
+      "设置中心删除账号/服务确认弹层遮罩回归 — SubscriptionConfirmationOverlay 仍复用于设置页删除确认且 UT-settings_modal_scrim 通过",
+      "BruceOnboardingCoreHarness 中 grokCLIImporterReadsFixture 失败 — 根因为原有测试将硬编码 2026-12-31T00:00:00Z 与实时 Date() 比较在今日到期，改为固定时钟后全量 22 个 Harness 0 失败"
+    ],
+    "pending_decisions": [],
+    "checkpoint": {
+      "branch": "remove_cc_switch_subscriptions",
+      "head": "7972be37cab7da61b0abf89302927abc41d2b5e4",
+      "snapshot": "543fde821e8190b0f4d6fc1dd394d98e3dcabaf2a4b8825737d7f88b1bc76fb6"
+    }
   },
   "target": {
     "module": "macOS 订阅凭据导入、本机环境扫描与引导流程、Rust Collector 注释及现行文档体系（BruceOnboardingCore / BruceAppCore / BruceApp / collector-provider / collector-application / docs）",
