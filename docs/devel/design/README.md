@@ -1,6 +1,6 @@
 # 系统设计中心 (design/)
 
-> **created**: 2026-09-23 ｜ **last-change**: 2026-12-29 ｜ **status**: active
+> **created**: 2026-09-23 ｜ **last-change**: 2026-12-31 ｜ **status**: active
 
 ## 1. 简介
 
@@ -22,10 +22,10 @@
 
 | 文档名称 | 对应 Topic | 文档 ID | 核心职责概述 | 状态 | 最后更新 |
 |---|---|---|---|---|---|
-| [00-系统总体设计.md](00-系统总体设计.md) | `SystemOverview` | `DESIGN-SYS` | 系统宏观架构全景、分层定义与功能矩阵 | 现行基线 | 2026-12-29 |
-| [01-数据采集与多模型计费引擎.md](01-数据采集与多模型计费引擎.md) | `TokenUsage` | `DESIGN-COLLECTOR` | 11 个 Agent 扫描（含 dsh zstd 与 Antigravity 双根会话源）、增量缓存、用量历史台账（含 T51 时区一致性与迁移自愈）、macOS 宿主防 `TZ` 污染（T52）、模型定价与 Token 费用核算 | 现行基线 | 2026-12-29 |
+| [00-系统总体设计.md](00-系统总体设计.md) | `SystemOverview` | `DESIGN-SYS` | 系统宏观架构全景、分层定义与功能矩阵 | 现行基线 | 2026-12-31 |
+| [01-数据采集与多模型计费引擎.md](01-数据采集与多模型计费引擎.md) | `TokenUsage` | `DESIGN-COLLECTOR` | 11 个 Agent 扫描（含 dsh zstd 与 Antigravity 双根会话源）、增量缓存、用量历史台账（含 T51 时区一致性与迁移自愈）、macOS 宿主防 `TZ` 污染（T52）、模型定价与 Token 费用核算 | 现行基线 | 2026-12-31 |
 | [02-订阅额度与凭据安全存储.md](02-订阅额度与凭据安全存储.md) | `SubscriptionQuota` | `DESIGN-SUBSCRIPTION` | 14 家 Provider 额度适配（含 Google One AI 官方 CLI 身份/查额、本机凭据快照与人工一键切号，M32；C298/C299 修订）、CodeBuddy 本机 CLI 登录态零配置跟随与积分窗口（M33）、Claude `A\` 图标拆分（C297）、DeepSeek 充值/赠金双列数据契约与展示规范（C305/C306）、POSIX 0600 凭据存储与设置中心 A3 分栏 | 现行基线 | 2026-12-29 |
-| [03-菜单栏状态与多风格原生渲染.md](03-菜单栏状态与多风格原生渲染.md) | `MenuBarIndicator` | `DESIGN-DASHBOARD` | 赛博精密环形仪表、看板四主题、订阅卡并列版式与长按浮出排序、Google One AI `D2-B` 同行切池 / `SW-A` 行尾切号（C299 恢复）及全局 5h 优先与单行最多 3 账号收起态（M32）、DeepSeek 余额段充值/赠金双列（C305，规则 37） | 现行基线 | 2026-12-29 |
+| [03-菜单栏状态与多风格原生渲染.md](03-菜单栏状态与多风格原生渲染.md) | `MenuBarIndicator` | `DESIGN-DASHBOARD` | 赛博精密环形仪表、看板四主题、订阅卡并列版式与长按浮出排序、Google One AI `D2-B` 同行切池 / `SW-A` 行尾切号（C299 恢复）及全局 5h 优先与单行最多 3 账号收起态（M32）、DeepSeek 余额段充值/赠金双列（C305，规则 37） | 现行基线 | 2026-12-31 |
 | [04-设置中心与价格校准交互.md](04-设置中心与价格校准交互.md) | `PricingEngine` | `DESIGN-SETTINGS` | 菜单栏实时预览条、全模型价格表与设置中心交互规则；2026-12-23 macOS 配置页品牌图标统一 18px 无框规格；2026-12-26 Claude `A\` 与 `claude-code` 菊花纹拆分（C297）；基础配置页 2×2 Bento（C293）与六分类侧栏（C307） | 现行基线 | 2026-12-29 |
 | [05-Windows平台适配.md](05-Windows平台适配.md) | `WindowsCompat` | `DESIGN-WINDOWS` | Windows 端已移除（C324）：保留的共享接口、重建可用的事实与重建清单 | 现行基线 | 2026-12-29 |
 | [06-Agent用量分析与Token统计工作台.md](06-Agent用量分析与Token统计工作台.md) | `AgentAnalytics` | `DESIGN-ANALYTICS` | 设置中心全景工作台、时序折线分析、多源模型自动归一化合并、多 Agent 横向对比与代码仓下钻；2026-12-23 macOS 徽章规格统一 18px 无框（T47） | 现行基线 | 2026-12-29 |

@@ -56,7 +56,6 @@
 - **架构解耦分工**：
   - **Core Collector** (`core/collector/`)：高性能本地数据采集边界，负责扫描本机 Agent 会话目录、增量缓存计算、聚合 Token/费用，并对外出站查询服务额度。输出标准 JSON artifact；
   - **macOS App** (`apps/macos/`)：原生 SwiftUI 菜单栏常驻应用，提供 Nothing、原生、石墨、松绿四套主题，负责调度刷新、图表与状态指示呈现，具备 Universal 2（Apple Silicon + Intel Mac）通用兼容性；
-  - **Web Widget** (`apps/widget/`)：Daimon / Kimi Blueprint 桌面嵌入式单文件 Web 小组件；
   - **本地优先运行**：项目无自有云端服务端，所有数据在用户本机闭环；
   - **只提供 macOS 版**：Windows 版已移除（C324），共享的采集、策略与 C 接口保留，重建依据见 `docs/devel/design/05-Windows平台适配.md`。
 
@@ -66,7 +65,6 @@
 |---|---|
 | `core/collector/` | Rust Collector workspace（含 `collector-application`, `collector-local`, `collector-domain`, `collector-provider`, `collector-aggregate`, `schemas/` 等） |
 | `apps/macos/` | 原生 macOS SwiftPM 模块（`BruceApp`, `BruceAppCore`, `BruceOnboardingCore`, `BruceGlassSurfaceCore` 以及各测试 Harness） |
-| `apps/widget/` | 桌面嵌入式单文件 Web Widget 组件 |
 | `docs/` | `ad-flow` 标准文档中心（`docs/devel/` 现行设计与卡池、`docs/guide/` 部署指南、`docs/assets/` 静态图片与截图） |
 | `scripts/` | 验证与打包核心脚本（`verify-local.sh`, `build-test-app.sh`, `check-collector-fixtures.sh`, `release-notes.sh`, `prepare-update-assets.sh`） |
 | `config/` | 模型价格表、Coding Plan 目录与品牌注册表的单一事实源 |

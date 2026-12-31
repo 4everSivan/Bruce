@@ -20,6 +20,5 @@
 <g id="d_a20b6df3-7589-475f-8573-b4269438f480-bridge" data-node-id="bridge"><rect class="node" x="338" y="313" width="250" height="57" rx="5"/><text text-anchor="middle"><tspan x="463" y="347">Bridge 请求处理</tspan></text></g>
 <g id="d_a20b6df3-7589-475f-8573-b4269438f480-quota" data-node-id="quota"><rect class="node" x="652" y="313" width="250" height="57" rx="5"/><text text-anchor="middle"><tspan x="777" y="347">订阅额度查询</tspan></text></g>
 <g id="d_a20b6df3-7589-475f-8573-b4269438f480-sessions" data-node-id="sessions"><path class="node" d="M24 469 a125 9 0 0 1 250 0 v62 a125 9 0 0 1 -250 0 Z"/><path fill="none" stroke="#768397" stroke-width="1.5" d="M24 469 a125 9 0 0 0 250 0"/><text text-anchor="middle"><tspan x="149" y="499">Agent 会话与</tspan><tspan x="149" y="522">本机用量数据库</tspan></text></g>
-<g id="d_a20b6df3-7589-475f-8573-b4269438f480-widget" data-node-id="widget"><rect class="node" x="338" y="460" width="250" height="80" rx="5" stroke-dasharray="6 4"/><text text-anchor="middle"><tspan x="463" y="494">桌面小组件</tspan><tspan x="463" y="517">由外部宿主供数</tspan></text></g>
 <g id="d_a20b6df3-7589-475f-8573-b4269438f480-providers" data-node-id="providers"><rect class="node" x="652" y="471.5" width="250" height="57" rx="5" stroke-dasharray="6 4"/><text text-anchor="middle"><tspan x="777" y="505.5">订阅服务商接口</tspan></text></g>
 </svg>
