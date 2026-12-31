@@ -25,6 +25,8 @@ let direction = 1;
 let visitorMode = "light";
 /** 正在自动轮换主题。 */
 let touring = false;
+/** 访客已手动挑选主题，进入主题章时不再自动轮播覆盖。 */
+let themePinned = false;
 /** 从菜单指定要放在最前的窗口。 */
 let frontWindow = null;
 let windowsReady = Promise.resolve();
@@ -70,7 +72,7 @@ const SCENES = [
     finish("token", 1400);
     for (const theme of THEMES) loadLook({ ...skin, theme: theme.id });
     await at(900);
-    if (skin.theme !== DEFAULT_THEME) return; // 访客已自选主题
+    if (themePinned || skin.theme !== DEFAULT_THEME) return; // 访客已自选主题
     touring = true;
     for (const theme of [...THEMES.slice(1), THEMES[0]]) {
       setSkin({ theme: theme.id });
@@ -157,9 +159,10 @@ export const focusedCard = () => CARDS[FOCUS[step] ?? 0];
 // ---------------------------------------------------------------- 外观
 export const chooseTheme = (id) => {
   touring = false;
+  themePinned = true;
   if (step === CHAPTER.themes) stopTimeline(); // 不让自动轮换盖过访客的选择
   setSkin({ theme: id });
-  if (!isOpen()) openPanel();
+  if (step < CHAPTER.books && !isOpen()) openPanel();
 };
 export const toggleMode = () => {
   visitorMode = skin.mode === "light" ? "dark" : "light";

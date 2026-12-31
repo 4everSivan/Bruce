@@ -1,9 +1,9 @@
-// 面板、状态项与主题名上的操作。
+// 面板与主题按钮上的操作。
 
 import { CHAPTER, chooseTheme, focusedCard, reserveWindow, step, stopTimeline, toggleMode, windowsSettled } from "./chapters.js";
 import { THEMES } from "./data.js";
 import { wait } from "./motion.js";
-import { closePanel, isOpen, markTheme, openPanel, panel, replay } from "./panel.js";
+import { closePanel, isOpen, markTheme, panel, replay } from "./panel.js";
 import { goTo } from "./scroll.js";
 import { showWindow } from "./windows.js";
 

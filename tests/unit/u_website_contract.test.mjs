@@ -186,8 +186,10 @@ test("UT-website_contract-004: 动效强制播放，且不引用任何外部脚�
 // @case: UT-website_contract-005
 // @feature: FP-website_contract-05
 // @scenario: normal
-test("UT-website_contract-005: 顶栏、菜单与页脚都提供个人 GitHub Pages 链接，页脚注明驱动开发工具链", () => {
-  assert.ok(read("js/menu.js").includes(`"${local.author_site_url}"`), "更多菜单应链接个人站点");
+test("UT-website_contract-005: 顶栏与页脚都提供个人 GitHub Pages 链接，顶栏仅含三项导航且页脚注明驱动开发工具链", () => {
+  const menuSource = read("js/menu.js");
+  const navTitles = [...menuSource.matchAll(/title:\s*"([^"]+)"/g)].map((m) => m[1]);
+  assert.deepEqual(navTitles, ["看板", "账目", "数据源"], "顶栏导航应精简为 看板 / 账目 / 数据源 三项");
   const topbar = html.slice(html.indexOf("<header"), html.indexOf("</header>"));
   assert.ok(topbar.includes(`href="${local.author_site_url}"`), "顶栏右侧 GitHub 图标应链接个人 GitHub Pages");
   assert.ok(!topbar.includes("下载"), "顶栏不应放置下载按钮");
@@ -235,6 +237,8 @@ test("UT-website_contract-007: 样式与脚本共用的尺寸保持一致", () =
   const egressBlock = chaptersSource.slice(chaptersSource.indexOf("await loadBlocked("), chaptersSource.indexOf("playCard(\"agent\""));
   assert.ok(egressBlock.includes('set("block", 1)'), "出口校验章应直接显示出口泄漏拦截态");
   assert.ok(!egressBlock.includes("spin()"), "出口校验章不应先等待刷新旋转再显示出口泄漏");
+  const chooseBlock = chaptersSource.slice(chaptersSource.indexOf("export const chooseTheme"), chaptersSource.indexOf("export const toggleMode"));
+  assert.ok(chooseBlock.includes("step < CHAPTER.books"), "非看板章切换主题不得强行在账目/数据源/页脚弹出面板");
   for (const [style, skin] of Object.entries(manifest.skins)) {
     assert.equal(skin.cuts.at(-1), skin.height, `${style} 的切图应覆盖整张面板`);
     assert.ok(skin.cuts.every((cut, i) => i === 0 || cut > skin.cuts[i - 1]), `${style} 的切口应递增`);

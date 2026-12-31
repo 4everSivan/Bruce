@@ -1,16 +1,24 @@
-// 悬浮玻璃胶囊顶栏的导航菜单：左品牌回首页，中四项导航（看板 / 账目 / 数据源 / 更多），支持悬停切换与键盘导航。
+// 悬浮玻璃胶囊顶栏的导航菜单：左品牌回首页，中三项极简导航（看板 / 账目 / 数据源），支持悬停切换与键盘导航。
 
 import { CHAPTER, chooseTheme, step, toggleMode } from "./chapters.js";
 import { openWindow } from "./controls.js";
-import { REPO, THEMES } from "./data.js";
+import { THEMES } from "./data.js";
 import { wait } from "./motion.js";
 import { skin } from "./panel.js";
 import { goTo } from "./scroll.js";
 
 const SEPARATOR = null;
-const link = (label, href) => ({ label, href });
 const action = (label, run) => ({ label, run });
 const choice = (label, run, isOn) => ({ label, run, isOn });
+
+const pickTheme = (id) => {
+  chooseTheme(id);
+  if (step >= CHAPTER.books) goTo(CHAPTER.themes);
+};
+const pickMode = () => {
+  toggleMode();
+  if (step >= CHAPTER.books) goTo(CHAPTER.themes);
+};
 
 const NAVS = [
   {
@@ -20,9 +28,9 @@ const NAVS = [
       action("出口保护", () => goTo(CHAPTER.egress)),
       action("Agent 用量", () => goTo(CHAPTER.agents)),
       SEPARATOR,
-      ...THEMES.map(({ id, name }) => choice(name, () => chooseTheme(id), () => skin.theme === id)),
+      ...THEMES.map(({ id, name }) => choice(name, () => pickTheme(id), () => skin.theme === id)),
       SEPARATOR,
-      choice("深色外观", toggleMode, () => skin.mode === "dark"),
+      choice("深色外观", pickMode, () => skin.mode === "dark"),
     ],
   },
   {
@@ -33,16 +41,6 @@ const NAVS = [
     ],
   },
   { title: "数据源", chapters: [6, 7], run: () => goTo(CHAPTER.sources) },
-  {
-    title: "更多", chapters: [], items: [
-      link("更新日志", `${REPO}/blob/main/CHANGELOG.md`),
-      link("历史版本", `${REPO}/releases`),
-      link("源码", REPO),
-      SEPARATOR,
-      link("sivan", "https://4eversivan.github.io/"),
-      link("LINUX DO", "https://linux.do/"),
-    ],
-  },
 ];
 
 const CARET = '<svg class="nav-item__caret" viewBox="0 0 12 12" fill="none" aria-hidden="true"><path d="M2.5 4.5 6 8l3.5-3.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>';
@@ -72,24 +70,22 @@ const shut = ({ fade = true } = {}) => {
 };
 
 /** 选中时闪一下再收起。 */
-const choose = async (row, { href, run }) => {
+const choose = async (row, { run }) => {
   row.parentElement.style.pointerEvents = "none";
   row.classList.remove("is-hot");
   await wait(55);
   row.classList.add("is-hot");
   await wait(65);
   shut();
-  if (href) window.open(href, "_blank", "noopener");
-  else run();
+  run();
 };
 
 const rowOf = (item) => {
   if (item === SEPARATOR) return document.createElement("hr");
-  const row = document.createElement(item.href ? "a" : "button");
+  const row = document.createElement("button");
   row.setAttribute("role", item.isOn ? "menuitemradio" : "menuitem");
   row.tabIndex = -1;
   row.textContent = item.label;
-  if (item.href) row.href = item.href;
   if (item.isOn) row.setAttribute("aria-checked", String(item.isOn()));
   row.addEventListener("pointerenter", () => open && highlight(row));
   row.addEventListener("pointerleave", () => open && highlight(null));
