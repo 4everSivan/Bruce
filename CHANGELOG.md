@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Changed
+- **升级 macOS 设置页开关样式并清理侧栏正常态绿点**：以 34×19pt 连续圆角机械拨钮替代系统默认开关（同步覆盖首次引导偏好卡），并隐藏左侧订阅列表正常服务的绿色圆点，仅在异常或未配置时提示（[C345](docs/devel/change/C345.json)）。
 - **重构 macOS 设置中心视觉体系与侧栏导航**：升级为 Apple 原生克制风格并将订阅服务平铺至侧栏独立滚动区，同步优化账号额度卡片、用量主指标层级与请求日志可读性（[C344](docs/devel/change/C344.json)）。
 - **精简并规范全量变更日志**：按 Keep a Changelog 1.1.0 与 SemVer 2.0.0 重写全部历史版本，每条收敛为面向用户的简明原因与结果，合并同版本内部工程项并补全卡片与对比链接（[C337](docs/devel/change/C337.json)）。
 - **重构仪表盘 Agent 用量卡与本地刷新退避**：四套主题统一无框原色图标并改以模型速率列表呈现，同时为纯本地刷新启用更短的重试退避以加快恢复（[C334](docs/devel/change/C334.json)）。
