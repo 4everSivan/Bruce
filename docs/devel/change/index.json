@@ -249,7 +249,7 @@
       "topic": "SystemOverview"
     },
     "C349": {
-      "status": "in_progress",
+      "status": "closed",
       "title": "更新官网设置窗口与看板素材，升级悬浮玻璃胶囊顶栏、优化仪表盘间距、即时呈现出口泄漏并补齐页脚署名",
       "version": "0.22.0",
       "branch": "feat/C349-update-website-settings",

@@ -6,7 +6,7 @@
   "version": "0.22.0",
   "created": "2026-12-31",
   "type": "Enhancement",
-  "status": "in_progress",
+  "status": "closed",
   "branch": "feat/C349-update-website-settings",
   "is_hotfix": false,
   "handoff": {
@@ -39,7 +39,8 @@
       "local-20261231-112926",
       "local-20261231-150532",
       "local-20261231-152555"
-    ]
+    ],
+    "accepted": "aa5c3eb4cf808d648817c68e5faa7f00a468177106dadfd8a36c8d018e4b5ec5"
   },
   "target": {
     "module": "官方网站渲染管线、悬浮玻璃顶栏、布局样式、出口校验章节交互、页脚署名与渲染素材（site-render / website HTML, CSS & JS / panel & windows assets / website_contract tests / design screenshots）",
@@ -108,11 +109,11 @@
     }
   },
   "verification": {
-    "result": null,
+    "result": true,
     "run_id": "local-20261231-153928",
-    "user_quote": "",
-    "signoff": "",
-    "signoff_run_id": "",
+    "user_quote": "确认设计，按项目治理流程继续推进",
+    "signoff": "sivan (AI代签)",
+    "signoff_run_id": "local-20261231-153928",
     "checks": [
       {
         "item": "官网渲染管线、素材体积预算与全量本地门禁",
@@ -138,19 +139,28 @@
     ]
   },
   "sync": {
-    "design_pinned": false,
+    "design_pinned": true,
     "commit": "84abee90d2a28adde023410250c8e015f727cc1b",
     "tag": ""
   },
   "seal": {
-    "contract": 1
+    "contract": 1,
+    "status": "closed",
+    "at": "2026-12-31",
+    "rejections": 0,
+    "digest": "0655ac1f7f30c8414e04907c822ba885b2c9ef225629e3bd8365da7733cd010b"
   },
   "gate": {
     "tool": "adflow-verify",
     "version": "1.13.0",
-    "ran_at": "",
-    "exit_code": null
+    "ran_at": "2026-12-31",
+    "exit_code": 0,
+    "from_status": "verified",
+    "target_status": "closed",
+    "signed_quote": "确认设计，按项目治理流程继续推进",
+    "signed_rejection_count": 0,
+    "input_digest": "892449cbbd623a5b24453df25c6fb07caae92973544552d3900970d15976095b",
+    "snapshot": "356d1d5ea45d2aa7c248de351d6f759d8fc24ee351ece92904d4bd86603f2d25"
   },
-  "discussion": "47af8cd1b1dc607b0fa19addf97d40511b61da077c2fbeaee66a7802a6796989",
-  "owner": "agent"
+  "discussion": "47af8cd1b1dc607b0fa19addf97d40511b61da077c2fbeaee66a7802a6796989"
 }
